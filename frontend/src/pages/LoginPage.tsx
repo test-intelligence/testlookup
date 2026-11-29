@@ -388,9 +388,9 @@ export default function LoginPage() {
                   )
                 }
                 onComplete={(result) => {
-                  // The forced path is the only one where `tokens` is non-null —
-                  // it is how the user finishes signing in without re-entering
-                  // their password.
+                  // Unlike voluntary enrollment, the forced path deliberately
+                  // waits to install its replacement session until the user
+                  // acknowledges the one-time recovery codes.
                   if (result.tokens) {
                     void completeSignIn(result.tokens);
                   } else {
@@ -479,7 +479,8 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="appearance-none block w-full px-3 py-2 border border-[var(--color-border)] rounded-md shadow-sm placeholder-[var(--color-text-faint)] text-[var(--color-text)] bg-[var(--color-bg-input)] focus:outline-none focus:ring-[var(--color-ring)] focus:border-[var(--color-ring)] sm:text-sm"
-                    placeholder="••••••••"
+                    // D-130: bullets read as a filled-in password on an empty field.
+                    placeholder="Password"
                   />
                 </div>
               </div>
@@ -504,7 +505,7 @@ export default function LoginPage() {
                     onClick={async () => {
                       try {
                         // `next`: where to land after the identity provider (the SAML RelayState, or kept with the OIDC state).
-                        const { data } = await api.get('/api/v1/sso/login-url', { params: { next: from } });
+                        const { data } = await api.get('/api/v1/sso/login-url', { params: { next: from }, withCredentials: true });
                         if (!isSafeExternalUrl(data?.redirect_url)) {
                           toast.error('SSO login URL rejected');
                           return;

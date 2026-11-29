@@ -7,7 +7,7 @@ import { REDUCED_MOTION_QUERY } from '@/components/charts/motion'
 import { releaseCouncilService, type ReleaseCouncilDecision } from '@/services/releaseCouncilService'
 import type { Release } from '@/types/releases'
 
-import ReleaseGatePage from './ReleaseGatePage'
+import ReleaseGatePage, { RISK_SCORE_BANDS } from './ReleaseGatePage'
 import { useAuthStore } from '@/store/authStore'
 
 const { mockProjectState } = vi.hoisted(() => ({
@@ -80,9 +80,11 @@ vi.mock('@/hooks/useRunIntelligence', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/useRunIntelligence')>(),
   useScoringModel: mockUseScoringModel,
 }))
+// D-129: one test turns deep investigation off; every other test reads "still loading" (undefined).
+const aiModeState = vi.hoisted(() => ({ current: undefined as undefined | Record<string, unknown> }))
 vi.mock('@/hooks/useAIConfig', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/hooks/useAIConfig')>(),
-  useAIConfig: () => ({ data: undefined, error: undefined, isLoading: false }),
+  useAIConfig: () => ({ data: aiModeState.current, error: undefined, isLoading: false }),
 }))
 vi.mock('@/utils/errorReporting', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/utils/errorReporting')>(),
@@ -304,6 +306,41 @@ describe('ReleaseGatePage', () => {
 
     expect(await screen.findByText(/No run selected/i)).toBeInTheDocument()
   })
+
+  it("D-102: picking the open run's own project keeps the run open", async () => {
+    const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
+    const { useRuns } = await import('@/hooks/useRuns')
+    mockProjectState.activeProjectId = '__ALL__'
+    mockProjectState.activeProject = { id: '__ALL__', name: 'All Projects' }
+    ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({
+      council: flooredDecision({ project_id: 'proj-7' }),
+      isLoading: false,
+      isError: false,
+      refresh: vi.fn(),
+    })
+    ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [{ id: 'run-newest', status: 'failed' }] } })
+    function Where() {
+      return <p data-testid="where">{useLocation().pathname}</p>
+    }
+    const tree = () => (
+      <MemoryRouter initialEntries={['/release-gate/run-1']}>
+        <Where />
+        <Routes>
+          <Route path="/release-gate" element={<ReleaseGatePage />} />
+          <Route path="/release-gate/:runId" element={<ReleaseGatePage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+    const { rerender } = render(tree())
+    expect(await screen.findByText(/Build ui-6/)).toBeInTheDocument()
+
+    mockProjectState.activeProjectId = 'proj-7'
+    mockProjectState.activeProject = { id: 'proj-7', name: 'Project Seven' }
+    rerender(tree())
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/release-gate/run-1'))
+    expect(screen.queryByText(/No run selected/i)).toBeNull()
+  })
 })
 
 // ── Which run /release-gate opens (browser E2E pass, 2026-10-08) ──────────
@@ -458,7 +495,8 @@ describe('ReleaseGatePage — the risk score explains itself', () => {
 
   it('states the floor percentage it actually applied', async () => {
     await renderGate(flooredDecision())
-    expect(await screen.findByText(/63%/)).toBeInTheDocument()
+    // The thresholds line (D-104) says "under 63%" too: this pins the floor note's own sentence.
+    expect(await screen.findByText(/below 63%/)).toBeInTheDocument()
   })
 
   it('stays silent when the score really is the dimension total', async () => {
@@ -471,8 +509,33 @@ describe('ReleaseGatePage — the risk score explains itself', () => {
       recommendation: 'GO',
       pass_rate: 96.0,
     }))
-    expect(await screen.findByText(/Build ui-6 — AI-powered/)).toBeInTheDocument()
+    expect(await screen.findByText(/Build ui-6 — release decision/)).toBeInTheDocument()
     expect(screen.queryByText(/raised to the NO-GO floor/i)).not.toBeInTheDocument()
+  })
+
+  it('D-13: the subtitle says what the verdict is, never "AI-powered"', async () => {
+    await renderGate(flooredDecision({ synthesized: true }))
+    expect(await screen.findByText(/Build ui-6 — quick look from this run's results/)).toBeInTheDocument()
+    expect(screen.queryByText(/AI-powered/)).toBeNull()
+    expect(screen.queryByText(/and AI\s+narrative/)).toBeNull()
+  })
+
+  it('S-B-4: a scorer failure shows "Not scored", not a ring at the stand-in 50', async () => {
+    await renderGate(flooredDecision({
+      recommendation: 'CONDITIONAL_GO',
+      risk_score: 50,
+      composite_risk: 50,
+      dimension_scores: [],
+      input_snapshot: { verdict_driver: 'scorer_failed' },
+    }))
+    expect(await screen.findByText('Not scored: the risk model failed')).toBeInTheDocument()
+    expect(screen.queryByRole('meter', { name: 'Risk Score' })).toBeNull()
+  })
+
+  it('S-B-4: a scored decision keeps its ring and says nothing about a failure', async () => {
+    await renderGate(flooredDecision())
+    expect(await screen.findByRole('meter', { name: 'Risk Score' })).toBeInTheDocument()
+    expect(screen.queryByText(/Not scored/)).toBeNull()
   })
 
   it('does not present the dimension total as the verdict risk score', async () => {
@@ -517,17 +580,21 @@ describe('ReleaseGatePage — the risk ring (OD-6)', () => {
     expect(ring.querySelector('[role="application"]')).toBeNull()
   })
 
-  it('lower is better: 60 sits in the 40-70 warning band (amber)', async () => {
+  it('lower is better: the bands are the verdict thresholds, 20 and 55 (S-B-1)', async () => {
+    // They were 40 and 70, so a Conditional risk of 30 drew green and a No-Go risk of 60 drew amber.
+    expect(RISK_SCORE_BANDS).toEqual({ direction: 'lower-is-better', thresholds: [20, 55] })
     await renderGate(flooredDecision())
     await screen.findByRole('meter', { name: 'Risk Score' })
-    // 60 is in the 40-70 warning band.
-    expect(arc()).toHaveAttribute('fill', 'var(--status-broken)')
+    // 60 is at or above the No-Go threshold.
+    expect(arc()).toHaveAttribute('fill', 'var(--status-failed)')
   })
 
   it.each([
     [85, 'var(--status-failed)'],
-    [70, 'var(--status-failed)'],
-    [39, 'var(--status-passed)'],
+    [55, 'var(--status-failed)'],
+    [39, 'var(--status-broken)'],
+    [20, 'var(--status-broken)'],
+    [19, 'var(--status-passed)'],
   ])('colours a risk of %s with %s', async (score, fill) => {
     await renderGate(flooredDecision({ risk_score: score, composite_risk: score, input_snapshot: {} }))
     await screen.findByRole('meter', { name: 'Risk Score' })
@@ -928,6 +995,7 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     mockProjectState.activeProjectId = 'proj-1'
     mockProjectState.activeProject = { id: 'proj-1', name: 'Project One' }
     chartGet.mockReset()
+    aiModeState.current = undefined
   })
 
   it('the verdict card is the one primary element, before the tab bar and the pipeline disclosure', async () => {
@@ -996,6 +1064,25 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     override.mockRestore()
   })
 
+  it('D-129: with deep investigation turned off, a quick-look decision does not say "Run deep investigation first"', async () => {
+    useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
+    aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
+    await renderAt('/release-gate/run-1', flooredDecision({ synthesized: true }))
+    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
+    const button = within(primary()).getByRole('button', { name: 'Override decision' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', sentence)
+    expect(within(primary()).queryByText(/Run deep investigation first/)).toBeNull()
+  })
+
+  it('D-129 / D-03: in Rules mode with the toggle on, a quick-look decision still points at deep investigation', async () => {
+    useAuthStore.setState({ user: { id: 'lead', role: 'QA_LEAD' } as never })
+    aiModeState.current = { analysis_mode: 'rules', ai_offline_mode: true, deep_investigation_enabled: true }
+    await renderAt('/release-gate/run-1', flooredDecision({ synthesized: true }))
+    expect(within(primary()).getByRole('button', { name: 'Override decision' }))
+      .toHaveAttribute('title', 'Run deep investigation first: there is no stored release decision to override yet.')
+  })
+
   it.each(['VIEWER', 'TESTER', 'QA_ENGINEER'])(
     'Override is disabled for a %s, naming the role the API requires',
     async (role) => {
@@ -1037,6 +1124,19 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
     expect(screen.getByRole('heading', { name: 'Override History (1)' })).toBeInTheDocument()
     expect(screen.getByText('Known infra flake')).toBeInTheDocument()
     expect(screen.getByText('by Dana')).toBeInTheDocument()
+  })
+
+  it('D-101: History reads "No-Go → Go" in the page\'s words, never the raw values', async () => {
+    await renderAt('/release-gate/run-1?tab=history', flooredDecision({
+      override_audit: [{
+        timestamp: '2026-09-01T10:00:00Z', actor_name: 'Dana Quinn', before_recommendation: 'NO_GO',
+        after_recommendation: 'CONDITIONAL_GO', reason: 'Known infra flake',
+      } as ReleaseCouncilDecision['override_audit'][number]],
+    }))
+    const entry = screen.getByText('Known infra flake').parentElement as HTMLElement
+    expect(within(entry).getByText('No-Go')).toBeInTheDocument()
+    expect(within(entry).getByText('Conditional')).toBeInTheDocument()
+    expect(entry.textContent).not.toMatch(/NO_GO|CONDITIONAL_GO/)
   })
 
   it("links to the run page's Analysis tab, never to the URLs P4 merged away", async () => {
@@ -1171,6 +1271,25 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
     expect(screen.getByRole('heading', { name: 'Recommendation' })).toBeInTheDocument()
   })
 
+  it('a viewer reads the release verdict but gets no "Open release" link (D-118: QA engineer and above)', async () => {
+    useAuthStore.setState({ user: { id: 'viewer', role: 'VIEWER' } as never })
+    releaseScope.releaseId = 'rel-11'
+    releaseGateRead.useReleaseGate.mockImplementation((id: string | null) => ({
+      data: id === 'rel-11'
+        ? { release_id: 'rel-11', verdict: 'NO_GO', decided_at: HOURS_AGO_2(), blocking_reasons: ['P0 open'] }
+        : undefined,
+      error: undefined,
+    }))
+    await renderGate(flooredDecision())
+    const strip = await waitFor(() => {
+      const found = document.querySelector('[data-release-verdict-strip]') as HTMLElement | null
+      if (!found) throw new Error('no strip')
+      return found
+    })
+    expect(strip).toHaveTextContent('release gate: No-Go')
+    expect(within(strip).queryByRole('link', { name: 'Open release →' })).toBeNull()
+  })
+
   it('a release never evaluated (the 404) reads "not evaluated yet", never a verdict', async () => {
     releaseScope.releaseId = 'rel-10'
     releaseGateRead.useReleaseGate.mockImplementation(() => ({ data: null, error: undefined }))
@@ -1199,5 +1318,147 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
     releaseScope.releaseId = 'rel-10'
     rerender(tree())
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/release-gate/run-of-2026-10'))
+  })
+})
+
+// Batch 8: D-104 (the thresholds the verdict used), D-142 (one policy named once, the rules a quick look could
+// not check) and D-97 (a correction saved after the stored decision).
+describe('ReleaseGatePage — batch 8: the card says what it was decided with', () => {
+  const STORED_SNAPSHOT = {
+    assembled_at: '2026-11-20T09:00:00+00:00',
+    policy_snapshot: {
+      policy_level: 'project',
+      document: {
+        thresholds: { go_threshold: 20, no_go_threshold: 55, pass_rate_minimum: 90, pass_rate_hard_floor_factor: 0.7 },
+      },
+    },
+  }
+
+  async function marked(selector: string): Promise<HTMLElement> {
+    return waitFor(() => {
+      const found = document.querySelector(selector) as HTMLElement | null
+      if (!found) throw new Error(`no ${selector}`)
+      return found
+    })
+  }
+
+  it('D-104: a stored decision states its four thresholds from the frozen policy', async () => {
+    await renderGate(flooredDecision({
+      recommendation: 'GO', risk_score: 12, composite_risk: 12, pass_rate: 96,
+      input_snapshot: STORED_SNAPSHOT,
+    }))
+    expect(await marked('[data-verdict-thresholds]')).toHaveTextContent(
+      'Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63%',
+    )
+  })
+
+  it('D-104: a quick look states its own numbers, and a missing one is left out', async () => {
+    await renderGate(flooredDecision({
+      synthesized: true,
+      input_snapshot: { verdict_driver: 'pass_rate_floor', threshold: 95, no_go_floor_pct: 66.5, go_threshold: 20 },
+    }))
+    const line = await marked('[data-verdict-thresholds]')
+    // No `no_go_threshold` in the snapshot: no invented "risk 55".
+    expect(line).toHaveTextContent('Go under risk 20 and at 95% or more · No-Go under 66.5%')
+    expect(line).not.toHaveTextContent('risk 55')
+  })
+
+  it('D-104: a snapshot without thresholds shows no line', async () => {
+    await renderGate(flooredDecision({ input_snapshot: { verdict_driver: 'composite_risk' } }))
+    await screen.findByText(/Evaluated with/)
+    expect(document.querySelector('[data-verdict-thresholds]')).toBeNull()
+  })
+
+  it('D-142: a quick look evaluated with the policy whose bands it applied names that policy once, bands included', async () => {
+    await renderGate(flooredDecision({
+      synthesized: true,
+      policy_id: 'pol-1', policy_level: 'project', policy_version: 2,
+      ...({ band_policy_id: 'pol-1', band_policy_level: 'project', band_policy_version: 2 } as object),
+    }))
+    const footer = (await screen.findByText(/Evaluated with/)).parentElement ?? document.body
+    // The pieces sit in an inline-flex row (its gap spaces them), as the band label always did.
+    expect(footer).toHaveTextContent('Evaluated with project policy v2')
+    expect(document.querySelector('[data-band-policy]')).toHaveTextContent('· including its pass-rate bands')
+    expect(footer).not.toHaveTextContent('pass-rate bands: project policy')
+    expect(screen.queryByText(/system defaults/)).toBeNull()
+  })
+
+  // Review F1: every policy saved from the editor carries bands (red under 90, orange 90-95). The card must not
+  // state thresholds the band contradicts, and must say when the band set the verdict.
+  const EDITOR_BANDS = { orange_min: 90, yellow_min: 95, green_min: 99 }
+  const banded = (overrides: Partial<ReleaseCouncilDecision> & Record<string, unknown>) => flooredDecision({
+    risk_score: 10, composite_risk: 10, input_snapshot: STORED_SNAPSHOT,
+    policy_id: 'pol-1', policy_level: 'project', policy_version: 1,
+    ...({ band_policy_id: 'pol-1', band_policy_level: 'project', band_policy_version: 1, pass_rate_bands: EDITOR_BANDS } as object),
+    ...overrides,
+  } as Partial<ReleaseCouncilDecision>)
+
+  it('F1: a 92% run at risk 10 reads Conditional, and the card names the band that made it so', async () => {
+    await renderGate(banded({
+      recommendation: 'CONDITIONAL_GO', pass_rate: 92,
+      release_readiness_band: 'orange', band_held_back: true, original_recommendation: 'GO',
+    }))
+    expect(await marked('[data-verdict-thresholds]')).toHaveTextContent(
+      'Go under risk 20 and at 90% or more · No-Go at risk 55 or under 63% · Pass-rate bands: No-Go under 90%, Conditional under 95%',
+    )
+    expect(await marked('[data-band-hold]')).toHaveTextContent('Held back by the pass-rate band: 92.0% is under 95% (Conditional).')
+    expect(document.querySelector('[data-band-policy]')).toHaveTextContent('including its pass-rate bands')
+  })
+
+  it('F1: an 85% run reads No-Go from the red band, and says so', async () => {
+    await renderGate(banded({
+      recommendation: 'NO_GO', pass_rate: 85,
+      release_readiness_band: 'red', band_held_back: true, original_recommendation: 'CONDITIONAL_GO',
+    }))
+    expect(await marked('[data-verdict-thresholds]')).toHaveTextContent('Pass-rate bands: No-Go under 90%, Conditional under 95%')
+    expect(await marked('[data-band-hold]')).toHaveTextContent('Held back by the pass-rate band: 85.0% is under 90% (No-Go).')
+  })
+
+  it('F1: no hold line when the band did not move the verdict', async () => {
+    await renderGate(banded({ recommendation: 'GO', pass_rate: 99.5, release_readiness_band: 'green', band_held_back: false }))
+    expect(await marked('[data-verdict-thresholds]')).toHaveTextContent('Pass-rate bands:')
+    expect(document.querySelector('[data-band-hold]')).toBeNull()
+  })
+
+  it('D-142: a quick look names the policy rules it could not check', async () => {
+    await renderGate(flooredDecision({
+      synthesized: true, policy_level: 'project', policy_version: 2,
+      input_snapshot: {
+        verdict_driver: 'composite_risk',
+        rules_not_checked: [
+          { id: 'r1', name: 'Flaky test limit', type: 'flaky_recurrence' },
+          { id: 'r2', name: 'Slower tests', type: 'perf_regression' },
+        ],
+      },
+    }))
+    expect(await marked('[data-rules-not-checked]')).toHaveTextContent(
+      'Not checked until deep investigation runs: Flaky test limit, Slower tests',
+    )
+  })
+
+  it('D-97: a correction saved after the stored decision is said, with Re-evaluate', async () => {
+    await renderGate(flooredDecision({
+      input_snapshot: STORED_SNAPSHOT,
+      ...({ analysis_changed_since: true, analysis_changed_at: '2026-11-20T12:30:00Z' } as object),
+    }))
+    const note = await marked('[data-analysis-changed]')
+    expect(note).toHaveTextContent(/^A test's category was corrected after this decision \(.+\)\. Re-evaluate to include it\.$/)
+    expect(within(note).getByRole('link', { name: 'Re-evaluate' })).toHaveAttribute('href', '/runs/run-1?tab=analysis')
+    // The stored verdict is shown as it is.
+    expect(screen.getByText('No-Go')).toBeInTheDocument()
+  })
+
+  it('D-97: no note without the flag, and never on a quick look', async () => {
+    await renderGate(flooredDecision({ input_snapshot: STORED_SNAPSHOT }))
+    await screen.findByText(/Evaluated with/)
+    expect(document.querySelector('[data-analysis-changed]')).toBeNull()
+    cleanup()
+
+    await renderGate(flooredDecision({
+      synthesized: true,
+      ...({ analysis_changed_since: true, analysis_changed_at: '2026-11-20T12:30:00Z' } as object),
+    }))
+    await screen.findByText(/Evaluated with/)
+    expect(document.querySelector('[data-analysis-changed]')).toBeNull()
   })
 })

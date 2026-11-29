@@ -24,12 +24,20 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/admin/maintenance/suite-membership-parity` | Trigger Suite Membership Parity | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/suite-membership-parity/{parity_run_id}` | Read Suite Membership Parity Run | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/storage/deleted-projects` | Get Deleted Project Storage | [Admin Storage](api/admin-storage.md) |
+| GET | `/api/v1/agent-principals` | List Agent Principals | [AI Agent Principals](api/ai-agent-principals.md) |
+| POST | `/api/v1/agent-principals` | Register Agent Principal | [AI Agent Principals](api/ai-agent-principals.md) |
+| POST | `/api/v1/agent-principals/revoke-all` | Revoke All Agent Principals | [AI Agent Principals](api/ai-agent-principals.md) |
+| GET | `/api/v1/agent-principals/{agent_id}` | Get Agent Principal | [AI Agent Principals](api/ai-agent-principals.md) |
+| PATCH | `/api/v1/agent-principals/{agent_id}` | Update Agent Principal | [AI Agent Principals](api/ai-agent-principals.md) |
+| POST | `/api/v1/agent-principals/{agent_id}/keys` | Create Agent Key | [AI Agent Principals](api/ai-agent-principals.md) |
+| POST | `/api/v1/agent-principals/{agent_id}/revoke` | Revoke Agent Principal | [AI Agent Principals](api/ai-agent-principals.md) |
 | GET | `/api/v1/agents/active-runs` | Get Active Live Runs | [Agents](api/agent-operations.md) |
 | GET | `/api/v1/agents/active-runs/{run_id}` | Get Live Run State | [Agents](api/agent-operations.md) |
 | GET | `/api/v1/agents/catalog` | List Agent Catalog | [Agents](api/agent-operations.md) |
 | GET | `/api/v1/agents/catalog/{agent_id}` | Get Agent Catalog Entry | [Agents](api/agent-operations.md) |
 | POST | `/api/v1/agents/defect-command` | Defect Command | [Agents](api/agent-operations.md) |
 | GET | `/api/v1/agents/event-log/health` | Get Pipeline Event Log Health | [Agents](api/agent-operations.md) |
+| POST | `/api/v1/agents/event-log/{event_id}/replay` | Replay Pipeline Event Delivery | [Agents](api/agent-operations.md) |
 | GET | `/api/v1/agents/invocations/{invocation_id}` | Get Invocation | [Agent Invocations](api/agent-invocations.md) |
 | POST | `/api/v1/agents/invocations/{invocation_id}/cancel` | Cancel Invocation | [Agent Invocations](api/agent-invocations.md) |
 | GET | `/api/v1/agents/invocations/{invocation_id}/events` | Stream Invocation Events | [Agent Invocations](api/agent-invocations.md) |
@@ -204,10 +212,19 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/github/app/install-url` | Github App Install Url | [GitHub App](api/github-app.md) |
 | POST | `/api/v1/github/app/setup-callback` | Github App Setup Callback | [GitHub App](api/github-app.md) |
 | GET | `/api/v1/identity/events` | List Identity Events | [Identity & Audit](api/identity-audit.md) |
+| POST | `/api/v1/identity/retention/disable` | Disable Identity Retention Policy | [Identity & Audit](api/identity-audit.md) |
+| POST | `/api/v1/identity/retention/holds` | Place Identity Retention Hold | [Identity & Audit](api/identity-audit.md) |
+| POST | `/api/v1/identity/retention/holds/{hold_id}/release` | Release Identity Retention Hold | [Identity & Audit](api/identity-audit.md) |
+| GET | `/api/v1/identity/retention/policy` | Read Identity Retention Policy | [Identity & Audit](api/identity-audit.md) |
+| POST | `/api/v1/identity/retention/policy` | Approve Identity Retention Policy | [Identity & Audit](api/identity-audit.md) |
+| GET | `/api/v1/identity/retention/preview` | Preview Identity Retention | [Identity & Audit](api/identity-audit.md) |
+| POST | `/api/v1/identity/retention/purge` | Purge Identity Retention Batch | [Identity & Audit](api/identity-audit.md) |
 | GET | `/api/v1/identity/sync-status` | Get Identity Sync Status | [Identity & Audit](api/identity-audit.md) |
 | POST | `/api/v1/ingest` | Ingest test results (JSON batch) | [Ingest](api/ingest.md) |
 | POST | `/api/v1/ingest/file` | Upload test result file (JUnit/TestNG XML, Allure/Cypress/Playwright JSON) | [Ingest](api/ingest.md) |
 | GET | `/api/v1/ingest/uploads/{task_id}` | Poll the status of an uploaded report's async processing | [Ingest](api/ingest.md) |
+| POST | `/api/v1/ingest/uploads/{task_id}/cleanup` | Remove a terminal upload's temporary queued payload | [Ingest](api/ingest.md) |
+| POST | `/api/v1/ingest/uploads/{task_id}/retry` | Resume a retained upload using its original identity | [Ingest](api/ingest.md) |
 | GET | `/api/v1/integration-health/history/{provider}` | Get Provider History | [Integration Health](api/integration-health.md) |
 | POST | `/api/v1/integration-health/probe` | Trigger Probe | [Integration Health](api/integration-health.md) |
 | GET | `/api/v1/integration-health/status` | Get All Status | [Integration Health](api/integration-health.md) |
@@ -221,6 +238,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/knowledge-sources` | List Knowledge Sources | [Knowledge Sources](api/knowledge-sources.md) |
 | POST | `/api/v1/knowledge-sources` | Create Knowledge Source | [Knowledge Sources](api/knowledge-sources.md) |
 | POST | `/api/v1/knowledge-sources/connectors/test` | Test Connector | [Knowledge Sources](api/knowledge-sources.md) |
+| GET | `/api/v1/knowledge-sources/governance/confluence-spaces` | Get Confluence Space Scope | [Knowledge Sources](api/knowledge-sources.md) |
+| PUT | `/api/v1/knowledge-sources/governance/confluence-spaces` | Update Confluence Space Scope | [Knowledge Sources](api/knowledge-sources.md) |
 | GET | `/api/v1/knowledge-sources/governance/domain-allowlist` | Get Domain Allowlist | [Knowledge Sources](api/knowledge-sources.md) |
 | PUT | `/api/v1/knowledge-sources/governance/domain-allowlist` | Update Domain Allowlist | [Knowledge Sources](api/knowledge-sources.md) |
 | DELETE | `/api/v1/knowledge-sources/{source_id}` | Delete Knowledge Source | [Knowledge Sources](api/knowledge-sources.md) |
@@ -239,6 +258,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/me/erasure-request` | Get My Erasure Request | [Subject rights](api/subject-rights.md) |
 | POST | `/api/v1/me/erasure-request` | File My Erasure Request | [Subject rights](api/subject-rights.md) |
 | POST | `/api/v1/me/erasure-request/withdraw` | Withdraw My Erasure Request | [Subject rights](api/subject-rights.md) |
+| GET | `/api/v1/me/permissions` | Get My Permissions | [My Permissions](api/my-permissions.md) |
 | GET | `/api/v1/memory/projects/{project_id}` | List Project Memories | [Agent Memory](api/agent-memory.md) |
 | POST | `/api/v1/memory/projects/{project_id}/recall` | Recall Similar Memories | [Agent Memory](api/agent-memory.md) |
 | GET | `/api/v1/memory/runs/{run_id}/timeline` | Get Run Memory Timeline | [Agent Memory](api/agent-memory.md) |
@@ -423,6 +443,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/release-gate-policies/history/{project_id}` | Get Policy History | [Release Gate Policies](api/release-gate-policies.md) |
 | POST | `/api/v1/release-gate-policies/simulate` | Simulate Policy | [Release Gate Policies](api/release-gate-policies.md) |
 | GET | `/api/v1/release-gate-policies/system-history` | Get System Policy History | [Release Gate Policies](api/release-gate-policies.md) |
+| DELETE | `/api/v1/release-gate-policies/{policy_id}` | Delete Policy | [Release Gate Policies](api/release-gate-policies.md) |
 | GET | `/api/v1/release-gate-policies/{policy_id}` | Get Policy | [Release Gate Policies](api/release-gate-policies.md) |
 | PATCH | `/api/v1/release-gate-policies/{policy_id}` | Update Policy | [Release Gate Policies](api/release-gate-policies.md) |
 | POST | `/api/v1/release-gate-policies/{policy_id}/deactivate` | Deactivate Policy | [Release Gate Policies](api/release-gate-policies.md) |
@@ -751,4 +772,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **742 HTTP operations**, **629 paths**, **92 domain pages**.
+Total: **763 HTTP operations**, **645 paths**, **94 domain pages**.

@@ -1,20 +1,29 @@
 /**
- * A run in a picker's words (moved from `RunComparePage`, FAIL-06): its stable
- * `Run #N` (else the short id), status, branch, release and start time.
+ * How a run is named on screen: its build label first, `Run #N` second.
  *
- * User feedback 2026-05-19: identify the run by its stable Run #N (or short
- * UUID) rather than the SDK-supplied build_number, which is often a noisy
- * timestamp slug (e.g. `testng-1779170467999`). Falls back to the short id
- * when the run has not been numbered yet.
+ * D-67 / D-22 / S-C-3 (2026-11-21): `Run #N` is a per-(project, suite) rank
+ * the server computes on every read. Every suite has a "Run #1", and a late
+ * upload whose label sorts lower renumbers the runs above it, so it is not a
+ * name for a run. The build label (`main-1865`, `cli-demo-1`) is what the
+ * reporter sent and what a user searches for; `Run #N` is kept as a muted
+ * ordinal beside it. Every picker and list that prints a run uses these
+ * helpers so the same run reads the same way on every page.
  */
 import type { TestRun } from '@/types/runs'
 
-/** `Run #12`, or `Run 1a2b3c4d` for a run not numbered yet. */
-export function runIdent(run: Pick<TestRun, 'id' | 'run_seq'>): string {
-  return run.run_seq != null ? `Run #${run.run_seq}` : `Run ${run.id.slice(0, 8)}`
+// The three naming helpers live in `./formatters`, which the run pages already load: importing them
+// from here made this module another chunk in those routes' eager preload lists (batch 6).
+import { runBuildLabel, runSeqLabel, type RunNameFields } from './formatters'
+
+export { runBuildLabel, runName, runSeqLabel } from './formatters'
+
+/** `main-1865 · Run #12`, or the label alone when the run has no number. */
+export function runIdent(run: RunNameFields): string {
+  const seq = runSeqLabel(run)
+  return seq ? `${runBuildLabel(run)} · ${seq}` : runBuildLabel(run)
 }
 
-/** `Run #12 · FAILED · main · R2.4 · <local start time>`. */
+/** `main-1865 · Run #12 · FAILED · main · R2.4 · <local start time>`. */
 export function formatRunOption(run: TestRun): string {
   const branch = run.branch ? ` · ${run.branch}` : ''
   const release = run.release_name ? ` · ${run.release_name}` : ''

@@ -55,7 +55,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import http_verify
+from app.core.http_client import create_integration_http_client
 from app.core.config import settings
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import GitLabIntegration, Project, TestRun, User
@@ -198,6 +198,12 @@ async def upsert_integration(
         )
         db.add(row)
     else:
+        # Same rule as the GitHub integration: a stored token does not follow
+        # the integration to a different host.
+        from app.services.url_safety import url_origin
+
+        if token is None and row.has_pat and url_origin(row.base_url) != url_origin(_normalize_base_url(base_url)):
+            token = ""
         row.base_url = _normalize_base_url(base_url)
         row.project_path = (project_path or "").strip()
         row.enabled = enabled
@@ -255,7 +261,7 @@ async def _request(
     json_body: Optional[dict[str, Any]] = None,
     params: Optional[dict[str, Any]] = None,
 ) -> httpx.Response:
-    async with httpx.AsyncClient(verify=http_verify(), timeout=_HTTP_TIMEOUT) as client:
+    async with create_integration_http_client(timeout=_HTTP_TIMEOUT) as client:
         return await client.request(
             method, url, headers=headers, json=json_body, params=params,
         )

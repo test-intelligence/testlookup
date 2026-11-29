@@ -42,6 +42,12 @@ vi.mock('@/hooks/useFeatureFlags', async (importOriginal) => ({
   useFeatureEnabled: () => false,
 }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ isQaEngineer: false }) }))
+// D-03: the deep controls read the AI mode (the Settings › AI toggle); answered here so no request
+// leaves the test (src/test/networkGuard.ts).
+vi.mock('@/hooks/useAIConfig', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useAIConfig')>()),
+  useAIConfig: () => ({ data: undefined }),
+}))
 vi.mock('@/services/aiHistoryService', () => ({ aiHistoryService: { getPreviousRun: vi.fn() } }))
 vi.mock('@/services/agentService', () => ({ default: {} }))
 vi.mock('@/services/http', async (importOriginal) => ({
@@ -95,7 +101,7 @@ const runsParams = () => vi.mocked(useRuns).mock.calls.map(([params]) => (params
 const lastParams = () => runsParams()[runsParams().length - 1]
 const searchBox = () => screen.getByRole('searchbox', { name: 'Search runs' }) as HTMLInputElement
 const branchSelect = () => screen.queryByRole('combobox', { name: 'Branch' }) as HTMLSelectElement | null
-const verdictSelect = () => screen.getByRole('combobox', { name: 'AI verdict' }) as HTMLSelectElement
+const verdictSelect = () => screen.getByRole('combobox', { name: 'Verdict' }) as HTMLSelectElement
 const branchRequests = () => vi.mocked(getData).mock.calls.filter(([url]) => url === '/api/v1/runs/branches')
 
 beforeEach(() => {
@@ -217,5 +223,34 @@ describe('RunsPage — the toolbar filters (FAIL-05)', () => {
       expect(url().get('verdict')).toBe('NO_GO')
       expect(lastParams()).toMatchObject({ branch: 'main', recommendation: 'NO_GO' })
     })
+  })
+})
+
+// D-30: the status filter was page state only; a reload or a shared link lost it.
+describe('RunsPage — the status filter is kept in the address (D-30)', () => {
+  const statusSelect = () => screen.getByRole('combobox', { name: 'Run status' }) as HTMLSelectElement
+
+  it('opening /runs?status=failed selects Failed and asks for failed runs', () => {
+    renderPage('/runs?status=failed')
+    expect(statusSelect().value).toBe('FAILED')
+    expect(lastParams()).toMatchObject({ status: 'FAILED' })
+  })
+
+  it('choosing a status writes it to the address; All statuses removes it', async () => {
+    renderPage()
+    fireEvent.change(statusSelect(), { target: { value: 'PASSED' } })
+    await waitFor(() => {
+      expect(url().get('status')).toBe('passed')
+      expect(lastParams()).toMatchObject({ status: 'PASSED' })
+    })
+    fireEvent.change(statusSelect(), { target: { value: '' } })
+    await waitFor(() => expect(url().has('status')).toBe(false))
+    expect(lastParams().status).toBeUndefined()
+  })
+
+  it('an unknown status in the address reads as All statuses', () => {
+    renderPage('/runs?status=maybe')
+    expect(statusSelect().value).toBe('')
+    expect(lastParams().status).toBeUndefined()
   })
 })

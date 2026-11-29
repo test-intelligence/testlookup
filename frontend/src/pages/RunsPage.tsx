@@ -101,11 +101,13 @@ import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { usePageSuiteFilter } from '@/hooks/usePageSuiteFilter'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import { usePermissions } from '@/hooks/usePermissions'
+import { deepInvestigationAvailability, useAIConfig, type DeepInvestigationAvailability } from '@/hooks/useAIConfig'
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import agentService, { newClientToken } from '@/services/agentService'
 import { pipelineActionError } from '@/services/pipelineActions'
 import type { RunListFilters, TestRun, TestRunListResponse } from '@/types/runs'
 import { shortAgo } from '@/utils/formatters'
+import { runBuildLabel, runSeqLabel } from '@/utils/runOption'
 import { buildCompareWithPreviousHref } from '@/utils/runComparisons'
 import { aiHistoryService } from '@/services/aiHistoryService'
 import { isRunInProgress, measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
@@ -140,6 +142,16 @@ const VERDICT_FILTER_LABELS: Record<VerdictFilter, string> = {
 }
 const isVerdictFilter = (value: string): value is VerdictFilter =>
   (VERDICT_FILTERS as readonly string[]).includes(value)
+
+/**
+ * D-30: the status filter lives in the URL too (`?status=failed`), so a reload
+ * or a shared link keeps it. Read case-insensitively; an unknown value reads
+ * as "All statuses".
+ */
+function readStatusFilter(params: URLSearchParams): StatusFilter {
+  const raw = (params.get('status') ?? '').trim().toUpperCase()
+  return (STATUS_FILTERS as readonly string[]).includes(raw) ? (raw as StatusFilter) : ''
+}
 
 /** The search box waits this long after the last key before it asks. */
 export const SEARCH_DEBOUNCE_MS = 300
@@ -458,10 +470,18 @@ function toneFor(score: number): 'good' | 'warn' | 'bad' {
   return 'bad'
 }
 
+/**
+ * D-131: "Pipeline broken" needs this many FINISHED builds in the window. One
+ * failed upload read "Pipeline broken · 1 of 1 builds failed"; below the floor
+ * a failing window is MIXED and the summary says what it holds.
+ */
+const MIN_BUILDS_FOR_BROKEN = 3
+
 function pickVerdict(model: PipelineModel): Verdict {
   if (model.totalRuns === 0) return 'PENDING'
   if (model.failedRuns === 0) return 'HEALTHY'
-  if (model.composite < 33) return 'BROKEN'
+  const finished = model.totalRuns - model.inProgressRuns
+  if (model.composite < 33 && finished >= MIN_BUILDS_FOR_BROKEN) return 'BROKEN'
   return 'MIXED'
 }
 
@@ -546,7 +566,12 @@ function GhostSelect<T extends string | number>({
 /** The verdict in words: the banner's title after the state pill. */
 function verdictSummary(model: PipelineModel, verdict: Verdict): string {
   if (verdict === 'PENDING') return 'no builds in window'
-  if (verdict === 'HEALTHY') return `${model.totalRuns} builds passing`
+  if (verdict === 'HEALTHY') return `${model.totalRuns} build${model.totalRuns === 1 ? '' : 's'} passing`
+  // D-131: a window this small says what it holds, not a proportion.
+  if (model.totalRuns - model.inProgressRuns < MIN_BUILDS_FOR_BROKEN) {
+    if (model.totalRuns === 1) return '1 build, with failures'
+    return `${model.totalRuns} builds, ${model.failedRuns} with failures`
+  }
   const failed = `${model.failedRuns} of ${model.totalRuns} builds failed`
   // "The same error" only when the data shows it: the primary group holds at
   // least 80 % of the failed builds the signatures grouped (two or more).
@@ -964,13 +989,14 @@ function ClusterRow({
 /**
  * A failed, grouped row's signature (FAIL-03): a button, the way into the
  * failure-signature side panel (P3: the cluster card became a drill-down),
- * titled by its group's error. The label keeps the old chip's width
- * (`chipLabelOf`: at most 11 characters), which the table's 1280 px fit
- * depends on.
+ * titled by its group's error. D-46: the label is the start of that error
+ * (`chipLabelOf`), not a `946-cluster` hash; CSS cuts it at 7rem so the
+ * table's 1280 px fit holds, and the title carries the whole error and how
+ * many builds share it.
  */
 function SignatureChip({
-  label, title, isOutlier, onOpen,
-}: { label: string; title: string; isOutlier: boolean; onOpen: () => void }) {
+  label, title, builds, isOutlier, onOpen,
+}: { label: string; title: string; builds: number; isOutlier: boolean; onOpen: () => void }) {
   const hue = isOutlier ? 'var(--status-broken)' : 'var(--status-failed)'
   // The words on the chip's own tint read the hue's -ink (>= 4.5:1 in every theme, W29a UIX-03).
   const ink = isOutlier ? 'var(--status-broken-ink)' : 'var(--status-failed-ink)'
@@ -978,7 +1004,7 @@ function SignatureChip({
     <button
       type="button"
       onClick={onOpen}
-      title={title}
+      title={builds > 1 ? `${title} (${builds} builds failed this way)` : title}
       aria-label={`Signature ${label}: show the failure signatures`}
       data-signature-chip=""
       className={clsx(
@@ -991,8 +1017,8 @@ function SignatureChip({
         color: ink,
       }}
     >
-      <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor' }} />
-      {label}
+      <i aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: 'currentColor', flexShrink: 0 }} />
+      <span className="max-w-[7rem] truncate" data-signature-chip-label="">{label}</span>
     </button>
   )
 }
@@ -1009,12 +1035,14 @@ function RunsTable({
   runs, signatures, signatureRequest, verdictOf, verdictsLoading,
   selectedIds, setSelectedIds, onTrigger, onDeep,
   onCompareWithPrevious, onOpenSignatures,
-  isQaEngineer,
+  isQaEngineer, deepAvailability,
   page, pages, total, onPageChange,
   datetimeSortDir, onToggleDatetimeSort,
-  filtered, loading, onClearFilters,
+  filtered, loading, onClearFilters, markedRunId = null,
 }: {
   runs: TestRun[]
+  /** D-29: the run last picked in the Failure signatures panel. */
+  markedRunId?: string | null
   /** The failed builds grouped by error (FAIL-03). */
   signatures: SignatureModel
   signatureRequest: SignatureRequestState
@@ -1038,6 +1066,9 @@ function RunsTable({
   /** A row's signature chip opens the failure-signature side panel. */
   onOpenSignatures: () => void
   isQaEngineer: boolean
+  /** D-03: whether deep investigation can be triggered (the Settings › AI toggle), from the same
+   *  helper as the run page and /deep-investigate. */
+  deepAvailability: DeepInvestigationAvailability
   /** Pagination props — parent computes pages from full ``runs.length``. */
   page: number
   pages: number
@@ -1049,6 +1080,11 @@ function RunsTable({
   const allSelected = runs.length > 0 && runs.every(r => selectedIds.has(r.id))
   const someSelected = runs.some(r => selectedIds.has(r.id))
   const selectedCount = selectedIds.size
+  // D-03: the deep controls follow the role AND the Settings › AI toggle. The row icon used to check
+  // the role only, so it stayed enabled with deep investigation off and the click ended in a 422.
+  const deepBlocked = !isQaEngineer || !deepAvailability.available
+  const deepTitle = (allowed: string) =>
+    !isQaEngineer ? 'QA Engineer role required' : (deepAvailability.message ?? allowed)
 
   const toggleAll = () => {
     if (allSelected) setSelectedIds(new Set())
@@ -1075,9 +1111,9 @@ function RunsTable({
             Bulk trigger
           </GhostBtn>
           <GhostBtn
-            disabled={selectedCount === 0 || !isQaEngineer}
+            disabled={selectedCount === 0 || deepBlocked}
             onClick={() => onDeep('__bulk__')}
-            title={isQaEngineer ? 'Run deep investigation on selected runs' : 'QA Engineer role required'}
+            title={deepTitle('Run deep investigation on selected runs')}
           >
             Bulk deep
           </GhostBtn>
@@ -1113,7 +1149,7 @@ function RunsTable({
               <Th>Build</Th>
               <Th>Signature</Th>
               <Th>Status</Th>
-              <Th>AI verdict</Th>
+              <Th>Verdict</Th>
               <Th numeric>Tests</Th>
               <Th numeric>Pass rate</Th>
               <ThSort
@@ -1157,11 +1193,17 @@ function RunsTable({
               return (
                 // The outlier tint is the row's DATA (its build carries a different error) and stays; the zebra's
                 // even rows were the card's own colour (no pixel), and as an inline style they blocked the hover.
+                // D-29: the build picked in the Failure signatures panel stays marked (aria-current + an accent
+                // outline) until the next pick; a 1.2 s tint ended while the smooth scroll was still moving.
                 <Tr
                   id={`run-row-${r.id}`}
                   key={r.id}
                   interactive={false}
-                  style={isOutlier ? { background: 'color-mix(in srgb, var(--status-broken) 3%, transparent)' } : undefined}
+                  aria-current={markedRunId === r.id ? 'true' : undefined}
+                  style={{
+                    ...(isOutlier ? { background: 'color-mix(in srgb, var(--status-broken) 3%, transparent)' } : {}),
+                    ...(markedRunId === r.id ? { outline: '2px solid var(--color-accent)', outlineOffset: '-2px' } : {}),
+                  }}
                 >
                   <Td>
                     <input
@@ -1171,23 +1213,24 @@ function RunsTable({
                       aria-label={`Select #${r.build_number}`}
                     />
                   </Td>
-                  {/* Build column links to the run detail page. Header
-                      label is "Build" for historical continuity, but the
-                      VALUE is the human-readable, per-(project, suite)
-                      incremental "Run #N" — server-side ROW_NUMBER()
-                      over the partition. Falls back to the raw SDK
-                      build_number for legacy rows that pre-date the
-                      run_seq field. */}
+                  {/* Build column links to the run detail page. D-67 /
+                      S-C-3: the VALUE is the build label the reporter sent
+                      (`main-1865`); "Run #N" is a per-(project, suite) rank
+                      that every suite starts at 1, so it sits muted beside
+                      the suite as a secondary ordinal, never as the name.
+                      The label truncates (full text on hover) so a long
+                      SDK slug does not widen the table. */}
                   <Td className="font-mono text-sm font-semibold whitespace-nowrap">
                     {/* The job and branch the retired `/intelligence` rows
                         printed under the build (P4): on hover here, where
                         the table has no width left for a second line. */}
                     <Link
                       to={`/runs/${r.id}`}
-                      title={[r.jenkins_job, r.branch ? `branch ${r.branch}` : null].filter(Boolean).join(' · ') || undefined}
-                      className="text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                      title={[runBuildLabel(r), r.jenkins_job, r.branch ? `branch ${r.branch}` : null].filter(Boolean).join(' · ')}
+                      className="inline-block max-w-[10rem] truncate align-bottom text-[var(--color-text)] hover:text-[var(--color-accent)] hover:underline"
+                      data-run-build-label=""
                     >
-                      {r.run_seq != null ? `Run #${r.run_seq}` : `#${String(r.build_number)}`}
+                      {runBuildLabel(r)}
                     </Link>
                     {r.ingestion_source === 'upload' && (
                       <span
@@ -1202,7 +1245,10 @@ function RunsTable({
                         Uploaded
                       </span>
                     )}
-                    <div className="mt-1 font-sans font-normal" data-run-suite="">
+                    <div className="mt-1 font-sans font-normal flex items-center gap-1.5" data-run-suite="">
+                      {r.run_seq != null && (
+                        <span className="text-2xs text-[var(--color-text-muted)]" data-run-seq="">{runSeqLabel(r)}</span>
+                      )}
                       <SuiteBadge
                         primary={r.primary_suite_name}
                         all={r.suite_names}
@@ -1215,6 +1261,7 @@ function RunsTable({
                       <SignatureChip
                         label={sigCell.group.chipLabel}
                         title={sigCell.group.title}
+                        builds={sigCell.group.members.length}
                         isOutlier={sigCell.isOutlier}
                         onOpen={onOpenSignatures}
                       />
@@ -1282,8 +1329,8 @@ function RunsTable({
                       <button
                         type="button"
                         onClick={() => onDeep(r.id)}
-                        disabled={!isQaEngineer}
-                        title={isQaEngineer ? 'Trigger deep investigation' : 'QA Engineer role required'}
+                        disabled={deepBlocked}
+                        title={deepTitle('Trigger deep investigation')}
                         className="inline-flex items-center justify-center h-6 w-6 rounded-md border text-[var(--color-text-muted)] hover:text-[var(--color-text)] disabled:opacity-50"
                         style={{ borderColor: 'var(--color-border)' }}
                       >
@@ -1395,6 +1442,8 @@ export default function RunsPage() {
   const activeProjectId = useProjectStore(s => s.activeProjectId)
   const isAllProjects = activeProjectId === ALL_PROJECTS_ID
   const { isQaEngineer } = usePermissions()
+  const { data: aiMode } = useAIConfig()
+  const deepAvailability = deepInvestigationAvailability(aiMode)
   // Rollout gate (MRU-17): the upload UI is hidden until an admin enables the
   // `manual_upload` feature flag.
   const uploadEnabled = useFeatureEnabled('manual_upload')
@@ -1439,7 +1488,8 @@ export default function RunsPage() {
   const storedDays = useTimeWindowStore(s => s.days)
   const days = snapToAllowed(storedDays, DEFAULT_WINDOW_OPTIONS)
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
+  // D-30: read from the URL (written by `setStatusFilter` below), like q / branch / verdict.
+  const statusFilter = readStatusFilter(searchParams)
   // The page-local suite filter (usePageSuiteFilter).
   const { selectedSuite, setSelectedSuite, suiteFilter: pageSuiteFilter, suiteLabel } = usePageSuiteFilter()
 
@@ -1464,7 +1514,7 @@ export default function RunsPage() {
     if (pendingQueries.current.length === 0) latestQuery.current = searchParams
   }, [searchParams])
   // (`bulk_job` rides the same writer: W14 AGT-12's tracked bulk job, `?bulk_job=<id>`.)
-  const writeFilters = useCallback((values: Partial<Record<'q' | 'branch' | 'verdict' | 'bulk_job', string>>) => {
+  const writeFilters = useCallback((values: Partial<Record<'q' | 'branch' | 'verdict' | 'bulk_job' | 'status', string>>) => {
     const next = new URLSearchParams(latestQuery.current)
     for (const [name, value] of Object.entries(values)) {
       if (value) next.set(name, value)
@@ -1474,6 +1524,7 @@ export default function RunsPage() {
     pendingQueries.current.push(next.toString())
     setSearchParams(next, { replace: true })
   }, [setSearchParams])
+  const setStatusFilter = (value: StatusFilter) => writeFilters({ status: value.toLowerCase() })
   // An unknown `verdict` is ignored, and dropped from the URL.
   const rawVerdict = searchParams.get('verdict') ?? ''
   const verdictIsUnknown = rawVerdict !== '' && !isVerdictFilter(rawVerdict)
@@ -1615,6 +1666,20 @@ export default function RunsPage() {
     const start = (tablePage - 1) * TABLE_PAGE_SIZE
     return sortedRuns.slice(start, start + TABLE_PAGE_SIZE)
   }, [sortedRuns, tablePage])
+  // D-29: a build picked in the Failure signatures panel. The table turns to the page that holds it, marks the
+  // row, and scrolls to it once that page is drawn (the old handler did nothing for a row on another page).
+  // `seq` re-scrolls when the same build is picked again.
+  const [markedRun, setMarkedRun] = useState<{ id: string; seq: number } | null>(null)
+  const onJumpToRow = (run: TestRun) => {
+    const index = sortedRuns.findIndex((r) => r.id === run.id)
+    if (index >= 0) setTablePage(Math.floor(index / TABLE_PAGE_SIZE) + 1)
+    setMarkedRun((m) => ({ id: run.id, seq: (m?.seq ?? 0) + 1 }))
+  }
+  useEffect(() => {
+    if (!markedRun) return
+    const el = document.getElementById(`run-row-${markedRun.id}`)
+    if (typeof el?.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [markedRun])
   // FAIL-03: the failure signatures of up to 50 failed builds (the visible
   // ones first, then the newest), ONE request; re-asked only when that id set
   // changes. FAIL-04: the AI verdicts of the runs on screen, ONE request.
@@ -1823,20 +1888,12 @@ export default function RunsPage() {
     }
   }
 
-  const onJumpToRow = (run: TestRun) => {
-    const el = document.getElementById(`run-row-${run.id}`)
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      el.style.background = 'color-mix(in srgb, var(--status-broken) 10%, transparent)'
-      window.setTimeout(() => { el.style.background = '' }, 1200)
-    }
-  }
-
   const theme = VERDICT_THEME[verdict]
   const canBisect = buildBisectHref(model) !== null
   const signatureCount = model.signatures.groups.length
   const subtitle = [
-    `Jenkins builds for ${projectLabel}`,
+    // D-21: runs come from any reporter (SDK, upload, CI), not only Jenkins.
+    `Runs for ${projectLabel}`,
     suiteLabel ? `Suite ${suiteLabel}` : null,
     `${model.totalRuns} build${model.totalRuns === 1 ? '' : 's'} in window`,
     filtersActive ? 'filtered' : null,
@@ -1855,7 +1912,8 @@ export default function RunsPage() {
       label: `Deep all failed (${model.failedRuns})`,
       icon: <Stethoscope className="h-3.5 w-3.5" />,
       onClick: () => void handleDeepAllFailed(),
-      disabled: !isQaEngineer || model.failedRuns === 0,
+      // D-03: follows the Settings › AI toggle too, like the row icon.
+      disabled: !isQaEngineer || !deepAvailability.available || model.failedRuns === 0,
     },
     {
       // The list answer's COUNT (`total`), not the rows on screen; the confirm names it before anything is sent.
@@ -1994,7 +2052,7 @@ export default function RunsPage() {
           value={verdictFilter}
           onChange={(v) => writeFilters({ verdict: v })}
           options={VERDICT_FILTERS.map(v => ({ value: v, label: VERDICT_FILTER_LABELS[v] }))}
-          ariaLabel="AI verdict"
+          ariaLabel="Verdict"
         />
       </div>
 
@@ -2051,6 +2109,7 @@ export default function RunsPage() {
       <div data-primary="">
         <RunsTable
           runs={tableRuns}
+          markedRunId={markedRun?.id ?? null}
           signatures={model.signatures}
           signatureRequest={signatureRequest}
           verdictOf={verdicts.verdictOf}
@@ -2065,6 +2124,7 @@ export default function RunsPage() {
           onCompareWithPrevious={(run) => void handleCompareWithPrevious(run)}
           onOpenSignatures={openSignatures}
           isQaEngineer={isQaEngineer}
+          deepAvailability={deepAvailability}
           page={tablePage}
           pages={tableTotalPages}
           total={runs.length}

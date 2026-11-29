@@ -13,11 +13,10 @@
 6 app/agents/release_risk_agent.py
 1 app/agents/summary_agent.py
 7 app/agents/workflow.py
-1 app/core/deps.py
 1 app/core/scim_errors.py
 1 app/db/mongo.py
 3 app/routers/agents.py
-27 app/routers/analyze.py
+15 app/routers/analyze.py
 1 app/routers/app_settings.py
 1 app/routers/commit_attribution.py
 1 app/routers/decision_trail.py
@@ -25,7 +24,6 @@
 1 app/routers/flaky_quarantine.py
 2 app/routers/gitlab_integration.py
 3 app/routers/health.py
-1 app/routers/ingest.py
 1 app/routers/integration_health.py
 1 app/routers/my_failures.py
 1 app/routers/ownership.py
@@ -48,7 +46,7 @@
 4 app/services/decision_report_eval_cycle_service.py
 8 app/services/decision_report_eval_service.py
 1 app/services/default_qa_lead_service.py
-3 app/services/defect_jira_service.py
+1 app/services/defect_jira_service.py
 1 app/services/defect_promotion_service.py
 1 app/services/deletion_job_service.py
 4 app/services/duplicate_detection_service.py

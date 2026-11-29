@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -87,10 +87,24 @@ def _comparable(value: Any) -> Any:
     return value
 
 
+def _lower_word(value: Any) -> Any:
+    """A status or type as it is stored and compared: trimmed, lower-case.
+
+    The phases-complete check and the close-time rotation match the exact
+    lower-case words, so "Released" was stored and skipped both.
+    """
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+#: A release or phase status / phase type on write (the columns are ``String(30)`` / ``String(50)``).
+StatusWord = Annotated[str, BeforeValidator(_lower_word), Field(min_length=1, max_length=30)]
+PhaseTypeWord = Annotated[str, BeforeValidator(_lower_word), Field(min_length=1, max_length=50)]
+
+
 class PhaseIn(BaseModel):
     name: str
-    phase_type: str = "qa_testing"
-    status: str = "pending"
+    phase_type: PhaseTypeWord = "qa_testing"
+    status: StatusWord = "pending"
     description: Optional[str] = None
     order_index: int = 0
     planned_start: Optional[datetime] = None
@@ -103,8 +117,8 @@ class PhaseIn(BaseModel):
 
 class PhaseUpdate(BaseModel):
     name: Optional[str] = None
-    phase_type: Optional[str] = None
-    status: Optional[str] = None
+    phase_type: Optional[PhaseTypeWord] = None
+    status: Optional[StatusWord] = None
     #: Completing a phase whose gate does not say GO, on purpose.
     #:
     #: Enforcement without an override is an invariant that gets routed around:
@@ -139,7 +153,7 @@ class ReleaseIn(BaseModel):
     name: str
     version: Optional[str] = None
     description: Optional[str] = None
-    status: str = "planning"
+    status: StatusWord = "planning"
     planned_date: Optional[datetime] = None
     phases: list[PhaseIn] = []
 
@@ -170,7 +184,7 @@ class ReleaseUpdate(BaseModel):
     name: Optional[str] = None
     version: Optional[str] = None
     description: Optional[str] = None
-    status: Optional[str] = None
+    status: Optional[StatusWord] = None
     planned_date: Optional[datetime] = None
     released_at: Optional[datetime] = None
     release_type: Optional[ReleaseType] = None
@@ -194,7 +208,8 @@ class ReleaseSyncIn(BaseModel):
     #: than a silent no-op that reports "0 created" and looks like an empty
     #: milestone list.
     source: Literal["github", "jira", "gitlab"]  # W19 INT-05: gitlab = project milestones
-    #: Jira only. Falls back to the deployment's configured default key.
+    #: Jira only. Must be a Jira project this caller may use from the project
+    #: (422 otherwise); null reads the project's own key, else the configured default.
     jira_project_key: Optional[str] = None
 
 
@@ -392,6 +407,15 @@ async def get_release(
     return details
 
 
+async def _release_exists(db: AsyncSession, release_id: str) -> bool:
+    """Whether ``release_id`` names a release (a malformed id names none)."""
+    try:
+        wanted = uuid.UUID(str(release_id))
+    except ValueError:
+        return False
+    return (await db.execute(select(Release.id).where(Release.id == wanted))).scalar_one_or_none() is not None
+
+
 @router.get("/{release_id}/gate")
 async def get_release_gate(
     release_id: str,
@@ -411,6 +435,11 @@ async def get_release_gate(
     """
     gate = await release_gate_service.current_gate(db, release_id)
     if gate is None:
+        if not await _release_exists(db, release_id):
+            # An administrator passes the release guard without its existence
+            # check, so a release that does not exist read as "not evaluated
+            # yet" (found live, 2026-11-25).
+            raise HTTPException(status_code=404, detail="Release not found")
         raise HTTPException(status_code=404, detail="This release has not been evaluated yet")
     reasons = gate.get("blocking_reasons") or []
     if reasons:
@@ -521,9 +550,13 @@ async def sync_releases_from_external(
         elif body.source == "gitlab":
             summary = await gitlab_release_sync.sync_milestones(db, scoped)
         else:
-            summary = await jira_release_sync.sync_fix_versions(
-                db, scoped, body.jira_project_key
-            )
+            # The Jira account is shared by every project: fix versions are
+            # read from the project's own Jira project (else the instance
+            # default; a lead on a project without a key may name another).
+            from app.services.defect_jira_service import resolve_jira_project_key
+
+            jira_key = await resolve_jira_project_key(db, scoped, current_user, body.jira_project_key)
+            summary = await jira_release_sync.sync_fix_versions(db, scoped, jira_key)
     except (
         github_release_sync.GitHubSyncUnavailable,
         gitlab_release_sync.GitLabSyncUnavailable,
@@ -1122,7 +1155,8 @@ async def evaluate_release_phase_gate(
     of looking — which is also why the read endpoint above never records.
     """
     result = await release_phase_gate_service.evaluate_phase(
-        db, release_id, phase_id, record=record, created_by_id=current_user.id
+        db, release_id, phase_id, record=record, created_by_id=current_user.id,
+        include_release_blockers=True,
     )
     # The service stages the decision row; the router owns the transaction.
     await db.commit()

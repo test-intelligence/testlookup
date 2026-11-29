@@ -261,7 +261,8 @@ async def flaky_scores(
             }
             for row in rows
         ],
-        "total": len(rows),
+        # The matches, not the page: a list cut at ``limit`` used to report its own length.
+        "total": max(matched, len(rows)),
         "suppression": decision.to_dict(),
         # A filtered list LOOKS release-scoped, and here only half of it is:
         # membership is release-scoped, the score is not. Saying so in the
@@ -628,6 +629,10 @@ async def suite_detail(
 
 # ── Defects List ───────────────────────────────────────────────────────────
 
+#: ``resolution_status`` values the defects list answers: the stored statuses,
+#: the ACTIVE alias (OPEN and IN_PROGRESS) and the legacy CLOSED rows.
+_DEFECT_STATUS_FILTERS: tuple[str, ...] = ("OPEN", "IN_PROGRESS", "RESOLVED", "INVALID", "ACTIVE", "CLOSED")
+
 @router.get("/defects")
 @analytics_error_contract
 async def list_defects(
@@ -639,6 +644,10 @@ async def list_defects(
     db: AsyncSession = Depends(get_db),
 ):
     """Return defects for a project with optional resolution status filter.
+
+    ``resolution_status`` is OPEN, IN_PROGRESS, RESOLVED, INVALID, the alias
+    ACTIVE, or the legacy CLOSED (any case). Another word is a 422: it used
+    to answer an empty page, which read as "no such defects".
 
     VIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects
     whose originating execution ran in one of the releases (the run's primary
@@ -652,6 +661,12 @@ async def list_defects(
     found), so the page and the gate count the same set; the suite filter
     still places it through its execution.
     """
+    wanted_status = (resolution_status or "").strip().upper()
+    if wanted_status and wanted_status not in _DEFECT_STATUS_FILTERS:
+        raise HTTPException(
+            status_code=422,
+            detail="resolution_status must be one of " + ", ".join(_DEFECT_STATUS_FILTERS) + ".",
+        )
     payload = await analytics_service.list_defects(
         db,
         scope.project,
@@ -738,6 +753,14 @@ async def create_defect(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this project",
         )
+    # A pasted Jira link stores the issue key on the defect, where the status
+    # sync and a later status change act on it through the shared Jira
+    # account: the issue must belong to a Jira project this project may use.
+    linked_key = analytics_service._jira_key_from_url(payload.jira_ticket_url)
+    if linked_key:
+        from app.services.defect_jira_service import assert_jira_key_allowed
+
+        await assert_jira_key_allowed(db, payload.project_id, linked_key, current_user)
     body = payload.model_dump()  # model_dump() already coerces Enum → its .value string
     # ``create_manual_defect`` flushes so id + server defaults (created_at) are
     # populated on the row. VIZ-212: commit HERE rather than leaving it to the
@@ -952,10 +975,13 @@ async def classify_uncategorized_failures(
         )
 
     new_category = payload.category.value
+    # A person chose this label: a later pipeline run must not replace it (D-85).
+    from app.services.failure_category_sync import SOURCE_HUMAN
+
     await db.execute(
         update(TestCase)
         .where(TestCase.id.in_(tc_ids))
-        .values(failure_category=new_category)
+        .values(failure_category=new_category, failure_category_source=SOURCE_HUMAN)
     )
     await db.execute(
         update(AIAnalysis)

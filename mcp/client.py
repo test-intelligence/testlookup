@@ -9,15 +9,238 @@ Handles JWT authentication automatically:
 
 from __future__ import annotations
 
+import contextvars
+import ipaddress
+import logging
+import re
+import uuid
 from typing import Any, Optional
+from urllib.parse import quote
 
 import httpx
 
 from config import settings  # type: ignore[import]
+from telemetry_context import mark_backend_failure, note_backend_error, outgoing_operation_headers
+
+logger = logging.getLogger("testlookup.mcp.client")
 
 _stdio_access_token: Optional[str] = None
 _client: Optional[httpx.AsyncClient] = None
 _auth_client: Optional[httpx.AsyncClient] = None
+_plain_http_warned = False
+
+
+# ── Backend paths ─────────────────────────────────────────────────────────────
+#
+# Tool arguments are free strings chosen by the calling model. Put into a URL
+# path as they are, an id such as ``../reviews/<id>/accept?`` sends the request
+# to a different backend route than the tool is meant to call. So the request
+# helpers below only take a path built by ``path()``, which percent-encodes
+# every value, and they check the finished URL once more before sending.
+
+_STATIC_SEGMENT = re.compile(r"^[A-Za-z0-9_\-.]+$")
+_PLACEHOLDER = re.compile(r"^\{([A-Za-z_][A-Za-z0-9_]*)\}$")
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}", re.ASCII)
+
+
+def backend_request_id(response: httpx.Response) -> str | None:
+    """Read only bounded response correlation; it never supplies authorization."""
+    raw = response.headers.get("X-Request-ID")
+    return raw if isinstance(raw, str) and _REQUEST_ID.fullmatch(raw) else None
+
+
+try:  # The SDK shows a ToolError / ResourceError message to the caller and hides any other exception's text.
+    from mcp.server.mcpserver.exceptions import ResourceError as _ResourceError
+    from mcp.server.mcpserver.exceptions import ToolError as _ToolError
+except ImportError:  # pragma: no cover - the SDK is always installed where the server runs
+
+    class _ToolError(Exception):  # type: ignore[no-redef]
+        pass
+
+    class _ResourceError(Exception):  # type: ignore[no-redef]
+        pass
+
+
+class PathArgumentError(_ToolError, _ResourceError, ValueError):
+    """A tool or resource argument cannot be used as part of a backend path.
+
+    The message is written for the caller: it says which argument was refused
+    and what to pass instead.
+    """
+
+
+class BackendHTTPError(httpx.HTTPStatusError, _ToolError, _ResourceError):
+    """An anticipated SDK error with safe text and the original HTTP response.
+
+    Existing adapters can still catch HTTPStatusError and inspect the response.
+    Uncaught read-tool/resource errors retain correlation through the SDK's
+    deliberate-error boundary, which otherwise masks unexpected exceptions.
+    """
+
+
+def _raise_for_status(response: httpx.Response) -> None:
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        note_backend_error()
+        request_id = backend_request_id(response)
+        message = f"TestLookup API returned HTTP {response.status_code}"
+        if request_id:
+            message += f" [request_id={request_id}]"
+        raise BackendHTTPError(message, request=exc.request, response=response) from None
+
+
+class ApiPath(str):
+    """A backend path built by ``path()``; the only kind the request helpers send.
+
+    ``prefix`` is the fixed text of the template before its first value.
+    """
+
+    prefix: str
+
+    def __new__(cls, value: str, prefix: str) -> "ApiPath":
+        obj = super().__new__(cls, value)
+        obj.prefix = prefix
+        return obj
+
+
+class _UuidSegment:
+    __slots__ = ("value",)
+
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+
+def uuid_id(value: object) -> _UuidSegment:
+    """Mark a ``path()`` value that the backend route declares as a UUID."""
+    return _UuidSegment(value)
+
+
+def _shown(value: object) -> str:
+    text = repr(str(value))
+    return text if len(text) <= 60 else text[:57] + "...'"
+
+
+def _encode_segment(name: str, value: object) -> str:
+    if isinstance(value, _UuidSegment):
+        try:
+            return str(uuid.UUID(str(value.value).strip()))
+        except (ValueError, AttributeError, TypeError):
+            raise PathArgumentError(
+                f"{name} must be a UUID such as 123e4567-e89b-12d3-a456-426614174000, "
+                f"but got {_shown(value.value)}. Pass the id exactly as a list or search tool returned it."
+            ) from None
+    text = "" if value is None else str(value)
+    if text.strip() in ("", ".", ".."):
+        raise PathArgumentError(
+            f"{name} must not be empty, '.' or '..' (got {_shown(text)}). "
+            "Pass the id or key exactly as a list tool returned it."
+        )
+    return quote(text, safe="")
+
+
+def path(template: str, /, **values: object) -> ApiPath:
+    """Build a backend path from a fixed template and caller-supplied values.
+
+    ``path("/api/v1/runs/{run_id}/tests", run_id=uuid_id(run_id))``
+
+    The template is a literal: fixed segments plus ``{name}`` placeholders, each
+    a whole segment. Every value is percent-encoded with ``quote(value,
+    safe="")``, so ``/``, ``?``, ``#`` and ``%`` in it stay inside its own
+    segment; an empty value, ``.`` and ``..`` are refused. Wrap a value in
+    ``uuid_id()`` when the backend route takes a UUID: anything else is refused
+    here with a message the caller can act on, before any request is sent.
+    """
+    if not isinstance(template, str) or not template.startswith("/") or template.startswith("//"):
+        raise ValueError(f"path template must start with a single '/': {template!r}")
+    used: list[str] = []
+    built: list[str] = []
+    prefix_parts: list[str] = []
+    for part in template[1:].split("/"):
+        placeholder = _PLACEHOLDER.match(part)
+        if placeholder:
+            name = placeholder.group(1)
+            if name not in values:
+                raise ValueError(f"path template {template!r} needs a value for {name!r}")
+            if name in used:
+                raise ValueError(f"path template {template!r} repeats {name!r}")
+            used.append(name)
+            built.append(_encode_segment(name, values[name]))
+        elif _STATIC_SEGMENT.match(part) and part not in (".", ".."):
+            built.append(part)
+            if not used:
+                prefix_parts.append(part)
+        else:
+            raise ValueError(
+                f"path template {template!r} has a segment that is neither fixed text nor a "
+                f"{{name}} placeholder: {part!r}. Pass values as keyword arguments, never inside the template."
+            )
+    extra = sorted(set(values) - set(used))
+    if extra:
+        raise ValueError(f"path template {template!r} has no placeholder for {extra}")
+    prefix = "/" + "/".join(prefix_parts) + ("/" if used else "")
+    return ApiPath("/" + "/".join(built), prefix)
+
+
+def _checked_path(client: Any, target: object) -> ApiPath:
+    """Refuse anything but a ``path()`` result whose final URL stays under its fixed prefix."""
+    if not isinstance(target, ApiPath):
+        raise TypeError(
+            "The backend client only sends paths built with client.path(template, **values). "
+            f"Got a plain {type(target).__name__}: {str(target)[:80]!r}."
+        )
+    text = str(target)
+    inside = (
+        text.startswith(target.prefix)
+        and not text.startswith("//")
+        and not any(ch in text for ch in "?#\\")
+        and not any(segment in ("", ".", "..") for segment in text[1:].split("/"))
+    )
+    if inside and isinstance(client, httpx.AsyncClient):
+        # What httpx will really send: the base URL joined with the path.
+        final = client.build_request("GET", text).url
+        base = client.base_url
+        base_path = base.raw_path.split(b"?", 1)[0].rstrip(b"/")
+        inside = (
+            (final.scheme, final.host, final.port) == (base.scheme, base.host, base.port)
+            and final.raw_path == base_path + text.encode("ascii")
+            and final.raw_path.startswith(base_path + target.prefix.encode("ascii"))
+        )
+    if not inside:
+        raise PathArgumentError(
+            f"Refused to send the request: its path would leave {target.prefix!r}. "
+            "Pass ids exactly as a list or search tool returned them."
+        )
+    return target
+
+
+def _is_loopback(host: str) -> bool:
+    name = (host or "").strip("[]").lower()
+    if name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def warn_if_credentials_leave_in_plain_http() -> None:
+    """Log once per process when a login would send the password unencrypted off this machine."""
+    global _plain_http_warned
+    if _plain_http_warned:
+        return
+    try:
+        url = httpx.URL(settings.api_url)
+    except Exception:  # noqa: BLE001 - a malformed URL fails later, with httpx's own message
+        return
+    if url.scheme == "http" and not _is_loopback(url.host):
+        _plain_http_warned = True
+        logger.warning(
+            "TESTLOOKUP_API_URL is plain http to %s, which is not this machine: the TestLookup "
+            "username and password are sent unencrypted and anyone on the network path can read them. "
+            "Use an https:// URL. (This warning is logged once per process.)",
+            url.host,
+        )
 
 
 def _get_client() -> httpx.AsyncClient:
@@ -52,14 +275,44 @@ async def authenticate() -> Optional[str]:
         return None
 
     client = _get_client()
+    warn_if_credentials_leave_in_plain_http()
     # Backend expects OAuth2 form-encoded data, not JSON
     resp = await client.post(
         "/api/v1/auth/login",
         data={"username": settings.username, "password": settings.password},
+        headers=outgoing_operation_headers(),
     )
-    resp.raise_for_status()
-    _stdio_access_token = resp.json()["access_token"]
+    _raise_for_status(resp)
+    _stdio_access_token = access_token_from_login(resp.json())
     return _stdio_access_token
+
+
+class LoginNeedsSecondFactor(RuntimeError):
+    """The password was accepted but the account needs a second factor (TL-QA-23)."""
+
+
+def access_token_from_login(body: Any) -> str:
+    """The access token of a login answer, or ``LoginNeedsSecondFactor`` with a plain reason.
+
+    The sign-in route has three 200 shapes; two of them (``mfa_required``,
+    ``mfa_enrollment_required``) carry no access token. Reading the key blind
+    raised ``KeyError: 'access_token'`` out of every tool of such an account.
+    """
+    body = body if isinstance(body, dict) else {}
+    token = body.get("access_token")
+    if isinstance(token, str) and token:
+        return token
+    if body.get("mfa_enrollment_required"):
+        raise LoginNeedsSecondFactor(
+            "this workspace requires multi-factor authentication and the account has not set it up. "
+            "Enrol in the web UI first; a password alone cannot sign this account in here."
+        )
+    if body.get("mfa_required"):
+        raise LoginNeedsSecondFactor(
+            "the account has multi-factor authentication, which this password login cannot complete. "
+            "Connect over the network transport with that account's own TestLookup bearer token instead."
+        )
+    raise LoginNeedsSecondFactor("the sign-in answer carried no access token.")
 
 
 def _request_access_token() -> Optional[str]:
@@ -100,11 +353,29 @@ async def backend_ready() -> bool:
     return response.status_code == 200
 
 
+async def public_health() -> dict[str, Any]:
+    """Version and readiness from the two public probes, with no credential.
+
+    ``/health/ready`` answers 503 with the same body when a data store is
+    down, so that status is read, not raised.
+    """
+    client = _get_client()
+    merged: dict[str, Any] = {}
+    for probe in (path("/health/version"), path("/health/ready")):
+        resp = await client.get(_checked_path(client, probe), headers=outgoing_operation_headers())
+        if resp.status_code not in (200, 503):
+            _raise_for_status(resp)
+        body = resp.json()
+        if isinstance(body, dict):
+            merged.update(body)
+    return merged
+
+
 async def _auth_context() -> tuple[dict[str, str], bool]:
     """Return headers plus whether they belong to an authenticated MCP caller."""
     request_token = _request_access_token()
     if request_token is not None:
-        return {"Authorization": f"Bearer {request_token}"}, True
+        return {**outgoing_operation_headers(), "Authorization": f"Bearer {request_token}"}, True
 
     global _stdio_access_token
     if _stdio_access_token is None and settings.username:
@@ -114,7 +385,7 @@ async def _auth_context() -> tuple[dict[str, str], bool]:
         if _stdio_access_token
         else {}
     )
-    return headers, False
+    return {**outgoing_operation_headers(), **headers}, False
 
 
 async def _auth_headers() -> dict[str, str]:
@@ -129,8 +400,16 @@ def _clean_params(params: Optional[dict]) -> Optional[dict]:
     return {k: v for k, v in params.items() if v is not None}
 
 
-async def get(path: str, params: Optional[dict] = None) -> Any:
+def _with_extra_headers(headers: dict[str, str], extra_headers: Optional[dict]) -> dict:
+    """HTTP header names are case-insensitive; credentials remain auth-owned."""
+    protected = {"authorization", "x-api-key", *(name.lower() for name in headers)}
+    extras = {name: value for name, value in (extra_headers or {}).items() if name.lower() not in protected}
+    return {**extras, **headers}
+
+
+async def get(path: ApiPath, params: Optional[dict] = None) -> Any:
     client = _get_client()
+    path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
     resp = await client.get(path, params=_clean_params(params), headers=headers)
 
@@ -140,12 +419,34 @@ async def get(path: str, params: Optional[dict] = None) -> Any:
         headers, _ = await _auth_context()
         resp = await client.get(path, params=_clean_params(params), headers=headers)
 
-    resp.raise_for_status()
+    _raise_for_status(resp)
+    _last_total.set(_header_total(resp))
     return resp.json()
 
 
+#: ``X-Total-Count`` of this task's most recent ``get`` (a bare-list route's
+#: number of matches), or ``None`` when the answer carried none.
+_last_total: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("testlookup_last_total", default=None)
+
+
+def _header_total(resp: httpx.Response) -> Optional[int]:
+    raw = resp.headers.get("X-Total-Count")
+    return int(raw) if raw is not None and raw.isdigit() else None
+
+
+async def get_with_total(path: ApiPath, params: Optional[dict] = None) -> tuple[Any, Optional[int]]:
+    """``get``, plus the ``X-Total-Count`` the route sent (``None`` when it sent none).
+
+    For routes whose body is a bare list cut at a limit: the header is how
+    many rows matched, so a tool can say "50 of 120" instead of counting its page.
+    """
+    _last_total.set(None)
+    body = await get(path, params)
+    return body, _last_total.get()
+
+
 async def post(
-    path: str,
+    path: ApiPath,
     json_body: Optional[dict] = None,
     params: Optional[dict] = None,
     extra_headers: Optional[dict] = None,
@@ -153,9 +454,10 @@ async def post(
     """POST with the caller's auth. ``extra_headers`` (e.g. Idempotency-Key)
     are sent too, but can never override the auth headers."""
     client = _get_client()
+    path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
     resp = await client.post(
-        path, json=json_body, params=_clean_params(params), headers={**(extra_headers or {}), **headers},
+        path, json=json_body, params=_clean_params(params), headers=_with_extra_headers(headers, extra_headers),
     )
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
@@ -163,19 +465,20 @@ async def post(
         _stdio_access_token = None
         headers, _ = await _auth_context()
         resp = await client.post(
-            path, json=json_body, params=_clean_params(params), headers={**(extra_headers or {}), **headers},
+            path, json=json_body, params=_clean_params(params), headers=_with_extra_headers(headers, extra_headers),
         )
 
-    resp.raise_for_status()
+    _raise_for_status(resp)
     # Handle 204 No Content responses (empty body) gracefully.
     if resp.status_code == 204 or not resp.content:
         return None
     return resp.json()
 
 
-async def patch(path: str, json_body: Optional[dict] = None) -> Any:
+async def patch(path: ApiPath, json_body: Optional[dict] = None) -> Any:
     """PATCH helper — identical 401-retry semantics as ``post``."""
     client = _get_client()
+    path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
     resp = await client.patch(path, json=json_body, headers=headers)
 
@@ -185,15 +488,16 @@ async def patch(path: str, json_body: Optional[dict] = None) -> Any:
         headers, _ = await _auth_context()
         resp = await client.patch(path, json=json_body, headers=headers)
 
-    resp.raise_for_status()
+    _raise_for_status(resp)
     if resp.status_code == 204 or not resp.content:
         return None
     return resp.json()
 
 
-async def put(path: str, json_body: Optional[dict] = None) -> Any:
+async def put(path: ApiPath, json_body: Optional[dict] = None) -> Any:
     """PUT helper — used by config upserts (feature flags, quotas)."""
     client = _get_client()
+    path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
     resp = await client.put(path, json=json_body, headers=headers)
 
@@ -203,10 +507,29 @@ async def put(path: str, json_body: Optional[dict] = None) -> Any:
         headers, _ = await _auth_context()
         resp = await client.put(path, json=json_body, headers=headers)
 
-    resp.raise_for_status()
+    _raise_for_status(resp)
     if resp.status_code == 204 or not resp.content:
         return None
     return resp.json()
+
+
+def error_text(exc: Exception) -> str:
+    """One line for a tool that answers in text: the backend's reason, never the request URL.
+
+    ``str(exc)`` on an HTTP error is httpx's status line plus the backend URL,
+    and leaves out the ``detail`` that says why (a 409's state conflict, a
+    403's missing role). This keeps the status and the reason.
+    """
+    payload = error_payload(exc)
+    status = payload.get("status_code")
+    detail = payload.get("detail")
+    if isinstance(detail, (dict, list)):
+        detail = str(detail)[:500]
+    if status:
+        text = f"HTTP {status}" + (f": {detail}" if detail else "")
+        return text + (f" [request_id={payload['request_id']}]" if payload.get("request_id") else "")
+    said = " ".join(str(part) for part in (payload.get("error"), detail) if part)
+    return said or type(exc).__name__
 
 
 def error_payload(exc: Exception) -> dict[str, Any]:
@@ -218,8 +541,27 @@ def error_payload(exc: Exception) -> dict[str, Any]:
     validation errors (422) — instead of a stack trace.
     """
     payload: dict[str, Any] = {"ok": False, "error": str(exc)}
+    if isinstance(exc, httpx.HTTPError):
+        mark_backend_failure()
+    if isinstance(exc, httpx.TimeoutException):
+        # TL-QA-22: httpx timeouts have an empty message, so this read
+        # ``error: ""``. A timed-out write may still have been applied.
+        payload.update(
+            code="timeout",
+            error=f"The TestLookup API did not answer in time ({type(exc).__name__}).",
+            detail="No answer was received. If this was a write it may or may not have been applied: "
+            "read the record back before retrying.",
+        )
+    elif isinstance(exc, httpx.TransportError):
+        payload.update(
+            code="unreachable",
+            error=str(exc) or f"The TestLookup API could not be reached ({type(exc).__name__}).",
+        )
     if isinstance(exc, httpx.HTTPStatusError):
         payload["status_code"] = exc.response.status_code
+        request_id = backend_request_id(exc.response)
+        if request_id:
+            payload["request_id"] = request_id
         try:
             detail = exc.response.json().get("detail")
         except Exception:
@@ -229,9 +571,10 @@ def error_payload(exc: Exception) -> dict[str, Any]:
     return payload
 
 
-async def delete(path: str) -> None:
+async def delete(path: ApiPath) -> None:
     """DELETE helper — most endpoints return 204 No Content."""
     client = _get_client()
+    path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
     resp = await client.delete(path, headers=headers)
 
@@ -241,5 +584,5 @@ async def delete(path: str) -> None:
         headers, _ = await _auth_context()
         resp = await client.delete(path, headers=headers)
 
-    resp.raise_for_status()
+    _raise_for_status(resp)
     return None

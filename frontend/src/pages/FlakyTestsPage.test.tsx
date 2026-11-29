@@ -56,7 +56,8 @@ const quarantineMock = vi.hoisted(() => ({
   release: vi.fn(),
   propose: vi.fn(),
 }))
-vi.mock('@/services/flakyQuarantineService', () => ({ flakyQuarantineService: quarantineMock }))
+vi.mock('@/services/flakyQuarantineService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/services/flakyQuarantineService')>(), flakyQuarantineService: quarantineMock }))
 
 vi.mock('@/hooks/useFeatureFlags', () => ({
   useFeatureFlagStatus: (key: string) => (key === 'flaky_auto_quarantine' ? state.quarantineOn : undefined),
@@ -64,6 +65,13 @@ vi.mock('@/hooks/useFeatureFlags', () => ({
 
 vi.mock('@/hooks/usePermissions', () => ({
   usePermissions: () => ({ canAccessManagement: state.canAccessManagement, isQaEngineer: state.isQaEngineer }),
+}))
+
+// D-43: the quarantine tables read offline mode from the AI mode setting (online here).
+vi.mock('@/hooks/useAIConfig', () => ({ useAIConfig: () => ({ data: { ai_offline_mode: false } }) }))
+vi.mock('@/hooks/useJiraDefects', () => ({
+  useJiraDefectMetadata: () => ({ metadata: undefined, isLoading: true, isError: false }),
+  useJiraDefectPreview: () => ({ preview: undefined, isLoading: true, isError: false }),
 }))
 
 vi.mock('@/store/projectStore', () => ({
@@ -256,7 +264,11 @@ describe('FlakyTestsPage — the page', () => {
 
   it('names the window and agrees in number in the subtitle', async () => {
     renderPage()
-    expect(await screen.findByText('2 flaky tests · 1 quarantine candidate · last 30 days')).toBeInTheDocument()
+    // D-49: the header names both counts -- every row the Detected tab lists (3) and the flaky ones
+    // among them (2) -- so it agrees with the tab label instead of reading 2 beside "Detected 3".
+    expect(
+      await screen.findByText('3 tests flagged · 2 flaky (pass and fail alternately) · 1 quarantine candidate · last 30 days'),
+    ).toBeInTheDocument()
   })
 
   it('carries the counts in the tab labels', async () => {

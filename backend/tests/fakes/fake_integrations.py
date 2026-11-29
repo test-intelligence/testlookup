@@ -51,7 +51,8 @@ refuses.
   and ``/api/v3``) takes ``Authorization: Bearer <App JWT>`` -- RS256, ``iss`` =
   the App id, signed by the key registered with ``POST /_fake/github/app``, not
   expired, issued at most 10 minutes ahead -- and answers 201 ``{token:
-  "ghs_…", expires_at}``; the token then reads the installation's repos like a
+  "ghs_…", expires_at}``; ``GET /installation/repositories`` lists only that
+  installation's selected repositories, and the token reads those repos like a
   PAT. A bad JWT is 401 ``A JSON web token could not be decoded``, an unknown
   installation 404. The request log's ``token_kind`` says ``installation``
   (a ``ghs_`` token), ``app_jwt`` or ``pat``.
@@ -732,7 +733,15 @@ async def _add_comment(request: Request, state: FakeState) -> Response:
 
 _JQL_LABEL = re.compile(r'^\s*labels\s*=\s*"([^"]+)"\s*(ORDER BY created (ASC|DESC))?\s*$', re.I)
 _JQL_PROJECT = re.compile(r'^\s*project\s*=\s*"?([A-Z][A-Z0-9_]*)"?\s*$', re.I)
-_JQL_PARENT = re.compile(r'^\s*"Epic Link"\s*=\s*([A-Z0-9_-]+)\s+OR\s+parent\s*=\s*([A-Z0-9_-]+)\s*$', re.I)
+# The issue key may be quoted, as real Jira accepts and the knowledge connector sends.
+_JQL_PARENT = re.compile(
+    r'^\s*"Epic Link"\s*=\s*"?([A-Z0-9_-]+)"?\s+OR\s+parent\s*=\s*"?([A-Z0-9_-]+)"?\s*$', re.I
+)
+# The same search kept to one Jira project: what the knowledge connector sends.
+_JQL_PARENT_IN_PROJECT = re.compile(
+    r'^\s*\(\s*"Epic Link"\s*=\s*"?([A-Z0-9_-]+)"?\s+OR\s+parent\s*=\s*"?([A-Z0-9_-]+)"?\s*\)'
+    r'\s+AND\s+project\s*=\s*"?([A-Z][A-Z0-9_]*)"?\s*$', re.I
+)
 
 
 async def _search_jql(request: Request, state: FakeState) -> Response:
@@ -746,6 +755,12 @@ async def _search_jql(request: Request, state: FakeState) -> Response:
         found = [i for i in issues if i["fields"]["project"]["key"] == m.group(1).upper()]
     elif (m := _JQL_PARENT.match(jql)):
         found = [i for i in issues if (i["fields"].get("parent") or {}).get("key") in (m.group(1), m.group(2))]
+    elif (m := _JQL_PARENT_IN_PROJECT.match(jql)):
+        found = [
+            i for i in issues
+            if (i["fields"].get("parent") or {}).get("key") in (m.group(1), m.group(2))
+            and i["fields"]["project"]["key"] == m.group(3).upper()
+        ]
     else:
         return _jira_error(400, [f"The fake understands only label, project and epic-children JQL, not: {jql}"])
     wanted = {n.strip() for n in request.query_params.get("fields", "").split(",") if n.strip()}
@@ -826,7 +841,8 @@ def _service_of(path: str) -> Optional[str]:
         return "ocp"
     if path.startswith("/api/v4/projects/"):
         return "gitlab"
-    if path.startswith("/api/v3/") or path.startswith("/repos/") or path == "/rate_limit" or path.startswith("/app/"):
+    if (path.startswith("/api/v3/") or path.startswith("/repos/") or path == "/rate_limit"
+            or path.startswith("/app/") or path.startswith("/installation/")):
         return "github"
     if path.startswith("/hooks/"):
         return "hooks"
@@ -1180,6 +1196,17 @@ async def _github(request: Request, state: FakeState, path: str, method: str) ->
         )
     if path == "/rate_limit":
         return JSONResponse({"rate": {"limit": 5000, "remaining": 4999, "used": 1}})
+    if path == "/installation/repositories":
+        if not pat or not pat.startswith("ghs_"):
+            return JSONResponse({"message": "Bad credentials"}, status_code=401)
+        visible = sorted(state.github_tokens.get(pat, set()))
+        per_page = max(1, min(100, int(request.query_params.get("per_page", "30"))))
+        page = max(1, int(request.query_params.get("page", "1")))
+        selected = visible[(page - 1) * per_page:page * per_page]
+        return JSONResponse({
+            "total_count": len(visible),
+            "repositories": [{"full_name": repo} for repo in selected],
+        })
     m = re.fullmatch(r"/repos/([^/]+)/([^/]+)(/.*)?", path)
     if not m:
         return _gh_not_found()

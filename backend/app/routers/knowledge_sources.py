@@ -5,16 +5,18 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.deps import (
     get_current_active_user,
     require_knowledge_source_access,
     require_role,
 )
 from app.db.postgres import get_db
-from app.models.postgres import User, UserRole
+from app.models.postgres import KnowledgeSourceType, User, UserRole
 from app.models.schemas import (
     ConnectorConfigTestRequest,
     ConnectorTestResult,
+    KnowledgeConfluenceSpaceScopeUpdate,
     KnowledgeDomainAllowlistUpdate,
     KnowledgeSourceCreate,
     KnowledgeSourceFreshnessResponse,
@@ -28,6 +30,12 @@ from app.services import knowledge_source_service as svc
 from app.services.activity.service import ActorRef, record as record_activity
 
 router = APIRouter(prefix="/api/v1/knowledge-sources", tags=["Knowledge Sources"])
+
+_OFFLINE_CONNECTION_TEST_TYPES: frozenset[str] = frozenset({
+    KnowledgeSourceType.JIRA_ISSUE.value,
+    KnowledgeSourceType.JIRA_EPIC.value,
+    KnowledgeSourceType.CONFLUENCE_PAGE.value,
+})
 
 
 # ── RAG-1: Source CRUD ────────────────────────────────────────────────────────
@@ -205,6 +213,13 @@ async def test_connector(
     # it may be tested while RAG is on for any project (allow-lists apply
     # to the project-scoped endpoints, not to this one).
     await svc.require_rag_enabled_async(db, any_scope=True)
+    if settings.AI_OFFLINE_MODE and payload.source_type in _OFFLINE_CONNECTION_TEST_TYPES:
+        return ConnectorTestResult(
+            success=False,
+            latency_ms=0,
+            error="offline_mode",
+            detail="AI_OFFLINE_MODE is enabled — outbound calls are disabled",
+        )
     from app.services.connectors.registry import bind_to_deployment, get_connector
     try:
         connector = get_connector(payload.source_type)
@@ -242,3 +257,45 @@ async def update_domain_allowlist(
     domains = await svc.set_domain_allowlist(db, payload.domains)
     await db.commit()
     return {"domains": domains}
+
+
+# ── Confluence space scope (security review 2026-11-20, TL-01) ────────────────
+#
+# Which Confluence spaces a project's knowledge sources may read with the
+# deployment's Confluence account. ADMIN only, reads included: the answer
+# lists project ids and the spaces of other teams.
+
+
+@router.get(
+    "/governance/confluence-spaces",
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
+)
+async def get_confluence_space_scope(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
+    return await svc.get_confluence_space_scope(db)
+
+
+# activity: none -- an instance setting an ADMIN changes for every project at once; it has no single project's feed. Recorded in settings_audit_log.
+@router.put(
+    "/governance/confluence-spaces",
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
+)
+async def update_confluence_space_scope(
+    payload: KnowledgeConfluenceSpaceScopeUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    from app.services.settings_audit_service import log_settings_change
+
+    scope = await svc.set_confluence_space_scope(
+        db, payload.default, {str(pid): keys for pid, keys in payload.projects.items()},
+    )
+    # Who widened or narrowed what the Confluence account may copy, and when.
+    await log_settings_change(
+        db, svc.CONFLUENCE_SPACE_SCOPE_SETTINGS_KEY, "updated", current_user,
+        changed_fields=["default", "projects"],
+    )
+    await db.commit()
+    return scope

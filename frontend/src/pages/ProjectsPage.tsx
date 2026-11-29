@@ -10,7 +10,7 @@
  * ancestor of either.
  */
 import { Fragment, useState, useEffect, useCallback } from 'react'
-import { Edit3, FlaskConical, Plus, Trash2 } from 'lucide-react'
+import { ArchiveX as ArchiveIcon, Edit3, FlaskConical, Plus } from 'lucide-react'
 import PageHeader from '@/components/ui/PageHeader'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
@@ -19,6 +19,7 @@ import { useSlotCloser } from '@/hooks/useSlotCloser'
 import { projectsService } from '@/services/projectsService'
 import { useProjectStore } from '@/store/projectStore'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useAIConfig } from '@/hooks/useAIConfig'
 import type { Project, ProjectUpdate } from '@/types/projects'
 import { formatDay, fromNow } from '@/utils/formatters'
 import { fieldErrorsFrom } from '@/utils/fieldErrors'
@@ -89,10 +90,16 @@ export default function ProjectsPage() {
   const [saving, setSaving] = useState(false)
   // W10: a field-level 422 on create, shown under its field.
   const [newErrors, setNewErrors] = useState<Record<string, string>>({})
+  // D-81: New Project's optional integration fields start collapsed; an error in one opens them.
+  const [showIntegrations, setShowIntegrations] = useState(false)
+  const integrationsShown = showIntegrations || Boolean(newErrors.jira_project_key || newErrors.ocp_namespace)
   const setActiveProject = useProjectStore(s => s.setActiveProject)
   const refreshProjects = useProjectStore(s => s.refreshProjects)
   const { isAdmin, isQaLead } = usePermissions()
   const canEdit = isAdmin || isQaLead
+  // D-81: every role may read the effective offline ceiling (GET /settings/ai/mode).
+  const { data: aiMode } = useAIConfig()
+  const offline = aiMode?.ai_offline_mode === true
 
   const load = useCallback(
     () => refreshProjects().then(setProjects).catch(() => {}),
@@ -122,8 +129,15 @@ export default function ProjectsPage() {
       closeForm('new')
       setForm(EMPTY_FORM)
       // Refresh the shared store so the TopBar dropdown updates immediately,
-      // then make the new project the active selection.
-      await load()
+      // then make the new project the active selection. D-125: a list request
+      // already in flight when the create committed is shared and answers the
+      // OLD list; then the new project is missing from the picker and a later
+      // refresh drops the selection. Read once more in that case.
+      let list = await refreshProjects().catch(() => null)
+      if (list && created?.id && !list.some((p) => p.id === created.id)) {
+        list = await refreshProjects().catch(() => list)
+      }
+      if (list) setProjects(list)
       if (created?.id) setActiveProject(created)
     } catch (err) {
       // W10 INT-03: a field-level 422 (an OpenShift namespace that is not a DNS label) shows under its field.
@@ -197,7 +211,9 @@ export default function ProjectsPage() {
               <label htmlFor="np-slug" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">Slug *</label>
               <input id="np-slug" type="text" className="input font-mono text-sm" placeholder="e.g. payment-gateway-api"
                 value={form.slug} onChange={e => { setForm(f => ({ ...f, slug: slugify(e.target.value) })); setNewErrors(x => withoutError(x, 'slug')) }} required
-                aria-describedby={describedBy(newErrors.slug && 'np-slug-error')} />
+                aria-describedby={describedBy('np-slug-hint', newErrors.slug && 'np-slug-error')} />
+              {/* D-81: the slug is fixed after creation (the guide says so; the form did not). */}
+              <p id="np-slug-hint" className="mt-1 text-xs text-[var(--color-text-muted)]">Used in links and API calls. It cannot be changed later.</p>
               <FieldError id="np-slug-error" field="slug" message={newErrors.slug} />
             </div>
             <div>
@@ -207,10 +223,22 @@ export default function ProjectsPage() {
                 aria-describedby={describedBy(newErrors.description && 'np-desc-error')} />
               <FieldError id="np-desc-error" field="description" message={newErrors.description} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            {/* D-81: the two integration fields are optional, and unused while offline mode is on. */}
+            <div data-np-integrations="" data-open={integrationsShown ? '' : undefined}
+              className="rounded-md border border-[var(--color-border)] px-3 py-2">
+              <button type="button" aria-expanded={integrationsShown} aria-controls="np-integrations-fields"
+                onClick={() => setShowIntegrations(v => !v)}
+                className="text-xs font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
+                Integrations (optional)
+              </button>
+              {offline && (
+                <p data-np-offline="" className="mt-2 text-xs text-[var(--color-text-muted)]">Not used while offline mode is on.</p>
+              )}
+            <div id="np-integrations-fields" hidden={!integrationsShown} className="mt-3 grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="np-jira" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">Jira Project Key</label>
                 <input id="np-jira" type="text" className="input font-mono text-sm" placeholder="e.g. PAY"
+                  disabled={!isAdmin} title={isAdmin ? undefined : 'Only an administrator can change this: it decides which Jira project this project may use.'}
                   value={form.jira_project_key} onChange={e => { setForm(f => ({ ...f, jira_project_key: e.target.value.toUpperCase() })); setNewErrors(x => withoutError(x, 'jira_project_key')) }}
                   aria-describedby={describedBy(newErrors.jira_project_key && 'np-jira-error')} />
                 <FieldError id="np-jira-error" field="jira_project_key" message={newErrors.jira_project_key} />
@@ -222,6 +250,7 @@ export default function ProjectsPage() {
                   aria-describedby={describedBy(newErrors.ocp_namespace && 'np-ocp-error')} />
                 <FieldError id="np-ocp-error" field="ocp_namespace" message={newErrors.ocp_namespace} />
               </div>
+            </div>
             </div>
           </div>
         </InlineFormSection>
@@ -279,14 +308,18 @@ export default function ProjectsPage() {
               </div>
             </div>
             {canEdit && (
-              <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button onClick={(e) => { e.stopPropagation(); slot.open(editKey) }}
+              // D-66: each button is named for its project; Archive shows an archive box (not a red bin, which read as
+              // Delete) in the neutral colour until hover, a little apart from Edit.
+              <div className="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button type="button" onClick={(e) => { e.stopPropagation(); slot.open(editKey) }}
+                  aria-label={`Edit ${p.name}`}
                   className="p-1.5 bg-[var(--color-bg-secondary)] hover:bg-[var(--color-bg-hover)] rounded text-[var(--color-text)] hover:text-[var(--color-text-secondary)] transition-colors" title="Edit">
-                  <Edit3 className="h-3.5 w-3.5" />
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-                <button onClick={(e) => { e.stopPropagation(); setConfirmingArchive(p.id) }}
-                  className="p-1.5 bg-[var(--color-bg-secondary)] hover:bg-[var(--color-bg-hover)] rounded text-[var(--status-failed)] hover:text-[var(--status-failed)] transition-colors" title="Archive">
-                  <Trash2 className="h-3.5 w-3.5" />
+                <button type="button" onClick={(e) => { e.stopPropagation(); setConfirmingArchive(p.id) }}
+                  aria-label={`Archive ${p.name}`}
+                  className="p-1.5 bg-[var(--color-bg-secondary)] hover:bg-[var(--color-bg-hover)] rounded text-[var(--color-text-secondary)] hover:text-[var(--status-failed)] transition-colors" title="Archive">
+                  <ArchiveIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -406,6 +439,7 @@ function ArchivedProjects({ onRestored }: { onRestored: () => void }) {
 // ── Edit Project (in the page, after its card) ──────────────────────────────────────────────────────
 
 function EditProjectModal({ project, onClose, onSaved, slot }: { project: Project; onClose: () => void; onSaved: () => void; slot?: InlineSlot }) {
+  const { isAdmin } = usePermissions()
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
   const [jiraKey, setJiraKey] = useState(project.jira_project_key ?? '')
@@ -432,7 +466,7 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
       const updates: ProjectUpdate = {}
       if (name !== project.name) updates.name = name.trim()
       if (description !== (project.description ?? '')) updates.description = description || null
-      if (jiraKey !== (project.jira_project_key ?? '')) updates.jira_project_key = jiraKey.toUpperCase() || null
+      if (jiraKey !== (project.jira_project_key ?? '')) updates.jira_project_key = jiraKey.toUpperCase()
       // A cleared index / namespace is sent as "" (a null was dropped by the PUT, so it could not be cleared);
       // a stored "" reads as unset, handing the key back to the deployment's value.
       if (splunkIndex !== (project.splunk_index ?? '')) updates.splunk_index = splunkIndex
@@ -562,6 +596,7 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
               <div className="min-w-0">
                 <label htmlFor="ep-jira" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">Jira Project Key</label>
                 <input id="ep-jira" type="text" className="input font-mono text-sm" value={jiraKey}
+                  disabled={!isAdmin} title={isAdmin ? undefined : 'Only an administrator can change this: it decides which Jira project this project may use.'}
                   onChange={e => { setJiraKey(e.target.value.toUpperCase()); clearError('jira_project_key') }} placeholder="PAY"
                   aria-describedby={describedBy(errors.jira_project_key && 'ep-jira-error')} />
                 <FieldError id="ep-jira-error" field="jira_project_key" message={errors.jira_project_key} />

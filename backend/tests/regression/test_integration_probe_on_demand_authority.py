@@ -47,9 +47,10 @@ async def test_on_demand_probe_uses_resolved_runtime_config(monkeypatch, provide
         resolve,
     )
 
+    # A deployment-wide probe (no project named) needs the ADMIN role.
     result = await integration_health.trigger_probe(
         provider=provider,
-        current_user=SimpleNamespace(),
+        current_user=SimpleNamespace(role="ADMIN"),
         db=db,
     )
 
@@ -82,7 +83,9 @@ async def test_unknown_provider_is_rejected_without_running_all_probes(monkeypat
 @pytest.mark.asyncio
 async def test_jira_probe_uses_resolved_endpoint_and_credentials(monkeypatch):
     client = SimpleNamespace(get=AsyncMock(return_value=_Response()))
-    monkeypatch.setattr(integration_probe_service, "get_http_client", lambda: client)
+    monkeypatch.setattr(
+        integration_probe_service, "get_integration_http_client", lambda: client
+    )
     monkeypatch.setattr(integration_probe_service, "_offline_hard_gate", lambda _provider: None)
 
     result = await integration_probe_service.probe_jira({
@@ -128,7 +131,9 @@ async def test_bearer_probes_use_resolved_config(
     monkeypatch, probe_name, config, expected_url, expected_header,
 ):
     client = SimpleNamespace(get=AsyncMock(return_value=_Response()))
-    monkeypatch.setattr(integration_probe_service, "get_http_client", lambda: client)
+    monkeypatch.setattr(
+        integration_probe_service, "get_integration_http_client", lambda: client
+    )
     monkeypatch.setattr(integration_probe_service, "_offline_hard_gate", lambda _provider: None)
 
     result = await getattr(integration_probe_service, probe_name)(config)

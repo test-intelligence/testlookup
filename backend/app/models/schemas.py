@@ -3,12 +3,13 @@ import json
 import re
 import uuid
 from datetime import date, datetime
-from typing import Any, ClassVar, Dict, List, Literal, Optional, Union
+from typing import Annotated, Any, ClassVar, Dict, List, Literal, Optional, Union
 
 from pydantic import (
     AliasChoices,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
@@ -55,6 +56,7 @@ from app.core.search_vocab import (
 # W13 (TCL-01): the saved case view's rules and sentences live with the
 # test-library vocabulary, which the services, the routers and the tests import too.
 from app.core.test_library_vocab import (
+    AUTOMATION_STATUSES,
     AUTOMATION_TARGET_DEFAULT,
     CASE_AUTOMATION_FILTERS,
     CASE_FILTER_MAX_VALUES,
@@ -68,6 +70,8 @@ from app.core.test_library_vocab import (
     CASE_VIEW_SUITE_MAX,
     CASE_VIEW_TYPE_MAX,
     CASE_VIEW_VALUE_SENTENCE,
+    PRIORITY_ALIASES,
+    PRIORITY_INVALID_SENTENCE,
     LIFECYCLE_STATES,
     OWNER_ME,
     TEST_CASE_VIEW_KIND,
@@ -168,11 +172,54 @@ class TimestampMixin(BaseModel):
 MAX_PASSWORD_LENGTH = 128
 
 
+#: What a NEW username may hold: letters, digits, ".", "_" and "-". No "@", so
+#: a username can never equal somebody's e-mail address. Sign-in looks a name
+#: up as "username or e-mail", and a username equal to another user's e-mail
+#: made that user's sign-in fail. Applied where a person chooses a username
+#: (register, invitation accept, admin create and rename). NOT applied to SCIM,
+#: where the identity provider often sends the e-mail as ``userName``, nor to
+#: rows that already exist: those keep signing in.
+USERNAME_PATTERN = r"^[\w.-]+$"
+_USERNAME_RE = re.compile(USERNAME_PATTERN)
+USERNAME_RULE_DETAIL = (
+    "A username may contain only letters, digits, '.', '_' and '-'. "
+    "Choose a name without '@', spaces or other symbols (an e-mail address cannot be a username)."
+)
+
+
+def check_new_username(value: Optional[str]) -> Optional[str]:
+    """Refuse a new username that holds anything but letters, digits, ``.``, ``_``, ``-``."""
+    if value is not None and not _USERNAME_RE.fullmatch(value):
+        raise PydanticCustomError("username_characters", USERNAME_RULE_DETAIL)
+    return value
+
+
+#: Extra job roles a person may hold beside their primary role (enterprise roles D-16). A request listing
+#: anything else is a 422. ``permissions.EXTRA_ROLE_CHOICES`` is the same list (a test keeps them equal).
+ExtraRole = Literal["RELEASE_MANAGER", "PROJECT_MANAGER", "PRODUCT_MANAGER", "DEVELOPER"]
+
+
+def _stored_extra_roles(value: Any) -> list[str]:
+    """``additional_roles`` read from a row: NULL is ``[]``; anything but a job role is dropped."""
+    from app.core.permissions import job_roles_in
+
+    return [role.value for role in job_roles_in(value)]
+
+
+#: ``additional_roles`` in a response (enum order, never NULL).
+StoredExtraRoles = Annotated[List[UserRole], BeforeValidator(_stored_extra_roles)]
+
+
 class UserCreate(BaseModel):
     email: EmailStr
-    username: str = Field(..., min_length=3, max_length=50)
+    username: str = Field(..., min_length=3, max_length=50, json_schema_extra={"pattern": USERNAME_PATTERN})
     full_name: Optional[str] = Field(None, max_length=255)
     password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("username")
+    @classmethod
+    def _username_characters(cls, value):
+        return check_new_username(value)
 
 
 class UserResponse(TimestampMixin):
@@ -580,8 +627,9 @@ class MfaEnrollConfirmResponse(BaseModel):
     enabled: Literal[True] = True
     # Shown exactly once. Only digests are stored server-side.
     recovery_codes: List[str]
-    # Present only on the forced-enrollment path, where confirming enrollment
-    # is also what completes the login.
+    # Successful confirmation invalidates every older session, so both the
+    # voluntary and forced paths return the single MFA-assured replacement.
+    # Optional remains for wire compatibility with older pre-fix servers.
     tokens: Optional[TokenResponse] = None
 
 
@@ -616,10 +664,9 @@ class MfaStatusResponse(BaseModel):
     enabled: bool
     enrolled_at: Optional[datetime] = None
     recovery_codes_remaining: int = 0
-    # Does workspace policy require this user to hold a second factor?
+    # Does workspace policy require MFA for this user's local password sign-in?
     required_by_policy: bool = False
-    # True when an external IdP owns this account, so the local requirement
-    # does not apply to it.
+    # True when the account is IdP-linked. It may also have a local factor.
     sso_managed: bool = False
     # True when the account is flagged as enrolled but the stored seed cannot
     # be read — MFA is broken, not off, and login is denied until it is fixed.
@@ -629,6 +676,8 @@ class MfaStatusResponse(BaseModel):
 class MfaPolicyRead(BaseModel):
     require_mfa: bool
     required_for_role: Optional[UserRole] = None
+    #: Enterprise roles E00-S05: roles that need MFA whatever the floor (primary or extra role).
+    required_roles: List[UserRole] = Field(default_factory=list)
     lockout_enabled: bool
     lockout_threshold: int
     lockout_duration_minutes: int
@@ -636,7 +685,10 @@ class MfaPolicyRead(BaseModel):
 
 class MfaPolicyUpdate(BaseModel):
     require_mfa: Optional[bool] = None
+    #: A rank (VIEWER .. ADMIN); a job role is refused (400) -- name it in ``required_roles`` instead.
     required_for_role: Optional[UserRole] = None
+    #: ``[]`` clears the list; omitted keeps it. AGENT is refused (agents never hold a second factor).
+    required_roles: Optional[List[UserRole]] = Field(None, max_length=10)
     lockout_enabled: Optional[bool] = None
     lockout_threshold: Optional[int] = Field(None, ge=3, le=100)
     lockout_duration_minutes: Optional[int] = Field(None, ge=1, le=1440)
@@ -701,6 +753,8 @@ class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=255)
     slug: str = Field(..., min_length=2, max_length=100, pattern=r"^[a-z0-9-]+$")
     description: Optional[str] = Field(None, max_length=2000)
+    # Instance ADMIN only (routers/projects.refuse_jira_key_change): it binds
+    # the Jira project this project's members may reach.
     jira_project_key: Optional[str] = Field(None, max_length=50)
     splunk_index: Optional[str] = Field(None, max_length=255)
     ocp_namespace: Optional[str] = Field(None, max_length=255)
@@ -712,6 +766,18 @@ class ProjectCreate(BaseModel):
     # already have ProjectMember.role=QA_LEAD on this project (or be ADMIN).
     # The router enforces the role check.
     default_qa_lead_user_id: Optional[uuid.UUID] = None  # migration 0079
+
+    @field_validator("slug", mode="after")
+    @classmethod
+    def _slug_is_not_a_reserved_folder(cls, value: str) -> str:
+        # The object store archives HTTP uploads under "uploads/"; a project
+        # with that slug would share the folder (services/minio_sentinel.py).
+        if value == "uploads":
+            raise PydanticCustomError(
+                "reserved_slug",
+                'The slug "uploads" is reserved for stored upload files. Choose another slug.',
+            )
+        return value
 
     # W10 INT-03: validated at save (422 with a fixed sentence); an empty
     # value is stored as None on create.
@@ -730,6 +796,7 @@ class ProjectUpdate(BaseModel):
     """Partial update for project attributes. None = keep existing."""
     name: Optional[str] = Field(None, min_length=2, max_length=255)
     description: Optional[str] = Field(None, max_length=2000)
+    # A CHANGED value needs an instance ADMIN (routers/projects.refuse_jira_key_change).
     jira_project_key: Optional[str] = Field(None, max_length=50)
     splunk_index: Optional[str] = Field(None, max_length=255)
     ocp_namespace: Optional[str] = Field(None, max_length=255)
@@ -2112,7 +2179,7 @@ class MyFailureListResponse(BaseModel):
 class MetricCard(BaseModel):
     value: Any
     trend: Optional[float] = None  # Percentage change vs previous period
-    trend_direction: Optional[str] = None  # "up" | "down" | "flat"
+    trend_direction: Optional[str] = None  # "up" | "down" | "flat" | "none" (D-25: no fair earlier window)
 
 
 #: ``GET /metrics/summary`` fields that honour ``suite_name`` but NOT
@@ -2629,6 +2696,23 @@ class QualityGateEvaluationResult(BaseModel):
 LEGACY_EVENT_ALIASES: Dict[str, str] = {"flaky_test_detected": "test.newly_flaky"}
 
 
+def reject_unknown_notification_events(values: List[str]) -> List[str]:
+    """``values`` unchanged, or a ValueError naming the entries that are not events.
+
+    A preference for ``run.failed`` (a typo of ``run_failed``) was stored and
+    then never fired, with nothing to say why.
+    """
+    from app.models.postgres import NotificationEventType
+
+    known = {event.value for event in NotificationEventType} | set(LEGACY_EVENT_ALIASES)
+    unknown = sorted({str(value) for value in values if value not in known})
+    if unknown:
+        raise ValueError(
+            "unknown notification event(s): " + ", ".join(unknown) + ". Valid: " + ", ".join(sorted(known)) + "."
+        )
+    return values
+
+
 def normalise_notification_events(values: List[str]) -> List[str]:
     """Map retired aliases to their event and drop duplicates, first occurrence kept, order kept.
 
@@ -2676,7 +2760,7 @@ class NotificationPreferenceCreate(BaseModel):
     @classmethod
     def _normalise_events(cls, v: List[str]) -> List[str]:
         # "flaky_test_detected" is stored as "test.newly_flaky"; duplicates dropped.
-        return normalise_notification_events(v)
+        return normalise_notification_events(reject_unknown_notification_events(v))
 
 
 class NotificationPreferenceResponse(BaseModel):
@@ -3316,6 +3400,27 @@ class AgentPipelineReviewSummary(BaseModel):
     settled_at: Optional[datetime] = None
 
 
+class AgentPipelineStageIssue(BaseModel):
+    """One stage of a degraded pipeline that failed or fell back (D-153)."""
+
+    stage_name: str
+    status: str
+    fallback_reason: Optional[str] = None
+    error_category: Optional[str] = None
+
+
+class AgentPipelineStageQuality(BaseModel):
+    """Why a pipeline is DEGRADED, for the tag's title (D-153).
+
+    ``stages_run`` counts the stages that started (completed or failed, the
+    latest attempt of each); ``issues`` are the failed ones and the ones that
+    used their fallback, in run order.
+    """
+
+    stages_run: int
+    issues: List[AgentPipelineStageIssue]
+
+
 class AgentPipelineResponse(BaseModel):
     id: uuid.UUID
     test_run_id: uuid.UUID
@@ -3352,6 +3457,8 @@ class AgentPipelineResponse(BaseModel):
     # pipeline has no report review (for example a deterministic non-report
     # invocation); it must not be presented as human-reviewed.
     review_summary: Optional[AgentPipelineReviewSummary] = None
+    # D-153: set only for a degraded pipeline (``stage_quality == degraded``).
+    stage_quality_detail: Optional[AgentPipelineStageQuality] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -3398,6 +3505,7 @@ class AgentRunSummaryResponse(BaseModel):
 # ── Agent Workflow Timeline Schemas ─────────────────────────────────────────
 
 class PipelineTimelineEventResponse(BaseModel):
+    event_id: Optional[uuid.UUID] = None
     event_type: str
     stage_name: Optional[str] = None
     test_case_id: Optional[str] = None
@@ -3682,8 +3790,8 @@ class DeepHistoryResponse(BaseModel):
 
 class DeepGateRead(BaseModel):                     # services/deep_investigation_gate.DeepGateDecision, as data
     allowed: bool
-    reason_code: Optional[str] = None              # "disabled" | "rules_mode" | None
-    message: Optional[str] = None                  # the gate's own sentence (MESSAGE_DISABLED / MESSAGE_RULES_MODE)
+    reason_code: Optional[str] = None              # "disabled" | None
+    message: Optional[str] = None                  # the gate's own sentence (MESSAGE_DISABLED)
     analysis_mode: str                             # the RESOLVED mode
     deep_investigation_enabled: bool
 
@@ -3741,6 +3849,11 @@ class PipelineEventLogHealthResponse(BaseModel):
     dead_letter_count: int = 0
     dead_letter_limit: int = 0
     recent_dead_letters: List[Dict[str, Any]] = Field(default_factory=list)
+    backlog_count: int = 0
+    oldest_pending_age_seconds: float = 0
+    outbox_total_count: int = 0
+    capacity: int = 0
+    status_counts: Dict[str, int] = Field(default_factory=dict)
 
 
 # ── W15 AGT-01: the agent-action queue (enum-like fields are plain str; vocab in services/agent_action_types.py) ──
@@ -3925,7 +4038,15 @@ class DefectCandidateResponse(BaseModel):
 class DefectPromotionRequest(BaseModel):
     """User-editable fields submitted from the promotion modal."""
     title: str
-    severity: str = "HIGH"
+    # A closed set, upper-cased on the way in: the release gate upper-cases
+    # before comparing and the P0 count does not, so "critical" blocked a
+    # release without counting as a critical defect, and "P0" did neither.
+    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"] = "HIGH"
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _upper_severity(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
     component: str = ""
     owner_team: str = ""
     labels: List[str] = []
@@ -4012,7 +4133,8 @@ class DefectWriteBackResult(BaseModel):
     """The Jira status write-back after a status change. ``status``: "sent" | "skipped" | "not_sent" | "failed"."""
     status: str
     # skipped: "already_in_status" | "no_transition"; not_sent: an availability
-    # reason; failed: "HTTP 4xx" | "<ExceptionClass>".
+    # reason, or "jira_key_not_allowed" (the stored key is outside the Jira
+    # project this project may reach); failed: "HTTP 4xx" | "<ExceptionClass>".
     reason: Optional[str] = None
 
 
@@ -4067,6 +4189,8 @@ class JiraDefectCreateRequest(BaseModel):
     fingerprint: Optional[str] = Field(None, min_length=1, max_length=64)
     cluster_id: Optional[str] = Field(None, min_length=1, max_length=255)
     issue_type: str = Field("Bug", max_length=100)
+    # Must be a Jira project this caller may use from this project (422
+    # otherwise); null files under the project's key, else the instance default.
     jira_project_key: Optional[str] = Field(None, max_length=50)
     assignee: Optional[str] = Field(None, max_length=128)  # Jira accountId
     extra_comment: Optional[str] = Field(None, max_length=2000)
@@ -4137,8 +4261,10 @@ class JiraDefectMetadataResponse(BaseModel):
     the UI uses it to disable the action with a tooltip."""
     available: bool
     reason: Optional[str] = None                  # offline_mode | disabled | not_configured | unreachable | jira_http_NNN
+    # Only the Jira projects this caller may file under from this project.
     projects: List[JiraProjectOption] = []
     issue_types: List[str] = []
+    # The Jira project a create uses when none is named: the project's key, else the instance default.
     default_project_key: Optional[str] = None
     webhook_available: bool = False
 
@@ -4304,6 +4430,57 @@ class TestCaseParameterSchema(BaseModel):
     masked: bool = False
 
 
+def _case_word(value: Any) -> Any:
+    """A vocabulary word as it is stored: trimmed, lower-case. ``None`` (an omitted field) stays ``None``."""
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+def case_priority(value: Any) -> Any:
+    """critical / high / medium / low, or P0-P3 (any case) mapped to them; anything else is refused.
+
+    The case list refuses a filter on any other priority, so a case saved
+    with ``urgent`` could never be found by its priority again.
+    """
+    word = _case_word(value)
+    if word is None:
+        return None
+    word = PRIORITY_ALIASES.get(word, word)
+    if word not in CASE_PRIORITIES:
+        raise ValueError(PRIORITY_INVALID_SENTENCE)
+    return word
+
+
+def case_severity(value: Any) -> Any:
+    """Lower-cased; open beyond the five listed severities, as the import allows, but it must fit the column."""
+    word = _case_word(value)
+    if word is not None and not 1 <= len(word) <= 20:
+        raise ValueError("severity must be 1 to 20 characters.")
+    return word
+
+
+def case_test_type(value: Any) -> Any:
+    """Lower-cased free text: cases carry types beyond the built-in ones, within the import's character set."""
+    word = _case_word(value)
+    if word is not None and not re.fullmatch(r"[a-z0-9 _-]{1,50}", word):
+        raise ValueError("test_type must be 1 to 50 letters, digits, spaces, '-' or '_'.")
+    return word
+
+
+#: The four fields ``case_*`` normalise, with their rule.
+def case_field_rules() -> dict:
+    return {
+        "priority": case_priority, "severity": case_severity, "test_type": case_test_type,
+        "automation_status": case_automation_status,
+    }
+
+
+def case_automation_status(value: Any) -> Any:
+    word = _case_word(value)
+    if word is not None and word not in AUTOMATION_STATUSES:
+        raise ValueError("automation_status must be " + ", ".join(AUTOMATION_STATUSES[:-1]) + f" or {AUTOMATION_STATUSES[-1]}.")
+    return word
+
+
 class ManagedTestCaseCreate(BaseModel):
     project_id: uuid.UUID
     title: str = Field(..., min_length=3, max_length=500)
@@ -4331,8 +4508,35 @@ class ManagedTestCaseCreate(BaseModel):
     # an admin. Without the field the choice was dropped silently.
     assignee_id: Optional[uuid.UUID] = None
 
+    # The same rules the CSV / Excel import applies (``test_case_import_service``):
+    # validators, not Literals, so the published OpenAPI schema stays the same.
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _known_priority(cls, value: Any) -> Any:
+        return case_priority(value)
+
+    @field_validator("severity", mode="before")
+    @classmethod
+    def _bounded_severity(cls, value: Any) -> Any:
+        return case_severity(value)
+
+    @field_validator("test_type", mode="before")
+    @classmethod
+    def _well_formed_type(cls, value: Any) -> Any:
+        return case_test_type(value)
+
+    @field_validator("automation_status", mode="before")
+    @classmethod
+    def _known_automation_status(cls, value: Any) -> Any:
+        return case_automation_status(value)
+
 
 class ManagedTestCaseUpdate(BaseModel):
+    # No vocabulary validators here, unlike ``ManagedTestCaseCreate``: this model
+    # also carries a version restore and a bulk edit, which must be able to put
+    # back a value stored before the rules existed (a seeded "manual" automation
+    # status). ``update_managed_test_case`` applies the rules to an edit, and
+    # only to a value the edit actually changes.
     expected_version: int = Field(..., ge=1)
     title: Optional[str] = Field(None, min_length=3, max_length=500)
     description: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
@@ -4624,6 +4828,17 @@ class TestPlanUpdate(BaseModel):
     assigned_to_id: Optional[uuid.UUID] = None
     tags: Optional[List[str]] = None
 
+    # The plan row's status select sends one of these (S-D-1). A validator,
+    # not a Literal, so the published OpenAPI schema stays the same.
+    PLAN_STATUSES: ClassVar[tuple[str, ...]] = ("draft", "active", "in_progress", "completed", "archived")
+
+    @field_validator("status")
+    @classmethod
+    def _known_plan_status(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and value not in cls.PLAN_STATUSES:
+            raise ValueError(f"status must be one of: {', '.join(cls.PLAN_STATUSES)}")
+        return value
+
 
 class TestPlanResponse(BaseModel):
     id: uuid.UUID
@@ -4680,6 +4895,7 @@ class TestPlanItemResponse(BaseModel):
     # W28 TCM-05 (migration 0222)
     executed_case_version: Optional[int] = None   # the case version the recorded execution ran against; None = not run, or run before 0222
     case_version: Optional[int] = None            # the case's current version (the list route's join); None on a create / execute answer is allowed
+    test_case_title: Optional[str] = None         # D-62: the case's title (the list route's join); None on a create / execute answer, or a deleted case
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -4740,10 +4956,22 @@ class TestStrategyCreate(BaseModel):
     test_approach: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
 
 
+#: The statuses a test strategy may hold: the six the Strategy page's menu
+#: offers plus ``archived`` from the model. ``status`` was a free string, so any
+#: text up to the column's 30 characters was stored and shown as the sign-off.
+TestStrategyStatusLiteral = Literal[
+    "draft", "review", "approved", "active", "suspended", "closed", "archived"
+]
+TEST_STRATEGY_STATUSES: tuple[str, ...] = (
+    "draft", "review", "approved", "active", "suspended", "closed", "archived"
+)
+
+
 class TestStrategyUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=500)
     version_label: Optional[str] = Field(None, max_length=50)
-    status: Optional[str] = None
+    # Changing it needs QA_LEAD; the strategy PUT route enforces that.
+    status: Optional[TestStrategyStatusLiteral] = None
     objective: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
     scope: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
     out_of_scope: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
@@ -5476,6 +5704,26 @@ class RunContext(BaseModel):
 
 # ── Live Stream Schemas ───────────────────────────────────────────────────────
 
+_HTTP_URL = re.compile(r"https?://\S", re.IGNORECASE)
+
+
+def http_ci_run_url(value: Optional[str]) -> Optional[str]:
+    """``value`` when it is an http(s) URL, else ``None`` (the CI job link is dropped, not refused).
+
+    The value is printed as a link in the run-report e-mail and the app, and whoever
+    holds an ingest key chooses it. Anything else (``javascript:``, ``data:``, a bare
+    path) is stored as "no link" with one log line; the upload still succeeds, so a CI
+    job that sends an odd value keeps working.
+    """
+    if value is None or _HTTP_URL.match(value):
+        return value
+    if value.strip():
+        import structlog  # noqa: PLC0415
+
+        structlog.get_logger("schemas.ingest").warning("ci_run_url_dropped_not_http", length=len(value))
+    return None
+
+
 class _NulFreeInput(BaseModel):
     """Strips U+0000 from every string of an ingestion request body.
 
@@ -5541,6 +5789,7 @@ class LiveSessionCreate(_NulFreeInput):
     pr_number: Optional[int] = Field(None, ge=1)
     ci_actor: Optional[str] = Field(None, max_length=120)
     ci_run_url: Optional[str] = Field(None, max_length=1000)
+    _ci_run_url_http_only = field_validator("ci_run_url")(http_ci_run_url)
     # Commit attribution (US-8.1, air-gapped path) — optional pushed commit
     # list so air-gapped callers get suspect ranking with no VCS call. Accepts
     # either the legacy bare list or the boundary-carrying
@@ -5987,6 +6236,7 @@ class IngestPayload(_NulFreeInput):
     pr_number: Optional[int] = Field(None, ge=1)
     ci_actor: Optional[str] = Field(None, max_length=120)
     ci_run_url: Optional[str] = Field(None, max_length=1000)
+    _ci_run_url_http_only = field_validator("ci_run_url")(http_ci_run_url)
     jenkins_job: Optional[str] = Field(None, max_length=500)
     # Environment this run executed against (roadmap Phase 0, migration 0129).
     # Optional: omitting it means "not recorded", and readers derive a
@@ -5994,6 +6244,18 @@ class IngestPayload(_NulFreeInput):
     # environment. Free text so a team's own vocabulary (staging, ci-linux,
     # pixel-7) survives; normalized on the way in.
     environment: Optional[str] = Field(None, max_length=100)
+    # D-19: when the run actually EXECUTED, as on POST /ingest/file. Stored as the
+    # run's start_time and bounded the same way (services/execution_time: a time
+    # in the future or implausibly old degrades to the time it arrived). Left out
+    # of model_dump() when absent, so a batch without it is stored as before.
+    executed_at: Optional[datetime] = Field(
+        None,
+        description=(
+            "When the tests ran (ISO-8601). Omit it and the time the results "
+            "arrive is used."
+        ),
+        exclude_if=lambda value: value is None,
+    )
     # Commit attribution (US-8.1, air-gapped path) — optional pushed commit
     # list ([{sha, author, message, files}]) so callers can supply the range
     # since the last green run and get suspect ranking with no VCS call.
@@ -6051,6 +6313,10 @@ class UploadStatusResponse(BaseModel):
     progress: Optional[dict] = None
     result: Optional[dict] = None
     error: Optional[dict] = None
+    payload_state: Optional[Literal["reserved", "ready", "deleted"]] = None
+    accepted_at: Optional[datetime] = None
+    payload_ready_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
 
 
 class LiveSessionState(BaseModel):
@@ -6169,6 +6435,9 @@ class EmbeddingIndexRead(BaseModel):
     last_error: Optional[str] = None           # ≤ 300 chars, a sentence (no host, no key, no query text)
     configured_note: Optional[str] = None      # CONFIGURED_UNSUPPORTED_NOTE / PREFIX_INVALID_NOTE when one applies
     stalled: Optional[bool] = None             # status == "building" and its worker died / nothing claimed it (build_is_stalled)
+    # D-159: whether this server can load the built-in embedder in use (model file present, or a
+    # download allowed); None for Ollama / OpenAI, which are not probed on a read.
+    embedder_available: Optional[bool] = None
 
 
 # ── AI Configuration Schemas ─────────────────────────────────
@@ -6574,6 +6843,8 @@ class UserListResponse(BaseModel):
     username: str
     full_name: Optional[str] = None
     role: UserRole
+    #: Enterprise roles D-16: extra job roles held beside ``role`` (which alone gives the rank).
+    additional_roles: StoredExtraRoles = Field(default_factory=list)
     is_active: bool
     created_at: datetime
     # W31 STRAT-12: an erased account (users.erased_at set) is still listed — as "Erased user" with the badge
@@ -6603,21 +6874,34 @@ class UpdateUserStatusRequest(BaseModel):
 class UpdateUserProfileRequest(BaseModel):
     """Editable user attributes. Only non-None fields are applied."""
     email: Optional[EmailStr] = None
-    username: Optional[str] = Field(None, min_length=3, max_length=50)
+    # The character rule applies to a rename. Leave ``username`` out to keep an
+    # existing name that predates the rule (for example one containing "@").
+    username: Optional[str] = Field(
+        None, min_length=3, max_length=50, json_schema_extra={"pattern": USERNAME_PATTERN}
+    )
     full_name: Optional[str] = None
     role: Optional[UserRole] = None
+    #: Extra job roles; ``[]`` clears them, omitted keeps them.
+    additional_roles: Optional[List[ExtraRole]] = Field(None, max_length=4)
     is_active: Optional[bool] = None
+
+    @field_validator("username")
+    @classmethod
+    def _username_characters(cls, value):
+        return check_new_username(value)
 
 
 class InviteProjectMembership(BaseModel):
     """W17b ADM-01: a project the invitee joins on accept, with its project role."""
     project_id: uuid.UUID
     role: UserRole = UserRole.QA_ENGINEER
+    additional_roles: List[ExtraRole] = Field(default_factory=list, max_length=4)
 
 
 class InviteUserRequest(BaseModel):
     email: EmailStr
     role: UserRole = UserRole.QA_ENGINEER
+    additional_roles: List[ExtraRole] = Field(default_factory=list, max_length=4)
     project_memberships: List[InviteProjectMembership] = Field(default_factory=list, max_length=50)
 
 
@@ -6625,6 +6909,7 @@ class InviteUserResponse(BaseModel):
     id: uuid.UUID
     email: str
     role: UserRole
+    additional_roles: StoredExtraRoles = Field(default_factory=list)
     expires_at: datetime
     #: ``{public_base_url}/accept-invite#token=…`` — shown once; only its hash is stored.
     invitation_link: str
@@ -6637,6 +6922,7 @@ class InvitationMembershipView(BaseModel):
     project_id: uuid.UUID
     project_name: Optional[str] = None
     role: str
+    additional_roles: List[str] = Field(default_factory=list)
 
 
 class InvitationSummary(BaseModel):
@@ -6644,6 +6930,7 @@ class InvitationSummary(BaseModel):
     id: uuid.UUID
     email: str
     role: UserRole
+    additional_roles: List[str] = Field(default_factory=list)
     #: ``pending`` | ``expired`` | ``used`` | ``revoked``
     status: str
     expires_at: datetime
@@ -6670,9 +6957,14 @@ class InvitationPreviewResponse(BaseModel):
 
 class AcceptInvitationRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=256)
-    username: str = Field(..., min_length=3, max_length=50)
+    username: str = Field(..., min_length=3, max_length=50, json_schema_extra={"pattern": USERNAME_PATTERN})
     full_name: Optional[str] = Field(None, max_length=255)
     password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("username")
+    @classmethod
+    def _username_characters(cls, value):
+        return check_new_username(value)
 
 
 class ResetLinkRequest(BaseModel):
@@ -6693,9 +6985,15 @@ class PasswordResetLinkResponse(BaseModel):
 
 class AdminCreateUserRequest(BaseModel):
     email: EmailStr
-    username: str = Field(..., min_length=3, max_length=50)
+    username: str = Field(..., min_length=3, max_length=50, json_schema_extra={"pattern": USERNAME_PATTERN})
     full_name: Optional[str] = None
     role: UserRole = UserRole.QA_ENGINEER
+    additional_roles: List[ExtraRole] = Field(default_factory=list, max_length=4)
+
+    @field_validator("username")
+    @classmethod
+    def _username_characters(cls, value):
+        return check_new_username(value)
 
 
 class AdminCreateUserResponse(BaseModel):
@@ -6704,6 +7002,7 @@ class AdminCreateUserResponse(BaseModel):
     username: str
     full_name: Optional[str] = None
     role: UserRole
+    additional_roles: StoredExtraRoles = Field(default_factory=list)
     is_active: bool
     created_at: datetime
     temp_password: str  # shown once — admin must share with the user
@@ -6716,6 +7015,9 @@ class ProjectMemberResponse(BaseModel):
     user_id: uuid.UUID
     project_id: uuid.UUID
     role: UserRole
+    #: Enterprise roles D-16: extra job roles in this project. On a write the caller's instance roles and these
+    #: project roles intersect ("the lower of the two decides").
+    additional_roles: StoredExtraRoles = Field(default_factory=list)
     created_at: datetime
     # Joined user fields
     email: str
@@ -6734,10 +7036,31 @@ class ProjectMemberResponse(BaseModel):
 class AddProjectMemberRequest(BaseModel):
     user_id: uuid.UUID
     role: UserRole = UserRole.QA_ENGINEER
+    additional_roles: List[ExtraRole] = Field(default_factory=list, max_length=4)
 
 
 class UpdateProjectMemberRoleRequest(BaseModel):
     role: UserRole
+    #: ``[]`` clears the extra roles; omitted keeps them.
+    additional_roles: Optional[List[ExtraRole]] = Field(None, max_length=4)
+
+
+class MyPermissionsResponse(BaseModel):
+    """``GET /api/v1/me/permissions`` (enterprise roles E00-S04): what the caller may do, in one project or globally.
+
+    ``read_permissions`` answers reads (the project roles decide); ``write_permissions`` answers writes (instance
+    roles and project roles intersect). A permission in ``conditional`` is granted only when the handler's check on
+    the resource passes (for example ``owns_failure``); the UI offers it and the server decides.
+    """
+    role: UserRole
+    additional_roles: List[str] = Field(default_factory=list)
+    project_id: Optional[uuid.UUID] = None
+    #: ``None`` when ``project_id`` is absent, or the caller is an ADMIN who is not a member.
+    project_role: Optional[UserRole] = None
+    project_additional_roles: List[str] = Field(default_factory=list)
+    read_permissions: List[str] = Field(default_factory=list)
+    write_permissions: List[str] = Field(default_factory=list)
+    conditional: Dict[str, List[str]] = Field(default_factory=dict)
 
 
 # ── API Key Schemas ───────────────────────────────────────────
@@ -6766,6 +7089,69 @@ class ApiKeyResponse(BaseModel):
 class ApiKeyCreatedResponse(ApiKeyResponse):
     """Returned ONCE at creation — includes the plaintext key."""
     raw_key: str
+
+
+# ── AI agent principals (enterprise roles E01-S02/S03) ───────────────────────
+
+
+class AgentPrincipalCreate(BaseModel):
+    """Register an AI agent for a human sponsor, limited to named projects and permissions."""
+    name: str = Field(..., min_length=1, max_length=100, description="Shown wherever the agent acts")
+    purpose: str = Field(..., min_length=1, max_length=2000, description="What the agent is for")
+    sponsor_user_id: uuid.UUID = Field(..., description="The human accountable for the agent")
+    project_ids: List[uuid.UUID] = Field(..., min_length=1, max_length=50)
+    permissions: List[str] = Field(
+        default_factory=list, max_length=60,
+        description="Permission grants, applied in every listed project (reads come with the AGENT role)",
+    )
+    expires_days: int = Field(90, ge=1, le=365, description="Days until the agent stops working (default 90)")
+
+
+class AgentPrincipalUpdate(BaseModel):
+    """Change an agent's grants, projects, purpose or expiry. Omitted fields stay as they are."""
+    purpose: Optional[str] = Field(None, min_length=1, max_length=2000)
+    project_ids: Optional[List[uuid.UUID]] = Field(None, min_length=1, max_length=50)
+    permissions: Optional[List[str]] = Field(None, max_length=60)
+    expires_days: Optional[int] = Field(None, ge=1, le=365, description="Days from now")
+
+
+class AgentPrincipalRevoke(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=500)
+
+
+class AgentProjectGrant(BaseModel):
+    project_id: uuid.UUID
+    project_name: Optional[str] = None
+    permissions: List[str]
+
+
+class AgentPrincipalResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    username: str
+    purpose: Optional[str] = None
+    sponsor_user_id: uuid.UUID
+    sponsor_username: Optional[str] = None
+    sponsor_active: bool
+    is_active: bool
+    expires_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    projects: List[AgentProjectGrant]
+    active_key_count: int = 0
+    last_used_at: Optional[datetime] = None
+
+
+class AgentPrincipalRevokeAllResponse(BaseModel):
+    revoked_agents: int
+    revoked_keys: int
+
+
+class AgentKeyCreate(BaseModel):
+    """An agent key: always bound to one project, always scoped, always expiring."""
+    project_id: uuid.UUID
+    name: str = Field("agent key", min_length=1, max_length=100)
+    scopes: List[str] = Field(..., min_length=1, description="project:read, project:write and/or stream:write")
+    expires_days: int = Field(7, ge=1, le=30, description="Days until the key expires (default 7, at most 30)")
 
 
 # ── Release Council Schemas ──────────────────────────────────────────────────
@@ -6809,6 +7195,9 @@ class ReleaseCouncilResponse(BaseModel):
     # Test run context
     pass_rate: Optional[float] = None
     build_number: Optional[str] = None
+    # The run's project (D-102): the gate page keeps an open run when the user
+    # picks that run's own project in the top bar, instead of jumping away.
+    project_id: Optional[str] = None
     # Policy context (ENT-02). These describe the STORED decision — what the
     # release-risk agent used when it wrote the row. They are not necessarily
     # the provenance of ``recommendation`` below; see ``band_policy_*``.
@@ -6841,6 +7230,13 @@ class ReleaseCouncilResponse(BaseModel):
     # e.g. ``["p0_defects:2>0"]``.
     release_readiness_band: Optional[str] = None
     band_downgrades: List[str] = []
+    # Batch 8 review F1: the band edges the read-time band floor applied
+    # (``{orange_min, yellow_min, green_min}``, the classifier's defaults filled
+    # in): under orange is No-Go, orange is Conditional. ``None`` with no
+    # active policy. ``band_held_back`` is True when the pass-rate band itself
+    # made the verdict stricter (a hard cap is named in ``band_downgrades``).
+    pass_rate_bands: Optional[dict] = None
+    band_held_back: bool = False
     # E8.4: the human-review gate on the value CI reads (section 8.2). While
     # the gate is enforced, an unreviewed AI decision reads PENDING_REVIEW (or
     # ADVISORY_<value> with allow_advisory) and the model's value moves here.
@@ -6854,6 +7250,12 @@ class ReleaseCouncilResponse(BaseModel):
     # quick-look view: no decision has been stored, so there is no time.
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    # D-97: a person changed a test's category in this run after the stored
+    # decision read its analyses. The decision is NOT recomputed (a signed
+    # decision must not change silently); the gate says "re-evaluate".
+    # Set by ``GET /release-readiness/{run_id}`` only; False on a quick look.
+    analysis_changed_since: bool = False
+    analysis_changed_at: Optional[datetime] = None
 
 
 class ReleaseCouncilOverrideRequest(BaseModel):
@@ -7110,6 +7512,14 @@ class SSOConfigCreate(BaseModel):
     default_role: UserRole = UserRole.VIEWER
     group_attribute: Optional[str] = Field(None, max_length=255)
     enforcement_mode: SSOEnforcementMode = SSOEnforcementMode.OPTIONAL
+    link_existing_accounts_by_email: bool = Field(
+        False,
+        description=(
+            "Link a first SSO sign-in to an existing local account with the same e-mail "
+            "(OIDC: verified e-mail only; SAML: the NameID must be that e-mail). Off: such a sign-in is refused. "
+            "An ADMIN account is never linked."
+        ),
+    )
 
     @model_validator(mode="after")
     def _fields_for_provider(self) -> "SSOConfigCreate":
@@ -7144,6 +7554,8 @@ class SSOConfigUpdate(BaseModel):
     oidc_scopes: Optional[str] = Field(None, max_length=500)
     oidc_groups_claim: Optional[str] = Field(None, max_length=255)
     enforcement_mode: Optional[SSOEnforcementMode] = None
+    #: See ``SSOConfigCreate``. Omit it (or send null) to keep the stored value.
+    link_existing_accounts_by_email: Optional[bool] = None
     is_active: Optional[bool] = None
 
 
@@ -7171,6 +7583,8 @@ class SSOConfigResponse(BaseModel):
     default_role: UserRole
     group_attribute: Optional[str] = None
     enforcement_mode: SSOEnforcementMode
+    #: Whether a first SSO sign-in may be linked to an existing local account with the same e-mail.
+    link_existing_accounts_by_email: bool = False
     is_active: bool
     last_test_at: Optional[datetime] = None
     last_test_success: Optional[bool] = None
@@ -7203,6 +7617,9 @@ class SSORolePreviewResponse(BaseModel):
     source: Literal["mapping", "default"]
     ceiling: str
     clamped: bool
+    #: Enterprise roles E00-S05: extra job roles the groups add, and the groups that added each.
+    additional_roles: list[str] = Field(default_factory=list)
+    additional_matched_groups: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class SAMLLoginInitResponse(BaseModel):
@@ -7628,6 +8045,10 @@ class PolicySimulateResponse(BaseModel):
     simulated_composite: float
     rule_evaluations: List[RuleEvaluationResponse] = []
     diff_summary: str
+    #: The simulated policy's pass-rate band and the hard caps it would trip,
+    #: applied the way the gate page applies them (D-133).
+    release_readiness_band: Optional[str] = None
+    band_downgrades: List[str] = []
 
 
 # ── Service Ownership Schemas (ENT-04) ───────────────────────────────────────
@@ -8899,12 +9320,38 @@ class MemoryTimelineResponse(BaseModel):
 # ── Knowledge Source Schemas (RAG-1 / RAG-2 / RAG-3) ─────────────────────────
 
 
+# The id shapes the Jira and Confluence knowledge connectors accept (they hold
+# the same patterns; tests/regression/test_atlassian_source_ids_are_pattern_checked.py
+# keeps them equal). ASCII only, matched against the whole value.
+KNOWLEDGE_JIRA_ISSUE_KEY_PATTERN = r"[A-Z][A-Z0-9_]+-[0-9]+"
+KNOWLEDGE_CONFLUENCE_PAGE_ID_PATTERN = r"[0-9]+"
+_KNOWLEDGE_EXTERNAL_ID_RULES: Dict[str, tuple[str, str]] = {
+    "jira_issue": (KNOWLEDGE_JIRA_ISSUE_KEY_PATTERN, "a Jira issue key such as ABC-123"),
+    "jira_epic": (KNOWLEDGE_JIRA_ISSUE_KEY_PATTERN, "a Jira issue key such as ABC-123"),
+    "confluence_page": (KNOWLEDGE_CONFLUENCE_PAGE_ID_PATTERN, "a numeric Confluence page id such as 123456"),
+}
+
+
 class KnowledgeSourceCreate(BaseModel):
     source_type: str = Field(..., max_length=30)
     title: str = Field(..., min_length=1, max_length=500)
     canonical_url: str = Field(..., min_length=1, max_length=2000)
     external_id: Optional[str] = Field(None, max_length=500)
     classification: str = Field("internal", max_length=20)
+
+    @model_validator(mode="after")
+    def _external_id_matches_the_source_type(self) -> "KnowledgeSourceCreate":
+        # For a Jira or Confluence source the id becomes part of a request path
+        # (and a JQL string) sent with the deployment's credential, so only the
+        # exact id shape is accepted. Empty means "not given": the connector
+        # then takes the id from the URL. Other source types are not checked.
+        rule = _KNOWLEDGE_EXTERNAL_ID_RULES.get(self.source_type)
+        if rule and self.external_id and not re.fullmatch(rule[0], self.external_id):
+            raise ValueError(
+                f"external_id for a {self.source_type} source must be {rule[1]}. "
+                "Leave it empty to take the id from the URL."
+            )
+        return self
 
 
 class KnowledgeSourceUpdate(BaseModel):
@@ -8957,6 +9404,59 @@ class ConnectorTestResult(BaseModel):
 class ConnectorConfigTestRequest(BaseModel):
     source_type: str
     params: dict = Field(default_factory=dict)
+
+
+#: A Confluence space key (a personal space starts with ``~``), or ``*`` for
+#: "any space the deployment's Confluence account reads".
+KNOWLEDGE_CONFLUENCE_SPACE_KEY_PATTERN = r"\*|~?[A-Za-z0-9][A-Za-z0-9_.\-]{0,254}"
+
+
+def _confluence_space_keys(value: List[str]) -> List[str]:
+    import re as _re
+
+    cleaned: List[str] = []
+    for raw in value:
+        key = raw.strip()
+        if not key:
+            continue
+        if not _re.fullmatch(KNOWLEDGE_CONFLUENCE_SPACE_KEY_PATTERN, key):
+            raise ValueError(
+                f"Invalid Confluence space key '{raw}': use the key from the space's URL "
+                "(/wiki/spaces/<KEY>/...), or * for any space"
+            )
+        cleaned.append(key.upper())
+    return sorted(set(cleaned))
+
+
+class KnowledgeConfluenceSpaceScopeUpdate(BaseModel):
+    """The Confluence spaces knowledge sources may read (security review 2026-11-20, TL-01)."""
+
+    default: List[str] = Field(
+        default_factory=list,
+        max_length=500,
+        description=(
+            "Space keys every project may read, e.g. ['QA', 'DOCS']. Empty: a project "
+            "without its own entry may read no Confluence page."
+        ),
+    )
+    projects: Dict[uuid.UUID, List[str]] = Field(
+        default_factory=dict,
+        max_length=2000,
+        description=(
+            "Per project id, the space keys that project may read INSTEAD of the default. "
+            "An empty list takes the project out of the default."
+        ),
+    )
+
+    @field_validator("default")
+    @classmethod
+    def _validate_default(cls, value: List[str]) -> List[str]:
+        return _confluence_space_keys(value)
+
+    @field_validator("projects")
+    @classmethod
+    def _validate_projects(cls, value: Dict[uuid.UUID, List[str]]) -> Dict[uuid.UUID, List[str]]:
+        return {pid: _confluence_space_keys(keys) for pid, keys in value.items()}
 
 
 class KnowledgeDomainAllowlistUpdate(BaseModel):
@@ -9291,6 +9791,9 @@ class StageDecisionSummary(BaseModel):
     completed_at: Optional[datetime] = None
     duration_seconds: Optional[float] = None
     analysis_mode: Optional[str] = None  # llm|ml|rules|auto|mixed
+    # D-156: tests per engine for a stage that analysed tests (root cause);
+    # "mixed" above means more than one key here. None for other stages.
+    mode_distribution: Optional[Dict[str, int]] = None
     fallback_used: Optional[bool] = None
     fallback_reason: Optional[str] = None
     route_rationale: Optional[str] = None
@@ -9470,6 +9973,11 @@ class FlakyQuarantineRead(BaseModel):
     detected_at: datetime
     last_failure_at: Optional[datetime] = None
     proposed_at: Optional[datetime] = None
+    # D-53: the person who proposed it; null = detected automatically (or a
+    # manual proposal made before migration 0260 -- ``detection_method`` says).
+    proposed_by_user_id: Optional[uuid.UUID] = None
+    # Full name, else username -- resolved by the router (batched), not a column.
+    proposed_by_name: Optional[str] = None
     approved_at: Optional[datetime] = None
     approved_by_user_id: Optional[uuid.UUID] = None
     rejected_at: Optional[datetime] = None
@@ -9862,6 +10370,13 @@ class GitHubIntegrationWrite(BaseModel):
     #: W19 INT-06: ``pat`` or ``app`` (a GitHub App installation). Omitted leaves it as stored.
     auth_kind: Optional[Literal["pat", "app"]] = None
 
+    @field_validator("api_base_url", mode="after")
+    @classmethod
+    def _api_base_is_an_origin(cls, value: str) -> str:
+        if integration_url_problem(value) is not None:
+            raise PydanticCustomError("integration_url", INTEGRATION_URL_SENTENCE)
+        return value
+
 
 class GitHubIntegrationRead(BaseModel):
     id: uuid.UUID
@@ -9967,6 +10482,13 @@ class GitLabConfigWrite(BaseModel):
     mr_comment_mode: Literal["off", "failures_only", "always"] = "failures_only"
     commit_status_enabled: bool = True
     token: Optional[str] = Field(None, max_length=200)
+
+    @field_validator("base_url", mode="after")
+    @classmethod
+    def _base_is_an_origin(cls, value: str) -> str:
+        if integration_url_problem(value) is not None:
+            raise PydanticCustomError("integration_url", INTEGRATION_URL_SENTENCE)
+        return value
 
 
 class GitLabConfigRead(BaseModel):

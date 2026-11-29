@@ -54,16 +54,24 @@ def register(mcp) -> None:  # noqa: ANN001
             )
         _api._stdio_access_token = None
 
+        _api.warn_if_credentials_leave_in_plain_http()
         # Backend expects OAuth2 form-encoded data, not JSON
         resp = await _api._get_client().post(
             "/api/v1/auth/login",
             data={"username": username, "password": password},
+            headers=_api.outgoing_operation_headers(),
         )
         if resp.status_code != 200:
-            return f"Login failed (HTTP {resp.status_code}): {resp.text}"
+            _api.mark_backend_failure()
+            request_id = _api.backend_request_id(resp)
+            suffix = f" [request_id={request_id}]" if request_id else ""
+            return f"Login failed (HTTP {resp.status_code}): {resp.text}{suffix}"
 
         data = resp.json()
-        _api._stdio_access_token = data["access_token"]
+        try:
+            _api._stdio_access_token = _api.access_token_from_login(data)
+        except _api.LoginNeedsSecondFactor as exc:
+            return f"Login not completed: {exc}"
         return (
             f"Logged in as **{username}**.\n"
             f"Token expires in: {data.get('expires_in', 'unknown')}s\n"
@@ -77,8 +85,25 @@ def register(mcp) -> None:  # noqa: ANN001
         version, environment, uptime, and per-dependency health.
         """
         try:
-            data = await api.get("/health/details")
+            data = await api.get(api.path("/health/details"))
         except Exception as exc:
-            return f"Backend unreachable at {settings.api_url}: {exc}"
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status != 401:
+                return f"Backend unreachable at {settings.api_url}: {api.error_text(exc)}"
+            # /health/details needs a sign-in. Without one the public probes
+            # still give the version and the state of the three data stores.
+            try:
+                data = await api.public_health()
+            except Exception as public_exc:
+                return f"Backend unreachable at {settings.api_url}: {api.error_text(public_exc)}"
+            if settings.username and settings.password and api._request_access_token() is None:
+                # O-16: with credentials configured, a 401 here means they were
+                # refused. The probes below are public and say nothing about that.
+                return (
+                    f"{_render_health(data)}\n**API URL:** {settings.api_url}\n"
+                    "**Sign-in:** the configured TestLookup credentials were not accepted (HTTP 401). "
+                    "Only the public health probes are shown; other tools will fail until the credentials are corrected. "
+                    f"{api.error_text(exc)}"
+                )
 
         return f"{_render_health(data)}\n**API URL:** {settings.api_url}"

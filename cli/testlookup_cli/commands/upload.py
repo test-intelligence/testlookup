@@ -1,11 +1,13 @@
 """Upload test result files to TestLookup for ingestion and AI analysis."""
 import asyncio
 import json
+import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import List, Optional
+from uuid import UUID, uuid4
 
 import typer
 
@@ -14,7 +16,7 @@ from testlookup_cli.ci_context import resolve_ci_context
 from testlookup_cli.commit_range import resolve_commit_range
 from testlookup_cli.config import get_profile
 from testlookup_cli.run_context import collect_run_context, locates_run_context, rejected_entries
-from testlookup_cli.errors import exit_code_for, map_connection_error, map_http_error
+from testlookup_cli.errors import CLIError, diagnostic_message, exit_code_for, map_connection_error, map_http_error, response_request_id, validated_request_id
 
 upload_app = typer.Typer(name="upload", help="Upload test result files")
 
@@ -57,14 +59,17 @@ WAIT_POLL_SECONDS = 2.0
 WAIT_MIN_RETRY_SECONDS = 1.0
 WAIT_NOT_FOUND_GRACE_SECONDS = 30.0
 TERMINAL_UPLOAD_STATES = frozenset({"succeeded", "failed"})
+UPLOAD_STATUS_PATH = "/api/v1/ingest/uploads/{task_id}"
+UPLOAD_STATUS_PREFIX = UPLOAD_STATUS_PATH.removesuffix("{task_id}")
 
 
-class UploadNotFinished(Exception):
+class UploadNotFinished(CLIError):
     """--wait ran out of time before the upload reached a terminal state."""
 
-    def __init__(self, message: str, state: str) -> None:
-        super().__init__(message)
+    def __init__(self, message: str, state: str, receipt: Optional[dict] = None, *, request_id: object = None) -> None:
+        super().__init__(message, request_id=request_id)
         self.state = state
+        self.receipt = receipt
 
 # Seams, so tests can run the retry and wait loops on a fake clock.
 _sleep = asyncio.sleep
@@ -125,6 +130,7 @@ def _outcome(accepted: dict, status: dict) -> dict:
         "state": status.get("state"),
         "result": status.get("result"),
         "error": status.get("error"),
+        **({"request_id": request_id} if (request_id := validated_request_id(status.get("request_id"))) else {}),
     }
 
 
@@ -134,7 +140,7 @@ def _raise_if_refused(data: dict) -> None:
     error = data.get("error") or {}
     code = error.get("code", "failed")
     message = error.get("message", "the server could not ingest this report")
-    raise Exception(f"Ingestion failed ({code}): {message}")
+    raise CLIError(f"Ingestion failed ({code}): {message}", request_id=data.get("request_id"))
 
 
 #: The W23b run-context flags, shared by ``upload file`` and ``upload dir``.
@@ -177,6 +183,103 @@ def _validate_format(value: str) -> str:
     return value
 
 
+def _validate_idempotency_key(value: Optional[str]) -> Optional[str]:
+    if value is not None and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", value, flags=re.ASCII) is None:
+        raise typer.BadParameter("Idempotency key must be 1–128 ASCII letters/digits or _.:-, starting with a letter or digit")
+    return value
+
+
+def _unconfirmed_receipt(resp) -> Optional[dict]:
+    """Recover only explicit server identities; never follow a Location URL."""
+    if resp.status_code != 503:
+        return None
+    headers = {str(key).lower(): value for key, value in resp.headers.items()}
+    task, run = headers.get("x-upload-task-id"), headers.get("x-upload-run-id")
+    marked = task is not None or run is not None or UPLOAD_STATUS_PREFIX in str(headers.get("location", ""))
+    if not marked:
+        return None
+    try:
+        if not isinstance(task, str) or not isinstance(run, str) or str(UUID(task)) != task.lower() or str(UUID(run)) != run.lower():
+            raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        raise map_http_error(503, "Upload outcome is uncertain and its polling receipt is incomplete. Do not resubmit with a new idempotency key.", request_id=response_request_id(resp)) from None
+    receipt = {"task_id": task.lower(), "run_id": run.lower(), "total_results": 0, "publication_confirmed": False}
+    request_id = response_request_id(resp)
+    if request_id:
+        receipt["request_id"] = request_id
+    return receipt
+
+
+#: How far back the server accepts an execution time (``MAX_BACKDATE`` in
+#: ``backend/app/services/execution_time.py``); older is replaced by the upload time.
+EXECUTED_AT_MAX_AGE_DAYS = 365
+
+_EXECUTED_AT_HELP = (
+    "When the tests ran, ISO 8601 (2026-11-20T14:05:00Z, 2026-11-20T14:05:00+01:00 or 2026-11-20); "
+    "places the run on that day in charts and windows instead of the upload day. A time without a zone is UTC"
+)
+
+
+def _validate_executed_at(value: str | None) -> str | None:
+    """Parse ``--executed-at`` locally and send it normalised, or refuse it before any upload (D-19).
+
+    A value the server cannot parse is a 422 after the file went over the wire;
+    one it can parse but considers implausible (in the future, or more than a
+    year back) is silently replaced by the upload time. Both are said here.
+    """
+    if value is None:
+        return None
+    try:
+        when = datetime.fromisoformat(value.strip())
+    except ValueError:
+        raise typer.BadParameter(
+            f"{value!r} is not an ISO 8601 date-time. Use for example 2026-11-20T14:05:00Z, "
+            "2026-11-20T14:05:00+01:00 or 2026-11-20."
+        ) from None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    now = datetime.now(UTC)
+    if when > now + timedelta(minutes=5):
+        raise typer.BadParameter(f"{value!r} is in the future; the server would replace it with the upload time.")
+    if now - when > timedelta(days=EXECUTED_AT_MAX_AGE_DAYS):
+        raise typer.BadParameter(
+            f"{value!r} is more than {EXECUTED_AT_MAX_AGE_DAYS} days ago; "
+            "the server would replace it with the upload time."
+        )
+    return when.isoformat()
+
+
+#: What became of the supplied commit range (S-C-5), from the upload status.
+_COMMIT_RANGE_OUTCOME = {
+    "stored": "stored",
+    "truncated": "stored, but cut to the first commits the server keeps",
+    "ignored_malformed": "ignored: the server could not read it",
+    "store_failed": "not stored: the server failed to save it (the results were ingested)",
+}
+
+
+def _print_commit_range_outcome(data: dict, *, name: str | None = None, quiet_when_stored: bool = False) -> None:
+    """Say what became of the commit range, when the upload status reports it (S-C-5).
+
+    The server reports it only after ingestion (``--wait``) and only when the
+    upload carried a range. ``upload dir`` passes ``quiet_when_stored`` so N
+    files do not print N identical "stored" lines.
+    """
+    result = data.get("result")
+    outcome = result.get("commit_range") if isinstance(result, dict) else None
+    if not isinstance(outcome, str) or not outcome:
+        return
+    where = f" ({name})" if name else ""
+    text = f"Commit range{where}: {_COMMIT_RANGE_OUTCOME.get(outcome, outcome)}"
+    if outcome == "stored":
+        if not quiet_when_stored:
+            output.print_success(text)
+    elif outcome in ("ignored_malformed", "store_failed"):
+        output.print_warning(f"{text}. Suspects and bisect cannot use it for this run.")
+    else:
+        output.print_warning(text)
+
+
 @upload_app.command("file")
 def upload_file(
     path: Path = typer.Argument(..., exists=True, readable=True, help="Path to test result file"),
@@ -201,6 +304,9 @@ def upload_file(
     environment: Optional[str] = typer.Option(
         None, "--environment", help="Environment the run executed against (e.g. staging)",
     ),
+    executed_at: str | None = typer.Option(
+        None, "--executed-at", help=_EXECUTED_AT_HELP, callback=_validate_executed_at,
+    ),
     run_context_root: Optional[str] = typer.Option(None, "--run-context-root", help=_RUN_CONTEXT_ROOT_HELP),
     no_run_context: bool = typer.Option(
         False, "--no-run-context", help="Send no run context (runtimes, lockfile hashes, images, env)",
@@ -224,6 +330,10 @@ def upload_file(
     wait_timeout: float = typer.Option(
         600.0, "--wait-timeout", min=1.0,
         help="Seconds --wait waits before giving up",
+    ),
+    idempotency_key: Optional[str] = typer.Option(
+        None, "--idempotency-key", callback=_validate_idempotency_key,
+        help="Reuse this key with identical file/fields after an uncertain response (receipt-aware servers)",
     ),
     profile_name: Optional[str] = typer.Option(None, "--profile"),
     output_format: str = typer.Option("table", "--output", "-o"),
@@ -252,15 +362,20 @@ def upload_file(
     configuration drift; nothing is fetched over the network, and this CLI's
     own Python is never recorded as the tests' runtime. --no-run-context (or
     TESTLOOKUP_RUN_CONTEXT=0) sends none. --environment labels the run;
-    --no-ai skips its AI analysis.
+    --no-ai skips its AI analysis. --executed-at says when the tests ran, so a
+    report uploaded later (a backfill, last night's job) lands on that day in
+    charts and windows; it is checked here before anything is sent.
 
     The file is parsed and ingested asynchronously on the server.
     AI analysis is triggered automatically after ingestion completes.
     ``--wait`` waits for that outcome and exits non-zero when the server
-    refuses the report (over the result cap, unparseable, empty). While it
+    refuses the report (over the result cap, unparseable, empty), and says
+    what became of the commit range (stored, ignored, not stored). While it
     waits, a 429, a 5xx or a dropped connection only means "not yet", until
-    --wait-timeout. An upload that meets a 429 or 503 is retried, honouring
-    Retry-After, for up to five minutes.
+    --wait-timeout. Admission 429/503 responses retry within five minutes.
+    A 503 carrying an upload receipt polls that original task instead of
+    posting again. --idempotency-key can resume an uncertain no-receipt attempt
+    with identical input on a receipt-aware server.
 
     Examples:
         testlookup upload file results.xml -p <project-id> -b build-42
@@ -268,6 +383,7 @@ def upload_file(
         testlookup upload file results.xml -p <project-id> -b build-42 --pr-number 421
         testlookup upload file results.xml -p <project-id> -b build-42 --commit-range-base origin/main
         testlookup upload file results.xml -p <project-id> -b build-42 --runtime java=21.0.2 --environment staging --no-ai
+        testlookup upload file results.xml -p <project-id> -b build-41 --executed-at 2026-11-20T23:10:00Z
     """
     try:
         commit_range = resolve_commit_range(
@@ -285,8 +401,11 @@ def upload_file(
             commit_range=commit_range,
             format=format, profile_name=profile_name,
             run_context=run_context, environment=environment, run_ai=not no_ai,
+            executed_at=executed_at,
+            idempotency_key=idempotency_key,
+            confirmation_timeout=min(wait_timeout, MAX_RETRY_TOTAL_SECONDS) if wait else MAX_RETRY_TOTAL_SECONDS,
         ))
-        if wait:
+        if wait and data.get("state") not in TERMINAL_UPLOAD_STATES:
             data = _outcome(data, asyncio.run(_wait_for_upload(
                 data["task_id"], profile_name=profile_name, timeout=wait_timeout,
             )))
@@ -299,6 +418,12 @@ def upload_file(
             run_id = data.get("run_id", "?")
             verb = "Ingested" if data.get("state") == "succeeded" else "Ingestion queued"
             output.print_success(f"{verb} — run_id={run_id}")
+            _print_commit_range_outcome(data)
+    except UploadNotFinished as e:
+        if e.receipt:
+            output.render({**e.receipt, "state": e.state}, output_format)
+        output.print_error(str(e))
+        raise typer.Exit(1)
     except Exception as e:
         output.print_error(str(e))
         raise typer.Exit(exit_code_for(e))
@@ -327,6 +452,9 @@ def upload_dir(
     ),
     environment: Optional[str] = typer.Option(
         None, "--environment", help="Environment the run executed against (e.g. staging)",
+    ),
+    executed_at: str | None = typer.Option(
+        None, "--executed-at", help=_EXECUTED_AT_HELP, callback=_validate_executed_at,
     ),
     run_context_root: Optional[str] = typer.Option(None, "--run-context-root", help=_RUN_CONTEXT_ROOT_HELP),
     no_run_context: bool = typer.Option(
@@ -390,6 +518,7 @@ def upload_dir(
 
     results = []
     names: list[str] = []
+    reconciled: set[str] = set()
     errors = 0
     for f in files:
         try:
@@ -401,9 +530,21 @@ def upload_dir(
                 commit_range=commit_range,
                 format=format, profile_name=profile_name,
                 run_context=run_context, environment=environment, run_ai=not no_ai,
+                executed_at=executed_at,
+                confirmation_timeout=min(wait_timeout, MAX_RETRY_TOTAL_SECONDS) if wait else MAX_RETRY_TOTAL_SECONDS,
             ))
             results.append(data)
             names.append(f.name)
+            if data.get("state") in TERMINAL_UPLOAD_STATES:
+                reconciled.add(f.name)
+            _raise_if_refused(data)
+        except UploadNotFinished as e:
+            if e.receipt:
+                results.append({**e.receipt, "state": e.state})
+                names.append(f.name)
+                reconciled.add(f.name)
+            output.print_error(f"Not finished: {f.name} — {e}")
+            errors += 1
         except Exception as e:
             output.print_error(f"Failed: {f.name} — {e}")
             errors += 1
@@ -419,12 +560,19 @@ def upload_dir(
         waited = []
         unfinished: list[str] = []
         for name, data in zip(names, results):
+            # A receipt-bearing 503 already used its bounded confirmation
+            # budget. Keep its identity/output and count any failure once.
+            if name in reconciled:
+                waited.append(data)
+                continue
             try:
                 data = _outcome(data, asyncio.run(_wait_for_upload(
                     data["task_id"], profile_name=profile_name, timeout=wait_timeout,
                     deadline=deadline,
                 )))
                 _raise_if_refused(data)
+                if output_format not in ("json", "yaml"):
+                    _print_commit_range_outcome(data, name=name, quiet_when_stored=True)
             except UploadNotFinished as e:
                 output.print_error(f"Not finished: {name} — {e}")
                 data = {**data, "state": e.state}
@@ -473,6 +621,7 @@ def _build_form_data(
     run_context: Optional[dict] = None,
     environment: Optional[str] = None,
     run_ai: bool = True,
+    executed_at: str | None = None,
 ) -> dict:
     """Assemble the multipart form fields for POST /api/v1/ingest/file.
 
@@ -515,6 +664,10 @@ def _build_form_data(
         form_data["environment"] = environment
     if not run_ai:
         form_data["run_ai"] = "false"
+    if executed_at:
+        # The form's existing field (D-19): the run's execution time, so charts
+        # and windows place it on the day it ran, not the day it was uploaded.
+        form_data["executed_at"] = executed_at
 
     return form_data
 
@@ -537,6 +690,9 @@ async def _upload_file(
     run_context: Optional[dict] = None,
     environment: Optional[str] = None,
     run_ai: bool = True,
+    executed_at: str | None = None,
+    idempotency_key: Optional[str] = None,
+    confirmation_timeout: float = MAX_RETRY_TOTAL_SECONDS,
 ) -> dict:
     """Upload a single file via multipart POST to /api/v1/ingest/file.
 
@@ -548,7 +704,8 @@ async def _upload_file(
 
     profile = get_profile(profile_name)
     base_url = profile.get("url", "http://localhost:8000").rstrip("/")
-    headers = client._build_headers(profile)
+    key = _validate_idempotency_key(idempotency_key) or str(uuid4())
+    headers = {**client._build_headers(profile), "Idempotency-Key": key}
 
     form_data = _build_form_data(
         project=project, build=build, branch=branch, commit=commit,
@@ -556,6 +713,7 @@ async def _upload_file(
         pr_number=pr_number, ci_actor=ci_actor, ci_run_url=ci_run_url,
         commit_range=commit_range, format=format,
         run_context=run_context, environment=environment, run_ai=run_ai,
+        executed_at=executed_at,
     )
 
     started = _clock()
@@ -573,15 +731,34 @@ async def _upload_file(
                         data=form_data,
                     )
 
+                receipt = _unconfirmed_receipt(resp)
+                if receipt is not None:
+                    output.print_warning(diagnostic_message(
+                        f"Queue confirmation is unavailable for run {receipt['run_id']}; "
+                        f"checking upload {receipt['task_id']} without resubmitting.", receipt.get("request_id"),
+                    ))
+                    deadline = min(started + MAX_RETRY_TOTAL_SECONDS, _clock() + confirmation_timeout)
+                    try:
+                        status = await _wait_for_upload(
+                            receipt["task_id"], profile_name=profile_name,
+                            timeout=max(0, deadline - _clock()), deadline=deadline,
+                            expected_run_id=receipt["run_id"],
+                        )
+                    except UploadNotFinished as exc:
+                        if exc.request_id:
+                            receipt = {**receipt, "request_id": exc.request_id}
+                        raise UploadNotFinished(exc.args[0], exc.state, receipt, request_id=exc.request_id or receipt.get("request_id")) from exc
+                    return {**_outcome(receipt, status), "publication_confirmed": status.get("state") == "succeeded"}
+
                 if resp.status_code in RETRYABLE_STATUSES:
                     delay = next_retry_delay(
                         resp.headers.get("Retry-After"), attempt, _clock() - started
                     )
                     if delay is not None:
-                        output.print_warning(
+                        output.print_warning(diagnostic_message(
                             f"HTTP {resp.status_code} for {path.name}: the server is "
-                            f"shedding load; retrying in {delay:.1f}s"
-                        )
+                            f"shedding load; retrying in {delay:.1f}s", response_request_id(resp),
+                        ))
                         await _sleep(delay)
                         continue
 
@@ -603,14 +780,18 @@ async def _upload_file(
                         if resp.status_code in RETRYABLE_STATUSES and attempt > 1
                         else ""
                     )
-                    raise map_http_error(resp.status_code, f"{detail}{gave_up}")
+                    raise map_http_error(resp.status_code, f"{detail}{gave_up}", request_id=response_request_id(resp))
 
-                return resp.json()
+                return client._json_body(resp)
     except httpx.RequestError as exc:
         # Server unreachable / DNS failure / timeout on the primary ingest path
         # (the first thing a new self-hoster runs) — give an actionable hint
         # rather than a raw transport traceback.
-        raise map_connection_error(exc, base_url) from exc
+        error = map_connection_error(exc, base_url)
+        raise type(error)(
+            f"{error} Upload outcome may be uncertain. On a receipt-aware server, "
+            f"retry identical input with --idempotency-key {key}.", error.exit_code,
+        ) from exc
 
 
 def _blames_run_context(resp) -> bool:
@@ -635,6 +816,7 @@ async def _wait_for_upload(
     profile_name: Optional[str] = None,
     timeout: float = 600.0,
     deadline: Optional[float] = None,
+    expected_run_id: Optional[str] = None,
 ) -> dict:
     """Poll the upload's status until it succeeds or fails (re-audit N15).
 
@@ -657,12 +839,13 @@ async def _wait_for_upload(
     profile = get_profile(profile_name)
     base_url = profile.get("url", "http://localhost:8000").rstrip("/")
     headers = client._build_headers(profile)
-    url = f"{base_url}/api/v1/ingest/uploads/{task_id}"
+    url = base_url + UPLOAD_STATUS_PATH.format(task_id=task_id)
     started = _clock()
     if deadline is None:
         deadline = started + timeout
     state = "pending"
     problem: Optional[str] = None  # why the last poll told us nothing, if it did not
+    last_request_id = None
     async with httpx.AsyncClient(timeout=30.0) as http:
         while True:
             delay = WAIT_POLL_SECONDS
@@ -671,6 +854,7 @@ async def _wait_for_upload(
             except httpx.RequestError as exc:
                 problem = f"the last poll failed: {map_connection_error(exc, base_url)}"
             else:
+                last_request_id = response_request_id(resp)
                 code = resp.status_code
                 if code == 404 and _clock() - started < WAIT_NOT_FOUND_GRACE_SECONDS:
                     # The status record may not be written yet.
@@ -686,20 +870,29 @@ async def _wait_for_upload(
                     except Exception:
                         detail = resp.text
                     raise map_http_error(
-                        code, f"while waiting for upload {task_id}: {detail}"
+                        code, f"while waiting for upload {task_id}: {detail}", request_id=last_request_id,
                     )
                 else:
-                    status = resp.json()
+                    status = client._json_body(resp)
+                    if expected_run_id is not None and (
+                        status.get("task_id") != task_id
+                        or (status.get("run_id") and status["run_id"] != expected_run_id)
+                    ):
+                        raise map_http_error(503, f"Status identity differs from upload {task_id}; do not resubmit.", request_id=last_request_id)
                     if status.get("state") in TERMINAL_UPLOAD_STATES:
+                        if status.get("state") == "failed":
+                            status = {key: value for key, value in status.items() if key != "request_id"}
+                            if last_request_id:
+                                status["request_id"] = last_request_id
                         return status
                     state, problem = status.get("state", "pending"), None
             remaining = deadline - _clock()
             if remaining <= 0:
                 if problem is None:
                     raise UploadNotFinished(
-                        f"upload {task_id} is still {state} after {timeout:g}s", state
+                        f"upload {task_id} is still {state} after {timeout:g}s", state, request_id=last_request_id,
                     )
                 raise UploadNotFinished(
-                    f"no status for upload {task_id} after {timeout:g}s: {problem}", state
+                    f"no status for upload {task_id} after {timeout:g}s: {problem}", state, request_id=last_request_id,
                 )
             await _sleep(min(delay, remaining))

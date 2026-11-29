@@ -3321,6 +3321,7 @@
           "username": {
             "maxLength": 50,
             "minLength": 3,
+            "pattern": "^[\\w.-]+$",
             "title": "Username",
             "type": "string"
           }
@@ -3428,6 +3429,20 @@
       },
       "AddProjectMemberRequest": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "enum": [
+                "RELEASE_MANAGER",
+                "PROJECT_MANAGER",
+                "PRODUCT_MANAGER",
+                "DEVELOPER"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "role": {
             "$ref": "#/components/schemas/UserRole",
             "default": "QA_ENGINEER"
@@ -3446,6 +3461,20 @@
       },
       "AdminCreateUserRequest": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "enum": [
+                "RELEASE_MANAGER",
+                "PROJECT_MANAGER",
+                "PRODUCT_MANAGER",
+                "DEVELOPER"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "email": {
             "format": "email",
             "title": "Email",
@@ -3469,6 +3498,7 @@
           "username": {
             "maxLength": 50,
             "minLength": 3,
+            "pattern": "^[\\w.-]+$",
             "title": "Username",
             "type": "string"
           }
@@ -3482,6 +3512,13 @@
       },
       "AdminCreateUserResponse": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4926,6 +4963,46 @@
         "title": "AgentInvokeRequest",
         "type": "object"
       },
+      "AgentKeyCreate": {
+        "description": "An agent key: always bound to one project, always scoped, always expiring.",
+        "properties": {
+          "expires_days": {
+            "default": 7,
+            "description": "Days until the key expires (default 7, at most 30)",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Expires Days",
+            "type": "integer"
+          },
+          "name": {
+            "default": "agent key",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "project:read, project:write and/or stream:write",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "project_id",
+          "scopes"
+        ],
+        "title": "AgentKeyCreate",
+        "type": "object"
+      },
       "AgentMemoryEntryResponse": {
         "description": "Single memory entry returned to the client.",
         "properties": {
@@ -5298,6 +5375,16 @@
             ],
             "title": "Run Seq"
           },
+          "stage_quality_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentPipelineStageQuality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "started_at": {
             "anyOf": [
               {},
@@ -5371,6 +5458,372 @@
           "state"
         ],
         "title": "AgentPipelineReviewSummary",
+        "type": "object"
+      },
+      "AgentPipelineStageIssue": {
+        "description": "One stage of a degraded pipeline that failed or fell back (D-153).",
+        "properties": {
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category"
+          },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback Reason"
+          },
+          "stage_name": {
+            "title": "Stage Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage_name",
+          "status"
+        ],
+        "title": "AgentPipelineStageIssue",
+        "type": "object"
+      },
+      "AgentPipelineStageQuality": {
+        "description": "Why a pipeline is DEGRADED, for the tag's title (D-153).\n\n``stages_run`` counts the stages that started (completed or failed, the\nlatest attempt of each); ``issues`` are the failed ones and the ones that\nused their fallback, in run order.",
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/AgentPipelineStageIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "stages_run": {
+            "title": "Stages Run",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stages_run",
+          "issues"
+        ],
+        "title": "AgentPipelineStageQuality",
+        "type": "object"
+      },
+      "AgentPrincipalCreate": {
+        "description": "Register an AI agent for a human sponsor, limited to named projects and permissions.",
+        "properties": {
+          "expires_days": {
+            "default": 90,
+            "description": "Days until the agent stops working (default 90)",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Expires Days",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Shown wherever the agent acts",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "Permission grants, applied in every listed project (reads come with the AGENT role)",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "title": "Permissions",
+            "type": "array"
+          },
+          "project_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Project Ids",
+            "type": "array"
+          },
+          "purpose": {
+            "description": "What the agent is for",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "sponsor_user_id": {
+            "description": "The human accountable for the agent",
+            "format": "uuid",
+            "title": "Sponsor User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "sponsor_user_id",
+          "project_ids"
+        ],
+        "title": "AgentPrincipalCreate",
+        "type": "object"
+      },
+      "AgentPrincipalResponse": {
+        "properties": {
+          "active_key_count": {
+            "default": 0,
+            "title": "Active Key Count",
+            "type": "integer"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/AgentProjectGrant"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "sponsor_active": {
+            "title": "Sponsor Active",
+            "type": "boolean"
+          },
+          "sponsor_user_id": {
+            "format": "uuid",
+            "title": "Sponsor User Id",
+            "type": "string"
+          },
+          "sponsor_username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sponsor Username"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username",
+          "sponsor_user_id",
+          "sponsor_active",
+          "is_active",
+          "projects"
+        ],
+        "title": "AgentPrincipalResponse",
+        "type": "object"
+      },
+      "AgentPrincipalRevoke": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "AgentPrincipalRevoke",
+        "type": "object"
+      },
+      "AgentPrincipalRevokeAllResponse": {
+        "properties": {
+          "revoked_agents": {
+            "title": "Revoked Agents",
+            "type": "integer"
+          },
+          "revoked_keys": {
+            "title": "Revoked Keys",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked_agents",
+          "revoked_keys"
+        ],
+        "title": "AgentPrincipalRevokeAllResponse",
+        "type": "object"
+      },
+      "AgentPrincipalUpdate": {
+        "description": "Change an agent's grants, projects, purpose or expiry. Omitted fields stay as they are.",
+        "properties": {
+          "expires_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days from now",
+            "title": "Expires Days"
+          },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 60,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          },
+          "project_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Ids"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          }
+        },
+        "title": "AgentPrincipalUpdate",
+        "type": "object"
+      },
+      "AgentProjectGrant": {
+        "properties": {
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          }
+        },
+        "required": [
+          "project_id",
+          "permissions"
+        ],
+        "title": "AgentProjectGrant",
         "type": "object"
       },
       "AgentRunSummaryResponse": {
@@ -12581,6 +13034,12 @@
           },
           "severity": {
             "default": "HIGH",
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ],
             "title": "Severity",
             "type": "string"
           },
@@ -14959,6 +15418,17 @@
               }
             ],
             "title": "Configured Note"
+          },
+          "embedder_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedder Available"
           },
           "families": {
             "items": {
@@ -18389,6 +18859,29 @@
             ],
             "title": "Proposed At"
           },
+          "proposed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed By Name"
+          },
+          "proposed_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed By User Id"
+          },
           "quarantine_duration_days": {
             "title": "Quarantine Duration Days",
             "type": "integer"
@@ -18729,18 +19222,18 @@
       "FrontendTelemetryBatch": {
         "properties": {
           "errors": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/FrontendError"
             },
+            "maxItems": 50,
             "title": "Errors",
             "type": "array"
           },
           "vitals": {
-            "default": [],
             "items": {
               "$ref": "#/components/schemas/WebVitalReport"
             },
+            "maxItems": 50,
             "title": "Vitals",
             "type": "array"
           }
@@ -19982,6 +20475,7 @@
           "ADMIN_FALLBACK_LOGIN",
           "JIT_PROVISIONED",
           "ROLE_MAPPED",
+          "ACCOUNT_LINKED",
           "SSO_LOGOUT",
           "MFA_ENROLL_STARTED",
           "MFA_ENABLED",
@@ -19997,10 +20491,385 @@
           "API_KEY_REVOKED",
           "SCIM_DELETE_ACTION_UPDATED",
           "SCIM_ERASURE_REFUSED",
-          "SCIM_USER_ERASURE_STARTED"
+          "SCIM_USER_ERASURE_STARTED",
+          "AGENT_REGISTERED",
+          "AGENT_UPDATED",
+          "AGENT_REVOKED",
+          "AGENT_KEY_CREATED",
+          "AGENT_SPONSOR_DEACTIVATED"
         ],
         "title": "IdentityEventType",
         "type": "string"
+      },
+      "IdentityRetentionApproval": {
+        "properties": {
+          "confirmation": {
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "preview_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Preview Hash",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "retention_days": {
+            "maximum": 3650.0,
+            "minimum": 365.0,
+            "title": "Retention Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retention_days",
+          "observed_at",
+          "preview_hash",
+          "confirmation",
+          "reason"
+        ],
+        "title": "IdentityRetentionApproval",
+        "type": "object"
+      },
+      "IdentityRetentionHold": {
+        "additionalProperties": false,
+        "properties": {
+          "audit_id": {
+            "format": "uuid",
+            "title": "Audit Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "placed_at": {
+            "format": "date-time",
+            "title": "Placed At",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "placed_at",
+          "audit_id"
+        ],
+        "title": "IdentityRetentionHold",
+        "type": "object"
+      },
+      "IdentityRetentionHoldCreate": {
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "IdentityRetentionHoldCreate",
+        "type": "object"
+      },
+      "IdentityRetentionHoldRelease": {
+        "properties": {
+          "confirmation": {
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "confirmation"
+        ],
+        "title": "IdentityRetentionHoldRelease",
+        "type": "object"
+      },
+      "IdentityRetentionPreview": {
+        "properties": {
+          "active_hold_count": {
+            "title": "Active Hold Count",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "cutoff": {
+            "format": "date-time",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "enable_confirmation": {
+            "title": "Enable Confirmation",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "max_batch_size": {
+            "default": 500,
+            "title": "Max Batch Size",
+            "type": "integer"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "preview_hash": {
+            "title": "Preview Hash",
+            "type": "string"
+          },
+          "purge_confirmation": {
+            "title": "Purge Confirmation",
+            "type": "string"
+          },
+          "retention_days": {
+            "title": "Retention Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "observed_at",
+          "cutoff",
+          "retention_days",
+          "enabled",
+          "active_hold_count",
+          "counts",
+          "preview_hash",
+          "enable_confirmation",
+          "purge_confirmation"
+        ],
+        "title": "IdentityRetentionPreview",
+        "type": "object"
+      },
+      "IdentityRetentionPurge": {
+        "properties": {
+          "batch_size": {
+            "default": 500,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "confirmation": {
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "preview_hash": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Preview Hash",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observed_at",
+          "preview_hash",
+          "confirmation",
+          "reason"
+        ],
+        "title": "IdentityRetentionPurge",
+        "type": "object"
+      },
+      "IdentityRetentionPurgeResult": {
+        "properties": {
+          "batch_full": {
+            "title": "Batch Full",
+            "type": "boolean"
+          },
+          "batch_size": {
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "cutoff": {
+            "format": "date-time",
+            "title": "Cutoff",
+            "type": "string"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "policy_revision": {
+            "title": "Policy Revision",
+            "type": "integer"
+          },
+          "status": {
+            "const": "completed",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "deleted",
+          "batch_size",
+          "batch_full",
+          "cutoff",
+          "policy_revision"
+        ],
+        "title": "IdentityRetentionPurgeResult",
+        "type": "object"
+      },
+      "IdentityRetentionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "active_hold_count": {
+            "default": 0,
+            "title": "Active Hold Count",
+            "type": "integer"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "eligible_event_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Eligible Event Types",
+            "type": "array"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "holds": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityRetentionHold"
+            },
+            "maxItems": 100,
+            "title": "Holds",
+            "type": "array"
+          },
+          "protected_authority_event_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Protected Authority Event Types",
+            "type": "array"
+          },
+          "protected_identity_events": {
+            "default": "All other identity event types, including unknown future types, remain retained.",
+            "title": "Protected Identity Events",
+            "type": "string"
+          },
+          "retention_days": {
+            "default": 2555,
+            "maximum": 3650.0,
+            "minimum": 365.0,
+            "title": "Retention Days",
+            "type": "integer"
+          },
+          "revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "scope": {
+            "const": "instance",
+            "default": "instance",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "IdentityRetentionRead",
+        "type": "object"
+      },
+      "IdentityRetentionReason": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "IdentityRetentionReason",
+        "type": "object"
       },
       "IdentitySyncStatus": {
         "description": "Aggregated sync health for the admin dashboard.",
@@ -20353,6 +21222,19 @@
               }
             ],
             "title": "Environment"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the tests ran (ISO-8601). Omit it and the time the results arrive is used.",
+            "title": "Executed At"
           },
           "framework": {
             "anyOf": [
@@ -22082,6 +22964,13 @@
       },
       "InvitationMembershipView": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "project_id": {
             "format": "uuid",
             "title": "Project Id",
@@ -22159,6 +23048,13 @@
       "InvitationSummary": {
         "description": "W17b ADM-01: one row of the Pending invitations tab. Never carries a token.",
         "properties": {
+          "additional_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -22263,6 +23159,20 @@
       "InviteProjectMembership": {
         "description": "W17b ADM-01: a project the invitee joins on accept, with its project role.",
         "properties": {
+          "additional_roles": {
+            "items": {
+              "enum": [
+                "RELEASE_MANAGER",
+                "PROJECT_MANAGER",
+                "PRODUCT_MANAGER",
+                "DEVELOPER"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "project_id": {
             "format": "uuid",
             "title": "Project Id",
@@ -22281,6 +23191,20 @@
       },
       "InviteUserRequest": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "enum": [
+                "RELEASE_MANAGER",
+                "PROJECT_MANAGER",
+                "PRODUCT_MANAGER",
+                "DEVELOPER"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "email": {
             "format": "email",
             "title": "Email",
@@ -22307,6 +23231,13 @@
       },
       "InviteUserResponse": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "email": {
             "title": "Email",
             "type": "string"
@@ -22956,6 +23887,37 @@
           "key"
         ],
         "title": "JiraProjectOption",
+        "type": "object"
+      },
+      "KnowledgeConfluenceSpaceScopeUpdate": {
+        "description": "The Confluence spaces knowledge sources may read (security review 2026-11-20, TL-01).",
+        "properties": {
+          "default": {
+            "description": "Space keys every project may read, e.g. ['QA', 'DOCS']. Empty: a project without its own entry may read no Confluence page.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Default",
+            "type": "array"
+          },
+          "projects": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Per project id, the space keys that project may read INSTEAD of the default. An empty list takes the project out of the default.",
+            "maxProperties": 2000,
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Projects",
+            "type": "object"
+          }
+        },
+        "title": "KnowledgeConfluenceSpaceScopeUpdate",
         "type": "object"
       },
       "KnowledgeDomainAllowlistUpdate": {
@@ -27007,6 +27969,13 @@
                 "type": "null"
               }
             ]
+          },
+          "required_roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "title": "Required Roles",
+            "type": "array"
           }
         },
         "required": [
@@ -27082,6 +28051,21 @@
                 "type": "null"
               }
             ]
+          },
+          "required_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UserRole"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Roles"
           }
         },
         "title": "MfaPolicyUpdate",
@@ -27602,6 +28586,79 @@
           "unresolved_total"
         ],
         "title": "MyFailureListResponse",
+        "type": "object"
+      },
+      "MyPermissionsResponse": {
+        "description": "``GET /api/v1/me/permissions`` (enterprise roles E00-S04): what the caller may do, in one project or globally.\n\n``read_permissions`` answers reads (the project roles decide); ``write_permissions`` answers writes (instance\nroles and project roles intersect). A permission in ``conditional`` is granted only when the handler's check on\nthe resource passes (for example ``owns_failure``); the UI offers it and the server decides.",
+        "properties": {
+          "additional_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
+          "conditional": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Conditional",
+            "type": "object"
+          },
+          "project_additional_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Additional Roles",
+            "type": "array"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
+          },
+          "project_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "read_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Read Permissions",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "write_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Write Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "MyPermissionsResponse",
         "type": "object"
       },
       "NotificationChannel": {
@@ -29463,6 +30520,8 @@
           },
           "phase_type": {
             "default": "qa_testing",
+            "maxLength": 50,
+            "minLength": 1,
             "title": "Phase Type",
             "type": "string"
           },
@@ -29492,6 +30551,8 @@
           },
           "status": {
             "default": "pending",
+            "maxLength": 30,
+            "minLength": 1,
             "title": "Status",
             "type": "string"
           }
@@ -29600,6 +30661,8 @@
           "phase_type": {
             "anyOf": [
               {
+                "maxLength": 50,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -29648,6 +30711,8 @@
           "status": {
             "anyOf": [
               {
+                "maxLength": 30,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -30069,6 +31134,16 @@
       },
       "PipelineEventLogHealthResponse": {
         "properties": {
+          "backlog_count": {
+            "default": 0,
+            "title": "Backlog Count",
+            "type": "integer"
+          },
+          "capacity": {
+            "default": 0,
+            "title": "Capacity",
+            "type": "integer"
+          },
           "dead_letter_count": {
             "default": 0,
             "title": "Dead Letter Count",
@@ -30077,6 +31152,16 @@
           "dead_letter_limit": {
             "default": 0,
             "title": "Dead Letter Limit",
+            "type": "integer"
+          },
+          "oldest_pending_age_seconds": {
+            "default": 0,
+            "title": "Oldest Pending Age Seconds",
+            "type": "number"
+          },
+          "outbox_total_count": {
+            "default": 0,
+            "title": "Outbox Total Count",
             "type": "integer"
           },
           "recent_dead_letters": {
@@ -30091,6 +31176,13 @@
             "default": "healthy",
             "title": "Status",
             "type": "string"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Status Counts",
+            "type": "object"
           },
           "write_failure_count": {
             "default": 0,
@@ -30452,6 +31544,18 @@
             "additionalProperties": true,
             "title": "Detail",
             "type": "object"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
           },
           "event_type": {
             "title": "Event Type",
@@ -30922,6 +32026,14 @@
       "PolicySimulateResponse": {
         "description": "Side-by-side comparison: original vs simulated policy result.",
         "properties": {
+          "band_downgrades": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Band Downgrades",
+            "type": "array"
+          },
           "diff_summary": {
             "title": "Diff Summary",
             "type": "string"
@@ -30933,6 +32045,17 @@
           "original_recommendation": {
             "title": "Original Recommendation",
             "type": "string"
+          },
+          "release_readiness_band": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Readiness Band"
           },
           "rule_evaluations": {
             "default": [],
@@ -32131,6 +33254,13 @@
       },
       "ProjectMemberResponse": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -32883,6 +34013,11 @@
             "type": "string"
           },
           "track": {
+            "enum": [
+              "classifier",
+              "reasoning",
+              "embedding"
+            ],
             "title": "Track",
             "type": "string"
           }
@@ -33992,6 +35127,23 @@
       "ReleaseCouncilResponse": {
         "description": "Extended release decision with council context.",
         "properties": {
+          "analysis_changed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Changed At"
+          },
+          "analysis_changed_since": {
+            "default": false,
+            "title": "Analysis Changed Since",
+            "type": "boolean"
+          },
           "band_downgrades": {
             "default": [],
             "items": {
@@ -33999,6 +35151,11 @@
             },
             "title": "Band Downgrades",
             "type": "array"
+          },
+          "band_held_back": {
+            "default": false,
+            "title": "Band Held Back",
+            "type": "boolean"
           },
           "band_policy_id": {
             "anyOf": [
@@ -34204,6 +35361,18 @@
             ],
             "title": "Pass Rate"
           },
+          "pass_rate_bands": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass Rate Bands"
+          },
           "policy_id": {
             "anyOf": [
               {
@@ -34236,6 +35405,17 @@
               }
             ],
             "title": "Policy Version"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Id"
           },
           "reasoning": {
             "anyOf": [
@@ -34662,6 +35842,8 @@
           },
           "status": {
             "default": "planning",
+            "maxLength": 30,
+            "minLength": 1,
             "title": "Status",
             "type": "string"
           },
@@ -35238,6 +36420,8 @@
           "status": {
             "anyOf": [
               {
+                "maxLength": 30,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -40773,6 +41957,12 @@
             ],
             "title": "Idp Sso Url"
           },
+          "link_existing_accounts_by_email": {
+            "default": false,
+            "description": "Link a first SSO sign-in to an existing local account with the same e-mail (OIDC: verified e-mail only; SAML: the NameID must be that e-mail). Off: such a sign-in is refused. An ADMIN account is never linked.",
+            "title": "Link Existing Accounts By Email",
+            "type": "boolean"
+          },
           "oidc_client_id": {
             "anyOf": [
               {
@@ -41005,6 +42195,11 @@
               }
             ],
             "title": "Last Test Success"
+          },
+          "link_existing_accounts_by_email": {
+            "default": false,
+            "title": "Link Existing Accounts By Email",
+            "type": "boolean"
           },
           "oidc_client_id": {
             "anyOf": [
@@ -41248,6 +42443,17 @@
             ],
             "title": "Is Active"
           },
+          "link_existing_accounts_by_email": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Existing Accounts By Email"
+          },
           "oidc_client_id": {
             "anyOf": [
               {
@@ -41465,6 +42671,23 @@
       },
       "SSORolePreviewResponse": {
         "properties": {
+          "additional_matched_groups": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Additional Matched Groups",
+            "type": "object"
+          },
+          "additional_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "ceiling": {
             "title": "Ceiling",
             "type": "string"
@@ -43109,6 +44332,20 @@
               }
             ],
             "title": "Input Tokens"
+          },
+          "mode_distribution": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode Distribution"
           },
           "output_tokens": {
             "anyOf": [
@@ -48967,6 +50204,17 @@
             "format": "uuid",
             "title": "Test Case Id",
             "type": "string"
+          },
+          "test_case_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Case Title"
           }
         },
         "required": [
@@ -49854,6 +51102,15 @@
           "status": {
             "anyOf": [
               {
+                "enum": [
+                  "draft",
+                  "review",
+                  "approved",
+                  "active",
+                  "suspended",
+                  "closed",
+                  "archived"
+                ],
                 "type": "string"
               },
               {
@@ -50915,6 +52172,10 @@
           },
           "mode": {
             "default": "deep",
+            "enum": [
+              "deep",
+              "offline"
+            ],
             "title": "Mode",
             "type": "string"
           },
@@ -51059,6 +52320,27 @@
       },
       "UpdateProjectMemberRoleRequest": {
         "properties": {
+          "additional_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "RELEASE_MANAGER",
+                    "PROJECT_MANAGER",
+                    "PRODUCT_MANAGER",
+                    "DEVELOPER"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Roles"
+          },
           "role": {
             "$ref": "#/components/schemas/UserRole"
           }
@@ -51072,6 +52354,27 @@
       "UpdateUserProfileRequest": {
         "description": "Editable user attributes. Only non-None fields are applied.",
         "properties": {
+          "additional_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "RELEASE_MANAGER",
+                    "PROJECT_MANAGER",
+                    "PRODUCT_MANAGER",
+                    "DEVELOPER"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Additional Roles"
+          },
           "email": {
             "anyOf": [
               {
@@ -51127,6 +52430,7 @@
                 "type": "null"
               }
             ],
+            "pattern": "^[\\w.-]+$",
             "title": "Username"
           }
         },
@@ -51161,6 +52465,30 @@
       "UploadStatusResponse": {
         "description": "Async status of an uploaded report (GET /api/v1/ingest/uploads/{task_id}).\n\nstate: pending | parsing | ingesting | succeeded | failed.",
         "properties": {
+          "accepted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
           "error": {
             "anyOf": [
               {
@@ -51172,6 +52500,34 @@
               }
             ],
             "title": "Error"
+          },
+          "payload_ready_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Ready At"
+          },
+          "payload_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reserved",
+                  "ready",
+                  "deleted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload State"
           },
           "progress": {
             "anyOf": [
@@ -51252,6 +52608,7 @@
           "username": {
             "maxLength": 50,
             "minLength": 3,
+            "pattern": "^[\\w.-]+$",
             "title": "Username",
             "type": "string"
           }
@@ -51266,6 +52623,13 @@
       },
       "UserListResponse": {
         "properties": {
+          "additional_roles": {
+            "items": {
+              "$ref": "#/components/schemas/UserRole"
+            },
+            "title": "Additional Roles",
+            "type": "array"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -51425,7 +52789,12 @@
           "TESTER",
           "QA_ENGINEER",
           "QA_LEAD",
-          "ADMIN"
+          "ADMIN",
+          "RELEASE_MANAGER",
+          "PROJECT_MANAGER",
+          "PRODUCT_MANAGER",
+          "DEVELOPER",
+          "AGENT"
         ],
         "title": "UserRole",
         "type": "string"
@@ -53980,6 +55349,523 @@
         ]
       }
     },
+    "/api/v1/agent-principals": {
+      "get": {
+        "description": "Every agent (administrators), or the agents the caller sponsors (``mine=true``).",
+        "operationId": "list_agent_principals_api_v1_agent_principals_get",
+        "parameters": [
+          {
+            "description": "Only the agents I sponsor",
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the agents I sponsor",
+              "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Administrators: only this person's agents",
+            "in": "query",
+            "name": "sponsor_user_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Administrators: only this person's agents",
+              "title": "Sponsor User Id"
+            }
+          },
+          {
+            "description": "At most this many agents, newest first",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "description": "At most this many agents, newest first",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentPrincipalResponse"
+                  },
+                  "title": "Response List Agent Principals Api V1 Agent Principals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Agent Principals",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      },
+      "post": {
+        "description": "Register an agent for a sponsor: never more than the sponsor holds, never a forbidden permission.",
+        "operationId": "register_agent_principal_api_v1_agent_principals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPrincipalCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPrincipalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Register Agent Principal",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      }
+    },
+    "/api/v1/agent-principals/revoke-all": {
+      "post": {
+        "description": "Incident response: deactivate every agent and revoke every agent key.",
+        "operationId": "revoke_all_agent_principals_api_v1_agent_principals_revoke_all_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPrincipalRevoke"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPrincipalRevokeAllResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Revoke All Agent Principals",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      }
+    },
+    "/api/v1/agent-principals/{agent_id}": {
+      "get": {
+        "operationId": "get_agent_principal_api_v1_agent_principals__agent_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPrincipalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Agent Principal",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      },
+      "patch": {
+        "operationId": "update_agent_principal_api_v1_agent_principals__agent_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPrincipalUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPrincipalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Agent Principal",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      }
+    },
+    "/api/v1/agent-principals/{agent_id}/keys": {
+      "post": {
+        "description": "Mint the agent a key bound to one of its projects, scoped and expiring. Shown once.",
+        "operationId": "create_agent_key_api_v1_agent_principals__agent_id__keys_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentKeyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreatedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Create Agent Key",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      }
+    },
+    "/api/v1/agent-principals/{agent_id}/revoke": {
+      "post": {
+        "operationId": "revoke_agent_principal_api_v1_agent_principals__agent_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPrincipalRevoke"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPrincipalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Revoke Agent Principal",
+        "tags": [
+          "AI Agent Principals"
+        ]
+      }
+    },
     "/api/v1/agents/active-runs": {
       "get": {
         "description": "Get all currently monitored live test runs.\n\nEnriches each Redis-state row with ``run_seq`` (per-(project,\nprimary_suite_name) human-readable run number) by resolving each\nrun's canonical TestRun.id. ``run_seq`` is null when the run's\nTestRun row doesn't exist yet — the Phase 4.5 incremental drain\ncreates it within ~30s of the first event, so very-new active\nsessions fall through to the SDK ``build_number`` on the UI.\n\nTenant-scoped: a non-ADMIN caller only sees live runs whose project\nthey can access. ``RedisLiveRunState`` stores ``project_id`` on every\nstate row, so the filter is in-memory (no DB round trip). Without this,\nthe endpoint leaked every tenant's live run (slug, build number, counts,\ntiming) to any authenticated user — the ``/active-runs/{run_id}`` sibling\nalready gates on ``require_run_access`` but the list did not.",
@@ -54318,9 +56204,26 @@
     },
     "/api/v1/agents/event-log/health": {
       "get": {
-        "description": "Return write-health details for the pipeline audit event log.",
+        "description": "Read shared delivery health within the caller's accessible projects.",
         "operationId": "get_pipeline_event_log_health_api_v1_agents_event_log_health_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
           {
             "in": "header",
             "name": "X-API-Key",
@@ -54366,6 +56269,79 @@
           }
         ],
         "summary": "Get Pipeline Event Log Health",
+        "tags": [
+          "Agents"
+        ]
+      }
+    },
+    "/api/v1/agents/event-log/{event_id}/replay": {
+      "post": {
+        "description": "Requeue one failed delivery; never re-execute pipeline business work.",
+        "operationId": "replay_pipeline_event_delivery_api_v1_agents_event_log__event_id__replay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Replay Pipeline Event Delivery",
         "tags": [
           "Agents"
         ]
@@ -57264,7 +59240,7 @@
     },
     "/api/v1/ai-eval/runs": {
       "get": {
-        "description": "List evaluation runs, newest first, with the ``total`` of the filtered set.\n\nW16: ``{items, total}`` (was a bare list no client read); ``metric_kind``\n(legacy label agreement / replay) and ``status`` filter. Writes nothing.",
+        "description": "List evaluation runs, newest first, with the ``total`` of the filtered set.\n\nW16: ``{items, total}`` (was a bare list no client read); ``metric_kind``\n(legacy label agreement / replay) and ``status`` filter. Writes nothing.\n\nA run made for a project (a candidate replay) is listed only to callers\nwho can access that project; runs with no project are listed to every QA\nlead, and an instance admin sees all of them.",
         "operationId": "list_eval_runs_api_v1_ai_eval_runs_get",
         "parameters": [
           {
@@ -57490,7 +59466,7 @@
     },
     "/api/v1/ai-eval/runs/{eval_run_id}": {
       "get": {
-        "description": "One evaluation run (legacy or replay) with its aggregate scores. Writes nothing.",
+        "description": "One evaluation run (legacy or replay) with its aggregate scores. Writes nothing.\n\nA run of a project the caller cannot access answers the same 404 as a run\nthat does not exist; a run with no project is readable by every QA lead.",
         "operationId": "get_eval_run_api_v1_ai_eval_runs__eval_run_id__get",
         "parameters": [
           {
@@ -59400,7 +61376,7 @@
     },
     "/api/v1/analytics/defects": {
       "get": {
-        "description": "Return defects for a project with optional resolution status filter.\n\nVIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects\nwhose originating execution ran in one of the releases (the run's primary\nrelease) and suites (effective suite). A defect with no linked execution\ncannot be placed and is left out while either filter is set. The list has\nno time window (``meta.ignored_filters``): open defects of any age.\n\nW06: ``resolution_status=ACTIVE`` lists every live defect (OPEN and\nIN_PROGRESS). ``release_match=affects`` places a defect in a release by\nthe release gate's own rule instead (asserted impact, else where it was\nfound), so the page and the gate count the same set; the suite filter\nstill places it through its execution.",
+        "description": "Return defects for a project with optional resolution status filter.\n\n``resolution_status`` is OPEN, IN_PROGRESS, RESOLVED, INVALID, the alias\nACTIVE, or the legacy CLOSED (any case). Another word is a 422: it used\nto answer an empty page, which read as \"no such defects\".\n\nVIZ-202: ``release_id`` / ``suite_name`` (repeatable) keep the defects\nwhose originating execution ran in one of the releases (the run's primary\nrelease) and suites (effective suite). A defect with no linked execution\ncannot be placed and is left out while either filter is set. The list has\nno time window (``meta.ignored_filters``): open defects of any age.\n\nW06: ``resolution_status=ACTIVE`` lists every live defect (OPEN and\nIN_PROGRESS). ``release_match=affects`` places a defect in a release by\nthe release gate's own rule instead (asserted impact, else where it was\nfound), so the page and the gate count the same set; the suite filter\nstill places it through its execution.",
         "operationId": "list_defects_api_v1_analytics_defects_get",
         "parameters": [
           {
@@ -62561,7 +64537,7 @@
     },
     "/api/v1/auth/change-password": {
       "post": {
-        "description": "Change the current user's password.",
+        "description": "Change the current user's password. Interactive sessions only: an API key gets 403.\n\nA wrong current password counts toward the same account lockout as a failed\nsign-in, and a locked account answers 429 whatever was typed. Without that,\na stolen access token could be used to guess the password with no limit.",
         "operationId": "change_password_api_v1_auth_change_password_post",
         "parameters": [
           {
@@ -62701,7 +64677,7 @@
     },
     "/api/v1/auth/first-time-reset": {
       "post": {
-        "description": "Forced password reset for self-registered users on first login.\n\n- Requires a valid JWT (user must be authenticated).\n- Only permitted when must_change_password=True on the account.\n- Does NOT require the current/registration password.\n- Clears the must_change_password flag after a successful change.",
+        "description": "Forced password reset for self-registered users on first login.\n\n- Requires an interactive session (a JWT). An API key is refused with 403.\n- Only permitted when must_change_password=True on the account.\n- Does NOT require the current/registration password.\n- Clears the must_change_password flag after a successful change.",
         "operationId": "first_time_reset_api_v1_auth_first_time_reset_post",
         "parameters": [
           {
@@ -62904,9 +64880,21 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Server-side logout — revokes the caller's access-token jti until its\nnatural expiry and revokes all live refresh tokens for the user so the\nsession cannot be re-minted via /auth/refresh.",
+        "description": "Server-side logout — revokes the caller's access-token jti until its\nnatural expiry and revokes all live refresh tokens for the user so the\nsession cannot be re-minted via /auth/refresh. Interactive sessions only:\nan API key gets 403.\n\n``?all=true`` is \"sign out everywhere\": it also writes the per-user cutoff,\nso every access token already issued to the user stops working at once.\nPlain logout leaves the user's other access tokens to expire on their own\n(they cannot be refreshed).",
         "operationId": "logout_api_v1_auth_logout_post",
         "parameters": [
+          {
+            "description": "Sign out everywhere: also end every other access token of this user, on every device. Without it only the access token that made the call ends.",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Sign out everywhere: also end every other access token of this user, on every device. Without it only the access token that made the call ends.",
+              "title": "All",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "X-API-Key",
@@ -63188,7 +65176,7 @@
     },
     "/api/v1/auth/mfa/disable": {
       "post": {
-        "description": "Turn MFA off. Requires the password **and** a live second factor.",
+        "description": "Turn MFA off. Requires the password **and** a live second factor.\n\nA wrong password or a wrong second factor counts toward the account\nlockout; a locked account answers 429.",
         "operationId": "disable_mfa_api_v1_auth_mfa_disable_post",
         "parameters": [
           {
@@ -63246,7 +65234,7 @@
     },
     "/api/v1/auth/mfa/enroll/confirm": {
       "post": {
-        "description": "Verify a code against the staged seed, then enable MFA.\n\nRecovery codes are minted in the same unit of work as the flag flip — an\naccount must never reach ``mfa_enabled=True`` without a way back in. They\nare returned once and only digests are kept.",
+        "description": "Verify a code against the staged seed, then enable MFA.\n\nRecovery codes are minted in the same unit of work as the flag flip — an\naccount must never reach ``mfa_enabled=True`` without a way back in. They\nare returned once and only digests are kept. Every older session is ended\nin that unit of work and one MFA-assured replacement is returned.",
         "operationId": "confirm_enrollment_api_v1_auth_mfa_enroll_confirm_post",
         "requestBody": {
           "content": {
@@ -63330,7 +65318,7 @@
     },
     "/api/v1/auth/mfa/recovery-codes": {
       "post": {
-        "description": "Replace the recovery-code set. The previous codes stop working.",
+        "description": "Replace the recovery-code set. The previous codes stop working.\n\nA wrong password or a wrong second factor counts toward the account\nlockout; a locked account answers 429.",
         "operationId": "reissue_recovery_codes_api_v1_auth_mfa_recovery_codes_post",
         "parameters": [
           {
@@ -67822,6 +69810,7 @@
     },
     "/api/v1/feedback/stats": {
       "get": {
+        "description": "Feedback counts by rating, plus the total and the not-yet-exported count.\n\nThe counts are instance-wide (every project's feedback together, no\nper-project breakdown and no feedback text) and are visible to every\nsigned-in user, whatever their role or project membership.",
         "operationId": "get_feedback_stats_api_v1_feedback_stats_get",
         "parameters": [
           {
@@ -68083,7 +70072,7 @@
     },
     "/api/v1/github/app/install-url": {
       "get": {
-        "description": "Where to install the App for this project, with a signed, user-bound, 10-minute state. QA lead.",
+        "description": "Create an administrator-approved setup transaction for this project's configured repository.",
         "operationId": "github_app_install_url_api_v1_github_app_install_url_get",
         "parameters": [
           {
@@ -68148,7 +70137,7 @@
     },
     "/api/v1/github/app/setup-callback": {
       "post": {
-        "description": "Record the installation GitHub sent back, for the project the signed state names.",
+        "description": "Verify and record the installation selected by the initiating administrator.",
         "operationId": "github_app_setup_callback_api_v1_github_app_setup_callback_post",
         "parameters": [
           {
@@ -68367,6 +70356,467 @@
         ]
       }
     },
+    "/api/v1/identity/retention/disable": {
+      "post": {
+        "description": "Disable future identity expiry without releasing any hold.",
+        "operationId": "disable_identity_retention_policy_api_v1_identity_retention_disable_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRetentionReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Disable Identity Retention Policy",
+        "tags": [
+          "Identity & Audit"
+        ]
+      }
+    },
+    "/api/v1/identity/retention/holds": {
+      "post": {
+        "description": "Place an independent instance identity hold; all live holds block expiry.",
+        "operationId": "place_identity_retention_hold_api_v1_identity_retention_holds_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRetentionHoldCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionHold"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Place Identity Retention Hold",
+        "tags": [
+          "Identity & Audit"
+        ]
+      }
+    },
+    "/api/v1/identity/retention/holds/{hold_id}/release": {
+      "post": {
+        "description": "Release only this hold with a reason; overlapping holds remain absolute.",
+        "operationId": "release_identity_retention_hold_api_v1_identity_retention_holds__hold_id__release_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Hold Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRetentionHoldRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Release Identity Retention Hold",
+        "tags": [
+          "Identity & Audit"
+        ]
+      }
+    },
+    "/api/v1/identity/retention/policy": {
+      "get": {
+        "description": "Read the separate, default-off instance identity policy and its holds.",
+        "operationId": "read_identity_retention_policy_api_v1_identity_retention_policy_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Read Identity Retention Policy",
+        "tags": [
+          "Identity & Audit"
+        ]
+      },
+      "post": {
+        "description": "Approve routine-event expiry with a fresh preview and typed confirmation.\n\nRequires an interactive instance administrator. Existing project retention\nenablement never authorizes this separate policy.",
+        "operationId": "approve_identity_retention_policy_api_v1_identity_retention_policy_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRetentionApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Approve Identity Retention Policy",
+        "tags": [
+          "Identity & Audit"
+        ]
+      }
+    },
+    "/api/v1/identity/retention/preview": {
+      "get": {
+        "description": "Count aged record classes without reading event content or deleting rows.",
+        "operationId": "preview_identity_retention_api_v1_identity_retention_preview_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "retention_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 3650,
+                  "minimum": 365,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Retention Days"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Preview Identity Retention",
+        "tags": [
+          "Identity & Audit"
+        ]
+      }
+    },
+    "/api/v1/identity/retention/purge": {
+      "post": {
+        "description": "Execute one approved, unheld batch of at most 500 routine events.",
+        "operationId": "purge_identity_retention_batch_api_v1_identity_retention_purge_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRetentionPurge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityRetentionPurgeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Purge Identity Retention Batch",
+        "tags": [
+          "Identity & Audit"
+        ]
+      }
+    },
     "/api/v1/identity/sync-status": {
       "get": {
         "description": "Get aggregated identity sync health (ADMIN only).",
@@ -68445,6 +70895,26 @@
         "operationId": "ingest_batch_api_v1_ingest_post",
         "parameters": [
           {
+            "description": "Reuse for identical logical upload retries within receipt retention.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reuse for identical logical upload retries within receipt retention.",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -68482,6 +70952,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "The upload identity conflicts with existing content or a deleted run."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -68491,6 +70964,29 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Upload admission or queue confirmation unavailable. If Location and X-Upload-Task-ID are present, processing may still start: poll the existing upload before resubmitting.",
+            "headers": {
+              "Location": {
+                "description": "Existing upload status URL, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Upload-Run-ID": {
+                "description": "Existing run identifier, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Upload-Task-ID": {
+                "description": "Existing upload task identifier, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -68509,6 +71005,26 @@
         "description": "Upload a test result file for async parsing and ingestion.\n\nSupported formats: ``junit`` | ``testng`` | ``allure`` | ``cypress`` |\n``playwright`` | ``pytest`` | ``robot`` | ``cucumber`` | ``nunit`` |\n``trx`` | ``xunit``. Use\n``format=auto`` (default) for content-based detection.\nThe Cypress and Playwright parsers are gated behind the ``cypress_ingest``\nand ``playwright_ingest`` feature flags respectively — 503 is returned if\na disabled format is requested.",
         "operationId": "ingest_file_api_v1_ingest_file_post",
         "parameters": [
+          {
+            "description": "Reuse for identical logical upload retries within receipt retention.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reuse for identical logical upload retries within receipt retention.",
+              "title": "Idempotency-Key"
+            }
+          },
           {
             "in": "header",
             "name": "X-API-Key",
@@ -68547,6 +71063,9 @@
             },
             "description": "Successful Response"
           },
+          "409": {
+            "description": "The upload identity conflicts with existing content or a deleted run."
+          },
           "422": {
             "content": {
               "application/json": {
@@ -68556,6 +71075,29 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Upload admission or queue confirmation unavailable. If Location and X-Upload-Task-ID are present, processing may still start: poll the existing upload before resubmitting.",
+            "headers": {
+              "Location": {
+                "description": "Existing upload status URL, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Upload-Run-ID": {
+                "description": "Existing run identifier, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Upload-Task-ID": {
+                "description": "Existing upload task identifier, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -68628,6 +71170,156 @@
           }
         ],
         "summary": "Poll the status of an uploaded report's async processing",
+        "tags": [
+          "Ingest"
+        ]
+      }
+    },
+    "/api/v1/ingest/uploads/{task_id}/cleanup": {
+      "post": {
+        "operationId": "cleanup_upload_api_v1_ingest_uploads__task_id__cleanup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Remove a terminal upload's temporary queued payload",
+        "tags": [
+          "Ingest"
+        ]
+      }
+    },
+    "/api/v1/ingest/uploads/{task_id}/retry": {
+      "post": {
+        "operationId": "retry_upload_api_v1_ingest_uploads__task_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The upload identity conflicts with existing content or a deleted run."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Upload admission or queue confirmation unavailable. If Location and X-Upload-Task-ID are present, processing may still start: poll the existing upload before resubmitting.",
+            "headers": {
+              "Location": {
+                "description": "Existing upload status URL, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Upload-Run-ID": {
+                "description": "Existing run identifier, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Upload-Task-ID": {
+                "description": "Existing upload task identifier, when dispatch is unconfirmed",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Resume a retained upload using its original identity",
         "tags": [
           "Ingest"
         ]
@@ -68726,7 +71418,7 @@
     },
     "/api/v1/integration-health/probe": {
       "post": {
-        "description": "Trigger an on-demand health probe for all or a specific provider (QA_LEAD+).\n\n``project_id`` probes that project's GitHub or GitLab integration\n(``provider=github|gitlab``); the id passes ``resolve_project_scope`` before\nanything is read. Without a provider and a project: every deployment-wide\nprobe plus every per-project integration the reader may see. The request\nsession's connection is handed back before any probe makes an HTTP call.",
+        "description": "Trigger an on-demand health probe: one project's integration (QA_LEAD+)\nor the deployment-wide integrations (ADMIN).\n\n``project_id`` probes that project's GitHub or GitLab integration\n(``provider=github|gitlab``); the id passes ``resolve_project_scope`` before\nanything is read. Without a project the probe is deployment-wide and needs\nADMIN: one provider, or (no provider) every deployment-wide probe plus\nevery per-project integration. The request session's connection is handed\nback before any probe makes an HTTP call.",
         "operationId": "trigger_probe_api_v1_integration_health_probe_post",
         "parameters": [
           {
@@ -69618,6 +72310,118 @@
           }
         ],
         "summary": "Test Connector",
+        "tags": [
+          "Knowledge Sources"
+        ]
+      }
+    },
+    "/api/v1/knowledge-sources/governance/confluence-spaces": {
+      "get": {
+        "operationId": "get_confluence_space_scope_api_v1_knowledge_sources_governance_confluence_spaces_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Confluence Space Scope",
+        "tags": [
+          "Knowledge Sources"
+        ]
+      },
+      "put": {
+        "operationId": "update_confluence_space_scope_api_v1_knowledge_sources_governance_confluence_spaces_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeConfluenceSpaceScopeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Confluence Space Scope",
         "tags": [
           "Knowledge Sources"
         ]
@@ -70924,6 +73728,79 @@
         "summary": "Withdraw My Erasure Request",
         "tags": [
           "Subject rights"
+        ]
+      }
+    },
+    "/api/v1/me/permissions": {
+      "get": {
+        "description": "The caller's roles and the permissions they hold, for reads and for writes.",
+        "operationId": "get_my_permissions_api_v1_me_permissions_get",
+        "parameters": [
+          {
+            "description": "Answer for this project; omitted, the global sets",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Answer for this project; omitted, the global sets",
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPermissionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get My Permissions",
+        "tags": [
+          "My Permissions"
         ]
       }
     },
@@ -72336,7 +75213,7 @@
     },
     "/api/v1/observability/frontend": {
       "post": {
-        "description": "Accepts and logs a batch of frontend errors and Web Vitals.\nAlways returns 202 — the browser fires-and-forgets this call.",
+        "description": "Accepts and logs a batch of frontend errors and Web Vitals.\nReturns 202 for an accepted batch — the browser fires-and-forgets this call.\nA batch with more than 50 errors or 50 vitals is refused with 422.",
         "operationId": "receive_frontend_telemetry_api_v1_observability_frontend_post",
         "requestBody": {
           "content": {
@@ -72536,7 +75413,7 @@
     },
     "/api/v1/onboarding/{project_id}/complete": {
       "post": {
-        "description": "Mark an onboarding step as completed.",
+        "description": "Mark an onboarding step as completed.\n\nAny member may report ``view_intelligence`` (the run page sends it when a\nreader opens Analysis). Any other step changes what the whole team's\nchecklist says, so it needs QA_ENGINEER in the project (S-D-7).",
         "operationId": "mark_step_complete_api_v1_onboarding__project_id__complete_post",
         "parameters": [
           {
@@ -76561,7 +79438,7 @@
     },
     "/api/v1/projects/{project_id}/default-qa-lead/reset-password": {
       "post": {
-        "description": "Reset the project's auto-provisioned QA-lead account password.\n\nA QA lead (or admin) of the project can call this — the account is a\nshared, per-project triage inbox, not a personal user, so rotating\nits password is a routine project-admin task. It is a QA_LEAD login,\nso nobody below that role may obtain it.\n\nIdempotently provisions the QA-lead user first if it doesn't exist\nyet (covers projects created before this feature shipped). Returns\nthe new password so the operator can hand it off; the response is\nnot persisted anywhere else.",
+        "description": "Reset the project's auto-provisioned QA-lead account password.\n\nAdministrators only (D-82). The account is a shared, per-project\ntriage inbox, not a personal user: its password is a QA_LEAD login\nwhose actions are recorded under the shared account rather than a\nperson, so giving one out is an admin decision.\n\nIdempotently provisions the QA-lead user first if it doesn't exist\nyet (covers projects created before this feature shipped). Returns\nthe new password so the operator can hand it off; the response is\nnot persisted anywhere else.",
         "operationId": "reset_default_qa_lead_password_endpoint_api_v1_projects__project_id__default_qa_lead_reset_password_post",
         "parameters": [
           {
@@ -76699,7 +79576,7 @@
     },
     "/api/v1/projects/{project_id}/defects/jira/metadata": {
       "get": {
-        "description": "Jira projects + issue types for the create dialog. Never 5xxs for a\nbroken Jira — returns ``available=false`` + ``reason`` instead.",
+        "description": "Jira projects + issue types for the create dialog. QA_ENGINEER+, like the\ncreate it serves: the list says what the shared Jira account can see, cut\ndown to the Jira projects this caller may file under from this project.\nNever 5xxs for a broken Jira — returns ``available=false`` + ``reason`` instead.",
         "operationId": "jira_defect_metadata_api_v1_projects__project_id__defects_jira_metadata_get",
         "parameters": [
           {
@@ -77535,7 +80412,7 @@
     },
     "/api/v1/projects/{project_id}/duplicate-candidates/detect": {
       "post": {
-        "description": "Run a tiered detection sweep over the project's authored cases.\n\nThe service stages candidate rows + lazily backfills ``dup_fingerprint``;\nthis router owns the commit. ``semantic_used`` returned by the service is an\nextra key the response model ignores.",
+        "description": "Run a tiered detection sweep over the project's authored cases (QA_ENGINEER+).\n\nThe service stages candidate rows + lazily backfills ``dup_fingerprint``;\nthis router owns the commit. ``semantic_used`` returned by the service is an\nextra key the response model ignores.",
         "operationId": "run_duplicate_detection_api_v1_projects__project_id__duplicate_candidates_detect_post",
         "parameters": [
           {
@@ -77972,7 +80849,7 @@
     },
     "/api/v1/projects/{project_id}/fix-outcomes": {
       "post": {
-        "description": "Record a fix outcome for a fingerprint.\n\nWrites an ``ai_feedback`` row with ``source=\"fix_outcome\"`` against the\nlatest analysis for the (project, fingerprint) pair — the AI-F1 label\nsystem maps that source into the ``human_indirect`` provenance bucket.\n404 when the fingerprint has never been analysed (nothing to grade).\nProject-scoped via ``require_project_access`` (authorization ratchet);\nany active project member may record an outcome, matching the feedback\nendpoints above.",
+        "description": "Record a fix outcome for a fingerprint.\n\nWrites an ``ai_feedback`` row with ``source=\"fix_outcome\"`` against the\nlatest analysis for the (project, fingerprint) pair — the AI-F1 label\nsystem maps that source into the ``human_indirect`` provenance bucket.\n404 when the fingerprint has never been analysed (nothing to grade).\nProject-scoped via ``require_project_access`` (authorization ratchet).\nThe row becomes a training label, so it needs QA_ENGINEER, the floor the\ncorrection-role rule in ``feedback_service`` sets for anything that plants\na label (S-D-7: any member used to be able to write one).",
         "operationId": "record_fix_outcome_api_v1_projects__project_id__fix_outcomes_post",
         "parameters": [
           {
@@ -79185,6 +82062,25 @@
               "default": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Keep only this run's investigations (newest first). A run of another project matches nothing: the list stays scoped to the project in the path.",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep only this run's investigations (newest first). A run of another project matches nothing: the list stays scoped to the project in the path.",
+              "title": "Run Id"
             }
           },
           {
@@ -81906,7 +84802,7 @@
     },
     "/api/v1/projects/{project_id}/reviews": {
       "get": {
-        "description": "The project's review queue, newest first. ``?state=pending_review`` for the open queue.",
+        "description": "The project's review queue, newest first. ``?state=pending_review`` for the open queue.\n\nThe body stays a bare list cut at ``limit``; the number of reviews\nmatching the filter is the ``X-Total-Count`` header.",
         "operationId": "list_reviews_api_v1_projects__project_id__reviews_get",
         "parameters": [
           {
@@ -84250,7 +87146,7 @@
     },
     "/api/v1/quarantine": {
       "get": {
-        "description": "List quarantine requests visible to the caller.\n\nNon-admin callers see only projects they're members of. Admins see\neverything. The ``status_filter`` parameter accepts any value from\n``FlakyQuarantineStatus``.",
+        "description": "List quarantine requests visible to the caller.\n\nThe body stays a bare list, newest first, cut at ``limit`` (at most 500).\nThe number of requests matching the filters is the ``X-Total-Count``\nheader, so a caller can tell a full page from the whole list.\n\nNon-admin callers see only projects they're members of. Admins see\neverything. The ``status_filter`` parameter accepts any value from\n``FlakyQuarantineStatus``.",
         "operationId": "list_quarantine_requests_api_v1_quarantine_get",
         "parameters": [
           {
@@ -85246,6 +88142,62 @@
       }
     },
     "/api/v1/release-gate-policies/{policy_id}": {
+      "delete": {
+        "description": "Delete a draft that was never published (ADMIN only) (D-141).\n\nA version that was ever published stays: past verdicts and the version\nhistory name it, so it is deactivated instead (409). A draft a stored\nrelease decision points at is kept too (409). Records ``policy.updated``\nwith ``changed: draft deleted`` in the same transaction, the way\ndeactivate records its edit of the active flag.",
+        "operationId": "delete_policy_api_v1_release_gate_policies__policy_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "policy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Policy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Delete Policy",
+        "tags": [
+          "Release Gate Policies"
+        ]
+      },
       "get": {
         "description": "Get a single release gate policy by ID.",
         "operationId": "get_policy_api_v1_release_gate_policies__policy_id__get",
@@ -87808,7 +90760,7 @@
     },
     "/api/v1/reports/runs/{run_id}/share": {
       "post": {
-        "description": "Create a time-limited share link for the run report.",
+        "description": "Create a time-limited, public share link for the run report (QA_LEAD).",
         "operationId": "create_share_link_endpoint_api_v1_reports_runs__run_id__share_post",
         "parameters": [
           {
@@ -91259,6 +94211,11 @@
             "schema": {
               "default": "manager",
               "description": "Summary mode: executive | developer | manager",
+              "enum": [
+                "executive",
+                "developer",
+                "manager"
+              ],
               "title": "Mode",
               "type": "string"
             }
@@ -91764,7 +94721,7 @@
     },
     "/api/v1/runs/{run_id}/recover-live": {
       "post": {
-        "description": "Re-enqueue ``persist_live_session`` for a live-stream run whose\nper-test rows never landed in PostgreSQL.\n\nLooks up the run, checks that it's a ``live_stream`` run with zero\n``test_cases`` rows, then fires the persistence task with the buffered\nevents still sitting in Redis (TTL 25h). Idempotent — the task itself\nre-checks whether work is already done before inserting.\n\nReturns 422 when the run isn't recoverable (already populated / not a\nlive run / no buffer left in Redis).",
+        "description": "Re-enqueue ``persist_live_session`` for a live-stream run whose\nper-test rows never landed in PostgreSQL (QA_ENGINEER+).\n\nLooks up the run, checks that it's a ``live_stream`` run with zero\n``test_cases`` rows, then fires the persistence task with the buffered\nevents still sitting in Redis (TTL 25h). Idempotent — the task itself\nre-checks whether work is already done before inserting.\n\nReturns 422 when the run isn't recoverable (already populated / not a\nlive run / no buffer left in Redis).",
         "operationId": "recover_live_run_from_buffer_api_v1_runs__run_id__recover_live_post",
         "parameters": [
           {
@@ -92048,6 +95005,11 @@
             "schema": {
               "default": "executive",
               "description": "Summary mode: executive | developer | manager",
+              "enum": [
+                "executive",
+                "developer",
+                "manager"
+              ],
               "title": "Mode",
               "type": "string"
             }
@@ -92302,18 +95264,24 @@
             }
           },
           {
+            "description": "Test status to keep (PASSED, FAILED, BROKEN, SKIPPED, UNKNOWN; case-insensitive). Repeat it for several: `status=FAILED&status=BROKEN` returns their union, ordered, paged and counted as one list.",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Test status to keep (PASSED, FAILED, BROKEN, SKIPPED, UNKNOWN; case-insensitive). Repeat it for several: `status=FAILED&status=BROKEN` returns their union, ordered, paged and counted as one list.",
               "title": "Status"
             }
           },
@@ -94356,7 +97324,7 @@
     },
     "/api/v1/scim/v2/Users/{user_id}": {
       "delete": {
-        "description": "SCIM 2.0: Delete a user — deactivate (soft-delete) by default, or erase the person's data when the\noperator setting ``scim_delete_action`` is ``erase`` (W38).\n\nDeactivate (the default): the account is switched off and kept; a later ``GET`` still answers it with\n``active: false``. Erase: the W31 erasure with the identity provider as the requester — the account is locked\nout at once (sessions, tokens and keys) in this request's one commit, the person's data is pseudonymised by the\nworker afterwards, and a pending erasure request of theirs is accepted. A retry while that erasure runs, or a\n``DELETE`` of an erased account, changes nothing. When the erasure is refused (a service account, an export\nstill running, the last active administrator) the account is deactivated instead and the refusal is recorded\nas a failed identity event. Every case answers 204 with no body.",
+        "description": "SCIM 2.0: Delete a user — deactivate (soft-delete) by default, or erase the person's data when the\noperator setting ``scim_delete_action`` is ``erase`` (W38).\n\nDeactivate (the default): the account is switched off and kept; a later ``GET`` still answers it with\n``active: false``. Erase: the W31 erasure with the identity provider as the requester — the account is locked\nout at once (sessions, tokens and keys) in this request's one commit, the person's data is pseudonymised by the\nworker afterwards, and a pending erasure request of theirs is accepted. A retry while that erasure runs, or a\n``DELETE`` of an erased account, changes nothing. When the erasure is refused (a service account, an export\nstill running) the account is deactivated instead and the refusal is recorded as a failed identity event.\nEach of those cases answers 204 with no body.\n\nThe last active administrator is never deactivated or erased over SCIM: the request is refused with 409 and\nthe account stays active. A token that is not bound to an identity provider reaches only accounts that SCIM\ncreated or that have a federated link; any other id answers 404.",
         "operationId": "scim_delete_api_v1_scim_v2_Users__user_id__delete",
         "parameters": [
           {
@@ -98263,7 +101231,7 @@
     },
     "/api/v1/sso/login-url": {
       "get": {
-        "description": "The IdP URL that starts an SP-initiated login: the IdP SSO URL carrying a\nSAML AuthnRequest (HTTP-Redirect binding) and, when ``next`` is an\napp-relative path, a RelayState the browser returns to after sign-in.",
+        "description": "The IdP URL that starts an SP-initiated login: the IdP SSO URL carrying a\nSAML AuthnRequest (HTTP-Redirect binding) and, when ``next`` is an\napp-relative path, a RelayState the browser returns to after sign-in.\n\nThe answer also sets the sign-in cookie that the ACS / OIDC callback\nrequire, so the caller must be the browser that will follow the URL (a\npage on another origin has to send the request with credentials).",
         "operationId": "get_sso_login_url_api_v1_sso_login_url_get",
         "parameters": [
           {
@@ -99130,15 +102098,6 @@
             "required": true,
             "schema": {
               "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "token",
-            "required": true,
-            "schema": {
-              "title": "Token",
               "type": "string"
             }
           }
@@ -105845,6 +108804,7 @@
     },
     "/api/v1/training/export": {
       "post": {
+        "description": "Queue an export of every project's reviewed feedback as training data (ADMIN).",
         "operationId": "trigger_export_api_v1_training_export_post",
         "parameters": [
           {
@@ -105897,6 +108857,7 @@
     },
     "/api/v1/training/finetune": {
       "post": {
+        "description": "Queue a fine-tune run for one track over the instance's training data (ADMIN).",
         "operationId": "trigger_finetune_api_v1_training_finetune_post",
         "parameters": [
           {
@@ -106021,6 +108982,7 @@
     },
     "/api/v1/training/status": {
       "get": {
+        "description": "Whether fine-tuning is enabled, the model registry state and feedback totals.\n\nThe counts are instance-wide (every project's feedback together) and, with\nthe rest of this answer, are visible to every signed-in user, whatever\ntheir role or project membership.",
         "operationId": "get_training_status_api_v1_training_status_get",
         "parameters": [
           {
@@ -107602,7 +110564,7 @@
     },
     "/api/v1/value-metrics/by-team": {
       "get": {
-        "description": "W08 TRND-08 -- value metrics by owning team, for one project.\n\nOne row per team (``Unassigned`` last): tests, executions, the evaluated\npass rate, flaky tests, defects and MTTR, and the hours saved attributed\nfrom the headline's own legs, plus ``not_attributable_hours`` (runs\nunblocked by quarantine) and ``headline_hours``. ``rules_configured:\nfalse`` / ``measured: false`` when the project has no ownership rules and\nno component map. ``release_id`` / ``suite_name`` are accepted, authorised\nand declared in ``meta.ignored_filters``: these are project-level counts\nover time, as on the Overview.",
+        "description": "W08 TRND-08 -- value metrics by owning team, for one project.\n\nOne row per team (``Unassigned`` last): tests, executions, the evaluated\npass rate, flaky tests, defects and MTTR, and the hours saved attributed\nfrom the headline's own legs, plus ``not_attributable_hours`` (runs\nunblocked by quarantine) and ``headline_hours``, with the Overview's own\ngate as ``available`` / ``insufficient_data_reason`` (D-15). ``rules_configured:\nfalse`` / ``measured: false`` when the project has no ownership rules and\nno component map. ``release_id`` / ``suite_name`` are accepted, authorised\nand declared in ``meta.ignored_filters``: these are project-level counts\nover time, as on the Overview.",
         "operationId": "get_metrics_by_team_api_v1_value_metrics_by_team_get",
         "parameters": [
           {
@@ -108248,6 +111210,7 @@
     },
     "/api/v1/webhooks/{subscription_id}/deliveries": {
       "get": {
+        "description": "Delivery history for one subscription. QA_LEAD+: each row carries the\nevent payload and the start of the receiver's response.",
         "operationId": "list_webhook_deliveries_api_v1_webhooks__subscription_id__deliveries_get",
         "parameters": [
           {
@@ -108266,6 +111229,8 @@
             "required": false,
             "schema": {
               "default": 50,
+              "maximum": 200,
+              "minimum": 1,
               "title": "Limit",
               "type": "integer"
             }
@@ -108466,8 +111431,26 @@
     },
     "/health/details": {
       "get": {
-        "description": "Full health report across all infrastructure dependencies.\nRuns all checks concurrently; returns 200 even when non-critical services are degraded.\nNot intended for K8s probes — use /health/live and /health/ready instead.\n\nEvery probe runs under a wall-clock budget, so no single dependency can\nstall the whole response: optional ones via ``_with_budget`` (reported\n``degraded``), critical ones via ``_critical`` (reported ``error``, so\nreadiness still fails closed on them).\n\nThe critical probes were previously left unwrapped, on the reasoning that\nthe readiness probe needs their honest result. A timeout *is* an honest\nfailure, and leaving them unbounded cost more than it bought: an\nunreachable Redis blocks for its 5s socket timeout, which made this\nendpoint take 5.01s and put /health/ready in a dead heat with the\nkubelet's own 5s deadline -- and a kubelet timeout discards the body that\nsays which dependency died.\n\nThe optional probes resolve their endpoints with ``use_cache=False``.\nThat cache is Redis-backed, and ``except Exception`` around it catches a\nrefusal but cannot shorten a hang, so a Redis outage used to time out the\nMinIO and ChromaDB probes and report both ``degraded`` while both were\nhealthy.",
+        "description": "Full health report across all infrastructure dependencies.\nNeeds a signed-in user or an API key (any role); anonymous callers get 401.\nRuns all checks concurrently; returns 200 even when non-critical services are degraded.\nNot intended for K8s probes — use /health/live and /health/ready instead.\n\nEvery probe runs under a wall-clock budget, so no single dependency can\nstall the whole response: optional ones via ``_with_budget`` (reported\n``degraded``), critical ones via ``_critical`` (reported ``error``, so\nreadiness still fails closed on them).\n\nThe critical probes were previously left unwrapped, on the reasoning that\nthe readiness probe needs their honest result. A timeout *is* an honest\nfailure, and leaving them unbounded cost more than it bought: an\nunreachable Redis blocks for its 5s socket timeout, which made this\nendpoint take 5.01s and put /health/ready in a dead heat with the\nkubelet's own 5s deadline -- and a kubelet timeout discards the body that\nsays which dependency died.\n\nThe optional probes resolve their endpoints with ``use_cache=False``.\nThat cache is Redis-backed, and ``except Exception`` around it catches a\nrefusal but cannot shorten a hang, so a Redis outage used to time out the\nMinIO and ChromaDB probes and report both ``degraded`` while both were\nhealthy.",
         "operationId": "health_details_health_details_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -108476,8 +111459,23 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
         "summary": "Full dependency status — for ops dashboards",
         "tags": [
           "Health"
@@ -108486,8 +111484,26 @@
     },
     "/health/ingestion": {
       "get": {
-        "description": "Surface the load + backpressure signals used by the live-stream\nadmission gates.\n\nThe output is for dashboards and for support / on-call humans when a\ncustomer reports \"my runs are slow / 429ing\" (the admission gates are\ndescribed in ``architecture/INGESTION_SCALE.md``). A single GET answers:\n\n* Is Redis approaching the memory threshold that triggers 503?\n* What's the per-minute ingest vs reject rate?\n* How many live sessions are active right now?\n* How deep are the Celery queues backing ingestion + AI analysis?\n* What thresholds is the gate using today (env-tuned, useful for\n  verifying the deployment matches the docs)?\n\nEverything is best-effort — a degraded Redis returns partial data\nrather than 500'ing the health endpoint itself.",
+        "description": "Surface the load + backpressure signals used by the live-stream\nadmission gates.\n\nNeeds a signed-in user or an API key (any role); anonymous callers get 401.\n\nThe output is for dashboards and for support / on-call humans when a\ncustomer reports \"my runs are slow / 429ing\" (the admission gates are\ndescribed in ``architecture/INGESTION_SCALE.md``). A single GET answers:\n\n* Is Redis approaching the memory threshold that triggers 503?\n* What's the per-minute ingest vs reject rate?\n* How many live sessions are active right now?\n* How deep are the Celery queues backing ingestion + AI analysis?\n* What thresholds is the gate using today (env-tuned, useful for\n  verifying the deployment matches the docs)?\n\nEverything is best-effort — a degraded Redis returns partial data\nrather than 500'ing the health endpoint itself.",
         "operationId": "health_ingestion_health_ingestion_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -108500,8 +111516,23 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
         "summary": "Live-stream ingestion health — gate + queue + memory",
         "tags": [
           "Health"

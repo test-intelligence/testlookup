@@ -67,7 +67,9 @@ function InboxBadge({ collapsed }: { collapsed: boolean }) {
         color: 'var(--status-failed)',
         border: '1px solid color-mix(in srgb, var(--status-failed) 30%, transparent)',
       }}
-      aria-label={`${count} assigned failures`}
+      // D-37: every project, the server's default 30 days; the Inbox lists one
+      // project over its own window, so the badge says which question it answers.
+      title={`${count} assigned failures, all projects, 30 days`}
     >
       {count > 99 ? '99+' : count}
     </span>
@@ -121,7 +123,7 @@ export default function Sidebar({ drawer = null }: { drawer?: SidebarDrawer | nu
     if (event.target instanceof Element && event.target.closest('a[href]')) drawer?.onClose()
   }
   const { pathname } = useLocation()
-  const { canAccessManagement } = usePermissions()
+  const { canAccessManagement, canReadReleases } = usePermissions()
   const { data: aiConfig } = useAIConfig()
   // Ask-AI chat (US-2.1): flag-gated, and pointless without an LLM, so no
   // dead entry in rules mode. Direct navigation to /chat still works.
@@ -139,7 +141,7 @@ export default function Sidebar({ drawer = null }: { drawer?: SidebarDrawer | nu
     writeCollapsed(next)
   }
 
-  const items = visibleNavItems({ canAccessManagement, chatEnabled })
+  const items = visibleNavItems({ canAccessManagement, canReadReleases, chatEnabled })
   const activeId = owningNavItem(pathname)?.id ?? null
 
   return (

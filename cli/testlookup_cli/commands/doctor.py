@@ -28,6 +28,7 @@ just have not logged in yet) and does not fail the exit code.
 import asyncio
 
 import typer
+from rich.text import Text
 
 from testlookup_cli import client, config, output
 from testlookup_cli.errors import CLIError, EXIT_AUTH
@@ -85,9 +86,16 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
         version = await client.request(
             "GET", "/health/version", profile_name=profile_name
         )
+        if not isinstance(version, dict):
+            # JSON, but not a TestLookup version answer (D-117): some other
+            # service answers at this address.
+            raise CLIError(
+                "the server answered /health/version with JSON that is not a "
+                "TestLookup version; check the URL."
+            )
         reachable = True
-        ver = (version or {}).get("version", "unknown")
-        revision = ((version or {}).get("build") or {}).get("revision", "unknown")
+        ver = version.get("version", "unknown")
+        revision = (version.get("build") or {}).get("revision", "unknown")
         results.append(
             {
                 "name": "server",
@@ -96,7 +104,7 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
             }
         )
     except CLIError as exc:
-        results.append({"name": "server", "status": _STATUS_FAIL, "detail": str(exc)})
+        results.append({"name": "server", "status": _STATUS_FAIL, "detail": str(exc), **({"request_id": exc.request_id} if exc.request_id else {})})
 
     # 3. Authentication — only meaningful if the server answered.
     if not reachable:
@@ -137,7 +145,7 @@ async def _gather_checks(profile_name: str | None) -> list[dict]:
         # permission quirk) is surfaced as a warning rather than blocking the
         # exit code, since the credentials themselves were not rejected.
         status = _STATUS_FAIL if exc.exit_code == EXIT_AUTH else _STATUS_WARN
-        results.append({"name": "auth", "status": status, "detail": str(exc)})
+        results.append({"name": "auth", "status": status, "detail": str(exc), **({"request_id": exc.request_id} if exc.request_id else {})})
 
     return results
 
@@ -152,7 +160,8 @@ def _print_human(results: list[dict]) -> None:
         elif status == _STATUS_WARN:
             output.print_warning(line)
         elif status == _STATUS_SKIP:
-            output.console.print(f"[dim]- {line}[/]")
+            # Text, not markup: a check's detail can carry a server message.
+            output.console.print(Text(f"- {output.plain(line)}", style="dim"))
         else:
             output.print_error(line)
 

@@ -266,6 +266,7 @@ lock-python: ## Re-lock every hashed requirements lock (backend, mcp, e2e-runner
 	cd e2e-runner && $(UV_LOCK) --python-version 3.12 requirements.txt ../mcp/requirements.txt ../cli/pyproject.toml -o requirements-lock.txt
 	cd scripts && $(UV_LOCK) --python-version 3.12 requirements-ci.in -o requirements-ci.txt
 	cd scripts && $(UV_LOCK) --python-version 3.11 requirements-sdk-test.in ../client/pyproject.toml ../cli/pyproject.toml -o requirements-sdk-test.txt
+	cd scripts && $(UV_LOCK) --python-version 3.11 requirements-build.in -c requirements-sdk-test.txt -c ../e2e-runner/requirements-lock.txt -o requirements-build.txt
 
 # ── Build ─────────────────────────────────────────────────────
 
@@ -366,10 +367,10 @@ k8s-deploy-k3s-update: ## Rebuild images and redeploy to the K3s cluster (skip r
 k8s-deploy-openshift-artifactory: ## Air-gapped OpenShift deploy over HTTPS, all images from one Artifactory (config: openshiftsetup/artifactory.env; flags via ARGS)
 	$(BASH_CMD) openshiftsetup/deploy-openshift-artifactory.sh $(ARGS)
 
-k8s-deploy-openshift-artifactory-update: ## Rebuild app images + redeploy to OpenShift, reuse already-mirrored infra images
+k8s-deploy-openshift-artifactory-update: ## Redeploy with --skip-mirror; verified releases still authenticate and check every destination digest
 	$(BASH_CMD) openshiftsetup/deploy-openshift-artifactory.sh --skip-mirror $(ARGS)
 
-k8s-mirror-images-openshift: ## Pre-seed the configured Artifactory with all third-party infra images (run on an internet-connected host)
+k8s-mirror-images-openshift: ## Pre-seed signed third-party digests (ARGS="--manifest ... --provenance ...")
 	$(BASH_CMD) openshiftsetup/mirror-images.sh $(ARGS)
 
 k8s-status: ## Show Kubernetes deployment status

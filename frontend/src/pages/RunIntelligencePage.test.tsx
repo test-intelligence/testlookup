@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FailureClusterIntel, Provenance, RunModeSummary, ScoringModel } from '@/services/runIntelligenceService'
 import { releaseCouncilService, type ReleaseCouncilDecision } from '@/services/releaseCouncilService'
 import { useAuthStore } from '@/store/authStore'
+import { resetReportsInTab } from '@/utils/reportOnce'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -53,6 +54,13 @@ vi.mock('@/hooks/useRunIntelligence', async (importOriginal) => {
 // The verdict banner reads the stored release decision for its override state
 // (GATE-01); no request leaves the test (src/test/networkGuard.ts).
 const { mockUseReleaseCouncil } = vi.hoisted(() => ({ mockUseReleaseCouncil: vi.fn() }))
+// D-129: the verdict banner reads the AI mode (the Settings › AI toggle); answered here so no request
+// leaves the test (src/test/networkGuard.ts).
+const aiModeState = vi.hoisted(() => ({ current: undefined as undefined | Record<string, unknown> }))
+vi.mock('@/hooks/useAIConfig', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useAIConfig')>()),
+  useAIConfig: () => ({ data: aiModeState.current }),
+}))
 vi.mock('@/hooks/useReleaseCouncil', () => ({ useReleaseCouncil: mockUseReleaseCouncil }))
 
 vi.mock('@/store/projectStore', () => ({
@@ -327,7 +335,9 @@ describe('RunIntelligencePage', () => {
     // promise the page attaches `.catch()` to, so resolve by default.
     mockCompleteStep.mockReset()
     mockCompleteStep.mockResolvedValue(undefined)
+    resetReportsInTab()
     mockProjectState.activeProjectId = 'proj-1'
+    aiModeState.current = undefined
   })
 
   // Regression: the "View Run Intelligence" onboarding step has no DB signal
@@ -349,6 +359,20 @@ describe('RunIntelligencePage', () => {
       // Background bookkeeping: quiet on refusal (the read-only demo answers 403).
       expect(mockCompleteStep).toHaveBeenCalledWith('proj-1', 'view_intelligence', { suppressToast: true })
       expect(mockCompleteStep).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends the step once per project per tab, not on every open (D-32)', () => {
+      mockHooks({ intelligence: structuredClone(MOCK_INTELLIGENCE) })
+      const first = renderPage()
+      first.unmount()
+      renderPage().unmount()
+      expect(mockCompleteStep).toHaveBeenCalledTimes(1)
+
+      // Another project is its own report.
+      mockProjectState.activeProjectId = 'proj-2'
+      renderPage()
+      expect(mockCompleteStep).toHaveBeenCalledTimes(2)
+      expect(mockCompleteStep).toHaveBeenLastCalledWith('proj-2', 'view_intelligence', { suppressToast: true })
     })
 
     it('does not complete the step in All Projects mode (no real project id)', () => {
@@ -440,7 +464,30 @@ describe('RunIntelligencePage', () => {
     expect(screen.getByText(/No verified decision report is available/)).toBeInTheDocument()
     expect(screen.queryByText(/Override applied by you/)).toBeNull()
     expect(screen.queryByRole('button', { name: /Override gate/i })).toBeNull()
+    // D-145: the stored release decision (NO_GO), labelled, not "awaiting evidence".
+    expect(screen.getByText(/release blocked/i)).toBeInTheDocument()
+    expect(document.querySelector('[data-verdict-unverified]')).toHaveTextContent('report not verified')
+    expect(screen.queryByText(/awaiting evidence/i)).toBeNull()
+  })
+
+  it('D-145: an unverified report with no stored decision is still Pending', () => {
+    const intelligence = structuredClone(MOCK_INTELLIGENCE) as typeof MOCK_INTELLIGENCE & {
+      structured_summary: typeof MOCK_INTELLIGENCE.structured_summary & Record<string, unknown>
+    }
+    ;(intelligence as { release_decision: unknown }).release_decision = null
+    intelligence.structured_summary.decision_intelligence = null
+    intelligence.structured_summary.decision_report_verification = { status: 'failed', checks: [] }
+    intelligence.structured_summary.latest_decision_attempt = {
+      pipeline_run_id: 'pipeline-2', status: 'rejected', verification_status: 'failed', at: '2026-08-11T19:02:00Z',
+    }
+    mockHooks({ intelligence })
+    render(
+      <MemoryRouter initialEntries={['/runs/run-abc/intelligence']}>
+        <Routes><Route path="/runs/:runId/intelligence" element={<RunIntelligencePage />} /></Routes>
+      </MemoryRouter>,
+    )
     expect(screen.getByText(/awaiting evidence/i)).toBeInTheDocument()
+    expect(document.querySelector('[data-verdict-unverified]')).toBeNull()
   })
 
   it('uses only terminal-report verdict provenance and ignores persona and legacy decision fields', () => {
@@ -850,7 +897,7 @@ describe('RunIntelligencePage', () => {
     })
     renderRunIntel()
     openEvidence()
-    await screen.findByRole('heading', { name: 'AI confidence' })
+    await screen.findByRole('heading', { name: 'Confidence' })
     expect(screen.queryByText('Criticality scoring')).toBeNull()
     expect(screen.queryByText('Release risk assessment')).toBeNull()
   })
@@ -875,7 +922,7 @@ describe('RunIntelligencePage', () => {
     })
     renderRunIntel()
     openEvidence()
-    await screen.findByRole('heading', { name: 'AI confidence' })
+    await screen.findByRole('heading', { name: 'Confidence' })
     expect(screen.getByText('Criticality scoring')).toBeInTheDocument()
     expect(screen.getByText('Release risk assessment')).toBeInTheDocument()
   })
@@ -901,7 +948,7 @@ describe('RunIntelligencePage', () => {
       </MemoryRouter>,
     )
     openEvidence()
-    await screen.findByRole('heading', { name: 'AI confidence' })
+    await screen.findByRole('heading', { name: 'Confidence' })
     expect(screen.getAllByTestId('ai-suggested-badge').length).toBeGreaterThan(0)
     // A confidence never renders without its calibration basis.
     expect(screen.getByTestId('ai-basis-chip')).toHaveTextContent('estimated')
@@ -934,7 +981,7 @@ describe('RunIntelligencePage', () => {
       </MemoryRouter>,
     )
     openEvidence()
-    await screen.findByRole('heading', { name: 'AI confidence' })
+    await screen.findByRole('heading', { name: 'Confidence' })
     expect(screen.getByTestId('ai-fallback-notice')).toHaveTextContent(
       /The LLM was unavailable.*rules engine/i,
     )
@@ -946,7 +993,9 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
   beforeEach(() => {
     mockCompleteStep.mockReset()
     mockCompleteStep.mockResolvedValue(undefined)
+    resetReportsInTab()
     mockProjectState.activeProjectId = 'proj-1'
+    aiModeState.current = undefined
   })
 
   function renderBody(afterPrimary?: ReactNode) {
@@ -987,12 +1036,31 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
   // Browser E2E pass (2026-10-08): with no clusters, any run with failures
   // read "per-test detail missing ... the per-test rows aren't available" --
   // every run not yet analysed, one with all 22 rows on its Tests tab.
+  // D-14: this test used the fixture's non-empty category_breakdown (analysed tests) and pinned "not
+  // analysed yet" for it; a run with no stored analysis has an empty breakdown.
   it('failures with their rows but no analysis: "not analysed yet", linking to the failed tests', () => {
-    mockHooks({ intelligence: { ...MOCK_INTELLIGENCE, failure_clusters: [] } })
+    mockHooks({ intelligence: { ...MOCK_INTELLIGENCE, failure_clusters: [], category_breakdown: {} as typeof MOCK_INTELLIGENCE.category_breakdown } })
     renderBody()
     const primary = screen.getByRole('region', { name: 'What failed' })
     expect(primary).toHaveTextContent('15 failures · not analysed yet')
     expect(primary).not.toHaveTextContent(/per-test detail missing|aren't available/)
+    expect(within(primary).getByRole('link', { name: 'Open the failed tests →' }))
+      .toHaveAttribute('href', '/runs/run-abc?tab=tests&status=FAILED')
+  })
+
+  it('D-14: analysed failures with no clusters (a rules analysis) say they were analysed, not "no analysis has run"', () => {
+    mockHooks({
+      intelligence: {
+        ...MOCK_INTELLIGENCE,
+        failure_clusters: [],
+        category_breakdown: { PRODUCT_BUG: 3, INFRASTRUCTURE: 1 } as unknown as typeof MOCK_INTELLIGENCE.category_breakdown,
+      },
+    })
+    renderBody()
+    const primary = screen.getByRole('region', { name: 'What failed' })
+    expect(primary).toHaveTextContent('4 failures analysed · not grouped into clusters')
+    expect(primary).toHaveTextContent('4 of 15 failures analysed: each has a category on the Tests tab.')
+    expect(primary).not.toHaveTextContent(/not analysed yet|no analysis has run/)
     expect(within(primary).getByRole('link', { name: 'Open the failed tests →' }))
       .toHaveAttribute('href', '/runs/run-abc?tab=tests&status=FAILED')
   })
@@ -1022,12 +1090,12 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     renderBody()
     expect(screen.queryByText('Composite risk score')).toBeNull()
     expect(screen.queryByRole('group', { name: /^Stage \d+:/ })).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'AI confidence' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Confidence' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Failure category' })).toBeNull()
     openScore()
     expect(screen.getByText('Composite risk score')).toBeInTheDocument()
     openEvidence()
-    expect(screen.getByRole('heading', { name: 'AI confidence' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Confidence' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Test outcome' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Recommended actions' })).toBeInTheDocument()
   })
@@ -1059,7 +1127,7 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     const outcome = screen.getByRole('heading', { level: 3, name: 'Test outcome' }).closest('[data-panel]') as HTMLElement
     const strip = outcome.querySelector('[data-kpi-strip]') as HTMLElement
     expect(strip.querySelectorAll('[data-metric-card="compact"]')).toHaveLength(5)
-    for (const name of ['Recommended actions', 'AI confidence', 'Failure category']) {
+    for (const name of ['Recommended actions', 'Confidence', 'Failure category']) {
       expect(screen.getByRole('heading', { level: 3, name }).closest('[data-panel]'), name).not.toBeNull()
     }
   })
@@ -1074,7 +1142,7 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     expect(verdict.querySelector('[data-banner-pill]')).toHaveTextContent('No-Go')
     expect(within(verdict).getByText('release blocked')).toBeInTheDocument()
     const facts = Array.from(verdict.querySelectorAll('[data-banner-fact]')).map((f) => f.textContent)
-    expect(facts).toEqual(['Risk 68/100', 'Blocking issues 1', 'AI confidence 88%'])
+    expect(facts).toEqual(['Risk 68/100', 'Blocking issues 1', 'Confidence 88%'])
     expect(within(verdict).getByText(/Resolve DB connection pool exhaustion/)).toBeInTheDocument()
     expect(within(verdict).getByText('High user impact with product bugs detected.')).toBeInTheDocument()
   })
@@ -1083,7 +1151,7 @@ describe('RunIntelligenceBody — the page template (P4)', () => {
     mockHooks({ intelligence: MOCK_INTELLIGENCE })
     renderBody()
     fireEvent.click(within(screen.getByRole('region', { name: 'Release verdict' })).getByRole('button', { name: /Decision trail/ }))
-    expect(screen.getByRole('region', { name: 'AI decision trail' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Decision trail' })).toBeInTheDocument()
   })
 
   it('shows only the failure categories the data names: no "None detected this run" placeholder rows', () => {
@@ -1244,7 +1312,9 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
   beforeEach(() => {
     mockCompleteStep.mockReset()
     mockCompleteStep.mockResolvedValue(undefined)
+    resetReportsInTab()
     mockProjectState.activeProjectId = 'proj-1'
+    aiModeState.current = undefined
   })
   afterEach(() => {
     useAuthStore.setState({ user: null } as never)
@@ -1316,6 +1386,20 @@ describe('RunIntelligenceBody — Hold / Approve with conditions / Override (GAT
     fireEvent.click(screen.getByRole('button', { name: 'Hold' }))
     expect(screen.queryByRole('heading', { name: 'QA Lead Override' })).toBeNull()
     expect(override).not.toHaveBeenCalled()
+  })
+
+  it('D-129: with deep investigation turned off, a quick look does not tell a QA lead to run it first', () => {
+    asRole('QA_LEAD')
+    aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
+    withCouncil(storedCouncil({ synthesized: true, created_at: null }))
+    renderBody()
+    const sentence = 'There is no stored release decision to override, and deep investigation, which stores one, is turned off in Settings › AI.'
+    for (const name of ['Hold', 'Approve with conditions', 'Override → Go']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toBeDisabled()
+      expect(button).toHaveAttribute('title', sentence)
+    }
+    expect(screen.queryByText(/Run deep investigation first/)).toBeNull()
   })
 
   it('a persisted override is the verdict: the banner says overridden, by whom, why and when', () => {
@@ -1424,6 +1508,7 @@ describe('RunIntelligenceBody — File defect opens inside its failure block, on
     // Self-contained (a `-t` filtered run skips the other describes' setup).
     mockCompleteStep.mockReset()
     mockCompleteStep.mockResolvedValue(undefined)
+    resetReportsInTab()
     mockProjectState.activeProjectId = 'proj-1'
     useAuthStore.setState({ user: { id: 'u', role: 'QA_ENGINEER' } as never })
     defectPromotion.getCandidate.mockReset()

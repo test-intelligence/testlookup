@@ -58,6 +58,7 @@ import Tabs, { type TabItem } from '@/components/ui/Tabs'
 import { useTabParam } from '@/components/ui/useTabParam'
 import { useAgenticRuntime } from '@/hooks/useAgentOps'
 import { measuredRunPassRate } from '@/utils/runPassRate'
+import { runIdent } from '@/utils/runOption'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useProjectChangeRedirect, useProjectChangeReset } from '@/hooks/useProjectChange'
 
@@ -82,7 +83,7 @@ const STAGE_META: Record<string, { label: string; icon: React.ElementType; descr
   summary: {
     label: 'Summary Generation',
     icon: FileText,
-    description: 'AI-written run summary and executive report',
+    description: 'Run summary and executive report',
   },
   triage: {
     label: 'Defect Triage',
@@ -107,7 +108,7 @@ const STAGE_META: Record<string, { label: string; icon: React.ElementType; descr
   release_risk: {
     label: 'Release Risk',
     icon: Shield,
-    description: 'AI go/no-go release recommendation with risk scoring',
+    description: 'Go/no-go release recommendation with risk scoring',
   },
   // W23d AGT-14 / AGT-15: the two deep specialists whose rows were missing
   // (a stage absent from this map renders no card).
@@ -440,6 +441,41 @@ function usePipelineRowActions(pipeline: AgentPipelineRun, onChanged: () => void
 const ROW_ACTION_BTN =
   'inline-flex items-center gap-1 rounded border border-[var(--color-border)] px-2 py-0.5 text-2xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] disabled:opacity-50 disabled:hover:bg-transparent'
 
+/** `45 s`, `8 min`, `8 min 5 s`. */
+function spanText(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds))
+  if (s < 60) return `${s} s`
+  const rest = s % 60
+  return rest ? `${Math.floor(s / 60)} min ${rest} s` : `${Math.floor(s / 60)} min`
+}
+
+/**
+ * D-153: a same-id resume restarts the row's clock, so "Duration" counts only the last attempt. A finished row
+ * that took more than one attempt says so, with the time since it was first queued: `attempt 2 of 2 (8 min 5 s
+ * in total)`. Null for a first attempt or a row that has not finished.
+ */
+function attemptText(pipeline: Pick<AgentPipelineRun, 'attempt' | 'created_at' | 'completed_at'>): string | null {
+  const n = pipeline.attempt ?? 1
+  if (n <= 1 || !pipeline.completed_at) return null
+  const total = (new Date(pipeline.completed_at).getTime() - new Date(pipeline.created_at).getTime()) / 1000
+  return Number.isFinite(total) ? `attempt ${n} of ${n} (${spanText(total)} in total)` : `attempt ${n} of ${n}`
+}
+
+const plainWords = (value: string) => (value === 'timeout' ? 'timed out' : value.replace(/_/g, ' '))
+
+/** D-153: the DEGRADED tag's title, from the stages that failed or used their fallback (the server's detail). */
+function degradedTitle(pipeline: Pick<AgentPipelineRun, 'stage_quality_detail'>): string {
+  const detail = pipeline.stage_quality_detail
+  if (!detail || detail.issues.length === 0) return 'Some steps did not finish cleanly; the run finished without them.'
+  const parts = detail.issues.map((issue) => {
+    const why = issue.fallback_reason || issue.error_category
+    const what = issue.status === 'failed' ? 'failed' : 'used its fallback'
+    return `${plainWords(issue.stage_name)} ${what}${why ? ` (${plainWords(why)})` : ''}`
+  })
+  const ran = Math.max(detail.stages_run, detail.issues.length)
+  return `${detail.issues.length} of ${ran} step${ran === 1 ? '' : 's'} did not finish cleanly: ${parts.join('; ')}`
+}
+
 /**
  * One pipeline run as one row of the pipelines list (UX redesign P5: a
  * one-line row, so the list stays short above the full-width AI report — it
@@ -474,6 +510,7 @@ function PipelineRow({
           (new Date(pipeline.completed_at).getTime() - new Date(pipeline.started_at).getTime()) / 1000,
         )
       : null
+  const attempts = attemptText(pipeline)
   const reviewedAt =
     publicPipelineStatus(pipeline) === 'passed' &&
     pipeline.review_summary?.state === 'accepted' &&
@@ -512,12 +549,16 @@ function PipelineRow({
           {duration !== null && (
             <span className="text-xs text-[var(--color-text-muted)]">Duration: {duration}s</span>
           )}
+          {attempts && (
+            <span data-testid="pipeline-attempt" className="text-xs text-[var(--color-text-muted)]">· {attempts}</span>
+          )}
           <span className="ml-auto flex flex-wrap items-center gap-2">
             {/* E7.5: the chip only ever shows one of the four public statuses.
                 Degradation is a quality qualifier, not a fifth status, so it gets
                 its own tag and keeps the amber tone that BUG-004 needed. */}
             {isDegradedPipeline(pipeline) && (
               <span
+                title={degradedTitle(pipeline)}
                 data-testid="pipeline-quality-tag"
                 className={`text-2xs font-mono ${STATUS_COLOUR.degraded}`}
               >
@@ -1035,7 +1076,7 @@ export function PipelineDetail({
           conclusion. Requested by the user 2026-09-18; the layout now
           matches the argument the code was already making. */}
       <div className="flex items-center gap-3 mb-1">
-        <h3 className="text-sm font-semibold text-[var(--color-text-secondary)]">AI Report</h3>
+        <h3 className="text-sm font-semibold text-[var(--color-text-secondary)]">Run Report</h3>
         {workflowText && (
           <span
             data-workflow-line=""
@@ -1051,7 +1092,7 @@ export function PipelineDetail({
           className="ml-auto flex items-center gap-1.5 text-xs text-[var(--color-text)] hover:text-[var(--color-text-secondary)]"
         >
           <FileText className="w-3.5 h-3.5" />
-          {showSummary ? 'Hide report' : 'View AI report'}
+          {showSummary ? 'Hide report' : 'View report'}
         </button>
       </div>
 
@@ -1063,14 +1104,14 @@ export function PipelineDetail({
             </div>
           ) : summaryError ? (
             <div className="space-y-1">
-              <p className="text-sm text-[var(--status-broken)]">The AI report could not be loaded.</p>
+              <p className="text-sm text-[var(--status-broken)]">The report could not be loaded.</p>
               <p className="text-xs text-[var(--color-text-muted)]">
                 {summaryStage?.error || 'The summary endpoint returned an error for this pipeline run.'}
               </p>
             </div>
           ) : !summary ? (
             <div className="space-y-1">
-              <p className="text-sm text-[var(--color-text-muted)]">No AI summary available yet.</p>
+              <p className="text-sm text-[var(--color-text-muted)]">No summary available yet.</p>
               {summaryStage?.status === 'failed' && summaryStage.error && (
                 <p className="text-xs text-[var(--color-text-muted)]">{summaryStage.error}</p>
               )}
@@ -1169,18 +1210,19 @@ const MODE_BADGE: Record<string, { label: string; colour: string }> = {
 }
 
 /**
- * A run as the picker names it: `<suite> · Run #N`, the attributes a user
- * recognises (never the run UUID). Run #N matches /runs and /live; legacy rows
- * without it keep the raw build number prefixed with "#".
+ * A run as the picker names it: `<suite> · <build label> · Run #N`, the
+ * attributes a user recognises (never the run UUID). D-67: the build label
+ * first, as on /runs (`runIdent`); `Run #N` repeats in every suite.
  */
 function runOptionLabel(r: {
+  id?: string | null
   primary_suite_name?: string | null
   suite_names?: string[] | null
   run_seq?: number | null
   build_number: string | number
 }): string {
   const suite = r.primary_suite_name || (r.suite_names && r.suite_names[0]) || 'Unknown suite'
-  return `${suite} · ${r.run_seq != null ? `Run #${r.run_seq}` : `#${r.build_number}`}`
+  return `${suite} · ${runIdent(r)}`
 }
 
 /**
@@ -1336,8 +1378,7 @@ export default function AgentStatusPage() {
     const p = pipelines[0]
     if (!runId) return ''
     if (!p) return `Run ${runId.slice(0, 8)}`
-    const run = p.run_seq != null ? `Run #${p.run_seq}` : p.build_number ? `#${p.build_number}` : `Run ${runId.slice(0, 8)}`
-    return `${p.suite_name || 'Unknown suite'} · ${run}`
+    return `${p.suite_name || 'Unknown suite'} · ${runIdent({ id: runId, build_number: p.build_number, run_seq: p.run_seq })}`
   })()
   const pickedRun = recentRuns.find((r) => r.id === runId)
   const anchorLabel = runId ? (pickedRun ? runOptionLabel(pickedRun) : pickedRunLabel) : null
@@ -1347,7 +1388,7 @@ export default function AgentStatusPage() {
       <PageHeader
         compact
         title="Pipeline runs"
-        subtitle="Each AI pipeline run, with its report and agent stages"
+        subtitle="Each analysis pipeline run, with its report and agent stages"
         helpTopic={helpTopicParam('/agents')}
         actions={
           <>
@@ -1506,7 +1547,7 @@ export default function AgentStatusPage() {
       </section>
 
       {/* The AI report, full width: the page's answer. */}
-      <section aria-label="AI report" data-primary="" className="space-y-3">
+      <section aria-label="Run report" data-primary="" className="space-y-3">
         <PipelineDetail
           key={selectedPipeline ?? 'none'}
           pipelineId={selectedPipeline}

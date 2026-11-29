@@ -10,7 +10,7 @@ Jira Resolution Webhook
 
 
 
-Source: [backend/app/routers/feedback.py:262](../../../backend/app/routers/feedback.py#L262).
+Source: [backend/app/routers/feedback.py:270](../../../backend/app/routers/feedback.py#L270).
 
 Dependency chain: `get_db`.
 
@@ -61,9 +61,13 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 
 Get Feedback Stats
 
+Feedback counts by rating, plus the total and the not-yet-exported count.
 
+The counts are instance-wide (every project's feedback together, no
+per-project breakdown and no feedback text) and are visible to every
+signed-in user, whatever their role or project membership.
 
-Source: [backend/app/routers/feedback.py:439](../../../backend/app/routers/feedback.py#L439).
+Source: [backend/app/routers/feedback.py:468](../../../backend/app/routers/feedback.py#L468).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -140,7 +144,7 @@ Submit Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:323](../../../backend/app/routers/feedback.py#L323).
+Source: [backend/app/routers/feedback.py:331](../../../backend/app/routers/feedback.py#L331).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -237,7 +241,7 @@ Update Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:366](../../../backend/app/routers/feedback.py#L366).
+Source: [backend/app/routers/feedback.py:393](../../../backend/app/routers/feedback.py#L393).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -338,7 +342,7 @@ Bridges the Failure Analysis page (which identifies tests by
 ``test_fingerprint``) to the feedback endpoints (which key on
 ``analysis_id``). Returns 200 with null fields when no analysis exists.
 
-Source: [backend/app/routers/feedback.py:385](../../../backend/app/routers/feedback.py#L385).
+Source: [backend/app/routers/feedback.py:412](../../../backend/app/routers/feedback.py#L412).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -434,18 +438,19 @@ Writes an ``ai_feedback`` row with ``source="fix_outcome"`` against the
 latest analysis for the (project, fingerprint) pair — the AI-F1 label
 system maps that source into the ``human_indirect`` provenance bucket.
 404 when the fingerprint has never been analysed (nothing to grade).
-Project-scoped via ``require_project_access`` (authorization ratchet);
-any active project member may record an outcome, matching the feedback
-endpoints above.
+Project-scoped via ``require_project_access`` (authorization ratchet).
+The row becomes a training label, so it needs QA_ENGINEER, the floor the
+correction-role rule in ``feedback_service`` sets for anything that plants
+a label (S-D-7: any member used to be able to write one).
 
-Source: [backend/app/routers/feedback.py:409](../../../backend/app/routers/feedback.py#L409).
+Source: [backend/app/routers/feedback.py:436](../../../backend/app/routers/feedback.py#L436).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID, body: FixOutcomeRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_project_access())
+project_id: uuid.UUID, body: FixOutcomeRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), _: User=Depends(require_project_access())
 ```
 
 ### Declared wire contract
@@ -535,7 +540,7 @@ Submit Decision Report Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:348](../../../backend/app/routers/feedback.py#L348).
+Source: [backend/app/routers/feedback.py:356](../../../backend/app/routers/feedback.py#L356).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -543,6 +548,12 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 run_id: uuid.UUID, report_id: str, body: DecisionReportFeedbackRequest, db: AsyncSession=Depends(get_db), current_user=Depends(require_run_access())
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=403, detail='Requires at least QA_ENGINEER role to correct a report claim.')
 ```
 
 ### Declared wire contract
@@ -639,16 +650,16 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 
 Trigger Export
 
+Queue an export of every project's reviewed feedback as training data (ADMIN).
 
-
-Source: [backend/app/routers/feedback.py:449](../../../backend/app/routers/feedback.py#L449).
+Source: [backend/app/routers/feedback.py:489](../../../backend/app/routers/feedback.py#L489).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-_=Depends(require_role(UserRole.QA_LEAD))
+_=Depends(require_role(UserRole.ADMIN))
 ```
 
 ### Declared wire contract
@@ -716,16 +727,16 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 
 Trigger Finetune
 
+Queue a fine-tune run for one track over the instance's training data (ADMIN).
 
-
-Source: [backend/app/routers/feedback.py:456](../../../backend/app/routers/feedback.py#L456).
+Source: [backend/app/routers/feedback.py:497](../../../backend/app/routers/feedback.py#L497).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-track: str=Body(..., embed=True), _=Depends(require_role(UserRole.QA_LEAD))
+track: str=Body(..., embed=True), _=Depends(require_role(UserRole.ADMIN))
 ```
 
 ### Declared wire contract
@@ -805,7 +816,7 @@ Promote Model
 
 
 
-Source: [backend/app/routers/feedback.py:464](../../../backend/app/routers/feedback.py#L464).
+Source: [backend/app/routers/feedback.py:506](../../../backend/app/routers/feedback.py#L506).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -890,9 +901,13 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 
 Get Training Status
 
+Whether fine-tuning is enabled, the model registry state and feedback totals.
 
+The counts are instance-wide (every project's feedback together) and, with
+the rest of this answer, are visible to every signed-in user, whatever
+their role or project membership.
 
-Source: [backend/app/routers/feedback.py:475](../../../backend/app/routers/feedback.py#L475).
+Source: [backend/app/routers/feedback.py:517](../../../backend/app/routers/feedback.py#L517).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

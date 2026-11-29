@@ -24,12 +24,13 @@ import asyncio
 import copy
 import hashlib
 import json
+import os
 import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.agents.base import BaseAgent
@@ -45,7 +46,6 @@ from app.models.postgres import (
     AgentPipelineRun,
     AgentStageResult,
     TestCase,
-    TestStatus,
 )
 from app.services.agent import run_triage_agent
 from app.services.artifact_store import store_artifact
@@ -81,6 +81,11 @@ _MAX_ANALYSIS_RETRIES = 1
 # Non-LLM engines and deterministic fallbacks are repeatable; retrying them
 # just burns CPU/LLM fallback budget and returns the same low-confidence answer.
 _DETERMINISTIC_ANALYSIS_ENGINES = {"rules", "ml", "blocked"}
+# D-156 (review F6): the per-test ``mode_used`` values that are an engine
+# answering (analysis_router: llm | ml | rules). Not engines: "hint"
+# (classification_hint_service), "human_corrected" (analysis_corrections) and
+# "unknown" (no engine recorded). Only these count towards a "mixed" stage.
+_ANSWERING_ENGINES = frozenset({"llm", "ml", "rules"})
 _METADATA_CACHE_TTL_SECONDS = 30
 _METADATA_CACHE_MAX_ENTRIES = 64
 _METADATA_CACHE: dict[str, tuple[float, dict[str, dict]]] = {}
@@ -89,6 +94,56 @@ _LOCAL_LLM_PROVIDERS = {"ollama", "lmstudio", "localai"}
 _REMOTE_LLM_PROVIDERS = {"openai", "gemini", "anthropic"}
 _HIGH_LATENCY_SECONDS = 20.0
 _LOW_LATENCY_SECONDS = 4.0
+# D-144: the tiered root-cause path makes up to two model calls in sequence,
+# the small model's verdict and then the escalated explanation. Each call is
+# bounded on its own by the configured per-call timeout (``BudgetedLLM`` stamps
+# it on every provider call; the ReAct loop's ``max_execution_time`` is the
+# same value), so the per-test guard allows one timeout per call instead of
+# splitting one timeout across both.
+_TIERED_MODEL_CALLS = 2
+
+
+def _progressive_tier1_timeout(timeout: int | float) -> int:
+    """The quick classification's own timeout after a timed-out analysis."""
+    return max(1, min(30, int(timeout) // 2))
+
+
+#: A test's guard never drops below this, even with the pipeline deadline
+#: almost reached (review finding 2: the bound must never go negative).
+_MIN_OPERATION_SECONDS = 1.0
+
+
+def _seconds_to_deadline(state: dict) -> float | None:
+    """Seconds left before the pipeline's own deadline, or None (no deadline)."""
+    deadline_ts = float(state.get("pipeline_deadline_ts") or 0.0)
+    return deadline_ts - time.monotonic() if deadline_ts else None
+
+
+#: Where ``Settings`` reads its env file (``model_config["env_file"]``).
+_ENV_FILES: tuple[str, ...] = (".env",)
+_CONCURRENCY_ENV = "LLM_MAX_CONCURRENT_ANALYSES"
+
+
+def _concurrency_set_by_operator() -> bool:
+    """Whether the operator set LLM_MAX_CONCURRENT_ANALYSES (env or env file).
+
+    D-144 / review finding 11: ``settings.model_fields_set`` gains the name on
+    ANY assignment (a test's monkeypatch, a runtime override) and keeps it, so
+    it cannot tell "set by the operator" from "assigned once". This reads the
+    sources ``Settings`` reads, the same way (an empty value counts as unset,
+    ``env_ignore_empty``).
+    """
+    if os.environ.get(_CONCURRENCY_ENV, "").strip():
+        return True
+    try:
+        from dotenv import dotenv_values
+
+        for path in _ENV_FILES:
+            if os.path.isfile(path) and str(dotenv_values(path).get(_CONCURRENCY_ENV) or "").strip():
+                return True
+    except Exception:  # noqa: BLE001 -- an unreadable env file is "not set"
+        return False
+    return False
 
 
 def _hash_text(value: object) -> str | None:
@@ -118,8 +173,38 @@ def _frozen_model_field(state: dict, key: str, default: Any) -> Any:
     return value if isinstance(value, str) and value else default
 
 
-def _metadata_cache_key(tc_ids: list[str]) -> str:
-    return _hash_json({"test_case_ids": sorted(str(tc_id) for tc_id in tc_ids)})
+def _effective_provider(state: dict) -> str:
+    """The frozen effective provider, lower-cased (``unknown`` when none)."""
+    return str(_frozen_model_field(state, "provider", settings.LLM_PROVIDER) or "unknown").lower()
+
+
+def _is_failed_attempt(analysis: dict, routing_metadata: dict) -> bool:
+    """True for a stub no engine answered: an error, or an explicit null engine."""
+    if analysis.get("error"):
+        return True
+    return "analysis_mode" in routing_metadata and routing_metadata["analysis_mode"] is None
+
+
+def _only_replace_unknown(analysis: dict, routing_metadata: dict):
+    """The ``ON CONFLICT`` condition for one upsert.
+
+    A failed attempt may fill an empty or UNKNOWN row but never replaces a real
+    answer. In Auto mode with no reachable model the deep run stored
+    zero-confidence stubs over good rules results ("FLAKY -> UNKNOWN,
+    confidence 85 -> 0"), then reported a confident Go on top of them (D-84).
+    The attempt still reaches the version history.
+    """
+    if not _is_failed_attempt(analysis, routing_metadata):
+        return None
+    category = AIAnalysis.__table__.c.failure_category
+    return category.is_(None) | (category == AnalysisAgent.UNKNOWN_CATEGORY)
+
+
+def _metadata_cache_key(tc_ids: list[str], project_id=None) -> str:
+    return _hash_json({
+        "project_id": str(project_id) if project_id is not None else None,
+        "test_case_ids": sorted(str(tc_id) for tc_id in tc_ids),
+    })
 
 
 def _metadata_cache_get(cache_key: str) -> dict[str, dict] | None:
@@ -278,7 +363,7 @@ class AnalysisAgent(BaseAgent):
             )
 
         # Fetch enriched test metadata (error_message, severity, flakiness history)
-        test_meta = await self._fetch_test_metadata(failed_ids)
+        test_meta = await self._fetch_test_metadata(failed_ids, project_id)
 
         # Learning loop: fetch human corrections FRESH each run (not via the
         # cached metadata) so a just-submitted correction takes effect
@@ -517,11 +602,19 @@ class AnalysisAgent(BaseAgent):
             if audit.get("fallback_from"):
                 fallback_count += 1
         dominant_mode = max(mode_counts, key=mode_counts.get) if mode_counts else None
+        # D-156: three rules answers and one model answer used to read "rules".
+        # When the tests ran on more than one engine the stage says "mixed" and
+        # the split stays in result_data.mode_distribution (the decision trail
+        # exposes it per stage). Only an engine that answered counts towards
+        # "mixed" (_ANSWERING_ENGINES): a QA lead's hint, a replayed human
+        # correction or an unrecorded engine ("unknown") is not a second engine.
+        recorded_engines = [m for m in mode_counts if m in _ANSWERING_ENGINES]
+        stage_mode = "mixed" if len(recorded_engines) > 1 else dominant_mode
         stage_fallback_reason = (
             f"{fallback_count}/{total_analysed} tests fell back from requested engine"
             if fallback_count else None
         )
-        self._record_latency_feedback(analyses)
+        self._record_latency_feedback(analyses, state)
 
         await self.mark_stage_done(
             pipeline_run_id,
@@ -539,7 +632,7 @@ class AnalysisAgent(BaseAgent):
                 "budget_skipped": len(budget_skipped),
                 "config_skipped": len(threshold_skipped),
             },
-            analysis_mode=dominant_mode,
+            analysis_mode=stage_mode,
             fallback_reason=stage_fallback_reason,
             project_id=project_id,
         )
@@ -617,7 +710,9 @@ class AnalysisAgent(BaseAgent):
     async def _resolve_adaptive_concurrency(self, state: dict, total_tests: int) -> dict:
         """Choose per-run analysis fan-out from engine, provider, latency, and circuit state."""
         base = max(1, int(settings.LLM_MAX_CONCURRENT_ANALYSES or 1))
-        provider = str(settings.LLM_PROVIDER or "unknown").lower()
+        # Review finding 1: the provider the pipeline froze (Settings > AI
+        # over env), not the env value; a state without a snapshot keeps env.
+        provider = _effective_provider(state)
         mode = str(state.get("analysis_mode_resolved") or "auto").lower()
         if state.get("_cost_budget_mode_override") in ("ml", "rules"):
             mode = str(state["_cost_budget_mode_override"])
@@ -631,8 +726,15 @@ class AnalysisAgent(BaseAgent):
             concurrency = min(max(base, base * 2), 8)
             reasons.append(f"remote_provider={provider}")
         elif provider in _LOCAL_LLM_PROVIDERS:
-            concurrency = min(base, 3)
-            reasons.append(f"local_provider={provider}")
+            # D-144: a local model shares one machine; parallel calls on a
+            # processor slow each other into the timeout. One at a time unless
+            # the operator set LLM_MAX_CONCURRENT_ANALYSES (a GPU host).
+            if _concurrency_set_by_operator():
+                concurrency = min(base, 3)
+                reasons.append(f"local_provider={provider}")
+            else:
+                concurrency = 1
+                reasons.append(f"local_provider={provider}; one at a time (LLM_MAX_CONCURRENT_ANALYSES not set)")
 
         latency_ewma = _ANALYSIS_LATENCY_EWMA_BY_PROVIDER.get(provider)
         if latency_ewma is not None:
@@ -653,7 +755,7 @@ class AnalysisAgent(BaseAgent):
             "rationale": "; ".join(reasons),
         }
 
-    def _record_latency_feedback(self, analyses: dict[str, dict]) -> None:
+    def _record_latency_feedback(self, analyses: dict[str, dict], state: dict | None = None) -> None:
         """Update provider latency EWMA from completed per-test audit metadata."""
         durations = [
             float((analysis.get("_audit") or {}).get("analysis_duration_seconds"))
@@ -662,7 +764,8 @@ class AnalysisAgent(BaseAgent):
         ]
         if not durations:
             return
-        provider = str(settings.LLM_PROVIDER or "unknown").lower()
+        # Keyed by the same effective provider the concurrency reads.
+        provider = _effective_provider(state or {})
         observed = sum(durations) / len(durations)
         previous = _ANALYSIS_LATENCY_EWMA_BY_PROVIDER.get(provider)
         _ANALYSIS_LATENCY_EWMA_BY_PROVIDER[provider] = (
@@ -869,10 +972,24 @@ class AnalysisAgent(BaseAgent):
                 llm_timeout = effective_llm_timeout(
                     state, agent_id="agent.root_cause_analysis.v1"
                 )
+                tier_context = state.get("_root_cause_tier_context")
+                # D-144: one timeout per model call the operation can make
+                # (see _TIERED_MODEL_CALLS); the legacy path makes one.
+                operation_timeout: float = llm_timeout * (
+                    _TIERED_MODEL_CALLS if tier_context is not None else 1
+                )
+                # Review finding 2: the deadline is checked only before a
+                # test starts, and Celery hard-kills the pipeline soon after
+                # it. A test started near the deadline gets only the time
+                # left (never less than the floor).
+                deadline_left = _seconds_to_deadline(state)
+                if deadline_left is not None:
+                    operation_timeout = max(
+                        _MIN_OPERATION_SECONDS, min(operation_timeout, deadline_left)
+                    )
                 try:
                     from app.services.analysis_router import classify_root_cause_tiered
 
-                    tier_context = state.get("_root_cause_tier_context")
                     run_data = state.get("test_run_data") or {}
                     if tier_context is None:
                         operation = run_triage_agent(
@@ -885,6 +1002,7 @@ class AnalysisAgent(BaseAgent):
                             run_id=str(state.get("test_run_id")) if state.get("test_run_id") else None,
                             project_id=str(state.get("project_id")) if state.get("project_id") else None,
                             test_fingerprint=meta.get("test_fingerprint"),
+                            history=meta.get("flakiness_data"),
                         )
                     else:
                         (
@@ -916,21 +1034,32 @@ class AnalysisAgent(BaseAgent):
                         )
                     analysis = await asyncio.wait_for(
                         operation,
-                        timeout=llm_timeout,
+                        timeout=operation_timeout,
                     )
                 except asyncio.TimeoutError:
                     logger.warning(
                         "react_agent_timeout",
-                        timeout_seconds=llm_timeout,
+                        timeout_seconds=operation_timeout,
+                        per_call_timeout_seconds=llm_timeout,
                         test_case_id=tc_id,
                         fallback="progressive",
                     )
+                    # The quick classification also fits in what is left of
+                    # the pipeline's deadline, or is skipped (0).
+                    quick_timeout = _progressive_tier1_timeout(llm_timeout)
+                    left_after = _seconds_to_deadline(state)
+                    if left_after is not None:
+                        quick_timeout = (
+                            0 if left_after < _MIN_OPERATION_SECONDS
+                            else min(quick_timeout, int(left_after))
+                        )
                     analysis = await self._build_progressive_fallback(
-                        tc_id, meta, timeout=llm_timeout
+                        tc_id, meta, timeout=llm_timeout, quick_timeout=quick_timeout
                     )
                     analysis = self._record_llm_timeout_routing(
                         analysis,
-                        timeout=llm_timeout,
+                        timeout=int(operation_timeout),
+                        quick_timeout=quick_timeout,
                         mode_requested=state.get("analysis_mode_requested"),
                         mode_resolved=mode,
                     )
@@ -940,7 +1069,13 @@ class AnalysisAgent(BaseAgent):
                         test_case_id=tc_id,
                         error=str(exc),
                     )
-                    analysis = self._build_error_analysis(exc)
+                    analysis = self._rules_after_model_error(
+                        exc,
+                        meta,
+                        {"run_id": state.get("test_run_id"), **run_data},
+                        mode_requested=state.get("analysis_mode_requested"),
+                        mode_resolved=mode,
+                    )
 
             # Attach flakiness data from historical enrichment for P2-6 validation
             if "flakiness_data" in meta:
@@ -1001,7 +1136,9 @@ class AnalysisAgent(BaseAgent):
                 "had_error_message": bool(meta.get("error_message")),
                 "had_stack_trace": bool(meta.get("stack_trace")),
                 "historical_failure_count": meta.get("historical_failure_count", 0),
-                "analysis_mode": routing.get("mode_used") or mode,
+                # An explicit None means no engine answered (a stub): never credit the
+                # frozen mode with it (S-A-1).
+                "analysis_mode": routing["mode_used"] if "mode_used" in routing else mode,
                 "mode_requested": state.get("analysis_mode_requested") or routing.get("mode_requested") or mode,
                 "mode_resolved_at_pipeline_start": state.get("analysis_mode_resolved"),
                 "mode_resolution": state.get("analysis_mode_resolution"),
@@ -1196,9 +1333,13 @@ class AnalysisAgent(BaseAgent):
         observed = int((get_pipeline_budget_context() or {}).get("observed_llm_calls") or 0)
         return resolved, remaining, max(0, max_calls - observed)
 
-    async def _fetch_test_metadata(self, tc_ids: list[str]) -> dict[str, dict]:
-        """Fetch enriched test metadata including error details and flakiness history."""
-        cache_key = _metadata_cache_key(tc_ids)
+    async def _fetch_test_metadata(self, tc_ids: list[str], project_id=None) -> dict[str, dict]:
+        """Fetch enriched test metadata including error details and flakiness history.
+
+        ``project_id`` scopes the history read: without it no history is attached
+        rather than one counted across every project (D-07).
+        """
+        cache_key = _metadata_cache_key(tc_ids, project_id)
         cached = _metadata_cache_get(cache_key)
         if cached is not None:
             logger.debug("analysis_metadata_cache_hit", test_count=len(tc_ids))
@@ -1241,7 +1382,7 @@ class AnalysisAgent(BaseAgent):
 
                 # Fetch historical failure counts for prioritization
                 if fingerprints:
-                    await self._enrich_historical_counts(db, meta, fingerprints)
+                    await self._enrich_historical_counts(db, meta, fingerprints, project_id)
 
                 # Fetch stack traces from MongoDB (best-effort)
                 await self._enrich_stack_traces(meta, tc_ids)
@@ -1292,33 +1433,25 @@ class AnalysisAgent(BaseAgent):
             return []
 
     async def _enrich_historical_counts(
-        self, db, meta: dict[str, dict], fingerprints: dict[str, str]
+        self, db, meta: dict[str, dict], fingerprints: dict[str, str], project_id=None
     ) -> None:
-        """Add historical failure counts and pass/fail breakdown for flakiness detection."""
-        try:
-            fp_values = list(set(fingerprints.values()))
-            # Fetch both failure and total counts per fingerprint for flakiness detection (P2-6)
-            result = await db.execute(
-                select(
-                    TestCase.test_fingerprint,
-                    TestCase.status,
-                    func.count(TestCase.id).label("count"),
-                )
-                .where(TestCase.test_fingerprint.in_(fp_values))
-                .group_by(TestCase.test_fingerprint, TestCase.status)
-            )
-            # Build pass/fail breakdown per fingerprint
-            fp_stats: dict[str, dict[str, int]] = {}
-            for row in result.all():
-                fp_stats.setdefault(row.test_fingerprint, {"pass_count": 0, "fail_count": 0})
-                if row.status in (TestStatus.FAILED.value, TestStatus.BROKEN.value):
-                    fp_stats[row.test_fingerprint]["fail_count"] += row.count
-                elif row.status == TestStatus.PASSED.value:
-                    fp_stats[row.test_fingerprint]["pass_count"] += row.count
+        """Attach this project's recent, ordered history of each failing test.
 
+        ``flakiness_data`` keeps ``pass_count`` / ``fail_count`` and adds the
+        streak lengths and the intermittency label, so the rules engine can tell
+        a test that broke from one that flips (D-02). The read is scoped to the
+        run's project and the last 30 days (D-07); it used to count every
+        project's rows with the same fingerprint, for all time.
+        """
+        if project_id is None:
+            return
+        try:
+            from app.services.test_history_service import load_test_history
+
+            history = await load_test_history(db, project_id, fingerprints.values())
             for tc_id, fp in fingerprints.items():
                 if tc_id in meta:
-                    stats = fp_stats.get(fp, {"pass_count": 0, "fail_count": 0})
+                    stats = history.get(fp) or {"pass_count": 0, "fail_count": 0}
                     meta[tc_id]["historical_failure_count"] = stats["fail_count"]
                     meta[tc_id]["flakiness_data"] = stats
         except Exception as exc:
@@ -1385,16 +1518,27 @@ class AnalysisAgent(BaseAgent):
         return normalize_category_in_analysis(analysis)
 
     async def _build_progressive_fallback(
-        self, tc_id: str, meta: dict, *, timeout: int | None = None
+        self, tc_id: str, meta: dict, *, timeout: int | None = None,
+        quick_timeout: int | None = None,
     ) -> dict:
         """
         3-tier progressive fallback when the full ReAct agent fails:
           Tier 1: Try FastClassifier (single LLM call, ~200ms)
-          Tier 2: Pattern-based heuristic from error message
+          Tier 2: The rules engine, with the test's history
           Tier 3: Generic unknown fallback
 
-        ``timeout`` is the LLM timeout that just expired (W04 AIC-02); tier 1
-        gets ``min(30, timeout // 2)`` of it.
+        Tier 2 used to be a second keyword table of its own, with no history and
+        its own confidences, so one failure read Flaky 85 in Rules mode and
+        Product Bug 45 after a timeout (D-151). It is the rules engine now.
+
+        ``timeout`` is the per-call LLM timeout (W04 AIC-02); tier 1 gets
+        ``min(30, timeout // 2)``. D-144: that is a further model call AFTER
+        the analysis's own limit expired, with its own timeout (inside the
+        per-call limit). A test that falls back can therefore take its
+        analysis limit plus this much; the tier-1 reason says so
+        (``_record_llm_timeout_routing``). ``quick_timeout`` overrides tier 1's
+        timeout (the caller fits it in the pipeline's remaining time); 0 skips
+        tier 1.
         """
         error_msg = meta.get("error_message") or ""
         test_name = meta.get("test_name") or tc_id
@@ -1403,8 +1547,12 @@ class AnalysisAgent(BaseAgent):
 
             timeout = effective_llm_timeout(None, agent_id="agent.root_cause_analysis.v1")
 
+        tier1_timeout = _progressive_tier1_timeout(timeout) if quick_timeout is None else quick_timeout
+
         # Tier 1: Fast classifier
         try:
+            if tier1_timeout <= 0:
+                raise TimeoutError("no time left before the pipeline deadline")
             from app.services.training.classifier import FastClassifier
             quick = await asyncio.wait_for(
                 FastClassifier.classify(
@@ -1412,7 +1560,7 @@ class AnalysisAgent(BaseAgent):
                     error_message=error_msg,
                     stack_trace=meta.get("stack_trace") or "",
                 ),
-                timeout=max(1, min(30, int(timeout) // 2)),
+                timeout=tier1_timeout,
             )
             if quick is not None:
                 quick["fallback_tier"] = 1
@@ -1426,11 +1574,13 @@ class AnalysisAgent(BaseAgent):
                 error=str(exc),
             )
 
-        # Tier 2: Pattern-based heuristic
-        heuristic = self._pattern_based_analysis(error_msg, test_name)
-        if heuristic["failure_category"] != self.UNKNOWN_CATEGORY:
+        # Tier 2: the rules engine, the same one Rules mode runs
+        from app.services.analysis_router import _classify_rules
+
+        heuristic = _classify_rules(meta, meta.get("flakiness_data"), None)
+        if heuristic.get("failure_category") != self.UNKNOWN_CATEGORY:
             heuristic["fallback_tier"] = 2
-            heuristic["fallback_reason"] = "timeout_pattern_match"
+            heuristic["fallback_reason"] = "timeout_rules_engine"
             logger.info("progressive_fallback_tier2_ok", test_case_id=tc_id)
             return heuristic
 
@@ -1440,114 +1590,6 @@ class AnalysisAgent(BaseAgent):
         fallback["fallback_reason"] = "timeout_generic"
         return fallback
 
-    def _pattern_based_analysis(self, error_message: str, test_name: str) -> dict:
-        """
-        Heuristic analysis based on error message patterns.
-        Returns a best-effort categorization without LLM.
-        """
-        error_lower = (error_message or "").lower()
-
-        patterns = [
-            # (keywords_list, category, summary_template, confidence)
-            (
-                ["oomkilled", "out of memory", "memory limit", "oom"],
-                "INFRASTRUCTURE",
-                "Pod/container ran out of memory (OOMKilled). Check resource limits.",
-                65,
-            ),
-            (
-                ["connection refused", "connection reset", "econnrefused", "econnreset"],
-                "INFRASTRUCTURE",
-                "Network connectivity issue: connection refused/reset. Check service health.",
-                60,
-            ),
-            (
-                ["timeout", "timed out", "deadline exceeded", "socket timeout"],
-                "INFRASTRUCTURE",
-                "Request or operation timed out. Check service latency and timeouts.",
-                55,
-            ),
-            (
-                ["502 bad gateway", "503 service unavailable", "504 gateway timeout"],
-                "INFRASTRUCTURE",
-                "HTTP server error (5xx). Check upstream service health.",
-                60,
-            ),
-            (
-                ["404 not found", "resource not found", "no such file"],
-                "TEST_DATA",
-                "Resource not found (404). Check test data setup and environment state.",
-                55,
-            ),
-            (
-                ["setup failed", "before method", "beforeeach", "beforeall", "fixture"],
-                "TEST_DATA",
-                "Test setup/fixture failed. Check test data prerequisites.",
-                50,
-            ),
-            (
-                ["nullpointerexception", "undefined is not", "cannot read propert", "typeerror"],
-                "AUTOMATION_DEFECT",
-                "Null/undefined reference in test code. Review test implementation.",
-                55,
-            ),
-            (
-                ["element not found", "no such element", "locator", "selector"],
-                "AUTOMATION_DEFECT",
-                "UI element locator failed. Check for UI changes or timing issues.",
-                55,
-            ),
-            (
-                ["flaky", "intermittent", "race condition", "eventually"],
-                "FLAKY",
-                "Failure matches flaky test patterns. Verify with re-run.",
-                45,
-            ),
-            (
-                ["assertion", "expected", "but was", "assertequals", "assertthat"],
-                "PRODUCT_BUG",
-                "Assertion failure detected. Likely a product bug or expected behavior change.",
-                45,
-            ),
-        ]
-
-        for keywords, category, summary, confidence in patterns:
-            if any(kw in error_lower for kw in keywords):
-                return {
-                    "root_cause_summary": summary,
-                    "failure_category": category,
-                    "backend_error_found": category == "INFRASTRUCTURE",
-                    "pod_issue_found": "oom" in error_lower or "pod" in error_lower,
-                    "is_flaky": category == "FLAKY",
-                    "confidence_score": confidence,
-                    "recommended_actions": [
-                        "Review the error message and stack trace",
-                        "Check recent code changes",
-                        "Re-run test to verify reproducibility",
-                    ],
-                    "evidence_references": [],
-                    "requires_human_review": True,
-                    "classified_by": "pattern_heuristic",
-                    "tools_used": [],
-                    "llm_provider": "none",
-                    "llm_model": "pattern_heuristic",
-                }
-
-        # No pattern matched — return UNKNOWN
-        return {
-            "root_cause_summary": "Pattern analysis inconclusive. Manual review required.",
-            "failure_category": self.UNKNOWN_CATEGORY,
-            "backend_error_found": False,
-            "pod_issue_found": False,
-            "is_flaky": False,
-            "confidence_score": 0,
-            "recommended_actions": ["Review stack trace manually"],
-            "evidence_references": [],
-            "requires_human_review": True,
-            "classified_by": "pattern_heuristic",
-            "tools_used": [],
-        }
-
     @staticmethod
     def _record_llm_timeout_routing(
         analysis: dict,
@@ -1555,22 +1597,40 @@ class AnalysisAgent(BaseAgent):
         timeout: int,
         mode_requested: Any,
         mode_resolved: Any,
+        quick_timeout: int | None = None,
     ) -> dict:
         """Record an LLM timeout as an engine fallback (W04 AIC-02).
 
         The progressive fallback's own ``fallback_reason`` (``timeout_*``) sits
         on the analysis dict, not in ``_routing``, so ``_audit.fallback_from``
         stayed null, the ``analysis_engine_fallback`` decision never fired and
-        the stage's ``fallback_count`` missed it. Tier 1 is still an LLM call
-        (``mode_used="llm"``); tiers 2-3 are deterministic (``"rules"``).
+        the stage's ``fallback_count`` missed it.
+
+        Tier 1 is still a model call: what timed out was the full investigation,
+        so it reads "react_agent" -> "llm". Recording "llm" -> "llm" printed "The
+        LLM was unavailable — this came from the LLM instead" (D-149). Tier 2 is
+        the rules engine. Tier 3 is a canned stub no engine wrote, so it names
+        none (S-A-1).
         """
+        tier = analysis.get("fallback_tier")
         routing = dict(analysis.get("_routing") or {})
+        used: str | None
+        if tier == 1:
+            used, source = "llm", "react_agent"
+            reason = f"react_timeout: full investigation timed out after {int(timeout)} s"
+            if quick_timeout:
+                # D-144: the answer came from a further call after that limit
+                # ("succeeded in 144 s" under a 120 s limit); say so.
+                reason += f"; a quick classification then answered (allowed {int(quick_timeout)} s more)"
+        else:
+            used, source = ("rules" if tier == 2 else None), "llm"
+            reason = f"llm_timeout: LLM timed out after {int(timeout)} s"
         routing.update({
             "mode_requested": mode_requested,
             "mode_resolved": mode_resolved,
-            "mode_used": "llm" if analysis.get("fallback_tier") == 1 else "rules",
-            "fallback_from": "llm",
-            "fallback_reason": f"llm_timeout: LLM timed out after {int(timeout)} s",
+            "mode_used": used,
+            "fallback_from": source,
+            "fallback_reason": reason,
         })
         analysis["_routing"] = routing
         return analysis
@@ -1626,6 +1686,49 @@ class AnalysisAgent(BaseAgent):
             "budget_exhausted": True,
             "tools_used": [],
         }
+
+    def _rules_after_model_error(
+        self,
+        exc: Exception,
+        meta: dict,
+        run_context: dict,
+        *,
+        mode_requested: str | None,
+        mode_resolved: str | None,
+    ) -> dict:
+        """Classify with the rules engine when the model path raised.
+
+        Auto promises "falls back to ML then rules". This path stored the
+        "Analysis failed — manual review required" stub instead, so on an
+        install with no reachable model every failure read as a product
+        failure (D-01). The stub is kept only for a failure of the rules call
+        itself, and then names no engine (S-A-1).
+        """
+        from app.services.analysis_router import _classify_rules
+        from app.services.privacy_service import sanitize_for_persistence
+
+        reason = sanitize_for_persistence(f"llm_error: {type(exc).__name__}")[:200]
+        try:
+            analysis = _classify_rules(meta, meta.get("flakiness_data"), run_context)
+        except Exception as rules_exc:  # noqa: BLE001 — last resort below
+            logger.error("rules_fallback_failed", error_type=type(rules_exc).__name__)
+            analysis = self._build_error_analysis(exc)
+            analysis["_routing"] = {
+                "mode_requested": mode_requested,
+                "mode_resolved": mode_resolved,
+                "mode_used": None,
+                "fallback_from": mode_resolved,
+                "fallback_reason": reason,
+            }
+            return analysis
+        analysis["_routing"] = {
+            "mode_requested": mode_requested,
+            "mode_resolved": mode_resolved,
+            "mode_used": "rules",
+            "fallback_from": mode_resolved,
+            "fallback_reason": reason,
+        }
+        return analysis
 
     def _build_error_analysis(self, exc: Exception) -> dict:
         # This dict is persisted to AIAnalysis (root_cause_summary/error), so the
@@ -1738,6 +1841,7 @@ class AnalysisAgent(BaseAgent):
                                 "routing_metadata": routing_metadata,
                                 "created_at": now,
                             },
+                            where=_only_replace_unknown(analysis, routing_metadata),
                         )
                         await db.execute(stmt)
                         await _mirror_category_to_test_case(

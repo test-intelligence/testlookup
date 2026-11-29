@@ -46,6 +46,64 @@ patches:
       kind: Ingress
       name: testlookup-ingress
 
+  # ── Health: publish the endpoints by name, not the /health/ prefix ────────
+  # The base routes the whole prefix, which also publishes every health
+  # endpoint added later (/health/ingestion today). Only these four are meant
+  # for callers outside the cluster: the three probes, and /health/details,
+  # which the web UI polls for its degraded banner and version badge. They
+  # still go to the diagnostics Service, which answers while the backend is
+  # failing readiness. The `test` op stops the build if the base path list
+  # changes and index 4 is no longer the /health/ entry.
+  - patch: |-
+      - op: test
+        path: /spec/rules/0/http/paths/4/path
+        value: /health/
+      - op: remove
+        path: /spec/rules/0/http/paths/4
+      - op: add
+        path: /spec/rules/0/http/paths/4
+        value:
+          path: /health/live
+          pathType: Exact
+          backend:
+            service:
+              name: testlookup-backend-diagnostics
+              port:
+                number: 8000
+      - op: add
+        path: /spec/rules/0/http/paths/5
+        value:
+          path: /health/ready
+          pathType: Exact
+          backend:
+            service:
+              name: testlookup-backend-diagnostics
+              port:
+                number: 8000
+      - op: add
+        path: /spec/rules/0/http/paths/6
+        value:
+          path: /health/version
+          pathType: Exact
+          backend:
+            service:
+              name: testlookup-backend-diagnostics
+              port:
+                number: 8000
+      - op: add
+        path: /spec/rules/0/http/paths/7
+        value:
+          path: /health/details
+          pathType: Exact
+          backend:
+            service:
+              name: testlookup-backend-diagnostics
+              port:
+                number: 8000
+    target:
+      kind: Ingress
+      name: testlookup-ingress
+
   # The MCP host joins the same ALB and keeps SSE connections open for one hour.
   - patch: |-
       apiVersion: networking.k8s.io/v1
@@ -93,6 +151,41 @@ patches:
     target:
       kind: NetworkPolicy
       name: allow-mcp
+
+  # The same for the frontend (8080) and the backend API (8000): with
+  # target-type ip the ALB sends straight to those pods too. Without these two
+  # rules, turning NetworkPolicy enforcement on (Terraform
+  # enable_network_policy, the VPC CNI's enableNetworkPolicy) made
+  # default-deny-all refuse the load balancer and the application stopped
+  # answering, which is why enforcement was left off (security review
+  # 2026-11-20, TL-05). The rule opens only the port each policy already
+  # names; the data stores, workers and model services stay closed to
+  # everything but the pods the base policies list.
+  #
+  # 0.0.0.0/0 because the ALB's addresses are your VPC's public subnets, which
+  # this file cannot know. Narrow it in your copy: replace the CIDR in all
+  # three rules with those subnets (Terraform output public_subnet_cidrs, or
+  # the subnets tagged kubernetes.io/role/elb). Pods get VPC addresses from
+  # the private subnets, so that also stops other workloads in the cluster
+  # from skipping the load balancer.
+  - patch: |-
+      - op: add
+        path: /spec/ingress/0/from/-
+        value:
+          ipBlock:
+            cidr: 0.0.0.0/0
+    target:
+      kind: NetworkPolicy
+      name: allow-frontend
+  - patch: |-
+      - op: add
+        path: /spec/ingress/0/from/-
+        value:
+          ipBlock:
+            cidr: 0.0.0.0/0
+    target:
+      kind: NetworkPolicy
+      name: allow-backend
 
 images:
   # Replace ACCOUNT/REGION below with your ECR registry path before applying.

@@ -2,7 +2,7 @@
  * Settings › GitHub (W19 INT-06): authenticate a project with the deployment's GitHub App instead of a PAT.
  *
  * - `GitHubAuthMethod` — PAT or GitHub App for this project; "Install GitHub App" opens GitHub's install page
- *   with a signed, user-bound state; the installation id once recorded.
+ *   with a server-stored, single-use administrator transaction; the installation id once verified.
  * - `hooks/useGitHubAppCallback` — GitHub sends the browser back to this page with `installation_id` and `state`; the
  *   page posts them to the setup callback (which verifies the state) and drops them from the address bar.
  * - `GitHubAppAdminCard` (administrators) — the App id, slug, private key and webhook secret. Secrets are
@@ -18,6 +18,7 @@ import {
   type GitHubAuthKind,
 } from '@/services/githubIntegrationService'
 import { extractErrorMessage } from '@/services/apiErrors'
+import { isSafeExternalUrl } from '@/utils/safeUrl'
 
 function detailOf(err: unknown, fallback: string): string {
   return extractErrorMessage((err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail, fallback)
@@ -29,6 +30,7 @@ export function GitHubAuthMethod({
   installationId,
   hasPat,
   canEdit,
+  canInstallApp,
   onChange,
 }: {
   projectId: string
@@ -36,6 +38,7 @@ export function GitHubAuthMethod({
   installationId: number | null
   hasPat: boolean
   canEdit: boolean
+  canInstallApp: boolean
   onChange: (kind: GitHubAuthKind) => void
 }) {
   const [opening, setOpening] = useState(false)
@@ -44,6 +47,12 @@ export function GitHubAuthMethod({
     setOpening(true)
     try {
       const { url } = await githubAppService.installUrl(projectId)
+      // The browser leaves the app for this address, so it must be a web link.
+      if (!isSafeExternalUrl(url)) {
+        toast.error('The install address from the server is not a secure web link. Check the GitHub App settings.')
+        setOpening(false)
+        return
+      }
       window.location.assign(url)
     } catch (err) {
       toast.error(detailOf(err, 'Could not start the GitHub App installation'))
@@ -73,10 +82,13 @@ export function GitHubAuthMethod({
               'Not installed for this project yet.'
             )}
           </span>
-          {canEdit && (
+          {canInstallApp && (
             <button type="button" className="btn-secondary btn-sm" onClick={install} disabled={opening}>
               {installationId ? 'Reinstall GitHub App' : 'Install GitHub App'}
             </button>
+          )}
+          {canEdit && !canInstallApp && (
+            <span className="text-[var(--color-text-muted)]">An instance administrator must install or reinstall the App.</span>
           )}
         </div>
       )}
@@ -157,7 +169,7 @@ export function GitHubAppAdminCard() {
           <KeyRound className="h-3 w-3" /> Private key (PEM){data?.private_key_set ? ' — (set); paste a new one to replace it' : ''}
         </span>
         <textarea className={`${input} font-mono h-24`} value={privateKey} onChange={(e) => setPrivateKey(e.target.value)}
-          placeholder="-----BEGIN RSA PRIVATE KEY-----" />
+          placeholder="Paste the contents of the .pem file" />
       </label>
       <label className="text-xs block">
         <span className="text-[var(--color-text-muted)]">Webhook secret{data?.webhook_secret_set ? ' — (set)' : ''}</span>

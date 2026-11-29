@@ -40,7 +40,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Sequence
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.postgres import AsyncSessionLocal
@@ -81,6 +81,15 @@ _PROPOSAL_TTL_DAYS = 7
 
 # Default quarantine window when the QA Lead doesn't override it on approve.
 _DEFAULT_QUARANTINE_DAYS = 14
+#: D-52: the window a manual proposal's flip figures are measured over (the
+#: Flaky tests page's default window).
+_MANUAL_MEASURE_DAYS = 30
+#: Detection methods where an agent, not a person, asked for the quarantine (D-53 follow-up).
+AGENT_DETECTION_METHODS = frozenset({"agent_action", "flaky_sentinel_agent"})
+#: Review of D-52: below this many results a manual proposal's flip figures
+#: stay unmeasured ("flip rate 100 %, window 1" is no measurement). The same
+#: floor as the recheck's ``total < 10``.
+_MANUAL_MEASURE_MIN_RESULTS = 10
 
 # Flip-rate floor below which a recheck_at row is moved back to RELEASED.
 # A test running 10+ times at <10% flip rate is considered stable enough.
@@ -592,6 +601,26 @@ async def _find_live(
     return result.scalar_one_or_none()
 
 
+# S-E-4: a refused decision says where the request stands in words (the page
+# shows this sentence as it is), never the stored enum value.
+_STATUS_WORDS = {
+    "DETECTED": "detected",
+    "PROPOSED": "proposed",
+    "APPROVED": "approved",
+    "QUARANTINED": "quarantined",
+    "RECHECK_SCHEDULED": "waiting for its recheck",
+    "RELEASED": "released",
+    "RE_QUARANTINED": "quarantined again",
+    "REJECTED": "rejected",
+    "EXPIRED": "expired",
+}
+
+
+def _conflict_sentence(status: Any, verb_past: str) -> str:
+    words = _STATUS_WORDS.get(str(status), str(status).lower().replace("_", " "))
+    return f"This request is {words} now, so it cannot be {verb_past}. Refresh the list to see where it stands."
+
+
 async def get_request(
     db: AsyncSession, request_id: uuid.UUID,
 ) -> Optional[FlakyQuarantineRequest]:
@@ -630,6 +659,37 @@ async def list_requests(
     stmt = stmt.order_by(FlakyQuarantineRequest.created_at.desc()).limit(limit)
     result = await db.execute(stmt)
     return list(result.scalars().all())
+
+
+async def count_requests(
+    db: AsyncSession,
+    *,
+    project_ids: Optional[set[uuid.UUID]] = None,
+    status_filter: Optional[str] = None,
+    live_only: bool = False,
+) -> int:
+    """How many requests ``list_requests`` would return without its ``limit``.
+
+    The four filters are ``list_requests``'s, repeated here on purpose: that
+    function's body is pinned as written by a regression test, and
+    ``test_the_quarantine_count_uses_the_lists_filters`` holds the two equal.
+    """
+    stmt = select(func.count()).select_from(FlakyQuarantineRequest)
+    stmt = stmt.where(
+        FlakyQuarantineRequest.project_id.in_(
+            select(Project.id).where(Project.is_active.is_(True))
+        )
+    )
+    if project_ids is not None:
+        if not project_ids:
+            return 0
+        stmt = stmt.where(FlakyQuarantineRequest.project_id.in_(project_ids))
+    if status_filter:
+        stmt = stmt.where(FlakyQuarantineRequest.status == status_filter)
+    if live_only:
+        stmt = stmt.where(FlakyQuarantineRequest.status.in_(_LIVE_STATES))
+    total = (await db.execute(stmt)).scalar()
+    return int(total) if isinstance(total, int) else 0
 
 
 async def stats_by_status(
@@ -778,6 +838,55 @@ def manifest_etag(rows: list[FlakyQuarantineRequest]) -> str:
 # ── Transitions ─────────────────────────────────────────────────────────────
 
 
+async def _measure_manual_proposal(
+    db: AsyncSession, project_id: uuid.UUID, test_fingerprint: str,
+) -> Optional[tuple[float, int, int, int]]:
+    """D-52: (fail rate, results, passes, fails) of the test's stored results in
+    this project over the last ``_MANUAL_MEASURE_DAYS`` days, or ``None``.
+
+    A manual proposal sends no flip figures, so the Proposed tab read "—" for
+    Flip rate and Window. The rate is the recheck's own ``fails / total``
+    (PASSED vs FAILED + BROKEN; skipped results are not evidence). Scoped by
+    ``TestRun.project_id``: the fingerprint carries no project salt. No stored
+    result, or a failed read, leaves the figures unmeasured (``None``), never 0.
+    """
+    from sqlalchemy import func as _func
+
+    from app.models.postgres import TestCase, TestRun, TestStatus
+
+    since = datetime.now(timezone.utc) - timedelta(days=_MANUAL_MEASURE_DAYS)
+    try:
+        # A savepoint: on Postgres a failed statement aborts the transaction,
+        # and the proposal's own INSERT shares it, so the read must not.
+        async with db.begin_nested():
+            rows = (
+                await db.execute(
+                    select(TestCase.status, _func.count(TestCase.id))
+                    .join(TestRun, TestRun.id == TestCase.test_run_id)
+                    .where(
+                        TestRun.project_id == project_id,
+                        TestCase.test_fingerprint == test_fingerprint,
+                        TestCase.created_at >= since,
+                    )
+                    .group_by(TestCase.status)
+                )
+            ).all()
+    except Exception as exc:  # noqa: BLE001 - the proposal itself must still be written
+        logger.warning(
+            "manual_proposal_measure_failed",
+            project_id=str(project_id),
+            error_type=type(exc).__name__,
+        )
+        return None
+    buckets = {str(getattr(status, "value", status)): int(count or 0) for status, count in rows}
+    passes = buckets.get(TestStatus.PASSED.value, 0)
+    fails = buckets.get(TestStatus.FAILED.value, 0) + buckets.get(TestStatus.BROKEN.value, 0)
+    total = passes + fails
+    if total < _MANUAL_MEASURE_MIN_RESULTS:
+        return None
+    return round(fails / total, 3), total, passes, fails
+
+
 async def propose_quarantine(
     *,
     project_id: uuid.UUID,
@@ -813,17 +922,46 @@ async def propose_quarantine(
     # manual-propose router handler (actor=user, detection_method="manual").
     source_label = "manual" if detection_method == "manual" else "auto"
 
+    # D-53: who asked. NULL = the detectors (no actor); a person's id otherwise. An agent action's ``actor`` is
+    # the person who APPROVED it (the adapter proposes and approves in one step): the agent asked, so no person
+    # is recorded as the proposer; the approver is recorded by ``approve`` (and owns the row).
+    proposer_id = (
+        getattr(actor, "id", None)
+        if actor is not None and detection_method not in AGENT_DETECTION_METHODS
+        else None
+    )
+
     async with AsyncSessionLocal() as db:
         try:
             existing = await _find_live(db, project_id, test_fingerprint)
             now = datetime.now(timezone.utc)
 
+            # D-52: a manual proposal sends no flip figures; measure them from
+            # the test's stored results unless the row already holds the
+            # detector's (which the merge below keeps).
+            if (
+                source_label == "manual"
+                and flip_rate is None
+                and flip_window_size is None
+                and (existing is None or (existing.flip_rate is None and existing.flip_window_size is None))
+            ):
+                measured = await _measure_manual_proposal(db, project_id, test_fingerprint)
+                if measured is not None:
+                    flip_rate, flip_window_size, measured_passes, measured_fails = measured
+                    if pass_count is None and fail_count is None:
+                        pass_count, fail_count = measured_passes, measured_fails
+
             if existing is not None:
                 before = _snapshot(existing)
                 # Merge new signal. Keep the later detection timestamps and
                 # let the new flip_rate win — detection runs on latest data.
-                existing.flip_rate = flip_rate
-                existing.flip_window_size = flip_window_size
+                # A manual proposal measures nothing (O-01): it sends no flip
+                # figures, and writing its ``None`` over the detector's
+                # measurement erased the evidence the reviewer decides on.
+                if flip_rate is not None or source_label != "manual":
+                    existing.flip_rate = flip_rate
+                if flip_window_size is not None or source_label != "manual":
+                    existing.flip_window_size = flip_window_size
                 if pass_count is not None:
                     existing.pass_count = pass_count
                 if fail_count is not None:
@@ -834,12 +972,21 @@ async def propose_quarantine(
                 if suite_name:
                     existing.suite_name = suite_name
                 if rationale:
-                    existing.rationale = rationale
+                    kept = existing.rationale if isinstance(existing.rationale, dict) else None
+                    if source_label == "manual" and kept and kept.get("source") != rationale.get("source"):
+                        # A person's reason joins the detector's rationale; it does not replace it.
+                        existing.rationale = {**kept, "manual_proposal": rationale}
+                    else:
+                        existing.rationale = rationale
                 # Escalate DETECTED → PROPOSED on the first signal strong
                 # enough to involve humans.
                 if existing.status == FlakyQuarantineStatus.DETECTED.value:
                     existing.status = FlakyQuarantineStatus.PROPOSED.value
                     existing.proposed_at = now
+                # D-53: a person proposing a row the detectors found becomes its
+                # proposer; an earlier proposer is kept.
+                if proposer_id is not None and getattr(existing, "proposed_by_user_id", None) is None:
+                    existing.proposed_by_user_id = proposer_id
                 existing.updated_at = now
                 await db.commit()
                 await db.refresh(existing)
@@ -871,6 +1018,7 @@ async def propose_quarantine(
                 detected_at=now,
                 last_failure_at=now,
                 proposed_at=now,
+                proposed_by_user_id=proposer_id,
                 quarantine_duration_days=quarantine_duration_days,
                 rationale=rationale,
             )
@@ -918,7 +1066,7 @@ async def approve(
     ):
         raise HTTPException(
             status_code=_s.HTTP_409_CONFLICT,
-            detail=f"Cannot approve from status {row.status}",
+            detail=_conflict_sentence(row.status, "approved"),
         )
 
     before = _snapshot(row)
@@ -1040,7 +1188,7 @@ async def reject(
     ):
         raise HTTPException(
             status_code=_s.HTTP_409_CONFLICT,
-            detail=f"Cannot reject from status {row.status}",
+            detail=_conflict_sentence(row.status, "rejected"),
         )
     before = _snapshot(row)
     now = datetime.now(timezone.utc)
@@ -1089,7 +1237,7 @@ async def release(
     ):
         raise HTTPException(
             status_code=_s.HTTP_409_CONFLICT,
-            detail=f"Cannot release from status {row.status}",
+            detail=_conflict_sentence(row.status, "released"),
         )
     before = _snapshot(row)
     now = datetime.now(timezone.utc)

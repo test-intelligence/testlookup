@@ -187,6 +187,7 @@ async def test_partial_resume_preserves_original_budget_downgrade(monkeypatch):
         test_run_id=run_id,
         project_id=project_id,
         workflow_type="offline",
+        attempt=1,
         status="running",
         started_at=None,
         completed_at=None,
@@ -239,6 +240,9 @@ async def test_partial_resume_preserves_original_budget_downgrade(monkeypatch):
 
         async def execute(self, _statement):
             return next(self._results)
+
+        async def flush(self):
+            return None
 
     terminal_session = _Session(
         [_Result(), _Result(scalar=pipeline), _Result(scalars=stages), _Result()]
@@ -439,6 +443,12 @@ async def test_release_risk_downgrade_never_constructs_llm(monkeypatch, mode):
         agent,
         "_load_release_memory_context",
         AsyncMock(return_value={"open_defects": 0, "source": "test"}),
+    )
+    # The run's release signals (D-04) are a DB read; none here.
+    monkeypatch.setattr(
+        agent,
+        "_load_run_release_signals",
+        AsyncMock(return_value={"blocking_failures": 0, "blocking_defects": 0, "open_defects_by_severity": {}}),
     )
     monkeypatch.setattr(
         release_risk_agent,

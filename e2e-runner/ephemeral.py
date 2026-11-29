@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "release"))
 from release_manifest import validate_manifest  # noqa: E402 - shared repository validator
 
 
-def prepare(directory, manifest, project, engine="podman", *, host_runner=False):
+def prepare(directory, manifest, project, engine="podman", *, host_runner=False, with_fixtures=True):
     config = yaml.safe_load(
         (ROOT / "docker-compose.release.yml").read_text(encoding="utf-8")
     )
@@ -50,7 +50,7 @@ def prepare(directory, manifest, project, engine="podman", *, host_runner=False)
         "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-testlookup_user} -d ${POSTGRES_DB:-testlookup}",
     ]
     # Ask Compose for free host ports. All database and worker ports remain internal.
-    for name, port in (("backend", 8000), ("frontend", 80), ("mcp", 8002)):
+    for name, port in (("backend", 8000), ("frontend", 8080), ("mcp", 8002)):
         services[name]["ports"] = [f"127.0.0.1::{port}"]
     config["networks"]["testlookup_net"].pop("ipam", None)
     config["networks"]["testlookup_net"]["internal"] = True
@@ -62,8 +62,9 @@ def prepare(directory, manifest, project, engine="podman", *, host_runner=False)
     }
     allowed_mcp_hosts = "mcp:8002,127.0.0.1:*" if host_runner else "mcp:8002"
     services["mcp"]["environment"].append(f"TESTLOOKUP_MCP_ALLOWED_HOSTS={allowed_mcp_hosts}")
-    configure_fixtures(config, directory, engine, images["backend"]["source_ref"])
-    if host_runner:
+    if with_fixtures:
+        configure_fixtures(config, directory, engine, images["backend"]["source_ref"])
+    if host_runner and with_fixtures:
         services["release-fixture"]["ports"] = ["127.0.0.1::8080"]
     (directory / "compose.json").write_text(json.dumps(config), encoding="utf-8")
     (directory / "scripts").mkdir()
@@ -188,7 +189,7 @@ def main():
                         "-e",
                         "TL_API=http://backend:8000",
                         "-e",
-                        "TL_WEB=http://frontend",
+                        "TL_WEB=http://frontend:8080",
                         "-e",
                         "TL_MCP=http://mcp:8002",
                         "-e",
@@ -247,7 +248,7 @@ def main():
                 "TL_COMPOSE_PROJECT": project,
                 "TL_FAKE_URL": address("release-fixture", 8080),
                 "TL_API": address("backend", 8000),
-                "TL_WEB": address("frontend", 80),
+                "TL_WEB": address("frontend", 8080),
                 "TL_MCP": address("mcp", 8002),
                 "TL_MANIFEST": str(manifest_file),
                 "TL_EXPECTED_SHA": manifest["source_sha"],

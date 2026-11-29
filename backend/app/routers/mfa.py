@@ -17,9 +17,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_agent
 from app.core.config import settings
 from app.core.deps import get_current_active_user
 from app.core.security import (
+    AuthenticationAssurance,
     MFA_CHALLENGE_TOKEN_TYPE,
     MFA_ENROLLMENT_TOKEN_TYPE,
     JWTError,
@@ -30,6 +32,7 @@ from app.core.token_revocation import (
     RevocationUnavailable,
     is_jti_revoked,
     is_token_before_cutoff,
+    revoke_all_user_tokens,
     revoke_jti,
     unavailable_detail,
 )
@@ -49,7 +52,10 @@ from app.models.schemas import (
 )
 from app.services import mfa_service
 from app.services.auth_session_tokens import issue_access_jwt
-from app.services.refresh_token_service import issue_refresh_token
+from app.services.refresh_token_service import (
+    _revoke_family as _revoke_refresh_family,
+    issue_refresh_token,
+)
 from app.services.sso_service import log_identity_event
 
 logger = logging.getLogger(__name__)
@@ -144,7 +150,7 @@ async def _user_from_mfa_token(
     user = (
         await db.execute(select(User).where(User.id == uid).with_for_update())
     ).scalar_one_or_none()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or is_agent(user):
         raise _INVALID_TOKEN
     iat = payload.get("iat")
     iat_value = float(iat) if isinstance(iat, (int, float)) else None
@@ -195,7 +201,9 @@ def _assert_not_locked(user: User) -> None:
 
 async def _issue_session(db: AsyncSession, user: User) -> TokenResponse:
     access_token = await issue_access_jwt(db, str(user.id))
-    refresh_token = await issue_refresh_token(db, user.id)
+    refresh_token = await issue_refresh_token(
+        db, user.id, authentication_assurance=AuthenticationAssurance.MFA
+    )
     await mfa_service.register_successful_login(db, user)
     return TokenResponse(
         access_token=access_token,
@@ -204,6 +212,29 @@ async def _issue_session(db: AsyncSession, user: User) -> TokenResponse:
         expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         must_change_password=user.must_change_password,
     )
+
+
+async def _lock_account_row(db: AsyncSession, user: User) -> None:
+    """Take the user lock and re-read security state before changing it."""
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    await db.refresh(user)
+
+
+async def _replace_sessions_after_mfa_enrollment(
+    db: AsyncSession, user: User
+) -> TokenResponse:
+    """End every pre-enrollment session, then mint one MFA-assured replacement.
+
+    The caller holds the user row lock, which is also taken by login and
+    refresh.  A concurrent rotation therefore either precedes this revocation
+    and is revoked with the old family, or follows it and cannot use an old
+    record.  The access-token cutoff and MFA state share this transaction;
+    ``issue_access_jwt`` reads the database clock after the cutoff, so the one
+    replacement access token is not self-revoked.
+    """
+    await _revoke_refresh_family(db, user.id, reason="mfa_enrollment")
+    await revoke_all_user_tokens(user.id, db)
+    return await _issue_session(db, user)
 
 
 async def _resolve_enrolling_user(
@@ -309,9 +340,14 @@ async def confirm_enrollment(
 
     Recovery codes are minted in the same unit of work as the flag flip — an
     account must never reach ``mfa_enabled=True`` without a way back in. They
-    are returned once and only digests are kept.
+    are returned once and only digests are kept. Every older session is ended
+    in that unit of work and one MFA-assured replacement is returned.
     """
     user, forced = await _resolve_enrolling_user(db, payload.enrollment_token, session_user)
+    # Refresh and every direct session issuer take this same lock.  Keep the
+    # MFA state transition, session revocation and replacement issuance on one
+    # side of that serialization boundary.
+    await _lock_account_row(db, user)
     if user.mfa_enabled:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -334,11 +370,24 @@ async def confirm_enrollment(
         ip_address=_client_ip(request),
     )
 
-    tokens: Optional[TokenResponse] = None
+    try:
+        tokens = await _replace_sessions_after_mfa_enrollment(db, user)
+    except RevocationUnavailable as exc:
+        # Do not leave MFA enabled while credentials from before enrollment
+        # remain valid.  The TOTP step and recovery codes roll back too, so the
+        # same authenticator code can be retried once the store recovers.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Token revocation store unavailable; MFA was not enabled. "
+                "Try again."
+            ),
+        ) from exc
+
     if forced:
-        # The enrollment token was the only credential in play; completing
-        # enrollment is what completes the login.
-        tokens = await _issue_session(db, user)
+        # The enrollment token was the only credential in play and is consumed
+        # after its MFA-assured replacement has been staged.
         await _consume_mfa_token(user)
 
     await db.commit()
@@ -436,6 +485,23 @@ async def verify_mfa(
 # ── Self-service management ──────────────────────────────────────────────────
 
 
+async def _count_failed_attempt(
+    db: AsyncSession, user: User, request: Request, *, reason: str
+) -> None:
+    """Count a wrong password or second factor on a signed-in MFA route.
+
+    Same per-account lockout as sign-in. Commits the count, and raises 429 when
+    this attempt locked the account; otherwise returns and the caller raises
+    its own 400.
+    """
+    policy = await mfa_service.load_policy(db)
+    await mfa_service.register_failed_attempt(
+        db, user, policy, reason=reason, ip_address=_client_ip(request)
+    )
+    await db.commit()
+    _assert_not_locked(user)
+
+
 async def _verify_second_factor(
     db: AsyncSession, user: User, code: Optional[str], recovery_code: Optional[str]
 ) -> bool:
@@ -461,13 +527,20 @@ async def disable_mfa(
     current_user: User = Depends(_require_interactive_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Turn MFA off. Requires the password **and** a live second factor."""
+    """Turn MFA off. Requires the password **and** a live second factor.
+
+    A wrong password or a wrong second factor counts toward the account
+    lockout; a locked account answers 429.
+    """
+    await _lock_account_row(db, current_user)
     if not current_user.mfa_enabled:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="MFA is not enabled for this account.",
         )
+    _assert_not_locked(current_user)
     if not verify_password(payload.password, current_user.hashed_password):
+        await _count_failed_attempt(db, current_user, request, reason="mfa_disable_password")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Password is incorrect"
         )
@@ -475,9 +548,7 @@ async def disable_mfa(
     # Policy is checked *before* the second factor so a user who is not allowed
     # to disable MFA is not asked to burn a recovery code finding that out.
     policy = await mfa_service.load_policy(db)
-    if mfa_service.policy_requires_mfa(current_user, policy) and not await mfa_service.is_sso_managed(
-        db, current_user
-    ):
+    if mfa_service.policy_requires_mfa(current_user, policy):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
@@ -488,12 +559,13 @@ async def disable_mfa(
         )
 
     if not await _verify_second_factor(db, current_user, payload.code, payload.recovery_code):
-        await db.commit()
+        await _count_failed_attempt(db, current_user, request, reason="mfa_disable_code")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A valid authenticator code or recovery code is required to disable MFA.",
         )
 
+    current_user.failed_login_attempts = 0
     await mfa_service.disable_mfa(db, current_user)
     await log_identity_event(
         db,
@@ -516,23 +588,31 @@ async def reissue_recovery_codes(
     current_user: User = Depends(_require_interactive_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Replace the recovery-code set. The previous codes stop working."""
+    """Replace the recovery-code set. The previous codes stop working.
+
+    A wrong password or a wrong second factor counts toward the account
+    lockout; a locked account answers 429.
+    """
+    await _lock_account_row(db, current_user)
     if not current_user.mfa_enabled:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="MFA is not enabled for this account.",
         )
+    _assert_not_locked(current_user)
     if not verify_password(payload.password, current_user.hashed_password):
+        await _count_failed_attempt(db, current_user, request, reason="mfa_recovery_codes_password")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Password is incorrect"
         )
     if not await _verify_second_factor(db, current_user, payload.code, payload.recovery_code):
-        await db.commit()
+        await _count_failed_attempt(db, current_user, request, reason="mfa_recovery_codes_code")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A valid authenticator code or recovery code is required.",
         )
 
+    current_user.failed_login_attempts = 0
     codes = await mfa_service.issue_recovery_codes(db, current_user)
     await log_identity_event(
         db,
@@ -566,7 +646,7 @@ async def mfa_status(
         enabled=bool(current_user.mfa_enabled),
         enrolled_at=current_user.mfa_enrolled_at,
         recovery_codes_remaining=await mfa_service.count_unused_recovery_codes(db, current_user),
-        required_by_policy=mfa_service.policy_requires_mfa(current_user, policy) and not sso_managed,
+        required_by_policy=mfa_service.policy_requires_mfa(current_user, policy),
         sso_managed=sso_managed,
         secret_unreadable=unreadable,
     )

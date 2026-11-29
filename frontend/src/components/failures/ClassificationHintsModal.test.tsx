@@ -76,7 +76,7 @@ describe('ClassificationHintsModal — the list', () => {
     expect(screen.getByRole('region', { name: 'Classification hints' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('[aria-modal]')).toBeNull()
-    expect(screen.getByText(/Hints classify new failures before the AI does\. A failure that matches several uses the oldest hint\. Existing analyses are not changed\./)).toBeInTheDocument()
+    expect(screen.getByText(/Hints classify new failures before the analyzer does\. A failure that matches several uses the oldest hint\. Existing analyses are not changed\./)).toBeInTheDocument()
     const row = document.querySelector('[data-hint-row="h1"]') as HTMLElement
     expect(within(row).getByText('error message contains "ECONNREFUSED" → Infrastructure')).toBeInTheDocument()
     expect(within(row).getByText('The staging DB restarts nightly')).toBeInTheDocument()
@@ -287,6 +287,20 @@ describe('ClassificationHintsModal — the preview', () => {
     fireEvent.change(containsInput(), { target: { value: 'ECONNREFUSED' } })
     act(() => { vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS) })
     expect(document.querySelector('[data-hint-preview]')).toHaveTextContent('No failure in the last 30 days to test against.')
+  })
+
+  // D-31: on the Test name field the matched value is the test name, and the line read "a: a".
+  it('D-31: on the Test name field each example prints the name once', () => {
+    vi.useFakeTimers()
+    hooks.preview.mockReturnValue({
+      data: { ...PREVIEW, examples: [{ test_name: 'test_checkout_pays', value: 'test_checkout_pays' }] }, error: undefined,
+    })
+    renderModal()
+    fireEvent.change(within(addForm()).getByLabelText('Field'), { target: { value: 'test_name' } })
+    fireEvent.change(containsInput(), { target: { value: 'checkout' } })
+    act(() => { vi.advanceTimersByTime(PREVIEW_DEBOUNCE_MS) })
+    const box = document.querySelector('[data-hint-preview]') as HTMLElement
+    expect(within(box).getByRole('listitem')).toHaveTextContent(/^test_checkout_pays$/)
   })
 
   it('renders a hostile matched value as text', () => {

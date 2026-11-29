@@ -49,6 +49,7 @@ import agentService from '@/services/agentService'
 import WorkflowPicker from '@/components/agents/WorkflowPicker'
 import { buildCompareWithPreviousHref } from '@/utils/runComparisons'
 import { formatDateTime } from '@/utils/formatters'
+import { runBuildLabel } from '@/utils/runOption'
 import { RunDeepClusters } from './DeepInvestigationPage'
 import { RunIntelligenceBody } from './RunIntelligencePage'
 import RunTestsTab from './run/RunTestsTab'
@@ -65,9 +66,13 @@ type RunTab = (typeof TAB_IDS)[number]
 const UNATTRIBUTED_TITLE =
   'No release claims this run: the attribution ladder did not link it. Set its release, or check the attribution rules.'
 
-function ReleaseTag({ releaseName, onSet }: {
+function ReleaseTag({ releaseName, onSet, canEdit, canOpen = true }: {
   releaseName?: string
+  /** D-118: Releases opens for a QA engineer and above; below that the name is plain text. */
+  canOpen?: boolean
   onSet: (name: string) => Promise<void>
+  /** D-08a: changing a run's release is QA lead on the API (`POST /runs/{id}/release`). */
+  canEdit: boolean
 }) {
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
@@ -112,16 +117,25 @@ function ReleaseTag({ releaseName, onSet }: {
   if (releaseName) {
     return (
       <div className="flex items-center gap-2">
-        <button
-          onClick={() => navigate('/releases')}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)] hover:bg-[var(--status-flaky-bg)]/50 transition-colors"
-        >
-          <Package className="h-3 w-3" />
-          {releaseName}
-        </button>
-        <button onClick={() => setEditing(true)} title="Change release" aria-label="Change release" className="text-[var(--color-text-faint)] hover:text-[var(--color-text-muted)]">
-          <PencilLine className="h-3.5 w-3.5" />
-        </button>
+        {canOpen ? (
+          <button
+            onClick={() => navigate('/releases')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky)] hover:bg-[var(--status-flaky-bg)]/50 transition-colors"
+          >
+            <Package className="h-3 w-3" />
+            {releaseName}
+          </button>
+        ) : (
+          <span data-release-name="" className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--status-flaky-bg)]/40 text-[var(--status-flaky-ink)]">
+            <Package className="h-3 w-3" />
+            {releaseName}
+          </span>
+        )}
+        {canEdit && (
+          <button onClick={() => setEditing(true)} title="Change release" aria-label="Change release" className="text-[var(--color-text-faint)] hover:text-[var(--color-text-muted)]">
+            <PencilLine className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     )
   }
@@ -130,6 +144,18 @@ function ReleaseTag({ releaseName, onSet }: {
   // link source — the run reads Unattributed (and still offers to set one). A
   // run no rule matches lands in the cutoff window or the active release, so in
   // a healthy system this chip is rare: the linker failed on this run.
+  // Below QA lead it is the same chip as text: nothing to press.
+  if (!canEdit) {
+    return (
+      <span
+        title={UNATTRIBUTED_TITLE}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-dashed border-[var(--color-border-light)] text-[var(--color-text-muted)]"
+      >
+        <Package className="h-3 w-3" />
+        Unattributed
+      </span>
+    )
+  }
   return (
     <button
       onClick={() => setEditing(true)}
@@ -193,7 +219,10 @@ export default function RunDetailPage() {
   const { data: run, error: runError } = useRun(runId)
   // D-0023: the server answers a run that does not exist and a run in a project the user is not a member of with
   // the same 404 (no existence oracle). Such a run opens as Run not found: no tabs, no actions.
-  const runNotFound = !run && (runError as { response?: { status?: number } } | undefined)?.response?.status === 404
+  // D-86 (2026-11-21): a 400 is a link that names the test runner's own id (`ci-build-42`), which the
+  // older Live page linked to while a run streamed; it opened as an empty run page, not as "Run not found".
+  const runErrorStatus = (runError as { response?: { status?: number } } | undefined)?.response?.status
+  const runNotFound = !run && (runErrorStatus === 404 || runErrorStatus === 400)
 
   // "Compare to previous run" opens the SERVER's previous run (W03, D42: same
   // suite and branch, the newest that finished before this one) — the same
@@ -233,7 +262,7 @@ export default function RunDetailPage() {
     navigate(href)
   }
 
-  const { isQaEngineer } = usePermissions()
+  const { isQaEngineer, isQaLead, canReadReleases } = usePermissions()
   // The same gate as the sidebar's Ask AI entry (both reads are the shell's,
   // so this costs no request).
   const chatFlagEnabled = useFeatureEnabled('ask_ai_chat')
@@ -281,9 +310,9 @@ export default function RunDetailPage() {
       await runIntelligenceService.refreshIntelligence(runId)
       // Every version's cached analysis of this run (`useRunIntelligence` keys).
       await appMutate((key) => typeof key === 'string' && key.startsWith(`run-intelligence-${runId}-`))
-      toast.success('AI analysis refreshed')
+      toast.success('Analysis refreshed')
     } catch {
-      toast.error('Failed to refresh the AI analysis')
+      toast.error('Failed to refresh the analysis')
     } finally {
       setRefreshing(false)
     }
@@ -314,7 +343,7 @@ export default function RunDetailPage() {
         ]
       : []),
     {
-      label: refreshing ? 'Refreshing AI analysis…' : 'Refresh AI analysis',
+      label: refreshing ? 'Refreshing analysis…' : 'Refresh analysis',
       icon: <RefreshCw className="h-3.5 w-3.5" />,
       onClick: () => void handleRefreshAnalysis(),
       disabled: refreshing || !run,
@@ -333,7 +362,7 @@ export default function RunDetailPage() {
     },
     // W03 AIH-06: every stored AI version of the run, as one JSON file.
     {
-      label: 'Export AI history',
+      label: 'Export analysis history',
       icon: <FileDown className="h-3.5 w-3.5" />,
       onClick: () => { if (runId) void downloadAIHistory(runId, run?.build_number ?? null) },
       disabled: !run,
@@ -377,7 +406,11 @@ export default function RunDetailPage() {
         <PageHeader compact title="Run" helpTopic={HELP_TOPIC} />
         <EmptyState
           title="Run not found"
-          description="It may have been deleted, or it belongs to a project you are not a member of."
+          description={
+            runErrorStatus === 400
+              ? 'This link does not name a saved run. Open the run from Runs or Live instead.'
+              : 'It may have been deleted, or it belongs to a project you are not a member of.'
+          }
         />
       </div>
     )
@@ -387,7 +420,9 @@ export default function RunDetailPage() {
     <div className="space-y-4">
       <PageHeader
         compact
-        title={run ? `Run #${run.build_number}` : 'Run'}
+        // D-67: the build label (`main-1865`, `Build 240`). It printed `Run #${build_number}`, the
+        // same words the Runs list used for a different number (the per-suite rank).
+        title={run ? runBuildLabel(run) : 'Run'}
         subtitle={subtitle}
         helpTopic={HELP_TOPIC}
         actions={
@@ -395,7 +430,7 @@ export default function RunDetailPage() {
             <div className="flex items-center gap-2 flex-wrap text-sm">
               <StatusBadge status={run.status} />
               <SuiteBadge primary={run.primary_suite_name} all={run.suite_names} />
-              <ReleaseTag releaseName={run.release_name} onSet={handleSetRelease} />
+              <ReleaseTag releaseName={run.release_name} onSet={handleSetRelease} canEdit={isQaLead} canOpen={canReadReleases} />
               {/* EXEC-04b: the run's two durations, labelled (the Timing tab has the breakdown). */}
               <RunTimingFigures run={run} />
             </div>
@@ -431,7 +466,7 @@ export default function RunDetailPage() {
           (a clusters payload that is not a list) must not take the header,
           the tabs and the other sections down with it. */}
       {runId && tab === 'analysis' && (
-        <SectionErrorBoundary message="The run's AI analysis failed to load">
+        <SectionErrorBoundary message="The run's analysis failed to load">
           <RunIntelligenceBody
             runId={runId}
             reportVersion={readReportVersion(searchParams)}

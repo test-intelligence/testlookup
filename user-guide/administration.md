@@ -6,7 +6,31 @@ What each settings page shows, field by field, is in the in-app guide: **Setting
 
 ## Roles and access
 
-Five roles, each including the abilities of those below it: `VIEWER` < `TESTER` < `QA_ENGINEER` < `QA_LEAD` < `ADMIN`. Project membership decides which projects a user sees; the role decides what they can do there.
+Each person has a **role** for the whole instance and, in every project they belong to, a **project role**. Project membership decides which projects a user sees; the roles decide what they can do there. There are ten roles.
+
+**Five ranks**, each including the abilities of those below it: `VIEWER` < `TESTER` < `QA_ENGINEER` < `QA_LEAD` < `ADMIN`.
+
+**Four job roles** for the rest of a release team, and one for AI agents:
+
+| Role | For |
+|---|---|
+| `RELEASE_MANAGER` | Owns each release end to end: readiness, sign-offs, the go / no-go call |
+| `PROJECT_MANAGER` | Owns the schedule: phase dates, plan assignees, risks, status reports |
+| `PRODUCT_MANAGER` | Owns requirements and acceptance: acceptance criteria, UAT, acceptance sign-off |
+| `DEVELOPER` | Fixes what breaks: triages their own failures, proposes quarantine, links fixes |
+| `AGENT` | A registered AI agent. Never given to a person |
+
+A job role ranks as `VIEWER`. Until the pages built for each job are released (release cockpit, delivery plan, feature readiness, developer inbox), someone whose only role is a job role reads what a viewer reads and changes nothing.
+
+**Extra roles.** A person can hold job roles on top of their role: a QA engineer who is also the release manager, a developer who is also a product manager. The role alone sets the rank; extra roles only add what those jobs may do. Administrators set them under **Users** (Edit, Add User, Invite User) for the whole instance, and under **Members & access** (**Extra roles** under a member) for one project.
+
+**The lower of the two decides.** In a project, what someone may change is what both their instance roles and their project roles allow. A QA lead who is a viewer in one project only reads there; a viewer given QA lead in a project still cannot change anything there. What they may read follows the project role.
+
+**Who may give which role.** Only administrators change instance roles and instance extra roles, and only administrators give the release manager, project manager and product manager roles, in any project: those people own sign-offs, schedules and acceptance. A QA lead may give any other project role, or project extra role, when they hold every permission it carries in that project: they can make someone a developer, tester, QA engineer or viewer there, but not an administrator. **Members & access** offers a QA lead only the roles they may give (a manager role a member already holds stays shown, and can be removed). The refusal names what is missing. Nobody changes their own role, and these pages never give `AGENT`.
+
+**SSO, SCIM and MFA.** An identity-provider group mapped to a job role adds it as an extra role; it never competes for the rank (see [Single sign-on](#single-sign-on-saml-and-scim)). Release and product managers sign off releases, so an MFA policy that applies from QA lead up covers them; **Also require it from** names job roles that need MFA whatever the level (see [Workspace policy](#workspace-policy-admin)).
+
+The pages below are offered by rank:
 
 - **The settings area** (the sidebar's **Admin**, `/settings` and every settings page except **Profile**, **My notifications** and **My API keys**) needs **`QA_LEAD` or `ADMIN`**.
 - **Administrator only, read and write**: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge** (the pages, which only an administrator is offered; through the API a QA lead can also read the MFA policy, and any project member a project's retention policy), **Project data** (import and reset; a QA lead with the project can export), changing user roles and project membership, generating streaming (project-bound) API keys.
@@ -18,7 +42,7 @@ Some pages show a button to a QA lead that the API then refuses (for example **S
 
 ## People & projects
 
-- **Projects** (`/projects`) — create, edit and archive. Each project is the tenancy boundary: its own runs, owners, policies, API keys and caches. Creating a project makes the creator a member and auto-provisions the project's default QA-lead user (see [Test catalog governance and ownership](test-management.md#the-default-qa-lead)). **Archive** is a soft delete that also revokes the project's credentials; there is no un-archive in the app. An archived project's runs are left out of all-projects digests.
+- **Projects** (`/projects`) — create, edit and archive. Each project is the tenancy boundary: its own runs, owners, policies, API keys and caches. Creating a project makes the creator a member and auto-provisions the project's default QA-lead user (see [Test catalog governance and ownership](test-management.md#the-default-qa-lead)). **Archive** is a soft delete that also revokes the project's credentials. An administrator can bring it back with **Restore** on the **Archived** tab; its API keys stay revoked, and its shared QA-lead account stays off until someone uses **Reset QA Lead password** under **Users** › **Project access**. An archived project's runs are left out of all-projects digests.
 - **A project's integration fields** (Edit Project, `PUT /api/v1/projects/{id}`): **Splunk Index** (`splunk_index`) is the index the AI's Splunk look-ups search for this project, ahead of the deployment's `SPLUNK_INDEX`; **OCP Namespace** (`ocp_namespace`) is used for a run that names a pod but no namespace, ahead of the saved **Default Namespace** and `OCP_DEFAULT_NAMESPACE`. Both are checked when saved: an index of letters, digits, `_` and `-` (1-80 characters, starting with a letter or digit, so nothing else can reach the search), a namespace that is a DNS label (lowercase letters, digits and `-`, at most 63). A refused value answers `422` with the rule, shown under the field. An empty value clears the field (the deployment's value applies). A value stored before this check that breaks it is refused when used, not rewritten. **Jenkins Job Pattern** left the form: no code ever read it; the column, the API field and the MCP `create_project` parameter stay for older clients, and a stored value is kept.
 - **Suggest Jira epics for recurring failure clusters** (Edit Project, `QA_LEAD`; the `PUT /api/v1/projects/{id}` field `cluster_epic_suggestions`, column `projects.cluster_epic_suggestions`): when ticked, a systemic flake cluster whose tests failed together in 3 or more runs offers **Create epic for this cluster** on Failures. Nothing is filed until someone clicks it. Off by default for every project, existing ones included. See [Epics for recurring failure clusters](defects.md#epics-for-recurring-failure-clusters).
 - **Users** (`/users`) — QA leads see the list; administrators **Add User** (a temporary password, shown once, that must be changed at first sign-in), change roles inline, edit, and activate or deactivate accounts. An account's e-mail must be on an ordinary domain: the server refuses reserved ones such as `.local`, `.test` and `.localhost` (Add User, Invite User and Edit User show the reason in the form). Roles gate what pages show: only QA leads and administrators get the team scope in the Inbox. **All Projects** in the top bar follows membership, not role: administrators get it over every project, anyone who belongs to two or more projects gets it over their own projects only, and someone in one project keeps that project selected.
@@ -48,14 +72,14 @@ Where these go for your deployment is in the [configuration reference](../docs/o
 
 Then, in **Settings → Security & access → SSO & identity** (administrators):
 
-1. **SSO Configuration**: enter the identity provider's **IdP Entity ID**, **IdP SSO URL** and **IdP Certificate (PEM)**; TestLookup's **SP Entity ID** and **SP ACS URL** (`<SAML_BASE_URL>/api/v1/sso/acs`; the SP metadata is at `/api/v1/sso/metadata`); an optional **Group Attribute**; the enforcement (**Optional (password login allowed)** or **SSO Required (admin fallback only)**); and the **default role** for new SSO users (Viewer, Tester, QA Engineer or QA Lead). Mapping identity-provider groups to roles (`role_mapping`) is set through the SSO configuration API (`/api/v1/sso/configs`).
+1. **SSO Configuration**: enter the identity provider's **IdP Entity ID**, **IdP SSO URL** and **IdP Certificate (PEM)**; TestLookup's **SP Entity ID** and **SP ACS URL** (`<SAML_BASE_URL>/api/v1/sso/acs`; the SP metadata is at `/api/v1/sso/metadata`); an optional **Group Attribute**; the enforcement (**Optional (password login allowed)** or **SSO Required (admin fallback only)**); and the **default role** for new SSO users (Viewer, Tester, QA Engineer or QA Lead). Mapping identity-provider groups to roles (`role_mapping`) is set through the SSO configuration API (`/api/v1/sso/configs`). A group mapped to a rank sets the user's role (the highest wins); a group mapped to a job role adds it as an extra role. When the mapping names a job role, each sign-in sets the user's extra roles to what their groups give; otherwise an administrator manages them. SCIM group mappings to a project work the same way: the highest rank is the project role, job-role groups add project extra roles, and leaving the group removes them.
 2. **Test Connection** checks the certificate and reaches the identity provider's SSO URL.
 3. **Activate**. Activating an **SSO Required** configuration asks for confirmation, because password sign-in then works only for administrators (and only while `SSO_ADMIN_FALLBACK_ENABLED` is on).
 4. For provisioning, **SCIM Tokens → Generate Token** (shown once) and give it to the identity provider with the SCIM base URL `<your API URL>/api/v1/scim/v2`.
 
 Sign-in is started by TestLookup: **Sign in with SSO** sends a SAML request to the identity provider and returns the user to the page they started from. TestLookup's requests are unsigned, so an identity provider that insists on signed requests will refuse them. Single logout works in one direction. When the identity provider ends a session and the configuration has an **IdP SLO URL**, the provider's signed logout request ends that user's TestLookup sessions as well (IdP-initiated SAML single logout). Signing out of TestLookup does not sign the user out of the identity provider. Details: [Single logout](../docs/operations/integrations.md#single-logout-idp-initiated).
 
-**Identity Events** shows sign-ins, provisioning and role changes for the last 30 days; **Sync Status** shows federated users, the last SSO sign-in and SCIM sync, and recent failures. SSO-managed accounts are exempt from the MFA requirement below.
+**Identity Events** shows sign-ins, provisioning and role changes for the last 30 days; **Sync Status** shows federated users, the last SSO sign-in and SCIM sync, and recent failures. Sessions established through SSO are exempt from the local MFA requirement below.
 
 ### When your identity provider deletes a user
 
@@ -106,14 +130,17 @@ Requires your password **and** a live second factor. If workspace policy require
 | Setting | Default | What it does |
 |---|---|---|
 | Require MFA to sign in | off | Master switch for the requirement. Enrollment is always *available* regardless. |
-| Applies to | everyone | MFA is required for the chosen role **and every role above it**, or for everyone. |
+| Applies to | everyone | MFA is required for the chosen role **and every role above it**, or for everyone. Release and product managers count as QA lead here. |
+| Also require it from | none | Job roles (release manager, project manager, product manager, developer) that need MFA whatever **Applies to** says, held as a role or an extra role. Off while the policy applies to everyone. |
 | Lock accounts after repeated failures | **on** | See below. |
 | Failed attempts before lockout | 10 | Consecutive failures before the account locks (3–100). |
 | Lockout duration | 15 min | How long the lock lasts (1–1440 minutes). |
 
-Turning the requirement on takes effect immediately for new sign-ins, and within one access-token lifetime for sessions that are already live — the token-refresh path re-checks the policy and sends affected users back to the login screen, where they are handed an enrollment challenge instead of a session.
+Turning the requirement on takes effect immediately for new password sign-ins. The next token refresh rechecks policy for existing sessions. Affected users sign in again to enroll or verify their authenticator.
 
-**SSO-managed accounts are exempt from the requirement.** Any account with a federated identity link, or one that was provisioned over SCIM, is skipped: your IdP already owns that account's authentication. SAML sign-in (`/api/v1/sso/acs`) does not consult this policy at all. An SSO-managed user who enrolls voluntarily is still challenged when they use the local password path.
+**SAML and OIDC sign-ins are exempt from local MFA policy.** Your identity provider handles authentication for those sessions. Password sign-in follows workspace MFA policy for federated and SCIM-provisioned accounts as well. Linked users who enroll a local authenticator can manage its recovery codes in **Profile → Security**. Workspace policy prevents disabling a required local authenticator on a linked account.
+
+After upgrading, older refresh tokens without a recorded authentication method are treated as password-only. Affected users may need to sign in once more through their identity provider or complete local MFA to renew their session.
 
 **API keys are never challenged.** A key embedded in a CI pipeline cannot type a TOTP code, so keys keep working when you turn the policy on. The flip side is that a key is a single-factor way into the account, so treat key issuance as a sensitive grant — keys are per-user, listed under **My API keys** (and, for project-bound keys, **Streaming API keys**), and revocable. Keys *can* read MFA status but cannot enroll, disable, or reissue recovery codes.
 
@@ -332,6 +359,34 @@ Per project, per agent (saving needs `QA_LEAD`):
 ### `/settings/agent-activity` — what actually happened
 
 Every agent run is ledgered: agent, mode, trigger, status, **actions proposed vs actions taken**, tokens, cost and duration, with the Fixer's attempts below. In Shadow mode, taken is always zero — the gap is the evidence for promoting the agent. Each run also records the digest of the prompt set that produced it, so a decision can be reproduced against the prompts as they were.
+
+### Agent identities — an AI agent as an accountable principal (`/settings/ai-agents?tab=identities`)
+
+An AI agent that calls TestLookup (a CI bot, a scheduled triage job, an assistant) gets **its own identity**
+instead of a borrowed person's account. On **Settings › AI agents › Agent identities**, an administrator
+registers it: a name, what it is for, the **sponsor** (the person accountable for it), the projects it works
+in, the permissions it gets there, and when it stops working (default 90 days, at most 365).
+
+- **Never more than its sponsor.** Each permission must be one the sponsor holds in each project, and the
+  check repeats on every request: when the sponsor loses a permission, the agent loses it at once.
+- **Some things are never an agent's.** Signing, deciding, approving, overriding, administering, deleting and
+  creating keys stay with people; the form shows those permissions disabled and the server refuses them.
+- **Keys only, always bound.** An agent never signs in (password, SSO, dev or demo sign-in all refuse it).
+  The sponsor or an administrator creates its keys: each is bound to one of its projects, has scopes
+  (`project:read`, `project:write`, `stream:write`; never `project:admin`) and expires (default 7 days, at
+  most 30). The key is shown once. An agent cannot create keys, and `POST /api/v1/keys` does not create keys
+  for one.
+- **Its role is a viewer's.** On any route that names no permission, an agent gets what a viewer gets.
+- **Revoking.** **Revoke** (sponsor or administrator) stops the agent and every key at once, with a reason.
+  Deactivating or erasing the sponsor (in Users, by SCIM or by erasure) revokes their agents in the same step.
+  **Revoke all agents** is the incident switch. Every change is recorded with who made it and the grants
+  before and after (identity events), and in each project's activity feed.
+- **Kill switch.** The `agent_principals` flag (on by default) turns the whole feature off: every agent key is
+  refused and the page's routes answer 404. Agents and grants are kept for when it is turned back on.
+
+Agents are left out of the user directory, and the user and member routes refuse to change one; manage them
+here (API: `/api/v1/agent-principals`). The MCP server does not accept agent keys yet; until it does, an MCP
+client signs in as a dedicated user, as the [agent cookbook](agent-cookbook.md) describes.
 
 ### The Fixer never merges
 

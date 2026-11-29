@@ -3514,6 +3514,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "username": {
       "maxLength": 50,
       "minLength": 3,
+      "pattern": "^[\\w.-]+$",
       "title": "Username",
       "type": "string"
     }
@@ -3641,6 +3642,20 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "enum": [
+          "RELEASE_MANAGER",
+          "PROJECT_MANAGER",
+          "PRODUCT_MANAGER",
+          "DEVELOPER"
+        ],
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "role": {
       "$ref": "#/components/schemas/UserRole",
       "default": "QA_ENGINEER"
@@ -3664,6 +3679,20 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "enum": [
+          "RELEASE_MANAGER",
+          "PROJECT_MANAGER",
+          "PRODUCT_MANAGER",
+          "DEVELOPER"
+        ],
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "email": {
       "format": "email",
       "title": "Email",
@@ -3687,6 +3716,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "username": {
       "maxLength": 50,
       "minLength": 3,
+      "pattern": "^[\\w.-]+$",
       "title": "Username",
       "type": "string"
     }
@@ -3705,6 +3735,13 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "$ref": "#/components/schemas/UserRole"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -5216,6 +5253,51 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## AgentKeyCreate
+
+```json
+{
+  "description": "An agent key: always bound to one project, always scoped, always expiring.",
+  "properties": {
+    "expires_days": {
+      "default": 7,
+      "description": "Days until the key expires (default 7, at most 30)",
+      "maximum": 30.0,
+      "minimum": 1.0,
+      "title": "Expires Days",
+      "type": "integer"
+    },
+    "name": {
+      "default": "agent key",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "scopes": {
+      "description": "project:read, project:write and/or stream:write",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Scopes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "project_id",
+    "scopes"
+  ],
+  "title": "AgentKeyCreate",
+  "type": "object"
+}
+```
+
 ## AgentMemoryEntryResponse
 
 ```json
@@ -5601,6 +5683,16 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Run Seq"
     },
+    "stage_quality_detail": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/AgentPipelineStageQuality"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "started_at": {
       "anyOf": [
         {},
@@ -5679,6 +5771,412 @@ These are the full generated JSON Schema definitions, including required fields,
     "state"
   ],
   "title": "AgentPipelineReviewSummary",
+  "type": "object"
+}
+```
+
+## AgentPipelineStageIssue
+
+```json
+{
+  "description": "One stage of a degraded pipeline that failed or fell back (D-153).",
+  "properties": {
+    "error_category": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Error Category"
+    },
+    "fallback_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Fallback Reason"
+    },
+    "stage_name": {
+      "title": "Stage Name",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stage_name",
+    "status"
+  ],
+  "title": "AgentPipelineStageIssue",
+  "type": "object"
+}
+```
+
+## AgentPipelineStageQuality
+
+```json
+{
+  "description": "Why a pipeline is DEGRADED, for the tag's title (D-153).\n\n``stages_run`` counts the stages that started (completed or failed, the\nlatest attempt of each); ``issues`` are the failed ones and the ones that\nused their fallback, in run order.",
+  "properties": {
+    "issues": {
+      "items": {
+        "$ref": "#/components/schemas/AgentPipelineStageIssue"
+      },
+      "title": "Issues",
+      "type": "array"
+    },
+    "stages_run": {
+      "title": "Stages Run",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "stages_run",
+    "issues"
+  ],
+  "title": "AgentPipelineStageQuality",
+  "type": "object"
+}
+```
+
+## AgentPrincipalCreate
+
+```json
+{
+  "description": "Register an AI agent for a human sponsor, limited to named projects and permissions.",
+  "properties": {
+    "expires_days": {
+      "default": 90,
+      "description": "Days until the agent stops working (default 90)",
+      "maximum": 365.0,
+      "minimum": 1.0,
+      "title": "Expires Days",
+      "type": "integer"
+    },
+    "name": {
+      "description": "Shown wherever the agent acts",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "permissions": {
+      "description": "Permission grants, applied in every listed project (reads come with the AGENT role)",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 60,
+      "title": "Permissions",
+      "type": "array"
+    },
+    "project_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Project Ids",
+      "type": "array"
+    },
+    "purpose": {
+      "description": "What the agent is for",
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Purpose",
+      "type": "string"
+    },
+    "sponsor_user_id": {
+      "description": "The human accountable for the agent",
+      "format": "uuid",
+      "title": "Sponsor User Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "purpose",
+    "sponsor_user_id",
+    "project_ids"
+  ],
+  "title": "AgentPrincipalCreate",
+  "type": "object"
+}
+```
+
+## AgentPrincipalResponse
+
+```json
+{
+  "properties": {
+    "active_key_count": {
+      "default": 0,
+      "title": "Active Key Count",
+      "type": "integer"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created At"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expires At"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "is_active": {
+      "title": "Is Active",
+      "type": "boolean"
+    },
+    "last_used_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Used At"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "projects": {
+      "items": {
+        "$ref": "#/components/schemas/AgentProjectGrant"
+      },
+      "title": "Projects",
+      "type": "array"
+    },
+    "purpose": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Purpose"
+    },
+    "sponsor_active": {
+      "title": "Sponsor Active",
+      "type": "boolean"
+    },
+    "sponsor_user_id": {
+      "format": "uuid",
+      "title": "Sponsor User Id",
+      "type": "string"
+    },
+    "sponsor_username": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Sponsor Username"
+    },
+    "username": {
+      "title": "Username",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "username",
+    "sponsor_user_id",
+    "sponsor_active",
+    "is_active",
+    "projects"
+  ],
+  "title": "AgentPrincipalResponse",
+  "type": "object"
+}
+```
+
+## AgentPrincipalRevoke
+
+```json
+{
+  "properties": {
+    "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "AgentPrincipalRevoke",
+  "type": "object"
+}
+```
+
+## AgentPrincipalRevokeAllResponse
+
+```json
+{
+  "properties": {
+    "revoked_agents": {
+      "title": "Revoked Agents",
+      "type": "integer"
+    },
+    "revoked_keys": {
+      "title": "Revoked Keys",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "revoked_agents",
+    "revoked_keys"
+  ],
+  "title": "AgentPrincipalRevokeAllResponse",
+  "type": "object"
+}
+```
+
+## AgentPrincipalUpdate
+
+```json
+{
+  "description": "Change an agent's grants, projects, purpose or expiry. Omitted fields stay as they are.",
+  "properties": {
+    "expires_days": {
+      "anyOf": [
+        {
+          "maximum": 365.0,
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Days from now",
+      "title": "Expires Days"
+    },
+    "permissions": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 60,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Permissions"
+    },
+    "project_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Project Ids"
+    },
+    "purpose": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Purpose"
+    }
+  },
+  "title": "AgentPrincipalUpdate",
+  "type": "object"
+}
+```
+
+## AgentProjectGrant
+
+```json
+{
+  "properties": {
+    "permissions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Permissions",
+      "type": "array"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "project_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Project Name"
+    }
+  },
+  "required": [
+    "project_id",
+    "permissions"
+  ],
+  "title": "AgentProjectGrant",
   "type": "object"
 }
 ```
@@ -13454,6 +13952,12 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "severity": {
       "default": "HIGH",
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW"
+      ],
       "title": "Severity",
       "type": "string"
     },
@@ -16002,6 +16506,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Configured Note"
+    },
+    "embedder_available": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Embedder Available"
     },
     "families": {
       "items": {
@@ -19712,6 +20227,29 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Proposed At"
     },
+    "proposed_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Proposed By Name"
+    },
+    "proposed_by_user_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Proposed By User Id"
+    },
     "quarantine_duration_days": {
       "title": "Quarantine Duration Days",
       "type": "integer"
@@ -20072,18 +20610,18 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "properties": {
     "errors": {
-      "default": [],
       "items": {
         "$ref": "#/components/schemas/FrontendError"
       },
+      "maxItems": 50,
       "title": "Errors",
       "type": "array"
     },
     "vitals": {
-      "default": [],
       "items": {
         "$ref": "#/components/schemas/WebVitalReport"
       },
+      "maxItems": 50,
       "title": "Vitals",
       "type": "array"
     }
@@ -21450,6 +21988,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "ADMIN_FALLBACK_LOGIN",
     "JIT_PROVISIONED",
     "ROLE_MAPPED",
+    "ACCOUNT_LINKED",
     "SSO_LOGOUT",
     "MFA_ENROLL_STARTED",
     "MFA_ENABLED",
@@ -21465,10 +22004,430 @@ These are the full generated JSON Schema definitions, including required fields,
     "API_KEY_REVOKED",
     "SCIM_DELETE_ACTION_UPDATED",
     "SCIM_ERASURE_REFUSED",
-    "SCIM_USER_ERASURE_STARTED"
+    "SCIM_USER_ERASURE_STARTED",
+    "AGENT_REGISTERED",
+    "AGENT_UPDATED",
+    "AGENT_REVOKED",
+    "AGENT_KEY_CREATED",
+    "AGENT_SPONSOR_DEACTIVATED"
   ],
   "title": "IdentityEventType",
   "type": "string"
+}
+```
+
+## IdentityRetentionApproval
+
+```json
+{
+  "properties": {
+    "confirmation": {
+      "title": "Confirmation",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "preview_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    },
+    "retention_days": {
+      "maximum": 3650.0,
+      "minimum": 365.0,
+      "title": "Retention Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "retention_days",
+    "observed_at",
+    "preview_hash",
+    "confirmation",
+    "reason"
+  ],
+  "title": "IdentityRetentionApproval",
+  "type": "object"
+}
+```
+
+## IdentityRetentionHold
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "audit_id": {
+      "format": "uuid",
+      "title": "Audit Id",
+      "type": "string"
+    },
+    "expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expires At"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "placed_at": {
+      "format": "date-time",
+      "title": "Placed At",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "reason",
+    "placed_at",
+    "audit_id"
+  ],
+  "title": "IdentityRetentionHold",
+  "type": "object"
+}
+```
+
+## IdentityRetentionHoldCreate
+
+```json
+{
+  "properties": {
+    "expires_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expires At"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "IdentityRetentionHoldCreate",
+  "type": "object"
+}
+```
+
+## IdentityRetentionHoldRelease
+
+```json
+{
+  "properties": {
+    "confirmation": {
+      "title": "Confirmation",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason",
+    "confirmation"
+  ],
+  "title": "IdentityRetentionHoldRelease",
+  "type": "object"
+}
+```
+
+## IdentityRetentionPreview
+
+```json
+{
+  "properties": {
+    "active_hold_count": {
+      "title": "Active Hold Count",
+      "type": "integer"
+    },
+    "counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Counts",
+      "type": "object"
+    },
+    "cutoff": {
+      "format": "date-time",
+      "title": "Cutoff",
+      "type": "string"
+    },
+    "enable_confirmation": {
+      "title": "Enable Confirmation",
+      "type": "string"
+    },
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "max_batch_size": {
+      "default": 500,
+      "title": "Max Batch Size",
+      "type": "integer"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "preview_hash": {
+      "title": "Preview Hash",
+      "type": "string"
+    },
+    "purge_confirmation": {
+      "title": "Purge Confirmation",
+      "type": "string"
+    },
+    "retention_days": {
+      "title": "Retention Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "observed_at",
+    "cutoff",
+    "retention_days",
+    "enabled",
+    "active_hold_count",
+    "counts",
+    "preview_hash",
+    "enable_confirmation",
+    "purge_confirmation"
+  ],
+  "title": "IdentityRetentionPreview",
+  "type": "object"
+}
+```
+
+## IdentityRetentionPurge
+
+```json
+{
+  "properties": {
+    "batch_size": {
+      "default": 500,
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Batch Size",
+      "type": "integer"
+    },
+    "confirmation": {
+      "title": "Confirmation",
+      "type": "string"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "preview_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Preview Hash",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "observed_at",
+    "preview_hash",
+    "confirmation",
+    "reason"
+  ],
+  "title": "IdentityRetentionPurge",
+  "type": "object"
+}
+```
+
+## IdentityRetentionPurgeResult
+
+```json
+{
+  "properties": {
+    "batch_full": {
+      "title": "Batch Full",
+      "type": "boolean"
+    },
+    "batch_size": {
+      "title": "Batch Size",
+      "type": "integer"
+    },
+    "cutoff": {
+      "format": "date-time",
+      "title": "Cutoff",
+      "type": "string"
+    },
+    "deleted": {
+      "title": "Deleted",
+      "type": "integer"
+    },
+    "policy_revision": {
+      "title": "Policy Revision",
+      "type": "integer"
+    },
+    "status": {
+      "const": "completed",
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "deleted",
+    "batch_size",
+    "batch_full",
+    "cutoff",
+    "policy_revision"
+  ],
+  "title": "IdentityRetentionPurgeResult",
+  "type": "object"
+}
+```
+
+## IdentityRetentionRead
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "active_hold_count": {
+      "default": 0,
+      "title": "Active Hold Count",
+      "type": "integer"
+    },
+    "approved_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approved At"
+    },
+    "eligible_event_types": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Eligible Event Types",
+      "type": "array"
+    },
+    "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "holds": {
+      "items": {
+        "$ref": "#/components/schemas/IdentityRetentionHold"
+      },
+      "maxItems": 100,
+      "title": "Holds",
+      "type": "array"
+    },
+    "protected_authority_event_types": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Protected Authority Event Types",
+      "type": "array"
+    },
+    "protected_identity_events": {
+      "default": "All other identity event types, including unknown future types, remain retained.",
+      "title": "Protected Identity Events",
+      "type": "string"
+    },
+    "retention_days": {
+      "default": 2555,
+      "maximum": 3650.0,
+      "minimum": 365.0,
+      "title": "Retention Days",
+      "type": "integer"
+    },
+    "revision": {
+      "default": 0,
+      "minimum": 0.0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "scope": {
+      "const": "instance",
+      "default": "instance",
+      "title": "Scope",
+      "type": "string"
+    }
+  },
+  "title": "IdentityRetentionRead",
+  "type": "object"
+}
+```
+
+## IdentityRetentionReason
+
+```json
+{
+  "properties": {
+    "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "IdentityRetentionReason",
+  "type": "object"
 }
 ```
 
@@ -21851,6 +22810,19 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Environment"
+    },
+    "executed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "When the tests ran (ISO-8601). Omit it and the time the results arrive is used.",
+      "title": "Executed At"
     },
     "framework": {
       "anyOf": [
@@ -23670,6 +24642,13 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "project_id": {
       "format": "uuid",
       "title": "Project Id",
@@ -23757,6 +24736,13 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "W17b ADM-01: one row of the Pending invitations tab. Never carries a token.",
   "properties": {
+    "additional_roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "created_at": {
       "anyOf": [
         {
@@ -23871,6 +24857,20 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "W17b ADM-01: a project the invitee joins on accept, with its project role.",
   "properties": {
+    "additional_roles": {
+      "items": {
+        "enum": [
+          "RELEASE_MANAGER",
+          "PROJECT_MANAGER",
+          "PRODUCT_MANAGER",
+          "DEVELOPER"
+        ],
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "project_id": {
       "format": "uuid",
       "title": "Project Id",
@@ -23894,6 +24894,20 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "enum": [
+          "RELEASE_MANAGER",
+          "PROJECT_MANAGER",
+          "PRODUCT_MANAGER",
+          "DEVELOPER"
+        ],
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "email": {
       "format": "email",
       "title": "Email",
@@ -23925,6 +24939,13 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "$ref": "#/components/schemas/UserRole"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "email": {
       "title": "Email",
       "type": "string"
@@ -24624,6 +25645,42 @@ These are the full generated JSON Schema definitions, including required fields,
     "key"
   ],
   "title": "JiraProjectOption",
+  "type": "object"
+}
+```
+
+## KnowledgeConfluenceSpaceScopeUpdate
+
+```json
+{
+  "description": "The Confluence spaces knowledge sources may read (security review 2026-11-20, TL-01).",
+  "properties": {
+    "default": {
+      "description": "Space keys every project may read, e.g. ['QA', 'DOCS']. Empty: a project without its own entry may read no Confluence page.",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Default",
+      "type": "array"
+    },
+    "projects": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "description": "Per project id, the space keys that project may read INSTEAD of the default. An empty list takes the project out of the default.",
+      "maxProperties": 2000,
+      "propertyNames": {
+        "format": "uuid"
+      },
+      "title": "Projects",
+      "type": "object"
+    }
+  },
+  "title": "KnowledgeConfluenceSpaceScopeUpdate",
   "type": "object"
 }
 ```
@@ -28925,6 +29982,13 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ]
+    },
+    "required_roles": {
+      "items": {
+        "$ref": "#/components/schemas/UserRole"
+      },
+      "title": "Required Roles",
+      "type": "array"
     }
   },
   "required": [
@@ -29005,6 +30069,21 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ]
+    },
+    "required_roles": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Required Roles"
     }
   },
   "title": "MfaPolicyUpdate",
@@ -29575,6 +30654,84 @@ These are the full generated JSON Schema definitions, including required fields,
     "unresolved_total"
   ],
   "title": "MyFailureListResponse",
+  "type": "object"
+}
+```
+
+## MyPermissionsResponse
+
+```json
+{
+  "description": "``GET /api/v1/me/permissions`` (enterprise roles E00-S04): what the caller may do, in one project or globally.\n\n``read_permissions`` answers reads (the project roles decide); ``write_permissions`` answers writes (instance\nroles and project roles intersect). A permission in ``conditional`` is granted only when the handler's check on\nthe resource passes (for example ``owns_failure``); the UI offers it and the server decides.",
+  "properties": {
+    "additional_roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
+    "conditional": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Conditional",
+      "type": "object"
+    },
+    "project_additional_roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Project Additional Roles",
+      "type": "array"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Project Id"
+    },
+    "project_role": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/UserRole"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "read_permissions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Read Permissions",
+      "type": "array"
+    },
+    "role": {
+      "$ref": "#/components/schemas/UserRole"
+    },
+    "write_permissions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Write Permissions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "role"
+  ],
+  "title": "MyPermissionsResponse",
   "type": "object"
 }
 ```
@@ -31591,6 +32748,8 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "phase_type": {
       "default": "qa_testing",
+      "maxLength": 50,
+      "minLength": 1,
       "title": "Phase Type",
       "type": "string"
     },
@@ -31620,6 +32779,8 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "status": {
       "default": "pending",
+      "maxLength": 30,
+      "minLength": 1,
       "title": "Status",
       "type": "string"
     }
@@ -31733,6 +32894,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "phase_type": {
       "anyOf": [
         {
+          "maxLength": 50,
+          "minLength": 1,
           "type": "string"
         },
         {
@@ -31781,6 +32944,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "status": {
       "anyOf": [
         {
+          "maxLength": 30,
+          "minLength": 1,
           "type": "string"
         },
         {
@@ -32227,6 +33392,16 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "backlog_count": {
+      "default": 0,
+      "title": "Backlog Count",
+      "type": "integer"
+    },
+    "capacity": {
+      "default": 0,
+      "title": "Capacity",
+      "type": "integer"
+    },
     "dead_letter_count": {
       "default": 0,
       "title": "Dead Letter Count",
@@ -32235,6 +33410,16 @@ These are the full generated JSON Schema definitions, including required fields,
     "dead_letter_limit": {
       "default": 0,
       "title": "Dead Letter Limit",
+      "type": "integer"
+    },
+    "oldest_pending_age_seconds": {
+      "default": 0,
+      "title": "Oldest Pending Age Seconds",
+      "type": "number"
+    },
+    "outbox_total_count": {
+      "default": 0,
+      "title": "Outbox Total Count",
       "type": "integer"
     },
     "recent_dead_letters": {
@@ -32249,6 +33434,13 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": "healthy",
       "title": "Status",
       "type": "string"
+    },
+    "status_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Status Counts",
+      "type": "object"
     },
     "write_failure_count": {
       "default": 0,
@@ -32640,6 +33832,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "additionalProperties": true,
       "title": "Detail",
       "type": "object"
+    },
+    "event_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Event Id"
     },
     "event_type": {
       "title": "Event Type",
@@ -33165,6 +34369,14 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "Side-by-side comparison: original vs simulated policy result.",
   "properties": {
+    "band_downgrades": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Band Downgrades",
+      "type": "array"
+    },
     "diff_summary": {
       "title": "Diff Summary",
       "type": "string"
@@ -33176,6 +34388,17 @@ These are the full generated JSON Schema definitions, including required fields,
     "original_recommendation": {
       "title": "Original Recommendation",
       "type": "string"
+    },
+    "release_readiness_band": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Readiness Band"
     },
     "rule_evaluations": {
       "default": [],
@@ -34469,6 +35692,13 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "$ref": "#/components/schemas/UserRole"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -35266,6 +36496,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "type": "string"
     },
     "track": {
+      "enum": [
+        "classifier",
+        "reasoning",
+        "embedding"
+      ],
       "title": "Track",
       "type": "string"
     }
@@ -36485,6 +37720,23 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "Extended release decision with council context.",
   "properties": {
+    "analysis_changed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Analysis Changed At"
+    },
+    "analysis_changed_since": {
+      "default": false,
+      "title": "Analysis Changed Since",
+      "type": "boolean"
+    },
     "band_downgrades": {
       "default": [],
       "items": {
@@ -36492,6 +37744,11 @@ These are the full generated JSON Schema definitions, including required fields,
       },
       "title": "Band Downgrades",
       "type": "array"
+    },
+    "band_held_back": {
+      "default": false,
+      "title": "Band Held Back",
+      "type": "boolean"
     },
     "band_policy_id": {
       "anyOf": [
@@ -36697,6 +37954,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Pass Rate"
     },
+    "pass_rate_bands": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pass Rate Bands"
+    },
     "policy_id": {
       "anyOf": [
         {
@@ -36729,6 +37998,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Policy Version"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Project Id"
     },
     "reasoning": {
       "anyOf": [
@@ -37175,6 +38455,8 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "status": {
       "default": "planning",
+      "maxLength": 30,
+      "minLength": 1,
       "title": "Status",
       "type": "string"
     },
@@ -37796,6 +39078,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "status": {
       "anyOf": [
         {
+          "maxLength": 30,
+          "minLength": 1,
           "type": "string"
         },
         {
@@ -43766,6 +45050,12 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Idp Sso Url"
     },
+    "link_existing_accounts_by_email": {
+      "default": false,
+      "description": "Link a first SSO sign-in to an existing local account with the same e-mail (OIDC: verified e-mail only; SAML: the NameID must be that e-mail). Off: such a sign-in is refused. An ADMIN account is never linked.",
+      "title": "Link Existing Accounts By Email",
+      "type": "boolean"
+    },
     "oidc_client_id": {
       "anyOf": [
         {
@@ -44003,6 +45293,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Last Test Success"
+    },
+    "link_existing_accounts_by_email": {
+      "default": false,
+      "title": "Link Existing Accounts By Email",
+      "type": "boolean"
     },
     "oidc_client_id": {
       "anyOf": [
@@ -44251,6 +45546,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Is Active"
     },
+    "link_existing_accounts_by_email": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Link Existing Accounts By Email"
+    },
     "oidc_client_id": {
       "anyOf": [
         {
@@ -44498,6 +45804,23 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_matched_groups": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "title": "Additional Matched Groups",
+      "type": "object"
+    },
+    "additional_roles": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "ceiling": {
       "title": "Ceiling",
       "type": "string"
@@ -46297,6 +47620,20 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Input Tokens"
+    },
+    "mode_distribution": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mode Distribution"
     },
     "output_tokens": {
       "anyOf": [
@@ -52545,6 +53882,17 @@ These are the full generated JSON Schema definitions, including required fields,
       "format": "uuid",
       "title": "Test Case Id",
       "type": "string"
+    },
+    "test_case_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Case Title"
     }
   },
   "required": [
@@ -53467,6 +54815,15 @@ These are the full generated JSON Schema definitions, including required fields,
     "status": {
       "anyOf": [
         {
+          "enum": [
+            "draft",
+            "review",
+            "approved",
+            "active",
+            "suspended",
+            "closed",
+            "archived"
+          ],
           "type": "string"
         },
         {
@@ -54628,6 +55985,10 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "mode": {
       "default": "deep",
+      "enum": [
+        "deep",
+        "offline"
+      ],
       "title": "Mode",
       "type": "string"
     },
@@ -54797,6 +56158,27 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "RELEASE_MANAGER",
+              "PROJECT_MANAGER",
+              "PRODUCT_MANAGER",
+              "DEVELOPER"
+            ],
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Additional Roles"
+    },
     "role": {
       "$ref": "#/components/schemas/UserRole"
     }
@@ -54815,6 +56197,27 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "Editable user attributes. Only non-None fields are applied.",
   "properties": {
+    "additional_roles": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "RELEASE_MANAGER",
+              "PROJECT_MANAGER",
+              "PRODUCT_MANAGER",
+              "DEVELOPER"
+            ],
+            "type": "string"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Additional Roles"
+    },
     "email": {
       "anyOf": [
         {
@@ -54870,6 +56273,7 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ],
+      "pattern": "^[\\w.-]+$",
       "title": "Username"
     }
   },
@@ -54919,6 +56323,30 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "description": "Async status of an uploaded report (GET /api/v1/ingest/uploads/{task_id}).\n\nstate: pending | parsing | ingesting | succeeded | failed.",
   "properties": {
+    "accepted_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Accepted At"
+    },
+    "completed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Completed At"
+    },
     "error": {
       "anyOf": [
         {
@@ -54930,6 +56358,34 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Error"
+    },
+    "payload_ready_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Payload Ready At"
+    },
+    "payload_state": {
+      "anyOf": [
+        {
+          "enum": [
+            "reserved",
+            "ready",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Payload State"
     },
     "progress": {
       "anyOf": [
@@ -55015,6 +56471,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "username": {
       "maxLength": 50,
       "minLength": 3,
+      "pattern": "^[\\w.-]+$",
       "title": "Username",
       "type": "string"
     }
@@ -55034,6 +56491,13 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "additional_roles": {
+      "items": {
+        "$ref": "#/components/schemas/UserRole"
+      },
+      "title": "Additional Roles",
+      "type": "array"
+    },
     "created_at": {
       "format": "date-time",
       "title": "Created At",
@@ -55203,7 +56667,12 @@ These are the full generated JSON Schema definitions, including required fields,
     "TESTER",
     "QA_ENGINEER",
     "QA_LEAD",
-    "ADMIN"
+    "ADMIN",
+    "RELEASE_MANAGER",
+    "PROJECT_MANAGER",
+    "PRODUCT_MANAGER",
+    "DEVELOPER",
+    "AGENT"
   ],
   "title": "UserRole",
   "type": "string"

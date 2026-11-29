@@ -134,6 +134,15 @@ async function submitPassword() {
   fireEvent.click(screen.getByRole('button', { name: /log in/i }))
 }
 
+describe('LoginPage — the empty password field (D-130)', () => {
+  it('does not use bullets as its placeholder, so an empty field does not look filled in', () => {
+    renderPage()
+    const field = screen.getByLabelText(/^password$/i)
+    expect(field).toHaveValue('')
+    expect(field.getAttribute('placeholder') ?? '').not.toMatch(/[•*]/)
+  })
+})
+
 describe('LoginPage — three-way login response routing', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -395,7 +404,7 @@ describe('LoginPage — single sign-on', () => {
     )
     fireEvent.click(await screen.findByRole('button', { name: /sign in with sso/i }))
     await waitFor(() =>
-      expect(mockApiGet).toHaveBeenCalledWith('/api/v1/sso/login-url', { params: { next: '/runs/r1?tab=analysis' } }),
+      expect(mockApiGet).toHaveBeenCalledWith('/api/v1/sso/login-url', { params: { next: '/runs/r1?tab=analysis' }, withCredentials: true }),
     )
   })
 

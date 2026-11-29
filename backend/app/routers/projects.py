@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import and_, case, false, func, not_, null, select
 from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,7 @@ from app.services.project_reset_service import (
     ConfirmationMismatch,
     ProjectNotFound,
     ResetBlockedByHold,
+    ResetBlockedByUpload,
     reset_project,
 )
 from app.services import retention_hold_service
@@ -124,6 +125,32 @@ def _role_value(user: User) -> str:
     return str(getattr(role, "value", role) or "")
 
 
+#: What a caller who is not an instance administrator is told when a request
+#: would set or change ``projects.jira_project_key``.
+JIRA_KEY_NEEDS_ADMIN_DETAIL = (
+    "Only an instance administrator can set or change a project's Jira key: it decides which "
+    "Jira project this project can reach through the shared Jira account. Leave the Jira key "
+    "as it is, or ask an administrator to change it."
+)
+
+
+def refuse_jira_key_change(current_user: User, current: str | None, requested: str | None) -> None:
+    """403 when ``requested`` differs from ``current`` and the caller is not an instance ADMIN.
+
+    ``projects.jira_project_key`` binds every Jira key the project's members
+    may use (``defect_jira_service.JiraKeyScope``), so a QA_LEAD who could set
+    it could point the project at any Jira project. The other fields of the
+    same request keep the route's own floor. Re-sending the stored value is
+    not a change. An API key bound to one project is refused whatever its
+    owner's role: it is a pipeline's credential, not an administrator.
+    """
+    if (requested or "").strip() == (current or "").strip():
+        return
+    if _role_value(current_user) == UserRole.ADMIN.value and _api_key_bound_project(current_user) is None:
+        return
+    raise HTTPException(status_code=403, detail=JIRA_KEY_NEEDS_ADMIN_DETAIL)
+
+
 @router.post(
     "",
     response_model=ProjectResponse,
@@ -135,6 +162,7 @@ async def create_project(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
+    refuse_jira_key_change(current_user, None, payload.jira_project_key)
     existing = await db.execute(select(Project).where(Project.slug == payload.slug))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail=f"Project with slug '{payload.slug}' already exists")
@@ -202,6 +230,8 @@ async def update_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     updates = payload.model_dump(exclude_none=True)
+    if "jira_project_key" in updates:
+        refuse_jira_key_change(current_user, project.jira_project_key, updates["jira_project_key"])
 
     # 0079: validate default_qa_lead_user_id, if changing, before persisting.
     # ``exclude_none=True`` means the key is only present when the caller
@@ -441,6 +471,8 @@ async def reset_project_data(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ResetBlockedByHold as exc:
         raise HTTPException(status_code=409, detail={"blockers": exc.reasons}) from exc
+    except ResetBlockedByUpload as exc:
+        raise HTTPException(status_code=409, detail={"blockers": [str(exc)]}) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
@@ -449,44 +481,87 @@ async def reset_project_data(
 @router.post(
     "/{project_id}/default-qa-lead/reset-password",
     dependencies=[
-        # The response carries the plaintext password of a QA_LEAD account,
-        # so the caller must already hold that role: with project access
-        # alone, a VIEWER member signed in as the project's QA lead
-        # (E2E 2026-10-10). The page offering it (Projects -> Members) is
-        # QA lead and above. No project-bound key: a CI credential has no
-        # business minting a person's login.
-        Depends(require_role(UserRole.QA_LEAD)),
+        # The response carries the plaintext password of a shared QA_LEAD
+        # login: whoever holds it acts as "<Project> QA Lead", not as
+        # themselves. Handing one out is an admin's call (owner decision
+        # D-82, 2026-11-28); before that a QA lead could mint it, and with
+        # project access alone a VIEWER could (E2E 2026-10-10). The
+        # Projects -> Members card offers the button to admins only. No
+        # project-bound key: a CI credential has no business minting a
+        # person's login.
+        Depends(require_role(UserRole.ADMIN)),
         Depends(require_project_access()),
     ],
 )
 async def reset_default_qa_lead_password_endpoint(
     project_id: uuid.UUID,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """Reset the project's auto-provisioned QA-lead account password.
 
-    A QA lead (or admin) of the project can call this — the account is a
-    shared, per-project triage inbox, not a personal user, so rotating
-    its password is a routine project-admin task. It is a QA_LEAD login,
-    so nobody below that role may obtain it.
+    Administrators only (D-82). The account is a shared, per-project
+    triage inbox, not a personal user: its password is a QA_LEAD login
+    whose actions are recorded under the shared account rather than a
+    person, so giving one out is an admin decision.
 
     Idempotently provisions the QA-lead user first if it doesn't exist
     yet (covers projects created before this feature shipped). Returns
     the new password so the operator can hand it off; the response is
     not persisted anywhere else.
     """
-    from app.services.default_qa_lead_service import (
-        reset_default_qa_lead_password,
-    )
+    from app.services import default_qa_lead_service
+    from app.services.access_audit_service import log_access_change
 
     result = await db.execute(select(Project).where(Project.id == project_id))
     project = result.scalar_one_or_none()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    user, password = await reset_default_qa_lead_password(db, project)
+    try:
+        # Looked up on the module at call time so a test can replace it.
+        user, password = await default_qa_lead_service.reset_default_qa_lead_password(
+            db, project,
+            may_reactivate=(
+                _role_value(current_user) == UserRole.ADMIN.value
+                and _api_key_bound_project(current_user) is None
+            ),
+        )
+    except default_qa_lead_service.DefaultQaLeadProjectArchived as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This project is archived, so its shared QA-lead account stays "
+                "turned off. Restore the project first, then reset the password."
+            ),
+        ) from exc
+    except default_qa_lead_service.DefaultQaLeadTurnedOff as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This project's shared QA-lead account is turned off. Only an "
+                "admin can turn it back on, by resetting its password here."
+            ),
+        ) from exc
+    except default_qa_lead_service.DefaultQaLeadIsPersonalAccount as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "This project's default QA lead is a personal account, not the "
+                "shared QA-lead account, so its password cannot be reset here. "
+                "The person changes it from their own profile or with the "
+                "forgot-password link."
+            ),
+        ) from exc
+    # Who rotated the shared login, and for which project. Never the value.
+    await log_access_change(
+        db, "default_qa_lead_password_reset", current_user,
+        target_user_id=user.id, project_id=project.id,
+    )
     await db.commit()
+    # D-82: the body carries a one-time password; no cache may keep it.
+    response.headers["Cache-Control"] = "no-store"
     return {
         "user_id": str(user.id),
         "email": user.email,
@@ -494,4 +569,6 @@ async def reset_default_qa_lead_password_endpoint(
         "password": password,
         "project_id": str(project.id),
         "actor_id": str(current_user.id),
+        # S-D-3: the reset re-enables the shared account (archive turned it off).
+        "is_active": bool(getattr(user, "is_active", True)),
     }

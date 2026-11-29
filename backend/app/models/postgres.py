@@ -92,11 +92,20 @@ class Severity(str, PyEnum):
 
 
 class UserRole(str, PyEnum):
+    # The authority ladder (ranks), lowest first. Exactly five rungs.
     VIEWER = "VIEWER"
     TESTER = "TESTER"
     QA_ENGINEER = "QA_ENGINEER"
     QA_LEAD = "QA_LEAD"
     ADMIN = "ADMIN"
+    # Job roles and the agent principal (enterprise roles E00). Not rungs: each
+    # counts as VIEWER on a guard that names no permission, and holds an
+    # explicit permission set (app/core/permissions.py).
+    RELEASE_MANAGER = "RELEASE_MANAGER"
+    PROJECT_MANAGER = "PROJECT_MANAGER"
+    PRODUCT_MANAGER = "PRODUCT_MANAGER"
+    DEVELOPER = "DEVELOPER"
+    AGENT = "AGENT"
 
 
 class TestCaseLifecycleState(str, PyEnum):
@@ -179,6 +188,19 @@ class User(Base):
     __table_args__ = (
         # W31 STRAT-12 (migration 0253): the read-side "Erased user" projection's lookup
         Index("ix_users_erased_at", "erased_at", postgresql_where=text("erased_at IS NOT NULL")),
+        # Enterprise roles E01-S01 (migration 0267): "this sponsor's agents" and the FK's RESTRICT check.
+        Index(
+            "ix_users_sponsor_user_id", "sponsor_user_id",
+            postgresql_where=text("sponsor_user_id IS NOT NULL"),
+            sqlite_where=text("sponsor_user_id IS NOT NULL"),
+        ),
+        # A human has no sponsor; an agent has a sponsor and the role AGENT (twin of migration 0267).
+        CheckConstraint(
+            "principal_type IN ('human', 'agent') AND ("
+            "(principal_type = 'human' AND sponsor_user_id IS NULL) OR "
+            "(principal_type = 'agent' AND sponsor_user_id IS NOT NULL AND COALESCE(role, '') = 'AGENT'))",
+            name="ck_users_principal_type",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -233,6 +255,46 @@ class User(Base):
     # surface means this is NOT NULL; the row itself is never deleted (it is the pseudonymous key every
     # kept row points at).
     erased_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Enterprise roles E00 (migration 0266): extra job roles a person holds on the instance besides ``role``
+    # (RELEASE_MANAGER, PROJECT_MANAGER, PRODUCT_MANAGER, DEVELOPER only). ``role`` alone gives the rank;
+    # these only add permissions (app/core/permissions.py). NULL = none.
+    additional_roles: Mapped[Optional[list]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=True)
+    # Enterprise roles E01-S01 (migration 0267): an AI agent is a ``users`` row with ``principal_type='agent'``,
+    # the role AGENT and a human sponsor accountable for it (``ON DELETE RESTRICT``). It never signs in; it uses
+    # project-bound, scoped, expiring keys, and may do only what its grants AND its sponsor allow
+    # (``app/core/agent_principals.py``). After ``agent_expires_at`` it gets 401.
+    principal_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="human", server_default=text("'human'")
+    )
+    sponsor_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT", name="fk_users_sponsor_user_id"),
+        nullable=True,
+    )
+    agent_purpose: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    agent_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AgentPermissionGrant(Base):
+    """What an AI agent is registered to do in one project (enterprise roles E01-S02, migration 0267).
+
+    Effective = these grants ∩ the sponsor's effective permissions there ∖ ``AGENT_FORBIDDEN``
+    (``app/core/agent_principals.py``), so a grant never outlives the sponsor's own permission.
+    """
+    __tablename__ = "agent_permission_grants"
+    __table_args__ = (
+        UniqueConstraint("agent_user_id", "project_id", "permission", name="uq_agent_permission_grants"),
+        Index("ix_agent_permission_grants_project_id", "project_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    permission: Mapped[str] = mapped_column(String(64), nullable=False)
+    granted_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class MfaRecoveryCode(Base):
@@ -397,6 +459,11 @@ class TestRun(Base):
         # Migration 0245 (W23b FAIL-12): one series of a project's runs (a branch, or the runs with
         # no branch), newest first -- the bisect narrowing's walk. Built CONCURRENTLY.
         Index("ix_test_runs_project_branch_created", "project_id", text("coalesce(lower(branch), '')"), "created_at"),
+        # Migration 0259 (D-19): a project's runs by RUN TIME -- when the run
+        # executed, else when it was received (``services/run_time.py``). Every
+        # chart window and the runs-list window filter on this expression.
+        # Built CONCURRENTLY.
+        Index("ix_test_runs_project_run_time", "project_id", text("coalesce(start_time, created_at)")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -644,6 +711,8 @@ class RunDownstreamOutbox(Base):
 
     __tablename__ = "run_downstream_outbox"
     __table_args__ = (
+        # 0264: retained SLI acceptance cohorts filter the timestamp first.
+        Index("ix_run_downstream_outbox_created_at", "created_at"),
         UniqueConstraint(
             "run_id",
             "operation",
@@ -885,6 +954,10 @@ class TestCase(Base):
 
     # Failure info
     failure_category: Mapped[Optional[FailureCategory]] = mapped_column(String(30))
+    # Migration 0258: who set ``failure_category``: "human" (a correction, the
+    # bulk Classify) or "analysis"; NULL reads as "analysis". The pipeline's
+    # mirror replaces an analysis's label and never a person's (D-85).
+    failure_category_source: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text)
 
     # Per-execution assignee — set by ``finalize_run`` for every FAILED/BROKEN
@@ -2529,7 +2602,9 @@ class FixAttempt(Base):
     ``rejected_globs`` (the diff touched a non-test file — rejected BEFORE
     any execution), ``failed_validation`` (the fix did not validate),
     ``pr_opened`` (validated + a draft PR was created), ``error`` (infra
-    trouble — no runner, docker unavailable, generation offline), or
+    trouble — no runner, docker unavailable, generation offline — or the
+    runner could not run the patch: a ``workflow_dispatch`` rerun is of the
+    unpatched branch, and its ``reason`` starts "baseline only"), or
     ``skipped_budget`` (a budget cap or the kill switch stopped it).
 
     Invariant: a PR is opened ONLY from ``validated`` in suggest mode.
@@ -2583,6 +2658,7 @@ class AgentPipelineRun(Base):
     """Tracks a single execution of the multi-agent pipeline for a test run."""
     __tablename__ = "agent_pipeline_runs"
     __table_args__ = (
+        Index("ix_agent_pipeline_runs_created_at", "created_at"),  # 0264 cohort horizon
         Index("ix_pipeline_runs_test_run", "test_run_id"),
         Index("ix_pipeline_runs_status", "status"),
         CheckConstraint(
@@ -2646,6 +2722,40 @@ class AgentPipelineRun(Base):
 
     # Relationships
     stages: Mapped[list["AgentStageResult"]] = relationship("AgentStageResult", back_populates="pipeline_run", cascade="all, delete-orphan")
+
+
+class PipelineEventOutbox(Base):
+    """Project-scoped event intent awaiting idempotent Mongo materialization."""
+
+    __tablename__ = "pipeline_event_outbox"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'sending', 'delivered', 'failed')", name="ck_pipeline_event_outbox_status"),
+        CheckConstraint("attempts >= 0", name="ck_pipeline_event_outbox_attempts"),
+        Index("ix_pipeline_event_outbox_schedule", "status", "next_attempt_at", "created_at"),
+        Index("ix_pipeline_event_outbox_lease", "status", "lease_expires_at"),
+        Index("ix_pipeline_event_outbox_delivered", "status", "delivered_at"),
+        Index("ix_pipeline_event_outbox_project", "project_id", "status"),
+        Index("ix_pipeline_event_outbox_pipeline", "pipeline_id"),
+        Index("ix_pipeline_event_outbox_timeline", "pipeline_run_id", "created_at"),
+        Index("ix_pipeline_event_outbox_run", "test_run_id"),
+        Index("ix_pipeline_event_outbox_test_case", "test_case_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    pipeline_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("agent_pipeline_runs.id", ondelete="CASCADE"))
+    test_run_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("test_runs.id", ondelete="CASCADE"))
+    test_case_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("test_cases.id", ondelete="CASCADE"))
+    pipeline_run_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    status: Mapped[str] = mapped_column(String(12), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    next_attempt_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    lease_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[Optional[str]] = mapped_column(String(48))
+    delivered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 class AgentStageResult(Base):
@@ -4522,6 +4632,9 @@ class ProjectMember(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # W20 ADM-09: NULL = granted by a person; "scim:<group>" = created by SCIM group reconciliation.
     source: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    # Enterprise roles E00 (migration 0266): extra job roles in this project besides ``role``. On a write
+    # the instance roles and these project roles intersect (app/core/permissions.py). NULL = none.
+    additional_roles: Mapped[Optional[list]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=True)
 
 
 class ApiKey(Base):
@@ -4858,6 +4971,8 @@ class UserInvitation(Base):
     )
     #: ``[{"project_id": "<uuid>", "role": "<project role>"}]`` granted on accept.
     project_memberships: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+    # Enterprise roles D-16 (migration 0266): extra job roles the invitee gets on accept; NULL = none.
+    additional_roles: Mapped[Optional[list]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -4971,6 +5086,10 @@ class IdentityEventType(str, PyEnum):
     ADMIN_FALLBACK_LOGIN = "ADMIN_FALLBACK_LOGIN"
     JIT_PROVISIONED = "JIT_PROVISIONED"
     ROLE_MAPPED = "ROLE_MAPPED"
+    # A first SSO sign-in was linked to an existing local account (only while the configuration's
+    # ``link_existing_accounts_by_email`` is on, never for an ADMIN). ``user_id`` is the account,
+    # ``detail`` holds the IdP subject (``external_id``), the e-mail and the provider type.
+    ACCOUNT_LINKED = "ACCOUNT_LINKED"
     # W20 ADM-08c: the IdP's signed LogoutRequest ended a user's sessions (only after the signature verified).
     SSO_LOGOUT = "SSO_LOGOUT"
     # ── MFA + account lockout (0117) ─────────────────────────────────────
@@ -4980,7 +5099,7 @@ class IdentityEventType(str, PyEnum):
     # if a future addition is not.
     #
     # Deliberately absent: a per-attempt LOGIN_FAILED event. ``identity_events``
-    # has no retention clock (see the model docstring), so anything an
+    # retains failures indefinitely (see the model docstring), so anything an
     # unauthenticated attacker can emit at will accumulates forever. The events
     # here are either operator-initiated or bounded by the lockout threshold.
     MFA_ENROLL_STARTED = "MFA_ENROLL_STARTED"
@@ -5004,6 +5123,15 @@ class IdentityEventType(str, PyEnum):
     SCIM_DELETE_ACTION_UPDATED = "SCIM_DELETE_ACTION_UPDATED"
     SCIM_ERASURE_REFUSED = "SCIM_ERASURE_REFUSED"
     SCIM_USER_ERASURE_STARTED = "SCIM_USER_ERASURE_STARTED"
+    # ── Enterprise roles E01: AI agent principals (``services/agent_principal_service.py``) ──
+    # ``user_id`` is the agent, ``actor_id`` who acted; ``detail`` carries the grants before and after
+    # (project id -> permissions), the reason of a revocation, or the key's hint, project and scopes.
+    AGENT_REGISTERED = "AGENT_REGISTERED"
+    AGENT_UPDATED = "AGENT_UPDATED"
+    AGENT_REVOKED = "AGENT_REVOKED"
+    AGENT_KEY_CREATED = "AGENT_KEY_CREATED"
+    # The agent was revoked because its sponsor was deactivated or erased (same transaction).
+    AGENT_SPONSOR_DEACTIVATED = "AGENT_SPONSOR_DEACTIVATED"
 
 
 class SSOConfiguration(Base):
@@ -5054,6 +5182,12 @@ class SSOConfiguration(Base):
     # Enforcement
     enforcement_mode: Mapped[SSOEnforcementMode] = mapped_column(
         String(20), nullable=False, default=SSOEnforcementMode.OPTIONAL.value
+    )
+    # Migration 0257. Off: a first SSO sign-in whose e-mail belongs to an existing local account is refused.
+    # On: it is linked to that account (OIDC: only a verified e-mail; SAML: only when the NameID is that
+    # e-mail). An ADMIN account is never linked, whatever this says (sso_service.jit_provision_or_link).
+    link_existing_accounts_by_email: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=False)
     last_test_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
@@ -5145,9 +5279,13 @@ class IdentityEvent(Base):
     UPDATEs an audit table or DELETEs from one outside
     ``services/retention_service.py``.
 
-    Not currently covered by any retention clock: the US-11.4 purge does not
-    touch this table (it has no project scope), so rows accumulate until an
-    operator prunes them out-of-band.
+    The project retention clocks do not apply: this table has no project
+    scope. A separate default-off instance policy can expire only successful
+    SSO_LOGIN, SSO_LOGOUT and MFA_VERIFY_SUCCESS records after explicit admin
+    approval, subject to independent instance identity holds. SCIM_USER_CREATED
+    rows remain live authorization evidence; all other types, failed routine
+    records and unknown future types stay retained. Policy/hold/purge receipts
+    remain in the never-purged settings audit trail.
 
     Beyond that, durability is the **operator's** responsibility: direct
     Postgres credentials can still rewrite or drop rows. Real immutability
@@ -5653,6 +5791,14 @@ class DigestSubscription(Base):
     # each scheduled delivery reports changes since the previous send.
     last_delivered_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     next_delivery_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # OBS-E03-S01: an atomic schedule claim must not erase unfinished due
+    # work. This original slot survives retry claims until sent/policy-skipped.
+    # The token fences late writes from an older attempt or schedule edit.
+    pending_delivery_since_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    delivery_observation_token: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    last_delivery_attempt_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_content_generated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_delivery_outcome: Mapped[Optional[str]] = mapped_column(String(20))
     delivery_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
@@ -6632,6 +6778,20 @@ class AgentActionDispatchOutbox(Base):
 # history is a first-class audit trail for regulated customers.
 
 
+class NightlyJobObservation(Base):
+    """Bounded operational state shared by the scheduled workers and API."""
+
+    __tablename__ = "nightly_job_observations"
+
+    schedule_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    monitoring_since: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    enabled_since: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_attempt_slot_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_attempt_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_success_slot_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_success_finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
 class FeatureFlag(Base):
     """Named capability toggle gated by project, role, and rollout percent."""
     __tablename__ = "feature_flags"
@@ -7583,6 +7743,12 @@ class FlakyQuarantineRequest(Base):
     )
     last_failure_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     proposed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # D-53 (migration 0260): the person who proposed it; NULL = detected
+    # automatically (or proposed before 0260). SET NULL keeps the row when the
+    # user is deleted.
+    proposed_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
     approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     approved_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
@@ -8658,3 +8824,39 @@ class DropFolderBuild(Base):
     )
     queued_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     task_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+
+class UploadDispatchReceipt(Base):
+    """Durable upload identity created before its object or broker publication."""
+
+    __tablename__ = "upload_dispatch_receipts"
+    __table_args__ = (
+        UniqueConstraint("project_id", "actor_digest", "kind", "idempotency_digest", name="uq_upload_receipt_idempotency"),
+        CheckConstraint("kind IN ('batch','file')", name="ck_upload_receipt_kind"),
+        CheckConstraint("state IN ('pending','parsing','ingesting','succeeded','failed')", name="ck_upload_receipt_state"),
+        CheckConstraint("(state IN ('succeeded','failed')) = (completed_at IS NOT NULL)", name="ck_upload_receipt_terminal"),
+        Index("ix_upload_receipt_cleanup", text("payload_deleted_at ASC NULLS FIRST"), "completed_at", postgresql_where=text("completed_at IS NOT NULL")),
+        Index("ix_upload_receipt_project_created", "project_id", "created_at"),
+        Index("ix_upload_receipt_outstanding", "project_id", postgresql_where=text("payload_deleted_at IS NULL")),
+        CheckConstraint("payload_deleted_at IS NULL OR completed_at IS NOT NULL", name="ck_upload_receipt_cleanup_terminal"),
+    )
+
+    task_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    # No run FK: durable admission precedes the worker's TestRun INSERT.
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # Keep cleanup custody if a project is removed outside the soft-delete API.
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    actor_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    idempotency_digest: Mapped[Optional[str]] = mapped_column(String(64))
+    request_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(1000), nullable=False)
+    task_kwargs: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    state: Mapped[str] = mapped_column(String(12), nullable=False, server_default="pending")
+    status_payload: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    payload_ready_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    payload_deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -56,6 +56,10 @@ vi.mock('react-hot-toast', () => ({
   default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }))
 
+// D-81: the New Project form reads the effective offline ceiling.
+const aiMode = vi.hoisted(() => ({ offline: false }))
+vi.mock('@/hooks/useAIConfig', () => ({ useAIConfig: () => ({ data: { ai_offline_mode: aiMode.offline } }) }))
+
 import ProjectsPage from './ProjectsPage'
 import { projectsService } from '@/services/projectsService'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
@@ -123,6 +127,36 @@ describe('ProjectsPage accessibility', () => {
     fireEvent.keyDown(screen.getByLabelText(/project name/i), { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'New Project' })).not.toBeInTheDocument()
     expect(trigger).toHaveFocus()
+  })
+})
+
+describe('ProjectsPage — New Project says what is permanent and what is optional (D-81)', () => {
+  afterEach(() => { aiMode.offline = false })
+
+  it("says the slug cannot be changed later, as the slug field's description", async () => {
+    await openCreateDialog()
+    expect(screen.getByLabelText(/slug/i)).toHaveAccessibleDescription('Used in links and API calls. It cannot be changed later.')
+  })
+
+  it('puts Jira Project Key and OCP Namespace in a collapsed "Integrations (optional)" group', async () => {
+    await openCreateDialog()
+    const group = document.querySelector('[data-np-integrations]') as HTMLElement
+    expect(group).not.toBeNull()
+    const toggle = within(group).getByRole('button', { name: 'Integrations (optional)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(group).toContainElement(screen.getByLabelText(/jira project key/i))
+    expect(group).toContainElement(screen.getByLabelText(/ocp namespace/i))
+    expect(screen.getByLabelText(/ocp namespace/i)).not.toBeVisible()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText(/ocp namespace/i)).toBeVisible()
+    expect(document.querySelector('[data-np-offline]')).toBeNull()
+  })
+
+  it('offline, the group says the fields are not used', async () => {
+    aiMode.offline = true
+    await openCreateDialog()
+    expect(document.querySelector('[data-np-offline]')).toHaveTextContent('Not used while offline mode is on.')
   })
 })
 
@@ -195,6 +229,18 @@ describe('ProjectsPage in the page (W27b)', () => {
     fireEvent.click(within(question).getByRole('button', { name: 'Keep editing' }))
     expect(screen.getByLabelText('Project Name *')).toHaveValue('Typed')
     expect(screen.queryByRole('region', { name: 'Edit Project' })).toBeNull()
+  })
+
+  // D-66: two icon buttons named only by a title, the second a red bin that read as Delete for an Archive action.
+  it('D-66: a card\'s buttons are named "Edit <project>" and "Archive <project>"; none is called Delete or drawn as a bin', async () => {
+    const { card } = await renderWithCards()
+    const own = card(OTHER.name)
+    expect(within(own).getByRole('button', { name: 'Edit Storefront' })).toBeInTheDocument()
+    const archive = within(own).getByRole('button', { name: 'Archive Storefront' })
+    expect(archive.querySelector('svg.lucide-archive-x')).not.toBeNull()
+    expect(own.querySelector('svg.lucide-trash-2, svg.lucide-trash')).toBeNull()
+    expect(within(own).queryByRole('button', { name: /delete/i })).toBeNull()
+    expect(archive.className).not.toMatch(/(^|\s)text-\[var\(--status-failed\)\]/)
   })
 
   // D-20's fallback: inside the ≈ 199 px card at 1280 the strip's Cancel + Archive left only 21 px (< 40 px), so it

@@ -81,7 +81,7 @@ def _write_override(
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       REDIS_URL: redis://redis:6379/0
       APP_SECRET_KEY: h07-compose-secret
-      JWT_SECRET_KEY: h07-compose-jwt
+      JWT_SECRET_KEY: h07-compose-jwt # gitleaks:allow -- synthetic test credential, never production authority
       AI_OFFLINE_MODE: "true"
   worker-children:
     image: {image}
@@ -95,7 +95,7 @@ def _write_override(
       CELERY_RESULT_BACKEND: redis://redis:6379/1
       REDIS_URL: redis://redis:6379/0
       APP_SECRET_KEY: h07-compose-secret
-      JWT_SECRET_KEY: h07-compose-jwt
+      JWT_SECRET_KEY: h07-compose-jwt # gitleaks:allow -- synthetic test credential, never production authority
       AI_OFFLINE_MODE: "true"
 """
     for service in sorted(env_file_services - {"worker", "worker-children"}):
@@ -145,11 +145,14 @@ def test_supported_compose_topology_delivers_one_task_per_queue(
         **os.environ,
         "POSTGRES_PASSWORD": "h07-compose-postgres",
         "MONGO_PASSWORD": "h07-compose-mongo",
+        # Required by the release and single-VM files (${REDIS_PASSWORD:?}).
+        # The override above starts this proof's broker without a password.
+        "REDIS_PASSWORD": "h07-compose-redis",
         "MINIO_ACCESS_KEY": "h07-compose-minio",
         "MINIO_SECRET_KEY": "h07-compose-minio-secret",
         "FLOWER_PASSWORD": "h07-compose-flower",
         "APP_SECRET_KEY": "h07-compose-secret",
-        "JWT_SECRET_KEY": "h07-compose-jwt",
+        "JWT_SECRET_KEY": "h07-compose-jwt", # gitleaks:allow -- synthetic test credential, never production authority
         "TESTLOOKUP_IMAGE": "testlookup-h07",
         "TESTLOOKUP_VERSION": source_sha[:12],
         "TESTLOOKUP_REGISTRY": "testlookup-h07",

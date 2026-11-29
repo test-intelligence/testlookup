@@ -13,6 +13,7 @@ from celery.exceptions import Retry
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
 from app.worker.celery_app import celery_app
+from app.worker.upload_receipts import UploadTrackedTask
 
 import typing as _typing
 
@@ -215,14 +216,13 @@ class DownstreamTrackedTask(Task):
 
 
 def _bind_task_context(task, **extra):
-    """Bind structured logging context for a Celery task (observability improvement)."""
+    """Enrich the current execution without discarding its canonical correlation."""
+    from app.worker.celery_app import _task_log_context
+
+    context = dict(extra)
+    context.update(_task_log_context(task=task))
     clear_contextvars()
-    bind_contextvars(
-        celery_task_id=task.request.id,
-        celery_task_name=task.name,
-        celery_retry=task.request.retries,
-        **extra,
-    )
+    bind_contextvars(**context)
 
 
 def _exponential_backoff(attempt: int, base: int = 30, cap: int = 600) -> int:
@@ -1237,8 +1237,9 @@ def ingest_test_run(
     shape an API from before that change queued; it is still accepted.
     """
     from app.models.schemas import SentinelFile
-    from app.services.ingestion import process_sentinel
+    from app.services.ingestion import DropObjectTooLarge, process_sentinel
     from app.services.minio_sentinel import SentinelRefused, read_sentinel
+    from app.services.upload_limits import TooManyResults
 
     dedup_key = f"testlookup:dedup:ingest:{minio_prefix}"
     dedup_owner = str(self.request.id)
@@ -1258,7 +1259,16 @@ def ingest_test_run(
                 return "refused"
         else:
             sentinel = SentinelFile(**(sentinel_dict or {}))
-        await process_sentinel(sentinel, minio_prefix)
+        try:
+            await process_sentinel(sentinel, minio_prefix)
+        except (TooManyResults, DropObjectTooLarge) as exc:
+            # Over a size or result limit: the same build is over it on every
+            # retry, so it is refused once and the prefix is freed.
+            logger.warning(
+                "[Task %s] Dropped build refused, not retrying: %s (%s)",
+                self.request.id, minio_prefix, exc,
+            )
+            return "refused"
         return "ingested"
 
     logger.info("[Task %s] Starting ingestion: %s", self.request.id, minio_prefix)
@@ -1311,6 +1321,7 @@ def ingest_test_run(
 
 @celery_app.task(
     name="app.worker.tasks.ingest_uploaded_results",
+    base=UploadTrackedTask,
     bind=True,
     max_retries=3,
     queue="ingestion",
@@ -1318,16 +1329,37 @@ def ingest_test_run(
 def ingest_uploaded_results(
     self, run_id: str, payload: dict = None, user_id: str = None,
     payload_storage_key: str = None,
+    upload_receipt_id: str | None = None,
 ):
     """
     Process a JSON batch of test results from POST /api/v1/ingest.
     Creates a TestRun, upserts test cases, runs post-ingestion pipeline.
+
+    D-69: writes the upload status the router seeded (ingesting, then
+    succeeded with the summary, or failed). D-05 / S-C-6: a refusal that a
+    retry cannot change (a deleted run, a missing project, an unreadable
+    batch) is terminal: no retry, a failed status, a ``run.ingest_failed``
+    activity, and the queued batch object is deleted. A transient failure is
+    retried, and reported the same way once the retries are spent.
     """
+    from app.services import upload_status
     from app.services.ingestion_pipeline import (
         create_run_from_payload,
         finalize_run,
         ingest_test_results,
     )
+    from app.services.report_timings import to_utc
+
+    task_id = self.request.id
+
+    def _project_id() -> str | None:
+        return str(payload["project_id"]) if isinstance(payload, dict) and payload.get("project_id") else None
+
+    async def _set_status(state: str, **fields) -> None:
+        if task_id:  # a direct call (no Celery request) has no status record
+            await upload_status.set_status(
+                task_id, run_id=run_id, project_id=_project_id(), state=state, **fields,
+            )
 
     async def _run():
         from app.db.postgres import AsyncSessionLocal
@@ -1339,10 +1371,15 @@ def ingest_uploaded_results(
             payload = json.loads(raw_payload)
         if not payload:
             raise ValueError("Uploaded batch payload is missing")
+        if not isinstance(payload, dict):
+            raise ValueError("Uploaded batch payload is not a JSON object")
         # A NUL in a run-level field (build number, branch) failed the run
         # INSERT and lost the whole batch; PostgreSQL text cannot hold U+0000.
         from app.services.ingestion_sanitization import strip_nul_bytes
         payload = strip_nul_bytes(payload)
+        await _set_status(
+            upload_status.STATE_INGESTING, progress={"total": len(payload.get("results") or [])},
+        )
 
         async with AsyncSessionLocal() as db:
             try:
@@ -1364,6 +1401,9 @@ def ingest_uploaded_results(
                     ci_run_url=payload.get("ci_run_url"),
                     jenkins_job=payload.get("jenkins_job"),
                     environment=payload.get("environment"),
+                    # D-19: the batch's execution time (ISO text in the stored
+                    # batch), bounded into start_time like the file route's.
+                    executed_at=to_utc(payload.get("executed_at")),
                     commit_range=payload.get("commit_range"),
                     # FAIL-13: the REDACTED form the router's schema stored;
                     # re-validated (fill-if-null) by create_run_from_payload.
@@ -1400,12 +1440,46 @@ def ingest_uploaded_results(
             # W23d (0.8): ``run_ai: false`` stages no AI pipeline (the upload's rule).
             run_ai=payload.get("run_ai", True),
         )
-        if payload_storage_key:
-            try:
-                from app.db.storage import get_storage_provider
-                await get_storage_provider().delete_object(payload_storage_key)
-            except Exception as exc:  # noqa: BLE001 — cleanup is best effort
-                logger.warning("queued_batch_cleanup_failed key=%s error=%s", payload_storage_key, exc)
+        if count == 0:
+            # Every row was refused: "succeeded, 0 tests" would read as a pass.
+            await _fail_batch("ingest_error", "The batch arrived but no test results could be stored.")
+            return
+        await _set_status(
+            upload_status.STATE_SUCCEEDED,
+            result=_summarize_upload(
+                ingested=count,
+                attempted=getattr(run, "ingestion_attempted_tests", None) or count,
+                rejected=getattr(run, "ingestion_rejected_tests", None) or 0,
+                status_counts=getattr(run, "_ingestion_accepted_status_counts", None) or {},
+                commit_range=_commit_range_status(run),
+            ),
+        )
+        await _delete_queued_batch(payload_storage_key)
+
+    async def _fail_batch(code: str, message: str) -> None:
+        """The batch's terminal failure, where its sender and the project can see it."""
+        if task_id:
+            project_id = _project_id()
+            if project_id is None:
+                # The batch itself could not be read: the router's seed has the project.
+                seeded = await upload_status.get_status(task_id) or {}
+                project_id = seeded.get("project_id")
+            await upload_status.set_status(
+                task_id, run_id=run_id, project_id=project_id,
+                state=upload_status.STATE_FAILED, error={"code": code, "message": message},
+            )
+        else:
+            project_id = _project_id()
+        if project_id:
+            await _record_worker_activity(
+                "run.ingest_failed",
+                project_id=project_id,
+                run_id=run_id,
+                build_number=payload.get("build_number") if isinstance(payload, dict) else None,
+                actor_ref="batch_ingestion",
+                context={"error": code, "source": "json_batch"},
+            )
+        await _delete_queued_batch(payload_storage_key)
 
     logger.info("[Task %s] Processing uploaded batch: run=%s", self.request.id, run_id)
     try:
@@ -1414,13 +1488,63 @@ def ingest_uploaded_results(
             reindex_search.apply_async(kwargs={"full": False}, countdown=5)
         except Exception:
             pass
+    except _BATCH_TERMINAL_ERRORS as exc:
+        # A retry meets the same refusal: report it once and stop (D-05, S-C-6).
+        code, message = _batch_refusal(exc)
+        logger.warning("[Task %s] Batch ingest refused (%s): %s", self.request.id, code, exc)
+        try:
+            _run_async(_fail_batch(code, message))
+        except Exception as report_exc:  # noqa: BLE001 — reporting never re-queues the batch
+            logger.warning("[Task %s] Batch refusal report failed: %s", self.request.id, report_exc)
     except Exception as exc:
         logger.error("[Task %s] Batch ingest failed: %s", self.request.id, exc, exc_info=True)
+        if self.request.retries >= self.max_retries:
+            # Retries spent: this raise is the last one, so say so now.
+            try:
+                _run_async(_fail_batch(
+                    "infra_error", "Ingestion failed after retries. Please send the results again.",
+                ))
+            except Exception as report_exc:  # noqa: BLE001
+                logger.warning("[Task %s] Batch failure report failed: %s", self.request.id, report_exc)
         raise self.retry(exc=exc, countdown=_exponential_backoff(self.request.retries))
+
+
+#: JSON-batch failures a retry cannot change (S-C-6). ``RunTombstoned`` is a
+#: ``ValueError``; so are a missing project, an unreadable batch and a bad id.
+_BATCH_TERMINAL_ERRORS = (ValueError, KeyError, TypeError)
+
+
+def _batch_refusal(exc: BaseException) -> tuple[str, str]:
+    """The failed-status ``(code, message)`` for a terminal batch refusal."""
+    from app.services.ingestion_pipeline import RunTombstoned
+
+    if isinstance(exc, RunTombstoned):
+        return (
+            RunTombstoned.code,
+            "This build was deleted from the project and is not accepted again. "
+            "Send the results under a new build number.",
+        )
+    return "invalid_batch", f"The batch could not be ingested: {str(exc)[:300]}"
+
+
+async def _delete_queued_batch(storage_key: str | None) -> None:
+    """Remove a JSON batch's queued object once nothing will read it. Never raises."""
+    if not storage_key:
+        return
+    from app.worker.upload_receipts import active_receipt_id
+
+    if active_receipt_id() is not None:
+        return  # The receipt boundary deletes only after durable terminal state.
+    try:
+        from app.db.storage import get_storage_provider
+        await get_storage_provider().delete_object(storage_key)
+    except Exception as exc:  # noqa: BLE001 — cleanup is best effort
+        logger.warning("queued_batch_cleanup_failed key=%s error=%s", storage_key, exc)
 
 
 @celery_app.task(
     name="app.worker.tasks.ingest_uploaded_file",
+    base=UploadTrackedTask,
     bind=True,
     max_retries=3,
     queue="ingestion",
@@ -1454,6 +1578,10 @@ def ingest_uploaded_file(
     # FAIL-13: the run context, already validated + redacted by the router.
     # Defaulted so a task queued before the deploy still binds.
     run_context: dict | None = None,
+    # S-C-5: the router cut the supplied commit list to its cap. Sent only when
+    # true; the upload status then reports ``commit_range: "truncated"``.
+    commit_range_truncated: bool = False,
+    upload_receipt_id: str | None = None,
 ):
     """
     Parse an uploaded test result file and ingest.
@@ -1658,6 +1786,7 @@ def ingest_uploaded_file(
             attempted=run.ingestion_attempted_tests,
             rejected=run.ingestion_rejected_tests,
             status_counts=getattr(run, "_ingestion_accepted_status_counts", {}),
+            commit_range=_commit_range_status(run, truncated=commit_range_truncated),
         )
         await upload_status.set_status(
             task_id, run_id=run_id, project_id=project_id,
@@ -1665,7 +1794,7 @@ def ingest_uploaded_file(
         )
         _m.uploads_total.labels(state="succeeded", format=file_format).inc()
         _m.upload_processing_seconds.observe(_time.monotonic() - _t0)
-        if file_storage_key:
+        if file_storage_key and upload_receipt_id is None:
             try:
                 from app.db.storage import get_storage_provider
                 await get_storage_provider().delete_object(file_storage_key)
@@ -1866,14 +1995,18 @@ def _summarize_upload(
     attempted: int,
     rejected: int,
     status_counts: dict[str, int],
+    commit_range: str | None = None,
 ) -> dict:
     """Build the SUCCEEDED-status result summary.
 
     Every count describes accepted rows. The former implementation counted
     statuses across parsed rows while reporting an accepted-only total, so one
     rejected result could make the breakdown add up to more than ``total``.
+
+    ``commit_range`` (S-C-5) is present only when the upload supplied one:
+    ``stored``, ``truncated``, ``ignored_malformed`` or ``store_failed``.
     """
-    return {
+    summary: dict[str, Any] = {
         "total": ingested,
         "attempted": attempted,
         "rejected": rejected,
@@ -1884,6 +2017,23 @@ def _summarize_upload(
         "broken": status_counts.get("BROKEN", 0),
         "unknown": status_counts.get("UNKNOWN", 0),
     }
+    if commit_range:
+        summary["commit_range"] = commit_range
+    return summary
+
+
+def _commit_range_status(run: Any, *, truncated: bool = False) -> str | None:
+    """What became of the upload's supplied commit range (S-C-5), or None.
+
+    ``create_run_from_payload`` leaves the outcome on the run; a range that was
+    stored after the router cut it reads ``truncated``.
+    """
+    from app.services.ingestion_pipeline import COMMIT_RANGE_STORED
+
+    outcome = getattr(run, "_commit_range_outcome", None)
+    if outcome == COMMIT_RANGE_STORED and truncated:
+        return "truncated"
+    return outcome
 
 
 def _parse_file_to_results(
@@ -3087,6 +3237,21 @@ def relay_run_downstream_outbox(self):
 
 
 @celery_app.task(
+    name="app.worker.tasks.relay_pipeline_event_outbox",
+    bind=True,
+    max_retries=0,
+    queue="default",
+    time_limit=40,
+)
+def relay_pipeline_event_outbox(self):
+    """Materialize accepted operational evidence in bounded retry batches."""
+    _bind_task_context(self)
+    from app.services.pipeline_event_delivery import relay_pipeline_events
+
+    return _run_async(relay_pipeline_events())
+
+
+@celery_app.task(
     name="app.worker.tasks.relay_queued_criteria_deletions",
     bind=True,
     max_retries=0,
@@ -4123,6 +4288,43 @@ def generate_ai_test_cases_task(self, requirements: str, project_id: str, author
         raise self.retry(exc=exc, countdown=30)
 
 
+class AIPlanNotBuilt(RuntimeError):
+    """D-58: the AI test plan task settled without a plan.
+
+    Its message is a fixed, plain sentence: the ONLY failure text the status
+    route passes to the page (any other failure is a generic sentence there,
+    since raw exception text can carry hosts or URLs).
+    """
+
+
+class AIPlanModelBusy(RuntimeError):
+    """The model call failed in a way a later attempt may not (timeout, 429, 5xx, connection).
+
+    Raised inside the task only; it goes through the task's Celery retry, and
+    when the retries run out the task settles as ``AIPlanNotBuilt(AI_PLAN_BUSY)``.
+    """
+
+
+AI_PLAN_NO_CASES = "No approved test cases found for this project"
+AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check Settings › AI and try again."
+AI_PLAN_BUSY = "The model was busy or did not answer in time, so no test plan was built. Try again later."
+
+#: Words in the tool's ``{"error": ...}`` text that mark a definite refusal: a
+#: policy or credentials answer, or a model the server does not have. Anything
+#: else (a timeout, a rate limit, a 5xx, a dropped connection, an open circuit,
+#: an error no one classified) gets the task's retry.
+_AI_PLAN_REFUSAL_MARKERS = (
+    "401", "403", "unauthorized", "forbidden", "api key", "api_key", "permission",
+    "offline", "not allowed", "refusing to", "policy", "allowlist", "not found", "404",
+    "does not exist", "invalid model", "unknown provider", "unsupported",
+)
+
+
+def _plan_model_error_is_refusal(error: object) -> bool:
+    text = str(error or "").lower()
+    return any(marker in text for marker in _AI_PLAN_REFUSAL_MARKERS)
+
+
 @celery_app.task(
     name="app.worker.tasks.create_ai_test_plan_task",
     bind=True,
@@ -4169,7 +4371,9 @@ def create_ai_test_plan_task(
                 for c in result.scalars().all()
             ]
         if not cases:
-            return {"error": "No approved test cases found for this project"}
+            # D-58: a failure, not an error dict returned as a success (the
+            # status route then said "success" and the page "done").
+            raise AIPlanNotBuilt(AI_PLAN_NO_CASES)
 
         tc_json = json.dumps([{k: v for k, v in c.items() if k != "id"} for c in cases], indent=2)
         constraints_text = constraints or "No specific constraints. Optimize for maximum risk coverage."
@@ -4178,7 +4382,20 @@ def create_ai_test_plan_task(
             "test_cases_json": tc_json,
             "constraints": constraints_text,
         }, project_id)
-        optimization = json.loads(raw) if isinstance(raw, str) else raw
+        try:
+            optimization = json.loads(raw) if isinstance(raw, str) else raw
+        except json.JSONDecodeError:
+            optimization = None
+        if not isinstance(optimization, dict):
+            # An answer that is not a JSON object: the model answered, badly.
+            raise AIPlanNotBuilt(AI_PLAN_NO_ANSWER)
+        if optimization.get("error"):
+            # The tool answers {"error": ...} when the model call fails; that
+            # used to save a plan with no order at all and report success. A
+            # definite refusal settles now; anything else may pass on retry.
+            if _plan_model_error_is_refusal(optimization["error"]):
+                raise AIPlanNotBuilt(AI_PLAN_NO_ANSWER)
+            raise AIPlanModelBusy(str(optimization["error"]))
 
         async with AsyncSessionLocal() as db:
             plan = TestPlan(
@@ -4211,6 +4428,15 @@ def create_ai_test_plan_task(
         result = cast(dict[str, Any], _run_async(_build_and_save()))
         logger.info("[Task %s] AI plan creation complete: %s", self.request.id, result)
         return result
+    except AIPlanNotBuilt as exc:
+        # Settled: a retry 30 s later meets the same cases and the same refusal.
+        logger.warning("[Task %s] AI plan not built: %s", self.request.id, exc)
+        raise
+    except AIPlanModelBusy as exc:
+        # The raw text stays in this log; the page only ever sees AI_PLAN_BUSY,
+        # raised by retry() once the retries are spent.
+        logger.warning("[Task %s] AI plan model call failed, retrying: %s", self.request.id, exc)
+        raise self.retry(exc=AIPlanNotBuilt(AI_PLAN_BUSY), countdown=30)
     except Exception as exc:
         logger.error("[Task %s] AI plan creation failed: %s", self.request.id, exc, exc_info=True)
         raise self.retry(exc=exc, countdown=30)
@@ -4290,8 +4516,11 @@ def generate_ai_strategy_task(
     soft_time_limit=1500,
     time_limit=1800,
 )
-def take_coverage_snapshot() -> dict:
+def take_coverage_snapshot(project_id: str | None = None) -> dict:
     """Scheduled task (beat 00:05 UTC): one coverage snapshot a project a UTC day (W08 TRND-07).
+
+    ``project_id`` limits the sweep to that one (live) project: a committed history import queues it, so
+    the imported days get their points the same day instead of at the next 00:05 UTC.
 
     For every active project: yesterday and every MISSING day of the last 30,
     computed from live data and UPSERTED (``coverage_snapshot_service``), so a
@@ -4301,6 +4530,8 @@ def take_coverage_snapshot() -> dict:
     and skipped so one project cannot stop the sweep. No analytics epoch bump:
     the history read is at most its cache TTL stale.
     """
+    # Not read inside ``_run`` as ``project_id``: its loop variable has that name.
+    only_project = project_id
 
     async def _run() -> dict:
         from sqlalchemy import select
@@ -4309,10 +4540,11 @@ def take_coverage_snapshot() -> dict:
         from app.models.postgres import Project
         from app.services import coverage_snapshot_service as snapshots
 
+        query = select(Project.id).where(Project.is_active.is_(True))
+        if only_project:
+            query = query.where(Project.id == uuid.UUID(str(only_project)))
         async with AsyncSessionLocal() as db:
-            project_ids = list(
-                (await db.execute(select(Project.id).where(Project.is_active.is_(True)))).scalars().all()
-            )
+            project_ids = list((await db.execute(query)).scalars().all())
         today = snapshots.utc_today()
         rows = failed = 0
         for project_id in project_ids:
@@ -4933,7 +5165,10 @@ def refresh_perf_baselines(self) -> dict:
             )
             return out
 
-    return cast(dict, _run_async(_run()))
+    from app.services.nightly_job_observation import observe_nightly_job
+    from app.worker.nightly_schedule import PERF_BASELINE_REFRESH
+
+    return cast(dict, _run_async(observe_nightly_job(PERF_BASELINE_REFRESH, self.request.headers, _run)))
 
 
 # ── Outbound webhook delivery (Tier 2 item 6) ──────────────────────────────
@@ -5064,7 +5299,10 @@ def run_flaky_quarantine_maintenance(self) -> dict:
                 **outcomes,
             }
 
-    return cast(dict[str, Any], _run_async(_run()))
+    from app.services.nightly_job_observation import observe_nightly_job
+    from app.worker.nightly_schedule import QUARANTINE_MAINTENANCE
+
+    return cast(dict[str, Any], _run_async(observe_nightly_job(QUARANTINE_MAINTENANCE, self.request.headers, _run)))
 
 
 # ── FLK-P3: flaky-confidence model retraining ───────────────────────────────
@@ -5372,6 +5610,11 @@ def dispatch_scheduled_digests(self):
         from app.db.postgres import AsyncSessionLocal
         from app.models.postgres import DigestSubscription, NotificationLog, User
         from app.services.digest_content_service import generate_digest, render_digest_html
+        from app.services.digest_delivery_observation import (
+            digest_claim_observation,
+            digest_final_observation,
+            observe_digest_phase,
+        )
         from app.services.digest_scope_service import PROJECT_SCOPE, resolve_digest_scope
 
         now = datetime.now(timezone.utc)
@@ -5427,6 +5670,7 @@ def dispatch_scheduled_digests(self):
             saved_view_id,
             saved_view_name,
         ) in due:
+            observation_token = uuid.uuid4()
             delta = timedelta(days=1) if schedule == "DAILY" else timedelta(weeks=1)
             scheduled_next = now + delta
             period = "daily" if schedule == "DAILY" else "weekly"
@@ -5450,9 +5694,11 @@ def dispatch_scheduled_digests(self):
                         DigestSubscription.is_active.is_(True),
                         DigestSubscription.is_paused.is_(False),
                         DigestSubscription.next_delivery_at <= now,
+                        DigestSubscription.schedule == schedule,
                     )
                     .values(
                         next_delivery_at=scheduled_next,
+                        **digest_claim_observation(now=now, token=observation_token),
                     )
                     .returning(
                         DigestSubscription.user_id,
@@ -5468,9 +5714,8 @@ def dispatch_scheduled_digests(self):
                 continue
             user_id, project_id, channel = claimed
 
-            # Step 3: actually deliver. A failure here only affects the log
-            # row — the claim is already persisted so we will not retry at
-            # the next beat tick.
+            # Step 3: actually deliver. The pending-slot observation already
+            # committed with the claim; generation is not provider success.
             status = "sent"
             error_detail = None
             scope = PROJECT_SCOPE
@@ -5511,6 +5756,16 @@ def dispatch_scheduled_digests(self):
                             with_release_verdict=True,
                         )
 
+                    # Generation performs reads. Return that connection before
+                    # the independent short phase-observation transaction so
+                    # even a one-connection worker pool cannot deadlock itself.
+                    from app.db.postgres import release_read_connection
+
+                    if await release_read_connection(db):
+                        await observe_digest_phase(
+                            sub_id, observation_token, phase="generated",
+                        )
+
                     user_result = await db.execute(
                         select(User).where(User.id == user_id)
                     )
@@ -5520,6 +5775,15 @@ def dispatch_scheduled_digests(self):
                             "Claimed subscription %s references missing user %s",
                             sub_id, user_id,
                         )
+                        await db.execute(
+                            update(DigestSubscription)
+                            .where(
+                                DigestSubscription.id == sub_id,
+                                DigestSubscription.delivery_observation_token == observation_token,
+                            )
+                            .values(**digest_final_observation("skipped"))
+                        )
+                        await db.commit()
                         continue
 
                     # US-7.4: zero-change window + send_when_unchanged=False
@@ -5711,8 +5975,11 @@ def dispatch_scheduled_digests(self):
                                 error_detail = str(e)
                                 logger.warning(
                                     "Digest %s delivery failed for sub %s: %s",
-                                    channel, sub_id, e,
+                                    channel, sub_id, type(e).__name__,
                                 )
+                    else:
+                        status = "failed"
+                        error_detail = "Unsupported scheduled digest channel"
 
                     db.add(NotificationLog(
                         user_id=user_id,
@@ -5746,12 +6013,14 @@ def dispatch_scheduled_digests(self):
                         now=now,
                         scheduled_next=scheduled_next,
                     )
+                    outcome.update(digest_final_observation(status))
                     increment_count = outcome.pop("increment_delivery_count", False)
                     if increment_count:
                         outcome["delivery_count"] = DigestSubscription.delivery_count + 1
                     if outcome:
                         final_update = update(DigestSubscription).where(
-                            DigestSubscription.id == sub_id
+                            DigestSubscription.id == sub_id,
+                            DigestSubscription.delivery_observation_token == observation_token,
                         )
                         # A failed delivery may shorten only the slot this
                         # attempt claimed. A concurrent pause/resume or schedule
@@ -5763,7 +6032,11 @@ def dispatch_scheduled_digests(self):
                         await db.execute(final_update.values(**outcome))
                     await db.commit()
             except Exception as exc:
-                logger.error("Digest delivery failed for subscription %s: %s", sub_id, exc)
+                # A provider may have accepted before a later transaction
+                # failed. Keep its slot unresolved; never infer success or
+                # automatically replay an ambiguous outcome from telemetry.
+                await observe_digest_phase(sub_id, observation_token, phase="unknown")
+                logger.error("Digest delivery failed for subscription %s: %s", sub_id, type(exc).__name__)
 
     with _beat_span("dispatch_scheduled_digests") as span:
         try:
@@ -7625,7 +7898,27 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
 
     async def _run():
         with _beat_span("run_retention_purges") as span:
+            identity = None
+            uploads = None
+            if project_id is None:
+                from app.services.identity_retention_service import run_scheduled_batch
+                from app.worker.upload_receipts import sweep_terminal_uploads
+
+                try:
+                    identity = await run_scheduled_batch()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    identity = {"status": "failed", "deleted": 0}
+                    _slog.warning("identity_retention_sweep_failed", error_type=type(exc).__name__)
+                try:
+                    uploads = await sweep_terminal_uploads()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    uploads = {"status": "failed"}
+                    _slog.warning("terminal_upload_sweep_failed", error_type=type(exc).__name__)
             out = await _retention_purge_sweep(project_id, owner=owner)
+            if identity is not None:
+                out["identity_security_events"] = identity
+            if uploads is not None:
+                out["upload_receipts"] = uploads
             span.set_attribute("result.projects", int(out.get("projects", 0)))
             span.set_attribute("result.errors", int(out.get("errors", 0)))
             span.set_attribute("explicit_project", bool(project_id))

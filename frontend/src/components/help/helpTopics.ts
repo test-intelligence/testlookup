@@ -18,14 +18,15 @@ export const HELP_TOPICS: Readonly<Record<string, HelpTopic>> = {
   '/my-failures': { topic: 'inbox' },
   // Pinned by MyFailuresPage.inbox.test.tsx (the Approvals tab's help).
   '/reviews': { topic: 'reports', anchor: 'the-decision-report-is-verified-before-publication' },
-  // Pinned by RunsPage.test.tsx; a run's own page (/runs/<id>) has the same prefix.
-  '/runs': { topic: 'ingestion' },
+  // Pinned by RunsPage.test.tsx; a run's own page (/runs/<id>) has the same prefix. D-27: the runs chapter (it
+  // links to "Getting results in"), not the upload chapter.
+  '/runs': { topic: 'runs' },
   '/runs/compare': { topic: 'runs', anchor: 'comparing-two-runs' },
   '/live': { topic: 'live' },
   '/intelligence': { topic: 'runs' },
   '/failures': { topic: 'failure-analysis', anchor: 'the-failures-page' },
   '/defects': { topic: 'failure-analysis', anchor: 'promoting-to-a-defect' },
-  '/deep-investigate': { topic: 'failure-analysis', anchor: 'root-cause-ai-deep-investigation' },
+  '/deep-investigate': { topic: 'failure-analysis', anchor: 'root-cause-deep-investigation' },
   '/flaky': { topic: 'flaky', anchor: 'the-flaky-tests-page' },
   '/flaky-coach': { topic: 'flaky', anchor: 'the-flaky-tests-page' },
   '/quarantine': { topic: 'flaky', anchor: 'quarantine-on-the-flaky-tests-page' },

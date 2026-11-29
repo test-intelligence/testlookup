@@ -1,13 +1,16 @@
 """
 Refresh token issuance, rotation, and replay detection.
 
-Every refresh token carries a random ``jti`` claim. Only the SHA-256 hex
-digest of the jti is persisted (``RefreshTokenRecord.jti_hash``). On refresh:
+Every refresh token carries a random ``jti`` and signed authentication assurance.
+Only the SHA-256 hex digest of the jti is persisted
+(``RefreshTokenRecord.jti_hash``). On refresh:
 
   1. Look up the presented jti's hash.
   2. If the record is missing, expired, or revoked → 401.
   3. If the record has already been rotated, treat it as a **replay**:
-     revoke the entire token family for the owner and return 401.
+     revoke the entire token family for the owner, raise
+     ``RefreshTokenReplayError`` (the caller then also ends every access token
+     of the owner) and return 401.
   4. Otherwise, rotate: mark the old record ``rotated_to_id`` and create a
      new record for the freshly issued jti.
 
@@ -28,7 +31,7 @@ from typing import Optional
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import create_refresh_token, hash_token
+from app.core.security import AuthenticationAssurance, create_refresh_token, hash_token
 from app.models.postgres import RefreshTokenRecord
 
 logger = logging.getLogger(__name__)
@@ -38,9 +41,25 @@ class RefreshTokenError(ValueError):
     """Raised when a refresh token fails rotation/replay checks."""
 
 
-async def issue_refresh_token(db: AsyncSession, user_id: uuid.UUID) -> str:
+class RefreshTokenReplayError(RefreshTokenError):
+    """An already-rotated refresh token was presented again: treat it as stolen.
+
+    The caller must also end the user's access tokens
+    (``token_revocation.revoke_all_user_tokens``): revoking the refresh family
+    alone leaves every access token already issued valid until it expires.
+    """
+
+
+async def issue_refresh_token(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    authentication_assurance: AuthenticationAssurance = AuthenticationAssurance.PASSWORD,
+) -> str:
     """Create a new refresh token and persist its server-side record."""
-    encoded, jti, expires_at = create_refresh_token(str(user_id))
+    encoded, jti, expires_at = create_refresh_token(
+        str(user_id), authentication_assurance=authentication_assurance
+    )
     record = RefreshTokenRecord(
         user_id=user_id,
         jti_hash=hash_token(jti),
@@ -55,6 +74,8 @@ async def rotate_refresh_token(
     db: AsyncSession,
     user_id: uuid.UUID,
     presented_jti: str,
+    *,
+    authentication_assurance: AuthenticationAssurance,
 ) -> str:
     """Validate the presented jti, rotate it, and issue a replacement.
 
@@ -78,11 +99,6 @@ async def rotate_refresh_token(
     if record.expires_at <= now:
         raise RefreshTokenError("Refresh token expired")
 
-    if record.revoked_at is not None:
-        # Replay of a revoked token — nuke the family defensively.
-        await _revoke_family(db, user_id)
-        raise RefreshTokenError("Refresh token has been revoked")
-
     if record.rotated_to_id is not None:
         # Replay of a rotated token — the legitimate client already moved
         # on. Treat as compromise and revoke everything for this user.
@@ -92,10 +108,20 @@ async def rotate_refresh_token(
             user_id,
             record.id,
         )
-        raise RefreshTokenError("Refresh token replay detected")
+        raise RefreshTokenReplayError("Refresh token replay detected")
+
+    if record.revoked_at is not None:
+        # A token that was revoked without being rotated (logout, password
+        # change) and is presented again, e.g. by a browser tab left open.
+        # Refuse it and revoke the family defensively, but it is not a theft
+        # signal: the caller does not end the user's access tokens for it.
+        await _revoke_family(db, user_id)
+        raise RefreshTokenError("Refresh token has been revoked")
 
     # Happy path: issue a new record and link the old one.
-    new_encoded, new_jti, new_expires_at = create_refresh_token(str(user_id))
+    new_encoded, new_jti, new_expires_at = create_refresh_token(
+        str(user_id), authentication_assurance=authentication_assurance
+    )
     new_record = RefreshTokenRecord(
         user_id=user_id,
         jti_hash=hash_token(new_jti),

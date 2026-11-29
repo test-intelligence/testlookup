@@ -33,6 +33,7 @@ from app.models.postgres import (
     UserRole,
 )
 from app.models.schemas import (
+    case_field_rules,
     ManagedTestCaseCreate,
     ManagedTestCaseUpdate,
     ReviewActionRequest,
@@ -929,6 +930,19 @@ async def update_managed_test_case(
     if not update_data:
         return test_case
 
+    if change_type == "updated":
+        # The import's vocabulary rules, for the values THIS edit changes. A
+        # field sent back with its stored value passes untouched, so a case
+        # holding a value from before the rules can still be edited; a version
+        # restore and a bulk edit (other change types) are not judged here.
+        for field, rule in case_field_rules().items():
+            if field not in update_data or update_data[field] == getattr(test_case, field, None):
+                continue
+            try:
+                update_data[field] = rule(update_data[field])
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     # The Owner: validated like create's, and only when one is named (an
     # explicit null unassigns; an omitted field reads nothing).
     if update_data.get("assignee_id") is not None:
@@ -1151,10 +1165,14 @@ async def list_test_plans(
     page: int,
     size: int,
     status: Optional[str] = None,
+    allowed_project_ids: Optional[set[uuid.UUID]] = None,
 ):
     query = select(TestPlan)
     if project_id:
         query = query.where(TestPlan.project_id == project_id)
+    elif allowed_project_ids is not None:
+        # All Projects for a non-admin: the projects they belong to (S-D-4).
+        query = query.where(TestPlan.project_id.in_(allowed_project_ids))
     if status:
         query = query.where(TestPlan.status == status)
     return await paginate_scalars(db, query.order_by(TestPlan.created_at.desc()), page, size)
@@ -1185,7 +1203,13 @@ async def update_test_plan(
 ) -> TestPlan:
     plan = await get_plan_or_404(db, plan_id, for_update=True)
     updates = payload.model_dump(exclude_unset=True)
-    apply_model_updates(plan, updates)
+    # ``apply_model_updates`` refuses ``status``: that guard is for the
+    # test-case lifecycle. A plan has no lifecycle service, so its status is
+    # a plain field validated by ``TestPlanUpdate`` (S-D-1: every plan status
+    # change used to end in a 500).
+    apply_model_updates(plan, {k: v for k, v in updates.items() if k != "status"})
+    if updates.get("status") is not None:
+        plan.status = updates["status"]
     await audit_event(
         db, "test_plan", plan.id, plan.project_id, "updated", current_user, new_values=_audit_values(updates),
     )

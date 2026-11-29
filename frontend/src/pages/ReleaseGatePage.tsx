@@ -19,9 +19,9 @@ import Disclosure from '@/components/ui/Disclosure'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import { useReleaseCouncil } from '@/hooks/useReleaseCouncil'
 import OverrideDecisionForm from '@/components/release/OverrideDecisionForm'
-import { NO_STORED_DECISION } from '@/components/release/overridePrerequisite'
+import { noStoredDecisionReason } from '@/components/release/overridePrerequisite'
 import ShareReportDialog from '@/components/reports/ShareReportDialog'
-import { useAIConfig, isLLMAvailable } from '@/hooks/useAIConfig'
+import { deepInvestigationAvailability, useAIConfig, isLLMAvailable } from '@/hooks/useAIConfig'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { OverrideAuditEntry, ReleaseCouncilDecision } from '@/services/releaseCouncilService'
 import { useRuns } from '@/hooks/useRuns'
@@ -39,7 +39,15 @@ import { bandsTone, formatGaugeNumber, type GaugeBands } from '@/components/char
 import { GateContextPending } from '@/components/reports/catalogue/GateContextHeader'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { formatCompactDateTime, formatDay } from '@/utils/formatters'
+import { runName, runSeqLabel } from '@/utils/formatters'
 import { DECISION_LABEL } from '@/components/ui/statusVocabulary'
+import {
+  describeBandHold,
+  describeVerdictThresholds,
+  rulesNotChecked,
+  type AnalysisChanged,
+  type BandFloor,
+} from './releaseGateModel'
 
 /**
  * The catalogue's "Context" group (VIZ-408), in its own chunk: it arrives
@@ -71,11 +79,12 @@ const GATE_TABS = ['why', 'context', 'history'] as const
 type GateTab = (typeof GATE_TABS)[number]
 
 /**
- * The risk arc's bands: 70 and up is bad, 40 and up a warning, below is good.
- * LOWER is better — the reverse of a pass rate — and the direction is said
- * here, not buried in a colour ternary.
+ * The risk arc's bands follow the verdict's own thresholds: under 20 is GO, 55 and up is NO_GO, between is
+ * CONDITIONAL_GO (`criticality_service._GO_THRESHOLD` / `_NO_GO_THRESHOLD`). They were 40 and 70, so a
+ * Conditional risk of 30 drew green and a No-Go risk of 60 drew amber (S-B-1). LOWER is better — the reverse
+ * of a pass rate — and the direction is said here, not buried in a colour ternary.
  */
-export const RISK_SCORE_BANDS: GaugeBands = { direction: 'lower-is-better', thresholds: [40, 70] }
+export const RISK_SCORE_BANDS: GaugeBands = { direction: 'lower-is-better', thresholds: [20, 55] }
 const riskTone = bandsTone(RISK_SCORE_BANDS)
 
 /**
@@ -121,12 +130,13 @@ function OverrideHistory({ entries }: { entries: OverrideAuditEntry[] }) {
               <span className="text-[var(--color-text-muted)] text-xs">by {entry.actor_name ?? 'Unknown'}</span>
             </div>
             <div className="flex items-center gap-2">
+              {/* D-101: "Go → No-Go", not the raw "GO → NO_GO". */}
               <span className={clsx('text-xs font-medium', REC_CONFIG[entry.before_recommendation as Recommendation]?.colour ?? 'text-[var(--color-text-muted)]')}>
-                {entry.before_recommendation}
+                {REC_CONFIG[entry.before_recommendation as Recommendation]?.label ?? entry.before_recommendation}
               </span>
               <span className="text-[var(--color-text-faint)]">→</span>
               <span className={clsx('text-xs font-medium', REC_CONFIG[entry.after_recommendation as Recommendation]?.colour ?? 'text-[var(--color-text-muted)]')}>
-                {entry.after_recommendation}
+                {REC_CONFIG[entry.after_recommendation as Recommendation]?.label ?? entry.after_recommendation}
               </span>
             </div>
             <p className="text-xs text-[var(--color-text-muted)] mt-1">{entry.reason}</p>
@@ -152,9 +162,21 @@ function policyLabel(decision: ReleaseCouncilDecision): string {
  * carried both; the page names the band policy beside the stored one.
  */
 type BandProvenance = {
+  band_policy_id?: string | null
   band_policy_level?: string | null
   band_policy_version?: number | null
   band_downgrades?: string[] | null
+}
+
+/**
+ * D-142: the quick look now evaluates with the same policy whose bands it applies. The footer still says the
+ * bands applied (review F1: they can decide the verdict), as "including its pass-rate bands" when they came
+ * from the policy the verdict was evaluated with, and by name when they came from another one.
+ */
+function bandsFromEvaluatedPolicy(decision: ReleaseCouncilDecision & BandProvenance): boolean {
+  if (!decision.band_policy_level || decision.band_policy_level !== decision.policy_level) return false
+  if ((decision.band_policy_version ?? null) !== (decision.policy_version ?? null)) return false
+  return !decision.policy_id || !decision.band_policy_id || decision.policy_id === decision.band_policy_id
 }
 
 function bandPolicyLabel(decision: BandProvenance): string | null {
@@ -178,12 +200,17 @@ export default function ReleaseGatePage() {
   const [overrideMode, setOverrideMode] = useState(false)
   // D-0007: an override needs a STORED decision (the API answers 404 without one); a quick-look
   // (synthesized) view has none, so the control is withheld and says why, as on the Analysis tab.
-  const overrideBlocked = decision?.synthesized ? NO_STORED_DECISION : null
+  // D-129: the sentence follows deep-investigation availability, so it never points at a turned-off feature.
+  const overrideBlocked = decision?.synthesized ? noStoredDecisionReason(deepInvestigationAvailability(aiConfig)) : null
   // GATE-06: Share opens a dialog (layout, expiry, the run's links, revoke).
   const [shareOpen, setShareOpen] = useState(false)
   const workflow = decision ? buildReleaseGateWorkflow(decision) : null
 
-  useProjectChangeRedirect('/release-gate', Boolean(runId))
+  // D-102: landing on /release-gate/<id> in All Projects and then picking that
+  // run's own project used to jump to the project's newest run. The open run
+  // already belongs to the new project, so it stays.
+  const openRunInActiveProject = Boolean(decision?.project_id && decision.project_id === activeProjectId)
+  useProjectChangeRedirect(openRunInActiveProject ? null : '/release-gate', Boolean(runId))
   // W11 GATE-08a: another release in the top bar (or All releases) re-opens
   // the gate on that scope's newest finished run (the effect below picks it).
   useReleaseChangeRedirect('/release-gate', Boolean(runId))
@@ -240,9 +267,10 @@ export default function ReleaseGatePage() {
               <tbody>
                 {runs.map((run) => (
                   <tr key={run.id} className="table-row">
-                    <td className="td font-mono text-[var(--color-text)] text-xs">{run.id.slice(0, 8)}</td>
+                    {/* S-E-3: the run's ordinal, never a slice of its id (the row links by id). */}
+                    <td className="td text-[var(--color-text)] text-xs" title={run.id}>{runSeqLabel(run) ?? '—'}</td>
                     <td className="td text-[var(--color-text-secondary)] text-xs">{run.build_number ?? '—'}</td>
-                    <td className="td text-[var(--color-text-muted)] text-xs">{run.project_name ?? run.project_id?.slice(0, 8) ?? '—'}</td>
+                    <td className="td text-[var(--color-text-muted)] text-xs">{run.project_name ?? '—'}</td>
                     <td className="td text-[var(--color-text-muted)] text-xs">
                       {run.created_at ? formatDay(run.created_at) : '—'}
                     </td>
@@ -298,7 +326,7 @@ export default function ReleaseGatePage() {
         <PageHeader
           compact
           title="Release Gate"
-          subtitle={`Run ${runId?.slice(0, 8) ?? '—'}`}
+          subtitle={runName(recentRunsData?.items.find((r) => r.id === runId), 'this run')}
           helpTopic={HELP_TOPIC}
         />
         {releaseStrip}
@@ -333,6 +361,9 @@ export default function ReleaseGatePage() {
   // means the composite was floored rather than computed from the dimensions.
   const snapshot = (decision.input_snapshot ?? {}) as Record<string, unknown>
   const floorApplied = snapshot.verdict_driver === 'pass_rate_floor'
+  // S-B-4: when the risk model raised, the agent stores a stand-in verdict at
+  // risk 50 with no dimension scores. That 50 was never measured, so no ring.
+  const scorerFailed = snapshot.verdict_driver === 'scorer_failed'
   const floorPct =
     typeof snapshot.no_go_floor_pct === 'number' ? snapshot.no_go_floor_pct : null
   const cfg = hasEvidence
@@ -353,7 +384,22 @@ export default function ReleaseGatePage() {
   // response has carried these fields since TL-2026-09-19-01-008).
   const bandProvenance = decision as ReleaseCouncilDecision & BandProvenance
   const bandLabel = bandPolicyLabel(bandProvenance)
+  const bandsSamePolicy = bandsFromEvaluatedPolicy(bandProvenance)
   const bandDowngrades = Array.isArray(bandProvenance.band_downgrades) ? bandProvenance.band_downgrades : []
+  // D-104: the numbers the verdict used, from the decision's own snapshot (a missing one is left out), plus
+  // the pass-rate bands the gate applied at read time (review F1: they can floor the verdict).
+  const bandFloor = decision as ReleaseCouncilDecision & BandFloor
+  const appliedBands = bandFloor.pass_rate_bands ?? null
+  const thresholdsLine = describeVerdictThresholds(decision.input_snapshot, appliedBands)
+  const bandHold = bandFloor.band_held_back
+    ? describeBandHold(decision.pass_rate, bandFloor.release_readiness_band, appliedBands)
+    : null
+  // D-142: the policy rules a quick look had no input for.
+  const uncheckedRules = decision.synthesized ? rulesNotChecked(decision.input_snapshot) : []
+  // D-97: a category was corrected in this run after the stored decision read it (read-time; never on a
+  // quick look, which is computed from today's categories).
+  const changed = decision as ReleaseCouncilDecision & AnalysisChanged
+  const analysisChanged = !decision.synthesized && changed.analysis_changed_since === true
 
   // Linked cluster insights, placed under the Context group whose share chart
   // summarises them.
@@ -384,7 +430,7 @@ export default function ReleaseGatePage() {
       <PageHeader
         compact
         title="Release Gate"
-        subtitle={`Build ${decision.build_number ?? runId} — AI-powered go/no-go assessment`}
+        subtitle={`${decision.build_number ? `Build ${decision.build_number}` : runName(recentRunsData?.items.find((r) => r.id === runId), 'this run')} — ${decision.synthesized ? "quick look from this run's results" : 'release decision'}`}
         helpTopic={HELP_TOPIC}
         actions={
           <>
@@ -436,7 +482,7 @@ export default function ReleaseGatePage() {
             <div>
               <strong className="font-semibold">Quick-look decision.</strong>{' '}
               Derived from this run&apos;s aggregates because deep investigation
-              has not run yet. Cluster insights, defect breakdown, and AI
+              has not run yet. Cluster insights, defect breakdown, and the written
               narrative require a deep investigation pass.
             </div>
           </div>
@@ -472,9 +518,22 @@ export default function ReleaseGatePage() {
             {hasEvidence && decision.pass_rate != null && (
               <p className="text-sm text-[var(--color-text-muted)] mt-1">Pass rate: {decision.pass_rate.toFixed(1)}%</p>
             )}
+            {hasEvidence && thresholdsLine && (
+              <p data-verdict-thresholds="" className="text-xs text-[var(--color-text-muted)] mt-1">{thresholdsLine}</p>
+            )}
+            {hasEvidence && bandHold && (
+              <p data-band-hold="" className="text-xs text-[var(--ui-warning)] mt-1">{bandHold}</p>
+            )}
+            {analysisChanged && (
+              <p data-analysis-changed="" className="text-xs text-[var(--ui-warning)] mt-1">
+                A test&apos;s category was corrected after this decision
+                {changed.analysis_changed_at ? ` (${formatCompactDateTime(changed.analysis_changed_at)})` : ''}.{' '}
+                <Link to={analysisHref} className="underline hover:no-underline">Re-evaluate</Link> to include it.
+              </p>
+            )}
             {hasEvidence && decision.original_recommendation && decision.original_recommendation !== decision.recommendation && (
               <p className="text-xs text-[var(--status-broken)] mt-1">
-                Original AI recommendation: {decision.original_recommendation}
+                Original recommendation: {decision.original_recommendation}
                 {decision.original_risk_score != null && ` (score: ${decision.original_risk_score})`}
               </p>
             )}
@@ -485,7 +544,15 @@ export default function ReleaseGatePage() {
               </p>
             )}
           </div>
-          {hasEvidence && <RiskGauge score={decision.risk_score} />}
+          {hasEvidence && !scorerFailed && <RiskGauge score={decision.risk_score} />}
+          {hasEvidence && scorerFailed && (
+            <p
+              data-risk-not-scored=""
+              className="max-w-[12rem] text-right text-sm font-medium text-[var(--ui-warning)]"
+            >
+              Not scored: the risk model failed
+            </p>
+          )}
         </div>
 
         {/* Why the gauge can disagree with the dimension breakdown in Why.
@@ -533,7 +600,10 @@ export default function ReleaseGatePage() {
               <Shield className="w-3.5 h-3.5" />
               Evaluated with{' '}
               <span className="text-[var(--color-text)] font-medium">{policyLabel(decision)}</span>
-              {bandLabel && (
+              {bandLabel && bandsSamePolicy && (
+                <span data-band-policy="">· including its pass-rate bands</span>
+              )}
+              {bandLabel && !bandsSamePolicy && (
                 <span data-band-policy="">
                   · pass-rate bands:{' '}
                   <span className="text-[var(--color-text)] font-medium">{bandLabel}</span>
@@ -546,6 +616,11 @@ export default function ReleaseGatePage() {
               <Shield className="w-3.5 h-3.5" />
               Pass-rate bands:{' '}
               <span className="text-[var(--color-text)] font-medium">{bandLabel}</span>
+            </span>
+          )}
+          {uncheckedRules.length > 0 && (
+            <span data-rules-not-checked="" className="text-[var(--color-text-muted)]">
+              Not checked until deep investigation runs: {uncheckedRules.join(', ')}
             </span>
           )}
           {!overrideMode && (

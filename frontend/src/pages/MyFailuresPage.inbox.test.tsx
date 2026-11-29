@@ -32,10 +32,12 @@ const reviews = vi.hoisted(() => ({ list: vi.fn(), accept: vi.fn(), reject: vi.f
 vi.mock('@/services/reviewService', () => ({ reviewService: reviews }))
 
 const quarantine = vi.hoisted(() => ({ list: vi.fn(), stats: vi.fn(), approve: vi.fn(), reject: vi.fn(), release: vi.fn() }))
-vi.mock('@/services/flakyQuarantineService', () => ({ flakyQuarantineService: quarantine }))
+vi.mock('@/services/flakyQuarantineService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/services/flakyQuarantineService')>(), flakyQuarantineService: quarantine }))
 
 const cases = vi.hoisted(() => ({ listCases: vi.fn(), transitionCase: vi.fn(), reviewAction: vi.fn() }))
-vi.mock('@/services/testManagementService', () => ({ testManagementService: cases }))
+vi.mock('@/services/testManagementService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/services/testManagementService')>(), testManagementService: cases }))
 
 const defects = vi.hoisted(() => ({ listPendingDefects: vi.fn(), reviewDefect: vi.fn() }))
 vi.mock('@/services/defectPromotionService', () => ({ defectPromotionService: defects }))
@@ -282,9 +284,12 @@ describe('Inbox — Assigned to me', () => {
     const detail = cell.querySelector('[data-row-detail]') as HTMLElement
     expect(detail).toHaveTextContent('AssertionError: expected 200 · failed at: Click "Pay" · via CODEOWNERS: src/checkout/**')
     expect(detail).toHaveAttribute('title', 'AssertionError: expected 200 · failed at: Click "Pay" · via CODEOWNERS: src/checkout/**')
-    // The run cell: Run #N over its time and id, one line each.
+    // The run cell: Run #N over its time, one line each. S-E-3: the run id is the
+    // time line's tooltip, never printed as a slug.
     const run = screen.getByText('Run #7').closest('td') as HTMLElement
-    expect(run).toHaveTextContent(/Run #7.+ · run-1234$/)
+    expect(run).toHaveTextContent(/Run #7.+/)
+    expect(run).not.toHaveTextContent(/run-1234/)
+    expect(run.querySelector('[title="run-12345678"]')).not.toBeNull()
   })
 
   // Browser E2E pass (2026-10-08): a lead opens on the team scope, and the tab
@@ -329,7 +334,7 @@ describe('Inbox — Approvals (?tab=approvals)', () => {
     const { container } = renderPage('/my-failures?tab=approvals')
     expect(tab(/^Approvals/)).toHaveAttribute('aria-selected', 'true')
     const primary = container.querySelector('[data-primary]') as HTMLElement
-    expect(within(primary).getByRole('region', { name: 'AI reports' })).toBeInTheDocument()
+    expect(within(primary).getByRole('region', { name: 'Run reports' })).toBeInTheDocument()
     expect(within(primary).getByRole('region', { name: 'Quarantine proposals' })).toBeInTheDocument()
     expect(within(primary).getByRole('region', { name: 'Test cases' })).toBeInTheDocument()
     const defectRegion = within(primary).getByRole('region', { name: 'Defects' })
@@ -351,7 +356,7 @@ describe('Inbox — Approvals (?tab=approvals)', () => {
     await waitFor(() => expect(tab(/^Approvals/)).toHaveTextContent('Approvals6'))
     fireEvent.click(tab(/^Approvals/))
     expect(currentUrl()).toBe('/my-failures?tab=approvals')
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'AI reports 2' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Run reports 2' })).toBeInTheDocument())
     expect(screen.getByRole('radio', { name: 'Quarantine proposals 1' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Test cases 2' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Defects 1' })).toBeInTheDocument()
@@ -379,7 +384,7 @@ describe('Inbox — Approvals (?tab=approvals)', () => {
     renderPage('/my-failures?tab=approvals&source=defects')
     expect(await screen.findByText('Defect pd1')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /^Defects/ })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.queryByRole('region', { name: 'AI reports' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Run reports' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Test cases' })).toBeNull()
   })
 
@@ -388,7 +393,7 @@ describe('Inbox — Approvals (?tab=approvals)', () => {
     renderPage('/my-failures?tab=approvals&source=defects')
     const sources = screen.getByRole('radiogroup', { name: 'Approval source' })
     expect(within(sources).getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('region', { name: 'AI reports' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Run reports' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Defects' })).toBeNull()
     await waitFor(() => expect(tab(/^Approvals/)).toHaveTextContent('Approvals5'))
     expect(defects.listPendingDefects).not.toHaveBeenCalled()
@@ -414,9 +419,9 @@ describe('Inbox — Approvals (?tab=approvals)', () => {
   it('filters by source, kept in ?source=', async () => {
     renderPage('/my-failures?tab=approvals&source=quarantine')
     expect(await screen.findByText('test_quarantine_q1')).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'AI reports' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Run reports' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Test cases' })).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: /^AI reports/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /^Run reports/ }))
     expect(currentUrl()).toBe('/my-failures?tab=approvals&source=reports')
     expect(await screen.findAllByTestId('review-row')).toHaveLength(2)
     expect(screen.queryByRole('region', { name: 'Quarantine proposals' })).toBeNull()

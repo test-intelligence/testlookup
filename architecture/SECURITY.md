@@ -8,8 +8,8 @@
 ## 1. Identity & tokens
 
 - **JWT access + refresh** — the SPA holds a short-lived access token and
-  refreshes it through a single-flight refresh flow (one refresh even when
-  many requests 401 together). API clients use **API keys** (Bearer / 
+  refreshes it through a single-flight refresh flow within and across browser
+  tabs (one rotation even when many requests 401 together). API clients use **API keys** (Bearer /
   `X-API-Key`), created per user under Settings → API Keys; streaming SDKs use
   project-scoped keys plus per-session tokens.
 - **Revocation** — `core/token_revocation.py`: token validation consults a
@@ -78,14 +78,15 @@ the policy on. `mfa_service.mfa_gate_applies` is written as
 falls out of the "interactive" bucket rather than being assumed to be one.
 The corollary is stated in §7.
 
-**SSO-managed accounts are exempt from the requirement.** `/api/v1/sso/acs`
-does not consult the MFA policy at all: the IdP has already asserted the
-identity and, per the customer's own policy, performed its own MFA. A local
-second factor on top would mean every federated user holding a seed we control
-and the IdP knows nothing about — a lockout risk for no added assurance. The
-exemption is from the *requirement* only; an SSO-managed user who enrolls
-voluntarily is still challenged on the local password path.
-`mfa_service.is_sso_managed` checks two signals, because
+**SSO-authenticated sessions are exempt from the local requirement.**
+`/api/v1/sso/acs` and the OIDC callback do not consult the MFA policy: the IdP
+has already asserted the identity and, per the customer's own policy,
+performed its own MFA. Account linkage alone grants no exemption, so a linked
+or SCIM-provisioned user who submits a local password must still enroll or
+verify local MFA when policy covers the role. Refresh tokens carry a signed
+`auth_assurance` claim, and rotation preserves it; a legacy token without the
+claim is treated as password-only. `mfa_service.is_sso_managed` still checks
+two account-management signals, because
 `scim_service.scim_create_user` only creates the `federated_identities` link
 `if sso_config_id and external_id` — a SCIM user provisioned without either
 looks purely local. The unconditional `SCIM_USER_CREATED` identity event on
@@ -103,7 +104,7 @@ session is. Note that `IdentityEventType.ADMIN_FALLBACK_LOGIN` is **not** this
 — that is the SSO fallback in `routers/auth.py` and says nothing about a second
 factor.
 
-## 2. Authorization — the guard family and the signed cache
+## 2. Authorization — the guard family and PostgreSQL authority
 
 Every router whose path carries a resource id (`{project_id}`, `{run_id}`,
 `{release_id}`, …) depends on the matching `require_*_access` guard from
@@ -113,33 +114,120 @@ gates "no id supplied" leaves the direct-object reference wide open. The IDOR
 sweeps hit exactly this on several routers; the convention plus its
 architectural test now enforce the correct shape.)
 
-Membership lookups are cached in Redis — and because an authorization cache is
-itself an attack surface, entries are **HMAC-signed**:
+Project membership is authorization state. For user membership scopes,
+`get_accessible_project_ids` queries the current `project_members` rows in
+PostgreSQL on every request; no Redis value is accepted as authority. The
+existing ADMIN bypass, project-bound API-key confinement, and project-role
+floors still apply before the selected project scope reaches a report or other
+tenant query.
 
 ```mermaid
 sequenceDiagram
     participant RQ as Request ({project_id})
-    participant G as require_project_access
-    participant R as Redis (membership cache)
-    participant PG as Postgres
+    participant G as Authorization guard
+    participant PG as PostgreSQL (membership authority)
+    participant M as Membership change / erasure
+    participant R as Redis (legacy cleanup only)
 
     RQ->>G: id + JWT/API key
-    G->>R: get membership entry
-    alt cache hit
-        R-->>G: entry + HMAC
-        G->>G: verify HMAC (forged/tampered entry fails → treated as miss)
-        G-->>RQ: allow / 403
-    else miss or bad signature
-        G->>PG: real membership query
-        PG-->>G: project ids
-        G->>R: store entry signed with _sign_membership_cache
-        G-->>RQ: allow / 403
+    G->>G: apply ADMIN, API-key binding, and role-floor rules
+    alt user membership must be resolved
+        G->>PG: SELECT current project_members rows
+        PG-->>G: current project ids / roles
     end
+    G-->>RQ: allow with scoped query / 403
+
+    M->>PG: commit membership mutation or erasure
+    M->>R: delete membership:{user_id}
+    Note over M,R: This cleanup serves older replicas. New authorization reads ignore the key.
 ```
 
-A Redis compromise (or a bug writing to the wrong key) therefore cannot mint
-authorization: an unsigned or mis-signed entry simply fails HMAC and falls
-through to the database.
+`invalidate_membership_cache` remains best-effort so membership mutations and
+subject erasure can remove keys written by an older replica during a rolling
+deployment. That deletion is compatibility cleanup, not an access control: a
+failed delete or a stale writer cannot widen the scope returned by new code.
+Deploy this change to **all read-serving replicas before relying on the new
+authorization path**; until then, an older replica can still accept its legacy
+Redis membership cache.
+
+### Roles, ranks and permissions (enterprise roles E00)
+
+`backend/app/core/permissions.py` separates **rank** from **role**:
+
+- **Five ranks**, `VIEWER < TESTER < QA_ENGINEER < QA_LEAD < ADMIN`. Every
+  `require_role(X)` compares ranks, and `rank_index` is the only code that
+  indexes the ladder (the `backend.single-role-rank-helper` and
+  `frontend.single-role-order` quality-gate guards keep it that way).
+- **Job roles** (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`,
+  `DEVELOPER`) and `AGENT` are not rungs. Each has a **base rank of VIEWER**:
+  on a guard that names no permission it gets exactly what a viewer gets, so a
+  new role never gains a write through an old guard by accident (fail closed).
+- A **permission catalogue** (46 permissions, each with the rank that grants it
+  on the ladder and the most an agent may ever hold). Ladder roles' permission
+  sets are computed from rank, so moving a route from `require_role(X)` to
+  `require_permission(P)` (with `P`'s rank equal to `X`) answers every ladder
+  role exactly as before. Job roles' sets are explicit. A permission an agent
+  may never hold (`AGENT_FORBIDDEN`: sign, decide, override, administer,
+  delete, mint keys) is refused to an `AGENT` whatever it was granted.
+- **Extra roles** (`users.additional_roles`, `project_members.additional_roles`)
+  add a job role's permissions; only the primary role gives the rank.
+- **The lower of the two decides**: on a write into a project the caller's
+  instance permissions and project permissions **intersect**; a read uses the
+  project permissions. `enforce_project_role_floor` records every
+  `(rank, permission)` pair a route's guards name and holds a member to all of
+  them.
+- **Grant ceiling**: a non-admin may give a project role or extra role only
+  when every permission of it is in their own effective permissions on that
+  project; `RELEASE_MANAGER`, `PROJECT_MANAGER` and `PRODUCT_MANAGER`
+  (`ADMIN_ONLY_GRANTS`) are given only by an administrator whatever the
+  granter holds; only an administrator changes instance roles; nobody changes
+  their own; `AGENT` is never given through the user or member routes.
+
+What each of the ten roles may do on every route is a reviewed file,
+`backend/tests/security_role_access_matrix.json`, computed from each route's
+guards; a pull request that changes any role's access shows as a diff there.
+`tests/test_role_access_runtime.py` sends real requests as each role to a
+sample of write routes and checks the answers match the file.
+`GET /api/v1/me/permissions` tells the SPA what the caller may do in a project
+(`useMyPermissions().can(...)`); the server stays the authority.
+
+
+### AI agents as principals (enterprise roles E01)
+
+An AI agent is a `users` row with `principal_type = 'agent'`, the role `AGENT`
+and a human **sponsor** (`users.sponsor_user_id`, `ON DELETE RESTRICT`;
+`ck_users_principal_type` keeps the three together; migration `0267`).
+`backend/app/core/agent_principals.py` decides what it may do:
+
+- **Authentication**: only an agent key, minted by
+  `POST /api/v1/agent-principals/{id}/keys` (an administrator or the sponsor):
+  bound to one of the agent's projects, scoped (`project:read` /
+  `project:write` / `stream:write`, never `project:admin`), expiring (at most
+  30 days, never after the agent). `_validate_api_key` refuses (401, one
+  generic message) an agent key that is unbound, unscoped or never-expiring,
+  an expired agent, an inactive or erased sponsor, and everything while the
+  `agent_principals` flag is off (the kill switch). Every sign-in path
+  (password, dev, demo, refresh, SSO, MFA) refuses an agent, and
+  `get_current_user` refuses a session token that names one. An agent cannot
+  mint keys (`POST /api/v1/keys` refuses it, and refuses to mint for it).
+- **Authorization**: rank VIEWER on every route. In its key's project its
+  permissions are `(AGENT base ∪ registered grants) ∩ the sponsor's effective
+  permissions there ∖ AGENT_FORBIDDEN`, computed once per request
+  (`permissions.agent_effective_grants`, `agent_permission_grants`); anywhere
+  else, nothing. `_instance_holds`, `_requirements_refusal`,
+  `_project_permission_held` and `GET /api/v1/me/permissions` take this path
+  whenever `principal_type` is `agent`, whatever the role string says.
+- **Registration** (`/api/v1/agent-principals`, an administrator, never a
+  project-bound key or an agent) refuses a grant in `AGENT_FORBIDDEN` and a
+  grant the sponsor lacks in any listed project. Deactivating or erasing the
+  sponsor revokes the agents and their keys in the same transaction (users
+  routes, SCIM, erasure); the runtime sponsor check covers any other path.
+  Every change writes an identity event (actor, grants before and after) and
+  a project activity event.
+
+`backend/tests/test_agent_principals.py` drives all of this through the real
+routes; `backend/tests/test_agent_effective_permissions_property.py` checks
+the intersection over random grants.
 
 
 ### The ratchet's blind spot — ids that don't arrive in the path
@@ -202,13 +290,16 @@ produce an insecure install:
 - **Startup fail-fast** — in production/staging, `Settings.
   critical_security_failures` (the CRITICAL subset of
   `validate_production_secrets()`) refuses to boot on default/guessable
-  secrets. Dev is never blocked (the check emits nothing outside
-  production/staging); `scripts/gen-dev-env.sh` / `make quickstart` generate
+  secrets. In development each placeholder secret is logged as a warning
+  and a placeholder `JWT_SECRET_KEY` refuses to boot unless
+  `ALLOW_INSECURE_DEV_SECRETS=true`; `scripts/gen-dev-env.sh` / `make quickstart` generate
   random local secrets and re-enable dev conveniences deliberately.
 - **Dev auto-login** is a 404 unless explicitly enabled — the endpoint that
   mints an admin JWT for local demos cannot exist in a default deployment.
-- **Redis is authenticated** and the authz cache signed (above), closing the
-  "internal service, no auth needed" gap.
+- **Redis is authenticated**, closing the "internal service, no auth needed"
+  gap, but it is not project-membership authority. PostgreSQL supplies current
+  membership on authorization reads; `membership:*` deletion is legacy cleanup
+  for rolling deployments and erasure.
 
 ## 5. Offline-first as a security property
 
@@ -432,11 +523,12 @@ an auditor will ask about:
   per-user, listed under Settings → API Keys, revocable, and can be pinned to
   one project. There is currently no policy switch to forbid key creation for
   MFA-required roles.
-- **Sessions minted before the policy changed are not retroactively
-  challenged.** Turning the requirement on is enforced at `/auth/login` and,
-  since 0117, re-evaluated on every `/auth/refresh` — so a live session is
-  bounced to enrollment within one access-token lifetime rather than one
-  refresh-token lifetime (7 days). It is not enforced per request.
+- **Password-only sessions minted before the policy changed are challenged on
+  refresh.** Turning the requirement on is enforced at `/auth/login` and
+  re-evaluated against signed session assurance on every `/auth/refresh` — so
+  a password-only session is bounced to enrollment within one access-token
+  lifetime, while sessions established by MFA or SSO continue rotating. It is
+  not enforced per request.
 - **Lockout is per account, not per source.** An attacker who knows a username
   can lock its owner out for the cooldown by failing enough times. The window
   is bounded (default 15 minutes), failures while already locked do not extend
@@ -444,18 +536,22 @@ an auditor will ask about:
   real and inherent to lockout. Set `lockout_enabled: false` if that trade is
   wrong for your deployment.
 - **The lockout response leaks account existence.** A locked account answers
-  429 rather than the generic 401. The lock is checked *after* password
-  verification, so only someone who already typed the correct password sees
-  it, and the pre-existing `403 Account disabled` branch leaks the same class
-  of fact. The alternative — a generic 401 — leaves a locked-out user retrying
-  forever with no idea why.
+  429 with `Retry-After` to every sign-in attempt, whatever the password, so
+  any caller who names a locked account learns that it exists and is locked.
+  The answer does not depend on the password (it used to: 401 for a wrong one,
+  429 for the right one, which confirmed a correct guess during the lock). The
+  `403 Account disabled` branch leaks the same class of fact. The alternative
+  — a generic 401 — leaves a locked-out user retrying with no idea why.
 - **`identity_events` still has no retention clock.** MFA verification
   failures and lockouts write rows there, so a sustained credential-stuffing
   campaign grows that table without bound (the retention purge does not touch
   it — the table has no project scope). This is why there is deliberately *no*
   per-attempt `LOGIN_FAILED` event: the MFA events that exist are either
-  operator-initiated or bounded by the lockout threshold. Prune out-of-band if
-  volume becomes a problem.
+  operator-initiated or bounded by the lockout threshold. A SAML response
+  refused before its signature verifies is logged, not stored, and the SSO
+  sign-in routes are rate limited. Prune out-of-band if volume becomes a
+  problem, but keep the `SCIM_USER_CREATED` rows: they mark the accounts an
+  unbound SCIM token may manage.
 - **Recovery codes are 80-bit values protected by a plain SHA-256 digest**,
   not a password KDF. That is adequate because there is nothing to
   brute-force at that entropy — the same reasoning as `ApiKey.key_hash` — but

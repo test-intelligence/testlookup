@@ -59,8 +59,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.deps import _normalize_user_role, _ROLE_ORDER
-from app.core.security import hash_token
+from app.core.deps import _normalize_user_role
+from app.core.permissions import rank_index, user_roles
+from app.core.security import AuthenticationAssurance, hash_token
 from app.models.postgres import (
     AppSetting,
     FederatedIdentity,
@@ -362,9 +363,8 @@ async def is_sso_managed(db: AsyncSession, user: User) -> bool:
        sense but looks purely local. The audit row is written unconditionally
        on the same code path, so it is the reliable signal.
 
-    Used only to decide whether the workspace MFA *requirement* applies. It
-    never suppresses MFA a user has voluntarily enrolled — an SSO-managed user
-    with ``mfa_enabled`` set is still challenged on the local password path.
+    Used by account-management endpoints to describe IdP ownership. Local MFA
+    policy is evaluated separately from account linkage.
     """
     linked = await db.execute(
         select(FederatedIdentity.id).where(FederatedIdentity.user_id == user.id).limit(1)
@@ -407,11 +407,16 @@ class MfaPolicy:
     lockout_enabled: bool = True
     lockout_threshold: int = 10
     lockout_duration_minutes: int = 15
+    # Enterprise roles E00-S05: roles that need MFA whatever the floor -- held as
+    # the primary role or an extra one. Applies only under a floor (no floor is
+    # already everyone). Enum order, never AGENT.
+    required_roles: tuple[str, ...] = ()
 
     def as_dict(self) -> dict:
         return {
             "require_mfa": self.require_mfa,
             "required_for_role": self.required_for_role,
+            "required_roles": list(self.required_roles),
             "lockout_enabled": self.lockout_enabled,
             "lockout_threshold": self.lockout_threshold,
             "lockout_duration_minutes": self.lockout_duration_minutes,
@@ -448,6 +453,7 @@ def policy_from_dict(raw: Optional[dict]) -> MfaPolicy:
     return MfaPolicy(
         require_mfa=bool(raw.get("require_mfa", DEFAULT_POLICY.require_mfa)),
         required_for_role=role,
+        required_roles=clean_required_roles(raw.get("required_roles")),
         lockout_enabled=bool(raw.get("lockout_enabled", DEFAULT_POLICY.lockout_enabled)),
         lockout_threshold=_coerce_int(
             raw.get("lockout_threshold"), DEFAULT_POLICY.lockout_threshold, 3, 100
@@ -481,6 +487,30 @@ async def save_policy(
     return policy
 
 
+def clean_required_roles(values) -> tuple[str, ...]:
+    """``required_roles`` as stored: known roles but AGENT, enum order, no repeats; anything else dropped."""
+    if not values or isinstance(values, (str, bytes)) or not hasattr(values, "__iter__"):
+        return ()
+    wanted: set[UserRole] = set()
+    for value in values:
+        try:
+            role = _normalize_user_role(value)
+        except (ValueError, AttributeError):
+            continue
+        if role != UserRole.AGENT:
+            wanted.add(role)
+    return tuple(role.value for role in UserRole if role in wanted)
+
+
+#: Job roles that sign and decide releases count as QA_LEAD for the MFA floor
+#: (enterprise roles D-9); every other role counts as its rank.
+_MFA_RANK_AS_QA_LEAD = frozenset({UserRole.RELEASE_MANAGER, UserRole.PRODUCT_MANAGER})
+
+
+def _mfa_rank(role: UserRole) -> int:
+    return rank_index(UserRole.QA_LEAD) if role in _MFA_RANK_AS_QA_LEAD else rank_index(role)
+
+
 def policy_requires_mfa(user: User, policy: MfaPolicy) -> bool:
     """Does the workspace policy require this user to hold a second factor?"""
     if not policy.require_mfa:
@@ -488,8 +518,11 @@ def policy_requires_mfa(user: User, policy: MfaPolicy) -> bool:
     if policy.required_for_role is None:
         return True
     try:
-        floor = _ROLE_ORDER.index(UserRole(policy.required_for_role))
-        actual = _ROLE_ORDER.index(_normalize_user_role(user.role))
+        held = user_roles(user)
+        if any(role.value in policy.required_roles for role in held):
+            return True
+        floor = rank_index(UserRole(policy.required_for_role))
+        actual = max(_mfa_rank(role) for role in held)
     except (ValueError, KeyError):
         # An unrecognised role on either side is not a licence to skip the
         # requirement — a role we cannot place in the hierarchy is treated as
@@ -537,20 +570,30 @@ class LoginRequirement(str, Enum):
 
 
 async def evaluate_login_requirement(
-    db: AsyncSession, user: User, policy: Optional[MfaPolicy] = None
+    db: AsyncSession,
+    user: User,
+    policy: Optional[MfaPolicy] = None,
+    *,
+    authentication_assurance: AuthenticationAssurance = AuthenticationAssurance.PASSWORD,
 ) -> LoginRequirement:
-    """Decide the post-password step for a local (password) login.
+    """Decide whether the current authentication method satisfies local MFA.
 
-    Not consulted by ``/api/v1/sso/acs`` — see ``routers/sso.py`` and
-    ``architecture/SECURITY.md`` for why the IdP path is exempt.
+    Password login uses the fail-closed default. SSO callbacks do not call this
+    helper when the IdP authenticates the user, but their refresh sessions pass
+    signed SSO assurance here when policy is re-evaluated during rotation.
     """
     policy = policy if policy is not None else await load_policy(db)
+    # SSO assurance comes from the identity provider, independently of any
+    # local authenticator enrolled for password sign-in.
+    if authentication_assurance is AuthenticationAssurance.SSO:
+        return LoginRequirement.NONE
+    local_mfa_assurance = authentication_assurance is AuthenticationAssurance.MFA
     if user.mfa_enabled:
         loaded = await load_totp_secret(db, user)
         if not loaded.usable:
             return LoginRequirement.BROKEN
-        return LoginRequirement.CHALLENGE
-    if policy_requires_mfa(user, policy) and not await is_sso_managed(db, user):
+        return LoginRequirement.NONE if local_mfa_assurance else LoginRequirement.CHALLENGE
+    if policy_requires_mfa(user, policy) and not local_mfa_assurance:
         return LoginRequirement.ENROLL
     return LoginRequirement.NONE
 

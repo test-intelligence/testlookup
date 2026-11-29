@@ -17,7 +17,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { SWRConfig } from 'swr'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { TestRun } from '@/types/runs'
 import { useRuns } from '@/hooks/useRuns'
@@ -62,6 +62,13 @@ vi.mock('@/hooks/useFeatureFlags', async (importOriginal) => ({
   useFeatureEnabled: (key: string) => flags[key] ?? false,
 }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => perms }))
+// D-03: the deep controls read the AI mode (the Settings › AI toggle); answered here so no request
+// leaves the test (src/test/networkGuard.ts).
+const aiModeState = vi.hoisted(() => ({ current: undefined as undefined | Record<string, unknown> }))
+vi.mock('@/hooks/useAIConfig', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useAIConfig')>()),
+  useAIConfig: () => ({ data: aiModeState.current }),
+}))
 vi.mock('@/components/runs/UploadReportModal', () => ({
   default: () => <div data-testid="upload-report-modal" />,
 }))
@@ -523,6 +530,7 @@ const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b)
 beforeEach(() => {
   flags.manual_upload = false
   perms.isQaEngineer = false
+  aiModeState.current = undefined
   useTimeWindowStore.setState({ days: 30 })
   vi.mocked(agentService.bulkTriggerPipelines).mockClear()
   api.verdicts = {}
@@ -666,6 +674,23 @@ describe('RunsPage — the page template (P3)', () => {
     expect(facts).toContain('Avg pass rate 50.0%')
   })
 
+  // D-131: one failed upload read "Pipeline broken · 1 of 1 builds failed".
+  it('a window holding one failed run is not "Pipeline broken"', () => {
+    renderRunsPage([run(1, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) })])
+    expect(banner()).not.toHaveTextContent('Pipeline broken')
+    expect(banner()).toHaveTextContent('1 build, with failures')
+    expect(banner()).not.toHaveTextContent('1 of 1 builds failed')
+  })
+
+  it('two failed runs are still too few to call the pipeline broken', () => {
+    renderRunsPage(newestFirst([
+      run(1, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(2) }),
+      run(2, { status: 'FAILED', passed_tests: 0, failed_tests: 3, total_tests: 3, pass_rate: 0, created_at: hoursAgo(1) }),
+    ]))
+    expect(banner()).not.toHaveTextContent('Pipeline broken')
+    expect(banner()).toHaveTextContent('2 builds, 2 with failures')
+  })
+
   it('a green window: OK, no Bisect, no signatures button', () => {
     renderRunsPage(greenWindow())
     expect(banner()).toHaveAttribute('data-status-banner', 'ok')
@@ -679,7 +704,7 @@ describe('RunsPage — the page template (P3)', () => {
     perms.isQaEngineer = true
     renderRunsPage(brokenWindow())
     expect(screen.getByRole('heading', { level: 1, name: 'Test Runs' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Help: Test Runs' })).toHaveAttribute('data-help-topic', 'ingestion')
+    expect(screen.getByRole('button', { name: 'Help: Test Runs' })).toHaveAttribute('data-help-topic', 'runs')
     // The trigger-all / deep-all buttons left the header row for ⋯.
     expect(screen.queryByRole('button', { name: /Trigger all failed/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
@@ -704,6 +729,83 @@ describe('RunsPage — the page template (P3)', () => {
     expect(useTimeWindowStore.getState().days).toBe(7)
     expect(vi.mocked(useRuns).mock.lastCall?.[0]).toMatchObject({ days: 7, size: 500, order: 'newest' })
     expect(screen.getByRole('combobox', { name: 'Run status' })).toBeInTheDocument()
+  })
+})
+
+// D-67 / D-22 / S-C-3: the Build cell printed "Run #N", a per-suite rank, so the first run of every suite read
+// "Run #1" and builds could not be told apart. D-21: the subtitle said "Jenkins builds" for any reporter.
+describe('RunsPage — the Build cell names the build (D-67, D-21)', () => {
+  it('two runs of different suites, both Run #1, show their own build labels', () => {
+    renderRunsPage(newestFirst([
+      run(1, { build_number: 'cli-demo-1', run_seq: 1, primary_suite_name: 'cli', created_at: hoursAgo(3) }),
+      run(2, { build_number: 'harness-batch-1', run_seq: 1, primary_suite_name: 'harness', created_at: hoursAgo(2) }),
+    ]))
+    const cell = (id: string) => primary().querySelector(`#run-row-${id} [data-run-build-label]`) as HTMLElement
+    expect(cell('run-1')).toHaveTextContent(/^cli-demo-1$/)
+    expect(cell('run-2')).toHaveTextContent(/^harness-batch-1$/)
+    expect(cell('run-1').textContent).not.toBe(cell('run-2').textContent)
+    // The rank stays, muted, as the secondary ordinal.
+    expect(primary().querySelector('#run-row-run-1 [data-run-seq]')).toHaveTextContent('Run #1')
+    expect(screen.getByRole('link', { name: 'harness-batch-1' })).toHaveAttribute('href', '/runs/run-2')
+  })
+
+  it('a numeric label reads "Build N"', () => {
+    renderRunsPage([run(1, { build_number: 240, run_seq: 60, created_at: hoursAgo(1) })])
+    expect(primary().querySelector('#run-row-run-1 [data-run-build-label]')).toHaveTextContent(/^Build 240$/)
+  })
+
+  it('the subtitle does not say Jenkins', () => {
+    renderRunsPage(greenWindow())
+    const header = document.querySelector('[data-page-header]') as HTMLElement
+    expect(header).not.toHaveTextContent(/Jenkins/)
+    expect(header).toHaveTextContent('Runs for Project One')
+  })
+})
+
+// D-03: the row's deep icon checked the role only, so with deep investigation turned off it stayed
+// enabled and the click ended in the server's 422. It now reads the same availability helper as the
+// run page and /deep-investigate; Rules mode no longer refuses (owner decision 2026-11-21).
+describe('RunsPage — the deep controls follow deep-investigation availability (D-03)', () => {
+  const deepIcons = () => screen.getAllByRole('button').filter((b) => b.querySelector('svg.lucide-stethoscope'))
+
+  it('toggle off: every row\'s deep icon, Bulk deep and Deep all failed are disabled and say why', () => {
+    perms.isQaEngineer = true
+    aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
+    renderRunsPage(brokenWindow())
+    const icons = deepIcons()
+    expect(icons).toHaveLength(4)
+    for (const icon of icons) {
+      expect(icon).toBeDisabled()
+      expect(icon).toHaveAttribute('title', 'Deep investigation is turned off in Settings › AI.')
+    }
+    // The standard pipeline trigger beside it is not affected.
+    for (const icon of screen.getAllByTitle('Re-trigger standard pipeline')) expect(icon).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Bulk deep' })).toHaveAttribute('title', 'Deep investigation is turned off in Settings › AI.')
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Deep all failed (3)' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: 'Trigger all failed (3)' })).toBeEnabled()
+  })
+
+  it('Rules mode with the toggle on: the deep icon and Deep all failed are offered', () => {
+    perms.isQaEngineer = true
+    aiModeState.current = { analysis_mode: 'rules', ai_offline_mode: true, deep_investigation_enabled: true }
+    renderRunsPage(brokenWindow())
+    const icons = deepIcons()
+    for (const icon of icons) {
+      expect(icon).toBeEnabled()
+      expect(icon).toHaveAttribute('title', 'Trigger deep investigation')
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Deep all failed (3)' })).toBeEnabled()
+  })
+
+  it('the role still comes first: without QA Engineer the icon names the role, whatever the toggle', () => {
+    aiModeState.current = { analysis_mode: 'auto', ai_offline_mode: false, deep_investigation_enabled: false }
+    renderRunsPage(brokenWindow())
+    for (const icon of deepIcons()) {
+      expect(icon).toBeDisabled()
+      expect(icon).toHaveAttribute('title', 'QA Engineer role required')
+    }
   })
 })
 
@@ -861,8 +963,10 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
     expect(sigUrls()).toHaveLength(1)
     expect(sigUrls()[0][1]).toMatchObject({ params: { run_id: ['run-2', 'run-3', 'run-4'] } })
     const chip = within(primary().querySelector('#run-row-run-4') as HTMLElement).getByRole('button', { name: /^Signature/ })
-    expect(chip).toHaveAttribute('title', 'AssertionError: expected 3 but was 4')
-    expect(chip).toHaveTextContent(/^[0-9a-f]{3}-cluster$/)
+    // D-46: the chip reads the start of the shared error (it was an "abc-cluster" hash); the title has all of it
+    // and how many builds share it.
+    expect(chip).toHaveAttribute('title', 'AssertionError: expected 3 but was 4 (3 builds failed this way)')
+    expect(chip).toHaveTextContent(/^AssertionError: expected 3 but…$/)
     const passed = primary().querySelector('#run-row-run-1 [data-run-signature]') as HTMLElement
     expect(passed).toHaveTextContent(/^—$/)
     expect(within(passed).queryByRole('button')).toBeNull()
@@ -901,6 +1005,45 @@ describe('RunsPage — the failure signatures open in a side panel (P3 drill-dow
     expect(third).toHaveLength(50)
     expect(third).toContain('run-1')
     await waitFor(() => expect(primary().querySelector('#run-row-run-1 [data-signature-chip]')).not.toBeNull())
+  })
+
+  describe('D-29: a build picked in the panel is marked in the table and scrolled to', () => {
+    const scrolled: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    beforeEach(() => {
+      scrolled.length = 0
+      Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this) } as typeof original
+    })
+    afterEach(() => { Element.prototype.scrollIntoView = original })
+    const pick = (build: string) => {
+      const row = within(panel() as HTMLElement).getAllByRole('button').find((b) => b.textContent?.includes(build))
+      fireEvent.click(row as HTMLElement)
+    }
+
+    it('a row on this page gets aria-current="true" (and keeps it); picking another moves the mark', async () => {
+      renderRunsPage(brokenWindow())
+      fireEvent.click(await screen.findByRole('button', { name: /^Failure signatures/ }))
+      pick('#104')
+      const row4 = primary().querySelector('#run-row-run-4') as HTMLElement
+      await waitFor(() => expect(row4).toHaveAttribute('aria-current', 'true'))
+      expect(scrolled).toContain(row4)
+      pick('#102')
+      await waitFor(() => expect(primary().querySelector('#run-row-run-2')).toHaveAttribute('aria-current', 'true'))
+      expect(row4).not.toHaveAttribute('aria-current')
+    })
+
+    it('a row on another table page: the table turns to that page, then marks and scrolls to the row', async () => {
+      // 30 builds, the 5 oldest failed: newest first, they sit on table page 2.
+      const runs = newestFirst(Array.from({ length: 30 }, (_, i) => run(i + 1, i < 5
+        ? { status: 'FAILED', passed_tests: 8, failed_tests: 2, pass_rate: 80, created_at: hoursAgo(100 - i) }
+        : { status: 'PASSED', passed_tests: 10, failed_tests: 0, pass_rate: 100, created_at: hoursAgo(100 - i) })))
+      renderRunsPage(runs)
+      fireEvent.click(await screen.findByRole('button', { name: /^Failure signatures/ }))
+      expect(primary().querySelector('#run-row-run-1')).toBeNull()
+      pick('#101')
+      await waitFor(() => expect(primary().querySelector('#run-row-run-1')).toHaveAttribute('aria-current', 'true'))
+      expect(scrolled).toContain(primary().querySelector('#run-row-run-1'))
+    })
   })
 
   it('a hostile error line renders as text in the chip title and the panel', async () => {
@@ -962,7 +1105,7 @@ describe('RunsPage — the AI-verdict column (P4, D2, FAIL-04)', () => {
     api.verdicts['run-2'] = decided('GO')
     renderRunsPage(brokenWindow())
     const headers = within(primary()).getAllByRole('columnheader').map((h) => h.textContent?.trim())
-    expect(headers.indexOf('AI verdict')).toBe(headers.indexOf('Status') + 1)
+    expect(headers.indexOf('Verdict')).toBe(headers.indexOf('Status') + 1)
 
     const noGo = await within(cell('run-4')).findByRole('link')
     expect(noGo).toHaveTextContent(/^No-Godraft$/)
@@ -973,7 +1116,7 @@ describe('RunsPage — the AI-verdict column (P4, D2, FAIL-04)', () => {
     // Never analysed: "—", with the reason, and no link.
     await waitFor(() => expect(cell('run-1')).toHaveTextContent(/^—$/))
     expect(within(cell('run-1')).queryByRole('link')).toBeNull()
-    expect(cell('run-1').querySelector('[data-ai-verdict]')).toHaveAttribute('title', 'No AI verdict: this run has not been analysed')
+    expect(cell('run-1').querySelector('[data-ai-verdict]')).toHaveAttribute('title', 'No verdict: this run has not been analysed')
   })
 
   it('has no Test Suite column: the suite sits under its run number, in the Build cell', () => {
@@ -1001,14 +1144,14 @@ describe('RunsPage — the AI-verdict column (P4, D2, FAIL-04)', () => {
     renderRunsPage(brokenWindow())
     await waitFor(() => expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('data-ai-verdict-reason', 'not-summarised'))
     expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute(
-      'title', "No AI verdict on this list yet: the run was analysed but its summary is not built. Open the run's analysis to build it.",
+      'title', "No verdict on this list yet: the run was analysed but its summary is not built. Open the run's analysis to build it.",
     )
   })
 
   it('a run the batch lists as unavailable says so, in its own words', async () => {
     api.unavailable.add('run-4')
     renderRunsPage(brokenWindow())
-    await waitFor(() => expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('title', 'AI verdict unavailable: the run is not available to you'))
+    await waitFor(() => expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('title', 'Verdict unavailable: the run is not available to you'))
     expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('data-ai-verdict-reason', 'unavailable')
   })
 
@@ -1019,7 +1162,7 @@ describe('RunsPage — the AI-verdict column (P4, D2, FAIL-04)', () => {
     ]))
     const running = cell('run-2').querySelector('[data-ai-verdict]') as HTMLElement
     expect(running).toHaveTextContent('—')
-    expect(running).toHaveAttribute('title', 'No AI verdict: the run is still in progress')
+    expect(running).toHaveAttribute('title', 'No verdict: the run is still in progress')
     await waitFor(() => expect(verdictCalls()).toHaveLength(1))
     expect(verdictCalls()[0][1]).toMatchObject({ params: { run_id: ['run-1'] } })
   })
@@ -1031,7 +1174,7 @@ describe('RunsPage — the AI-verdict column (P4, D2, FAIL-04)', () => {
       expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('data-ai-verdict-reason', 'unavailable'),
     )
     expect(cell('run-4')).toHaveTextContent(/^—$/)
-    expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('title', 'AI verdict unavailable: the request failed')
+    expect(cell('run-4').querySelector('[data-ai-verdict]')).toHaveAttribute('title', 'Verdict unavailable: the request failed')
     expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
   })
 

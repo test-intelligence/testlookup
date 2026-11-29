@@ -24,6 +24,7 @@ from __future__ import annotations
 from typing import Any
 
 import client as api  # type: ignore[import]
+import untrusted  # type: ignore[import]
 
 # Character budget for long free-text fields in get_investigation output
 # (hypothesis summaries, evidence lines, the verdict narrative). Full text
@@ -98,12 +99,15 @@ def register(mcp) -> None:  # noqa: ANN001
         """
         SIDE EFFECT (safe): start the Investigator agent for a test run.
 
-        The Investigator is SHADOW-MODE ONLY — it weighs five root-cause
-        hypotheses (infra, commit onset, environment drift, known-flaky,
-        regression) against the run's evidence and produces a verdict with
-        proposed actions. It never executes actions itself; acting on the
-        verdict (quarantine proposals, defects, assignments) is done by YOU
-        via the existing write tools, with the human in the loop.
+        The Investigator weighs five root-cause hypotheses (infra, commit
+        onset, environment drift, known-flaky, regression) against the run's
+        evidence and produces a verdict with proposed actions.
+        It never executes actions itself. What happens to the proposals depends on the
+        project's mode, which `get_investigation` reports as `mode`:
+        "shadow" (the default) only records them, and acting on the verdict
+        is done by YOU via the write tools with the human in the loop;
+        "suggest" and "act" also file them as agent-action proposals in the
+        QA lead's approval queue (`proposals` in `get_investigation`).
 
         Returns {ok, investigation_id} on 202. Structured failures:
           - 403 → the project's agent policy disables the investigator
@@ -116,7 +120,7 @@ def register(mcp) -> None:  # noqa: ANN001
             run_id: Test run UUID to investigate.
         """
         try:
-            data = await api.post(f"/api/v1/runs/{run_id}/investigations")
+            data = await api.post(api.path("/api/v1/runs/{run_id}/investigations", run_id=api.uuid_id(run_id)))
         except Exception as exc:
             return api.error_payload(exc)
         return {
@@ -125,9 +129,10 @@ def register(mcp) -> None:  # noqa: ANN001
             "investigation_id": (data or {}).get("investigation_id"),
             "run_id": run_id,
             "note": (
-                "Shadow-mode investigation queued. Poll get_investigation "
-                "until status is terminal, then act on the verdict yourself "
-                "via the write tools."
+                "Investigation queued. Poll get_investigation until status is terminal. "
+                "Its `mode` says what happens to the proposed actions: in shadow mode act on "
+                "the verdict yourself via the write tools; in suggest or act mode they are "
+                "already in the approval queue (`proposals`), so do not file them again."
             ),
         }
 
@@ -148,10 +153,14 @@ def register(mcp) -> None:  # noqa: ANN001
                 or list_investigations).
         """
         try:
-            data = await api.get(f"/api/v1/investigations/{investigation_id}")
+            data = await api.get(api.path("/api/v1/investigations/{investigation_id}", investigation_id=api.uuid_id(investigation_id)))
         except Exception as exc:
             return api.error_payload(exc)
-        return {"ok": True, "investigation": _compact_detail(data or {})}
+        return {
+            "ok": True,
+            "content_notice": untrusted.DATA_NOTICE,
+            "investigation": _compact_detail(data or {}),
+        }
 
     @mcp.tool()
     async def list_investigations(project_id: str, limit: int = 20) -> dict:
@@ -165,7 +174,7 @@ def register(mcp) -> None:  # noqa: ANN001
         """
         try:
             data = await api.get(
-                f"/api/v1/projects/{project_id}/investigations",
+                api.path("/api/v1/projects/{project_id}/investigations", project_id=api.uuid_id(project_id)),
                 params={"limit": _clamp_limit(limit), "offset": 0},
             )
         except Exception as exc:
@@ -173,6 +182,7 @@ def register(mcp) -> None:  # noqa: ANN001
         data = data or {}
         return {
             "ok": True,
+            "content_notice": untrusted.DATA_NOTICE,
             "items": data.get("items", []),
             "total": data.get("total", 0),
         }

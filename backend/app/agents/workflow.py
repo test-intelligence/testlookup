@@ -2221,15 +2221,6 @@ async def _complete_cost_budget_block(
         final_state=state,
         fencing_token=state.get("_fencing_token"),
     )
-    await emit_event(
-        pipeline_run_id,
-        "pipeline_completed",
-        detail={
-            "workflow_type": workflow_type,
-            "cost_budget_blocked": True,
-            "budget_action": state.get("_cost_budget_action"),
-        },
-    )
     return state
 
 
@@ -2909,20 +2900,6 @@ async def run_offline_pipeline(
             final_state=final_state,
             fencing_token=initial_state.get("_fencing_token"),
         )
-        await emit_event(
-            pipeline_run_id,
-            "workflow_verified",
-            stage_name="workflow",
-            detail=final_state.get("workflow_verification", {}),
-        )
-        await emit_event(pipeline_run_id, "pipeline_completed", detail={
-            "workflow_type": workflow_type,
-            "stages_completed": final_state.get("completed_stages", []),
-            "stages_skipped": final_state.get("skipped_stages", []),
-            "analysis_mode_requested": final_state.get("analysis_mode_requested"),
-            "analysis_mode_resolved": final_state.get("analysis_mode_resolved"),
-            "error_count": len(final_state.get("errors", [])),
-        })
         logger.info(
             "pipeline_complete",
             pipeline_run_id=pipeline_run_id,
@@ -3209,20 +3186,6 @@ async def run_deep_pipeline(
             final_state=final_state,
             fencing_token=initial_state.get("_fencing_token"),
         )
-        await emit_event(
-            pipeline_run_id,
-            "workflow_verified",
-            stage_name="workflow",
-            detail=final_state.get("workflow_verification", {}),
-        )
-        await emit_event(pipeline_run_id, "pipeline_completed", detail={
-            "workflow_type": "deep",
-            "stages_completed": final_state.get("completed_stages", []),
-            "stages_skipped": final_state.get("skipped_stages", []),
-            "analysis_mode_requested": final_state.get("analysis_mode_requested"),
-            "analysis_mode_resolved": final_state.get("analysis_mode_resolved"),
-            "error_count": len(final_state.get("errors", [])),
-        })
         logger.info(
             "deep_pipeline_complete",
             pipeline_run_id=pipeline_run_id,
@@ -4141,6 +4104,27 @@ async def _mark_pipeline_done(
                 from app.services import review_request_service  # noqa: PLC0415
 
                 produced = review_request_service.report_stages(stages)
+                # D-45: a report no model wrote any of (rules mode, no stage
+                # recorded a model call) has nothing for a reviewer to accept.
+                # Staging one filled a rules-only install's approvals queue with
+                # "Offline Report · Awaiting review". The reviewer gate asking
+                # for a human still stages one below.
+                if (
+                    produced
+                    and not reviewer_requires_human
+                    and not review_request_service.report_was_model_written(final_state, stages)
+                ):
+                    produced = []
+                    run.review_policy = REVIEW_NOT_APPLICABLE
+                    if not has_degraded_stages:
+                        # Same settlement as a run with no report (E7.5): a
+                        # client waiting for ``passed | failed`` must not wait
+                        # forever on a review that will never exist.
+                        apply_transition(run, PipelineRunStatus.PASSED)
+                    logger.info(
+                        "review_request_not_staged_deterministic_report",
+                        pipeline_run_id=pipeline_run_id,
+                    )
                 if reviewer_requires_human and not produced:
                     reviewed_steps = reviewer_verdict.get("reviewed_steps") or []
                     produced = [
@@ -4215,9 +4199,19 @@ async def _mark_pipeline_done(
                     )
 
                     decision = final_state.get("decision_intelligence") or {}
+                    # D-158: a report that did not pass terminal verification
+                    # files no review item: it is not decision-ready, so there
+                    # is nothing for a reviewer to acknowledge.
+                    _verification = (
+                        decision.get("verification") if isinstance(decision, dict) else None
+                    )
+                    _report_verified = (
+                        isinstance(_verification, dict)
+                        and _verification.get("status") == "passed"
+                    )
                     proposed_actions = (
                         decision.get("proposed_actions")
-                        if isinstance(decision, dict) and not inline_plan
+                        if isinstance(decision, dict) and not inline_plan and _report_verified
                         else []
                     )
                     # W15 §0.5: the decision report's FROZEN mode, hashed into
@@ -4431,4 +4425,34 @@ async def _mark_pipeline_done(
                 skipped_reason="Stage not on active pipeline branch",
             )
         )
+        if run is not None and success and final_state is not None:
+            await db.flush()
+            await _stage_completion_events(db, run, final_state)
         await db.commit()
+
+
+async def _stage_completion_events(db, run: AgentPipelineRun, final_state: dict) -> None:
+    """Stage event intent with the terminal state and its current attempt."""
+    detail: dict[str, Any] = {"workflow_type": run.workflow_type}
+    if final_state.get("cost_budget_blocked"):
+        detail.update(
+            cost_budget_blocked=True,
+            budget_action=final_state.get("_cost_budget_action"),
+        )
+    else:
+        await emit_event(
+            str(run.id), "workflow_verified", stage_name="workflow",
+            detail=final_state.get("workflow_verification", {}), db=db,
+            event_id=uuid.uuid5(run.id, f"workflow-verified:{run.attempt}"),
+        )
+        detail.update(
+            stages_completed=final_state.get("completed_stages", []),
+            stages_skipped=final_state.get("skipped_stages", []),
+            analysis_mode_requested=final_state.get("analysis_mode_requested"),
+            analysis_mode_resolved=final_state.get("analysis_mode_resolved"),
+            error_count=len(final_state.get("errors", [])),
+        )
+    await emit_event(
+        str(run.id), "pipeline_completed", detail=detail, db=db,
+        event_id=uuid.uuid5(run.id, f"pipeline-completed:{run.attempt}"),
+    )

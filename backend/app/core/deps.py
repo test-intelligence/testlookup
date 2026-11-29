@@ -1,7 +1,6 @@
 """Dependencies for FastAPI (authentication, authorisation, webhook security)."""
 import hashlib
 import hmac
-import json
 import logging
 import uuid
 from dataclasses import dataclass
@@ -17,12 +16,34 @@ from app.core.config import settings
 from app.core.request_path import routed_path
 from app.core.security import ExpiredSignatureError, JWTError, decode_token
 from app.db.postgres import get_db
-from app.models.postgres import ApiKey, User, UserRole
+from app.core.agent_principals import (
+    AGENT_CREDENTIAL_REFUSED,
+    AGENT_PRINCIPALS_FLAG,
+    agent_has_expired,
+    agent_instance_grants,
+    agent_project_grants,
+    bind_agent_request_mode,
+    bind_agent_scope,
+    is_agent,
+    load_agent_scope,
+    sponsor_is_usable,
+)
+from app.core.permissions import (
+    LADDER,
+    Permission,
+    assigned_roles,
+    effective_grants,
+    granted,
+    has_permission,
+    normalize_role,
+    permission_refusal_detail,
+    rank_index,
+    user_roles,
+)
+from app.models.postgres import ApiKey, ProjectMember, User, UserRole
 
 logger = logging.getLogger(__name__)
 
-# P3-2: Redis cache TTL for project membership lookups (seconds)
-_MEMBERSHIP_CACHE_TTL = 300  # 5 minutes
 _API_KEY_BOUND_PROJECT_ATTR = "_testlookup_api_key_project_id"
 
 # Which credential authenticated *this* request. Stashed on the loaded ``User``
@@ -62,14 +83,10 @@ oauth2_scheme_optional = OAuth2PasswordBearer(
     auto_error=False,
 )
 
-# Role hierarchy — higher index = more privileged
-_ROLE_ORDER: list[UserRole] = [
-    UserRole.VIEWER,
-    UserRole.TESTER,
-    UserRole.QA_ENGINEER,
-    UserRole.QA_LEAD,
-    UserRole.ADMIN,
-]
+# Role hierarchy — higher index = more privileged. The five ranks only; job
+# roles and AGENT are placed on it by ``permissions.rank_index`` (base rank
+# VIEWER). Index it through ``rank_index``, never ``_ROLE_ORDER.index``.
+_ROLE_ORDER: list[UserRole] = list(LADDER)
 
 
 def _normalize_user_role(value: UserRole | str) -> UserRole:
@@ -79,12 +96,7 @@ def _normalize_user_role(value: UserRole | str) -> UserRole:
     simple str → enum conversion.  The ``UserRole.`` prefix guard is retained
     only as a safety net for any un-migrated rows.
     """
-    if isinstance(value, UserRole):
-        return value
-    raw_value = str(value).strip()
-    if raw_value.startswith("UserRole."):
-        raw_value = raw_value.split(".", 1)[1]
-    return UserRole(raw_value)
+    return normalize_role(value)
 
 
 def _bind_api_key_project(user: User, project_id: uuid.UUID | None) -> User:
@@ -159,6 +171,9 @@ PROJECT_WRITE_SCOPE_DETAIL = (
 
 #: Lets a key use the streaming ingest endpoints (``/api/v1/stream/*``).
 STREAM_WRITE_SCOPE = "stream:write"
+#: A scoped key's way of saying "reads only" (enterprise roles E01-S03): it holds
+#: neither ``project:write`` nor ``project:admin``, so every write is refused.
+PROJECT_READ_SCOPE = "project:read"
 
 #: The complete server-side scope vocabulary (re-audit N31). ``POST
 #: /api/v1/keys`` refuses any other name with a 422, so every scope a key can
@@ -175,6 +190,7 @@ STREAM_WRITE_SCOPE = "stream:write"
 #:
 #: An EMPTY list is a legacy full-access key and passes every check above.
 API_KEY_SCOPES: dict[str, str] = {
+    PROJECT_READ_SCOPE: "Read only: any write is refused (the usual scope of an AI agent's key)",
     STREAM_WRITE_SCOPE: "Stream test results (/api/v1/stream/*)",
     PROJECT_WRITE_SCOPE: "Write below the QA_LEAD role (runs, triage, suites, feedback, ...)",
     PROJECT_ADMIN_SCOPE: "Administer the key's project (QA_LEAD/ADMIN routes); implies project:write",
@@ -294,6 +310,367 @@ def _route_takes_scoped_key_writes(request) -> bool:
     scope = getattr(request, "scope", None)
     endpoint = scope.get("endpoint") if isinstance(scope, dict) else None
     return getattr(endpoint, _TAKES_SCOPED_KEY_WRITES_ATTR, False) is True
+
+
+# ── The role a write needs in the project it names ───────────────────────────
+#
+# A user has a role on the instance (``users.role``) and a role in each project
+# they belong to (``project_members.role``). ``require_role(X)`` reads the
+# first; the project guards used to check only that a membership row exists.
+# So an instance QA lead who was added to one project as a viewer wrote to that
+# project as a lead (security audit 2026-11-18).
+#
+# The rule: on a write, the LOWER of the two roles decides. A route's
+# ``require_role`` minimum must also be held in the project the request names.
+# An instance ADMIN passes. Reads, and routes with no ``require_role``, are
+# unchanged.
+#
+# It is applied here, once, not route by route. ``get_current_active_user``
+# reads the route's highest ``require_role`` minimum off the route's own
+# dependency tree and records it on the request's user object; every project
+# guard then holds the caller to it. Reading it from the route (not from
+# ``require_role`` as it runs) makes the answer independent of the order in
+# which FastAPI resolves a route's dependencies.
+
+_MIN_ROLE_ATTR = "_testlookup_min_role"
+#: The permission a ``require_role(..., permission=P)`` / ``require_permission(P)``
+#: guard also accepts, and whether its handler checks conditional grants.
+_PERMISSION_ATTR = "_testlookup_permission"
+_CONDITIONAL_OK_ATTR = "_testlookup_conditional_ok"
+_ROUTE_ROLE_FLOOR_ATTR = "_testlookup_route_role_floor"
+_ROUTE_ROLE_REQUIREMENTS_ATTR = "_testlookup_route_role_requirements"
+_PROJECT_ROLE_FLOOR_ATTR = "_testlookup_project_role_floor"
+_PROJECT_ROLE_REQUIREMENTS_ATTR = "_testlookup_project_role_requirements"
+
+#: One role guard on a route: (minimum rank, permission that also admits, conditional grants ok).
+RoleRequirement = tuple[UserRole, Optional[Permission], bool]
+_NOT_COMPUTED = object()
+
+
+def _route_role_floor(request) -> UserRole | None:
+    """The highest ``require_role`` minimum among the matched route's dependencies."""
+    scope = getattr(request, "scope", None)
+    route = scope.get("route") if isinstance(scope, dict) else None
+    if route is None:
+        return None
+    cached = getattr(route, _ROUTE_ROLE_FLOOR_ATTR, _NOT_COMPUTED)
+    if cached is not _NOT_COMPUTED:
+        return cached if isinstance(cached, UserRole) else None
+    floor_idx = -1
+    seen: set[int] = set()
+    pending = [getattr(route, "dependant", None)]
+    while pending:
+        dependant = pending.pop()
+        if dependant is None or id(dependant) in seen:
+            continue
+        seen.add(id(dependant))
+        role = getattr(getattr(dependant, "call", None), _MIN_ROLE_ATTR, None)
+        if isinstance(role, UserRole):
+            floor_idx = max(floor_idx, rank_index(role))
+        pending.extend(getattr(dependant, "dependencies", None) or ())
+    floor = LADDER[floor_idx] if floor_idx >= 0 else None
+    try:
+        setattr(route, _ROUTE_ROLE_FLOOR_ATTR, floor)
+    except Exception:  # a route object that takes no attributes: recompute next time
+        pass
+    return floor
+
+
+def _route_role_requirements(request) -> tuple[RoleRequirement, ...]:
+    """Every role guard among the matched route's dependencies, as requirements.
+
+    A route can carry more than one guard; with permissions each one is a
+    separate (floor, permission) pair and the project check must hold the
+    caller to all of them, not only to the highest floor.
+    """
+    scope = getattr(request, "scope", None)
+    route = scope.get("route") if isinstance(scope, dict) else None
+    if route is None:
+        return ()
+    cached = getattr(route, _ROUTE_ROLE_REQUIREMENTS_ATTR, _NOT_COMPUTED)
+    if cached is not _NOT_COMPUTED:
+        return cached if isinstance(cached, tuple) else ()
+    found: list[RoleRequirement] = []
+    seen: set[int] = set()
+    pending = [getattr(route, "dependant", None)]
+    while pending:
+        dependant = pending.pop()
+        if dependant is None or id(dependant) in seen:
+            continue
+        seen.add(id(dependant))
+        call = getattr(dependant, "call", None)
+        role = getattr(call, _MIN_ROLE_ATTR, None)
+        if isinstance(role, UserRole):
+            permission = getattr(call, _PERMISSION_ATTR, None)
+            requirement = (
+                role,
+                permission if isinstance(permission, Permission) else None,
+                getattr(call, _CONDITIONAL_OK_ATTR, False) is True,
+            )
+            if requirement not in found:
+                found.append(requirement)
+        pending.extend(getattr(dependant, "dependencies", None) or ())
+    requirements = tuple(found)
+    try:
+        setattr(route, _ROUTE_ROLE_REQUIREMENTS_ATTR, requirements)
+    except Exception:  # a route object that takes no attributes: recompute next time
+        pass
+    return requirements
+
+
+def _bind_project_role_floor(user: User, request) -> User:
+    """Record on the request's user the role its writes need in a project."""
+    write = _is_write(request)
+    floor = _route_role_floor(request) if write else None
+    requirements = _route_role_requirements(request) if write else ()
+    # Not guarded: if the minimum could not be recorded the project guards
+    # would not apply it, so a failure here must fail the request, not pass.
+    setattr(user, _PROJECT_ROLE_FLOOR_ATTR, floor)
+    setattr(user, _PROJECT_ROLE_REQUIREMENTS_ATTR, requirements)
+    return user
+
+
+def _project_role_floor(user: User) -> UserRole | None:
+    """The role this request needs in a project, or ``None`` for no extra check.
+
+    ``None`` for a read, for a route with no ``require_role``, and for a user
+    object that did not come through ``get_current_active_user`` (a row a
+    service loaded, a test double).
+    """
+    value = getattr(user, _PROJECT_ROLE_FLOOR_ATTR, None)
+    return value if isinstance(value, UserRole) else None
+
+
+def _project_role_requirements(user: User) -> tuple[RoleRequirement, ...]:
+    """The role guards this write must also pass in a project (``()`` for none)."""
+    value = getattr(user, _PROJECT_ROLE_REQUIREMENTS_ATTR, ())
+    return value if isinstance(value, tuple) else ()
+
+
+def _names_a_permission(requirements: Sequence[RoleRequirement]) -> bool:
+    return any(permission is not None for _, permission, _ in requirements)
+
+
+def _is_instance_admin(user: User) -> bool:
+    try:
+        return _normalize_user_role(user.role) == UserRole.ADMIN
+    except ValueError:
+        return False
+
+
+def _role_at_least(role: object, floor: UserRole) -> bool:
+    try:
+        normalized = _normalize_user_role(role if isinstance(role, UserRole) else str(role))
+        return rank_index(normalized) >= rank_index(floor)
+    except ValueError:
+        return False
+
+
+def _project_role_refusal(floor: UserRole) -> HTTPException:
+    _count_auth_failure("insufficient_role")
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            f"Requires at least {floor.value} role for this project. Your role in this "
+            "project is lower; ask a project QA lead or an administrator to raise it."
+        ),
+    )
+
+
+def _permission_refusal(permission: Permission, *, in_project: bool) -> HTTPException:
+    _count_auth_failure("insufficient_role")
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=permission_refusal_detail(permission, in_project=in_project),
+    )
+
+
+def _instance_holds(user: User, permission: Permission, *, allow_conditional: bool = False) -> bool:
+    """Whether the caller's instance roles (primary + extra) grant ``permission``.
+
+    An AI agent answers from its grants in its key's project, never from its role (E01-S04).
+    """
+    if is_agent(user):
+        return granted(agent_instance_grants(user), permission, allow_conditional=allow_conditional)
+    try:
+        roles = user_roles(user)
+    except ValueError:
+        return False
+    return has_permission(roles, permission, allow_conditional=allow_conditional)
+
+
+def _requirements_refusal(
+    user: User,
+    member_role: UserRole | str,
+    member_additional: object,
+    requirements: Sequence[RoleRequirement],
+    *,
+    project_id: uuid.UUID | None = None,
+) -> HTTPException | None:
+    """Hold a member to every role guard of a write; ``None`` when they pass.
+
+    A guard passes on the membership's rank (the rule before permissions) or
+    on its permission, held in BOTH the caller's instance roles and project
+    roles (the intersection: "the lower of the two decides"). An AI agent's
+    permissions are its write grants in ``project_id`` (E01-S04).
+    """
+    grants = None
+    if is_agent(user):
+        member_role = UserRole.AGENT
+        grants = dict(agent_project_grants(user, project_id, is_write=True))
+    for min_role, permission, conditional_ok in requirements:
+        if _role_at_least(member_role, min_role):
+            continue
+        if permission is not None:
+            if grants is None:
+                try:
+                    grants = effective_grants(
+                        user_roles(user), assigned_roles(member_role, member_additional), is_write=True
+                    )
+                except ValueError:
+                    grants = {}
+            if granted(grants, permission, allow_conditional=conditional_ok):
+                continue
+            return _permission_refusal(permission, in_project=True)
+        return _project_role_refusal(min_role)
+    return None
+
+
+async def enforce_project_role_floor(db: AsyncSession, user: User, project_id: uuid.UUID | None) -> None:
+    """403 when this request is a write whose route minimum the caller does not
+    hold in ``project_id``. A caller with no membership row is left to the
+    calling guard, which already answers for that in its own words."""
+    floor = _project_role_floor(user)
+    if floor is None or project_id is None or _is_instance_admin(user):
+        return
+    from app.models.postgres import ProjectMember
+
+    requirements = _project_role_requirements(user)
+    if _names_a_permission(requirements):
+        row = (
+            await db.execute(
+                select(ProjectMember.role, ProjectMember.additional_roles).where(
+                    ProjectMember.user_id == user.id,
+                    ProjectMember.project_id == project_id,
+                )
+            )
+        ).one_or_none()
+        if row is None:
+            return
+        refusal = _requirements_refusal(user, row[0], row[1], requirements, project_id=project_id)
+        if refusal is not None:
+            raise refusal
+        return
+
+    result = await db.execute(
+        select(ProjectMember.role).where(
+            ProjectMember.user_id == user.id,
+            ProjectMember.project_id == project_id,
+        )
+    )
+    role = result.scalar_one_or_none()
+    if role is None:
+        return
+    if not _role_at_least(role, floor):
+        raise _project_role_refusal(floor)
+
+
+async def holds_role_for_project_write(
+    db: AsyncSession,
+    user: User,
+    project_id: uuid.UUID | None,
+    min_role: UserRole,
+    permission: Permission | None = None,
+) -> bool:
+    """Whether ``user`` holds ``min_role`` on the instance AND in ``project_id``.
+
+    For a handler whose minimum depends on the request body, so it cannot be a
+    ``require_role`` dependency (a strategy edit needs TESTER, but changing its
+    status needs QA_LEAD). Same rule as the guards apply: the lower of the two
+    roles decides, and an instance ADMIN passes. A key with a scope list needs
+    ``project:admin`` at QA_LEAD and above, as on a ``require_role`` route.
+
+    ``permission`` also admits a caller below ``min_role`` who holds it, on the
+    instance and in the project (as ``require_role(..., permission=...)``).
+    """
+    if permission is not None and permission.legacy_min_rank != min_role:
+        raise ValueError(f"{permission.value} belongs to {permission.legacy_min_rank.value}, not {min_role.value}")
+    if not _role_at_least(user.role, min_role) and not (
+        permission is not None and _instance_holds(user, permission)
+    ):
+        return False
+    if rank_index(min_role) >= rank_index(UserRole.QA_LEAD):
+        grant = api_key_grant(user)
+        if grant is not None and not grant.allows(PROJECT_ADMIN_SCOPE):
+            return False
+    if _is_instance_admin(user):
+        return True
+    if project_id is None:
+        return False
+    from app.models.postgres import ProjectMember
+
+    if permission is not None:
+        row = (
+            await db.execute(
+                select(ProjectMember.role, ProjectMember.additional_roles).where(
+                    ProjectMember.user_id == user.id,
+                    ProjectMember.project_id == project_id,
+                )
+            )
+        ).one_or_none()
+        return row is not None and _requirements_refusal(
+            user, row[0], row[1], ((min_role, permission, False),), project_id=project_id
+        ) is None
+    role = (
+        await db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.user_id == user.id,
+                ProjectMember.project_id == project_id,
+            )
+        )
+    ).scalar_one_or_none()
+    return role is not None and _role_at_least(role, min_role)
+
+
+async def _project_ids_with_role(db: AsyncSession, user: User, floor: UserRole) -> set[uuid.UUID]:
+    """The caller's projects in which their membership role is at least ``floor``."""
+    from app.models.postgres import ProjectMember
+
+    # Every role whose rank reaches the floor: job roles count as VIEWER.
+    roles = [role.value for role in UserRole if rank_index(role) >= rank_index(floor)]
+    result = await db.execute(
+        select(ProjectMember.project_id).where(
+            ProjectMember.user_id == user.id,
+            ProjectMember.role.in_(roles),
+        )
+    )
+    return {row[0] for row in result.all()}
+
+
+async def _project_ids_meeting(
+    db: AsyncSession, user: User, requirements: Sequence[RoleRequirement]
+) -> set[uuid.UUID]:
+    """The caller's projects in which they pass every role guard of this write."""
+    from app.models.postgres import ProjectMember
+
+    result = await db.execute(
+        select(ProjectMember.project_id, ProjectMember.role, ProjectMember.additional_roles).where(
+            ProjectMember.user_id == user.id,
+        )
+    )
+    return {
+        row[0]
+        for row in result.all()
+        if _requirements_refusal(user, row[1], row[2], requirements, project_id=row[0]) is None
+    }
+
+
+async def _project_ids_for_write(db: AsyncSession, user: User, floor: UserRole) -> set[uuid.UUID]:
+    """Projects this write may reach: by rank, or by the permissions its guards name."""
+    requirements = _project_role_requirements(user)
+    if _names_a_permission(requirements):
+        return await _project_ids_meeting(db, user, requirements)
+    return await _project_ids_with_role(db, user, floor)
 
 
 def _bind_api_key_grant(user: User, grant: ApiKeyGrant | None) -> User:
@@ -438,6 +815,11 @@ async def get_current_user(
         # A well-formed token for a user row that no longer exists.
         _count_auth_failure("inactive_user")
         raise credentials_exception
+    if is_agent(user):
+        # An AI agent never holds a session token (E01-S03): every sign-in path refuses it, so a token
+        # naming one was minted some other way. Refuse it like any unusable credential.
+        _count_auth_failure("invalid_token")
+        raise credentials_exception
 
     return _bind_api_key_grant(
         _bind_credential_kind(_bind_api_key_project(user, None), CREDENTIAL_KIND_JWT), None
@@ -452,6 +834,31 @@ class ApiKeyContext:
     """Internal result of API key validation — carries project scope."""
     user: User
     project_id: uuid.UUID | None  # None for user-scoped keys
+
+
+async def _refuse_unusable_agent_key(db: AsyncSession, user: User, api_key: ApiKey) -> None:
+    """401 (one generic message) unless an AI agent's key may be used right now (E01-S03).
+
+    The feature is on (``agent_principals``, the kill switch), the agent has not
+    expired, its sponsor is active, and the key is what agent keys always are:
+    bound to a project, scoped, expiring.
+    """
+    from app.services import feature_flags
+
+    usable = (
+        api_key.project_id is not None
+        and bool(_normalized_scopes(api_key.scopes))
+        and api_key.expires_at is not None
+        and not agent_has_expired(user)
+    )
+    if usable:
+        sponsor = await db.get(User, user.sponsor_user_id) if user.sponsor_user_id else None
+        usable = sponsor_is_usable(sponsor)
+    if usable:
+        usable = await feature_flags.is_enabled(AGENT_PRINCIPALS_FLAG, db=db, project_id=api_key.project_id)
+    if not usable:
+        _count_auth_failure("invalid_token")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=AGENT_CREDENTIAL_REFUSED)
 
 
 async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
@@ -478,6 +885,9 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
     if not user or not user.is_active:
         _count_auth_failure("inactive_user")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key owner account is inactive")
+    if is_agent(user):
+        await _refuse_unusable_agent_key(db, user, api_key)
+        bind_agent_scope(user, await load_agent_scope(db, user, api_key.project_id))
 
     # Touch last_used_at on the injected session WITHOUT committing here —
     # the auth dependency does not own this transaction. The request's get_db
@@ -633,8 +1043,13 @@ async def get_current_active_user(
             detail="Inactive user account",
         )
     refuse_until_password_changed(current_user, routed_path(request))
+    if is_agent(current_user):
+        bind_agent_request_mode(current_user, is_write=_is_write(request))
     if _is_write(request) and not _route_takes_scoped_key_writes(request):
         _refuse_scoped_key_without_write_scope(current_user)
+    # A write also needs the route's role in the project it names; the project
+    # guards read this (see "The role a write needs in the project it names").
+    _bind_project_role_floor(current_user, request)
     return current_user
 
 
@@ -710,6 +1125,9 @@ async def get_streaming_api_key_context(
             status.HTTP_401_UNAUTHORIZED,
             detail="API key owner account is inactive",
         )
+    if is_agent(user):
+        await _refuse_unusable_agent_key(db, user, api_key)
+        bind_agent_scope(user, await load_agent_scope(db, user, api_key.project_id))
 
     # See _validate_api_key: touch the timestamp but let get_db own the commit.
     api_key.last_used_at = datetime.now(timezone.utc)
@@ -781,7 +1199,13 @@ PROJECT_KEY_NOT_INSTANCE_ADMIN_DETAIL = (
 )
 
 
-def require_role(min_role: UserRole, *, allow_project_key: bool = False) -> Callable:
+def require_role(
+    min_role: UserRole,
+    *,
+    allow_project_key: bool = False,
+    permission: Permission | None = None,
+    conditions_checked_in_handler: bool = False,
+) -> Callable:
     """
     Return a FastAPI dependency that enforces a minimum role level.
 
@@ -832,9 +1256,26 @@ def require_role(min_role: UserRole, *, allow_project_key: bool = False) -> Call
     A legacy key with an empty list stays full-access, and a JWT has no scopes
     at all. Below QA_LEAD the scopes are not read here; the project-scoped
     guards refuse such a key's writes (see ``_refuse_scoped_key_write``).
+
+    **``permission`` admits the roles that are not rungs (enterprise roles
+    E00).** A caller below ``min_role`` passes when their roles grant
+    ``permission``; ``permission.legacy_min_rank`` must equal ``min_role``, so
+    for the five ladder roles nothing changes. Prefer ``require_permission(P)``,
+    which picks ``min_role`` for you. A conditional grant (for example a
+    DEVELOPER's "failures I own") counts only with
+    ``conditions_checked_in_handler=True``, and the handler then owes a
+    ``permissions.check_condition`` on the resource. Key and scope rules are
+    computed from ``min_role`` as before.
     """
-    min_idx = _ROLE_ORDER.index(min_role)
-    at_least_qa_lead = min_idx >= _ROLE_ORDER.index(UserRole.QA_LEAD)
+    if min_role not in LADDER:
+        raise ValueError(f"require_role takes a rank ({', '.join(r.value for r in LADDER)}), not {min_role!r}")
+    if permission is not None and permission.legacy_min_rank != min_role:
+        raise ValueError(
+            f"{permission.value} belongs to {permission.legacy_min_rank.value}, not {min_role.value}: "
+            "use require_permission() so the floor cannot drift"
+        )
+    min_idx = rank_index(min_role)
+    at_least_qa_lead = min_idx >= rank_index(UserRole.QA_LEAD)
     if allow_project_key and not at_least_qa_lead:
         raise ValueError(
             "allow_project_key applies only to require_role(UserRole.QA_LEAD) and "
@@ -847,7 +1288,7 @@ def require_role(min_role: UserRole, *, allow_project_key: bool = False) -> Call
         current_user: User = Depends(get_current_active_user),
     ) -> User:
         try:
-            user_idx = _ROLE_ORDER.index(_normalize_user_role(current_user.role))
+            user_idx = rank_index(_normalize_user_role(current_user.role))
         except ValueError:
             _count_auth_failure("insufficient_role")
             raise HTTPException(
@@ -855,11 +1296,17 @@ def require_role(min_role: UserRole, *, allow_project_key: bool = False) -> Call
                 detail="Insufficient permissions",
             )
         if user_idx < min_idx:
-            _count_auth_failure("insufficient_role")
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Requires at least {min_role.value} role",
-            )
+            if permission is not None:
+                if not _instance_holds(
+                    current_user, permission, allow_conditional=conditions_checked_in_handler
+                ):
+                    raise _permission_refusal(permission, in_project=False)
+            else:
+                _count_auth_failure("insufficient_role")
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Requires at least {min_role.value} role",
+                )
         if refuse_project_key and _api_key_bound_project(current_user) is not None:
             # Counted like any other role shortfall: a leaked CI key probing
             # the admin surface is exactly the burst an operator wants to see.
@@ -872,7 +1319,40 @@ def require_role(min_role: UserRole, *, allow_project_key: bool = False) -> Call
             _refuse_scoped_key_without_project_admin(current_user)
         return current_user
 
+    # Read by ``_route_role_floor``: on a write the project guards hold the
+    # caller to this role in the project the request names as well.
+    setattr(_check, _MIN_ROLE_ATTR, min_role)
+    setattr(_check, _PERMISSION_ATTR, permission)
+    setattr(_check, _CONDITIONAL_OK_ATTR, conditions_checked_in_handler)
     return _check
+
+
+def require_permission(
+    permission: Permission,
+    *,
+    conditions_checked_in_handler: bool = False,
+) -> Callable:
+    """A ``require_role`` guard whose floor comes from the permission catalogue.
+
+    ``require_permission(Permission.RELEASE_WRITE)`` is
+    ``require_role(UserRole.QA_LEAD, permission=Permission.RELEASE_WRITE)``:
+    the five ladder roles are answered by rank exactly as before, and the job
+    roles that hold the permission are admitted too. The returned dependency
+    IS a ``require_role`` closure, so the role-floor snapshot
+    (``tests/test_security_role_floor.py``), the per-role access matrix and the
+    write-route checks read it unchanged.
+
+    It takes no ``allow_project_key``: a route that lets a project-bound key in
+    keeps ``require_role(UserRole.X, allow_project_key=True, permission=P)``,
+    the form the opt-in review ratchet
+    (``tests/regression/test_admin_routes_refuse_project_keys.py``) reads, and
+    ``require_role`` refuses a ``P`` whose floor is not ``X``.
+    """
+    return require_role(
+        permission.legacy_min_rank,
+        permission=permission,
+        conditions_checked_in_handler=conditions_checked_in_handler,
+    )
 
 
 INGEST_MIN_ROLE = UserRole.QA_ENGINEER
@@ -890,10 +1370,10 @@ def ensure_ingest_role(user: User) -> None:
     CI key -- its owner's role -- passes unchanged.
     """
     try:
-        idx = _ROLE_ORDER.index(_normalize_user_role(user.role))
+        idx = rank_index(_normalize_user_role(user.role))
     except ValueError:
         idx = -1
-    if idx < _ROLE_ORDER.index(INGEST_MIN_ROLE):
+    if idx < rank_index(INGEST_MIN_ROLE):
         _count_auth_failure("insufficient_role")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -927,17 +1407,30 @@ def require_instance_admin() -> Callable:
     return require_role(UserRole.ADMIN)
 
 
-def require_project_role(min_role: UserRole) -> Callable:
+def require_project_role(
+    min_role: UserRole,
+    *,
+    permission: Permission | None = None,
+    conditions_checked_in_handler: bool = False,
+) -> Callable:
     """
     Dependency that checks project-level role from project_members table,
     falling back to the user's global role when no project membership exists.
 
     The project_id is read from path params. If no project_id in path,
     falls back to global role check.
+
+    ``permission`` admits a caller below ``min_role`` whose roles grant it: on
+    a read the project roles, on a write the instance and project roles
+    together (the intersection), with no membership the instance roles.
     """
     from app.models.postgres import ProjectMember  # local import to avoid circular
 
-    min_idx = _ROLE_ORDER.index(min_role)
+    if min_role not in LADDER:
+        raise ValueError(f"require_project_role takes a rank, not {min_role!r}")
+    if permission is not None and permission.legacy_min_rank != min_role:
+        raise ValueError(f"{permission.value} belongs to {permission.legacy_min_rank.value}, not {min_role.value}")
+    min_idx = rank_index(min_role)
 
     async def _check(
         request: Request,
@@ -946,8 +1439,9 @@ def require_project_role(min_role: UserRole) -> Callable:
     ) -> User:
         # At QA_LEAD and above a write administers the project: project:admin.
         _refuse_scoped_key_write(
-            request, current_user, admin=min_idx >= _ROLE_ORDER.index(UserRole.QA_LEAD)
+            request, current_user, admin=min_idx >= rank_index(UserRole.QA_LEAD)
         )
+        membership = None
         project_id_str = request.path_params.get("project_id")
         if project_id_str:
             try:
@@ -961,6 +1455,17 @@ def require_project_role(min_role: UserRole) -> Callable:
                 membership = result.scalar_one_or_none()
                 if membership:
                     effective_role = _normalize_user_role(membership.role)
+                    # On a write the lower of the two roles decides (see "The
+                    # role a write needs in the project it names"): a project
+                    # lead whose instance role is lower does not write as a
+                    # lead. An instance ADMIN is not held to a membership role.
+                    instance_role = _normalize_user_role(current_user.role)
+                    if instance_role == UserRole.ADMIN:
+                        effective_role = instance_role
+                    elif _is_write(request) and (
+                        rank_index(instance_role) < rank_index(effective_role)
+                    ):
+                        effective_role = instance_role
                 else:
                     effective_role = _normalize_user_role(current_user.role)
             except ValueError:
@@ -969,11 +1474,18 @@ def require_project_role(min_role: UserRole) -> Callable:
             effective_role = _normalize_user_role(current_user.role)
 
         try:
-            user_idx = _ROLE_ORDER.index(effective_role)
+            user_idx = rank_index(effective_role)
         except ValueError:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions")
 
         if user_idx < min_idx:
+            if permission is not None:
+                if not _project_permission_held(
+                    current_user, membership, permission,
+                    is_write=_is_write(request), allow_conditional=conditions_checked_in_handler,
+                ):
+                    raise _permission_refusal(permission, in_project=True)
+                return current_user
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Requires at least {min_role.value} role for this project",
@@ -981,6 +1493,29 @@ def require_project_role(min_role: UserRole) -> Callable:
         return current_user
 
     return _check
+
+
+def _project_permission_held(
+    user: User, membership: ProjectMember | None, permission: Permission, *, is_write: bool, allow_conditional: bool
+) -> bool:
+    """``require_project_role``'s permission branch (see its docstring)."""
+    if is_agent(user):
+        project_id = getattr(membership, "project_id", None) if membership is not None else None
+        return granted(
+            agent_project_grants(user, project_id, is_write=is_write), permission,
+            allow_conditional=allow_conditional,
+        )
+    try:
+        instance = user_roles(user)
+        project = (
+            assigned_roles(membership.role, getattr(membership, "additional_roles", None))
+            if membership is not None
+            else None
+        )
+    except ValueError:
+        return False
+    grants = effective_grants(instance, project, is_write=is_write)
+    return granted(grants, permission, allow_conditional=allow_conditional)
 
 
 # ── Project / run-scoped access (BL-01: tenant isolation) ────────────────────
@@ -995,127 +1530,35 @@ async def get_accessible_project_ids(
 
     Non-admin users can only access projects they are a member of.
 
-    P3-2: Results are cached in Redis for 5 minutes to avoid a DB query on
-    every request.  Invalidated by ``invalidate_membership_cache()``.
+    Membership is authorization state, so Postgres is consulted on every
+    request. Redis entries are never accepted as authority: a failed cache
+    invalidation or a stale in-flight writer must not preserve revoked access.
     """
     from app.models.postgres import ProjectMember
 
     bound_project_id = _api_key_bound_project(user)
+    floor = _project_role_floor(user)
     if bound_project_id is not None:
-        return {bound_project_id}
+        if floor is None or _is_instance_admin(user):
+            return {bound_project_id}
+        # A write through a key whose owner is not an ADMIN: the owner must
+        # hold the route's role in the key's project too.
+        return {bound_project_id} & await _project_ids_for_write(db, user, floor)
 
     if _normalize_user_role(user.role) == UserRole.ADMIN:
         return None  # ADMIN sees everything
 
-    # P3-2: Check Redis cache first. A persistent Redis failure would silently
-    # cascade into every request hitting the DB; log the first occurrence per
-    # process so ops can see the dependency degrade instead of only noticing
-    # the tail-latency symptom.
-    cache_key = f"membership:{user.id}"
-    try:
-        from app.db.redis_client import get_redis
-        redis = get_redis()
-        cached = await redis.get(cache_key)
-        if cached is not None:
-            verified = _verify_membership_cache(user.id, cached)
-            if verified is not None:
-                return verified
-            # Signature missing/invalid → treat as a cache miss and fall
-            # through to the DB (the authoritative source). Defence-in-depth
-            # for tenant isolation: even if Redis is writable by an attacker
-            # (or a stale/plain legacy entry survives a deploy), a poisoned or
-            # forged ``membership:*`` value cannot widen a user's project scope
-            # — it just fails the HMAC and is ignored. See the signing helpers.
-            _warn_membership_cache_tampered(user.id)
-    except Exception as exc:
-        _warn_membership_cache_degraded("read", exc)
+    if floor is not None:
+        # A write on a route with a role minimum reaches only the projects in
+        # which the caller holds that role (by rank, or by a permission the
+        # route names). Asked of the database each time, like the
+        # membership-only read below.
+        return await _project_ids_for_write(db, user, floor)
 
     result = await db.execute(
         select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
     )
-    project_ids = {row[0] for row in result.all()}
-
-    try:
-        from app.db.redis_client import get_redis
-        redis = get_redis()
-        await redis.set(
-            cache_key,
-            _sign_membership_cache(user.id, project_ids),
-            ex=_MEMBERSHIP_CACHE_TTL,
-        )
-    except Exception as exc:
-        _warn_membership_cache_degraded("write", exc)
-
-    return project_ids
-
-
-def _membership_signature(user_id, payload: str) -> str:
-    """HMAC-SHA256 of the cached membership payload, keyed by APP_SECRET_KEY and
-    bound to the user id so a valid blob can't be replayed under another user's
-    cache key."""
-    msg = f"{user_id}:{payload}".encode("utf-8")
-    key = (settings.APP_SECRET_KEY or "").encode("utf-8")
-    return hmac.new(key, msg, hashlib.sha256).hexdigest()
-
-
-def _sign_membership_cache(user_id, project_ids: set) -> str:
-    """Serialise + sign a user's accessible project-id set for Redis storage."""
-    payload = json.dumps(sorted(str(pid) for pid in project_ids))
-    return json.dumps({"p": payload, "s": _membership_signature(user_id, payload)})
-
-
-def _verify_membership_cache(user_id, cached):
-    """Return the cached project-id set iff the value carries a valid HMAC for
-    this user; ``None`` on any decode/format error or signature mismatch (the
-    caller then treats it as a miss and re-reads from the DB)."""
-    try:
-        if isinstance(cached, (bytes, bytearray)):
-            cached = cached.decode("utf-8")
-        blob = json.loads(cached)
-        payload = blob["p"]
-        sig = blob["s"]
-    except (ValueError, TypeError, KeyError, AttributeError):
-        return None
-    if not isinstance(sig, str) or not hmac.compare_digest(sig, _membership_signature(user_id, payload)):
-        return None
-    try:
-        return {uuid.UUID(pid) for pid in json.loads(payload)}
-    except (ValueError, TypeError):
-        return None
-
-
-# Throttle noisy warnings — log once per hour per op if Redis is down.
-_last_cache_warn_ts: dict[str, float] = {}
-
-
-def _warn_membership_cache_degraded(op: str, exc: Exception) -> None:
-    import time as _time
-    now = _time.monotonic()
-    last = _last_cache_warn_ts.get(op, 0.0)
-    if now - last < 3600:
-        return
-    _last_cache_warn_ts[op] = now
-    logger.warning(
-        "membership cache %s failed — falling back to DB on every request: %s",
-        op, exc,
-    )
-
-
-def _warn_membership_cache_tampered(user_id) -> None:
-    """A ``membership:*`` entry failed HMAC verification — either tampering or a
-    legacy/plain value from before signing. Throttled like the degraded warner;
-    security-relevant, so it's logged rather than silently swallowed."""
-    import time as _time
-    now = _time.monotonic()
-    last = _last_cache_warn_ts.get("tamper", 0.0)
-    if now - last < 3600:
-        return
-    _last_cache_warn_ts["tamper"] = now
-    logger.warning(
-        "membership cache entry failed signature verification for user=%s — "
-        "ignoring cache and reading membership from DB (possible tampering or "
-        "a pre-signing legacy value)", user_id,
-    )
+    return {row[0] for row in result.all()}
 
 
 async def resolve_project_scope(
@@ -1156,6 +1599,9 @@ async def resolve_project_scope(
     # Non-admin
     if parsed is not None:
         if parsed not in accessible:
+            # A member whose role in this project is below the route's minimum
+            # is told so; anyone else gets the access refusal as before.
+            await enforce_project_role_floor(db, user, parsed)
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this project",
@@ -1167,9 +1613,10 @@ async def resolve_project_scope(
 
 
 async def invalidate_membership_cache(user_id: uuid.UUID) -> None:
-    """Invalidate the cached project membership set for a user.
+    """Delete a legacy cached project membership set for a user.
 
-    Call after adding/removing/updating project members.
+    Authorization reads Postgres directly. This cleanup remains for rolling
+    deployments and subject erasure, but its success is not an access control.
     """
     try:
         from app.db.redis_client import get_redis
@@ -1226,6 +1673,7 @@ def require_project_access(project_id_param: str = "project_id"):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this project",
             )
+        await enforce_project_role_floor(db, current_user, project_uuid)
         return current_user
 
     return _check
@@ -1262,6 +1710,19 @@ def require_run_access():
         )
         project_id = result.scalar_one_or_none()
         if not project_id:
+            # D-86 (2026-11-21): a run that is still streaming has a
+            # LiveSession row (its id is the run's canonical UUID) before the
+            # drainer writes the TestRun. GET /runs/{id} answers for it with
+            # an in-progress payload, but only if this guard lets it through:
+            # take the project from the session, then check membership as for
+            # any run.
+            from app.models.postgres import LiveSession
+
+            live = await db.execute(
+                select(LiveSession.project_id).where(LiveSession.id == run_uuid)
+            )
+            project_id = live.scalar_one_or_none()
+        if not project_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Test run not found")
 
         if bound_project_id is not None and bound_project_id != project_id:
@@ -1283,6 +1744,7 @@ def require_run_access():
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Test run not found",
             )
+        await enforce_project_role_floor(db, current_user, project_id)
         return current_user
 
     return _check
@@ -1326,6 +1788,7 @@ async def resolve_authorized_test_case(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this test case''s project",
             )
+        await enforce_project_role_floor(db, current_user, project_id)
     return AuthorizedTestCaseContext(
         test_case=test_case,
         test_run=test_run,
@@ -1403,6 +1866,7 @@ def _make_project_scoped_guard(
         )
         if membership.scalar_one_or_none() is None:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=deny_detail)
+        await enforce_project_role_floor(db, current_user, project_id)
         return current_user
 
     # Make the guard identifiable by name in the architectural ratchet,
@@ -1666,6 +2130,7 @@ def require_link_access():
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this share link",
             )
+        await enforce_project_role_floor(db, current_user, link.project_id)
         return link
 
     return _check
@@ -1696,9 +2161,19 @@ async def verify_webhook_secret(
     # compare_digest, not ==: a plain comparison short-circuits on the first
     # differing byte, which leaks the secret's prefix to a caller who can time
     # the response (re-audit H1). An unset secret matches nothing.
+    #
+    # Bytes, not str: compare_digest raises TypeError for a str holding a
+    # non-ASCII character, which was a public 500 on this unauthenticated
+    # route. The server decodes a header as latin-1, so encoding it back gives
+    # the bytes the caller sent; a value that cannot be encoded is a mismatch.
+    expected_bytes = expected.encode("utf-8")
     matched = False
     for candidate in presented:
-        matched = hmac.compare_digest(candidate, expected) or matched
+        try:
+            candidate_bytes = candidate.encode("latin-1")
+        except UnicodeEncodeError:
+            continue
+        matched = hmac.compare_digest(candidate_bytes, expected_bytes) or matched
     if not expected or not matched:
         logger.warning("Webhook request with invalid secret rejected")
         raise HTTPException(
@@ -1844,3 +2319,38 @@ async def resolve_release_query_scopes(
         if resolved not in out:
             out.append(resolved)
     return out
+
+
+# ── Interactive sessions only ───────────────────────────────────────────────
+
+
+async def require_interactive_session(
+    request: Request,
+    current_user: User = Depends(get_current_active_user),
+) -> User:
+    """A signed-in session (password or SSO), never an API key.
+
+    For routes that change how the account itself signs in: setting or
+    changing the password, and signing out. An API key is a credential for
+    automation and is exempt from the forced-password-change gate, so without
+    this a leaked key could set its owner's password on
+    ``/auth/first-time-reset`` and become a full interactive login.
+
+    Written as ``== CREDENTIAL_KIND_JWT`` so an unknown credential kind
+    (``None``: a user object that did not come through the auth dependencies)
+    is refused rather than assumed interactive. The MFA routes apply the same
+    test through ``mfa_service.mfa_gate_applies``.
+    """
+    if credential_kind(current_user) != CREDENTIAL_KIND_JWT:
+        if routed_path(request).endswith("/auth/logout"):
+            detail = (
+                "Signing out is only for an interactive session. "
+                "An API key has no session to end: revoke the key instead."
+            )
+        else:
+            detail = (
+                "Password settings can only be changed from an interactive session. "
+                "Sign in with your password instead of an API key."
+            )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+    return current_user

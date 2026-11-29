@@ -4175,6 +4175,69 @@ def test_private_markers_are_found_and_the_lookalikes_are_not(monkeypatch, tmp_p
     ]
 
 
+def test_a_bare_name_testlookup_install_fails_and_a_path_wheel_tarball_or_git_install_passes(
+    monkeypatch, tmp_path,
+) -> None:
+    """The SDK, CLI and reporter names are not registered on PyPI or npm, so a
+    shipped `pip install testlookup-reporter` installs whatever a stranger
+    registers under that name. Only installs from a path, a wheel, a tarball or
+    a git URL may be written down."""
+    _redirect_repo_root(monkeypatch, tmp_path)
+    _write(tmp_path / "client/bad.py", '''
+        """Install:
+            pip install testlookup-reporter
+        """
+    ''')
+    _write(tmp_path / "client/bad.yaml", '''
+        # dependency: pip install "testlookup-reporter[yaml]".
+        # run: python -m pip install --upgrade testlookup-cli==1.2.0
+        # run: pip3 install -U 'testlookup'
+        # run: npm install --save-dev testlookup-reporter
+        # run: npm i @testlookup/reporter
+        # run: yarn add testlookup-reporter
+    ''')
+    _write(tmp_path / "docs/good.md", '''
+        pip install ./cli
+        pip install -e cli/
+        pip install ".[yaml]"
+        pip install "./testlookup/client[yaml]"
+        pip install testlookup/client
+        pip install "$RUNNER_TEMP"/sdk-wheels/testlookup_cli-1.0.0-py3-none-any.whl
+        pip install testlookup_cli-1.0.0-py3-none-any.whl
+        pip install https://tl.example.com/api/v1/sdk/cli/testlookup_cli-1.0.0-py3-none-any.whl
+        pip install "testlookup-cli @ git+https://gitlab.example.com/G/testlookup.git#subdirectory=cli"
+        npm install --save-dev /path/to/testlookup/client/js/testlookup-reporter-1.0.0.tgz
+        npm install --save-dev testlookup-reporter-1.0.0.tgz
+        npm install ./testlookup-reporter-1.0.0.tgz
+        pip install pytest
+        the testlookup-reporter package; run pip install . in that directory
+    ''')
+    _fake_tracked(monkeypatch, _FILLER + ["client/bad.py", "client/bad.yaml", "docs/good.md"])
+    found = sorted((v.relpath, v.line) for v in qg._repo_no_bare_name_package_install())
+    assert found == [("client/bad.py", 2)] + [("client/bad.yaml", n) for n in range(1, 7)]
+
+
+def test_a_bare_name_install_is_tolerated_only_on_the_listed_line(monkeypatch, tmp_path) -> None:
+    _redirect_repo_root(monkeypatch, tmp_path)
+    rel = "frontend/src/components/onboarding/firstRunSteps.ts"
+    assert any(path == rel for path, _ in qg._BARE_INSTALL_MENTIONS)
+    _write(tmp_path / rel, """
+        // installed editable from source rather than `pip install testlookup-cli`.
+        export const WRONG = 'pip install testlookup-cli'
+    """)
+    _fake_tracked(monkeypatch, _FILLER + [rel])
+    assert [(v.relpath, v.line) for v in qg._repo_no_bare_name_package_install()] == [(rel, 2)]
+
+
+def test_no_shipped_text_installs_a_testlookup_package_by_bare_name() -> None:
+    """Runs against the real tree: the Python SDK docstring and the YAML example
+    both said `pip install testlookup-reporter` (security audit 2026-11-18)."""
+    assert [v.format() for v in qg._repo_no_bare_name_package_install()] == []
+    # Every tolerated mention still exists, or the entry is dead weight.
+    for rel, text in qg._BARE_INSTALL_MENTIONS:
+        assert text in (qg.REPO_ROOT / rel).read_text(encoding="utf-8"), (rel, text)
+
+
 def test_the_license_rules() -> None:
     allowed = {"MIT", "Apache-2.0", "BSD-3-Clause", "MPL-2.0"}
     assert qg._license_allowed("MIT", allowed)
@@ -5540,3 +5603,279 @@ def test_invokes_test_runner_is_fast_on_a_long_assignment_chain() -> None:
     started = time.perf_counter()
     qg._invokes_test_runner(command)
     assert time.perf_counter() - started < 2.0
+
+
+# ── backend.write-routes-state-a-role (product findings 2026-11-21, S-D-7) ───
+
+
+def _routers(tmp_path: Path, body: str) -> Path:
+    _write(tmp_path / "backend" / "app" / "routers" / "things.py", body)
+    return tmp_path
+
+
+def test_write_routes_state_a_role_flags_a_membership_only_write(tmp_path: Path) -> None:
+    root = _routers(tmp_path, """
+        from fastapi import APIRouter, Depends
+        router = APIRouter()
+
+        @router.post("/{project_id}/skip")
+        async def skip(project_id, _=Depends(require_project_access())):
+            return {}
+
+        @router.get("/{project_id}/status")
+        async def status(project_id, _=Depends(require_project_access())):
+            return {}
+    """)
+    violations = qg._backend_write_routes_state_a_role(root=root, allowed={})
+    assert [v.message.split(" (")[0] for v in violations] == ["write route POST /{project_id}/skip"]
+    assert violations[0].line == 5  # the handler's def line
+
+
+def test_write_routes_state_a_role_passes_every_way_a_role_is_stated(tmp_path: Path) -> None:
+    root = _routers(tmp_path, """
+        from fastapi import APIRouter, Depends
+        router = APIRouter()
+        admin_router = APIRouter(dependencies=[Depends(require_role(UserRole.ADMIN))])
+        _lead = require_role(UserRole.QA_LEAD)
+
+        @router.post("/a")
+        async def in_signature(user=Depends(require_role(UserRole.TESTER))):
+            return {}
+
+        @router.put("/b", dependencies=[Depends(require_project_role(UserRole.QA_ENGINEER))])
+        async def in_decorator():
+            return {}
+
+        @router.patch("/c")
+        async def through_an_alias(user=Depends(_lead)):
+            return {}
+
+        @admin_router.delete("/d")
+        async def through_the_router():
+            return {}
+
+        @router.post("/e")
+        async def checked_in_the_body(body, db, user):
+            if not await holds_role_for_project_write(db, user, body.project_id, UserRole.QA_ENGINEER):
+                raise HTTPException(403)
+            return {}
+    """)
+    assert qg._backend_write_routes_state_a_role(root=root, allowed={}) == []
+
+
+def test_write_routes_state_a_role_honours_the_reviewed_list_and_reports_a_stale_entry(tmp_path: Path) -> None:
+    root = _routers(tmp_path, """
+        from fastapi import APIRouter, Depends
+        router = APIRouter()
+
+        @router.post("/me/dismissals")
+        async def dismiss(user=Depends(get_current_active_user)):
+            return {}
+    """)
+    allowed = {
+        ("things.py", "dismiss"): "the caller's own dismissals",
+        ("things.py", "gone"): "a route that was given a role since",
+    }
+    violations = qg._backend_write_routes_state_a_role(root=root, allowed=allowed)
+    assert len(violations) == 1
+    assert "things.py:gone" in violations[0].message and "no longer matches" in violations[0].message
+    # A whole-file entry covers every write route of that file.
+    assert qg._backend_write_routes_state_a_role(root=root, allowed={("things.py", "*"): "own data"}) == []
+
+
+def test_write_routes_state_a_role_every_reviewed_entry_has_a_reason() -> None:
+    for key, reason in qg._ROLE_FREE_WRITE_ROUTES.items():
+        assert reason.strip(), f"{key} has no reason"
+
+
+# ── frontend.ai-word-allowlisted (product findings 2026-11-21, D-13) ─────────
+
+
+def _tsx(tmp_path: Path, rel: str, body: str) -> Path:
+    _write(tmp_path / "frontend" / "src" / rel, body)
+    return tmp_path
+
+
+def test_ai_word_flags_a_string_literal_and_jsx_text_but_not_code_or_comments(tmp_path: Path) -> None:
+    root = _tsx(tmp_path, "pages/Thing.tsx", """
+        import { AIBadge } from '@/components/ai/AISuggestion'
+        // The AI Triage Result title said AI on a rules answer.
+        /* AI in a block comment */
+        const aiMode = useAIConfig()
+        export function Thing() {
+          return (
+            <div title="AI Triage Result">
+              {aiMode && <AIBadge />}
+              AI Create Plan
+              <p>Rule-based suggestion</p>
+            </div>
+          )
+        }
+    """)
+    violations = qg._frontend_ai_word_allowlisted(root=root, allowed={})
+    assert [(v.line, v.message) for v in violations] == [
+        (7, '"AI" in UI copy: "AI Triage Result"'),
+        (9, '"AI" in UI copy: "AI Create Plan"'),
+    ]
+
+
+def test_ai_word_a_doc_comment_after_a_brace_hides_nothing_after_it(tmp_path: Path) -> None:
+    # Batch 6 review: the JSX-comment stripper ran from a `{` before a `/**` doc comment to a much
+    # later `*/ }`, blanking the code between (300 lines of AISuggestion.tsx went unseen).
+    root = _tsx(tmp_path, "pages/Thing.tsx", """
+        export const LABELS = {
+          /** The label for a rules answer. */
+          rules: 'AI-suggested',
+        }
+        export function Thing() {
+          return <div>{/* a real JSX comment */}AI Create Plan</div>
+        }
+    """)
+    violations = qg._frontend_ai_word_allowlisted(root=root, allowed={})
+    assert [(v.line, v.message) for v in violations] == [
+        (3, '"AI" in UI copy: "AI-suggested"'),
+        (6, '"AI" in UI copy: "AI Create Plan"'),
+    ]
+
+
+def test_ai_word_skips_tests_and_matches_whole_text_only(tmp_path: Path) -> None:
+    root = _tsx(tmp_path, "pages/Thing.tsx", """
+        const a = 'AI review complete'
+        const b = 'AI review failed'
+    """)
+    _tsx(tmp_path, "pages/Thing.test.tsx", "expect(screen.queryByText('AI Triage')).toBeNull()\n")
+    allowed = {("frontend/src/pages/Thing.tsx", "AI review complete"): "model-only review"}
+    violations = qg._frontend_ai_word_allowlisted(root=root, allowed=allowed)
+    # The entry covers its own sentence only: a second "AI" sentence in the same file still fails.
+    assert [v.message for v in violations] == ['"AI" in UI copy: "AI review failed"']
+
+
+def test_ai_word_reports_a_stale_entry(tmp_path: Path) -> None:
+    root = _tsx(tmp_path, "pages/Thing.tsx", "const t = 'Triage result'\n")
+    allowed = {("frontend/src/pages/Thing.tsx", "AI Triage Result"): "fixed since"}
+    violations = qg._frontend_ai_word_allowlisted(root=root, allowed=allowed)
+    assert len(violations) == 1
+    assert violations[0].line == 0 and "no longer matches any copy" in violations[0].message
+
+
+def test_ai_word_every_reviewed_entry_has_a_reason_and_the_real_tree_passes() -> None:
+    for key, reason in qg._AI_WORD_ALLOWED.items():
+        assert reason.strip(), f"{key} has no reason"
+    assert qg._frontend_ai_word_allowlisted() == []
+
+
+
+def test_write_routes_state_a_role_accepts_require_permission(tmp_path: Path) -> None:
+    root = _routers(tmp_path, """
+        from fastapi import APIRouter, Depends
+        router = APIRouter()
+
+        @router.post("/{release_id}/phases")
+        async def add_phase(release_id, user=Depends(require_permission(Permission.RELEASE_WRITE))):
+            return {}
+    """)
+    assert qg._backend_write_routes_state_a_role(root=root, allowed={}) == []
+
+
+# ── backend.single-role-rank-helper (enterprise roles E00) ───────────────────
+
+
+def _app_module(tmp_path: Path, rel: str, body: str) -> Path:
+    _write(tmp_path / "backend" / "app" / rel, body)
+    return tmp_path / "backend" / "app"
+
+
+def test_single_role_rank_helper_flags_index_lists_and_viewer_compares(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _redirect_repo_root(monkeypatch, tmp_path)
+    root = _app_module(tmp_path, "services/ranks.py", """
+        from app.core.deps import _ROLE_ORDER
+        from app.models.postgres import UserRole
+
+        ORDER = [
+            UserRole.VIEWER,
+            UserRole.TESTER,
+            UserRole.QA_ENGINEER,
+        ]
+
+        def at_least_lead(role):
+            return _ROLE_ORDER.index(role) >= 3
+
+        def read_only(role):
+            return role == UserRole.VIEWER or role.value == "VIEWER"
+    """)
+    violations = qg._backend_single_role_rank_helper(root=root)
+    lines = sorted(v.line for v in violations)
+    assert lines == [4, 11, 14, 14], [(v.line, v.message) for v in violations]  # line 14 compares twice
+
+
+def test_single_role_rank_helper_passes_the_helper_sets_and_prose(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _redirect_repo_root(monkeypatch, tmp_path)
+    root = _app_module(tmp_path, "services/ranks.py", '''
+        """Ranks used to be compared with _ROLE_ORDER.index(role) and role == "VIEWER"."""
+        from app.core.permissions import LADDER, rank_index
+        from app.models.postgres import UserRole
+
+        LEADS = {UserRole.QA_LEAD, UserRole.ADMIN, UserRole.RELEASE_MANAGER}  # a set of the roles meant
+        PAIR = [UserRole.QA_LEAD, UserRole.ADMIN]
+
+        def at_least_lead(role):
+            # not _ROLE_ORDER.index(role)
+            return rank_index(role) >= rank_index(UserRole.QA_LEAD)
+    ''')
+    assert qg._backend_single_role_rank_helper(root=root) == []
+
+
+def _spa_file(tmp_path: Path, rel: str, text: str) -> Path:
+    path = tmp_path / "frontend" / "src" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(text), encoding="utf-8")
+    return tmp_path / "frontend" / "src"
+
+
+def test_frontend_single_role_order_flags_an_index_and_a_rank_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    _redirect_repo_root(monkeypatch, tmp_path)
+    root = _spa_file(tmp_path, "pages/Foo.tsx", """
+        const ROLE_ORDER = ['VIEWER', 'TESTER', 'QA_ENGINEER', 'QA_LEAD', 'ADMIN'] as const
+        // ROLE_ORDER.indexOf(role) in a comment is fine
+        export const lead = (r: string) => ROLE_ORDER.indexOf(r as never) >= 3
+    """)
+    found = qg._frontend_single_role_order(root=root)
+    assert [v.line for v in found] == [2, 4]
+
+
+def test_frontend_single_role_order_exempts_its_homes_and_tests(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    _redirect_repo_root(monkeypatch, tmp_path)
+    body = """
+        const ROLE_ORDER = ['VIEWER', 'TESTER', 'QA_ENGINEER', 'QA_LEAD', 'ADMIN']
+        ROLE_ORDER.indexOf('ADMIN')
+    """
+    _spa_file(tmp_path, "lib/roles.ts", body)
+    _spa_file(tmp_path, "types/permissions.ts", body)
+    _spa_file(tmp_path, "hooks/usePermissions.ts", body)
+    root = _spa_file(tmp_path, "pages/Foo.test.tsx", body)
+    assert qg._frontend_single_role_order(root=root) == []
+
+
+def test_frontend_single_role_order_holds_on_the_real_spa() -> None:
+    assert qg._frontend_single_role_order() == []
+
+
+def test_single_role_rank_helper_exempts_the_two_homes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _redirect_repo_root(monkeypatch, tmp_path)
+    body = """
+        from app.models.postgres import UserRole
+        _ROLE_ORDER = [UserRole.VIEWER, UserRole.TESTER, UserRole.QA_ENGINEER, UserRole.QA_LEAD, UserRole.ADMIN]
+        def idx(role):
+            return _ROLE_ORDER.index(role)
+    """
+    _app_module(tmp_path, "core/deps.py", body)
+    root = _app_module(tmp_path, "core/permissions.py", body)
+    assert qg._backend_single_role_rank_helper(root=root) == []

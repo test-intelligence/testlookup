@@ -7,10 +7,16 @@ from typing import Optional
 
 import client as api  # type: ignore[import]
 import execution_format  # type: ignore[import]
+import untrusted  # type: ignore[import]
+from tools.metrics import DEFAULT_WINDOW_DAYS  # type: ignore[import]
 
 #: ``get_run_timing``: slowest tests listed by default, and the route's cap.
 RUN_TIMING_DEFAULT_SLOWEST = 10
 RUN_TIMING_MAX_SLOWEST = 100
+#: ``GET /api/v1/runs?order=``: receipt time, newest first (the API's default is build order).
+RUNS_NEWEST_FIRST = "newest"
+#: ``GET /api/v1/runs/{id}/tests?status=``: the statuses a "failure" list holds (TL-QA-06).
+FAILURE_STATUSES = ("FAILED", "BROKEN")
 
 _STATUS_EMOJI = {
     "PASSED": "✅",
@@ -21,6 +27,13 @@ _STATUS_EMOJI = {
     "BROKEN": "💥",
     "UNKNOWN": "❓",
 }
+
+
+def _window_text(days: int) -> str:
+    """The window a list covers, in words: "in the last 30 days", or "of all time" for 0."""
+    if days == 0:
+        return "of all time"
+    return f"in the last {days} day{'' if days == 1 else 's'}"
 
 
 def _status(s: Optional[str]) -> str:
@@ -40,11 +53,11 @@ def _render_step_rows(nodes: list, out: list, depth: int = 0) -> None:
     """
     for node in nodes or []:
         indent = "··" * depth
-        name = (node.get("name") or "(unnamed)").replace("\n", " ")[:60]
+        # Step names and assertion messages come from the test report: marked as data.
+        name = untrusted.inline(node.get("name"), limit=60, missing="(unnamed)")
         dur_ms = node.get("duration_ms") or 0
-        msg = (node.get("assertion_message") or "").replace("\n", " ").strip()
-        if len(msg) > 60:
-            msg = msg[:60] + "…"
+        raw_msg = " ".join(str(node.get("assertion_message") or "").split())
+        msg = untrusted.inline(raw_msg[:60] + ("…" if len(raw_msg) > 60 else ""), missing="")
         out.append(
             f"| {len(out) + 1} "
             f"| {indent}{name} "
@@ -104,20 +117,21 @@ def _render_step_flips(payload: dict) -> str:
     lines = [
         f"{title} — {report.get('total_flips', 0)} total flips across {runs_analyzed} runs",
         "",
-        report.get("summary") or "",
+        # The summary sentence quotes step names from the report.
+        untrusted.inline(report.get("summary"), missing=""),
         "",
         "| Step | Flips | Runs Observed | Current |",
         "|------|-------|---------------|---------|",
     ]
     for s in report.get("flipping_steps") or []:
-        label = s.get("step_name") or f"step #{s.get('ordinal', '?')}"
+        label = untrusted.inline(s.get("step_name"), limit=60, missing=f"step #{s.get('ordinal', '?')}")
         lines.append(
-            f"| {str(label)[:60]} "
+            f"| {label} "
             f"| {s.get('flip_count', 0)} "
             f"| {s.get('runs_observed', 0)} "
             f"| {_status(s.get('last_status') or 'UNKNOWN')} |"
         )
-    return "\n".join(lines)
+    return "\n".join(untrusted.with_notice(lines))
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -126,7 +140,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def list_test_runs(
         project_id: str,
         status: Optional[str] = None,
-        days: int = 7,
+        days: int = DEFAULT_WINDOW_DAYS,
         page: int = 1,
         size: int = 20,
     ) -> str:
@@ -136,16 +150,19 @@ def register(mcp) -> None:  # noqa: ANN001
         Args:
             project_id: Project UUID (from list_projects).
             status: Filter by run status: PASSED, FAILED, IN_PROGRESS, or STOPPED.
-            days: How far back to look (0-365, 0 = all time; default 7).
+            days: How far back to look (0-365, 0 = all time; default 30, as the REST API).
             page: Page number (default 1).
             size: Results per page (1-100, default 20).
         """
         data = await api.get(
-            "/api/v1/runs",
+            api.path("/api/v1/runs"),
             params={
                 "project_id": project_id,
                 "status": status,
                 "days": days,
+                # TL-QA-03: "newest first" is receipt time. Without this the
+                # API sorts by build label, so `checkout-900` led `billing-12`.
+                "order": RUNS_NEWEST_FIRST,
                 "page": page,
                 "size": size,
             },
@@ -155,29 +172,35 @@ def register(mcp) -> None:  # noqa: ANN001
         total = data.get("total", 0)
         pages = data.get("pages", 1)
 
+        window = _window_text(days)
         if not items:
-            return f"No test runs found for project `{project_id}` with the given filters."
+            return (
+                f"No test runs found for project `{project_id}` {window} with the given filters."
+                + ("" if days == 0 else " Pass days=0 for all time.")
+            )
 
         lines = [
-            f"## Test Runs — Page {page}/{pages} ({total} total)\n",
+            f"## Test Runs {window} — Page {page}/{pages} ({total} total)\n",
             f"| Build | Branch | Status | Pass Rate | Tests | Duration | Trigger | Started |",
             f"|-------|--------|--------|-----------|-------|----------|---------|---------|",
         ]
         for r in items:
             duration_s = (r.get("duration_ms") or 0) / 1000
             lines.append(
-                f"| #{r.get('build_number', '?')} `{r['id'][:8]}` "
-                f"| {r.get('branch', 'N/A')} "
+                f"| #{untrusted.short(r.get('build_number'), missing='?')} `{r['id'][:8]}` "
+                f"| {untrusted.inline(r.get('branch'))} "
                 f"| {_status(r.get('status'))} "
-                f"| {r.get('pass_rate', 0):.1f}% "
+                f"| {execution_format.pass_rate(r.get('pass_rate'))} "
                 f"| {r.get('total_tests', 0)} "
                 f"| {duration_s:.0f}s "
-                f"| {r.get('trigger_source', 'N/A')} "
+                f"| {untrusted.short(r.get('trigger_source'))} "
                 f"| {(r.get('start_time') or '')[:16]} |"
             )
 
+        if days != 0:
+            lines.append(f"\n*{total} run(s) {window}; pass days=0 for all time.*")
         lines.append(f"\n*Use `get_run_details` with a run ID for full details.*")
-        return "\n".join(lines)
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def get_run_details(run_id: str) -> str:
@@ -187,7 +210,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Args:
             run_id: Test run UUID (from list_test_runs).
         """
-        r = await api.get(f"/api/v1/runs/{run_id}")
+        r = await api.get(api.path("/api/v1/runs/{run_id}", run_id=api.uuid_id(run_id)))
 
         duration_s = (r.get("duration_ms") or 0) / 1000
         total = r.get("total_tests", 0)
@@ -197,13 +220,13 @@ def register(mcp) -> None:  # noqa: ANN001
         broken = r.get("broken_tests", 0)
 
         lines = [
-            f"## Run #{r.get('build_number', '?')} — {_status(r.get('status'))}",
+            f"## Run #{untrusted.short(r.get('build_number'), missing='?')} — {_status(r.get('status'))}",
             f"- **Run ID:** `{r['id']}`",
             f"- **Project:** `{r.get('project_id', 'N/A')}`",
-            f"- **Branch:** {r.get('branch', 'N/A')}",
-            f"- **Commit:** `{(r.get('commit_hash') or 'N/A')[:12]}`",
-            f"- **Trigger:** {r.get('trigger_source', 'N/A')}",
-            f"- **Jenkins Job:** {r.get('jenkins_job', 'N/A')}",
+            f"- **Branch:** {untrusted.inline(r.get('branch'))}",
+            f"- **Commit:** `{untrusted.short(r.get('commit_hash'), limit=12)}`",
+            f"- **Trigger:** {untrusted.short(r.get('trigger_source'))}",
+            f"- **Jenkins Job:** {untrusted.inline(r.get('jenkins_job'))}",
             "",
             "### Test Results",
             f"| Metric | Value |",
@@ -213,7 +236,7 @@ def register(mcp) -> None:  # noqa: ANN001
             f"| ❌ Failed | {failed} |",
             f"| 💥 Broken | {broken} |",
             f"| ⏭ Skipped | {skipped} |",
-            f"| Pass Rate | **{r.get('pass_rate', 0):.2f}%** |",
+            f"| Pass Rate | **{execution_format.pass_rate(r.get('pass_rate'), digits=2)}** |",
             f"| Duration | {duration_s:.1f}s |",
             "",
             "### Timeline",
@@ -225,12 +248,12 @@ def register(mcp) -> None:  # noqa: ANN001
             lines += [
                 "",
                 "### OpenShift Context",
-                f"- **Pod:** {r['ocp_pod_name']}",
-                f"- **Node:** {r.get('ocp_node', 'N/A')}",
-                f"- **Namespace:** {r.get('ocp_namespace', 'N/A')}",
+                f"- **Pod:** {untrusted.inline(r['ocp_pod_name'])}",
+                f"- **Node:** {untrusted.inline(r.get('ocp_node'))}",
+                f"- **Namespace:** {untrusted.inline(r.get('ocp_namespace'))}",
             ]
 
-        return "\n".join(lines)
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def list_test_cases(
@@ -251,7 +274,7 @@ def register(mcp) -> None:  # noqa: ANN001
             size: Results per page (1-200, default 50).
         """
         data = await api.get(
-            f"/api/v1/runs/{run_id}/tests",
+            api.path("/api/v1/runs/{run_id}/tests", run_id=api.uuid_id(run_id)),
             params={"status": status, "suite": suite, "page": page, "size": size},
         )
 
@@ -264,25 +287,26 @@ def register(mcp) -> None:  # noqa: ANN001
 
         lines = [
             f"## Test Cases — Run `{run_id[:8]}` — Page {page}/{pages} ({total} total)\n",
-            f"| Test Name | Suite | Status | Duration | Category | Error |",
-            f"|-----------|-------|--------|----------|----------|-------|",
+            f"| Test Name | Suite | Status | Duration | Category |",
+            f"|-----------|-------|--------|----------|----------|",
         ]
         for t in items:
-            error_snippet = (t.get("error_message") or "")[:60].replace("\n", " ")
-            if error_snippet:
-                error_snippet = f"`{error_snippet}...`"
+            # TL-QA-14: no Error column. The list route's rows carry no error
+            # message, so the column read "-" for every failure; the message
+            # is on the detail read.
             lines.append(
-                f"| {t.get('test_name', 'N/A')[:50]} "
-                f"| {(t.get('suite_name') or 'N/A')[:30]} "
+                f"| {untrusted.inline(t.get('test_name'), limit=80)} "
+                f"| {untrusted.inline(t.get('suite_name'), limit=30)} "
                 f"| {_status(t.get('status'))} "
                 f"| {(t.get('duration_ms') or 0) / 1000:.1f}s "
-                f"| {t.get('failure_category') or '-'} "
-                f"| {error_snippet or '-'} |"
+                f"| {t.get('failure_category') or '-'} |"
             )
             # Append test_id as a subtle row annotation for follow-up tool calls
             lines.append(f"> ID: `{t['id']}`")
 
-        return "\n".join(lines)
+        lines.append("\n*Error messages are not part of this list: use `get_test_case` with a test ID.*")
+
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def get_test_case(
@@ -301,41 +325,36 @@ def register(mcp) -> None:  # noqa: ANN001
                 LATEST-RUN-ONLY snapshot. Best-effort — older runs have no steps and
                 the default output is unchanged when omitted.
         """
-        t = await api.get(f"/api/v1/runs/{run_id}/tests/{test_id}")
+        t = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
 
         lines = [
-            f"## Test: {t.get('test_name', 'N/A')}",
+            f"## Test: {untrusted.inline(t.get('test_name'))}",
             f"- **ID:** `{t['id']}`",
             f"- **Status:** {_status(t.get('status'))}",
-            f"- **Suite:** {t.get('suite_name', 'N/A')}",
-            f"- **Full Name:** `{t.get('full_name', 'N/A')}`",
-            f"- **Class:** `{t.get('class_name', 'N/A')}`",
-            f"- **Package:** `{t.get('package_name', 'N/A')}`",
+            f"- **Suite:** {untrusted.inline(t.get('suite_name'))}",
+            f"- **Full Name:** {untrusted.inline(t.get('full_name'))}",
+            f"- **Class:** {untrusted.inline(t.get('class_name'))}",
+            f"- **Package:** {untrusted.inline(t.get('package_name'))}",
             f"- **Duration:** {(t.get('duration_ms') or 0) / 1000:.2f}s",
             f"- **Failure Category:** {t.get('failure_category') or 'Not categorised'}",
             "",
             "### Allure Labels",
-            f"- **Severity:** {t.get('severity') or 'N/A'}",
-            f"- **Feature:** {t.get('feature') or 'N/A'}",
-            f"- **Story:** {t.get('story') or 'N/A'}",
-            f"- **Epic:** {t.get('epic') or 'N/A'}",
-            f"- **Owner:** {t.get('owner') or 'N/A'}",
-            f"- **Tags:** {', '.join(t.get('tags') or []) or 'None'}",
+            f"- **Severity:** {untrusted.inline(t.get('severity'))}",
+            f"- **Feature:** {untrusted.inline(t.get('feature'))}",
+            f"- **Story:** {untrusted.inline(t.get('story'))}",
+            f"- **Epic:** {untrusted.inline(t.get('epic'))}",
+            f"- **Owner:** {untrusted.inline(t.get('owner'))}",
+            f"- **Tags:** {untrusted.inline(', '.join(str(tag) for tag in t.get('tags') or []), missing='None')}",
             f"- **Has Attachments:** {t.get('has_attachments', False)}",
         ]
 
         if t.get("error_message"):
-            lines += [
-                "",
-                "### Error Message",
-                f"```",
-                t["error_message"][:3000],
-                f"```",
-            ]
+            # Not a code fence: a message holding three backticks used to close it.
+            lines += ["", "### Error Message", *untrusted.block(t["error_message"], limit=3000)]
 
         if include_steps:
             try:
-                tree = await api.get(f"/api/v1/runs/{run_id}/tests/{test_id}/steps")
+                tree = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}/steps", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
                 if isinstance(tree, dict):
                     lines += _render_step_tree(tree)
             except Exception:
@@ -347,7 +366,7 @@ def register(mcp) -> None:  # noqa: ANN001
             "",
             f"*Use `trigger_ai_analysis` with test_case_id `{t['id']}` for root-cause analysis.*",
         ]
-        return "\n".join(lines)
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def get_test_step_flips(run_id: str, test_id: str) -> str:
@@ -364,7 +383,7 @@ def register(mcp) -> None:  # noqa: ANN001
             run_id: Test run UUID (from list_test_runs).
             test_id: Test case UUID (from list_test_cases).
         """
-        payload = await api.get(f"/api/v1/runs/{run_id}/tests/{test_id}/step-flips")
+        payload = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}/step-flips", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
         if not isinstance(payload, dict):
             return "No step-flip report available for this test."
         return _render_step_flips(payload)
@@ -400,7 +419,7 @@ def register(mcp) -> None:  # noqa: ANN001
         slowest = max(1, min(int(slowest), RUN_TIMING_MAX_SLOWEST))
         try:
             body = await api.get(
-                f"/api/v1/runs/{run_id}/timing",
+                api.path("/api/v1/runs/{run_id}/timing", run_id=api.uuid_id(run_id)),
                 params={"slowest": slowest, "timeline_limit": 1},
             )
         except Exception as exc:
@@ -414,6 +433,7 @@ def register(mcp) -> None:  # noqa: ANN001
         }
         return {
             "ok": True,
+            "content_notice": untrusted.DATA_NOTICE,
             "summary": execution_format.run_timing_markdown(body),
             "has_duration_regressions": execution_format.has_duration_findings(
                 body.get("duration_findings")

@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.sample_values import configured_value
 from app.core.deps import CREDENTIAL_KIND_JWT, credential_kind, get_current_active_user, require_role
 from app.db.postgres import get_db
 from app.models.postgres import AppSetting, User, UserRole
@@ -59,6 +60,12 @@ _SMTP_KEY = "smtp_config"
 _SMTP_SECRET_FIELD = "password"
 
 
+def _env_smtp_password() -> str | None:
+    """The environment's SMTP password, or None while it is the shipped sample
+    (``your-app-password``): a placeholder is not a saved password (D-33)."""
+    return configured_value(settings.SMTP_PASSWORD)
+
+
 def _build_smtp_config_read(
     *,
     enabled: bool,
@@ -94,16 +101,16 @@ async def _load_smtp_row(db: AsyncSession) -> dict:
         cfg = dict(row.value)
         # Read password from secret_refs (encrypted)
         secret_value = await read_secret(db, _SMTP_KEY, _SMTP_SECRET_FIELD)
-        cfg[_SMTP_SECRET_FIELD] = secret_value or cfg.get(_SMTP_SECRET_FIELD) or settings.SMTP_PASSWORD
+        cfg[_SMTP_SECRET_FIELD] = secret_value or cfg.get(_SMTP_SECRET_FIELD) or _env_smtp_password()
         return cfg
 
     # Env-var defaults
     return {
         "enabled": settings.SMTP_ENABLED,
-        "host": settings.SMTP_HOST,
+        "host": configured_value(settings.SMTP_HOST) or "localhost",
         "port": settings.SMTP_PORT,
-        "user": settings.SMTP_USER,
-        _SMTP_SECRET_FIELD: settings.SMTP_PASSWORD,
+        "user": configured_value(settings.SMTP_USER),
+        _SMTP_SECRET_FIELD: _env_smtp_password(),
         "from_address": settings.SMTP_FROM,
         "tls": settings.SMTP_TLS,
     }
@@ -119,7 +126,7 @@ async def get_smtp_config(
 
     cfg = await _load_smtp_row(db)
     # Check secret_refs for password existence (not the raw value)
-    smtp_secret_present = await has_secret(db, _SMTP_KEY, _SMTP_SECRET_FIELD) or bool(settings.SMTP_PASSWORD)
+    smtp_secret_present = await has_secret(db, _SMTP_KEY, _SMTP_SECRET_FIELD) or bool(_env_smtp_password())
     return _build_smtp_config_read(
         enabled=cfg.get("enabled", False),
         host=cfg.get("host", "localhost"),
@@ -148,7 +155,7 @@ async def update_smtp_config(
         await expire_secret(db, _SMTP_KEY, _SMTP_SECRET_FIELD)
         stored_password_set = False
     elif payload.password is not None:
-        await store_secret(db, _SMTP_KEY, _SMTP_SECRET_FIELD, payload.password, actor_id=current_user.id)
+        await store_secret(db, _SMTP_KEY, _SMTP_SECRET_FIELD, payload.password, actor_id=current_user.id, allow_reference=True)
         stored_password_set = True
 
     # Store non-secret metadata only
@@ -188,7 +195,7 @@ async def update_smtp_config(
         user=payload.user or None,
         from_address=payload.from_address,
         implicit_tls=payload.implicit_tls,
-        has_secret_material=stored_password_set or bool(settings.SMTP_PASSWORD),
+        has_secret_material=stored_password_set or bool(_env_smtp_password()),
     )
 
 
@@ -458,9 +465,22 @@ async def _embedding_index_read(db: AsyncSession, ai_cfg: dict) -> Optional[Embe
     try:
         storage_values = await _load_storage_values(db)
         body = await read_embedding_index(db, ai_config=ai_cfg, storage_values=storage_values)
-        return EmbeddingIndexRead.model_validate(body) if body is not None else None
+        read = EmbeddingIndexRead.model_validate(body) if body is not None else None
     except Exception:  # noqa: BLE001 - embedding_index: null, never a guess and never a 500
         logger.warning("embedding index state could not be read for the settings page")
+        return None
+    if read is not None and read.active.provider == "default":
+        read.embedder_available = _default_embedder_available()
+    return read
+
+
+def _default_embedder_available() -> Optional[bool]:
+    """D-159: the same probe as ``/search/index-status`` (model file present, or a download allowed)."""
+    try:
+        from app.services.local_embedder_guard import embedder_status
+
+        return bool(embedder_status().get("available"))
+    except Exception:  # noqa: BLE001 - not known is None, never a guess
         return None
 
 
@@ -729,6 +749,32 @@ async def get_ai_model_status(
     return AIModelStatusRead.model_validate(status)
 
 
+async def _base_url_or_422(db: AsyncSession, provider: Any, base_url: str, updates: dict) -> None:
+    """Refuse (422) an LLM base URL the next model call would refuse.
+
+    The rules live in ``llm_policy_service``: an absolute HTTP(S) URL, listed
+    in ``AI_LLM_ALLOWED_BASE_URLS`` when that is set, and, for a remote
+    provider, not somewhere other than the provider unless a key for it is
+    stored in Settings (sent with this save or stored earlier). The key from
+    the environment is never sent to a base URL an ADMIN typed.
+    """
+    from app.services.llm_policy_service import (
+        PROVIDER_KEY_SETTINGS,
+        LLMPolicyViolation,
+        validate_base_url_for_save,
+    )
+    from app.services.secret_service import has_secret
+
+    key_name = PROVIDER_KEY_SETTINGS.get(str(provider or "").strip().lower())
+    key_stored = False
+    if key_name is not None:
+        key_stored = bool(updates.get(key_name)) or await has_secret(db, _AI_CONFIG_KEY, key_name)
+    try:
+        validate_base_url_for_save(str(provider or ""), base_url, key_from_settings=key_stored)
+    except LLMPolicyViolation as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
 @router.put("/ai", response_model=AIConfigRead)
 async def update_ai_config(
     payload: AIConfigUpdate,
@@ -774,6 +820,12 @@ async def update_ai_config(
         )
 
     merged = {**existing, **updates}
+
+    # A base URL sent with this save is checked with the model call's own
+    # rules, before anything is written, so the ADMIN reads the reason here
+    # and not in a failed analysis later.
+    if updates.get("base_url"):
+        await _base_url_or_422(db, merged.get("llm_provider"), updates["base_url"], updates)
 
     # W12 SRCH-02: a CHANGED embedder is validated and starts a re-embed into
     # a new generation; reads keep the active one until it finishes. Only a
@@ -837,7 +889,7 @@ async def update_ai_config(
     # Store secrets separately in secret_refs
     secrets = extract_secrets_from_config(_AI_CONFIG_KEY, updates)
     for key_name, raw_value in secrets.items():
-        await store_secret(db, _AI_CONFIG_KEY, key_name, raw_value, actor_id=current_user.id)
+        await store_secret(db, _AI_CONFIG_KEY, key_name, raw_value, actor_id=current_user.id, allow_reference=True)
 
     # Store only non-secret metadata in app_settings. The offline provenance
     # fields are derived from the environment on every read — persisting them
@@ -1198,6 +1250,7 @@ async def update_integrations_config(
                 key_name,
                 raw_value,
                 actor_id=current_user.id,
+                allow_reference=True,
             )
 
     # Session factory uses autoflush=False. Flush secret upserts/expirations so
@@ -1556,13 +1609,32 @@ async def update_mfa_policy(
     db: AsyncSession = Depends(get_db),
 ) -> MfaPolicyRead:
     """Update the workspace MFA + lockout policy. ADMIN only, audit-logged."""
+    from app.core.permissions import is_ladder_role
     from app.models.postgres import IdentityEventType
-    from app.services.mfa_service import MfaPolicy, load_policy, save_policy
+    from app.services.mfa_service import MfaPolicy, clean_required_roles, load_policy, save_policy
     from app.services.sso_service import log_identity_event
 
     current = await load_policy(db)
     updates = payload.model_dump(exclude_none=True)
     updates.pop("clear_required_for_role", None)
+    updates.pop("required_roles", None)
+
+    # Enterprise roles E00-S05: the floor is a rank; a job role is named in ``required_roles`` instead (a job
+    # role's rank is VIEWER, so as a floor it would silently mean "everyone").
+    if payload.required_for_role is not None and not is_ladder_role(payload.required_for_role):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The MFA floor must be a rank (VIEWER, TESTER, QA_ENGINEER, QA_LEAD or ADMIN); "
+                   "list job roles under required roles",
+        )
+    if payload.required_roles is not None and UserRole.AGENT in payload.required_roles:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="AGENT cannot be required to use MFA (agents sign in with keys)",
+        )
+    required_roles = (
+        clean_required_roles(payload.required_roles) if payload.required_roles is not None
+        else current.required_roles
+    )
 
     role_value = updates.pop("required_for_role", None)
     if payload.clear_required_for_role:
@@ -1582,6 +1654,7 @@ async def update_mfa_policy(
         lockout_duration_minutes=updates.get(
             "lockout_duration_minutes", current.lockout_duration_minutes
         ),
+        required_roles=required_roles,
     )
     await save_policy(db, merged, actor_id=current_user.id)
 

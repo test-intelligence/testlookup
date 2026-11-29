@@ -29,6 +29,8 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, CheckSquare, Clock, ExternalLink, Inbox, UserCog } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
+import useSWR from 'swr'
+import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
@@ -43,8 +45,10 @@ import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { useTabParam } from '@/components/ui/useTabParam'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import { formatRunWhen } from '@/utils/formatters'
+import { runBuildLabel } from '@/utils/runOption'
 import { SEVERITY_STYLE, severityLevel } from '@/components/ui/severity'
 import { useMyFailures, useReassignOptions } from '@/hooks/useMyFailures'
+import { useReleaseScope } from '@/hooks/useReleaseScope'
 import { useProjectStore, ALL_PROJECTS_ID } from '@/store/projectStore'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import { useAuthStore } from '@/store/authStore'
@@ -95,6 +99,7 @@ export default function MyFailuresPage() {
   const { isQaLead } = usePermissions()
   const project = useProjectStore(s => s.activeProject)
   const activeProjectId = useProjectStore(s => s.activeProjectId)
+  const setActiveProject = useProjectStore(s => s.setActiveProject)
   const isAllProjects = activeProjectId === ALL_PROJECTS_ID
   // The Approvals queues belong to one project: their count is only asked for
   // (and only shown) while one is active.
@@ -148,7 +153,28 @@ export default function MyFailuresPage() {
 
   const { data, isLoading, error } = useMyFailures({ days, page, size, scope: effectiveScope })
 
+  // D-37: the sidebar badge counts your failures in EVERY project; this list
+  // counts one. Asked over this page's window (not the badge's fixed 30 days)
+  // so the difference is only the other projects. Not under a release: the
+  // list is then narrowed by release too, and the difference would mix both.
+  const release = useReleaseScope()
+  // Asked only where the line can show. At the server's default 30 days the
+  // key is the sidebar badge's own, so SWR answers both from one request.
+  const askElsewhere = Boolean(singleProjectId && effectiveScope === 'mine' && !release)
+  const elsewhereUserId = user?.id ?? null
+  const elsewhereDays = days === 30 ? undefined : days
+  const { data: everywhere } = useSWR(
+    askElsewhere && elsewhereUserId ? ['my-failures-count-unscoped', elsewhereUserId, elsewhereDays] : null,
+    () => myFailuresService.count({ days: elsewhereDays }),
+    { refreshInterval: REFRESH_INTERVALS.POLLING },
+  )
+  const elsewhere =
+    askElsewhere && data && everywhere
+      ? Math.max(0, everywhere.count - data.unresolved_total)
+      : 0
+
   const scopeLabel = isAllProjects ? 'all your projects' : (project?.name ?? 'the selected project')
+  const windowText = days === 1 ? 'the last 24 hours' : `the last ${days} days`
 
   const subtitle =
     tab === 'insights'
@@ -157,14 +183,14 @@ export default function MyFailuresPage() {
       ? `What you did and what involves you (mentions, your test cases, defects assigned to you) across ${scopeLabel}.`
       : tab === 'approvals'
       ? singleProjectId
-        ? `AI reports, quarantine proposals and test-case reviews waiting for a decision in ${project?.name ?? 'the selected project'}.`
+        ? `Run reports, quarantine proposals and test-case reviews waiting for a decision in ${project?.name ?? 'the selected project'}.`
         : 'Approvals belong to one project: pick it to see what is waiting for a decision.'
       : user
         ? effectiveScope === 'team'
           // The tab reads "Assigned to me" but opens on the team inbox for
           // leads, so the subtitle has to say whose failures these are.
-          ? `Every unresolved failure across ${scopeLabel}. Updated every 30 seconds.`
-          : `Failures assigned to you across ${scopeLabel}. Updated every 30 seconds.`
+          ? `Every unresolved failure across ${scopeLabel} in ${windowText}. Updated every 30 seconds.`
+          : `Failures assigned to you across ${scopeLabel} in ${windowText}. Updated every 30 seconds.`
         : 'Sign in to see your assigned failures.'
 
   return (
@@ -236,6 +262,18 @@ export default function MyFailuresPage() {
               </span>
             )}
           </div>
+
+          {elsewhere > 0 && (
+            <button
+              type="button"
+              data-testid="inbox-elsewhere"
+              onClick={() => setActiveProject(null)}
+              className="text-xs text-[var(--color-accent)] hover:underline"
+              title="Show your failures from every project"
+            >
+              {elsewhere} more in other projects
+            </button>
+          )}
 
           {/* Body: the page's primary content */}
           <section data-primary="" aria-label="Assigned failures" className="space-y-3">
@@ -379,7 +417,9 @@ function FailureRow({
 }) {
   const dot = severityDot(item.severity)
   const count = item.failure_count ?? 1
-  const windowLabel = windowDays === 1 ? '24h' : `${windowDays}d`
+  // D-38: the count is every failure of this test in the window, whoever holds
+  // it, so the lead and the assignee read the same number.
+  const windowLabel = windowDays === 1 ? '24 hours' : `${windowDays} days`
   // Visual emphasis scales with repetition — a single failure stays neutral,
   // 2-4 is amber, 5+ is red so repeat offenders pop without screen-real-estate cost.
   // The count's words on its tint read the hue's -ink (>= 4.5:1 in every theme, W29a UIX-03).
@@ -450,23 +490,26 @@ function FailureRow({
       </Td>
       <Td className="font-mono text-xs whitespace-nowrap">
         {/* Project name is omitted because the user selects it in the global
-            project dropdown — surfacing it again per-row is redundant. Run
-            identifier is the human-readable, per-(project, suite) incremental
-            ``Run #N``; falls back to the raw SDK build_number for pre-run_seq
-            rows. Under it, on the same line: when the run was generated (so
-            same-numbered "Run #N" rows are distinguishable at a glance, as on
-            /live) and the short test_run_id slug as a copy/correlation aid. */}
-        {item.run_seq != null ? (
-          <span className="text-[var(--color-text)]">Run #{item.run_seq}</span>
-        ) : item.build_number ? (
-          <span className="text-[var(--color-text)]">{item.build_number}</span>
+            project dropdown — surfacing it again per-row is redundant. D-67:
+            the run is named by its build label (`runBuildLabel`, as on /runs),
+            with the per-(project, suite) "Run #N" muted beside it (it repeats
+            in every suite). Under it, on the same line: when the run was
+            generated (S-E-3: the run id is the line's tooltip, never printed). */}
+        {item.build_number || item.run_seq != null ? (
+          <>
+            {item.build_number && (
+              <span className="text-[var(--color-text)]" data-run-build-label="">{runBuildLabel({ build_number: item.build_number })}</span>
+            )}
+            {item.run_seq != null && (
+              <span className={item.build_number ? 'ml-1.5 text-[var(--color-text-muted)]' : 'text-[var(--color-text)]'}>Run #{item.run_seq}</span>
+            )}
+          </>
         ) : (
           <span className="text-[var(--color-text-faint)]">—</span>
         )}
-        {(when || item.test_run_id) && (
-          <div className="text-2xs text-[var(--color-text-faint)] tabular-nums">
-            {when && <span>{when}</span>}
-            {item.test_run_id && <span>{when ? ' · ' : ''}{item.test_run_id.slice(0, 8)}</span>}
+        {when && (
+          <div className="text-2xs text-[var(--color-text-faint)] tabular-nums" title={item.test_run_id || undefined}>
+            <span>{when}</span>
           </div>
         )}
       </Td>

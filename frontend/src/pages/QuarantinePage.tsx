@@ -11,7 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import CreateJiraIssueModal from '@/components/defects/CreateJiraIssueModal'
+import CreateJiraIssueModal, { jiraUnavailableCopy } from '@/components/defects/CreateJiraIssueModal'
+import { useAIConfig } from '@/hooks/useAIConfig'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import EmptyState from '@/components/ui/EmptyState'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
@@ -27,6 +28,7 @@ import {
   type QuarantineStatus,
 } from '@/services/flakyQuarantineService'
 import { parseQuarantinePolicy } from '@/services/quarantinePolicyService'
+import { extractErrorMessage } from '@/services/apiErrors'
 import { formatDay } from '@/utils/formatters'
 import {
   QUARANTINE_VIEW_STATUSES,
@@ -94,6 +96,12 @@ export function QuarantineBody({
     return requests.filter((r) => allowed.has(r.status))
   }, [requests, view])
 
+  // D-43: offline mode is known before any form opens, from the setting every
+  // role may read (the shell already holds it, so this adds no request). It is
+  // deployment-wide, so it holds for every row, in every project.
+  const { data: aiMode } = useAIConfig()
+  const fileJira = fileJiraOffer(aiMode?.ai_offline_mode === true)
+
   return (
     <section
       data-primary={primary ? '' : undefined}
@@ -156,6 +164,7 @@ export function QuarantineBody({
                     view={view}
                     canAct={hasQaLeadAccess}
                     canFileJira={isQaEngineer}
+                    fileJira={fileJira}
                     onFileJira={(r) => jiraSlot.open(`${r.id}:jira`)}
                     // The counts beside the table are a SEPARATE SWR key and are
                     // on screen at the same time, so approving a row updated the
@@ -185,6 +194,34 @@ export function QuarantineBody({
 
 // ── Rows ───────────────────────────────────────────────────────────────────
 
+interface FileJiraOffer {
+  label: string
+  title: string
+  disabled: boolean
+}
+
+const DEFAULT_FILE_JIRA: FileJiraOffer = {
+  label: 'File Jira',
+  title: 'File a pre-filled Jira issue for this flaky test',
+  disabled: false,
+}
+
+/**
+ * D-43: in offline mode the row does not offer "File Jira": it reads "File
+ * defect", and its tooltip says why. The form then reads the project's own
+ * availability and either sends the defect to the webhook receiver or says why
+ * it cannot. Online: as before (the form still gates a Jira that is turned off
+ * or not set up).
+ */
+function fileJiraOffer(offline: boolean): FileJiraOffer {
+  if (!offline) return DEFAULT_FILE_JIRA
+  return {
+    label: 'File defect',
+    title: `${jiraUnavailableCopy('offline_mode')} The form sends the defect to your webhook receiver when one is set.`,
+    disabled: false,
+  }
+}
+
 type Decision = 'approve' | 'reject' | 'release'
 
 const DECISION: Record<Decision, { notesLabel: string; confirm: string; success: string }> = {
@@ -198,6 +235,7 @@ function QuarantineRow({
   view,
   canAct,
   canFileJira,
+  fileJira = DEFAULT_FILE_JIRA,
   onFileJira,
   onRefresh,
   below,
@@ -207,6 +245,8 @@ function QuarantineRow({
   canAct: boolean
   /** QA_ENGINEER+ — matches the backend guard on the one-click endpoint. */
   canFileJira: boolean
+  /** D-43: the action's label, tooltip and whether it can be used, from the Jira availability probe. */
+  fileJira?: FileJiraOffer
   onFileJira: (row: FlakyQuarantineRead) => void
   onRefresh: () => Promise<unknown>
   /** W27 PAN-04: this row's open form from the table (File Jira), in a full-width row under it. */
@@ -229,7 +269,17 @@ function QuarantineRow({
       setDecision(null)
       setNotes('')
     } catch (err) {
-      toast.error(`Failed: ${(err as Error).message}`)
+      // S-E-4: the shared client has already toasted the server's own sentence
+      // (a 409's "This request is quarantined now, ..."); a second toast would
+      // add the HTTP client's "Request failed with status code 409". Only what
+      // the client keeps quiet (401, 404) is said here, in the server's words.
+      // The client's rule (`shouldToastError` in services/apiErrors) said inline: importing it here made
+      // the eager bundle export one more name.
+      const failure = err as { response?: { status?: number; data?: { detail?: unknown } } }
+      const status = failure?.response?.status
+      if (status === 401 || status === 404) {
+        toast.error(extractErrorMessage(failure?.response?.data?.detail, 'The action could not be saved. Refresh the list and try again.'))
+      }
     } finally {
       setBusy(false)
     }
@@ -252,6 +302,11 @@ function QuarantineRow({
       <tr className="border-t border-[var(--color-border)]" data-testid="quarantine-row" data-quarantine-id={row.id}>
         <td className="px-3 py-2 text-[var(--color-text)] font-mono text-xs truncate max-w-[240px]">
           {row.test_name || row.test_fingerprint.slice(0, 16)}
+          {view === 'proposals' && (
+            <span data-quarantine-proposer="" className="block font-sans text-2xs text-[var(--color-text-muted)] truncate">
+              {proposerLine(row)}
+            </span>
+          )}
         </td>
         <td className="px-3 py-2 text-xs text-[var(--color-text-muted)] truncate max-w-[200px]">
           {row.suite_name || '—'}
@@ -305,10 +360,10 @@ function QuarantineRow({
           </span>
         </td>
         <td className="px-3 py-2 text-right text-xs text-[var(--color-text)]">
-          {row.flip_rate != null ? `${(row.flip_rate * 100).toFixed(0)}%` : '—'}
+          {row.flip_rate != null ? `${(row.flip_rate * 100).toFixed(0)}%` : <NotMeasured />}
         </td>
         <td className="px-3 py-2 text-right text-xs text-[var(--color-text-muted)]">
-          {row.flip_window_size ?? '—'}
+          {row.flip_window_size ?? <NotMeasured />}
         </td>
         <td className="px-3 py-2 text-center">
           <div className="inline-flex flex-col items-center gap-1">
@@ -410,12 +465,12 @@ function QuarantineRow({
             // the backend dedups against open defects for the fingerprint.
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || fileJira.disabled}
               onClick={() => onFileJira(row)}
-              title="File a pre-filled Jira issue for this flaky test"
-              className="text-xs text-[var(--color-accent)] hover:underline inline-flex items-center gap-0.5 ml-2"
+              title={fileJira.title}
+              className="text-xs text-[var(--color-accent)] hover:underline inline-flex items-center gap-0.5 ml-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline"
             >
-              <Bug className="h-3 w-3" /> File Jira
+              <Bug className="h-3 w-3" /> {fileJira.label}
             </button>
           )}
           {view === 'history' && row.reviewer_notes && (
@@ -469,6 +524,30 @@ function QuarantineRow({
         </tr>
       )}
     </>
+  )
+}
+
+/**
+ * D-53: who asked for the quarantine, on the Proposed tab. A null proposer on a
+ * manual row is a proposal made before the proposer was recorded: it was a
+ * person, so it never reads "Detected automatically".
+ */
+function proposerLine(row: Pick<FlakyQuarantineRead, 'proposed_by_name' | 'detection_method'>): string {
+  // An agent action is proposed by the agent and approved by a person in one step: the person approved it
+  // (and owns the row), so it never reads "Proposed by <approver>" (older rows recorded the approver here).
+  if (row.detection_method === 'agent_action') return 'Proposed by an agent'
+  if (row.proposed_by_name) return `Proposed by ${row.proposed_by_name}`
+  return row.detection_method === 'manual' ? 'Proposed manually' : 'Detected automatically'
+}
+
+/** D-52: a flip figure nobody measured reads so, with the reason, never a bare dash. */
+const NOT_MEASURED_FLIP_TITLE = 'No pass or fail result of this test was recorded when it was proposed'
+
+function NotMeasured() {
+  return (
+    <span data-not-measured="" className="text-[var(--color-text-muted)]" title={NOT_MEASURED_FLIP_TITLE}>
+      not measured
+    </span>
   )
 }
 

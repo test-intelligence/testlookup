@@ -539,14 +539,14 @@ Ai Coverage Analysis
 
 
 
-Source: [backend/app/routers/test_management_ai.py:80](../../../backend/app/routers/test_management_ai.py#L80).
+Source: [backend/app/routers/test_management_ai.py:83](../../../backend/app/routers/test_management_ai.py#L83).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: AICoverageAnalysisRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+payload: AICoverageAnalysisRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
 ```
 
 ### Declared wire contract
@@ -789,7 +789,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-task_id: str, current_user: User=Depends(get_current_active_user)
+task_id: str, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -1075,7 +1075,7 @@ and keeps its own default of every status. Columns 1-18 are unchanged;
 ``ID``, ``Suite`` and ``Description`` are appended as 19-21 (an import
 reads them back; prepending would renumber the pinned columns).
 
-Source: [backend/app/routers/test_management_exports.py:83](../../../backend/app/routers/test_management_exports.py#L83).
+Source: [backend/app/routers/test_management_exports.py:84](../../../backend/app/routers/test_management_exports.py#L84).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1655,7 +1655,7 @@ Ai Review Case
 
 
 
-Source: [backend/app/routers/test_management_ai.py:69](../../../backend/app/routers/test_management_ai.py#L69).
+Source: [backend/app/routers/test_management_ai.py:72](../../../backend/app/routers/test_management_ai.py#L72).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3015,7 +3015,7 @@ List Plans
 
 
 
-Source: [backend/app/routers/test_management_plans.py:40](../../../backend/app/routers/test_management_plans.py#L40).
+Source: [backend/app/routers/test_management_plans.py:92](../../../backend/app/routers/test_management_plans.py#L92).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3023,6 +3023,12 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 project_id: Optional[uuid.UUID]=None, status: str | None=None, page: int=Query(1, ge=1), size: int=Query(20, ge=1, le=100), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail='status must be one of: ' + ', '.join(TestPlanUpdate.PLAN_STATUSES))
 ```
 
 ### Declared wire contract
@@ -3142,14 +3148,14 @@ Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:66](../../../backend/app/routers/test_management_plans.py#L66).
+Source: [backend/app/routers/test_management_plans.py:124](../../../backend/app/routers/test_management_plans.py#L124).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: TestPlanCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+payload: TestPlanCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
 ```
 
 ### Declared wire contract
@@ -3223,20 +3229,22 @@ Ai Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:175](../../../backend/app/routers/test_management_plans.py#L175).
+Source: [backend/app/routers/test_management_plans.py:235](../../../backend/app/routers/test_management_plans.py#L235).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: AIOptimizePlanRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+payload: AIOptimizePlanRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=400, detail='No approved test cases found for this project')
+HTTPException(status_code=400, detail=NO_APPROVED_CASES)
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail=no_model)
+HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=AI_PLAN_NO_ANSWER)
 ```
 
 ### Declared wire contract
@@ -3310,19 +3318,21 @@ Ai Create Plan Async
 
 
 
-Source: [backend/app/routers/test_management_plans.py:225](../../../backend/app/routers/test_management_plans.py#L225).
+Source: [backend/app/routers/test_management_plans.py:295](../../../backend/app/routers/test_management_plans.py#L295).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: AIOptimizePlanRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+payload: AIOptimizePlanRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
+HTTPException(status_code=400, detail=NO_APPROVED_CASES)
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail=no_model)
 HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail='AI task queue unavailable. Check that the Celery worker and Redis are running.')
 ```
 
@@ -3397,7 +3407,7 @@ Get Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:78](../../../backend/app/routers/test_management_plans.py#L78).
+Source: [backend/app/routers/test_management_plans.py:136](../../../backend/app/routers/test_management_plans.py#L136).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -3478,14 +3488,14 @@ Update Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:88](../../../backend/app/routers/test_management_plans.py#L88).
+Source: [backend/app/routers/test_management_plans.py:146](../../../backend/app/routers/test_management_plans.py#L146).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-plan_id: uuid.UUID, payload: TestPlanUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _plan=Depends(require_plan_access)
+plan_id: uuid.UUID, payload: TestPlanUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
 ```
 
 ### Declared wire contract
@@ -3569,7 +3579,7 @@ Export Test Plan Pdf
 
 Export a test plan to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:422](../../../backend/app/routers/test_management_exports.py#L422).
+Source: [backend/app/routers/test_management_exports.py:423](../../../backend/app/routers/test_management_exports.py#L423).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3662,7 +3672,7 @@ Export Test Plan Word
 
 Export a test plan to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:327](../../../backend/app/routers/test_management_exports.py#L327).
+Source: [backend/app/routers/test_management_exports.py:328](../../../backend/app/routers/test_management_exports.py#L328).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3755,7 +3765,7 @@ List Plan Items
 
 
 
-Source: [backend/app/routers/test_management_plans.py:102](../../../backend/app/routers/test_management_plans.py#L102).
+Source: [backend/app/routers/test_management_plans.py:160](../../../backend/app/routers/test_management_plans.py#L160).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -3840,14 +3850,14 @@ Add Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:126](../../../backend/app/routers/test_management_plans.py#L126).
+Source: [backend/app/routers/test_management_plans.py:186](../../../backend/app/routers/test_management_plans.py#L186).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-plan_id: uuid.UUID, payload: TestPlanItemCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _plan=Depends(require_plan_access)
+plan_id: uuid.UUID, payload: TestPlanItemCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
 ```
 
 ### Declared wire contract
@@ -3931,14 +3941,14 @@ Remove Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:140](../../../backend/app/routers/test_management_plans.py#L140).
+Source: [backend/app/routers/test_management_plans.py:200](../../../backend/app/routers/test_management_plans.py#L200).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-plan_id: uuid.UUID, item_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _plan=Depends(require_plan_access)
+plan_id: uuid.UUID, item_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
 ```
 
 ### Declared wire contract
@@ -4015,14 +4025,14 @@ Record Execution
 
 
 
-Source: [backend/app/routers/test_management_plans.py:152](../../../backend/app/routers/test_management_plans.py#L152).
+Source: [backend/app/routers/test_management_plans.py:212](../../../backend/app/routers/test_management_plans.py#L212).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-plan_id: uuid.UUID, item_id: uuid.UUID, payload: ExecuteTestPlanItemRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _plan=Depends(require_plan_access)
+plan_id: uuid.UUID, item_id: uuid.UUID, payload: ExecuteTestPlanItemRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
 ```
 
 ### Declared wire contract
@@ -4116,7 +4126,7 @@ List Strategies
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:30](../../../backend/app/routers/test_management_strategies.py#L30).
+Source: [backend/app/routers/test_management_strategies.py:47](../../../backend/app/routers/test_management_strategies.py#L47).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4208,14 +4218,14 @@ Ai Generate Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:53](../../../backend/app/routers/test_management_strategies.py#L53).
+Source: [backend/app/routers/test_management_strategies.py:69](../../../backend/app/routers/test_management_strategies.py#L69).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: AIGenerateStrategyRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+payload: AIGenerateStrategyRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
 ```
 
 ### Declared wire contract
@@ -4289,14 +4299,14 @@ Ai Generate Strategy Async
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:68](../../../backend/app/routers/test_management_strategies.py#L68).
+Source: [backend/app/routers/test_management_strategies.py:84](../../../backend/app/routers/test_management_strategies.py#L84).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: AIGenerateStrategyRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+payload: AIGenerateStrategyRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
 ```
 
 ### Declared wire contract
@@ -4370,7 +4380,7 @@ Get Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:79](../../../backend/app/routers/test_management_strategies.py#L79).
+Source: [backend/app/routers/test_management_strategies.py:95](../../../backend/app/routers/test_management_strategies.py#L95).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4451,14 +4461,20 @@ Update Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:95](../../../backend/app/routers/test_management_strategies.py#L95).
+Source: [backend/app/routers/test_management_strategies.py:111](../../../backend/app/routers/test_management_strategies.py#L111).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-strategy_id: uuid.UUID, payload: TestStrategyUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+strategy_id: uuid.UUID, payload: TestStrategyUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=STRATEGY_STATUS_CHANGE_REFUSED)
 ```
 
 ### Declared wire contract
@@ -4542,7 +4558,7 @@ Export Test Strategy Pdf
 
 Export a test strategy to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:653](../../../backend/app/routers/test_management_exports.py#L653).
+Source: [backend/app/routers/test_management_exports.py:654](../../../backend/app/routers/test_management_exports.py#L654).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4635,7 +4651,7 @@ Export Test Strategy Word
 
 Export a test strategy to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:541](../../../backend/app/routers/test_management_exports.py#L541).
+Source: [backend/app/routers/test_management_exports.py:542](../../../backend/app/routers/test_management_exports.py#L542).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4733,7 +4749,7 @@ when neither an explicit owner nor a project manager is configured —
 callers should not rely on a 404 for the empty case so the UI can show
 a neutral "Unassigned" badge).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:60](../../../backend/app/routers/test_management_suite_reviews.py#L60).
+Source: [backend/app/routers/test_management_suite_reviews.py:63](../../../backend/app/routers/test_management_suite_reviews.py#L63).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4836,7 +4852,7 @@ Set Suite Owner
 
 Assign or clear (``owner_user_id=null``) the suite's explicit owner.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:128](../../../backend/app/routers/test_management_suite_reviews.py#L128).
+Source: [backend/app/routers/test_management_suite_reviews.py:131](../../../backend/app/routers/test_management_suite_reviews.py#L131).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4936,7 +4952,7 @@ List Suite Reviews
 
 
 
-Source: [backend/app/routers/test_management_suite_reviews.py:177](../../../backend/app/routers/test_management_suite_reviews.py#L177).
+Source: [backend/app/routers/test_management_suite_reviews.py:180](../../../backend/app/routers/test_management_suite_reviews.py#L180).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5100,7 +5116,7 @@ List Reviews For Run
 
 All suite reviews for a single run (used by the run-detail page).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:204](../../../backend/app/routers/test_management_suite_reviews.py#L204).
+Source: [backend/app/routers/test_management_suite_reviews.py:207](../../../backend/app/routers/test_management_suite_reviews.py#L207).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5194,14 +5210,14 @@ Set the review state for (run, suite). Creates the row on first call.
 Non-gating: the AI pipeline already wrote ``AIAnalysis`` rows for this
 run independently. This call records the human verdict on top.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:225](../../../backend/app/routers/test_management_suite_reviews.py#L225).
+Source: [backend/app/routers/test_management_suite_reviews.py:228](../../../backend/app/routers/test_management_suite_reviews.py#L228).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-test_run_id: uuid.UUID, suite_name: str, payload: SuiteReviewUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+test_run_id: uuid.UUID, suite_name: str, payload: SuiteReviewUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -5309,7 +5325,7 @@ summary of the analytics envelope (ids and counts, no names, <= 2 KB;
 ``analytics_meta.header_summary``) travels in the ``X-Analytics-Meta``
 header (VIZ-204).
 
-Source: [backend/app/routers/test_management_exports.py:779](../../../backend/app/routers/test_management_exports.py#L779).
+Source: [backend/app/routers/test_management_exports.py:780](../../../backend/app/routers/test_management_exports.py#L780).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5452,7 +5468,7 @@ Suite-match semantics: per-row ``tc.suite_name`` OR run-level
 the Java class as the per-row name but ``testlookup.suite`` at the
 run level still surfaces the case under the run-level suite.
 
-Source: [backend/app/routers/test_management_exports.py:1301](../../../backend/app/routers/test_management_exports.py#L1301).
+Source: [backend/app/routers/test_management_exports.py:1285](../../../backend/app/routers/test_management_exports.py#L1285).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5597,7 +5613,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1560](../../../backend/app/routers/test_management_exports.py#L1560).
+Source: [backend/app/routers/test_management_exports.py:1544](../../../backend/app/routers/test_management_exports.py#L1544).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5731,7 +5747,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1611](../../../backend/app/routers/test_management_exports.py#L1611).
+Source: [backend/app/routers/test_management_exports.py:1595](../../../backend/app/routers/test_management_exports.py#L1595).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5836,7 +5852,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1506](../../../backend/app/routers/test_management_exports.py#L1506).
+Source: [backend/app/routers/test_management_exports.py:1490](../../../backend/app/routers/test_management_exports.py#L1490).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5962,7 +5978,7 @@ Per-day trend points for one suite over the time window.
 suite is the path segment; a ``suite_name`` query parameter cannot widen
 or narrow it and is reported in ``meta.ignored_filters``.
 
-Source: [backend/app/routers/test_management_exports.py:1208](../../../backend/app/routers/test_management_exports.py#L1208).
+Source: [backend/app/routers/test_management_exports.py:1192](../../../backend/app/routers/test_management_exports.py#L1192).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

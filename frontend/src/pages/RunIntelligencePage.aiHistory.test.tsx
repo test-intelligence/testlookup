@@ -47,6 +47,12 @@ vi.mock('@/hooks/useAIHistory', () => {
     usePreviousRun: () => idle,
   }
 })
+// D-129: the verdict banner reads the AI mode (the Settings › AI toggle); answered here so no request
+// leaves the test (src/test/networkGuard.ts).
+vi.mock('@/hooks/useAIConfig', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useAIConfig')>()),
+  useAIConfig: () => ({ data: undefined }),
+}))
 vi.mock('@/hooks/useReleaseCouncil', () => ({
   useReleaseCouncil: () => ({ council: undefined, isLoading: false, isError: false, refresh: vi.fn() }),
 }))
@@ -138,7 +144,7 @@ describe('RunIntelligenceBody — the AI history (W03 AIH-04)', () => {
     expect(analysis.querySelector('[data-status-banner]')).toBeNull()
     expect(screen.queryByRole('region', { name: 'What failed' })).toBeNull()
     expect(analysis.querySelector('[data-previous-run-card]')).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'AI analysis version' })).toHaveValue('1')
+    expect(screen.getByRole('combobox', { name: 'Analysis version' })).toHaveValue('1')
   })
 
   it('the latest version is the live view', () => {

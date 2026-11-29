@@ -134,7 +134,7 @@ describe('AIAnalysisPanel', () => {
     permissions.canTriggerLlm = false
     const { aiService } = await import('@/services/aiService')
     render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
-    expect(screen.getByText('AI root cause analysis is available to QA engineers and above.')).toBeInTheDocument()
+    expect(screen.getByText('Root cause analysis is available to QA engineers and above.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Analyse Root Cause/i })).toBeNull()
     expect(aiService.getAnalysis).not.toHaveBeenCalled()
   })
@@ -156,9 +156,10 @@ describe('AIAnalysisPanel', () => {
       expect(await screen.findByRole('button', { name: /Analyse Root Cause/i })).toBeInTheDocument()
     })
 
-    it('shows AI Root Cause Analysis heading', async () => {
+    it('shows the Root Cause Analysis heading, with no "AI" (D-13: the default engine is rules)', async () => {
       render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
-      expect(await screen.findByText('AI Root Cause Analysis')).toBeInTheDocument()
+      expect(await screen.findByText('Root Cause Analysis')).toBeInTheDocument()
+      expect(screen.queryByText(/\bAI\b/)).toBeNull()
     })
   })
 
@@ -174,9 +175,9 @@ describe('AIAnalysisPanel', () => {
       await waitFor(() => {
         expect(screen.getByText(/Investigating/i)).toBeInTheDocument()
       })
-      expect(
-        screen.getByText(/Actual tools used will be shown when complete/i),
-      ).toBeInTheDocument()
+      // D-13: the loading line named "the ReAct agent" whatever engine was set.
+      expect(screen.getByText(/The checks it ran will be shown when it finishes/i)).toBeInTheDocument()
+      expect(screen.queryByText(/ReAct/)).toBeNull()
     })
   })
 
@@ -193,6 +194,26 @@ describe('AIAnalysisPanel', () => {
         expect(screen.getByText(/Analysis Failed/i)).toBeInTheDocument()
       })
       expect(screen.getByRole('button', { name: /Try Again/i })).toBeInTheDocument()
+    })
+
+    it('D-13: in Rules mode the error names no model and no Ollama', async () => {
+      aiMode.data = { analysis_mode: 'rules', ai_offline_mode: true }
+      const { aiService } = await import('@/services/aiService')
+      ;(aiService.analyze as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+      render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
+      fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
+      expect(await screen.findByText(/check the server logs/i)).toBeInTheDocument()
+      expect(screen.queryByText(/Ollama|LLM|language model|AI agent/)).toBeNull()
+    })
+
+    it('D-13: in LLM mode the error points at the configured model', async () => {
+      aiMode.data = { analysis_mode: 'llm', ai_offline_mode: true }
+      const { aiService } = await import('@/services/aiService')
+      ;(aiService.analyze as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+      render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
+      fireEvent.click(await screen.findByRole('button', { name: /Analyse Root Cause/i }))
+      expect(await screen.findByText(/configured language model is running/i)).toBeInTheDocument()
+      expect(screen.queryByText(/Ollama/)).toBeNull()
     })
 
     it('Try Again button returns to idle state', async () => {
@@ -256,12 +277,18 @@ describe('AIAnalysisPanel', () => {
       expect(screen.getByText('Investigate DB connection pool')).toBeInTheDocument()
     })
 
-    it('Re-analyse button resets to idle state', async () => {
-      await renderResolvedResult()
-      fireEvent.click(screen.getByRole('button', { name: /Re-analyse/i }))
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Analyse Root Cause/i })).toBeInTheDocument()
-      })
+    // D-157: this test used to pin the bug ("Re-analyse button resets to idle state"): the click only
+    // cleared the result and the user had to press "Analyse Root Cause" as well.
+    it('D-157: Re-analyse on a stored analysis sends the analysis request in one click', async () => {
+      const { aiService } = await import('@/services/aiService')
+      ;(aiService.getAnalysis as ReturnType<typeof vi.fn>).mockResolvedValueOnce(MOCK_ANALYSIS)
+      ;(aiService.analyze as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}))
+      render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
+      fireEvent.click(await screen.findByRole('button', { name: /Re-analyse/i }))
+      expect(aiService.analyze).toHaveBeenCalledTimes(1)
+      expect(aiService.analyze).toHaveBeenCalledWith(expect.objectContaining({ test_case_id: 'tc-1' }))
+      expect(await screen.findByText(/Investigating/i)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Analyse Root Cause/i })).toBeNull()
     })
 
     it('Create Jira Defect button is disabled when requires_human_review is true', async () => {
@@ -479,6 +506,85 @@ describe('AIAnalysisPanel', () => {
       await renderResolvedResult({ analysis_id: 'an-42' })
       fireEvent.click(screen.getByRole('button', { name: /Correct/i }))
       expect(await screen.findByRole('region', { name: /Correct classification/i })).toBeInTheDocument()
+    })
+
+    it('D-06: a saved correction re-reads the stored analysis and the card shows it without reopening', async () => {
+      const { aiService } = await import('@/services/aiService')
+      const flaky = {
+        ...MOCK_ANALYSIS,
+        analysis_id: 'an-42',
+        failure_category: 'FLAKY',
+        is_flaky: true,
+        recommended_actions: ['Quarantine test until fixed'],
+      }
+      const corrected = {
+        ...flaky,
+        failure_category: 'PRODUCT_BUG',
+        is_flaky: false,
+        confidence_score: 95,
+        recommended_actions: ['File a product defect'],
+        confidence_why: { ...MOCK_ANALYSIS.confidence_why, confidence_basis: 'human_corrected' as const },
+        provenance: { mode_used: 'human_corrected' },
+      }
+      const getAnalysis = aiService.getAnalysis as ReturnType<typeof vi.fn>
+      getAnalysis.mockResolvedValueOnce(flaky).mockResolvedValueOnce(corrected)
+      render(<AIAnalysisPanel {...DEFAULT_PROPS} />)
+      expect(await screen.findByText(/High Flakiness/)).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: /^Correct$/i }))
+      fireEvent.click(await screen.findByRole('radio', { name: /Product Bug/i }))
+      fireEvent.click(screen.getByRole('button', { name: /Record correction/i }))
+
+      expect(await screen.findByText('PRODUCT BUG')).toBeInTheDocument()
+      expect(screen.queryByText(/High Flakiness/)).not.toBeInTheDocument()
+      expect(screen.queryByText('Quarantine test until fixed')).not.toBeInTheDocument()
+      expect(screen.getByTestId('ai-provenance')).toHaveTextContent('Produced by human review')
+      expect(screen.getByTestId('ai-basis-chip')).toHaveTextContent('human-corrected')
+      expect(getAnalysis).toHaveBeenCalledTimes(2)
+      expect(screen.queryByRole('region', { name: /Correct classification/i })).not.toBeInTheDocument()
+    })
+
+    it('S-A-1: the header prints no "unknown · unknown" when the read has no provider or model', async () => {
+      await renderResolvedResult({
+        llm_provider: 'unknown',
+        llm_model: 'unknown',
+        provenance: { mode_used: null, mode_requested: 'auto', fallback_reason: 'llm_error' },
+      })
+      expect(screen.queryByText(/unknown/)).not.toBeInTheDocument()
+      expect(screen.getByTestId('ai-provenance')).toHaveTextContent('No engine answered')
+    })
+
+    it('D-13: a rules result reads "Triage result" with no "AI Triage", no "AI-suggested", no "unknown · unknown"', async () => {
+      await renderResolvedResult({
+        llm_provider: 'unknown',
+        llm_model: 'unknown',
+        tools_used: [],
+        confidence_why: { evidence_count: 0, data_sources: [], is_llm_inference: false, investigation_depth: 'fast_path' },
+        provenance: { mode_used: 'rules' },
+      })
+      expect(screen.getByText('Triage result')).toBeInTheDocument()
+      expect(screen.queryByText(/AI Triage/)).toBeNull()
+      expect(screen.queryByText(/unknown · unknown/)).toBeNull()
+      expect(screen.queryByText(/unknown/)).toBeNull()
+      expect(screen.getByTestId('ai-suggested-badge')).toHaveTextContent('Rule-based suggestion')
+      expect(screen.getByTestId('ai-suggested-badge')).not.toHaveTextContent(/\bAI\b/)
+      expect(screen.getByRole('region', { name: 'Rule-based suggestion' })).toBeInTheDocument()
+      // The subtitle under the title names the engine; no provider / model for a rules answer.
+      expect(screen.getByText('Triage result').nextElementSibling).toHaveTextContent(/^Produced by rules engine$/)
+    })
+
+    it('D-13: an LLM result names the engine and the model under the title and keeps "AI-suggested"', async () => {
+      await renderResolvedResult({ provenance: { mode_used: 'llm' } })
+      expect(screen.getByText('Triage result')).toBeInTheDocument()
+      expect(screen.getByText('Triage result').nextElementSibling).toHaveTextContent(/^Produced by LLM · ollama · qwen2\.5:7b$/)
+      expect(screen.getByTestId('ai-suggested-badge')).toHaveTextContent('AI-suggested')
+    })
+
+    it('D-13: the review control says a person confirmed the result, not "the AI verdict"', async () => {
+      await renderResolvedResult({ requires_human_review: true })
+      fireEvent.click(await screen.findByRole('button', { name: /Pending Human Review/i }))
+      expect(screen.getByText('A person confirmed this result.')).toBeInTheDocument()
+      expect(screen.queryByText(/AI verdict/)).toBeNull()
     })
 
     it('renders evidence through the chrome', async () => {

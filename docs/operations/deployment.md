@@ -29,7 +29,7 @@ The manifests in this repository describe supported topologies. They are not evi
 
 Rules of thumb:
 
-- Trying TestLookup: `make quickstart` from a clone, or the `install.sh` one-liner if you do not want a clone.
+- Trying TestLookup: `make quickstart` from a clone, or the authenticated release installer if you do not want a clone.
 - One team, one host: release images on Compose, with backups (`make backup`) on a schedule.
 - Several teams, or you need replicas and rolling upgrades: Kubernetes with managed PostgreSQL, MongoDB, Valkey/Redis and S3-compatible storage.
 - No internet at the install site: the [offline bundle](../../user-guide/air-gapped-install.md). Models are prepared separately with the [offline model pack](../../user-guide/offline-model-pack.md).
@@ -69,7 +69,7 @@ Never commit `.env`, `openshiftsetup/artifactory.env` or a filled-in Secret mani
 
 ### The first administrator
 
-A production-mode installation has no passwordless login. `scripts/create_admin.py` creates the first `ADMIN` user on a database that has none (an existing admin is never modified); when no password is supplied it generates one, prints it once, and requires a password change at the first sign-in.
+A production-mode installation has no passwordless login. `scripts/create_admin.py` creates the first `ADMIN` user on a database that has none (an existing admin is never modified); when no password is supplied and it runs in a terminal it generates one, shows it once, and requires a password change at the first sign-in; with no password and no terminal (a service log) it creates no admin.
 
 - **Release install (`install.sh`)**: the installer prints the admin login once; the password is stored in `.env` as `INITIAL_ADMIN_PASSWORD`, and the `db-migrate` service creates the user `admin` with it on first start. See [release images](deploy-compose.md#release-images-without-a-clone).
 - **Source-built Compose**: `make create-admin` runs the script in the backend container. The local/demo stack (`make quickstart`, `make dev`) runs in development mode with passwordless Quick Login instead.
@@ -79,11 +79,11 @@ A production-mode installation has no passwordless login. `scripts/create_admin.
 
 | Mode | How traffic reaches TestLookup | TLS |
 |---|---|---|
-| Compose | Frontend on host port 3000 (source build) or 3000 mapped to nginx port 80 (release images); backend 8000; MCP 8002 bound to loopback | None built in. Put a reverse proxy (nginx, Caddy, Traefik) in front and terminate TLS there |
+| Compose | Frontend on host port 3000 (source build) or 3000 mapped to nginx port 8080 inside the container (release images); backend 8000; MCP 8002 bound to loopback | None built in. Put a reverse proxy (nginx, Caddy, Traefik) in front and terminate TLS there |
 | Single VM | Frontend nginx on port 80 | Add a reverse proxy or load balancer with a certificate before exposing it publicly |
-| Kubernetes `prod` / `self-hosted` / `azure-aks` | NGINX Ingress `testlookup-ingress` (`/api/`, `/api-docs`, `/ws/`, `/webhooks/`, `/health/`, `/metrics` to the backend, `/` to the frontend) and `testlookup-mcp-ingress` on its own host | cert-manager annotation `cert-manager.io/cluster-issuer: letsencrypt-prod`, Secrets `testlookup-tls-cert` and `testlookup-mcp-tls-cert` |
-| GKE | GCE Ingress | Google-managed certificate (`managed-cert.yaml`) |
-| EKS | AWS Load Balancer Controller (ALB) | ACM certificate ARN annotation |
+| Kubernetes `prod` / `self-hosted` / `azure-aks` | NGINX Ingress `testlookup-ingress` (`/api/`, `/api-docs`, `/ws/`, `/webhooks/` and the health endpoints to the backend, `/` to the frontend; `/metrics` is not routed) and `testlookup-mcp-ingress` on its own host. `prod` and `self-hosted` publish the whole `/health/` prefix; `azure-aks` publishes `/health/live`, `/health/ready`, `/health/version` and `/health/details` by exact path | cert-manager annotation `cert-manager.io/cluster-issuer: letsencrypt-prod`, Secrets `testlookup-tls-cert` and `testlookup-mcp-tls-cert` |
+| GKE | GCE Ingress for the application and MCP hosts, with the same four health endpoints by exact path | Google-managed certificate (`managed-cert.yaml`); plain HTTP is redirected to HTTPS by a `FrontendConfig` |
+| EKS | AWS Load Balancer Controller (ALB), with the same four health endpoints by exact path | ACM certificate ARN annotation; port 80 redirects to 443 |
 | OpenShift | Routes with edge termination and HTTP-to-HTTPS redirect | Router default wildcard certificate, or your own PEM files |
 | Single-node K3s | Traefik on plain HTTP | Private networks only; see [single-node K3s](deploy-k3s.md) |
 
@@ -132,7 +132,7 @@ Local-model RAM, VRAM and disk depend on the model, quantization, context and co
 | Project activity and decision trail | User-visible receipts and agent reasoning/provenance events |
 | Upload, outbox, DLQ and pipeline records | Locate the failed asynchronous step, not just HTTP health |
 
-Prometheus alert rules live in `infra/monitoring/prometheus-rules/`; Compose loads them through the [monitoring add-on](deploy-compose.md#monitoring-add-on) and Kubernetes through [`k8s/monitoring`](deploy-kubernetes.md#monitoring-podmonitor-and-prometheusrule). Alert on stalled pipelines, lease or retry exhaustion, outbox/DLQ backlog, queue imbalance, database connections and broker memory. Installing an OpenTelemetry library does not by itself trace Celery tasks. [Observability deep dive](../../architecture/OBSERVABILITY.md), [troubleshooting](../../user-guide/troubleshooting.md).
+Prometheus alert rules live in `infra/monitoring/prometheus-rules/`; Compose loads them through the [monitoring add-on](deploy-compose.md#monitoring-add-on) and Kubernetes through [`k8s/monitoring`](deploy-kubernetes.md#monitoring-podmonitor-and-prometheusrule). Alert on stalled pipelines, lease or retry exhaustion, outbox/DLQ backlog, queue imbalance, database connections and broker memory. Installing an OpenTelemetry library does not by itself trace Celery tasks. [Dependency metrics](dependency-metrics.md), [scheduled maintenance monitoring](scheduled-maintenance.md), [observability deep dive](../../architecture/OBSERVABILITY.md), [troubleshooting](../../user-guide/troubleshooting.md).
 
 ## Related
 

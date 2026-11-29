@@ -11,6 +11,7 @@ Docker Compose runs the whole stack on one host. There are four Compose files yo
 | `docker-compose.release.yml` | Pulls prebuilt images from `ghcr.io/test-intelligence/testlookup` | A host that runs published images, installed with `install.sh` or by hand |
 | `docker-compose.airgap.yml` (override) | Re-points every image at your registry | Air-gapped hosts, layered on the release file |
 | `docker-compose.monitoring.yml` (override) | Pulls Prometheus, Grafana, Jaeger | Metrics, dashboards and traces next to the stack |
+| `docker-compose.telemetry.yml` (override) | Adds Collector, persistent Jaeger and Loki | [Durable logs and traces](durable-telemetry.md) |
 | `docker-compose.gcp-vm.yml` (override) | Production build targets | A cloud VM; see [single VM](deploy-single-vm.md) |
 
 ## Prerequisites
@@ -79,33 +80,106 @@ The lite stack omits Ollama, ChromaDB, Flower, the MCP server and the beat sched
 
 ## Release images without a clone
 
-`install.sh` installs TestLookup from published images, with nothing built from source:
+`install.sh` installs TestLookup from published images, with nothing built from source. Published releases require Docker with Compose v2, Bash, and a [GitHub CLI](https://cli.github.com/) version that provides `gh api`, `gh release download`, and `gh release verify-asset` plus artifact provenance verification. Authenticate with `gh auth login`, or set `GH_TOKEN`; a fine-grained token needs Contents and Attestations read access to this repository. Download the installer from an eligible immutable release and authenticate both its release-asset digest and workflow provenance before execution:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/test-intelligence/testlookup/main/install.sh | bash
+(
+  set -euo pipefail
+  TL_REPOSITORY="test-intelligence/testlookup"
+  TL_RELEASE_FILTER='
+    .tag_name as $tag
+    | ([.assets[].name]) as $assets
+    | select(
+        .draft == false
+        and .prerelease == false
+        and .immutable == true
+        and ($tag | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))
+        and (($assets | index("install.sh")) != null)
+        and (($assets | index("testlookup-offline-\($tag | ltrimstr("v")).intoto.jsonl")) != null)
+      )
+    | .tag_name
+  '
+  if [ -n "${TL_INSTALLER_VERSION:-}" ]; then
+    [[ "$TL_INSTALLER_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+      printf 'error: TL_INSTALLER_VERSION must be a vX.Y.Z release tag.\n' >&2
+      exit 1
+    }
+    TL_SELECTED="$(gh api "repos/${TL_REPOSITORY}/releases/tags/${TL_INSTALLER_VERSION}" \
+      --jq "$TL_RELEASE_FILTER")" || {
+      printf 'error: could not inspect %s; run gh auth login or set GH_TOKEN.\n' "$TL_INSTALLER_VERSION" >&2
+      exit 1
+    }
+    [ "$TL_SELECTED" = "$TL_INSTALLER_VERSION" ] || {
+      printf 'error: %s is not an eligible immutable installer release with install.sh and its version-matched provenance bundle.\n' "$TL_INSTALLER_VERSION" >&2
+      exit 1
+    }
+  else
+    TL_CANDIDATES="$(gh api --paginate "repos/${TL_REPOSITORY}/releases?per_page=100" \
+      --jq ".[] | ${TL_RELEASE_FILTER}")" || {
+      printf 'error: could not inspect TestLookup releases; run gh auth login or set GH_TOKEN.\n' >&2
+      exit 1
+    }
+    TL_INSTALLER_VERSION="${TL_CANDIDATES%%$'\n'*}"
+    [ -n "$TL_INSTALLER_VERSION" ] || {
+      printf 'error: no eligible immutable TestLookup release includes install.sh and its version-matched provenance bundle; use a source clone until one is published.\n' >&2
+      exit 1
+    }
+  fi
+  TL_BUNDLE="testlookup-offline-${TL_INSTALLER_VERSION#v}.intoto.jsonl"
+  TL_BOOTSTRAP="$(mktemp -d)"
+  trap 'rm -rf "$TL_BOOTSTRAP"' EXIT
+  gh release download "$TL_INSTALLER_VERSION" --repo test-intelligence/testlookup \
+    --pattern install.sh --pattern "$TL_BUNDLE" --dir "$TL_BOOTSTRAP" || {
+      printf 'error: failed to download the authenticated installer assets for %s.\n' "$TL_INSTALLER_VERSION" >&2
+      exit 1
+    }
+  gh release verify-asset "$TL_INSTALLER_VERSION" "$TL_BOOTSTRAP/install.sh" \
+    --repo test-intelligence/testlookup || {
+      printf 'error: install.sh failed immutable release-asset verification for %s.\n' "$TL_INSTALLER_VERSION" >&2
+      exit 1
+    }
+  gh attestation verify "$TL_BOOTSTRAP/install.sh" \
+    --repo test-intelligence/testlookup \
+    --signer-workflow test-intelligence/testlookup/.github/workflows/offline-bundle.yml \
+    --source-ref refs/heads/main \
+    --bundle "$TL_BOOTSTRAP/$TL_BUNDLE" || {
+      printf 'error: install.sh failed trusted offline-bundle.yml/main provenance verification for %s.\n' "$TL_INSTALLER_VERSION" >&2
+      exit 1
+    }
+  TL_REF="$TL_INSTALLER_VERSION" TESTLOOKUP_VERSION="$TL_INSTALLER_VERSION" \
+    bash "$TL_BOOTSTRAP/install.sh"
+)
 ```
 
-It checks for Docker and Compose v2, downloads `docker-compose.release.yml`, `.env.example`, `scripts/gen-dev-env.sh` and `scripts/init-db.sql` into `./testlookup`, generates `.env` with `scripts/gen-dev-env.sh --release` (an existing `.env` is reused), and runs `docker compose -f docker-compose.release.yml up -d`. Read the script before piping it to a shell if your policy requires it.
+The bootstrap ignores drafts, prereleases, mutable releases, and releases missing either exact installer asset. It checks `install.sh` against the selected immutable release's recorded digest and verifies that the same bytes were signed by `offline-bundle.yml` on `main`, then pins the install to that tag before Bash interprets the file. The installer then checks for Docker and Compose v2, downloads `docker-compose.release.yml`, `.env.example`, `scripts/gen-dev-env.sh` and `scripts/init-db.sql` into `./testlookup`, authenticates the release checksums and the complete application-and-infrastructure digest set, generates `.env` with `scripts/gen-dev-env.sh --release` (an existing `.env` is reused), and starts Compose with a generated `docker-compose.images.yml` digest override.
 
 `--release` fills every secret with a random value and keeps the secure defaults: `APP_ENV=production` and `DEV_AUTO_LOGIN_ENABLED=false`, so there is no passwordless login. It also writes a random `INITIAL_ADMIN_PASSWORD` into `.env`. On first start the `db-migrate` service runs `alembic upgrade head` and then `scripts/create_admin.py`, which creates the user `admin` with that password on a new database only (an existing admin is never modified) and requires a password change at the first sign-in.
 
-The installer ends by saying where the admin password is, never the value, because a terminal's scrollback or a CI log keeps what is printed: it is stored in `.env` (mode 600) as `INITIAL_ADMIN_PASSWORD`. If `.env` has no `INITIAL_ADMIN_PASSWORD`, a random password is generated and printed once in `docker compose -f docker-compose.release.yml logs db-migrate`. Sign in at [localhost:3000](http://localhost:3000) and set your own password.
+The installer ends by saying where the admin password is, never the value, because a terminal's scrollback or a CI log keeps what is printed: it is stored in `.env` (mode 600) as `INITIAL_ADMIN_PASSWORD`. If `.env` has no `INITIAL_ADMIN_PASSWORD`, create an admin from a terminal with `docker compose -f docker-compose.release.yml -f docker-compose.images.yml exec backend python /app/scripts/create_admin.py`, which shows a generated password once. Sign in at [localhost:3000](http://localhost:3000) and set your own password. After that first sign-in, delete the `INITIAL_ADMIN_PASSWORD` line from `.env`: it is only used to create the admin on a new database, and `.env` is passed to several services.
+
+The installer also explains that port 3000 is plain HTTP bound to `127.0.0.1` by default and points shared deployments to [Before other people use it](#before-other-people-use-it). It stops if it cannot set `.env` to mode 600.
 
 | Variable | Default | Effect |
 |---|---|---|
 | `TL_DIR` | `testlookup` | Install directory |
-| `TL_REF` | `main` | Branch, tag or commit the files are downloaded from |
-| `TESTLOOKUP_VERSION` | `latest` | Image tag to run |
+| `TL_REF` | the latest published release | Branch, tag or commit the files are downloaded from. With a release tag (`vX.Y.Z`) the installer authenticates `SHA256SUMS`, `release-manifest.json`, and every application and infrastructure digest before startup. With neither this nor `TESTLOOKUP_VERSION` set, it looks up the latest release; if the lookup fails it stops. `TL_REF=main` explicitly installs the unverified tip and uses `latest` |
+| `TESTLOOKUP_VERSION` | the release in `TL_REF` | Release to install. With a release tag (`vX.Y.Z`) and no `TL_REF`, files follow the same release; when both are release tags they must match |
+| `TL_RAW_BASE` | `https://raw.githubusercontent.com/test-intelligence/testlookup` | Where the files are downloaded from (a mirror) |
+| `TL_RELEASE_BASE` | `https://github.com/test-intelligence/testlookup/releases/download` | Where `SHA256SUMS`, `release-manifest.json`, and the release's Sigstore bundle are downloaded from (a mirror) |
 | `TL_PROFILE` | none | Adds a Compose profile: `demo` (seed data) or `local-llm` (Ollama and ChromaDB) |
 | `TL_NO_UP` | `0` | `1` downloads and generates `.env` but does not start anything |
 
-Pass them before `bash`, for example `curl -fsSL .../install.sh | TL_PROFILE=demo bash`. For an evaluation, `TL_PROFILE=demo` is the documented default (README, [GETTING_STARTED.md](../../GETTING_STARTED.md)): without it the first dashboard is empty until you send a report. For a team instance, leave it out. The images are about 1 GB to download (0.95 GB for linux/amd64, measured on 11 November 2026).
+Pass installer options on the final `bash` command in the authenticated block above. For an evaluation, add `TL_PROFILE=demo`; without it the first dashboard is empty until you send a report. For a team instance, leave it out. The images are about 1 GB to download (0.95 GB for linux/amd64, measured on 11 November 2026).
+
+The block selects the newest eligible published release and pins both the verified installer and its downloads to that tag. To install a particular release, set `TL_INSTALLER_VERSION=vX.Y.Z` before the block; an invalid, mutable, draft, prerelease, or asset-less tag fails without silently selecting another release. The existing `v0.1.0` release predates `install.sh` and its matching provenance asset, so the default fails closed until a newer eligible release is published; use a source clone for that historical release. After both installer checks, the installer verifies `SHA256SUMS` and `release-manifest.json`, compares the four downloaded files, checks every manifest digest against CI's signed provenance for the release commit, and writes `docker-compose.images.yml` before startup. It stops, with nothing installed or run, when any asset, signature, version binding, component, digest, or checksum is missing or mismatched. For `main`, or another branch or commit explicitly selected by the operator after authenticating an eligible installer, it says the subsequently downloaded files and tag-addressed images are not verified.
 
 ### Image tags
 
-Images are `ghcr.io/test-intelligence/testlookup/backend`, `.../frontend` and `.../mcp`; `TESTLOOKUP_IMAGE` overrides the registry and namespace. CI publishes `latest` and the full commit SHA for every build of `main`, and the release workflow adds a `vX.Y.Z` tag to the verified images when a release is tagged. `latest` moves; for a reproducible install, pin `TESTLOOKUP_VERSION` to a release tag or commit SHA in `.env`.
+Application images are `ghcr.io/test-intelligence/testlookup/backend`, `.../frontend` and `.../mcp`; `TESTLOOKUP_IMAGE` can repoint them to a mirror while preserving each authenticated digest. CI publishes `latest` and the full commit SHA for every build of `main`, and the release workflow adds a `vX.Y.Z` alias after verification. The installer never relies on mutable aliases: `docker-compose.images.yml` names `repository@sha256:...` for every application and infrastructure service. Keep both `-f docker-compose.release.yml -f docker-compose.images.yml` in later Compose commands.
 
 ### Without the installer
+
+This manual path uses the tag expressions in `docker-compose.release.yml`; it does not authenticate or materialize the release digest manifest. Use `install.sh` when you need the signed digest guarantee.
 
 ```bash
 mkdir testlookup && cd testlookup && mkdir scripts
@@ -119,37 +193,33 @@ docker compose -f docker-compose.release.yml up -d
 grep '^INITIAL_ADMIN_PASSWORD=' .env     # the password for user admin
 ```
 
-Optional profiles:
+For an installer-managed directory, keep the generated digest override when enabling optional profiles:
 
 ```bash
-docker compose -f docker-compose.release.yml --profile demo up -d        # demo projects and history (reuses the existing admin)
-docker compose -f docker-compose.release.yml --profile local-llm up -d   # Ollama + ChromaDB
-docker compose -f docker-compose.release.yml exec ollama ollama pull qwen2.5:7b-instruct
-docker compose -f docker-compose.release.yml exec ollama ollama pull nomic-embed-text:v1.5
+docker compose -f docker-compose.release.yml -f docker-compose.images.yml --profile demo up -d
+docker compose -f docker-compose.release.yml -f docker-compose.images.yml --profile local-llm up -d
+docker compose -f docker-compose.release.yml -f docker-compose.images.yml exec ollama ollama pull qwen2.5:7b-instruct
+docker compose -f docker-compose.release.yml -f docker-compose.images.yml exec ollama ollama pull nomic-embed-text:v1.5
 ```
 
-The release file publishes the frontend on port 3000 of every interface and everything else on `127.0.0.1` only: the backend (8000, `BACKEND_PUBLISH_ADDR`), PostgreSQL (5433, `POSTGRES_PUBLISH_ADDR`), the S3 store (9000, `MINIO_PUBLISH_ADDR`) and Ollama (11434, `OLLAMA_PUBLISH_ADDR`). The frontend proxies `/api/`, `/ws/` and `/webhooks/` to the backend, so browsers only need port 3000.
+The release file publishes every port on `127.0.0.1` by default: the frontend (3000, `FRONTEND_PUBLISH_ADDR`), backend (8000, `BACKEND_PUBLISH_ADDR`), PostgreSQL (5433, `POSTGRES_PUBLISH_ADDR`), the S3 store (9000, `MINIO_PUBLISH_ADDR`) and Ollama (11434, `OLLAMA_PUBLISH_ADDR`). The frontend proxies `/api/`, `/ws/` and `/webhooks/` to the backend, so browsers only need port 3000. A publish-address variable is an explicit opt-in to another interface; the release stack does not add TLS when one is set.
 
 ### Before other people use it
 
 A release `.env` already runs in production mode with random secrets; the backend refuses to start if any of them is a placeholder. For a shared host also:
 
-1. Set `CORS_ORIGINS` and `PUBLIC_BASE_URL` to the URL people will open, and put a TLS-terminating reverse proxy in front of port 3000.
-2. Check that `REDIS_PASSWORD` is set, so the broker requires authentication.
-3. Schedule backups (below) and pin `TESTLOOKUP_VERSION`.
+1. Set `CORS_ORIGINS` and `PUBLIC_BASE_URL` to the `https://` URL people will open, and put a TLS-terminating reverse proxy on this host in front of `127.0.0.1:3000`. Keep the default loopback binding: the proxy can reach it, but network clients cannot bypass TLS and send passwords, session tokens or API keys directly to the plain HTTP port. Set `FRONTEND_PUBLISH_ADDR` only when a deliberately secured network path requires another bind address; the release stack does not provide TLS on that port.
+2. `REDIS_PASSWORD` must be set: the release stack refuses to start without it (Compose prints `REDIS_PASSWORD is required`), and in production the backend refuses to start when a Redis URL names another host and carries no password. `scripts/gen-dev-env.sh` writes one. If you built `.env` by hand, generate one with `openssl rand -hex 24`.
+3. After the first sign-in, delete the `INITIAL_ADMIN_PASSWORD` line from `.env`.
+4. Schedule backups (below) and keep `docker-compose.images.yml` in every Compose command.
 
-Run `docker compose -f docker-compose.release.yml up -d` again after editing `.env`. If you generated `.env` without `--release` (the local/demo mode with `APP_ENV=development` and passwordless login), regenerate it with `bash scripts/gen-dev-env.sh --release --force` before a shared install; `--force` replaces every secret, so do it before any data exists.
+Run `docker compose -f docker-compose.release.yml -f docker-compose.images.yml up -d` again after editing `.env`. If you generated `.env` without `--release` (the local/demo mode with `APP_ENV=development` and passwordless login), regenerate it with `bash scripts/gen-dev-env.sh --release --force` before a shared install; `--force` replaces every secret, so do it before any data exists.
 
 ### Upgrading a release install
 
-Take a backup, set `TESTLOOKUP_VERSION` to the new tag in `.env`, then:
+Take a backup, set `TL_INSTALLER_VERSION=vX.Y.Z`, then rerun the authenticated installer block above for the new release. It replaces the digest override while preserving the existing `.env`.
 
-```bash
-docker compose -f docker-compose.release.yml pull
-docker compose -f docker-compose.release.yml up -d
-```
-
-The `db-migrate` service runs `alembic upgrade head` with the new backend image, and the backend, workers and beat wait for it to complete. From a clone you can run the same sequence with checks and a smoke test: `make preflight TAG=vX.Y.Z` then `make upgrade TAG=vX.Y.Z`, with `TL_COMPOSE` set to the install's full Compose command (for example `TL_COMPOSE="docker compose -f docker-compose.release.yml -p testlookup"`, see `scripts/ops/lib.sh`).
+The `db-migrate` service runs `alembic upgrade head` with the new backend digest, and the backend, workers and beat wait for it to complete. From a clone you can run the same sequence with checks and a smoke test: `make preflight TAG=vX.Y.Z` then `make upgrade TAG=vX.Y.Z`, with `TL_COMPOSE` set to the install's full Compose command (for example `TL_COMPOSE="docker compose -f docker-compose.release.yml -f docker-compose.images.yml -p testlookup"`, see `scripts/ops/lib.sh`).
 
 ## Air-gapped override
 
@@ -177,7 +247,24 @@ docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
 
 All of these listen on `127.0.0.1` only (`MONITORING_PUBLISH_ADDR`): Jaeger, the OTLP receivers and Prometheus have no authentication. Prometheus runs without `--web.enable-lifecycle`, so restart its container to reload the configuration.
 
+The optional objectives overlay records core API availability and latency for a named installation, with separate adoption and routing for burn alerts. [API objectives](api-objectives.md).
+
 The override sets `OTEL_ENABLED=true`, `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318` and `METRICS_ENABLED=true` on the backend. The same alert rules are rendered for Kubernetes in [`k8s/monitoring`](deploy-kubernetes.md#monitoring-podmonitor-and-prometheusrule). Metric and alert reference: [observability](../../architecture/OBSERVABILITY.md).
+
+The alert routing overlay delivers incident notifications and an independent watchdog over authenticated HTTPS. The monitoring guides cover required roles, broker backlog and worker progress. [Alert routing overlay](alert-routing.md), [telemetry contract](telemetry-contract.md), [Celery queue monitoring](celery-queue-monitoring.md).
+
+### Authenticate the API scrape
+
+Use `docker-compose.monitoring-auth.yml` after the monitoring file with either the source or release stack. Set `METRICS_API_TOKEN_SOURCE` and `METRICS_PROMETHEUS_TOKEN_SOURCE` to the absolute host paths of two protected files containing the same bearer token. Grant file read access to the corresponding container users and restrict access to the files on the host. Compose mounts each file only in the service that needs it. File-based Compose secrets use host file ownership and permissions. [Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
+  -f docker-compose.monitoring-auth.yml up -d
+```
+
+Check that the `testlookup-backend` job is up and returns samples in Prometheus. From the private network, an API scrape with missing or mismatched credentials should return 401. Worker scrapes use the private Compose network on port 9100. Keep that port off published host and ingress routes. The bearer token crosses the private service network, so use a TLS scrape endpoint when crossing a trust boundary. [Prometheus scrape authorization](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#http_config).
+
+Rotate by updating the two source files and recreating `backend` and `prometheus` with the same Compose file set. Recreation remounts files even if the secret manager atomically replaced them. Expect transient 401s while the two sides switch. Confirm the backend target is up with the new token and the old token returns 401 before ending the maintenance window.
 
 ## Backups, restore and upgrades
 
@@ -191,7 +278,7 @@ All commands run through `docker compose exec/run`, so the host needs only Docke
 | `make upgrade TAG=vX.Y.Z` | Pulls (release stack) or rebuilds (source stack), migrates, restarts in order and runs the smoke check; prints rollback steps on failure |
 | `make verify-ops-scripts` | Lints and unit-tests the scripts without a running stack |
 
-Valkey, ChromaDB and Ollama volumes are not in the archive. Copy archives off the host. Details: [administration guide](../../user-guide/administration.md#backup-restore--upgrades).
+Valkey, ChromaDB and Ollama volumes are not in the archive. The archive is not encrypted and holds the whole database, including password hashes; `make backup` writes it readable by its owner only (`umask 077`). Copy archives off the host, and encrypt the copy first (for example `gpg --symmetric` or `age`). Details: [administration guide](../../user-guide/administration.md#backup-restore--upgrades).
 
 ## Troubleshooting
 

@@ -10,7 +10,7 @@ List Projects
 
 
 
-Source: [backend/app/routers/projects.py:63](../../../backend/app/routers/projects.py#L63).
+Source: [backend/app/routers/projects.py:64](../../../backend/app/routers/projects.py#L64).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -103,7 +103,7 @@ Create Project
 
 
 
-Source: [backend/app/routers/projects.py:127](../../../backend/app/routers/projects.py#L127).
+Source: [backend/app/routers/projects.py:154](../../../backend/app/routers/projects.py#L154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -195,7 +195,7 @@ revoked nothing: the auto-provisioned QA-lead account stayed live, and
 any API key bound to the project kept authenticating and kept accepting
 ingestion. See ``project_access_revocation_service`` for the measurements.
 
-Source: [backend/app/routers/projects.py:255](../../../backend/app/routers/projects.py#L255).
+Source: [backend/app/routers/projects.py:285](../../../backend/app/routers/projects.py#L285).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -275,7 +275,7 @@ Get Project
 
 
 
-Source: [backend/app/routers/projects.py:171](../../../backend/app/routers/projects.py#L171).
+Source: [backend/app/routers/projects.py:199](../../../backend/app/routers/projects.py#L199).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -362,7 +362,7 @@ Update Project
 
 Update a project's attributes. Only non-None fields are applied. Requires QA_LEAD or higher.
 
-Source: [backend/app/routers/projects.py:184](../../../backend/app/routers/projects.py#L184).
+Source: [backend/app/routers/projects.py:212](../../../backend/app/routers/projects.py#L212).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -459,30 +459,33 @@ Reset Default Qa Lead Password Endpoint
 
 Reset the project's auto-provisioned QA-lead account password.
 
-A QA lead (or admin) of the project can call this — the account is a
-shared, per-project triage inbox, not a personal user, so rotating
-its password is a routine project-admin task. It is a QA_LEAD login,
-so nobody below that role may obtain it.
+Administrators only (D-82). The account is a shared, per-project
+triage inbox, not a personal user: its password is a QA_LEAD login
+whose actions are recorded under the shared account rather than a
+person, so giving one out is an admin decision.
 
 Idempotently provisions the QA-lead user first if it doesn't exist
 yet (covers projects created before this feature shipped). Returns
 the new password so the operator can hand it off; the response is
 not persisted anywhere else.
 
-Source: [backend/app/routers/projects.py:449](../../../backend/app/routers/projects.py#L449).
+Source: [backend/app/routers/projects.py:481](../../../backend/app/routers/projects.py#L481).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: uuid.UUID, response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=404, detail='Project not found')
+HTTPException(status_code=409, detail="This project's default QA lead is a personal account, not the shared QA-lead account, so its password cannot be reset here. The person changes it from their own profile or with the forgot-password link.")
+HTTPException(status_code=409, detail="This project's shared QA-lead account is turned off. Only an admin can turn it back on, by resetting its password here.")
+HTTPException(status_code=409, detail='This project is archived, so its shared QA-lead account stays turned off. Restore the project first, then reset the password.')
 ```
 
 ### Declared wire contract
@@ -551,7 +554,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
-{'user_id': str(user.id), 'email': user.email, 'username': user.username, 'password': password, 'project_id': str(project.id), 'actor_id': str(current_user.id)}
+{'user_id': str(user.id), 'email': user.email, 'username': user.username, 'password': password, 'project_id': str(project.id), 'actor_id': str(current_user.id), 'is_active': bool(getattr(user, 'is_active', True))}
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
@@ -580,7 +583,7 @@ Two-step confirmation: ``payload.confirmation_name`` must equal
 the project's ``name`` exactly (case-sensitive). A mismatch
 returns 422 and nothing is deleted.
 
-Source: [backend/app/routers/projects.py:353](../../../backend/app/routers/projects.py#L353).
+Source: [backend/app/routers/projects.py:383](../../../backend/app/routers/projects.py#L383).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -595,6 +598,7 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=404, detail=str(exc))
 HTTPException(status_code=409, detail={'blockers': [h.sentence() for h in held]})
+HTTPException(status_code=409, detail={'blockers': [str(exc)]})
 HTTPException(status_code=409, detail={'blockers': exc.reasons})
 HTTPException(status_code=422, detail=str(exc))
 ```
@@ -686,7 +690,7 @@ QA lead is re-enabled by resetting its password from Members). Members
 keep their memberships; runs and history are untouched. 409 when the
 project is not archived.
 
-Source: [backend/app/routers/projects.py:308](../../../backend/app/routers/projects.py#L308).
+Source: [backend/app/routers/projects.py:338](../../../backend/app/routers/projects.py#L338).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

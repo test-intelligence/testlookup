@@ -5,6 +5,7 @@ import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DefectsPage from './DefectsPage'
+import { DEFECT_STATUS_OPTIONS } from '@/components/defects/defectTriage'
 import { reportViewFilters } from '@/components/reports/savedViewsModel'
 import type { SavedView } from '@/services/savedViewsService'
 import { useReleaseStore } from '@/store/releaseStore'
@@ -90,14 +91,14 @@ type IntegrationsHookResult = {
   error: unknown
   isLoading: boolean
 }
-const mockIntegrationsConfig = vi.fn<() => IntegrationsHookResult>(
+const mockIntegrationsConfig = vi.fn<(enabled?: boolean) => IntegrationsHookResult>(
   () => ({ config: undefined, error: undefined, isLoading: true }),
 )
 vi.mock('@/hooks/useIntegrationsConfig', async (importOriginal) => {
   // Keep the real jiraBridgeState — the mapping from config to badge is the
   // thing under test.
   const actual = await importOriginal<typeof import('@/hooks/useIntegrationsConfig')>()
-  return { ...actual, useIntegrationsConfig: () => mockIntegrationsConfig() }
+  return { ...actual, useIntegrationsConfig: (enabled?: boolean) => mockIntegrationsConfig(enabled) }
 })
 const suiteOptions = vi.hoisted(() => ({ names: [] as string[] }))
 vi.mock('@/hooks/useSuiteOptions', () => ({
@@ -311,6 +312,52 @@ describe('DefectsPage', () => {
 
     expect(await screen.findByText('Unknown')).toBeInTheDocument()
     expect(screen.queryByText('Connected')).not.toBeInTheDocument()
+  })
+
+  it('D-40: below QA lead the tab asks nothing, says who can tell, and links to no settings page', async () => {
+    const { useAuthStore } = await import('@/store/authStore')
+    const before = useAuthStore.getState().user
+    useAuthStore.setState({ user: { ...(before ?? {}), role: 'QA_ENGINEER' } as never })
+    try {
+      await mockRows([])
+      mockIntegrationsConfig.mockClear()
+      mockIntegrationsConfig.mockReturnValue({ config: undefined, error: undefined, isLoading: false })
+
+      renderWithDefects()
+
+      expect(await screen.findByText(/Only QA leads and admins can see whether Jira is connected/)).toBeInTheDocument()
+      // The hook is told not to fetch, so no 403 toast can appear.
+      expect(mockIntegrationsConfig).toHaveBeenCalled()
+      expect(mockIntegrationsConfig.mock.calls.every(([enabled]) => enabled === false)).toBe(true)
+      expect(document.querySelector('a[href="/settings/integrations"]')).toBeNull()
+    } finally {
+      useAuthStore.setState({ user: before })
+    }
+  })
+
+  it('D-40: a QA lead still reads the settings and gets the settings link', async () => {
+    const { useAuthStore } = await import('@/store/authStore')
+    const before = useAuthStore.getState().user
+    useAuthStore.setState({ user: { ...(before ?? {}), role: 'QA_LEAD' } as never })
+    try {
+      await mockRows([])
+      mockIntegrationsConfig.mockClear()
+      mockIntegrationsConfig.mockReturnValue({
+        config: {
+          jira_enabled: true, jira_domain: 'acme.atlassian.net', jira_email: 'qa@acme.test',
+          jira_token_set: true, jira_default_project_key: 'ACME',
+        },
+        error: undefined, isLoading: false,
+      })
+
+      renderWithDefects()
+
+      expect(await screen.findByText('Connected')).toBeInTheDocument()
+      expect(mockIntegrationsConfig.mock.calls.every(([enabled]) => enabled === true)).toBe(true)
+      expect(screen.getByRole('link', { name: 'Bridge settings →' })).toHaveAttribute('href', '/settings/integrations')
+    } finally {
+      useAuthStore.setState({ user: before })
+    }
   })
 
   it('says connected only with an enabled bridge that has a host and a credential', async () => {
@@ -1176,7 +1223,7 @@ describe('DefectsPage — row actions and the status vocabulary (DEF-01)', () =>
     const filter = screen.getByRole('tablist', { name: 'Status filter' })
     expect(heading()).toHaveTextContent(/^All defects\s*3 · sorted by/)
     fireEvent.click(within(filter).getByRole('tab', { name: /^Closed/ }))
-    expect(heading()).toHaveTextContent(/^Closed defects\s*1 · sorted by/)
+    expect(heading()).toHaveTextContent(/^Closed \/ invalid defects\s*1 · sorted by/)
     expect(heading()).not.toHaveTextContent(/^All defects/)
     // The All tab still counts everything.
     expect(within(filter).getByRole('tab', { name: /^All/ }).querySelector('[data-tab-count]')?.textContent).toBe('3')
@@ -1205,6 +1252,18 @@ describe('DefectsPage — row actions and the status vocabulary (DEF-01)', () =>
     fireEvent.click(within(filter).getByRole('tab', { name: /^Closed/ }))
     const rows = within(screen.getByRole('table', { name: 'Defects' })).getAllByRole('row').slice(1)
     expect(rows.map(r => r.querySelectorAll('td')[1].querySelector('span')?.textContent).sort()).toEqual(['defect closed', 'defect invalid'])
+  })
+
+  // D-39: the tab read "Closed" while the Change status dialog offers "Invalid" (and the row reads "Invalid").
+  it('D-39: every status the Change status dialog offers is named by a filter tab', async () => {
+    await mockRows([defect('open')])
+    renderDefects()
+    await screen.findByRole('table', { name: 'Defects' })
+    const tabNames = within(screen.getByRole('tablist', { name: 'Status filter' })).getAllByRole('tab')
+      .map(t => (t.textContent ?? '').replace(/\d+$/, '').trim().toLowerCase())
+    for (const option of DEFECT_STATUS_OPTIONS) {
+      expect(tabNames.some(name => name.includes(option.label.toLowerCase()))).toBe(true)
+    }
   })
 })
 
@@ -1384,7 +1443,7 @@ describe('DefectsPage — the page template (P3)', () => {
     const table = screen.getByRole('table', { name: 'Defects' })
     expect(table).toHaveTextContent('No defects in this project yet')
     expect(within(table).getByRole('link', { name: 'review your assigned failures' })).toHaveAttribute('href', '/my-failures')
-    expect(within(table).getByRole('link', { name: 'run an AI investigation' })).toHaveAttribute('href', '/deep-investigate')
+    expect(within(table).getByRole('link', { name: 'run a deep investigation' })).toHaveAttribute('href', '/deep-investigate')
   })
 })
 

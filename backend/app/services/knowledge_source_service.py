@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import urlparse
 
 import structlog
@@ -30,6 +30,19 @@ ALLOWLIST_SETTINGS_KEY = "knowledge_rag.domain_allowlist"
 
 VALID_SOURCE_TYPES = {e.value for e in KnowledgeSourceType}
 VALID_CLASSIFICATIONS = {e.value for e in KnowledgeClassification}
+
+#: Source types fetched over HTTP from a caller-supplied URL. The domain
+#: allow-list applies to all of them, on create and again at fetch time.
+# Source types that name an issue in the deployment's one Jira account.
+JIRA_SOURCE_TYPES = frozenset({
+    KnowledgeSourceType.JIRA_ISSUE.value,
+    KnowledgeSourceType.JIRA_EPIC.value,
+})
+
+URL_SOURCE_TYPES = frozenset({
+    KnowledgeSourceType.INTERNAL_URL.value,
+    KnowledgeSourceType.EXTERNAL_URL.value,
+})
 
 
 # ── Feature gate ──────────────────────────────────────────────────────────────
@@ -145,6 +158,24 @@ async def list_sources(
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
+async def _require_jira_issue_in_scope(
+    db: AsyncSession, project_id: uuid.UUID, canonical_url: str, external_id: Optional[str], user: User,
+) -> None:
+    """422 unless the Jira issue a new source names is one ``user`` may read from ``project_id``."""
+    from app.services import defect_jira_service
+    from app.services.connectors.base import ConnectorFetchError
+    from app.services.connectors.jira_connector import JiraKnowledgeConnector
+
+    try:
+        issue_key = JiraKnowledgeConnector()._extract_issue_key(canonical_url, external_id)
+    except ConnectorFetchError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="A Jira source needs a Jira issue key such as ABC-123, as its id or inside its URL.",
+        ) from exc
+    await defect_jira_service.assert_jira_key_allowed(db, project_id, issue_key, user)
+
+
 async def create_source(
     db: AsyncSession,
     project_id: uuid.UUID,
@@ -182,8 +213,38 @@ async def create_source(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    # RAG-3: Enforce domain allowlist for external URLs
-    if source_type == KnowledgeSourceType.EXTERNAL_URL.value:
+    # For an uploaded document canonical_url is the object key in the shared
+    # knowledge bucket: it must sit under this project's prefix. The connector
+    # repeats the check at fetch time for rows stored before this one existed.
+    if source_type == KnowledgeSourceType.UPLOADED_DOC.value:
+        from app.services.connectors.document_connector import uploaded_document_key_error
+
+        key_error = uploaded_document_key_error(canonical_url, project_id)
+        if key_error is not None:
+            raise HTTPException(status_code=422, detail=key_error)
+
+    # A Jira source names an issue the deployment's one Jira account will read
+    # into this project's knowledge base: the issue must be in the Jira project
+    # this caller may reach from this project (the rule filing and linking use).
+    # run_sync repeats the check for rows stored before this one existed.
+    if source_type in JIRA_SOURCE_TYPES:
+        await _require_jira_issue_in_scope(db, project_id, canonical_url, payload.get("external_id"), user)
+
+    # A Confluence page is read with the deployment's one Confluence account.
+    # The page's space is only known once it has been fetched, so the sync
+    # makes the real decision (connectors/confluence_connector.py); here a
+    # project with no approved space at all is told so before a row exists.
+    if source_type == KnowledgeSourceType.CONFLUENCE_PAGE.value:
+        if not await confluence_spaces_for_project(db, project_id):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"No Confluence space is approved for this project. {CONFLUENCE_SCOPE_HINT}",
+            )
+
+    # RAG-3: enforce the domain allow-list for both URL source types. The type
+    # is a label the caller picks and both are fetched by the same public-only
+    # connector, so "internal_url" gets no exemption.
+    if source_type in URL_SOURCE_TYPES:
         allowlist = await get_domain_allowlist(db)
         _validate_url_domain(canonical_url, allowlist)
 
@@ -364,12 +425,97 @@ async def set_domain_allowlist(db: AsyncSession, domains: list[str]) -> list[str
     return cleaned
 
 
+# ── Confluence space scope (security review 2026-11-20, TL-01) ────────────────
+#
+# A Confluence source is fetched with the deployment's one Confluence account,
+# which usually reads far more spaces than any single TestLookup project
+# should. Project membership says who may ADD a source to a project; it says
+# nothing about which Confluence content that project may copy. An ADMIN
+# states that here: the spaces every project may read (``default``) and, per
+# project, the spaces that project may read instead (``projects``).
+#
+# Nothing is approved until an ADMIN approves it: with no entry, a Confluence
+# page is neither accepted as a source nor fetched by a sync. ``*`` in a list
+# is the explicit "any space the account reads" exception.
+
+CONFLUENCE_SPACE_SCOPE_SETTINGS_KEY = "knowledge_rag.confluence_space_scope"
+ANY_CONFLUENCE_SPACE = "*"
+CONFLUENCE_SCOPE_HINT = (
+    "An administrator approves Confluence spaces with "
+    "PUT /api/v1/knowledge-sources/governance/confluence-spaces."
+)
+
+
+def _clean_space_keys(keys: Any) -> list[str]:
+    if not isinstance(keys, (list, tuple, set, frozenset)):
+        return []
+    return sorted({str(k).strip().upper() for k in keys if isinstance(k, str) and k.strip()})
+
+
+async def get_confluence_space_scope(db: AsyncSession) -> dict[str, Any]:
+    """``{"default": [...], "projects": {project_id: [...]}}`` as stored; empty when unset or unreadable."""
+    row = (
+        await db.execute(select(AppSetting.value).where(AppSetting.key == CONFLUENCE_SPACE_SCOPE_SETTINGS_KEY))
+    ).scalar_one_or_none()
+    stored: Any = {}
+    if isinstance(row, dict):
+        stored = row
+    elif row:
+        try:
+            stored = json.loads(row)
+        except (json.JSONDecodeError, TypeError):
+            stored = {}
+    if not isinstance(stored, dict):
+        stored = {}
+    projects = stored.get("projects")
+    return {
+        "default": _clean_space_keys(stored.get("default")),
+        "projects": {
+            str(pid): _clean_space_keys(keys) for pid, keys in (projects.items() if isinstance(projects, dict) else [])
+        },
+    }
+
+
+async def set_confluence_space_scope(
+    db: AsyncSession, default: list[str], projects: dict[str, list[str]],
+) -> dict[str, Any]:
+    """Stage the Confluence space scope. Handler commits."""
+    cleaned = {
+        "default": _clean_space_keys(default),
+        "projects": {str(uuid.UUID(str(pid))): _clean_space_keys(keys) for pid, keys in projects.items()},
+    }
+    setting = (
+        await db.execute(select(AppSetting).where(AppSetting.key == CONFLUENCE_SPACE_SCOPE_SETTINGS_KEY))
+    ).scalar_one_or_none()
+    # The column is JSON: the mapping is stored as it is, not as a string of JSON.
+    if setting:
+        setting.value = cleaned
+    else:
+        db.add(AppSetting(key=CONFLUENCE_SPACE_SCOPE_SETTINGS_KEY, value=cleaned))
+    logger.info(
+        "confluence_space_scope_updated",
+        default_count=len(cleaned["default"]), project_count=len(cleaned["projects"]),
+    )
+    return cleaned
+
+
+async def confluence_spaces_for_project(db: AsyncSession, project_id: Any) -> frozenset[str]:
+    """The Confluence space keys ``project_id`` may read (upper case; may hold ``*``; empty = none).
+
+    A project with its own entry uses that entry alone, also when it is empty:
+    an ADMIN can take a project out of the default.
+    """
+    scope = await get_confluence_space_scope(db)
+    own = scope["projects"].get(str(project_id))
+    return frozenset(scope["default"] if own is None else own)
+
+
 def _validate_url_domain(url: str, allowlist: list[str]) -> None:
-    if not allowlist:
-        return  # empty allowlist = permissive
-    parsed = urlparse(url)
-    hostname = (parsed.hostname or "").lower()
-    if not any(hostname == d or hostname.endswith(f".{d}") for d in allowlist):
+    # Same rule the URL connector applies at fetch time (empty list = permissive).
+    from app.services.connectors.url_connector import url_host_on_allowlist
+
+    if not url_host_on_allowlist(url, allowlist):
+        hostname = (urlparse(url).hostname or "").lower()
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Domain '{hostname}' is not in the approved domain allowlist",

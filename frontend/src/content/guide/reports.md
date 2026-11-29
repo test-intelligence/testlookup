@@ -40,7 +40,7 @@ The deep pipeline ends with a critic that checks the report against the plan the
 
 > **Important.** If that verification fails, the report is **withheld** rather than published, and the run is marked `partial`. A missing report is a deliberate signal, not a glitch.
 
-Every AI report is also a **review request** for a human. Until a QA lead accepts it, the report carries a **Draft: awaiting human review** banner; see [Your inbox and approvals](/docs/inbox#ai-reports).
+Every run report is also a **review request** for a human. Until a QA lead accepts it, the report carries a **Draft: awaiting human review** banner; see [Your inbox and approvals](/docs/inbox#run-reports).
 
 ## Freshness and regeneration
 
@@ -83,7 +83,7 @@ The email goes through the mail server saved in **Settings › Notifications** (
 
 ## Value metrics
 
-**Reports → Value** (`/value-metrics`, titled **Value Metrics**) answers "what is this saving us": an estimate of **engineer-hours saved** over the window you pick (7, 14, 30 or 90 days, or a year), its full-time equivalent, a monthly trend, and the counters behind it (**Defects grouped**, **Duplicates avoided**, **Flaky tests found**, **Releases blocked**, **AI reports**). The headline follows the window picker like the counters do, and says which window it covers (`Eng-hours saved · last 14 days`). **How is this calculated?** opens the full method.
+**Reports → Value** (`/value-metrics`, titled **Value Metrics**) answers "what is this saving us": an estimate of **engineer-hours saved** over the window you pick (7, 14, 30 or 90 days, or a year), its full-time equivalent, a monthly trend, and the counters behind it (**Defects grouped**, **Duplicates avoided**, **Flaky tests found**, **Releases blocked**, **Run reports**). The headline follows the window picker like the counters do, and says which window it covers (`Eng-hours saved · last 14 days`). **How is this calculated?** opens the full method.
 
 ### How the hours are estimated
 
@@ -95,7 +95,7 @@ Hours saved is the sum of three parts, each *count × minutes ÷ 60*:
 | **Quarantine** | Runs whose every failing test was in an active quarantine at the time (a proxy for "runs not blocked") | 30 per run |
 | **Dedup** | Duplicate failures absorbed into an existing cluster (cluster size minus one) | 15 per duplicate |
 
-The full-time equivalent divides the hours by 173.2 working hours a month. AI analyses are shown for context but not multiplied into any part, so a failure is not counted twice.
+The full-time equivalent divides the hours by 173.2 working hours a month. Analyses are shown for context but not multiplied into any part, so a failure is not counted twice.
 
 Read it honestly:
 

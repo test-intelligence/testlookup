@@ -462,6 +462,141 @@ def _backend_no_print() -> list[Violation]:
     return violations
 
 
+#: The two modules that own the role ladder (enterprise roles E00).
+_RANK_HELPER_HOMES = {"backend/app/core/permissions.py", "backend/app/core/deps.py"}
+
+
+def _is_user_role_member(node: ast.AST) -> bool:
+    """``UserRole.X`` or ``UserRole.X.value``."""
+    if isinstance(node, ast.Attribute) and node.attr == "value":
+        node = node.value
+    return (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "UserRole"
+    )
+
+
+def _is_viewer(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant) and node.value == "VIEWER":
+        return True
+    if isinstance(node, ast.Attribute) and node.attr == "value":
+        node = node.value
+    return _is_user_role_member(node) and isinstance(node, ast.Attribute) and node.attr == "VIEWER"
+
+
+#: The SPA modules that own the role order (enterprise roles E00): the role-aware helpers, the vocabulary, and
+#: the shell's rank-only hook (kept as small as it was: the eager bundle has a few bytes of headroom).
+_FRONTEND_ROLE_ORDER_HOMES = {
+    "frontend/src/lib/roles.ts",
+    "frontend/src/types/permissions.ts",
+    "frontend/src/hooks/usePermissions.ts",
+}
+_FRONTEND_ROLE_ORDER_INDEX = re.compile(r"\bROLE_ORDER\.indexOf\(")
+_FRONTEND_RANK_LIST = re.compile(
+    r"\[\s*['\"]VIEWER['\"]\s*,\s*['\"]TESTER['\"]\s*,\s*['\"]QA_ENGINEER['\"]\s*,\s*['\"]QA_LEAD['\"]\s*,\s*['\"]ADMIN['\"]"
+)
+
+
+def _frontend_single_role_order(root: Optional[Path] = None) -> list[Violation]:
+    """The SPA ranks roles only through ``src/lib/roles.ts`` (``roleRank`` / ``roleAtLeast``).
+
+    The frontend twin of ``backend.single-role-rank-helper``: a page that kept its
+    own ``ROLE_ORDER`` ranked a job role (RELEASE_MANAGER, ...) at -1 -- below
+    VIEWER -- and offered or hid controls differently from the server. Fails,
+    outside ``lib/roles.ts``, ``types/permissions.ts`` (where ``RANK_ROLES``
+    lives) and ``hooks/usePermissions.ts`` (the shell's rank-only hook), on
+    ``ROLE_ORDER.indexOf(`` and on an array literal of the five ranks in order. Test files are skipped (they may spell the ladder out on purpose);
+    comment lines are skipped.
+    """
+    root = root or (REPO_ROOT / "frontend" / "src")
+    violations: list[Violation] = []
+    for path in iter_files(root, (".ts", ".tsx")):
+        try:
+            rel = path.relative_to(REPO_ROOT).as_posix()
+        except ValueError:
+            rel = path.as_posix()
+        if rel in _FRONTEND_ROLE_ORDER_HOMES or ".test." in path.name:
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for number, line in enumerate(lines, 1):
+            stripped = line.lstrip()
+            if stripped.startswith(("//", "*", "/*")):
+                continue
+            if _FRONTEND_ROLE_ORDER_INDEX.search(line):
+                violations.append(Violation(
+                    path, number, "ROLE_ORDER.indexOf(...) — rank a role with roleRank / roleAtLeast from @/lib/roles",
+                ))
+            elif _FRONTEND_RANK_LIST.search(line):
+                violations.append(Violation(
+                    path, number, "a literal list of the five ranks — use RANK_ROLES from @/types/permissions",
+                ))
+    return violations
+
+
+def _backend_single_role_rank_helper(root: Optional[Path] = None) -> list[Violation]:
+    """Every rank lookup goes through ``app.core.permissions.rank_index``.
+
+    The ladder (VIEWER < TESTER < QA_ENGINEER < QA_LEAD < ADMIN) used to be copied
+    into five modules, each indexing it its own way. A role that is not a rung --
+    RELEASE_MANAGER, PROJECT_MANAGER, PRODUCT_MANAGER, DEVELOPER, AGENT -- then
+    ranked below VIEWER in one copy, at -1 in another (where a QA lead could
+    GRANT it), and skipped the provisioning ceiling in a third. Now
+    ``rank_index`` places every role (job roles count as VIEWER) and only
+    ``core/permissions.py`` and ``core/deps.py`` hold the ladder.
+
+    Fails, outside those two modules, on: ``_ROLE_ORDER.index(...)``; a list
+    literal of three or more ``UserRole`` members (another copy of the order);
+    and a comparison of a role with VIEWER (``== UserRole.VIEWER`` /
+    ``== "VIEWER"``), a deny check a job role would slip past because it is not
+    literally VIEWER. AST-based: comments, docstrings and multi-line lists are
+    handled.
+    """
+    root = root or (REPO_ROOT / "backend" / "app")
+    violations: list[Violation] = []
+    for path in iter_files(root, (".py",)):
+        try:
+            rel = path.relative_to(REPO_ROOT).as_posix()
+        except ValueError:
+            rel = path.as_posix()
+        if rel in _RANK_HELPER_HOMES:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError):
+            continue
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "index"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "_ROLE_ORDER"
+            ):
+                violations.append(Violation(
+                    path, node.lineno,
+                    "_ROLE_ORDER.index(...) — rank a role with app.core.permissions.rank_index",
+                ))
+            elif isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) >= 3 and all(
+                _is_user_role_member(e) for e in node.elts
+            ):
+                violations.append(Violation(
+                    path, node.lineno,
+                    "a literal list of UserRole members — use app.core.permissions.LADDER (or a set of the roles you mean)",
+                ))
+            elif isinstance(node, ast.Compare) and any(
+                isinstance(op, (ast.Eq, ast.NotEq)) for op in node.ops
+            ) and any(_is_viewer(side) for side in (node.left, *node.comparators)):
+                violations.append(Violation(
+                    path, node.lineno,
+                    "a role compared with VIEWER — a job role is not literally VIEWER; compare rank_index(role)",
+                ))
+    return violations
+
+
 _DIRECT_TRIAGE_RE = re.compile(
     r"\brun_triage_agent\s*\(|"
     r"\bRulesEngine\s*\(\s*\)\s*\.classify_test\s*\(|"
@@ -2353,7 +2488,9 @@ def _frontend_no_page_modals() -> list[Violation]:
 
 _HEDGING_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 _HEDGING_LINE_COMMENT_RE = re.compile(r"//.*$", re.MULTILINE)
-_HEDGING_JSX_COMMENT_RE = re.compile(r"\{\s*/\*.*?\*/\s*\}", re.DOTALL)
+# Never across a `*/`: with `.*?` a `{` before a `/**` doc comment ran on to a much later `*/ }`
+# and blanked everything between (batch 6 review: 300 lines of AISuggestion.tsx went unseen).
+_HEDGING_JSX_COMMENT_RE = re.compile(r"\{\s*/\*(?:(?!\*/).)*\*/\s*\}", re.DOTALL)
 
 # Verdict phrasings. Each entry is (pattern, why). They are deliberately
 # narrow: they fire on copy that asserts the cause is KNOWN, and stay silent
@@ -2452,6 +2589,241 @@ def _frontend_ai_output_hedging() -> list[Violation]:
             for pattern, why in _AI_HEDGING_PATTERNS:
                 if pattern.search(line):
                     violations.append(Violation(path, lineno, why))
+    return violations
+
+
+# ── frontend.ai-word-allowlisted (product findings 2026-11-21, D-13) ─────────
+#
+# "AI" on a screen is a claim that a language model answered. The default install has no model, and
+# the rules engine's answers read "AI Triage Result", "AI-suggested", "AI-classified" until D-13. The
+# guard: a hard-coded "AI" (the word, case-sensitive) in a string literal or in JSX text of a
+# frontend/src/**/*.tsx file (tests, specs and fixtures excluded) must match an entry below. An entry
+# is (relpath, text): it tolerates every literal / JSX text of that file that EQUALS the text (spaces
+# collapsed), so moving a line is a no-op, while a new or reworded sentence with "AI" fails. An entry
+# that matches nothing is itself a violation, so a fixed string never leaves a silent hole.
+#
+# Every entry below is a reviewed true use: a model-only feature, text shown only when a model answered,
+# or the name of a settings page. The D-13 follow-ups (the analysis called "AI" whatever engine
+# answered) were reworded to plain words; a new entry needs the same kind of reason.
+#
+# Blind spots, accepted: .ts files (copy models such as runsList/aiVerdict.ts) are not scanned; text
+# assembled at run time, or read from a map or the API, is not seen; the naive comment strip
+# (_strip_ts_comments) truncates a line at a `//` inside a string.
+_AI_WORD_RE = re.compile(r"\bAI\b")
+_AI_WORD_JSX_TEXT_RE = re.compile(r"[>}]([^<>{}`]*)[<{]")
+_AI_WORD_ROOT = "frontend/src"
+# Key: (relpath, the whole literal / JSX text, whitespace-collapsed). Value: why it may say "AI".
+_AI_WORD_ALLOWED: dict[tuple[str, str], str] = {
+    ('frontend/src/components/ai/AISuggestion.tsx', 'AI-suggested'):
+        "producedByWord's label for a language model's answer (or no engine recorded, model-only features)",
+    ('frontend/src/components/ai/AISuggestion.tsx', 'AI-suggested output'):
+        "producedByWord's aria-label for a language model's answer",
+    ('frontend/src/components/ai/AISuggestion.tsx', 'is not used, because the AI settings fix the engine'):
+        'names the settings page ("AI settings"), not a result',
+    ('frontend/src/components/ai/AIAnalysisPanel.tsx', 'AI summary generated'):
+        'shown only when confidence_why.is_llm_inference (a model answered)',
+    ('frontend/src/components/ai/AIAnalysisPanel.tsx', 'Uses the AI provider configured for this deployment — the failure details are sent to it'):
+        'shown only when the deployment sends failures to a configured provider (ai_offline_mode false)',
+    ('frontend/src/components/chat/AssistantMessageExtras.tsx', 'Written by the AI copilot from the data it could read — a suggestion to verify, not a verdict.'):
+        'the chat copilot is a language model',
+    ('frontend/src/components/fixer/FixAttemptsSection.tsx', 'Settings → AI Agents'):
+        'names the AI Agents settings page',
+    ('frontend/src/components/investigator/InvestigatorCockpit.tsx', 'This narrative was generated by the Investigator AI agent. Verify against the linked evidence.'):
+        "the Investigator is a model-only agent; Settings → AI Agents is the page's name",
+    ('frontend/src/components/investigator/InvestigatorCockpit.tsx', 'AI-generated'):
+        "the Investigator is a model-only agent; Settings → AI Agents is the page's name",
+    ('frontend/src/components/investigator/InvestigatorCockpit.tsx', 'The Investigator agent is disabled for this project — enable it in Settings → AI Agents'):
+        "the Investigator is a model-only agent; Settings → AI Agents is the page's name",
+    ('frontend/src/components/investigator/InvestigatorCockpit.tsx', 'Settings → AI Agents'):
+        "the Investigator is a model-only agent; Settings → AI Agents is the page's name",
+    ('frontend/src/components/releases/SyncReleasesDialog.tsx', 'Offline mode is on, so releases cannot be synced from GitHub, GitLab or Jira. An administrator can turn offline mode off in Settings › AI.'):
+        'names the AI settings page (Settings › AI), where offline mode lives',
+    ('frontend/src/pages/ChatPage.tsx', 'Choose a project before using AI chat so every answer and model call stays in that project scope.'):
+        'Ask AI chat answers only with a language model',
+    ('frontend/src/pages/ChatPage.tsx', 'Ask AI conversation'):
+        'Ask AI chat answers only with a language model',
+    ('frontend/src/pages/ChatPage.tsx', 'Chat is unavailable in ML mode. Switch to LLM or Auto mode in Settings > AI Configuration.'):
+        'Ask AI chat answers only with a language model',
+    ('frontend/src/pages/ChatPage.tsx', 'Chat is unavailable in Rules mode. Switch to LLM or Auto mode in Settings > AI Configuration.'):
+        'Ask AI chat answers only with a language model',
+    ('frontend/src/pages/dev/UxPrimitivesPage.tsx', 'AI verdicts'):
+        'dev-only primitives page',
+    ('frontend/src/pages/inbox/ApprovalsTab.tsx', 'Open AI agents settings'):
+        'names the AI Agents settings page',
+    ('frontend/src/pages/inbox/CaseApprovals.tsx', 'for the case editor and its AI quality review.'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/ReleaseGatePage.tsx', 'AI Reasoning'):
+        'shown only in LLM mode (isLLMAvailable)',
+    ('frontend/src/pages/RunDetailPage.tsx', 'Ask AI about this run'):
+        'opens Ask AI, the model-only chat',
+    ('frontend/src/pages/settings/AgentActivityPage.tsx', 'Every run by a governed AI agent — like the Investigator — lands here with its trigger, mode, token/cost spend, and the actions it proposed or took. Trigger an investigation from the Deep Investigation page, or enable auto-triggers under Settings → AI Agents.'):
+        'governed agents such as the Investigator are model-only',
+    ('frontend/src/pages/settings/AIAgentsPage.tsx', 'AI Agents'):
+        "the AI Agents settings page's own name",
+    ('frontend/src/pages/settings/AIAgentsPage.tsx', 'AI agents'):
+        "the same page's tab bar label (enterprise roles E01): it names the page",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'LLM (AI Agent)'):
+        'the LLM mode option, which is a model',
+    ('frontend/src/pages/settings/AIConfigPage.tsx',
+     'Machine Learning and Rules-Based change how failures are analysed and turn off Ask AI. '
+     'Buttons that write with a model, such as AI Create Plan and AI Generate Test Cases, still use '
+     'the configured model. To keep those on a local model, turn on offline mode.'):
+        'D-58: names Ask AI, AI Create Plan and AI Generate Test Cases by their labels; each runs only on a model',
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'Could not load AI configuration'):
+        "the AI settings page's own name",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'AI configuration saved'):
+        "the AI settings page's own name",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'Failed to save AI configuration: ${detail}'):
+        "the AI settings page's own name",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'Failed to save AI configuration'):
+        "the AI settings page's own name",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'AI Configuration'):
+        "the AI settings page's own name",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'LLM provider, model selection, and AI pipeline settings'):
+        "the AI settings page's own subtitle",
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'Choose how test failures are classified and summarized. Non-LLM modes work without any external AI service.'):
+        'sets the model modes apart from the model-free ones',
+    ('frontend/src/pages/settings/AIConfigPage.tsx', 'human labels needed). Until your team confirms or corrects more verdicts, ML mode largely reproduces the LLM&apos;s behavior rather than learning from your corrections. Label composition is tracked per model on the AI Evaluation dashboard.'):
+        "names the AI Evaluation dashboard, a settings page; the verdicts themselves are no longer called AI",
+    ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'AI Evaluation Dashboard'):
+        "the AI evaluation settings page's own name",
+    ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'Measure AI output quality: precision, recall, agreement, and drift over time.'):
+        "the AI evaluation page's own subtitle; the page exists to grade the model's verdicts",
+    ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'AI evaluation'):
+        "the AI evaluation settings page's own name",
+    ('frontend/src/pages/settings/AIEvalDashboardPage.tsx', 'Human-AI Agreement (30d)'):
+        "a panel of the AI evaluation page, which exists to grade the model's verdicts",
+    ('frontend/src/pages/settings/ProjectDataPage.tsx', 'Runs the test-runs delete and then also wipes the project’s catalog, RAG-authored data, releases, policies, and baselines. The project, its members, API keys, and AI/SSO config survive — everything else is reset.'):
+        'names the AI and SSO settings, which the reset keeps',
+    ('frontend/src/pages/settings/ProjectDataPage.tsx', 'AI configuration, SSO configuration'):
+        'names the stored AI settings',
+    ('frontend/src/pages/settings/SeedDataPage.tsx', 'These controls are only available in the dev environment. Seed data includes demo users, projects, test runs, AI analysis, defects, and coverage snapshots.'):
+        'dev-only page',
+    ('frontend/src/pages/SettingsPage.tsx', 'Your account, the project, its integrations and the AI'):
+        'names the AI settings area',
+    ('frontend/src/pages/test-management/AIGenerateModal.tsx', 'Failed to start AI generation'):
+        'test-case generation runs only on a language model',
+    ('frontend/src/pages/test-management/AIGenerateModal.tsx', 'AI Generate Test Cases'):
+        'test-case generation runs only on a language model',
+    ('frontend/src/pages/test-management/AIGenerateModal.tsx', 'Describe a requirement to cover, a module or code path to exercise, or a defect to write regression cases for. The AI will generate test cases and save them as drafts in your review queue.'):
+        'test-case generation runs only on a language model',
+    ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'AI review failed'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'AI review complete'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'The AI review completed, but the review queue could not be refreshed. The completed control remains disabled locally.'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'AI Score:'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'AI reviewed'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'AI Review'):
+        'the test-case quality review runs only on a language model',
+    ('frontend/src/pages/test-management/CaseHistoryPanel.tsx', 'AI'):
+        'source chip of a case a language model generated',
+    ('frontend/src/pages/test-management/KnowledgeGenerationTab.tsx', 'Settings &gt; AI Configuration'):
+        'names the AI settings page',
+    ('frontend/src/pages/test-management/StrategyTab.tsx', 'Generate Test Strategy with AI'):
+        'strategy generation runs only on a language model',
+    ('frontend/src/pages/test-management/StrategyTab.tsx', 'Generate a comprehensive AI-powered test strategy for your project'):
+        'strategy generation runs only on a language model',
+    ('frontend/src/pages/test-management/StrategyTab.tsx', 'AI Generated'):
+        'strategy generation runs only on a language model',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI Review'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI review complete'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI review failed'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI Score:'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'Run AI analysis to score this test case and get improvement suggestions.'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'Run AI Review'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'Choose a project to run an AI review.'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI review needs the Tester role or above.'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI Generate'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI generated'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI is building the test plan…'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI built the test plan.'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+    ('frontend/src/pages/TestManagementPage.tsx', 'AI Create Plan'):
+        'generation, review and plan creation run only on a language model (row 17 keeps "AI Create Plan")',
+}
+
+
+def _ai_word_texts(code: str) -> list[tuple[int, str]]:
+    """``(offset, text)`` of every string literal and JSX text in comment-stripped code that holds
+    the word "AI". The text is whitespace-collapsed so an entry need not copy line breaks."""
+    hits: list[tuple[int, str]] = []
+    spans: list[tuple[int, int]] = []
+    for m in _NPM_STRING_RE.finditer(code):
+        spans.append((m.start(), m.end()))
+        body = m.group(0)[1:-1]
+        word = _AI_WORD_RE.search(body)
+        if word:
+            hits.append((m.start() + 1 + word.start(), " ".join(body.split())))
+    starts = [s for s, _ in spans]
+
+    def _in_literal(offset: int) -> bool:
+        i = bisect.bisect_right(starts, offset) - 1
+        return i >= 0 and spans[i][0] < offset < spans[i][1]
+
+    # JSX text: between `>` / `}` and `<` / `{`. A stretch of CODE between two braces can match too;
+    # it counts only when an "AI" in it is outside every string literal (else the literal reported it).
+    for m in _AI_WORD_JSX_TEXT_RE.finditer(code):
+        body = m.group(1)
+        outside = [w for w in _AI_WORD_RE.finditer(body) if not _in_literal(m.start(1) + w.start())]
+        if outside:
+            hits.append((m.start(1) + outside[0].start(), " ".join(body.split())))
+    hits.sort()
+    return hits
+
+
+def _frontend_ai_word_allowlisted(
+    root: Optional[Path] = None,
+    allowed: Optional[dict[tuple[str, str], str]] = None,
+) -> list[Violation]:
+    """A hard-coded "AI" in user-visible frontend copy is on the reviewed allow-list (D-13)."""
+    root = REPO_ROOT if root is None else root
+    allowed = _AI_WORD_ALLOWED if allowed is None else allowed
+    violations: list[Violation] = []
+    used: set[tuple[str, str]] = set()
+    by_file: dict[str, set[str]] = {}
+    for rel, phrase in allowed:
+        by_file.setdefault(rel, set()).add(phrase)
+    for path in sorted(iter_files(root / _AI_WORD_ROOT, (".tsx",))):
+        name = path.name
+        rel = path.relative_to(root).as_posix()
+        if ".test." in name or ".spec." in name or "__fixtures__" in rel or "/src/test/" in rel:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        code = _strip_ts_comments(text)
+        phrases = by_file.get(rel, set())
+        for offset, literal in _ai_word_texts(code):
+            if literal in phrases:
+                used.add((rel, literal))
+                continue
+            violations.append(Violation(
+                path, code.count("\n", 0, offset) + 1,
+                f'"AI" in UI copy: "{_truncate(literal, 80)}"',
+            ))
+    for rel, phrase in sorted(set(allowed) - used):
+        violations.append(Violation(
+            root / rel, 0,
+            f'allow-list entry ({rel!r}, {phrase!r}) no longer matches any copy: delete it',
+        ))
     return violations
 
 
@@ -3227,6 +3599,186 @@ def _backend_project_scope_guard_placement() -> list[Violation]:
                         ),
                     )
                 )
+    return violations
+
+
+#: Write routes in ``backend/app/routers`` that state no role, each with the
+#: reason a role does not apply. ``(file, "*")`` covers every write route of a
+#: file that is one of these kinds throughout. The list is reviewed like a
+#: baseline: a new entry is a decision, and the guard reports an entry that no
+#: longer matches a route, so it only shrinks when a route gains a role.
+_ROLE_FREE_WRITE_ROUTES: dict[tuple[str, str], str] = {
+    # Whole files: public sign-in, the caller's own account, machine credentials.
+    ("auth.py", "*"): "sign-in, invitation, password and the caller's own account: no role applies",
+    ("mfa.py", "*"): "the caller's own second factor",
+    ("scim.py", "*"): "SCIM provisioning, authenticated by a SCIM bearer token, not a user role",
+    ("stream.py", "*"): "streaming ingest, authenticated by a project API key",
+    ("ingest.py", "*"): "report ingest, authenticated by a project API key",
+    ("webhooks.py", "*"): "storage event webhook, authenticated by its shared secret",
+    ("chat.py", "*"): "the caller's own chat sessions",
+    ("digests.py", "*"): "the caller's own digest subscriptions",
+    ("saved_views.py", "*"): "the caller's own saved views",
+    # The caller's own things.
+    ("notifications.py", "upsert_preference"): "the caller's own notification preferences",
+    ("notifications.py", "update_preference"): "the caller's own notification preferences",
+    ("notifications.py", "delete_preference"): "the caller's own notification preferences",
+    ("notifications.py", "mark_read"): "the caller's own notification history",
+    ("notifications.py", "mark_all_read"): "the caller's own notification history",
+    ("notifications.py", "send_test"): "a test message to the caller's own channel",
+    ("search.py", "clear_recent_searches"): "the caller's own recent searches",
+    ("subject_erasure_requests.py", "file_my_erasure_request"): "the caller's own data-subject request",
+    ("subject_erasure_requests.py", "withdraw_my_erasure_request"): "the caller's own data-subject request",
+    ("subject_rights.py", "start_my_data_export"): "the caller's own data export",
+    ("onboarding.py", "track_usage_event"): "a usage event about the caller",
+    # Read-shaped POSTs: nothing is written but a ticket, a preview or an export of what the caller can read.
+    ("agent_invoke.py", "issue_invocation_stream_ticket"): "a short-lived ticket to read an invocation's events",
+    ("project_data_download.py", "issue_project_export_download_ticket"): "a download ticket for a job the caller can read",
+    ("compliance_packs.py", "verify_compliance_pack"): "verifies a pack's signature; writes nothing",
+    ("ownership.py", "preview_source_roots"): "a preview; writes nothing",
+    ("release_attribution_rules.py", "preview_attribution_rule"): "a preview; writes nothing",
+    ("workflows.py", "validate_workflow"): "validates a workflow; writes nothing",
+    ("summary_report.py", "request_summary_report_export"): "an export of a report the caller can read",
+    ("summary_report.py", "retry_summary_report_export"): "an export of a report the caller can read",
+    ("run_intelligence.py", "refresh_intelligence"): "recomputes a run's cached analysis for a reader of the run",
+    ("onboarding.py", "detect_progress"): "recomputes the checklist from stored data; sets nothing a reader chooses",
+    # A role checked in the handler or its service, where it depends on the request.
+    ("feedback.py", "submit_feedback"): "feedback_service applies the correction-role rule to what the body plants",
+    ("feedback.py", "update_feedback"): "feedback_service applies the correction-role rule to what the body plants",
+    ("my_failures.py", "reassign_assigned_failure"): "the my-failures service requires QA lead in the failure's project",
+    ("my_failures.py", "update_failure_triage_status"): "the my-failures service checks the assignee or a QA lead",
+    ("search.py", "trigger_reindex"): "the handler checks QA lead for a project and admin for the instance",
+    ("reports.py", "revoke_share_link_endpoint"): "require_link_access: the link's creator, a project member or an admin",
+    # Callbacks and machine endpoints that carry their own credential.
+    ("feedback.py", "jira_resolution_webhook"): "Jira webhook, authenticated by its shared secret",
+    ("github_app.py", "github_app_setup_callback"): "GitHub App setup redirect, checked by its state token",
+    ("live.py", "ingest_live_event"): "live runner events, authenticated by an API key or webhook secret",
+    ("observability.py", "receive_frontend_telemetry"): "browser telemetry; stores no user choice",
+    ("sso.py", "saml_single_logout_post_binding"): "SAML single logout from the identity provider",
+    ("sso.py", "saml_acs"): "SAML assertion consumer: sign-in, before any role exists",
+    ("sso.py", "exchange_sso_code"): "SSO code exchange: sign-in, before any role exists",
+}
+
+#: ``require_permission(`` (enterprise roles E00) is a ``require_role`` guard whose floor comes from the
+#: permission catalogue.
+_ROLE_MARKERS = ("require_role(", "require_project_role(", "require_instance_admin(", "require_permission(")
+#: A handler whose role depends on the body checks it with this helper.
+_ROLE_BODY_MARKERS = ("holds_role_for_project_write(",)
+_MUTATING_DECORATORS = {"post", "put", "patch", "delete"}
+
+
+def _role_free_write_routes(routers: Path) -> list[tuple[Path, int, str, str, str]]:
+    """``(path, line, file, function, method path)`` of every write route that states no role."""
+    found: list[tuple[Path, int, str, str, str]] = []
+    for path in sorted(routers.rglob("*.py")):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        # Module-level names bound to a role dependency (``_lead = require_role(...)``),
+        # and routers created with a role in their own ``dependencies=[...]``.
+        role_aliases: set[str] = set()
+        role_routers: set[str] = set()
+        for node in tree.body:
+            if not isinstance(node, ast.Assign):
+                continue
+            seg = ast.get_source_segment(text, node.value) or ""
+            names = {t.id for t in node.targets if isinstance(t, ast.Name)}
+            if any(marker in seg for marker in _ROLE_MARKERS):
+                if "APIRouter(" in seg:
+                    role_routers |= names
+                else:
+                    role_aliases |= names
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for dec in node.decorator_list:
+                if not (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and dec.func.attr in _MUTATING_DECORATORS
+                ):
+                    continue
+                owner = dec.func.value.id if isinstance(dec.func.value, ast.Name) else ""
+                dec_src = ast.get_source_segment(text, dec) or ""
+                defaults = [d for d in (*node.args.defaults, *node.args.kw_defaults) if d is not None]
+                args_src = chr(10).join(ast.get_source_segment(text, d) or "" for d in defaults)
+                body_src = chr(10).join(ast.get_source_segment(text, s) or "" for s in node.body)
+                signature = dec_src + chr(10) + args_src
+                if (
+                    owner in role_routers
+                    or any(marker in signature for marker in _ROLE_MARKERS)
+                    or any(f"Depends({alias})" in signature for alias in role_aliases)
+                    or any(marker in body_src for marker in _ROLE_BODY_MARKERS)
+                ):
+                    continue
+                route = dec.args[0].value if dec.args and isinstance(dec.args[0], ast.Constant) else ""
+                found.append((path, node.lineno, path.name, node.name, f"{dec.func.attr.upper()} {route}".strip()))
+    return found
+
+
+def _backend_write_routes_state_a_role(
+    root: Optional[Path] = None,
+    allowed: Optional[dict[tuple[str, str], str]] = None,
+) -> list[Violation]:
+    """Every write route states a role, or is on a reviewed list with its reason.
+
+    The product-findings review of 2026-11-21 swept every ``@router.post``,
+    ``put``, ``patch`` and ``delete`` in ``backend/app/routers`` and found
+    write routes guarded by project membership alone: a VIEWER skipped the
+    team's setup steps for everyone (``POST /onboarding/{project}/skip``) and
+    planted training labels (``POST /projects/{project}/fix-outcomes``). Each
+    was a route added without ``require_role``, and nothing made that fail.
+
+    A route passes when its decorator or signature carries ``require_role(``,
+    ``require_project_role(`` or ``require_instance_admin(`` (directly, through
+    a module-level alias, or through its router's ``dependencies=[...]``), or
+    when its body checks a request-dependent role with
+    ``holds_role_for_project_write(``. Any other write route must be listed in
+    ``_ROLE_FREE_WRITE_ROUTES`` with the reason no role applies (the caller's
+    own data, a read-shaped POST, a machine credential, a sign-in step).
+
+    The runtime twin is ``backend/tests/regression/test_write_routes_state_a_role.py``
+    (user-session routes, from the real dependency trees). This one is static,
+    covers every route including API-key and public ones, and keeps a reason
+    next to each exemption.
+    """
+    base = root or REPO_ROOT
+    allowed = _ROLE_FREE_WRITE_ROUTES if allowed is None else allowed
+    routers = base / "backend" / "app" / "routers"
+    if not routers.is_dir():
+        return []
+    violations: list[Violation] = []
+    used: set[tuple[str, str]] = set()
+    for path, line, file_name, func, method_path in _role_free_write_routes(routers):
+        for key in ((file_name, func), (file_name, "*")):
+            if key in allowed:
+                used.add(key)
+                break
+        else:
+            violations.append(
+                Violation(
+                    file=path,
+                    line=line,
+                    message=(
+                        f"write route {method_path} ({func}) states no role: add "
+                        "Depends(require_role(UserRole.X)), or list it in "
+                        "_ROLE_FREE_WRITE_ROUTES with the reason no role applies"
+                    ),
+                )
+            )
+    guard_file = Path(__file__).resolve()
+    for file_name, func in sorted(set(allowed) - used):
+        violations.append(
+            Violation(
+                file=guard_file,
+                line=0,
+                message=(
+                    f"_ROLE_FREE_WRITE_ROUTES lists {file_name}:{func}, which no longer "
+                    "matches a role-free write route: delete the entry (the list only shrinks)"
+                ),
+            )
+        )
     return violations
 
 
@@ -4547,6 +5099,79 @@ def _repo_no_private_markers() -> list[Violation]:
                     violations.append(Violation(
                         path, lineno, "contains a real-looking qai_ API key — "
                         "use qai_your_api_key_here"))
+    return violations
+
+
+# ── repo.no-bare-name-package-install ────────────────────────────────────────
+#
+# The SDK, the CLI and the JavaScript reporter are not published to PyPI or npm
+# (RELEASING.md), and their names are free for anyone to register. A shipped
+# line that says `pip install testlookup-reporter` therefore installs whatever
+# a stranger publishes under that name, usually inside a CI job that holds an
+# API key. Only installs from a path, a wheel, a tarball or a git URL may be
+# written down.
+_BARE_INSTALL_RE = re.compile(
+    r"\b(?:pip3?|npm|pnpm|yarn)\s+(?:install|i|add)\b"
+    r"(?:\s+-{1,2}[A-Za-z][\w-]*(?:=\S+)?)*"            # flags such as -U, --save-dev
+    r"\s+['\"`]?(@?testlookup[\w.\-/]*)(.*)",
+    re.IGNORECASE,
+)
+_ARCHIVE_SUFFIXES = (".whl", ".tgz", ".tar.gz", ".zip")
+# `name @ git+https://...` / `name @ https://...` / `name @ file:...` (PEP 508 direct reference).
+_DIRECT_REFERENCE_RE = re.compile(r"^(?:\[[^\]]*\])?\s*@\s*(?:git\+|https?://|file:)")
+# Files that NAME the bare form to detect it.
+_BARE_INSTALL_EXEMPT = {
+    "scripts/quality_gate.py",
+    "scripts/test_quality_gate.py",
+}
+# Lines that name the bare form to say it must NOT be used: (path, text on the line).
+_BARE_INSTALL_MENTIONS: tuple[tuple[str, str], ...] = (
+    ("frontend/src/components/onboarding/firstRunSteps.ts",
+     "rather than `pip install testlookup-cli`"),
+    ("frontend/src/components/live/sdkSnippets.test.ts",
+     "not.toMatch(/npm install testlookup-reporter"),
+)
+
+
+def _is_bare_name_install(line: str) -> bool:
+    match = _BARE_INSTALL_RE.search(line)
+    if not match:
+        return False
+    target, rest = match.group(1), match.group(2)
+    if target.startswith("@"):
+        return True                       # a scoped npm name, never a path
+    target = target.rstrip(".,;:")
+    if "/" in target or target.lower().endswith(_ARCHIVE_SUFFIXES):
+        return False                      # a path, a wheel or a tarball
+    return not _DIRECT_REFERENCE_RE.match(rest)
+
+
+def _repo_no_bare_name_package_install() -> list[Violation]:
+    files = _git_ls_files()
+    if len(files) < 100:
+        return [Violation(REPO_ROOT / ".gitignore", 0,
+                          "git ls-files returned too little to check")]
+    violations: list[Violation] = []
+    for rel in files:
+        if rel in _BARE_INSTALL_EXEMPT or Path(rel).suffix.lower() in _TEXT_SUFFIX_SKIP:
+            continue
+        path = REPO_ROOT / rel
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "testlookup" not in text.lower():
+            continue
+        mentions = [needle for mention_rel, needle in _BARE_INSTALL_MENTIONS if mention_rel == rel]
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if not _is_bare_name_install(line):
+                continue
+            if any(needle in line for needle in mentions):
+                continue
+            violations.append(Violation(
+                path, lineno,
+                "installs a testlookup package by bare name; the name is not "
+                "registered on PyPI or npm, so anyone could publish under it"))
     return violations
 
 
@@ -7308,6 +7933,23 @@ GUARDS: list[Guard] = [
         ),
     ),
     Guard(
+        name="frontend.ai-word-allowlisted",
+        description=(
+            "A hard-coded \"AI\" in a string literal or JSX text of frontend/src/**/*.tsx "
+            "(tests excluded) that is not on the reviewed allow-list: \"AI\" claims a "
+            "language model answered."
+        ),
+        check=_frontend_ai_word_allowlisted,
+        fix_hint=(
+            "Say what produced the result: producedByWord()/engineLabel() from "
+            "components/ai/AISuggestion for an engine-dependent label, or a neutral "
+            "word (\"Triage result\", \"Failures by category\", \"Verdict\"). A use that "
+            "is true (the text shows only when a model answered, or names a feature "
+            "only a model can do) goes in _AI_WORD_ALLOWED as (relpath, text) with a "
+            "one-line reason, reviewed in the PR."
+        ),
+    ),
+    Guard(
         name="frontend.all-projects-literal",
         description="Literal 'all' assigned to project_id — never send to backend.",
         check=_frontend_all_projects_literal,
@@ -7441,6 +8083,44 @@ GUARDS: list[Guard] = [
         description="Access checks must not sit inside an `if not project_id` branch.",
         check=_backend_project_scope_guard_placement,
         fix_hint="Call resolve_project_scope(db, user, project_id) unconditionally; it 403s a non-admin naming a project they cannot access.",
+    ),
+    Guard(
+        name="backend.write-routes-state-a-role",
+        description=(
+            "Every POST/PUT/PATCH/DELETE route in backend/app/routers states a role (require_role, "
+            "require_project_role, require_instance_admin, or a body check with "
+            "holds_role_for_project_write), or is in _ROLE_FREE_WRITE_ROUTES with its reason."
+        ),
+        check=_backend_write_routes_state_a_role,
+        fix_hint=(
+            "Add Depends(require_role(UserRole.X)) or Depends(require_permission(Permission.X)) to the route. "
+            "Only when no role applies (the caller's own data, a read-shaped POST, a machine credential, a "
+            "sign-in step) add it to _ROLE_FREE_WRITE_ROUTES with that reason."
+        ),
+    ),
+    Guard(
+        name="backend.single-role-rank-helper",
+        description=(
+            "Outside app/core/permissions.py and app/core/deps.py: no _ROLE_ORDER.index(...), no literal list "
+            "of 3+ UserRole members, no role compared with VIEWER (enterprise roles E00)."
+        ),
+        check=_backend_single_role_rank_helper,
+        fix_hint=(
+            "Rank a role with app.core.permissions.rank_index(role) (job roles count as VIEWER); use "
+            "permissions.LADDER for the order; compare rank_index(role) == 0 instead of role == VIEWER."
+        ),
+    ),
+    Guard(
+        name="frontend.single-role-order",
+        description=(
+            "Outside src/lib/roles.ts, src/types/permissions.ts and src/hooks/usePermissions.ts: no "
+            "ROLE_ORDER.indexOf(...) and no literal list of the five ranks (enterprise roles E00)."
+        ),
+        check=_frontend_single_role_order,
+        fix_hint=(
+            "Rank a role with roleRank / roleAtLeast from @/lib/roles (job roles count as VIEWER); use RANK_ROLES "
+            "from @/types/permissions for the order."
+        ),
     ),
     Guard(
         name="backend.cloud-providers-are-priced",
@@ -7833,6 +8513,20 @@ GUARDS: list[Guard] = [
             "repo-relative paths, a documented placeholder (qai_your_api_key_here), "
             "and put site addresses in local site configuration "
             "(TESTLOOKUP_K3S_ENV)."
+        ),
+    ),
+    Guard(
+        name="repo.no-bare-name-package-install",
+        description=(
+            "No tracked file tells a reader to `pip install testlookup...` or "
+            "`npm install testlookup...` by bare name; the names are not registered."
+        ),
+        check=_repo_no_bare_name_package_install,
+        fix_hint=(
+            "Write the supported install: a path (`pip install ./cli`, "
+            "`pip install .` in the SDK directory), the wheel or tarball the "
+            "deployment serves, or `name @ git+https://...`. A line that names the "
+            "bare form only to warn against it goes in _BARE_INSTALL_MENTIONS."
         ),
     ),
     Guard(

@@ -7,7 +7,7 @@
  *  - an edited-after-approval case is marked on its row's meta line and in the
  *    pane's subtitle (review on only);
  *  - Plans › Link Suite links the Active (approved / active) manual cases by
- *    default; `Include cases that are not Active` adds the other non-retired
+ *    default; `Also add cases that are not Approved or Active` adds the other non-retired
  *    ones; a deprecated / archived case is never linked; a row without
  *    `lifecycle_status` counts as not Active; the toast names what was left
  *    out; nothing Active says how to link the others;
@@ -198,11 +198,11 @@ const PLAN: TestPlan = {
 }
 const ITEMS: TestPlanItem[] = [
   {
-    id: 'item-1', plan_id: 'plan-1', test_case_id: 'c-1aaaaaaa', order_index: 0, execution_status: 'passed',
+    id: 'item-1', plan_id: 'plan-1', test_case_id: 'c-1aaaaaaa', order_index: 0, execution_status: 'passed', test_case_title: 'Pay by card',
     executed_at: '2026-10-05T00:00:00Z', executed_case_version: 1, case_version: 2, created_at: '2026-10-01T00:00:00Z',
   },
   {
-    id: 'item-2', plan_id: 'plan-1', test_case_id: 'c-2bbbbbbb', order_index: 1, execution_status: 'not_run',
+    id: 'item-2', plan_id: 'plan-1', test_case_id: 'c-2bbbbbbb', order_index: 1, execution_status: 'not_run', test_case_title: null,
     executed_case_version: null, case_version: 1, created_at: '2026-10-01T00:00:00Z',
   },
 ]
@@ -236,7 +236,7 @@ async function linkSuite(includeNotActive = false) {
   const form = await screen.findByRole('region', { name: 'Link Test Suite to Plan' })
   const select = await within(form).findByRole('combobox')
   fireEvent.change(select, { target: { value: 'Checkout' } })
-  if (includeNotActive) fireEvent.click(within(form).getByRole('checkbox', { name: 'Include cases that are not Active' }))
+  if (includeNotActive) fireEvent.click(within(form).getByRole('checkbox', { name: 'Also add cases that are not Approved or Active' }))
   fireEvent.click(within(form).getByRole('button', { name: 'Link Suite' }))
 }
 
@@ -260,7 +260,8 @@ describe('/test-management Plans (W28)', () => {
       data: id ? history : undefined, isLoading: false, error: undefined, mutate: vi.fn(),
     } as unknown as ReturnType<typeof useTestCaseHistory>))
     service.listSuites.mockResolvedValue([
-      { suite_name: 'Checkout', test_count: 5, passed_count: 5, failed_count: 0, last_run_at: null, last_run_id: null, pass_rate: 100 },
+      { suite_name: 'Checkout', test_count: 5, authored_count: 3, passed_count: 5, failed_count: 0, last_run_at: null, last_run_id: null, pass_rate: 100 },
+      { suite_name: 'Cart', test_count: 8, authored_count: 0, passed_count: 8, failed_count: 0, last_run_at: null, last_run_id: null, pass_rate: 100 },
     ])
     service.addPlanItem.mockResolvedValue({} as TestPlanItem)
   })
@@ -272,7 +273,16 @@ describe('/test-management Plans (W28)', () => {
     const table = await openPlan()
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['#', 'Test Case', 'Status', 'Ran against', 'Actions'])
     const first = within(table).getAllByRole('row')[1]
-    expect(within(first).getAllByRole('cell')[2]).toHaveTextContent('passed')
+    expect(within(first).getAllByRole('cell')[2]).toHaveTextContent('Passed')
+  })
+
+  it('D-62 / S-E-3: a plan row names its case and its status in words, never an id slice or an enum', async () => {
+    const table = await openPlan()
+    const [, first, second] = within(table).getAllByRole('row')
+    expect(within(first).getAllByRole('cell')[1]).toHaveTextContent(/^Pay by card$/)
+    expect(within(second).getAllByRole('cell')[1]).toHaveTextContent(/^Deleted test case$/)
+    expect(within(second).getAllByRole('cell')[2]).toHaveTextContent(/^Not run$/)
+    expect(table.textContent).not.toMatch(/c-1aaaaa|c-2bbbbb|not_run|not run/)
   })
 
   it('a version button opens that version\'s steps in a row under the item, one at a time', async () => {
@@ -287,6 +297,19 @@ describe('/test-management Plans (W28)', () => {
     expect(table.querySelector('[data-plan-item-version-row]')).toBeNull()
   })
 
+  it('D-61: the Link Suite form names Approved and Active, and each option counts authored cases, not run tests', async () => {
+    await openPlan()
+    fireEvent.click(screen.getByRole('button', { name: 'Link Suite' }))
+    const form = await screen.findByRole('region', { name: 'Link Test Suite to Plan' })
+    expect(form).toHaveTextContent("Adds the suite's Approved and Active authored cases to this plan.")
+    expect(form).toHaveTextContent('Deprecated and Archived cases are never added.')
+    expect(form).not.toHaveTextContent('(the others when you tick the box)')
+    const select = await within(form).findByRole('combobox')
+    const options = within(select).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toEqual(['— Select a suite —', 'Checkout (3 authored cases)', 'Cart (no authored cases)'])
+    expect(within(form).getByRole('checkbox', { name: 'Also add cases that are not Approved or Active' })).not.toBeChecked()
+  })
+
   it('Link Suite links only the Active cases by default and says how many were left out', async () => {
     service.getSuiteCases.mockResolvedValue({
       items: [
@@ -298,7 +321,7 @@ describe('/test-management Plans (W28)', () => {
     await linkSuite()
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
     expect(service.addPlanItem.mock.calls.map((c) => c[1])).toEqual([{ test_case_id: 'm-active' }, { test_case_id: 'm-approved' }])
-    expect(toast.success).toHaveBeenCalledWith('Linked 2 test cases from "Checkout" · 2 not Active left out')
+    expect(toast.success).toHaveBeenCalledWith('Linked 2 test cases from "Checkout" · 2 not Approved or Active left out')
   })
 
   it('the box adds the non-retired others; a retired case is never linked', async () => {
@@ -328,7 +351,7 @@ describe('/test-management Plans (W28)', () => {
     } as never)
     await linkSuite()
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'No Active test cases in "Checkout". Tick "Include cases that are not Active" to link the others.',
+      'No Approved or Active cases in "Checkout". Tick "Also add cases that are not Approved or Active" to add the others.',
     ))
     expect(service.addPlanItem).not.toHaveBeenCalled()
   })

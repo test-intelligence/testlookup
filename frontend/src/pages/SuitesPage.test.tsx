@@ -142,6 +142,24 @@ describe('SuitesPage', () => {
     expect(screen.getByText('4')).toBeInTheDocument()
   })
 
+  // D-26: the subtitle described a default suite the list did not have (it is created lazily).
+  it('D-26: the subtitle names "the default suite" only when a default row is listed', () => {
+    const { unmount } = renderPage({
+      data: { items: [makeSuite({ name: 'auth-api', test_case_count: 10 })], total: 1 },
+      isLoading: false,
+      error: undefined,
+    })
+    expect(screen.queryByText(/The default suite catches/)).toBeNull()
+    expect(screen.getByText(/Tests that arrive without a suite name are filed in a default suite, created when the first one arrives\./)).toBeInTheDocument()
+    unmount()
+    renderPage({
+      data: { items: [makeSuite({ name: 'auth-api' }), makeSuite({ name: 'All Tests', is_default: true })], total: 2 },
+      isLoading: false,
+      error: undefined,
+    })
+    expect(screen.getByText(/The default suite catches new cases ingested without an explicit suite name\./)).toBeInTheDocument()
+  })
+
   it('renders the error state when the API rejects', () => {
     renderPage({
       data: undefined,
@@ -325,6 +343,31 @@ describe('SuitesPage — run columns (P4)', () => {
     expect(cell(row, 'pass-rate')).toHaveTextContent('—')
     expect(cell(row, 'last-run')).toHaveTextContent('—')
     expect(cell(row, 'failing')).toHaveTextContent('0')
+  })
+
+  it('D-59: authored cases show beside the test count and leave the run columns alone', () => {
+    mockUseSuiteAggregates.mockReturnValue(aggregates([auth({ authored_count: 2 })]))
+    renderPage({ data: SUITES, isLoading: false, error: undefined })
+    const row = rowOf('auth-api')
+    expect(row.querySelector('[data-authored-count]')).toHaveTextContent('2 authored')
+    expect(cell(row, 'pass-rate')).toHaveTextContent('75.0%')
+    expect(cell(row, 'failing')).toHaveTextContent('1')
+    // A suite without authored cases names none.
+    expect(rowOf('All Tests').querySelector('[data-authored-count]')).toBeNull()
+  })
+
+  it('D-59: a suite of authored cases only has not run: every run cell a dash, never 0 failing', () => {
+    mockUseSuiteAggregates.mockReturnValue(aggregates([auth({
+      authored_count: 3, test_count: 0, passed_count: 0, failed_count: 0, pass_rate: null,
+      last_run_at: null, last_run_id: null, run_count: 0, total_executions: 0,
+    })]))
+    renderPage({ data: SUITES, isLoading: false, error: undefined })
+    const row = rowOf('auth-api')
+    expect(row.querySelector('[data-authored-count]')).toHaveTextContent('3 authored')
+    const runDashes = within(row).getAllByTitle('Only authored cases so far: no run has reported this suite yet')
+    expect(runDashes).toHaveLength(4)
+    for (const dash of runDashes) expect(dash).toHaveTextContent('—')
+    expect(cell(row, 'owner')).toHaveTextContent('Dana Lead')
   })
 
   it('the aggregates read failed: the page says the run columns are empty because of it', () => {

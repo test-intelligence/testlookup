@@ -13,7 +13,7 @@ from __future__ import annotations
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,7 @@ from app.models.postgres import (
 )
 import structlog
 
-from app.services.connectors.base import ConnectorFetchError, FetchedContent
+from app.services.connectors.base import ConnectorFetchError, ConnectorScopeRefused, FetchedContent
 from app.services.connectors.registry import bind_to_deployment, get_connector
 
 logger = structlog.get_logger(__name__)
@@ -48,12 +48,27 @@ _STALE_THRESHOLDS_HOURS: dict[str, int] = {
 
 # Source types whose sync fetches from an EXTERNAL / hosted system over the
 # network. These must not egress when ``AI_OFFLINE_MODE`` is on. ``INTERNAL_URL``
-# (same-network by definition) and ``UPLOADED_DOC`` (read from local/MinIO) are
-# deliberately excluded — they don't reach hosted services.
+# is in the set: the type is only a label the caller picks, and it is fetched
+# by the same connector as ``EXTERNAL_URL``, which refuses private addresses,
+# so such a source can only ever reach a public host. Only ``UPLOADED_DOC``
+# (read from the deployment's own object storage) is left out.
 _EXTERNAL_FETCH_TYPES: frozenset[str] = frozenset({
     KnowledgeSourceType.JIRA_ISSUE.value,
     KnowledgeSourceType.JIRA_EPIC.value,
     KnowledgeSourceType.CONFLUENCE_PAGE.value,
+    KnowledgeSourceType.INTERNAL_URL.value,
+    KnowledgeSourceType.EXTERNAL_URL.value,
+})
+
+# Source types read through the deployment's one Jira account.
+_JIRA_FETCH_TYPES: frozenset[str] = frozenset({
+    KnowledgeSourceType.JIRA_ISSUE.value,
+    KnowledgeSourceType.JIRA_EPIC.value,
+})
+
+# Source types fetched by the URL connector, which takes the domain allow-list.
+_URL_FETCH_TYPES: frozenset[str] = frozenset({
+    KnowledgeSourceType.INTERNAL_URL.value,
     KnowledgeSourceType.EXTERNAL_URL.value,
 })
 
@@ -113,7 +128,51 @@ async def run_sync(
 
         # Fetch content via connector
         connector = await bind_to_deployment(get_connector(source.source_type), db)
-        content = await connector.fetch_content(source.canonical_url, source.external_id)
+        fetch_kwargs: dict[str, Any] = {}
+        if source.source_type in _URL_FETCH_TYPES:
+            # The ADMIN domain allow-list as it is now: the connector applies
+            # it to the stored URL (a row created before the rule, or before
+            # the list was tightened) and to every redirect target.
+            from app.services import knowledge_source_service
+
+            fetch_kwargs["allowed_domains"] = await knowledge_source_service.get_domain_allowlist(db)
+        if source.source_type in _JIRA_FETCH_TYPES:
+            # The project's own Jira key, when it has one, is the only Jira
+            # project its sources may read: a source stored before that rule
+            # (or before the key was set) with another project's issue is not
+            # fetched, and an epic's children are read inside the key only.
+            # A project without a key is not narrowed here: a QA lead may have
+            # named another Jira project on purpose, and a sync has no caller.
+            from app.services import defect_jira_service
+            from app.services.connectors.jira_connector import JiraKnowledgeConnector
+
+            scope = await defect_jira_service.jira_key_scope(db, source.project_id, None)
+            if scope.project_key:
+                issue_key = JiraKnowledgeConnector()._extract_issue_key(source.canonical_url, source.external_id)
+                refusal = scope.refusal(issue_key)
+                if refusal is not None:
+                    raise ConnectorScopeRefused(refusal)
+                fetch_kwargs["jira_project_key"] = scope.project_key
+        if source.source_type == KnowledgeSourceType.CONFLUENCE_PAGE.value:
+            # The Confluence spaces an ADMIN approved for this project, as they
+            # are now: read at every sync, so a space taken off the list stops
+            # being fetched, and a source stored before the rule is held to it.
+            # The connector compares them with the space of the page Confluence
+            # returns, before any of the page is read.
+            from app.services import knowledge_source_service
+
+            allowed_spaces = await knowledge_source_service.confluence_spaces_for_project(db, source.project_id)
+            if not allowed_spaces:
+                raise ConnectorScopeRefused(
+                    "No Confluence space is approved for this project, so the page was not fetched. "
+                    + knowledge_source_service.CONFLUENCE_SCOPE_HINT,
+                )
+            fetch_kwargs["allowed_space_keys"] = allowed_spaces
+        if source.source_type == KnowledgeSourceType.UPLOADED_DOC.value:
+            # The object key must sit under the source's own project; the
+            # document connector refuses any other key before reading storage.
+            fetch_kwargs["project_id"] = source.project_id
+        content = await connector.fetch_content(source.canonical_url, source.external_id, **fetch_kwargs)
 
         # Check for unchanged content (skip if not initial sync)
         if content.content_hash == previous_hash and trigger != "on_create":
@@ -224,6 +283,29 @@ async def run_sync(
         duration_ms = int((time.monotonic() - t_start) * 1000)
         source.sync_status = KnowledgeSyncStatus.FAILED.value
         source.sync_error = str(exc)[:500]
+
+        if isinstance(exc, ConnectorScopeRefused):
+            # The project is not entitled to this content (any more): what an
+            # earlier sync indexed for the source must stop being retrieved,
+            # not only stop being refreshed. Retrieval requires an active
+            # chunk row. The stored hash is cleared so that a later, allowed
+            # sync indexes the content again instead of skipping it as
+            # unchanged. A failure here must not hide the refusal itself.
+            try:
+                from app.services.knowledge_chunking_service import retire_chunks_for_source
+
+                retired = await retire_chunks_for_source(db, source.id)
+                source.content_hash = None
+                if retired:
+                    logger.warning(
+                        "knowledge_source_scope_refused_chunks_retired",
+                        source_id=str(source.id), retired=retired,
+                    )
+            except Exception as retire_exc:  # noqa: BLE001
+                logger.error(
+                    "knowledge_source_scope_refused_retire_failed",
+                    source_id=str(source.id), error=str(retire_exc),
+                )
 
         event = KnowledgeSyncEvent(
             source_id=source.id,

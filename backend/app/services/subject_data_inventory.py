@@ -274,11 +274,17 @@ _D_WORK: tuple[Location, ...] = (
     _ref("releases", "created_by_id", "Releases they created"),
     _ref("test_suite_owners", "owner_user_id", "Suites they own", open_item=True),
     _ref("flaky_quarantine_requests", "owner_user_id", "Quarantined tests they own", open_item=True),
+    _ref("flaky_quarantine_requests", "proposed_by_user_id", "Quarantines they proposed"),
     _ref("flaky_quarantine_requests", "approved_by_user_id", "Quarantines they approved"),
     _ref("flaky_quarantine_requests", "rejected_by_user_id", "Quarantines they rejected"),
     _ref("knowledge_sources", "owner_id", "Knowledge sources they own", open_item=True),
     _ref("projects", "manager_user_id", "Projects they manage", open_item=True),
     _ref("projects", "default_qa_lead_user_id", "Projects where they are the default QA lead"),
+    # Enterprise roles E01: an AI agent's sponsor (an open responsibility: erasing the sponsor revokes the agents),
+    # who granted an agent's permissions, and the agent's own grants (an agent is a users row, not a person).
+    _ref("users", "sponsor_user_id", "AI agents they sponsor", open_item=True),
+    _ref("agent_permission_grants", "granted_by_user_id", "AI agent permissions they granted"),
+    _ref("agent_permission_grants", "agent_user_id", "Permissions granted to them as an AI agent"),
     _ref("projects", "archived_by_user_id", "Projects they archived"),
 )
 _D_AI: tuple[Location, ...] = (
@@ -385,6 +391,17 @@ _E_POSTGRES: tuple[Location, ...] = (
          label="Component owner maps", reason=_NOT_ACCOUNT),
     _row("service_ownership_rules", "team_contact", match="value", export_as="none", category=None,
          erase="out_of_scope", label="Team contacts on ownership rules", reason=_NOT_ACCOUNT),
+    _row("pipeline_event_outbox", "payload", match="none", export_as="none", category=None,
+         erase="keep_record", label="Pending pipeline timeline evidence",
+         reason="Pending redacted delivery data follows the source project and run retention."),
+    _row("upload_dispatch_receipts", "actor_digest", match="none", export_as="none", category=None,
+         erase="keep_record", label="Upload retry identity digests",
+         reason="A hashed account UUID scopes upload retries without retaining account names or credentials. "
+                "Unresolved work retains recovery custody; cleaned terminal receipts become eligible for expiry after 30 days."),
+    _row("upload_dispatch_receipts", "task_kwargs", match="none", export_as="none", category=None,
+         erase="keep_record", label="Recoverable upload metadata",
+         reason="CI report metadata contains source-system labels rather than account identity. "
+                "Queued content and recovery metadata are removed after durable terminal outcome."),
 )
 _E_OBJECTS: tuple[Location, ...] = (
     _store("objects:subject-exports/", "objects", match="id_key", erase="delete", label="Their data exports",
@@ -524,6 +541,7 @@ NOT_A_PERSON: dict[str, str] = {
     "service_ownership_rules.service_name": _TEAM,
     "service_ownership_rules.team_name": _TEAM,
     "sso_configurations.display_name": "an identity provider's name — not a person",
+    "sso_configurations.link_existing_accounts_by_email": "an on/off switch of the configuration — not a person",
     "suite_executions.suite_name": _TEST,
     "suite_membership_events.suite_name": _TEST,
     "suite_membership_events.test_name": _TEST,
@@ -574,6 +592,7 @@ WRITERS: dict[tuple[str, str], str] = {
     ("app/routers/analytics.py", "kw:triggered_by"): "transient: a Celery task argument rendered into the owner "
                                                      "e-mail's \"Flagged by\" line; never stored",
     ("app/routers/api_keys.py", "kw:actor_name"): _IDE,
+    ("app/services/agent_principal_service.py", "kw:actor_name"): _IDE,
     ("app/routers/app_settings.py", "kw:actor_name"): _IDE,
     ("app/routers/auth.py", "User.email"): "users.*",
     ("app/routers/auth.py", "User.full_name"): "users.*",
@@ -618,6 +637,7 @@ WRITERS: dict[tuple[str, str], str] = {
     ("app/services/retention_hold_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/retention_hold_service.py", "attr:released_by_name"): "retention_holds.released_by_name",
     ("app/services/retention_instance_service.py", "SettingsAuditLog.actor_name"): _SET,
+    ("app/services/identity_retention_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/settings_audit_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/share_link_service.py", "ReportShareLink.created_by_name"): "report_share_links.created_by_name",
     ("app/services/test_management_audit_service.py", "TestCaseAuditLog.actor_name"): "test_case_audit_logs.actor_name",

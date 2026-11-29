@@ -2289,7 +2289,8 @@ export function OwnerCell({ owner, userId }: { owner: string | null; userId: str
       </span>
     )
   }
-  const initials = userId.slice(0, 2).toUpperCase()
+  // S-E-3: the server names every owner it can resolve (full name, else username);
+  // an id it could not resolve (a deleted user) reads "Unknown user", never hex.
   const c = avatarColorForName(userId)
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
@@ -2299,9 +2300,9 @@ export function OwnerCell({ owner, userId }: { owner: string | null; userId: str
         className="inline-flex items-center justify-center rounded-full font-bold text-2xs h-[1.8em] w-[1.8em]"
         style={{ background: c.bg, color: c.fg }}
       >
-        {initials}
+        ?
       </span>
-      <span className="truncate" title={userId}>{userId.slice(0, 8)}</span>
+      <span className="truncate" title={userId}>Unknown user</span>
     </span>
   )
 }
@@ -2396,9 +2397,15 @@ function EmptyStateBlock({
 
 // ─── Plan Items Expanded View ─────────────────────────────────────────────────
 
-interface PlanItemsViewProps { planId: string; onMutate: () => void; projectId?: string | null }
+interface PlanItemsViewProps {
+  planId: string
+  onMutate: () => void
+  projectId?: string | null
+  /** D-57: linking a suite and recording an execution are TESTER on the API. */
+  canWrite?: boolean
+}
 
-function PlanItemsView({ planId, onMutate, projectId = null }: PlanItemsViewProps) {
+function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }: PlanItemsViewProps) {
   const { data: items, isLoading, mutate } = usePlanItems(planId)
   const [executing, setExecuting] = useState<string | null>(null)
   const [showLinkSuite, setShowLinkSuite] = useState(false)
@@ -2427,20 +2434,26 @@ function PlanItemsView({ planId, onMutate, projectId = null }: PlanItemsViewProp
     // W29a UIX-03: a skipped RESULT is the skipped hue (was muted grey).
     skipped: 'text-[var(--status-skipped)]',
   }
+  // S-E-3: the stored status in words, not the enum with its underscores replaced.
+  const EXEC_LABELS: Record<string, string> = {
+    not_run: 'Not run', passed: 'Passed', failed: 'Failed', blocked: 'Blocked', skipped: 'Skipped',
+  }
 
   if (isLoading) return <div className="flex justify-center py-4"><LoadingSpinner size="sm" /></div>
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-end">
-        <button
-          onClick={() => setShowLinkSuite(true)}
-          className="btn-secondary flex items-center gap-1.5 text-xs"
-        >
-          <Layers className="h-3.5 w-3.5" /> Link Suite
-        </button>
-      </div>
-      {showLinkSuite && (
+      {canWrite && (
+        <div className="flex items-center justify-end">
+          <button
+            onClick={() => setShowLinkSuite(true)}
+            className="btn-secondary flex items-center gap-1.5 text-xs"
+          >
+            <Layers className="h-3.5 w-3.5" /> Link Suite
+          </button>
+        </div>
+      )}
+      {canWrite && showLinkSuite && (
         <LinkSuiteModal
           planId={planId}
           projectId={projectId}
@@ -2468,10 +2481,11 @@ function PlanItemsView({ planId, onMutate, projectId = null }: PlanItemsViewProp
             <Fragment key={item.id}>
             <tr className="table-row">
               <td className="td text-[var(--color-text-muted)]">{idx + 1}</td>
-              <td className="td text-[var(--color-text-secondary)]">{item.test_case_id.slice(0, 8)}…</td>
+              {/* D-62: the case's title (the list read's join), never a slice of its id. */}
+              <td className="td text-[var(--color-text-secondary)]" title={item.test_case_id}>{item.test_case_title || 'Deleted test case'}</td>
               <td className="td">
-                <span className={clsx('text-xs font-medium capitalize', EXEC_COLORS[item.execution_status] ?? 'text-[var(--color-text-muted)]')}>
-                  {item.execution_status.replace(/_/g, ' ')}
+                <span className={clsx('text-xs font-medium', EXEC_COLORS[item.execution_status] ?? 'text-[var(--color-text-muted)]')}>
+                  {EXEC_LABELS[item.execution_status] ?? item.execution_status.replace(/_/g, ' ')}
                 </span>
               </td>
               <td className="td whitespace-nowrap">
@@ -2483,7 +2497,7 @@ function PlanItemsView({ planId, onMutate, projectId = null }: PlanItemsViewProp
               </td>
               <td className="td text-right">
                 <div className="flex items-center justify-end gap-1">
-                  {['passed','failed','blocked'].map(s => (
+                  {canWrite && ['passed','failed','blocked'].map(s => (
                     <button
                       key={s}
                       disabled={executing === item.id}
@@ -2518,6 +2532,19 @@ function PlanItemsView({ planId, onMutate, projectId = null }: PlanItemsViewProp
 
 // ─── Link Suite Modal ─────────────────────────────────────────────────────────
 
+// D-61: say what the form links in the words a case's status chip uses. "Active"
+// alone read as false: Approved cases link with the box unticked (RUNNABLE_STATES).
+const LINK_SUITE_DESCRIPTION =
+  "Adds the suite's Approved and Active authored cases to this plan. Tick the box to add its other authored cases too. Deprecated and Archived cases are never added."
+const LINK_SUITE_OTHERS_LABEL = 'Also add cases that are not Approved or Active'
+
+/** D-61: the count is the suite's authored cases (what the form links), never its run tests. */
+function linkSuiteOptionLabel(s: { suite_name: string; authored_count?: number }): string {
+  if (s.authored_count === undefined) return s.suite_name
+  const n = s.authored_count
+  return `${s.suite_name} (${n === 0 ? 'no' : n} authored case${n === 1 ? '' : 's'})`
+}
+
 interface LinkSuiteModalProps {
   planId: string
   projectId: string | null
@@ -2526,7 +2553,7 @@ interface LinkSuiteModalProps {
 }
 
 function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModalProps) {
-  const [suites, setSuites] = useState<Array<{ suite_name: string; test_count: number }>>([])
+  const [suites, setSuites] = useState<Array<{ suite_name: string; authored_count?: number }>>([])
   const [selectedSuite, setSelectedSuite] = useState('')
   const [linking, setLinking] = useState(false)
   const [loadingSuites, setLoadingSuites] = useState(true)
@@ -2568,7 +2595,7 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
       const leftOut = includeNotActive ? 0 : notActive.length
       if (toLink.length === 0) {
         toast.error(leftOut > 0
-          ? `No Active test cases in "${selectedSuite}". Tick "Include cases that are not Active" to link the others.`
+          ? `No Approved or Active cases in "${selectedSuite}". Tick "${LINK_SUITE_OTHERS_LABEL}" to add the others.`
           : 'No managed test cases found in this suite to link')
         return
       }
@@ -2581,7 +2608,7 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
           // skip duplicates
         }
       }
-      toast.success(`Linked ${added} test case${added !== 1 ? 's' : ''} from "${selectedSuite}"${leftOut > 0 ? ` · ${leftOut} not Active left out` : ''}`)
+      toast.success(`Linked ${added} test case${added !== 1 ? 's' : ''} from "${selectedSuite}"${leftOut > 0 ? ` · ${leftOut} not Approved or Active left out` : ''}`)
       onLinked()
     } catch {
       toast.error('Failed to link suite')
@@ -2595,7 +2622,7 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
     <InlineFormSection
       title="Link Test Suite to Plan"
       titleId="tm-link-suite-title"
-      description="Add a suite's Active managed test cases to this test plan (the others when you tick the box)."
+      description={LINK_SUITE_DESCRIPTION}
       onClose={onClose}
       showClose={false}
       footer={(
@@ -2624,7 +2651,7 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
             <option value="">— Select a suite —</option>
             {suites.map(s => (
               <option key={s.suite_name} value={s.suite_name}>
-                {s.suite_name} ({s.test_count} cases)
+                {linkSuiteOptionLabel(s)}
               </option>
             ))}
           </select>
@@ -2635,7 +2662,7 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
               onChange={(e) => setIncludeNotActive(e.target.checked)}
               className="accent-[var(--color-accent)]"
             />
-            Include cases that are not Active
+            {LINK_SUITE_OTHERS_LABEL}
           </label>
         </div>
       )}
@@ -2647,6 +2674,25 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
 
 interface TestPlansTabProps { projectId: string | null }
 
+/**
+ * D-58: how often, and for how long, an AI plan task is followed. The worst case is two 300 s attempts and the
+ * 30 s retry wait, plus the wait behind pipelines on the shared queue, so the follow lasts 15 min; after that the
+ * page says the plan is still being built, never that it failed. A few failed status reads in a row are
+ * tolerated before the follow gives up.
+ */
+const AI_PLAN_POLL_MS = 3000
+const AI_PLAN_POLL_LIMIT_MS = 15 * 60 * 1000
+const AI_PLAN_STATUS_TRIES = 3
+const AI_PLAN_STILL_BUILDING = 'The test plan is still being built. Refresh the list in a moment.'
+const AI_PLAN_FAILED = 'The plan could not be built. Try again later.'
+
+/** Resolves after `ms`, or at once when `signal` aborts. */
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+  })
+
 function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [page, setPage] = useState(1)
   const [showCreate, setShowCreate] = useState(false)
@@ -2655,19 +2701,70 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [downloadingPlan, setDownloadingPlan] = useState<{ id: string; format: 'word' | 'pdf' } | null>(null)
 
   const { data, isLoading, mutate } = useTestPlans({ page, size: 10 })
+  // D-57: the API's plan floors (`test_management_plans.py`): writes TESTER,
+  // the AI plan QA_ENGINEER. A control a role cannot use is not offered.
+  const { hasRole } = usePermissions()
+  const canWritePlans = hasRole('TESTER')
+  const canUseAi = hasRole('QA_ENGINEER')
+
+  // D-58: the server refuses up front (no approved case, no model that can answer) and the shared API
+  // interceptor toasts its sentence. An accepted request is followed on the task status route until the
+  // worker says it built the plan or why it did not; "building" is never reported as done.
+  // The follow stops when the tab unmounts or the project changes (review finding 8): no status reads, toasts or
+  // list reloads for a page that is gone.
+  const aiFollow = useRef<AbortController | null>(null)
+  useEffect(() => () => { aiFollow.current?.abort() }, [projectId])
+
+  const followAiPlanTask = async (taskId: string, signal: AbortSignal) => {
+    const toastId = `ai-plan-${taskId}`
+    toast.loading('AI is building the test plan…', { id: toastId })
+    const deadline = Date.now() + AI_PLAN_POLL_LIMIT_MS
+    let failedReads = 0
+    while (Date.now() < deadline) {
+      await pause(AI_PLAN_POLL_MS, signal)
+      if (signal.aborted) break
+      let task: { status: string; error?: string | null }
+      try {
+        task = await testManagementService.aiTaskStatus(taskId)
+      } catch {
+        if (signal.aborted) break
+        failedReads += 1
+        if (failedReads < AI_PLAN_STATUS_TRIES) continue
+        toast.error('Could not check on the test plan. Refresh the list in a moment.', { id: toastId })
+        return
+      }
+      if (signal.aborted) break
+      failedReads = 0
+      if (task.status === 'success') {
+        toast.success('AI built the test plan.', { id: toastId })
+        void mutate()
+        return
+      }
+      if (task.status === 'failure') {
+        // The server passes on only the task's own plain sentence; anything else arrives without text.
+        toast.error(task.error || AI_PLAN_FAILED, { id: toastId })
+        return
+      }
+    }
+    toast(AI_PLAN_STILL_BUILDING, { id: toastId })
+  }
 
   const handleAiCreatePlan = async () => {
+    if (!projectId) return
+    aiFollow.current?.abort()
+    const follow = new AbortController()
+    aiFollow.current = follow
     setAiLoading(true)
     try {
-      await testManagementService.aiCreatePlanAsync({ project_id: projectId ?? '' })
-      toast.success(
-        'AI is building the test plan in the background — refresh the list in a moment.',
-        { duration: 7000 }
-      )
-    } catch {
-      toast.error('AI plan creation failed')
+      const { task_id } = await testManagementService.aiCreatePlanAsync({ project_id: projectId })
+      if (!follow.signal.aborted) await followAiPlanTask(task_id, follow.signal)
+    } catch (err: unknown) {
+      // A refusal with a sentence was already toasted by the API interceptor; say something only when
+      // the request never got an answer.
+      if (!(err as { response?: unknown })?.response) toast.error('Could not start the test plan. Try again.')
     } finally {
-      setAiLoading(false)
+      // Not when a newer click owns the button now.
+      if (aiFollow.current === follow) setAiLoading(false)
     }
   }
 
@@ -2707,16 +2804,18 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   return (
     <>
       <div className="space-y-4">
-        {projectId && (
+        {projectId && canWritePlans && (
           <div className="flex items-center justify-end gap-3">
-            <button
-              onClick={handleAiCreatePlan}
-              disabled={aiLoading}
-              className="btn-secondary flex items-center gap-2"
-            >
-              {aiLoading ? <LoadingSpinner size="sm" /> : <Sparkles className="h-4 w-4" />}
-              AI Create Plan
-            </button>
+            {canUseAi && (
+              <button
+                onClick={handleAiCreatePlan}
+                disabled={aiLoading}
+                className="btn-secondary flex items-center gap-2"
+              >
+                {aiLoading ? <LoadingSpinner size="sm" /> : <Sparkles className="h-4 w-4" />}
+                AI Create Plan
+              </button>
+            )}
             <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
               <Plus className="h-4 w-4" /> New Plan
             </button>
@@ -2724,7 +2823,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
         )}
 
         {/* New Plan (the toolbar and the empty state): in the page, under the toolbar row (W27b PAN-05). */}
-        {showCreate && projectId && (
+        {showCreate && projectId && canWritePlans && (
           <CreatePlanModal
             projectId={projectId}
             onClose={() => setShowCreate(false)}
@@ -2739,7 +2838,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
             icon={<BookOpen className="h-10 w-10" />}
             title="No test plans"
             description={projectId ? "Create a test plan to organize and track test execution" : "No test plans found across all projects"}
-            action={projectId ? (
+            action={projectId && canWritePlans ? (
               <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
                 <Plus className="h-4 w-4" /> New Plan
               </button>
@@ -2758,6 +2857,17 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                       <div className="flex items-center gap-3 mb-1">
                         <h3 className="text-sm font-semibold text-[var(--color-text)] truncate">{plan.name}</h3>
                         {/* Status selector — click stops propagation so it doesn't toggle expand */}
+                        {!canWritePlans ? (
+                          <span
+                            data-testid="plan-status-readonly"
+                            className={clsx(
+                              'text-xs font-medium rounded-full px-2 py-0.5 border',
+                              PLAN_STATUS_COLORS[plan.status] ?? 'bg-[var(--color-bg-hover)] text-[var(--color-text-secondary)] border-[var(--color-border-light)]',
+                            )}
+                          >
+                            {plan.status.replace(/_/g, ' ')}
+                          </span>
+                        ) : (
                         <div onClick={e => e.stopPropagation()}>
                           <select
                             value={plan.status}
@@ -2782,6 +2892,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                             ))}
                           </select>
                         </div>
+                        )}
                         {plan.ai_generated && <Sparkles className="h-3.5 w-3.5 text-[var(--color-purple)]" aria-label="AI generated" />}
                       </div>
                       {plan.description && <p className="text-xs text-[var(--color-text-muted)] mb-2 truncate">{plan.description}</p>}
@@ -2830,7 +2941,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         {downloadingPlan?.id === plan.id && downloadingPlan.format === 'pdf' ? 'Exporting…' : 'PDF'}
                       </button>
                     </div>
-                    <PlanItemsView planId={plan.id} onMutate={mutate} projectId={projectId} />
+                    <PlanItemsView planId={plan.id} onMutate={mutate} projectId={projectId} canWrite={canWritePlans} />
                   </div>
                 )}
               </div>
@@ -2847,7 +2958,9 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
 
 interface SuiteItem {
   suite_name: string
+  /** Tests that ran; authored cases are `authored_count` (D-59). */
   test_count: number
+  authored_count?: number
   passed_count: number
   failed_count: number
   last_run_at: string | null
@@ -3298,12 +3411,27 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                     ? (evaluated > 0 ? (displayPassed / evaluated) * 100 : null)
                     : suite.pass_rate
                   const uniqueCount = suite.test_count
+                  // D-59: authored cases are counted apart from the tests that ran,
+                  // never in the pass rate. A suite of authored cases only has not run.
+                  const authored = suite.authored_count ?? 0
+                  const authoredText = `${authored} authored case${authored === 1 ? '' : 's'}`
+                  if (!hasExecHistory && uniqueCount === 0 && authored > 0) {
+                    return (
+                      <span data-suite-counts="">
+                        {authoredText}
+                        <span className="text-[var(--color-text-faint)]"> · not run yet</span>
+                      </span>
+                    )
+                  }
                   return (
                     <>
-                      <span>
-                        {displayTotal} {hasExecHistory ? 'executions' : 'tests'}
+                      <span data-suite-counts="">
+                        {displayTotal} {hasExecHistory ? 'executions' : (displayTotal === 1 ? 'test' : 'tests')}
                         {hasExecHistory && uniqueCount > 0 && uniqueCount !== displayTotal && (
-                          <span className="text-[var(--color-text-faint)]"> · {uniqueCount} unique</span>
+                          <span className="text-[var(--color-text-faint)]"> · {uniqueCount} test{uniqueCount === 1 ? '' : 's'}</span>
+                        )}
+                        {authored > 0 && (
+                          <span className="text-[var(--color-text-faint)]"> · {authoredText}</span>
                         )}
                       </span>
                       <span className="text-[var(--status-passed)]">{displayPassed} passed</span>
@@ -3352,9 +3480,9 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                       ownerCandidates.length === 0 ? (
                         <span
                           className="text-2xs italic text-[var(--status-broken)]"
-                          title="Add a project member with role QA_LEAD before assigning."
+                          title="Add a project member with the QA Lead role before assigning."
                         >
-                          No QA_LEAD members on this project
+                          No QA Leads on this project
                         </span>
                       ) : (
                         <select
@@ -3392,7 +3520,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                 </div>
                 {!isEmpty && suite.last_run_id && (
                   <div className="mt-2 flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-                    <span className="eyebrow uppercase text-[var(--color-text-faint)] mr-1">AI verdict:</span>
+                    <span className="eyebrow uppercase text-[var(--color-text-faint)] mr-1">Review:</span>
                     {(['confirmed', 'acknowledged', 'review_later'] as SuiteReviewState[]).map(s => (
                       <button
                         key={s}
@@ -3718,7 +3846,7 @@ function AddTestSuiteModal({
             <label htmlFor="tm-suite-owner" className="block text-xs text-[var(--color-text-muted)] mb-1">Owner</label>
             {ownerCandidates.length === 0 ? (
               <p className="text-2xs text-[var(--ui-warning-ink)] bg-[var(--status-broken-bg)] border border-[var(--status-broken-bd)] rounded px-2 py-1.5">
-                No project members have the QA_LEAD role yet. Leave unset to inherit the project's default QA lead, or add a QA_LEAD member first.
+                No project members have the QA Lead role yet. Leave unset to inherit the project's default QA lead, or add a QA Lead member first.
               </p>
             ) : (
               <select

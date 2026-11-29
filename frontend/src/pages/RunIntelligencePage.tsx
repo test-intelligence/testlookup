@@ -76,12 +76,14 @@ import { useDecisionReportVersions, useRunIntelligence } from '@/hooks/useRunInt
 import { usePermissions } from '@/hooks/usePermissions'
 import { useReleaseCouncil } from '@/hooks/useReleaseCouncil'
 import OverrideDecisionForm, { type OverrideRecommendation } from '@/components/release/OverrideDecisionForm'
-import { NO_STORED_DECISION } from '@/components/release/overridePrerequisite'
+import { noStoredDecisionReason } from '@/components/release/overridePrerequisite'
+import { deepInvestigationAvailability, useAIConfig } from '@/hooks/useAIConfig'
 import type { ReleaseCouncilDecision } from '@/services/releaseCouncilService'
 import { formatCompactDateTime } from '@/utils/formatCompactDateTime'
 import ReviewBanner from '@/components/reviews/ReviewBanner'
 import { useProjectStore, ALL_PROJECTS_ID } from '@/store/projectStore'
 import { onboardingService } from '@/services/onboardingService'
+import { firstReportInTab } from '@/utils/reportOnce'
 import type {
   DimensionScore,
   FailureClusterIntel,
@@ -363,7 +365,7 @@ function PipelineRibbon({
     <section className="card" style={{ padding: '16px 18px 18px', marginBottom: 14 }}>
       <div className="flex items-start justify-between gap-2.5 mb-3.5 flex-wrap">
         <div>
-          <h3 className="text-sm font-semibold m-0 text-[var(--color-text)]">AI pipeline · Deep Analysis</h3>
+          <h3 className="text-sm font-semibold m-0 text-[var(--color-text)]">Analysis pipeline · Deep Analysis</h3>
           <div className="text-xs text-[var(--color-text-muted)] mt-0.5">
             <strong style={{ color: 'var(--status-passed)', fontWeight: 500 }}>● {allDone ? 'Completed' : 'Running'}</strong>
             {' · '}
@@ -377,7 +379,7 @@ function PipelineRibbon({
           <span
             className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-semibold"
             style={{ background: confBg, color: confFg, border: `1px solid ${confBd}` }}
-            title="AI confidence"
+            title="Confidence"
           >
             Confidence {confidencePct}%
           </span>
@@ -602,6 +604,7 @@ function WhatFailedCard({
   aggregateFailedTests,
   aggregateTotalTests,
   failedTestRows,
+  analysedTests = 0,
 }: {
   clusters: FailureClusterIntel[]
   runId: string
@@ -619,7 +622,36 @@ function WhatFailedCard({
   /** Failed or broken per-test rows the run actually has (``affected_suites``
    *  is counted from them). */
   failedTestRows: number
+  /** D-14: tests with a stored AI analysis (the sum of ``category_breakdown``). A rules analysis
+   *  stores these and no clusters, so zero clusters alone does not mean "not analysed". */
+  analysedTests?: number
 }) {
+  const plural = (n: number) => `failure${n === 1 ? '' : 's'}`
+  if (clusters.length === 0 && aggregateFailedTests > 0 && failedTestRows > 0 && analysedTests > 0) {
+    // D-14: a rules analysis stores a category per test and no clusters. "No clusters" is not "no
+    // analysis": the page said "no analysis has run for this run" while the Tests tab showed the
+    // categories.
+    const shown = Math.min(analysedTests, aggregateFailedTests)
+    return (
+      <Panel
+        title="What failed"
+        actions={<span>{shown} {plural(shown)} analysed · not grouped into clusters</span>}
+      >
+        <div className="px-4 py-4 text-sm space-y-2">
+          <p className="m-0 text-[var(--color-text-secondary)]">
+            <strong className="text-[var(--color-text)]">
+              {shown === aggregateFailedTests ? `${shown} ${plural(shown)}` : `${shown} of ${aggregateFailedTests} failures`}
+            </strong>{' '}
+            analysed: each has a category on the Tests tab. They are not grouped into clusters yet.
+            Analyze failures (below) groups them and looks for a shared root cause.
+          </p>
+          <Link to={`/runs/${runId}?tab=tests&status=FAILED`} className="text-xs text-[var(--color-accent)] hover:underline">
+            Open the failed tests →
+          </Link>
+        </div>
+      </Panel>
+    )
+  }
   if (clusters.length === 0 && aggregateFailedTests > 0 && failedTestRows > 0) {
     // The rows are there; only the analysis is not. It said "per-test detail
     // missing ... the per-test rows aren't available" on every run with
@@ -667,7 +699,7 @@ function WhatFailedCard({
             <p className="m-0 text-[var(--color-text-secondary)]">
               The run aggregate reports <strong className="text-[var(--color-text)]">{aggregateFailedTests} failure{aggregateFailedTests === 1 ? '' : 's'}</strong>
               {aggregateTotalTests > 0 ? <> out of {aggregateTotalTests} tests</> : null}, but the
-              per-test rows aren't available for this run — so AI clustering, root-cause analysis,
+              per-test rows aren't available for this run — so clustering, root-cause analysis,
               and the failure breakdown can't be shown.
             </p>
             <p className="m-0 text-xs text-[var(--color-text-muted)]">
@@ -780,7 +812,7 @@ function FailureBlock({
             Open test case
           </Link>
         )}
-        <GhostBtn onClick={onDecisionTrail} title="Why the AI assigned this category">
+        <GhostBtn onClick={onDecisionTrail} title="Why the analysis assigned this category">
           Decision trail
         </GhostBtn>
         {onPromote && (
@@ -955,7 +987,7 @@ function RoleRow({
 }
 
 // ── Body: AI confidence ────────────────────────────────────────────────────
-function AIConfidenceCard({
+export function AIConfidenceCard({
   confidencePct,
   evidenceCount,
   toolCount,
@@ -1010,7 +1042,7 @@ function AIConfidenceCard({
 
   return (
     <Panel
-      title="AI confidence"
+      title="Confidence"
       actions={<code className="text-2xs text-[var(--color-text-secondary)]">v2 · pipeline</code>}
     >
       <div className="p-3.5">
@@ -1023,7 +1055,9 @@ function AIConfidenceCard({
           confidence={confidencePct}
           lowConfidence={tone === 'bad'}
           provenance={{
-            modeUsed: generatedBy ?? (llmUsed ? 'llm' : 'rules'),
+            // Batch 6 review: `generated_by` is "ai_pipeline" or "deterministic", not an engine id
+            // producedByWord knows, so the engine comes from whether a model answered.
+            modeUsed: generatedBy === 'deterministic' || !llmUsed ? 'rules' : 'llm',
             fallbackFrom: fallbackUsed || !llmUsed ? 'llm' : null,
             fallbackReason: fallbackUsed
               ? 'At least one pipeline stage answered deterministically instead.'
@@ -1181,6 +1215,11 @@ interface Verdict {
   decision: ReleaseDecisionIntel | null
   /** A verified (terminal) decision report backs the verdict. */
   terminalBacked: boolean
+  /**
+   * D-145: a decision report exists but is not verified, so the verdict is the
+   * stored release decision, labelled "report not verified" (not Pending).
+   */
+  reportNotVerified: boolean
   lede?: string
   affectedSuite?: string
   dimensions: DimensionScore[]
@@ -1190,8 +1229,10 @@ interface Verdict {
 
 /**
  * The verdict one intelligence payload states. A verified decision report
- * wins over the pipeline's own release decision; with a report envelope but
- * no verified report there is no verdict (PENDING), never the legacy one.
+ * wins over the pipeline's own release decision. With a report envelope but no
+ * verified report, the stored release decision answers, flagged
+ * `reportNotVerified` (D-145: the gate page showed Go while this banner said
+ * Pending for the same build); with neither there is no verdict (PENDING).
  */
 function deriveVerdict(intelligence: RunIntelligence): Verdict {
   const { structured_summary, release_decision, failure_clusters, affected_suites } = intelligence
@@ -1211,20 +1252,23 @@ function deriveVerdict(intelligence: RunIntelligence): Verdict {
       }
     : null
   const hasEnvelope = Boolean(decisionReport || latestVerification || latestAttempt)
-  const decision = retained ?? (hasEnvelope ? null : release_decision)
+  const unverifiedFallback = !retained && hasEnvelope && release_decision?.recommendation ? release_decision : null
+  const decision = retained ?? (hasEnvelope ? unverifiedFallback : release_decision)
   const terminalBacked = Boolean(decisionTrust.displayReport)
   const rawScore = decision?.composite_risk ?? decision?.risk_score
   return {
     gate: gateOf(decision),
     decision,
     terminalBacked,
+    reportNotVerified: unverifiedFallback !== null,
     lede: terminalBacked
       ? (decision?.reasoning || undefined)
       : (decision?.reasoning ?? structured_summary?.executive_summary ?? undefined),
     // Run-level dimensions approximated from the top cluster's scores.
     affectedSuite: terminalBacked ? undefined : affected_suites[0]?.suite,
     dimensions: terminalBacked ? [] : (failure_clusters[0]?.dimension_scores ?? []),
-    score: typeof rawScore === 'number' ? Math.round(rawScore) : null,
+    // Floor, not round (D-96): a composite of 19.6 was decided as "under 20" and must not read 20.
+    score: typeof rawScore === 'number' ? Math.floor(rawScore) : null,
   }
 }
 
@@ -1281,6 +1325,8 @@ function VerdictBanner({
 }) {
   const { council, isLoading: councilLoading, isError: councilError, refresh: refreshCouncil } = useReleaseCouncil(runId)
   const { isQaLead } = usePermissions()
+  // D-129: the no-stored-decision sentence follows deep-investigation availability (the Settings › AI toggle).
+  const { data: aiMode } = useAIConfig()
   const [overrideTo, setOverrideTo] = useState<OverrideRecommendation | null>(null)
 
   // A human override is the decision: it outranks the computed verdict.
@@ -1291,7 +1337,7 @@ function VerdictBanner({
   const facts: BannerFact[] = [
     { label: 'Risk', value: verdict.gate === 'PENDING' || verdict.score === null ? '—' : `${verdict.score}/100` },
     { label: 'Blocking issues', value: blockers.length },
-    { label: 'AI confidence', value: `${confidencePct}%` },
+    { label: 'Confidence', value: `${confidencePct}%` },
   ]
   const lede = verdict.lede
     ?? (verdict.gate === 'PENDING' ? 'Awaiting analysis — no release decision available yet.' : '')
@@ -1302,7 +1348,7 @@ function VerdictBanner({
     : councilError
       ? 'The stored release decision could not be loaded.'
       : !council || council.synthesized
-        ? NO_STORED_DECISION
+        ? noStoredDecisionReason(deepInvestigationAvailability(aiMode))
         : null
   return (
     <section aria-label="Release verdict" aria-live="polite" className="space-y-1.5">
@@ -1311,7 +1357,16 @@ function VerdictBanner({
           decision it was overridden to, by whom and why. */}
       <StatusBanner
         state={t.banner}
-        title={<span>{override ? `Overridden · ${t.action}` : t.action}</span>}
+        title={
+          <span>
+            {override ? `Overridden · ${t.action}` : t.action}
+            {!override && verdict.reportNotVerified && (
+              <span data-verdict-unverified="" className="font-normal text-[var(--color-text-muted)]">
+                {' · report not verified'}
+              </span>
+            )}
+          </span>
+        }
         facts={facts}
         action={{ label: 'Decision trail', onClick: onDecisionTrail }}
       />
@@ -1415,14 +1470,15 @@ export function RunIntelligenceBody({
   // `auto_detect_progress` to key off (opening a page leaves no row) and no
   // other caller of `completeStep`, so without this it stays `pending` for
   // ever and a self-hoster's setup wizard never reaches 100%. Idempotent and
-  // fire-and-forget server-side; keyed on the loaded flag + project so it runs
-  // once per open, not on every refresh, and never with the synthetic "All
+  // fire-and-forget server-side; sent once per project per browser tab (D-32:
+  // it went out on every page open), and never with the synthetic "All
   // Projects" id. (It lives in the body: opening the Run page's Analysis tab
   // is what "viewing Run Intelligence" is now.)
   const intelligenceViewed = !isLoading && !isError && !!intelligence
   useEffect(() => {
     if (!intelligenceViewed) return
     if (!activeProjectId || activeProjectId === ALL_PROJECTS_ID) return
+    if (!firstReportInTab(`onboarding:view_intelligence:${activeProjectId}`)) return
     // Background bookkeeping: a refusal (the read-only demo) must not toast at a reader who did nothing.
     void onboardingService.completeStep(activeProjectId, 'view_intelligence', { suppressToast: true }).catch(() => {})
   }, [intelligenceViewed, activeProjectId])
@@ -1467,7 +1523,7 @@ export function RunIntelligenceBody({
   // A link to a stored version waits for the version list instead of flashing the live view first.
   const waitingForHistory = requestedAiVersion != null && !aiHistory.data && !aiHistory.error
   const history = (
-    <SectionErrorBoundary message="The AI history failed to load">
+    <SectionErrorBoundary message="The analysis history failed to load">
       <AIAnalysisHistory runId={runId} />
     </SectionErrorBoundary>
   )
@@ -1476,7 +1532,7 @@ export function RunIntelligenceBody({
       <div className="space-y-4" data-run-analysis="">
         {history}
         {snapshotVersion != null ? (
-          <SectionErrorBoundary message="The stored AI version failed to load">
+          <SectionErrorBoundary message="The stored analysis version failed to load">
             <AIVersionSnapshot runId={runId} version={snapshotVersion} />
           </SectionErrorBoundary>
         ) : (
@@ -1500,7 +1556,7 @@ export function RunIntelligenceBody({
         <EmptyState
           icon={<AlertTriangle className="h-8 w-8 text-[var(--status-failed)]" />}
           title="Could not load Run Intelligence"
-          description="Could not fetch AI analysis data for this run."
+          description="Could not fetch analysis data for this run."
         />
         {afterPrimary}
       </div>
@@ -1579,6 +1635,7 @@ export function RunIntelligenceBody({
           aggregateFailedTests={(run.failed_tests ?? 0) + (run.broken_tests ?? 0)}
           aggregateTotalTests={run.total_tests ?? 0}
           failedTestRows={(intelligence.affected_suites ?? []).reduce((n, s) => n + (s.failed_count ?? 0), 0)}
+          analysedTests={Object.values(category_breakdown ?? {}).reduce((n, c) => n + (Number(c) || 0), 0)}
         />
       </section>
 

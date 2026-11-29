@@ -24,7 +24,7 @@ The sections below follow the groups of the settings index.
 2. Enter the code the app shows, then **Verify and enable**.
 3. Save the ten recovery codes shown **once** (**Download .txt**); each works once if you lose the authenticator.
 
-Once enabled, the section shows how many recovery codes remain, with **Regenerate recovery codes** (which invalidates the old ones) and **Turn off two-factor authentication**; both ask for your password and a current code. If your organisation requires two-factor sign-in for your role, you cannot turn it off. Accounts that sign in through SSO manage their second factor with their identity provider instead.
+Once enabled, the section shows how many recovery codes remain. **Regenerate recovery codes** requires your password and a current code, and invalidates the previous set. Linked accounts with a local authenticator also have this option. Manage your SSO factor with your identity provider. Workspace MFA policy prevents turning off a required local authenticator.
 
 **Your data**, the last card: **Download my data** prepares a signed archive of what TestLookup holds about you (kept for 72 hours). Below it, **Ask to have your account erased** asks the administrators to erase your account; you confirm in the card (**Send request**), and nothing is erased yet. The card then reads *You asked on Sep 18, 2026. An administrator will review it.* and offers **Withdraw request**. An administrator either erases the account — you are signed out at once, it cannot be undone, and audit records are kept, as the law allows — or declines with a reason, which the card shows (*Declined on Sep 19, 2026: …*, plus a bell entry). After a decline or a withdrawal you may ask again. The only administrator cannot ask: make someone else an administrator first.
 
@@ -33,7 +33,7 @@ Once enabled, the section shows how many recovery codes remain, with **Regenerat
 **My notifications** (`/settings/my-notifications`) decides what reaches you, per channel: **Email**, **Slack** and **Microsoft Teams**.
 
 - Turn a channel on, and optionally give your own email address or your own Slack or Teams webhook URL; blank uses the shared channel an administrator configured.
-- **Notify me when**: run failed or passed, high failure rate (with a threshold, 80% by default), AI analysis complete, quality gate failed, the state changes (a test newly failing, recovered, newly flaky, quarantined, released from quarantine), the quarantine lifecycle (past its SLA, ready to release) and a test or suite becoming slower.
+- **Notify me when**: run failed or passed, high failure rate (with a threshold, 80% by default), analysis complete, quality gate failed, the state changes (a test newly failing, recovered, newly flaky, quarantined, released from quarantine), the quarantine lifecycle (past its SLA, ready to release) and a test or suite becoming slower.
 - **Save**, then **Send test** to check delivery. **Remove** deletes the channel's settings.
 
 **Quality gate failed** is sent when a gate's recorded verdict turns into `NO_GO`: a QA lead evaluates a release or phase gate and the verdict recorded before it was not `NO_GO`, or a run's release-readiness decision becomes `NO_GO` (published by the analysis pipeline, or set by a QA lead's override). Evaluating again while the gate stays `NO_GO` sends nothing more, and a preview never sends. The entry names the release (or the build) and the top blocking reason; in the bell it opens the release (for QA leads and administrators) or the run's release gate. It is not ticked for you by default, and the project's notification policy does not govern it.
@@ -48,7 +48,7 @@ These are your defaults for every project. **View notification history** lists r
 
 There are two kinds, each with its own page:
 
-- **My API keys** (`/settings/my-api-keys`, `QA_ENGINEER` and above): keys you own, for your own scripts and pipelines. **Generate key**: a name, an optional expiry (1–365 days; blank never expires) and optional scopes (`stream:write`, `project:write`, `project:admin`; none means full access).
+- **My API keys** (`/settings/my-api-keys`, `QA_ENGINEER` and above): keys you own, for your own scripts and pipelines. **Generate key**: a name, an optional expiry (1–365 days; blank never expires) and optional scopes (`project:read` for reads only, `stream:write`, `project:write`, `project:admin`; none means full access).
 - **Streaming API keys** (**Project → Streaming API keys**, one project selected): keys bound to the project for CI result streaming, limited to `stream:write`, expiring after 90 days by default. Only an **administrator** can generate them; an administrator sees every key bound to the project, anyone else sees their own.
 
 A key carries the permissions of the user who created it, narrowed by its scopes, and is shown **once**. Revoke it immediately on suspicion of exposure: you can revoke the keys you own. API keys are never asked for a second factor, so treat issuing one as a sensitive grant.
@@ -66,7 +66,7 @@ The two integration fields decide what the AI's log and cluster look-ups ask for
 
 A value that breaks its rule is refused with the reason under the field, and nothing is saved. To clear a field, empty it and **Save Changes**. **Jenkins Job Pattern** is no longer on the form: TestLookup never used it, and a value saved earlier is kept.
 
-**Archive** hides a project without deleting it, and revokes its credentials. **Archiving is a soft delete** — rows remain but the project disappears from listings and its runs stop appearing in run lists. There is no un-archive in the app.
+**Archive** hides a project without deleting it, and revokes its credentials. **Archiving is a soft delete** — rows remain but the project disappears from listings and its runs stop appearing in run lists. An administrator can bring an archived project back with **Restore** on the **Archived** tab of **Projects**. Members, runs and history come back as they were. Its API keys stay revoked, so create new ones; its shared QA-lead account stays off until a QA lead or administrator uses **Reset QA Lead password** under **Users** › **Project access**. While a project is archived, that reset is refused.
 
 > **Warning.** Archived projects are invisible but not gone. If historical runs "disappeared", check whether the project was archived before assuming data loss. To actually remove data, use **Retention & purge** or **Project data**.
 
@@ -76,17 +76,17 @@ Five roles, each including those below it:
 
 | Role | Can |
 |---|---|
-| `VIEWER` | Read dashboards and reports, including AI reports that already exist (creating one needs `QA_ENGINEER`) |
+| `VIEWER` | Read dashboards and reports, including run reports that already exist (creating one needs `QA_ENGINEER`) |
 | `TESTER` | Read runs and failures; write, edit and comment on test cases and change their status (not deprecate, archive or reinstate) |
 | `QA_ENGINEER` | Send results, own API keys, triage, correct classifications, file defects, manage suites and test cases |
-| `QA_LEAD` | Everything above, plus releases, ownership, quarantine and AI-report decisions, overrides, deprecating, archiving and reinstating test cases, and most settings pages |
+| `QA_LEAD` | Everything above, plus releases, ownership, quarantine and run-report decisions, overrides, deprecating, archiving and reinstating test cases, and most settings pages |
 | `ADMIN` | Everything, including user roles, SSO, feature flags and the administrator-only settings |
 
 Users see only projects they are a member of. Project membership, not role alone, decides visibility.
 
 **Users** (`/users`): QA leads see the list. Administrators **Add User** (a temporary password is shown once, and the user must change it at first sign-in), change a user's role inline, edit, and activate or deactivate accounts. An account's e-mail must be on an ordinary domain: the server refuses reserved ones such as `.local`, `.test` and `.localhost`, and the form shows its reason.
 
-**Members & access** (`/users?tab=project-members`): pick a project to see its members and its **Default QA Lead**. Administrators add and remove members, set each member's project role, and change the default QA lead; **Reset QA Lead password** is available to QA leads.
+**Members & access** (`/users?tab=project-members`): pick a project to see its members and its **Default QA Lead**. Administrators add and remove members, set each member's project role, and change the default QA lead. **Reset QA Lead password** is for administrators only: it gives the project's shared QA-lead account a new password, and whoever has it signs in as that account, so what they do is recorded under the account rather than their own name. The reset itself is recorded under the administrator.
 
 **Erasure requests** (`/users?tab=erasure-requests`, administrators): the people who asked on their Profile to be erased — **Pending** (the default, oldest first), **Decided** or **All**. A new request puts an in-app bell entry (never an e-mail) in front of every other administrator, linking here. **Review** opens that person's **Personal data** under the row; its erasure preview says *This person asked for erasure on Sep 18, 2026.*, and erasing there (type the username, **Erase permanently**) is the approval — the row then reads **Accepted — erasure started**. Erasing the person from the Users tab closes the request the same way. **Decline** asks for one of four reasons (legal obligation, work in progress, identity not confirmed, other) and shows the sentence the person will read; there is no free text. Your own request offers nothing: *Another administrator must review your own request.* An erasure started by your identity provider reads **Requested by Your identity provider (SCIM)** in Personal data.
 
@@ -123,7 +123,7 @@ Self-registration is off unless the deployment turns it on (`REGISTRATION_ENABLE
 
 **Unlabelled shadow pairs** (live outputs of two model tiers waiting for a label on **AI evaluation › Tiers**) are on a fixed clock too: a pair nobody labelled within 30 days is deleted nightly. The preview lists them as **Unlabelled shadow pairs (kept 30 days)**, and a purge deletes them with the rest. Labelled pairs are evidence for tier changes and are kept.
 
-**AI history** keeps every AI analysis of a run as a version: up to 20 per run (per kind: the analysis digest and the run summary) and 10 per test result by default, each settable from 1 to 100. The oldest go first; version 1, the newest and any version a published decision report cites never do. The caps apply whenever a version is stored, even with scheduled purging off, and AI history goes with its run.
+**Analysis history** keeps every analysis of a run as a version: up to 20 per run (per kind: the analysis digest and the run summary) and 10 per test result by default, each settable from 1 to 100. The oldest go first; version 1, the newest and any version a published decision report cites never do. The caps apply whenever a version is stored, even with scheduled purging off, and analysis history goes with its run.
 
 **Always keep the last N runs** (default 10, 0–1000): the scheduled purge always keeps the project's newest N runs, its latest passing run and the latest passing run of each suite (0 keeps only those passing runs). It protects runs only: a kept run still loses old raw events and audit records on their own clocks. Deleting runs yourself (**Delete by criteria**) is not limited by it, and the preview says so.
 
@@ -165,10 +165,10 @@ Purging is irreversible. The operator guide in the repository (`user-guide/admin
 
 **Import as a new project** (administrators). Choose an export ZIP (at most **2 GB** — a larger file is refused before anything is sent) and, optionally, a name; **Import** creates a NEW project — nothing is ever merged into an existing one. The default name is `<source name> (imported)`, then `(imported 2)`… Choosing the same file again does not create a second copy. A file over 50 MB is checked (its SHA-256) and sent in parts of 32 MB (`Uploading… 3 of 12 parts`); if the page is closed or reloaded mid-upload, choose the **same file** again (`Choose the same file to resume the upload.`) and only the missing parts are sent. The archive is checked before anything is written (its signature, every file against its manifest, the format version, every row, stored document and attachment); a refused or failed import leaves no project, no stored document and no attachment behind and says why. When it finishes, **Open** (with the new project's name) selects the new project and opens **Test management**, and the card lists what was imported, switched off, skipped and cleared.
 
-- **Run history arrives as history**: every run, result and analysis keeps its original date, and nothing runs — no ingest, AI analysis, notification, digest, webhook, gate, defect or Jira call. The report's **History** block reads `412 runs from Aug 3, 2026 to Nov 1, 2026`, then the stored documents and attachments written and anything skipped (`1 attachment was skipped: it is larger than 256 MB`).
+- **Run history arrives as history**: every run, result and analysis keeps its original date, and nothing runs — no ingest, analysis, notification, digest, webhook, gate, defect or Jira call. The report's **History** block reads `412 runs from Aug 3, 2026 to Nov 1, 2026`, then the stored documents and attachments written and anything skipped (`1 attachment was skipped: it is larger than 256 MB`).
 - **Retention**: the new project's purge is **paused for 90 days** (the **Retention** page shows *Paused until …* and you can resume it there), so old imported runs are not purged the night they arrive; the report says when runs older than the project's retention window would be purged.
 - **Digests**: imported runs from the last 7 days can be listed by an all-projects digest — the report says how many (`4 imported runs are from the last 7 days; an all-projects digest can list them.`).
-- **Search**: `Search is being rebuilt for the new project.` — the new project's search index is rebuilt once after the import; if it could not be queued, use **Reindex** on the **Search** page.
+- **Search**: `Search is being rebuilt for the new project.` — the new project's search index is rebuilt once after the import; if it could not be queued, use **Reindex** on the **Search** page. Its flakiness scores and coverage history are computed once after the import too, so they do not wait for the night.
 - **Worker disk**: a history export holds its archive twice while it is built and verified, an import once plus its parts — up to about 4 GB of temporary disk per job on the worker.
 
 - **Nothing in an import can send or call out**: webhooks, team channels, the GitHub and GitLab integrations, notification transitions and quarantine auto-defects arrive **switched off** (a webhook reads *Secret required — add it, then switch this on.*), and expected-run cadences arrive **paused for 90 days** (*Imported — resume when this project receives runs.*). Switch each on after adding its secret.
@@ -219,7 +219,7 @@ Everything here that reaches outside the deployment is **switched off by offline
 3. A **value saved here** comes before the deployment's environment setting. A switch (**Enabled**) once saved always counts, so saving it off turns the integration off even when the environment turns it on.
 4. The **environment** applies to a field never saved here, or saved empty. Such a field says **From the deployment environment** under it, and a token reads **(set in the environment)** instead of **(set)**. To hand a field back to the environment, empty it and save.
 
-The Splunk and OpenShift look-ups of the AI analysis, the Jira tickets the pipeline files, and **Integration health** all read these values. A save reaches the rest of the deployment within 30 seconds. GitHub and GitLab are set per project instead ([below](#github-and-gitlab)).
+The Splunk and OpenShift look-ups of the analysis, the Jira tickets the pipeline files, and **Integration health** all read these values. A save reaches the rest of the deployment within 30 seconds. GitHub and GitLab are set per project instead ([below](#github-and-gitlab)).
 
 A **Base URL**, **API URL** or Jira **Domain** that points at the server itself (`localhost`, `127.0.0.1`) or at a link-local address (`169.254.x.x`, where cloud metadata lives) is refused with `Target host is not allowed` under the field, and nothing is saved; the same check runs again before every call, before a token is sent. An address on your own network is allowed. A URL must start with `http://` or `https://`; the Jira domain is a host name such as `your-company.atlassian.net`, without `https://`.
 
@@ -250,13 +250,13 @@ The **Project notification policy** card decides, for the project selected in th
 | The seven state-change boxes (with state changes on) | Each state change on its own | That one is not sent |
 | **Failed runs in a row before "Test newly failing"** | How many consecutive failed runs make a test newly failing (1-20, 2 by default) | — |
 
-AI analysis complete, quality gate failed and a test or suite becoming slower are not governed by the policy. A project that existed before state changes were introduced kept its old behaviour (state changes off, every run on) until someone changes its policy. In **All Projects** the card asks you to pick a project.
+Analysis complete, quality gate failed and a test or suite becoming slower are not governed by the policy. A project that existed before state changes were introduced kept its old behaviour (state changes off, every run on) until someone changes its policy. In **All Projects** the card asks you to pick a project.
 
 ### Digests and views
 
 **Digests & views** (`/settings/digests`): scheduled summaries to email, Slack or Teams — **Daily**, **Weekly**, **Per Run** (all runs, failed only, or degraded only), **Per Release** or **Per Suite**, and **Weekly Retro** when the `weekly_retro_digest` flag is on. For a daily or weekly email to one project, **Attach analysis report** adds the HTML analysis report (see [Reports and outputs](/docs/reports#summary-report-files)). Pause, resume or unsubscribe each digest. **Preview Digest** shows what one will look like.
 
-- **Per Release** names a release: pick it from the top bar project's releases (active and in-progress first). The digest goes out after the AI summary of each run of that release, including a run linked to it as a secondary release. In **All Projects** you are asked to pick a project first.
+- **Per Release** names a release: pick it from the top bar project's releases (active and in-progress first). The digest goes out after the run summary of each run of that release, including a run linked to it as a secondary release. In **All Projects** you are asked to pick a project first.
 - **Per Suite** needs a suite name.
 - A subscription that cannot deliver says so in its row (`Not delivering — choose a release`, `Not delivering — choose a suite`, `Not delivering — its release no longer exists`), with the fix in the row: choose, then **Save**.
 
@@ -276,7 +276,7 @@ Under the deployment-wide cards, **Current Status** has one row per project inte
 
 **AI configuration** (`/settings/ai`): QA leads can read it; administrators change it.
 
-- **Analysis Engine**: **Auto**, **LLM (AI Agent)**, **Machine Learning** or **Rules-Based**, each showing whether it is ready.
+- **Analysis Engine**: **Auto**, **LLM (AI Agent)**, **Machine Learning** or **Rules-Based**, each showing whether it is ready. Machine Learning and Rules-Based change how failures are analysed and turn off Ask AI; buttons that write with a model, such as **AI Create Plan**, still use the configured model, and **offline mode** keeps those on a local model.
 - **Model Availability & Fallback Chain**: whether the model server answers and each required model is installed.
 - **LLM Provider**: provider, model, temperature, max tokens.
 - **Embedding**: the model that turns test results, knowledge chunks and agent memory into vectors for semantic search, similar failures and knowledge-grounded generation. **Provider** is **Bundled MiniLM** (`all-MiniLM-L6-v2`, runs inside TestLookup, the default), **Ollama** (a model on your own Ollama server) or **OpenAI** (refused while offline mode is on). Under it, **In use** names the embedder every search uses now. A change does not apply at once: **Save Configuration** starts a **re-embed** into new collections, the card shows its progress per index (*Re-embedding to Ollama · nomic-embed-text:v1.5: 1,200 / 2,290.*), and semantic search keeps the current model until it finishes. Cached AI analyses, the open-defect duplicate check and failure clusters start empty in the new collections and refill as they are used. If a re-embed fails, the card says why and the model in use stays in use; **Retry** tries again. When the configured embedder is not the one in use (*… is not in use yet.*), an administrator's **Re-embed now** applies it.
@@ -295,7 +295,7 @@ Two switches are worth understanding:
 
 **AI agents** (`/settings/ai-agents`, one project) sets the policy for the two agents that can act on failures:
 
-- **Investigator** — investigates failure clusters. On by default, in **Shadow** mode: it reasons and records what it *would* do, without acting or proposing. **Suggest** files typed proposals (quarantine a flaky offender, reassign a failure to its suite owner, promote an internal defect) to **Inbox › Approvals › Agent actions**, where a QA lead approves or rejects each one; nothing runs. **Act** runs an approved proposal, but only of the action types ticked on the card: **Quarantine flaky offenders**, **Reassign failures to the suite owner**, **Promote an internal defect** (never Jira), each off until a QA lead ticks it. A person still approves every action, every run is audited, and **Undo** reverses it. Budgets: runs a day, model calls, tokens and seconds per run. It starts on its own when a test newly fails or the release gate decides NO_GO, within its runs-a-day budget (shared with investigations started by hand), except for a run uploaded with **Skip AI analysis**. Each investigation makes model calls.
+- **Investigator** — investigates failure clusters. On by default, in **Shadow** mode: it reasons and records what it *would* do, without acting or proposing. **Suggest** files typed proposals (quarantine a flaky offender, reassign a failure to its suite owner, promote an internal defect) to **Inbox › Approvals › Agent actions**, where a QA lead approves or rejects each one; nothing runs. **Act** runs an approved proposal, but only of the action types ticked on the card: **Quarantine flaky offenders**, **Reassign failures to the suite owner**, **Promote an internal defect** (never Jira), each off until a QA lead ticks it. A person still approves every action, every run is audited, and **Undo** reverses it. Budgets: runs a day, model calls, tokens and seconds per run. It starts on its own when a test newly fails or the release gate decides NO_GO, within its runs-a-day budget (shared with investigations started by hand), except for a run uploaded with **Skip analysis**. Each investigation makes model calls.
 - **Fixer** — proposes fixes for flaky tests, validated by re-running the test, as draft pull requests that a person must merge. Off by default. Its card sets the mode, a schedule (**Off (manual only)**, **Daily**, **Weekly**) and budgets.
 
 Saving a policy needs `QA_LEAD`. **Agent activity** (`/settings/agent-activity`) lists every agent run: agent, mode, trigger, status, tokens, cost and duration, with the **Actions proposed** and **Actions taken** for each, and the Fixer's attempts. In shadow mode, actions taken is always zero; the gap is the evidence for promoting an agent.
@@ -306,7 +306,7 @@ Saving a policy needs `QA_LEAD`. **Agent activity** (`/settings/agent-activity`)
 
 - **Current state** says **Audit only** or **Enforced**, and why. Until a date is set nothing is withheld; the page counts what *would* have been withheld in the last 30 days: how many runs' AI reports, and how many distribution attempts, by channel. If the audit log cannot be read it says **Not measured** instead of a number.
 - **Enforcement date**: **Enforce from** takes a date and time in your time zone (stored as UTC). A future date schedules enforcement; a date in the past enforces at once, so the page asks you to confirm first (**Enforce now**). **Clear date** goes back to audit only. A change takes effect on every server within 30 seconds and is recorded on **Settings › Audit**.
-- **Gated channels** lists every place the gate applies. Enforcement also turns the release value CI reads into `PENDING_REVIEW` for an unreviewed AI decision.
+- **Gated channels** lists every place the gate applies. Enforcement also turns the release value CI reads into `PENDING_REVIEW` for an unreviewed decision.
 
 The server setting `REVIEW_GATE_ENFORCED=true` enforces the gate whatever the date; the page says so while it is on. When a QA lead accepts a run's AI report, TestLookup also updates the run's existing comment on its pull or merge request with the reviewed labels and a *Reviewed by a person* line (never the reviewer's name); the run's activity records each update or the reason it was skipped. More in the administrator guide's AI configuration page.
 
@@ -348,7 +348,7 @@ SSO also has to be enabled in the deployment's configuration; the operator guide
 
 ### MFA and lockout
 
-**MFA & lockout** (`/settings/mfa-policy`, administrators): **Require MFA to sign in**, for everyone or for a role and above; and account lockout after repeated failed sign-ins (10 attempts and 15 minutes by default). Accounts that sign in through SSO are exempt from the requirement.
+**MFA & lockout** (`/settings/mfa-policy`, administrators) can require MFA for everyone or for a role and above, and configure lockout after repeated failed sign-ins (10 attempts and 15 minutes by default). Sessions established through SSO are exempt from local MFA. Linked accounts using a password must satisfy the local policy.
 
 ### Audit
 

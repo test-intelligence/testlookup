@@ -320,6 +320,8 @@ export function testLibraryWorld(options: TestLibraryOptions = {}) {
         id: `9b000000-0000-4000-8000-00000000000${list.length + 1}`,
         plan_id: planId,
         test_case_id: body.test_case_id,
+        // D-62: the server names the case (its title) beside its id.
+        test_case_title: CHECKOUT_SUITE_CASES.find((c) => c.id === body.test_case_id)?.test_name ?? null,
         order_index: list.length,
         priority_override: null,
         execution_status: 'not_run',
@@ -715,11 +717,11 @@ export const UM_USERS = {
 }
 /** The one-time values the fixtures answer (fixture strings, not real secrets). */
 export const ONE_TIME = {
-  tempPassword: 'Tmp-w27b-fixture-Zq81x',
+  tempPassword: 'Tmp-w27b-fixture-Zq81x', // gitleaks:allow -- synthetic test credential, never production authority
   invitePath: '/accept-invite#token=w27b-fixture-invite-token',
-  streamingKey: 'qai_w27b_fixture_streaming_key_0001',
-  personalKey: 'qai_w27b_fixture_personal_key_0002',
-  qaLeadPassword: 'QaLead-w27b-fixture-Pw77',
+  streamingKey: 'qai_w27b_fixture_streaming_key_0001', // gitleaks:allow -- synthetic test credential, never production authority
+  personalKey: 'qai_w27b_fixture_personal_key_0002', // gitleaks:allow -- synthetic test credential, never production authority
+  qaLeadPassword: 'QaLead-w27b-fixture-Pw77', // gitleaks:allow -- synthetic test credential, never production authority
 }
 export const DEFAULT_QA_LEAD_EMAIL = 'qa-lead-checkout@example.test'
 /** The id the next created user gets. */

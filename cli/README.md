@@ -7,10 +7,23 @@ job on real (non-quarantined) failures without leaving the shell. The CLI talks
 to a TestLookup server over its REST API. The only state it keeps is a saved
 connection profile.
 
-## Install (from source)
+## Install
 
-The CLI is not published to a package registry. Install it from a clone of the
-repository (Python 3.11 or newer):
+The CLI is not published to a package registry. It needs Python 3.11 or newer.
+
+**From your deployment.** A TestLookup deployment serves the CLI as a wheel,
+without a login. Ask it for the file name, then install that file:
+
+```bash
+curl -s https://testlookup.example.com/api/v1/sdk/cli/info
+# {"available": true, "version": "0.4.0", "filename": "testlookup_cli-0.4.0-py3-none-any.whl", ...}
+pip install https://testlookup.example.com/api/v1/sdk/cli/testlookup_cli-0.4.0-py3-none-any.whl
+```
+
+`"available": false` means the deployment was built without the wheel (images
+built by CI and `k3ssetup/deploy-k3s.sh` include it).
+
+**From source.** Install it from a clone of the repository:
 
 ```bash
 git clone https://github.com/test-intelligence/testlookup.git
@@ -38,6 +51,18 @@ testlookup auth login --url http://localhost:8000      # prompts for username an
 testlookup auth whoami                                 # active profile, URL, auth type
 testlookup doctor                                      # profile, reachability, auth in one verdict
 ```
+
+In a script, give the password on stdin with `--password-stdin` (it needs
+`--username`). `--password` / `-p` still works but prints a warning: other
+users of the machine and CI logs can see a command line.
+
+```bash
+printenv TL_PASSWORD | testlookup auth login --url https://testlookup.example.com -u ci --password-stdin
+```
+
+When the server URL is plain `http://` and the host is not this machine, the
+CLI prints one warning before it sends a password, token or API key: anyone on
+the network path can read them. Use an `https://` URL.
 
 **API key (CI).** Set `TESTLOOKUP_URL` and `TESTLOOKUP_API_KEY` and do not run
 `auth login` on the runner. The key is sent as the `X-API-Key` header. Create a
@@ -76,10 +101,20 @@ in `profiles.json`, the CLI uses it and ignores `TESTLOOKUP_URL` and
 name that has not been saved, which is the normal case on a CI runner. On a
 machine that already has a saved `default` profile, select an unsaved name (for
 example `TESTLOOKUP_PROFILE=env`) to use the environment variables instead.
+When a saved profile is used while `TESTLOOKUP_API_KEY` or `TESTLOOKUP_URL` is
+set, the CLI prints one warning on stderr naming the ignored variables (stdout,
+and so `-o json`, is unchanged).
 There is no global `--url` option; `auth login --url` sets the URL of the
 profile it saves.
 
-`auth logout` removes the stored tokens and keeps the profile's URL.
+`auth logout` ends the session on the server (`POST /api/v1/auth/logout`, which
+also revokes the user's refresh tokens), then removes the stored access token,
+refresh token and API key from the profile and keeps its URL. It prints what it
+removed. If the server cannot be reached, the stored credentials are still
+removed and a warning says the session stays valid on the server until it
+expires. Removing a stored API key does not revoke it: use `keys revoke` for
+that. For a profile that is not saved (credentials from `TESTLOOKUP_API_KEY`),
+`auth logout` changes nothing and says so.
 
 ## Command reference
 
@@ -87,11 +122,11 @@ Every group has `--help`, for example `testlookup upload file --help`.
 
 | Group | Subcommands | Purpose |
 |---|---|---|
-| `auth` | `login`, `logout`, `whoami` | Log in with username and password (saves a JWT profile), clear stored tokens, show the active profile |
+| `auth` | `login`, `logout`, `whoami` | Log in with username and password (saves a JWT profile; `--password-stdin` for scripts), end the session and remove the stored credentials, show the active profile |
 | `doctor` | (none; run `testlookup doctor`) | One-shot setup check: profile, server reachability and build, credentials |
 | `health` | (none; run `testlookup health`) | Server readiness from `GET /health/ready`, with per-dependency detail |
 | `projects` | `list`, `get <project-id>`, `export <project>`, `import <zip>` | List accessible projects, show one project; export a project's settings and test catalog as a signed ZIP (QA lead), import one as a NEW project (admin) (see [Exporting and importing a project](#exporting-and-importing-a-project)) |
-| `runs` | `list`, `get <run-id>`, `timing <run-id>` | List runs (`--project`, `--status`, `--page`, `--size`), show one run; how long a run took and where the time went (see [Execution time](#execution-time)) |
+| `runs` | `list`, `get <run-id>`, `timing <run-id>` | List runs from the last 30 days (`--days N`, `--days 0` for all time; `--project`, `--status`, `--page`, `--size`), with the window in the table title; show one run; how long a run took and where the time went (see [Execution time](#execution-time)) |
 | `tests` | `list <run-id>`, `get <run-id> <test-id>` | List a run's test cases (`--status`, `--suite`, `--page`, `--size`); show one test case, with `--show-steps` to summarise its step tree |
 | `search` | (none; run `testlookup search "<query>"`) | Global search across tests, runs, suites, defects and more (`--types`, `--project`) |
 | `intelligence` | `show <run-id>`, `refresh <run-id>`, `history <run-id>` | Run intelligence summary (status, pass rate, release recommendation, executive summary); force a refresh; the run's stored AI versions (same as `ai-history`) |
@@ -157,18 +192,35 @@ file, and exits 1 if any file fails.
 | `--commit-range-base <ref>` | Pin the base of the collected commit range |
 | `--no-commit-range` | Do not collect the commit range from local git |
 | `--environment <text>` | The environment the run executed against (`staging`, `prod`, ...); shown on the run and in its configuration drift |
+| `--executed-at <ISO 8601>` | When the tests ran (`2026-11-20T23:10:00Z`, `2026-11-20T23:10:00+01:00` or `2026-11-20`; a time without a zone is UTC), sent as the `executed_at` form field. Charts and time windows then place the run on that day instead of the upload day, which matters for a backfill or a report uploaded the morning after. Checked before anything is sent: a value that is not ISO 8601, in the future, or more than 365 days ago (which the server would replace with the upload time) is a usage error (exit 2) |
 | `--run-context-root <path>` | Directory whose lockfiles are hashed into the run context (default: the working directory) |
 | `--runtime <KEY=VERSION>` | A runtime the tests ran on, e.g. `--runtime java=21.0.2`; repeatable. Beats `TESTLOOKUP_RUNTIME` per key |
 | `--image-digest <NAME=sha256:...>` | An image the tests ran in, with its 64-hex digest; repeatable. Replaces `TESTLOOKUP_IMAGE_DIGESTS` |
 | `--no-run-context` | Send no run context at all (same as `TESTLOOKUP_RUN_CONTEXT=0`) |
 | `--no-ai` | Skip the AI analysis, the suite comparison and the automatic Investigator run of the uploaded run (sends `run_ai=false`) |
-| `--wait` / `--no-wait` | Wait until the server has ingested the report and exit non-zero if it refuses it (over the result cap, unparseable, empty). Default `--no-wait`: the command returns once the upload is accepted. |
+| `--wait` / `--no-wait` | Wait until the server has ingested the report and exit non-zero if it refuses it (over the result cap, unparseable, empty). When the upload carried a commit range, it also prints what became of it: `Commit range: stored`, or a warning when the server cut it, could not read it or failed to save it (the results are ingested either way). Default `--no-wait`: the command returns once the upload is accepted. |
 | `--wait-timeout <seconds>` | How long `--wait` waits (default 600; for `upload dir` one budget covers every file) |
+| `--idempotency-key <key>` | `upload file` only. Reuse the same key with the same account, project, file and metadata after an uncertain response on a receipt-aware server. Accepts 1–128 ASCII letters/digits or `_.:-`, starting with a letter/digit. A key is generated once per upload when omitted. |
 | `--profile`, `-o`/`--output` | Profile to use; `table`, `json` or `yaml` output |
 
-An upload that meets a 429 or 503 is retried, honouring `Retry-After` (otherwise
-backing off from 0.5 s), for up to five minutes in total. The accepted upload's
-JSON carries `run_id` and `task_id`:
+Admission 429 responses and 503 responses without an upload receipt retry with
+the same key, honouring `Retry-After` (otherwise backing off from 0.5 s), within
+five minutes. A 503 carrying an original task/run receipt switches to polling
+that task and never sends a second upload. Confirmation polling stays within
+the remaining five-minute budget and, with `--wait`, its shorter wait timeout.
+If still pending, the command exits nonzero and JSON/YAML retains the original
+IDs and state. A terminal processing failure also exits nonzero.
+
+When the HTTP response is lost entirely, the CLI makes no automatic replay. Its
+diagnostic includes the generated key. On a receipt-aware server, rerun
+`upload file` with `--idempotency-key` and identical file/options to recover that
+invocation. Keep the chosen key for that report when retrying from CI. Changed
+content with the same key returns 409. A new independent upload uses a new key.
+Older servers may ignore this optional header, so check any known receipt
+before manually submitting again. See [upload recovery](../docs/operations/upload-client-recovery.md).
+
+An ordinary 202 acceptance preserves the default `--no-wait` behavior. The
+accepted upload's JSON carries `run_id` and `task_id`:
 
 ```bash
 RUN_ID=$(testlookup upload file results.xml -p "$PROJECT_ID" -b "$BUILD_ID" --wait -o json | jq -r '.run_id')
@@ -176,7 +228,8 @@ RUN_ID=$(testlookup upload file results.xml -p "$PROJECT_ID" -b "$BUILD_ID" --wa
 
 ## Gating CI with ci-verdict
 
-`testlookup ci-verdict --run <run-id>` fetches the run's `FAILED` and `BROKEN`
+`testlookup ci-verdict <run-id>` (or `--run <run-id>`, the older spelling,
+which still works; two different ids are a usage error) fetches the run's `FAILED` and `BROKEN`
 test cases and the project's quarantine manifest
 (`GET /api/v1/projects/{project_id}/quarantine/manifest`), then splits the
 failures into real and quarantined. A failure counts as quarantined when its
@@ -197,15 +250,20 @@ blockers, or "Pending" when the window has no executions); given a
 | `--run <run-id>` | Run to judge (required) |
 | `-p`, `--project <project-id>` | Project; inferred from the run when omitted |
 | `--strict` | Exit 1 on any failure, quarantined ones included |
-| `--fail-open` | On an API or network error, exit 0 with a warning instead of 2 |
-| `--timeout-seconds N` | Wait up to N seconds (polling every 5 s) for an in-progress run to finish; default 0 judges the current state |
+| `--fail-open` | On an API or network error, exit 0 with a warning instead of 2. It does not apply to a run that is still in progress or empty |
+| `--timeout-seconds N` | Wait up to N seconds (polling every 5 s) for an in-progress run to finish. Default 0 does not wait: a run that is still in progress exits 2 |
+| `--allow-partial` | Judge the run as it is now, even when it is still in progress or holds zero tests |
 | `--profile`, `-o`/`--output` | Profile to use; `table` or `json` (the full partition) |
 
 | Exit code | Meaning |
 |---|---|
 | `0` | No real failures; quarantined failures do not block (also: an infrastructure error with `--fail-open`) |
 | `1` | At least one real (non-quarantined) failure, or any failure with `--strict` |
-| `2` | API or network error, or the run was still in progress after `--timeout-seconds`. Fails closed by default. |
+| `2` | API or network error, or the run was still in progress after `--timeout-seconds`. Fails closed by default. Also: the run is still in progress and no `--timeout-seconds` was given, or the run holds zero tests (nothing was ingested); pass `--allow-partial` to judge such a run anyway |
+
+A run that is still in progress has no failed tests yet, and a run with zero
+tests has nothing to judge, so neither counts as a pass. In a pipeline, upload
+with `--wait` or give `ci-verdict` a `--timeout-seconds`.
 
 CI recipes for GitHub Actions, Jenkins and GitLab are in
 [Flaky tests](../user-guide/flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict).
@@ -544,6 +602,28 @@ off with `--no-run-context` or `TESTLOOKUP_RUN_CONTEXT=0`.
 `--environment` labels the run (two uploads with `--environment staging` and
 `--environment prod` show `environment staging → prod` as drift), and `--no-ai`
 uploads without the AI analysis — a CI job that wants no AI cost.
+
+## Backend error request IDs
+
+HTTP failures include `[request_id=<id>]` in stderr when the response carries a
+valid `X-Request-ID`. The ID accepts 1–128 ASCII letters, digits or `._:-`.
+Malformed, duplicate and missing headers add no metadata. After authentication
+or shedding retries, the final response supplies the failure's ID. A connection
+failure without a response has no backend ID.
+
+Successful response bodies and exit codes stay compatible. `doctor --output
+json` adds an optional `request_id` to a failed check. Failed or uncertain upload
+output can also carry this optional field beside its original task/run receipt.
+An upload poll timeout identifies its most recent HTTP poll response when that
+response provided a valid ID. This ID identifies the status request, and the
+task/run IDs identify the asynchronous processing.
+
+Give support the request ID, approximate time and operation. The reference OTLP
+log exporter stores its SHA-256 ASCII digest as `request_id` metadata. Compute
+that digest locally and filter it within the selected service, environment and
+time range in [Loki](../docs/operations/log-storage.md); retain the existing site
+and installation boundaries. Request IDs are diagnostic metadata and confer no
+permissions.
 
 ## Further reading
 

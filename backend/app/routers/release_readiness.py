@@ -22,7 +22,12 @@ from app.models.schemas import (
 )
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.notification import gate_notifications
-from app.services.release_council_service import apply_override, get_release_council
+from app.services.release_council_service import (
+    analysis_changed_since,
+    apply_override,
+    decision_evaluated_at,
+    get_release_council,
+)
 
 logger = logging.getLogger("routers.release_readiness")
 
@@ -99,6 +104,17 @@ async def get_release_decision(
     )
     if allow_advisory and response.recommendation.startswith("ADVISORY_"):
         await db.commit()
+    # D-97: say when a person changed a test's category after this stored
+    # decision read the run's analyses. Read-only; the decision is untouched.
+    decided_at = None if council.synthesized else decision_evaluated_at(council)
+    if decided_at is not None:
+        # The decision's pipeline: its root-cause stage start is when the
+        # analyses and corrections it scored were read (review F3).
+        changed_at = await analysis_changed_since(db, run_id, decided_at, pipeline_run_id)
+        if changed_at is not None:
+            response = response.model_copy(
+                update={"analysis_changed_since": True, "analysis_changed_at": changed_at}
+            )
     return response
 
 
@@ -180,7 +196,9 @@ async def override_release_decision(
                 event_type="release.decision_overridden",
                 actor=ActorRef.from_user(current_user),
                 entity_id=run_id,
-                entity_label=str(run_id),
+                # D-100: the Activity log names the run by its build number,
+                # not its raw id (the id stays in ``context``).
+                entity_label=council.build_number or str(run_id),
                 # The catalog template interpolates {recommendation}.
                 context={
                     "recommendation": council.recommendation,
@@ -205,6 +223,17 @@ async def override_release_decision(
         )
 
     await db.commit()
+    # D-99 / S-B-3: the invalidation above deleted the snapshot and cleared
+    # ``test_runs.ai_recommendation``, the column behind the Runs list and its
+    # ``?recommendation=`` filter. Rebuild it now, after the commit (so the
+    # task reads the override), instead of waiting for someone to open the
+    # run's Analysis tab. Queued only; the helper never raises.
+    try:
+        from app.worker.tasks import _enqueue_snapshot_rebuild  # noqa: PLC0415
+
+        _enqueue_snapshot_rebuild(None, str(run_id))
+    except Exception as exc:  # noqa: BLE001 — the committed override stands
+        logger.warning("snapshot rebuild not queued for run %s: %s", run_id, exc)
     # Outbound ``release.decided`` for the override. It runs after the commit,
     # never before: a rolled-back override must not reach a subscriber. The
     # emitter opens its own session and never raises. The guard also covers a

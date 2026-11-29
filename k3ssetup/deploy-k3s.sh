@@ -39,10 +39,30 @@
 #   --teardown-all   Delete namespace + all data (DESTRUCTIVE)
 #
 # First install: the script generates every secret (database, object store,
-# signing keys) and a random password for the initial admin account, prints
-# them ONCE and saves them to the credentials file (K3S_CREDENTIALS_FILE).
+# signing keys) and a random password for the initial admin account, and saves
+# them to the owner-only credentials file (K3S_CREDENTIALS_FILE). It prints
+# where they are, never the values.
 # Re-runs never regenerate a secret that exists and never change an existing
 # admin's password.
+#
+# Redis and MongoDB require a password (Step 4c). An install from before that
+# step is upgraded in place by its next deploy: the script adds the passwords
+# to the existing Secret and the credentials file, creates the MongoDB root
+# user in the running database, and only then applies the manifests that turn
+# authentication on. The TestLookup images are deployed by sha256 digest.
+#
+# Environment switches:
+#   SKIP_TRAEFIK_LABEL_CHECK=true  do not check that the Traefik pods carry the
+#                                  label the NetworkPolicy admits (preflight)
+#   ALLOW_HOST_CHANGE=true         move an existing install to another K3S_HOST
+#   K3S_BUILD_RECORD_DIR=<dir>     where builds record the digests they pushed
+#                                  (default: .k3s-build-records beside the
+#                                  credentials file); --skip-build reads it
+#   K3S_BACKEND_DIGEST, K3S_FRONTEND_DIGEST, K3S_MCP_DIGEST
+#                                  with --skip-build: deploy exactly these
+#                                  sha256 digests (from a build you trust)
+#   K3S_TRUST_REGISTRY_DIGESTS=true  with --skip-build and no build record:
+#                                  deploy what the registry says the tag is
 # ============================================================
 
 set -euo pipefail
@@ -57,6 +77,18 @@ load_site_config
 # the loopback address on most systems; any other name needs a DNS or hosts
 # entry pointing at the Traefik LoadBalancer IP (Step 9 prints it).
 K3S_HOST="${K3S_HOST:-testlookup.localhost}"
+# How people reach that host: http (the default; what the bundled ingress
+# serves) or https, for a site that terminates TLS itself, with a certificate
+# on Traefik added by a site patch or a TLS proxy in front of it. With https
+# the application's public URL and CORS origin are https://, so the links,
+# callbacks and cookies it generates never point people at the plain port,
+# and a deploy leaves the site's TLS resources alone. This script does not
+# create a certificate.
+K3S_PUBLIC_SCHEME="${K3S_PUBLIC_SCHEME:-http}"
+case "$K3S_PUBLIC_SCHEME" in
+  http|https) ;;
+  *) echo "K3S_PUBLIC_SCHEME must be http or https, got '${K3S_PUBLIC_SCHEME}'." >&2; exit 1 ;;
+esac
 # The registry the cluster pulls TestLookup images from. Must match the
 # containerd mirror in /etc/rancher/k3s/registries.yaml on every node.
 REGISTRY="${K3S_REGISTRY:-registry.local:30500}"
@@ -78,6 +110,10 @@ LEGACY_CREDS_FILE="$REPO_ROOT/homelabsetup/.homelab-credentials"
 if [ -z "${K3S_CREDENTIALS_FILE:-}" ] && [ ! -f "$CREDS_FILE" ] && [ -f "$LEGACY_CREDS_FILE" ]; then
   CREDS_FILE="$LEGACY_CREDS_FILE"
 fi
+# Where each build records the digests it pushed (write_build_record), beside
+# the credentials file so a --skip-build from another checkout finds it when
+# K3S_CREDENTIALS_FILE points both at one place. Nothing in it is secret.
+BUILD_RECORD_DIR="${K3S_BUILD_RECORD_DIR:-$(dirname "$CREDS_FILE")/.k3s-build-records}"
 # The per-deploy overlay rendered from the site configuration (gitignored).
 RENDER_DIR="$REPO_ROOT/k3ssetup/.render"
 # Image names the tracked overlay rewrites the app images to; the rendered
@@ -220,6 +256,111 @@ registry_manifest_digest() {
   printf '%s\n' "$digest"
 }
 
+# ── Which image is "the build": the builder says, the registry only stores ──
+#
+# Security review 2026-11-20, TL-02. The bundled registry speaks plain HTTP
+# with no authentication, and this script used to ASK IT which digest a tag
+# has, then deploy and migrate with whatever it answered. Anyone who can write
+# to the registry, or stand between it and this host, could name the image
+# that receives the database and every secret.
+#
+# The cluster is still given digests, and containerd checks the bytes it
+# pulls against the digest. What changes is where the digest comes from:
+#
+#   * a build takes it from the container engine that built and pushed the
+#     image (push_image), and the registry's answer must agree;
+#   * --skip-build takes it from the record a build on this machine wrote
+#     (write_build_record), or from K3S_BACKEND_DIGEST / K3S_FRONTEND_DIGEST /
+#     K3S_MCP_DIGEST when you supply digests from a build you trust;
+#   * the old behaviour, trusting the registry's answer, needs
+#     K3S_TRUST_REGISTRY_DIGESTS=true and says so in the output.
+
+# push_image REF: push REF and print the manifest digest(s) the ENGINE reports
+# for what it pushed, one per line. Podman writes the pushed digest to a file.
+# Docker has no such flag; it records the pushed digest among the image's
+# RepoDigests, which can hold older pushes of the same image too.
+push_image() {
+  local ref=$1 repo file digests
+  repo="${ref%:*}"
+  if "$CONTAINER_ENGINE" --version 2>/dev/null | grep -qi podman; then
+    file=$(mktemp) || return 1
+    "$CONTAINER_ENGINE" push --digestfile "$file" "$ref" >&2 || { rm -f "$file"; return 1; }
+    digests=$(tr -d '\r' < "$file")
+    rm -f "$file"
+  else
+    "$CONTAINER_ENGINE" push "$ref" >&2 || return 1
+    digests=$("$CONTAINER_ENGINE" image inspect \
+        --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" 2>/dev/null \
+      | tr -d '\r' | grep -F "${repo}@" | sed 's/^.*@//') || true
+  fi
+  digests=$(printf '%s\n' "$digests" | grep -E '^sha256:[0-9a-f]{64}$' | sort -u) || return 1
+  [ -n "$digests" ] || return 1
+  printf '%s\n' "$digests"
+}
+
+# confirm_pushed_digest REGISTRY IMAGE TAG ENGINE_DIGESTS: print the digest the
+# registry serves for the tag, but only when the engine reported that digest.
+# A registry that answers with anything else is not believed.
+confirm_pushed_digest() {
+  local registry=$1 image=$2 tag=$3 engine_digests=$4 served
+  served=$(registry_manifest_digest "$registry" "$image" "$tag") || return 1
+  printf '%s\n' "$engine_digests" | grep -Fxq "$served" || return 1
+  printf '%s\n' "$served"
+}
+
+# write_build_record DIR TAG BACKEND FRONTEND MCP REVISION: what a later
+# --skip-build of TAG deploys. Written whole, then renamed.
+write_build_record() {
+  local dir=$1 tag=$2 tmp
+  mkdir -p "$dir" || return 1
+  tmp="$dir/.${tag}.digests.tmp"
+  printf 'backend=%s\nfrontend=%s\nmcp=%s\nrevision=%s\n' "$3" "$4" "$5" "$6" > "$tmp" || return 1
+  mv "$tmp" "$dir/${tag}.digests"
+}
+
+# reused_image_digest DIR TAG IMAGE OPERATOR_DIGEST REGISTRY: the digest a
+# --skip-build deploys for IMAGE (backend|frontend|mcp). Fails, with the
+# reason on stderr, rather than fall back to the registry's word.
+reused_image_digest() {
+  local dir=$1 tag=$2 image=$3 expected=$4 registry=$5 served source
+  source="the K3S_$(printf '%s' "$image" | tr '[:lower:]' '[:upper:]')_DIGEST you supplied"
+  if [ -z "$expected" ] && [ -f "$dir/${tag}.digests" ]; then
+    expected=$(sed -n "s/^${image}=//p" "$dir/${tag}.digests" | sed -n '1p' | tr -d '\r')
+    source="the build record $dir/${tag}.digests"
+  fi
+  served=$(registry_manifest_digest "$registry" "$image" "$tag") || {
+    echo "The registry has no single-platform ${image} manifest for ${tag}." >&2
+    return 1
+  }
+  if [ -n "$expected" ]; then
+    printf '%s\n' "$expected" | grep -Eq '^sha256:[0-9a-f]{64}$' || {
+      echo "${source} is not a sha256 digest for ${image}." >&2
+      return 1
+    }
+    [ "$served" = "$expected" ] || {
+      echo "The registry serves ${served} as ${image}:${tag}, but ${source} says ${expected}." >&2
+      echo "The image under that tag is not the one that was built. Nothing was deployed." >&2
+      return 1
+    }
+    printf '%s\n' "$expected"
+    return 0
+  fi
+  if [ "${K3S_TRUST_REGISTRY_DIGESTS:-false}" = "true" ]; then
+    echo "WARNING: no build record for ${tag}; deploying ${image} as the registry describes it (K3S_TRUST_REGISTRY_DIGESTS=true)." >&2
+    printf '%s\n' "$served"
+    return 0
+  fi
+  cat >&2 <<EOF
+There is no build record for ${tag} in ${dir}, so nothing on this machine says
+which ${image} image that tag should be, and the registry's own answer is not
+proof (it is unauthenticated). Nothing was deployed. Do one of:
+  * build here:            run without --skip-build
+  * supply trusted digests: K3S_BACKEND_DIGEST, K3S_FRONTEND_DIGEST, K3S_MCP_DIGEST
+  * accept the registry's answer for this run: K3S_TRUST_REGISTRY_DIGESTS=true
+EOF
+  return 1
+}
+
 # Every LIVE pod carrying the Deployment's labels must be Ready on the exact
 # pushed digest. Two kinds of pod are skipped because they serve nothing:
 #   - terminating pods (deletionTimestamp set): the old ReplicaSet going away;
@@ -291,6 +432,32 @@ wait_for_pods() {
   }
 }
 
+# The K3s overlay admits ingress traffic only from pods in kube-system that
+# carry this label (k8s/overlays/k3s/netpol-k3s.yaml). It is the label of the
+# Traefik Helm chart, which is how K3s ships Traefik. If the Traefik pods of
+# this cluster are labelled differently, applying the overlay would cut the
+# site off, so stop BEFORE anything is built or applied.
+# SKIP_TRAEFIK_LABEL_CHECK=true skips the check (for a cluster whose site patch
+# changes the policy's selector).
+TRAEFIK_POD_SELECTOR="app.kubernetes.io/name=traefik"
+check_traefik_pod_label() {
+  local pods
+  [ "${SKIP_TRAEFIK_LABEL_CHECK:-false}" != true ] || return 0
+  pods=$(kubectl -n kube-system get pods -l "$TRAEFIK_POD_SELECTOR" -o name 2>/dev/null) || {
+    echo "[x] Cannot list the Traefik pods in namespace kube-system." >&2
+    return 1
+  }
+  [ -z "$pods" ] || return 0
+  echo "[x] No pod in kube-system carries the label ${TRAEFIK_POD_SELECTOR}." >&2
+  echo "    The NetworkPolicy allow-traefik-ingress admits only such pods to the" >&2
+  echo "    frontend and the backend, so this deploy would cut the site off." >&2
+  echo "    Look at the labels of your ingress controller:" >&2
+  echo "      kubectl -n kube-system get pods --show-labels" >&2
+  echo "    Then change the policy's podSelector with a site patch (K3S_PATCHES_DIR)" >&2
+  echo "    and run again with SKIP_TRAEFIK_LABEL_CHECK=true." >&2
+  return 1
+}
+
 # An existing install keeps serving the host it was installed with. If the
 # site configuration did not load (or names another host), stop BEFORE anything
 # is built or applied rather than silently moving the ingress to a new name.
@@ -311,8 +478,25 @@ check_existing_host() {
 
 # Write the per-deploy overlay: the tracked k8s/overlays/k3s plus this
 # run's images, the site host, and any site patches. Nothing tracked is edited.
+#
+# The three TestLookup images are named by DIGEST, not by tag (security audit
+# 2026-11-18). The in-cluster registry is plain HTTP with no login, and a stock
+# registry lets a push replace an existing tag: a Deployment that named
+# "backend:build-..." ran whatever that tag pointed at when a pod next
+# restarted. A digest names one exact image, so a later push cannot change
+# what the cluster runs. The build tag stays in the header comment only.
 render_overlay() {
-  local render_dir=$1 build_tag=$2 patch name patches_yaml=""
+  local render_dir=$1 build_tag=$2 backend_digest=${3:-} frontend_digest=${4:-} mcp_digest=${5:-}
+  local patch name patches_yaml="" digest
+  for digest in "$backend_digest" "$frontend_digest" "$mcp_digest"; do
+    printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || {
+      echo "[x] Cannot render the deploy overlay: '${digest}' is not an image digest" >&2
+      echo "    (sha256: and 64 hex digits). The deploy pins every TestLookup image by" >&2
+      echo "    the digest the registry reports for build ${build_tag}; check that the" >&2
+      echo "    registry is reachable and holds that build." >&2
+      return 1
+    }
+  done
   rm -rf -- "$render_dir"
   mkdir -p "$render_dir"
   cat > "$render_dir/site-ingress-host.yaml" <<EOF
@@ -327,8 +511,8 @@ metadata:
   name: testlookup-config
   namespace: ${NAMESPACE}
 data:
-  CORS_ORIGINS: "http://${K3S_HOST}"
-  PUBLIC_BASE_URL: "http://${K3S_HOST}"
+  CORS_ORIGINS: "${K3S_PUBLIC_SCHEME:-http}://${K3S_HOST}"
+  PUBLIC_BASE_URL: "${K3S_PUBLIC_SCHEME:-http}://${K3S_HOST}"
 EOF
   if [ -n "$K3S_PATCHES_DIR" ]; then
     local patches_dir="$K3S_PATCHES_DIR"
@@ -348,6 +532,7 @@ EOF
   cat > "$render_dir/kustomization.yaml" <<EOF
 # Generated by k3ssetup/deploy-k3s.sh for one deploy. Do not edit:
 # change the site configuration (TESTLOOKUP_K3S_ENV) instead.
+# Build ${build_tag}, pinned by the digests the registry reported for it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -355,13 +540,13 @@ resources:
 images:
   - name: ${OVERLAY_IMAGE_PREFIX}/backend
     newName: ${REGISTRY}/testlookup/backend
-    newTag: ${build_tag}
+    digest: ${backend_digest}
   - name: ${OVERLAY_IMAGE_PREFIX}/frontend
     newName: ${REGISTRY}/testlookup/frontend
-    newTag: ${build_tag}
+    digest: ${frontend_digest}
   - name: ${OVERLAY_IMAGE_PREFIX}/mcp
     newName: ${REGISTRY}/testlookup/mcp
-    newTag: ${build_tag}
+    digest: ${mcp_digest}
 patches:
   - path: site-ingress-host.yaml
     target:
@@ -370,6 +555,306 @@ patches:
   - path: site-config-host.yaml
 ${patches_yaml}
 EOF
+}
+
+# Read rendered manifests on stdin and print every TestLookup image reference
+# that is NOT pinned by a full sha256 digest (a bare name, a tag, a short
+# digest). Prints nothing when all are pinned. The deploy refuses to apply a
+# render for which this prints anything.
+unpinned_app_images() {
+  grep -E '^[[:space:]-]*image:[[:space:]]' \
+    | sed -E 's/^[[:space:]-]*image:[[:space:]]*//; s/[[:space:]]+$//; s/^"//; s/"$//' \
+    | grep -E '/testlookup/(backend|frontend|mcp)([:@]|$)' \
+    | grep -Ev '@sha256:[0-9a-f]{64}$' || true
+}
+
+# ── Data-store passwords (Redis, MongoDB) ──────────────────
+# Security audit 2026-11-18: the in-cluster Redis and MongoDB accepted any
+# client that could reach their port. Both now require a password that lives
+# in the app Secret (testlookup-secrets), generated here the way the
+# PostgreSQL and object-store passwords are: once, never regenerated while the
+# Secret holds a value, and saved to the owner-only credentials file.
+#
+# Everything below has to upgrade an install that is already running with
+# data, so each step is safe to repeat and safe to stop after:
+#   - The Redis URLs name the user "default". Redis and Valkey accept
+#     `AUTH default <anything>` while no password is configured, so a pod that
+#     restarts between "Secret updated" and "Redis restarted with a password"
+#     still connects. The same URLs keep working if the overlay is rolled back.
+#   - The MongoDB root user is created in the RUNNING mongod before the
+#     Deployment is switched to authenticated mode (the image creates it by
+#     itself only on an empty data directory, yet turns authentication on
+#     whenever the two variables are set). A mongod without access control
+#     still accepts the new credentials, so MONGO_URI can change first.
+MONGO_ROOT_USER_DEFAULT="testlookup_root"
+MONGO_IN_CLUSTER_URI="mongodb://testlookup-mongo:27017"
+# mongosh scripts. The user name and password reach them through the
+# environment of the mongosh process (never its command line), and neither
+# script contains a slash, so Git Bash does not rewrite the argument.
+MONGO_AUTH_PING_JS='const adminDb = db.getSiblingDB("admin"); adminDb.auth(process.env.TL_MONGO_USER, process.env.TL_MONGO_PW); if (adminDb.runCommand({ ping: 1 }).ok !== 1) { quit(1); }'
+MONGO_ENSURE_USER_JS='const adminDb = db.getSiblingDB("admin"); const tlUser = process.env.TL_MONGO_USER; const tlPwd = process.env.TL_MONGO_PW; const tlRoles = [{ role: "root", db: "admin" }]; let tlExisting = null; try { tlExisting = adminDb.getUser(tlUser); } catch (e) { tlExisting = null; } if (tlExisting) { adminDb.updateUser(tlUser, { pwd: tlPwd, roles: tlRoles }); } else { adminDb.createUser({ user: tlUser, pwd: tlPwd, roles: tlRoles }); }'
+MONGO_ANONYMOUS_READ_JS='db.getSiblingDB("admin").runCommand({ listDatabases: 1 });'
+
+# One line per key of the app Secret: KEY=<base64 value>. Fails when the Secret
+# cannot be read, so "the key is absent" is never confused with "the API did
+# not answer": a password is generated only for an absent key, and one
+# generated because of a blip would not match the data store.
+read_app_secret() {
+  kubectl -n "$NAMESPACE" get secret testlookup-secrets \
+    -o go-template='{{range $k, $v := .data}}{{$k}}={{$v}}{{"\n"}}{{end}}'
+}
+
+# The decoded value of one key in read_app_secret's output ("" when absent).
+app_secret_value() {
+  local dump=$1 key=$2 encoded
+  encoded=$(printf '%s\n' "$dump" | sed -n "s/^${key}=//p" | sed -n '1p')
+  [ -n "$encoded" ] || return 0
+  printf '%s' "$encoded" | base64 -d
+}
+
+# 32 letters and digits: safe inside a URL, a JSON string and a shell word.
+new_datastore_password() {
+  local value
+  value=$(openssl rand -base64 48 | tr -d '=/+\n' | cut -c1-32)
+  [ "${#value}" -eq 32 ] || return 1
+  printf '%s' "$value"
+}
+
+# Merge keys into the app Secret. Arguments are KEY=value pairs whose values
+# are letters, digits and URL punctuation only (checked by the callers).
+#
+# The values travel in an owner-only temporary file, never in an argument:
+# every local user can read a running process's command line (security review
+# 2026-11-20, TL-08).
+patch_app_secret() {
+  local pair json="" sep="" patch status=0
+  for pair in "$@"; do
+    json="${json}${sep}\"${pair%%=*}\":\"${pair#*=}\""
+    sep=","
+  done
+  patch="$(umask 077; mktemp)" || return 1
+  printf '{"stringData":{%s}}\n' "$json" > "$patch"
+  kubectl -n "$NAMESPACE" patch secret testlookup-secrets --type=merge \
+    --patch-file "$patch" >/dev/null || status=$?
+  rm -f "$patch"
+  return "$status"
+}
+
+# create_app_secret KEY=value [KEY=value ...]: create testlookup-secrets from a
+# manifest on stdin. `kubectl create secret --from-literal=KEY=value` would put
+# every value on kubectl's command line.
+create_app_secret() {
+  local pair
+  {
+    printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: testlookup-secrets\ntype: Opaque\ndata:\n'
+    for pair in "$@"; do
+      printf '  "%s": %s\n' "${pair%%=*}" "$(printf '%s' "${pair#*=}" | base64 | tr -d '\r\n')"
+    done
+  } | kubectl -n "$NAMESPACE" create -f - >/dev/null
+}
+
+# Make sure the app Secret holds a Redis password, the three Redis URLs that
+# carry it, and a MongoDB root user. Existing values are kept; a second run
+# changes nothing. Sets REDIS_PW, MONGO_ROOT_USER and MONGO_ROOT_PW for the
+# steps below. MONGO_URI is NOT touched here (see prepare_mongo_authentication).
+ensure_datastore_credentials() {
+  local dump redis_host pair key wanted changes=()
+  dump=$(read_app_secret) || {
+    echo "[x] Cannot read Secret testlookup-secrets in namespace ${NAMESPACE}." >&2
+    return 1
+  }
+  REDIS_PW=$(app_secret_value "$dump" REDIS_PASSWORD)
+  MONGO_ROOT_USER=$(app_secret_value "$dump" MONGO_ROOT_USERNAME)
+  MONGO_ROOT_PW=$(app_secret_value "$dump" MONGO_ROOT_PASSWORD)
+  DATASTORE_PASSWORDS_GENERATED=false
+  if [ -z "$REDIS_PW" ]; then
+    REDIS_PW=$(new_datastore_password) || { echo "[x] openssl could not generate a Redis password." >&2; return 1; }
+    DATASTORE_PASSWORDS_GENERATED=true
+  fi
+  [ -n "$MONGO_ROOT_USER" ] || MONGO_ROOT_USER="$MONGO_ROOT_USER_DEFAULT"
+  if [ -z "$MONGO_ROOT_PW" ]; then
+    MONGO_ROOT_PW=$(new_datastore_password) || { echo "[x] openssl could not generate a MongoDB password." >&2; return 1; }
+    DATASTORE_PASSWORDS_GENERATED=true
+  fi
+  case "${REDIS_PW}${MONGO_ROOT_USER}${MONGO_ROOT_PW}" in
+    *[!A-Za-z0-9_]*)
+      echo "[x] REDIS_PASSWORD, MONGO_ROOT_USERNAME and MONGO_ROOT_PASSWORD in Secret" >&2
+      echo "    testlookup-secrets may hold letters, digits and _ only: they are placed" >&2
+      echo "    in connection URLs as they are. Replace the value and run again." >&2
+      return 1 ;;
+  esac
+  # The database numbers are the ones in k8s/base/configmap.yaml.
+  redis_host="default:${REDIS_PW}@testlookup-redis:6379"
+  for pair in \
+    "REDIS_PASSWORD=${REDIS_PW}" \
+    "REDIS_URL=redis://${redis_host}/0" \
+    "CELERY_BROKER_URL=redis://${redis_host}/0" \
+    "CELERY_RESULT_BACKEND=redis://${redis_host}/1" \
+    "MONGO_ROOT_USERNAME=${MONGO_ROOT_USER}" \
+    "MONGO_ROOT_PASSWORD=${MONGO_ROOT_PW}"; do
+    key=${pair%%=*}
+    wanted=${pair#*=}
+    [ "$(app_secret_value "$dump" "$key")" = "$wanted" ] || changes+=("$pair")
+  done
+  if [ "${#changes[@]}" -gt 0 ]; then
+    patch_app_secret "${changes[@]}" || {
+      echo "[x] Could not add the data-store passwords to Secret testlookup-secrets." >&2
+      return 1
+    }
+  fi
+}
+
+# Keep the owner-only credentials file in step with the Secret (the Secret is
+# the source of truth). Lines that already hold the current value are left.
+record_datastore_credentials() {
+  local pair key
+  mkdir -p "$(dirname "$CREDS_FILE")"
+  ( umask 077; touch "$CREDS_FILE" )
+  for pair in \
+    "REDIS_PASSWORD=${REDIS_PW}" \
+    "MONGO_ROOT_USERNAME=${MONGO_ROOT_USER}" \
+    "MONGO_ROOT_PASSWORD=${MONGO_ROOT_PW}"; do
+    key=${pair%%=*}
+    grep -qxF -- "$pair" "$CREDS_FILE" && continue
+    if ! grep -Eq '^(REDIS_PASSWORD|MONGO_ROOT_USERNAME|MONGO_ROOT_PASSWORD)=' "$CREDS_FILE"; then
+      printf '\n# Redis and MongoDB passwords (also in Secret testlookup-secrets).\n' >> "$CREDS_FILE"
+    fi
+    sed -i "/^${key}=/d" "$CREDS_FILE"
+    printf '%s\n' "$pair" >> "$CREDS_FILE"
+  done
+}
+
+# The name of one pod with this label that is running and not being deleted.
+live_pod() {
+  kubectl -n "$NAMESPACE" get pod -l "$1" --field-selector=status.phase=Running \
+    -o custom-columns='NAME:.metadata.name,DELETING:.metadata.deletionTimestamp' \
+    --no-headers 2>/dev/null | awk '$2 == "<none>" && !found { print $1; found = 1 }' || true
+}
+
+# Run one of the mongosh scripts above in the MongoDB pod, with the root user
+# name and password of the Secret in the environment of mongosh.
+mongo_run_js() {
+  kubectl -n "$NAMESPACE" exec "$1" -c mongo -- \
+    env TL_MONGO_USER="$MONGO_ROOT_USER" TL_MONGO_PW="$MONGO_ROOT_PW" \
+    mongosh --quiet --norc --eval "$2"
+}
+
+# Make the root user of the Secret usable in the mongod of this pod.
+# Prints "present" when the credentials already work, "written" when the user
+# was created or its password set. That is possible while mongod runs without
+# access control (every install from before this change) and, with access
+# control on, while it has no user at all (the localhost exception). It fails
+# when mongod enforces authentication with other credentials.
+ensure_mongo_root_user() {
+  local pod=$1
+  if mongo_run_js "$pod" "$MONGO_AUTH_PING_JS" >/dev/null 2>&1; then
+    echo present
+    return 0
+  fi
+  mongo_run_js "$pod" "$MONGO_ENSURE_USER_JS" >/dev/null 2>&1 || return 1
+  mongo_run_js "$pod" "$MONGO_AUTH_PING_JS" >/dev/null 2>&1 || return 1
+  echo written
+}
+
+# Before the overlay that turns MongoDB authentication on is applied: create
+# the root user in the running database, check that it can sign in, and only
+# then put the credentials into MONGO_URI. On any failure nothing further is
+# changed and the install keeps running as it was.
+prepare_mongo_authentication() {
+  local found pod outcome dump current wanted
+  found=$(kubectl -n "$NAMESPACE" get deployment testlookup-mongo --ignore-not-found -o name) || {
+    echo "[x] Cannot ask the cluster whether MongoDB is deployed." >&2
+    return 1
+  }
+  if [ -n "$found" ]; then
+    pod=$(live_pod app=testlookup-mongo)
+    if [ -z "$pod" ]; then
+      echo "[x] MongoDB is deployed but has no running pod, so its root user cannot be" >&2
+      echo "    created. Get the pod running first:" >&2
+      echo "      kubectl -n ${NAMESPACE} get pods -l app=testlookup-mongo" >&2
+      return 1
+    fi
+    outcome=$(ensure_mongo_root_user "$pod") || {
+      echo "[x] Could not create or verify the MongoDB root user '${MONGO_ROOT_USER}' in ${pod}." >&2
+      echo "    The database log says why:" >&2
+      echo "      kubectl -n ${NAMESPACE} logs ${pod} --tail=20" >&2
+      echo "    If MongoDB already enforces authentication with a different password" >&2
+      echo "    (the Secret was deleted and regenerated), start it once without" >&2
+      echo "    authentication and run this script again. The script then sets the" >&2
+      echo "    password of the Secret and turns authentication back on:" >&2
+      echo "      kubectl -n ${NAMESPACE} set env deployment/testlookup-mongo MONGO_INITDB_ROOT_USERNAME- MONGO_INITDB_ROOT_PASSWORD-" >&2
+      return 1
+    }
+    case "$outcome" in
+      present) log "MongoDB root user '${MONGO_ROOT_USER}' already signs in." ;;
+      *)       log "MongoDB root user '${MONGO_ROOT_USER}' written to the running database." ;;
+    esac
+  else
+    log "MongoDB is not deployed yet: a fresh volume gets the root user when it is initialised."
+  fi
+  dump=$(read_app_secret) || { echo "[x] Cannot read Secret testlookup-secrets." >&2; return 1; }
+  current=$(app_secret_value "$dump" MONGO_URI)
+  wanted="mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PW}@${MONGO_IN_CLUSTER_URI#mongodb://}/?authSource=admin"
+  case "$current" in
+    "$wanted") ;;
+    ""|"$MONGO_IN_CLUSTER_URI"|"$MONGO_IN_CLUSTER_URI/"|mongodb://*@"${MONGO_IN_CLUSTER_URI#mongodb://}"/*)
+      patch_app_secret "MONGO_URI=${wanted}" || {
+        echo "[x] Could not write MONGO_URI to Secret testlookup-secrets." >&2
+        return 1
+      }
+      log "MONGO_URI in the Secret now carries the root user." ;;
+    *)
+      warn "MONGO_URI in the Secret does not point at the in-cluster MongoDB; left unchanged." ;;
+  esac
+}
+
+# After the rollout: both stores must refuse a client without the password and
+# accept the one in the Secret. Returns non-zero (the deploy ends DEGRADED)
+# when either does not.
+verify_datastore_authentication() {
+  local pod reply failed=0
+  kubectl -n "$NAMESPACE" rollout status deployment/testlookup-redis --timeout=180s >/dev/null 2>&1 || true
+  pod=$(live_pod app=testlookup-redis)
+  if [ -z "$pod" ]; then
+    warn "No running Redis pod: its password could not be checked."
+    failed=1
+  else
+    reply=$(kubectl -n "$NAMESPACE" exec "$pod" -c redis -- \
+      sh -c 'env -u REDISCLI_AUTH redis-cli ping 2>&1' 2>/dev/null || true)
+    case "$reply" in
+      *NOAUTH*) log "Redis refuses a client that sends no password." ;;
+      *PONG*)   warn "Redis answered a client that sent NO password. Is a site patch replacing its command?"; failed=1 ;;
+      *)        warn "Could not check that Redis refuses a client without a password (reply: ${reply:-none})."; failed=1 ;;
+    esac
+    reply=$(kubectl -n "$NAMESPACE" exec "$pod" -c redis -- \
+      sh -c 'redis-cli -a "$REDIS_PASSWORD" --no-auth-warning ping 2>&1' 2>/dev/null || true)
+    case "$reply" in
+      *PONG*) log "Redis accepts the password in the Secret." ;;
+      *)      warn "Redis did not accept the password in the Secret (reply: ${reply:-none})."; failed=1 ;;
+    esac
+  fi
+  kubectl -n "$NAMESPACE" rollout status deployment/testlookup-mongo --timeout=180s >/dev/null 2>&1 || true
+  pod=$(live_pod app=testlookup-mongo)
+  if [ -z "$pod" ]; then
+    warn "No running MongoDB pod: its password could not be checked."
+    failed=1
+  else
+    if ensure_mongo_root_user "$pod" >/dev/null; then
+      log "MongoDB accepts the root user in the Secret."
+    else
+      warn "MongoDB does not accept the root user in the Secret. Run this script again:"
+      warn "its Step 4c repairs this where it can and says what to do where it cannot."
+      failed=1
+    fi
+    if kubectl -n "$NAMESPACE" exec "$pod" -c mongo -- \
+         mongosh --quiet --norc --eval "$MONGO_ANONYMOUS_READ_JS" >/dev/null 2>&1; then
+      warn "MongoDB let a client without credentials list its databases: authentication is not enforced."
+      failed=1
+    else
+      log "MongoDB refuses a client that does not sign in."
+    fi
+  fi
+  return "$failed"
 }
 
 # ── TLS-interception CA staging ─────────────────────────────
@@ -492,6 +977,8 @@ else
   log "No site configuration file — using the defaults (host ${K3S_HOST}, registry ${REGISTRY})."
 fi
 check_existing_host "$K3S_HOST" || error "Refusing to change the host of an existing install."
+check_traefik_pod_label \
+  || error "Refusing to deploy: the ingress controller would be locked out. Nothing was built or applied."
 
 log "All preflight checks passed."
 
@@ -752,11 +1239,31 @@ if [ "$SKIP_BUILD" = false ]; then
   # so onboarding can say `pip install <this deployment>/...whl`. Built on the
   # HOST (in-container pip breaks under TLS interception); a failure only warns:
   # the guide then shows the from-a-clone install.
+  #
+  # The build backend (hatchling) comes from the hashed build lock, installed
+  # into a throwaway virtual environment, and --no-build-isolation makes pip
+  # build with exactly that: the same three steps CI uses for this wheel
+  # (.github/workflows/ci.yml). Without them pip downloaded the newest backend
+  # from the index for every deploy and ran it on the build machine.
   CLI_PY="$(command -v python3 || command -v python || true)"
-  if [ -n "$CLI_PY" ] && "$CLI_PY" -m pip wheel --no-deps --quiet --wheel-dir "$STAGED_SDK/cli" "$REPO_ROOT/cli"; then
+  WHEEL_VENV="$(mktemp -d "${TMPDIR:-/tmp}/testlookup-wheel-build.XXXXXX" 2>/dev/null || true)"
+  WHEEL_PY=""
+  if [ -n "$CLI_PY" ] && [ -n "$WHEEL_VENV" ] && "$CLI_PY" -m venv "$WHEEL_VENV" >/dev/null 2>&1; then
+    if [ -x "$WHEEL_VENV/bin/python" ]; then
+      WHEEL_PY="$WHEEL_VENV/bin/python"
+    elif [ -x "$WHEEL_VENV/Scripts/python.exe" ]; then
+      WHEEL_PY="$WHEEL_VENV/Scripts/python.exe"    # a Windows Python under Git Bash
+    fi
+  fi
+  if [ -n "$WHEEL_PY" ] \
+     && "$WHEEL_PY" -m pip install --quiet --require-hashes -r "$REPO_ROOT/scripts/requirements-build.txt" \
+     && "$WHEEL_PY" -m pip wheel --no-build-isolation --no-deps --quiet --wheel-dir "$STAGED_SDK/cli" "$REPO_ROOT/cli"; then
     log "Staged the CLI wheel: $(ls "$STAGED_SDK/cli" 2>/dev/null | tr '\n' ' ')"
   else
     warn "Could not build the CLI wheel; onboarding will show 'pip install -e cli/'."
+  fi
+  if [ -n "$WHEEL_VENV" ]; then
+    rm -rf -- "$WHEEL_VENV"
   fi
 
   log "Building backend image (${BUILD_TAG})..."
@@ -778,25 +1285,36 @@ if [ "$SKIP_BUILD" = false ]; then
   log "Building MCP server image (${BUILD_TAG})..."
   "$CONTAINER_ENGINE" build -t "${PUSH_REGISTRY}/testlookup/mcp:${BUILD_TAG}" \
     ${CA_BUILD_ARG[@]+"${CA_BUILD_ARG[@]}"} \
+    --build-arg BUILD_REVISION="$BUILD_REVISION" \
     -f mcp/Dockerfile mcp/
 
   cleanup_generated_build_inputs "$REPO_ROOT"
   trap - EXIT INT TERM
 
   log "Pushing images to registry..."
-  "$CONTAINER_ENGINE" push "${PUSH_REGISTRY}/testlookup/backend:${BUILD_TAG}"
-  "$CONTAINER_ENGINE" push "${PUSH_REGISTRY}/testlookup/frontend:${BUILD_TAG}"
-  "$CONTAINER_ENGINE" push "${PUSH_REGISTRY}/testlookup/mcp:${BUILD_TAG}"
+  # The digest of each image comes from the engine that pushed it. The
+  # registry is then asked what it serves under the tag, and must agree: a
+  # registry that answers with another image stops the deploy here, before
+  # the migration or any workload uses it.
+  BACKEND_PUSHED=$(push_image "${PUSH_REGISTRY}/testlookup/backend:${BUILD_TAG}") \
+    || error "Could not push the backend image, or ${CONTAINER_ENGINE} did not report its digest."
+  FRONTEND_PUSHED=$(push_image "${PUSH_REGISTRY}/testlookup/frontend:${BUILD_TAG}") \
+    || error "Could not push the frontend image, or ${CONTAINER_ENGINE} did not report its digest."
+  MCP_PUSHED=$(push_image "${PUSH_REGISTRY}/testlookup/mcp:${BUILD_TAG}") \
+    || error "Could not push the MCP image, or ${CONTAINER_ENGINE} did not report its digest."
 
-  # Capture the registry manifest digests so every serving application pod can
-  # be compared with the exact immutable manifest that was just pushed.
-  BACKEND_DIGEST=$(registry_manifest_digest "$PUSH_REGISTRY" backend "$BUILD_TAG") \
-    || error "Could not resolve a single-platform backend manifest digest."
-  FRONTEND_DIGEST=$(registry_manifest_digest "$PUSH_REGISTRY" frontend "$BUILD_TAG") \
-    || error "Could not resolve a single-platform frontend manifest digest."
-  MCP_DIGEST=$(registry_manifest_digest "$PUSH_REGISTRY" mcp "$BUILD_TAG") \
-    || error "Could not resolve a single-platform MCP manifest digest."
+  BACKEND_DIGEST=$(confirm_pushed_digest "$PUSH_REGISTRY" backend "$BUILD_TAG" "$BACKEND_PUSHED") \
+    || error "The registry does not serve the backend image that was just pushed (expected one of: $(echo $BACKEND_PUSHED)). Nothing was deployed."
+  FRONTEND_DIGEST=$(confirm_pushed_digest "$PUSH_REGISTRY" frontend "$BUILD_TAG" "$FRONTEND_PUSHED") \
+    || error "The registry does not serve the frontend image that was just pushed (expected one of: $(echo $FRONTEND_PUSHED)). Nothing was deployed."
+  MCP_DIGEST=$(confirm_pushed_digest "$PUSH_REGISTRY" mcp "$BUILD_TAG" "$MCP_PUSHED") \
+    || error "The registry does not serve the MCP image that was just pushed (expected one of: $(echo $MCP_PUSHED)). Nothing was deployed."
   log "Pushed manifest digests: backend=${BACKEND_DIGEST}, frontend=${FRONTEND_DIGEST}, mcp=${MCP_DIGEST}"
+
+  # What a later --skip-build of this tag deploys.
+  write_build_record "$BUILD_RECORD_DIR" "$BUILD_TAG" "$BACKEND_DIGEST" "$FRONTEND_DIGEST" "$MCP_DIGEST" \
+      "$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || echo unknown)" \
+    || warn "Could not write the build record in ${BUILD_RECORD_DIR}; --skip-build will not be able to reuse ${BUILD_TAG}."
 
   log "Images pushed. Registry catalog:"
   curl -s "http://${PUSH_REGISTRY}/v2/_catalog" 2>/dev/null || warn "Could not query registry catalog"
@@ -880,6 +1398,18 @@ EOF
     exit 1
   fi
   log "Resolved BUILD_TAG=${BUILD_TAG} (newest tag present in all three image catalogs)"
+
+  # The cluster is given digests, never the tag (see render_overlay). Which
+  # digest each image has comes from the record its build wrote here, or from
+  # the digests you supply; the registry must serve exactly that. Its own
+  # answer is used only with K3S_TRUST_REGISTRY_DIGESTS=true.
+  BACKEND_DIGEST=$(reused_image_digest "$BUILD_RECORD_DIR" "$BUILD_TAG" backend "${K3S_BACKEND_DIGEST:-}" "$LOOKUP_REGISTRY") \
+    || error "Could not establish which backend image ${BUILD_TAG} is."
+  FRONTEND_DIGEST=$(reused_image_digest "$BUILD_RECORD_DIR" "$BUILD_TAG" frontend "${K3S_FRONTEND_DIGEST:-}" "$LOOKUP_REGISTRY") \
+    || error "Could not establish which frontend image ${BUILD_TAG} is."
+  MCP_DIGEST=$(reused_image_digest "$BUILD_RECORD_DIR" "$BUILD_TAG" mcp "${K3S_MCP_DIGEST:-}" "$LOOKUP_REGISTRY") \
+    || error "Could not establish which MCP image ${BUILD_TAG} is."
+  log "Digests of ${BUILD_TAG}: backend=${BACKEND_DIGEST}, frontend=${FRONTEND_DIGEST}, mcp=${MCP_DIGEST}"
 fi
 
 # ── Step 3: Create Namespace ───────────────────────────────
@@ -935,26 +1465,21 @@ else
   DATABASE_URL="postgresql+asyncpg://testlookup_user:${PG_PASSWORD}@testlookup-postgres:5432/testlookup"
   MONGO_URI="mongodb://testlookup-mongo:27017"
 
-  kubectl -n "$NAMESPACE" create secret generic testlookup-secrets \
-    --from-literal=APP_SECRET_KEY="${APP_SECRET}" \
-    --from-literal=JWT_SECRET_KEY="${JWT_SECRET}" \
-    --from-literal=DATABASE_URL="${DATABASE_URL}" \
-    --from-literal=POSTGRES_PASSWORD="${PG_PASSWORD}" \
-    --from-literal=MINIO_ACCESS_KEY="${MINIO_ACCESS}" \
-    --from-literal=MINIO_SECRET_KEY="${MINIO_SECRET}" \
-    --from-literal=MONGO_URI="${MONGO_URI}" \
-    --from-literal=WEBHOOK_SECRET="${WEBHOOK_SECRET}"
+  create_app_secret \
+    "APP_SECRET_KEY=${APP_SECRET}" \
+    "JWT_SECRET_KEY=${JWT_SECRET}" \
+    "DATABASE_URL=${DATABASE_URL}" \
+    "POSTGRES_PASSWORD=${PG_PASSWORD}" \
+    "MINIO_ACCESS_KEY=${MINIO_ACCESS}" \
+    "MINIO_SECRET_KEY=${MINIO_SECRET}" \
+    "MONGO_URI=${MONGO_URI}" \
+    "WEBHOOK_SECRET=${WEBHOOK_SECRET}" \
+    || error "Could not create Secret testlookup-secrets."
 
-  log "Secrets created."
-  echo ""
-  echo -e "${YELLOW}╔══════════════════════════════════════════════════════╗${NC}"
-  echo -e "${YELLOW}║  SAVE THESE CREDENTIALS — SHOWN ONLY ONCE          ║${NC}"
-  echo -e "${YELLOW}╠══════════════════════════════════════════════════════╣${NC}"
-  echo -e "${YELLOW}║${NC}  PostgreSQL password: ${PG_PASSWORD}"
-  echo -e "${YELLOW}║${NC}  MinIO access key:    ${MINIO_ACCESS}"
-  echo -e "${YELLOW}║${NC}  MinIO secret key:    ${MINIO_SECRET}"
-  echo -e "${YELLOW}╚══════════════════════════════════════════════════════╝${NC}"
-  echo ""
+  # The values are not printed: this output is often kept (a CI log, a shared
+  # terminal, a ticket). They are in the Secret and in the owner-only file
+  # written below.
+  log "Secrets created. The values are in Secret testlookup-secrets and, readable by you only, in ${CREDS_FILE}."
 
   # Save credentials to a local file (gitignored by default location)
   mkdir -p "$(dirname "$CREDS_FILE")"
@@ -978,30 +1503,67 @@ header "Step 4b — TLS Certificate (skipped)"
 # a certificate with a site patch, if the cluster is reachable beyond a
 # trusted network. The overlay does not reference testlookup-tls-cert.
 #
-# If the Secret already exists from a prior HTTPS deploy, Step 5 below
-# prunes it along with the other orphaned redirect/middleware resources.
-# To re-enable HTTPS later, restore middleware-redirect-https.yaml + the
-# split ingresses from git history and reinstate the openssl block.
-log "Skipping TLS cert generation (ingress is HTTP-only)."
+# A site that does serve TLS sets K3S_PUBLIC_SCHEME=https: the application
+# then uses https:// in its public URL and CORS origin, and Step 5 leaves the
+# site's certificate and redirect resources alone. With the default (http),
+# Step 5 removes the redirect Ingress and Middleware an older HTTPS deploy
+# left behind; a TLS Secret is never deleted.
+if [ "$K3S_PUBLIC_SCHEME" = "https" ]; then
+  log "K3S_PUBLIC_SCHEME=https: TLS is served by the site's own certificate (none is generated here)."
+else
+  log "Skipping TLS cert generation (ingress is HTTP-only)."
+  warn "Plain HTTP: passwords, session tokens and API keys cross the network unencrypted."
+  warn "Keep this host on a trusted network, or serve TLS and set K3S_PUBLIC_SCHEME=https."
+fi
+
+# ── Step 4c: Data-store passwords (Redis, MongoDB) ─────────
+header "Step 4c — Data-store Passwords (Redis, MongoDB)"
+
+# Runs on every deploy and changes nothing once the values exist. On an
+# install from before this step it adds the passwords to the existing Secret
+# and creates the MongoDB root user in the running database; the overlay
+# applied in Step 5 then restarts Redis and MongoDB with authentication on.
+# If any part fails the script stops here, before anything is applied.
+ensure_datastore_credentials \
+  || error "Could not set up the Redis and MongoDB passwords. Nothing was deployed; the running install is unchanged."
+record_datastore_credentials
+if [ "$DATASTORE_PASSWORDS_GENERATED" = true ]; then
+  log "Generated Redis and MongoDB passwords: in Secret testlookup-secrets and in ${CREDS_FILE}."
+else
+  log "Redis and MongoDB passwords already exist in the Secret. Kept."
+fi
+prepare_mongo_authentication \
+  || error "MongoDB is not ready for authentication. Nothing was deployed; the running install is unchanged and still works without a MongoDB password."
 
 # ── Step 5: Deploy with Kustomize ──────────────────────────
 header "Step 5 — Deploy with Kustomize"
 
 # Render the per-deploy overlay: the tracked k8s/overlays/k3s (whose
-# image tags stay BUILD_TAG_PLACEHOLDER at rest), this run's immutable build
-# tag on ${REGISTRY}, the site host and the site patches. The cluster pulls an
-# exact image and never a floating :latest, and no tracked file is edited.
-log "Rendering the overlay for ${K3S_HOST} with image tag ${BUILD_TAG}..."
-render_overlay "$RENDER_DIR" "$BUILD_TAG" || error "Could not render the deploy overlay."
+# image tags stay BUILD_TAG_PLACEHOLDER at rest), the digests of this run's
+# build on ${REGISTRY}, the site host and the site patches. The cluster pulls
+# an exact image by digest, never a tag, and no tracked file is edited.
+log "Rendering the overlay for ${K3S_HOST} with the digests of build ${BUILD_TAG}..."
+render_overlay "$RENDER_DIR" "$BUILD_TAG" "$BACKEND_DIGEST" "$FRONTEND_DIGEST" "$MCP_DIGEST" \
+  || error "Could not render the deploy overlay."
 cleanup_render_dir() { rm -rf -- "$RENDER_DIR"; }
 trap cleanup_render_dir EXIT INT TERM
 
-# Hard-fail if the rendered manifests still carry the placeholder — better
-# than silently deploying an image tag that won't pull.
-if kubectl kustomize "$RENDER_DIR" | grep -q "BUILD_TAG_PLACEHOLDER"; then
+# Hard-fail BEFORE anything is applied if the rendered manifests still carry
+# the placeholder, or name any TestLookup image by something other than a
+# digest (an older kustomize, or a site patch that sets an image by tag).
+RENDERED_MANIFESTS="$(kubectl kustomize "$RENDER_DIR")" \
+  || error "kubectl kustomize could not build the rendered overlay. Nothing was applied."
+if printf '%s\n' "$RENDERED_MANIFESTS" | grep -q "BUILD_TAG_PLACEHOLDER"; then
   warn "BUILD_TAG_PLACEHOLDER survived the render. Aborting."
   exit 1
 fi
+UNPINNED_IMAGES="$(printf '%s\n' "$RENDERED_MANIFESTS" | unpinned_app_images)"
+if [ -n "$UNPINNED_IMAGES" ]; then
+  warn "These TestLookup images are not pinned by digest in the rendered overlay:"
+  printf '%s\n' "$UNPINNED_IMAGES" | sed 's/^/    /'
+  error "Refusing to deploy an image by tag. Nothing was applied. Remove any site patch (K3S_PATCHES_DIR) that sets a TestLookup image, and check that 'kubectl version --client' is recent."
+fi
+unset RENDERED_MANIFESTS
 
 # Pre-apply K3s mirror precheck. Without /etc/rancher/k3s/registries.yaml
 # on every node, containerd treats ${REGISTRY} as an unknown
@@ -1073,7 +1635,7 @@ EOF
   fi
 fi
 
-MIGRATION_IMAGE="${REGISTRY}/testlookup/backend:${BUILD_TAG}"
+MIGRATION_IMAGE="${REGISTRY}/testlookup/backend@${BACKEND_DIGEST}"
 HAD_BACKEND=0
 if kubectl -n "$NAMESPACE" get deployment testlookup-backend >/dev/null 2>&1; then
   HAD_BACKEND=1
@@ -1099,23 +1661,32 @@ trap - EXIT INT TERM
 # resources that were removed from the manifest. Explicitly remove orphans
 # left over from previous HTTPS-enabled deploys, otherwise the old redirect
 # Ingress keeps 308'ing http://<host>/ to https://. Idempotent.
-log "Pruning HTTPS-era orphans (if present)..."
-kubectl -n "$NAMESPACE" delete ingress testlookup-traefik-redirect \
-  --ignore-not-found=true >/dev/null
-kubectl -n "$NAMESPACE" delete middleware redirect-https \
-  --ignore-not-found=true >/dev/null
-# The TLS Secret is harmless to leave but cleaner to drop too.
-kubectl -n "$NAMESPACE" delete secret testlookup-tls-cert \
-  --ignore-not-found=true >/dev/null
-log "Orphan prune complete."
+#
+# Only for a site that serves plain HTTP. With K3S_PUBLIC_SCHEME=https the
+# operator serves TLS (a certificate and redirect of their own, added with a
+# site patch or in front of Traefik), and a deploy must not delete it: every
+# re-deploy used to remove these three names, which put a site that had added
+# TLS back on plain HTTP (security review 2026-11-20, TL-03). The TLS Secret
+# is never deleted now: it holds a private key the operator may still need,
+# and leaving it changes nothing.
+if [ "$K3S_PUBLIC_SCHEME" = "https" ]; then
+  log "K3S_PUBLIC_SCHEME=https: leaving the site's TLS and redirect resources in place."
+else
+  log "Pruning HTTPS-era redirect orphans (if present)..."
+  kubectl -n "$NAMESPACE" delete ingress testlookup-traefik-redirect \
+    --ignore-not-found=true >/dev/null
+  kubectl -n "$NAMESPACE" delete middleware redirect-https \
+    --ignore-not-found=true >/dev/null
+  log "Orphan prune complete."
+fi
 
 # ── Step 5b: Force rollout for app deployments ─────────────
-# Each deploy now uses an immutable BUILD_TAG, so kubectl apply -k will
-# create a new ReplicaSet automatically when the tag changes. The explicit
-# rollout-restart below is kept as a belt-and-suspenders for cases where
-# the tag didn't change (e.g., re-running the script without rebuilding).
+# Each deploy names its images by digest, so kubectl apply -k creates a new
+# ReplicaSet on its own whenever an image changed. The explicit
+# rollout-restart below is kept as a belt-and-suspenders for a rebuild that
+# produced byte-identical images (same digests, so no template change).
 if [ "$SKIP_BUILD" = false ]; then
-  header "Step 5b — Force Fresh Image Pull"
+  header "Step 5b — Restart the Application Pods"
 
   APP_DEPLOYMENTS=(
     testlookup-backend
@@ -1129,7 +1700,7 @@ if [ "$SKIP_BUILD" = false ]; then
     testlookup-beat
   )
 
-  log "Restarting app deployments to pull the latest image..."
+  log "Restarting app deployments on the images of ${BUILD_TAG}..."
   for dep in "${APP_DEPLOYMENTS[@]}"; do
     if kubectl -n "$NAMESPACE" get deployment "$dep" >/dev/null 2>&1; then
       kubectl -n "$NAMESPACE" rollout restart deployment/"$dep" >/dev/null
@@ -1152,9 +1723,10 @@ if [ "$SKIP_BUILD" = false ]; then
   done
   log "App deployments rolled to image ${BUILD_TAG}."
 
-  # ── Authority check: every Ready application pod on the expected immutable
-  # tag must run the exact registry manifest just pushed. Workers and beat use
-  # the backend image and therefore must match its digest too.
+  # ── Authority check: every Ready application pod must be on the digest
+  # reference this deploy rendered and must report that exact registry manifest
+  # as its running image. Workers and beat use the backend image and therefore
+  # must match its digest too.
   APP_IMAGE_AUTHORITIES=(
     "testlookup-backend|backend|${BACKEND_DIGEST}"
     "testlookup-frontend|frontend|${FRONTEND_DIGEST}"
@@ -1168,9 +1740,9 @@ if [ "$SKIP_BUILD" = false ]; then
   )
   for authority in "${APP_IMAGE_AUTHORITIES[@]}"; do
     IFS='|' read -r deployment image digest <<< "$authority"
-    expected_image="${REGISTRY}/testlookup/${image}:${BUILD_TAG}"
+    expected_image="${REGISTRY}/testlookup/${image}@${digest}"
     wait_for_deployment_image "$deployment" "$expected_image" "$digest" \
-      || error "Image authority mismatch for ${deployment}: expected ${expected_image}@${digest}; ${IMAGE_AUTHORITY_FAILURE} (after ${IMAGE_AUTHORITY_TIMEOUT_SECONDS}s)."
+      || error "Image authority mismatch for ${deployment}: expected ${expected_image}; ${IMAGE_AUTHORITY_FAILURE} (after ${IMAGE_AUTHORITY_TIMEOUT_SECONDS}s)."
   done
 
   TRAEFIK_IP=$(kubectl -n kube-system get svc traefik \
@@ -1207,6 +1779,9 @@ if [ "$INFRA_OK" = true ]; then
 else
   warn "Some infrastructure pods are not ready. Continuing — they may still be starting."
 fi
+
+# ── Redis and MongoDB must now require the password ────────────────────────
+verify_datastore_authentication || DEPLOY_DEGRADED=true
 
 # ── Converge the Postgres role password to the secret ──────────────────────
 # Step 4 regenerates every credential whenever testlookup-secrets is absent,
@@ -1399,15 +1974,16 @@ if wait_for_pods "$BACKEND_POD_SELECTOR" 120; then
     log "Running /app/scripts/create_admin.py in the backend pod (idempotent)..."
     # The image ships the script. `env ...` sets the per-invocation values
     # without changing the pod's environment, and `sh -c` keeps Git Bash from
-    # rewriting the in-pod path. The script does not print a password it was
-    # given; this script shows the generated one once below.
-    if ADMIN_OUTPUT=$(kubectl -n "$NAMESPACE" exec "$BACKEND_POD" -- \
+    # rewriting the in-pod path. The password is piped to the pod and read
+    # there from stdin: as an `env` argument it would be on kubectl's command
+    # line, which every local user can read. Neither script prints it.
+    if ADMIN_OUTPUT=$(printf '%s\n' "$ADMIN_PASSWORD" | kubectl -n "$NAMESPACE" exec -i "$BACKEND_POD" -- \
         env \
           ADMIN_USERNAME="$ADMIN_USERNAME" \
-          ADMIN_PASSWORD="$ADMIN_PASSWORD" \
           ADMIN_EMAIL="$ADMIN_EMAIL" \
           ADMIN_FULL_NAME="$ADMIN_FULL_NAME" \
           ADMIN_PASSWORD_GENERATED="$ADMIN_PASSWORD_GENERATED" \
+          sh -c 'IFS= read -r ADMIN_PASSWORD && export ADMIN_PASSWORD && exec "$@"' read-admin-password \
           sh -c "python /app/scripts/create_admin.py" 2>&1); then
       echo "$ADMIN_OUTPUT"
       if echo "$ADMIN_OUTPUT" | grep -q "^admin user created"; then
@@ -1417,15 +1993,15 @@ if wait_for_pods "$BACKEND_POD_SELECTOR" 120; then
       warn "create_admin.py failed inside the backend pod. Output:"
       echo "$ADMIN_OUTPUT"
       warn "Run it manually once the backend is healthy (it generates a password when"
-      warn "ADMIN_PASSWORD is unset and shows it once):"
-      warn "  kubectl -n $NAMESPACE exec deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
+      warn "ADMIN_PASSWORD is unset and shows it once, in a terminal only):"
+      warn "  kubectl -n $NAMESPACE exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
     fi
   else
     warn "Could not find backend pod. Create admin user manually later."
   fi
 else
   warn "Backend not ready. Create admin user manually after backend starts:"
-  echo "  kubectl -n $NAMESPACE exec deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
+  echo "  kubectl -n $NAMESPACE exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
 fi
 
 if [ "$ADMIN_CREATED" = true ]; then
@@ -1446,11 +2022,18 @@ CREDS
 
   echo ""
   echo -e "${YELLOW}╔══════════════════════════════════════════════════════╗${NC}"
-  echo -e "${YELLOW}║  ADMIN LOGIN — SHOWN ONCE, SAVE IT NOW               ║${NC}"
+  echo -e "${YELLOW}║  ADMIN LOGIN                                         ║${NC}"
   echo -e "${YELLOW}╠══════════════════════════════════════════════════════╣${NC}"
-  echo -e "${YELLOW}║${NC}  URL:      http://${K3S_HOST}"
+  echo -e "${YELLOW}║${NC}  URL:      ${K3S_PUBLIC_SCHEME}://${K3S_HOST}"
   echo -e "${YELLOW}║${NC}  Username: ${ADMIN_USERNAME}"
-  echo -e "${YELLOW}║${NC}  Password: ${ADMIN_PASSWORD}"
+  # Where the password is, never the value: this output is often kept.
+  if [ "$ADMIN_PASSWORD_GENERATED" = true ]; then
+    echo -e "${YELLOW}║${NC}  Password: generated; read it from ${CREDS_FILE}"
+    echo -e "${YELLOW}║${NC}            (grep '^ADMIN_PASSWORD=' on that file). You must change it"
+    echo -e "${YELLOW}║${NC}            at the first sign-in; then delete that line."
+  else
+    echo -e "${YELLOW}║${NC}  Password: the ADMIN_PASSWORD you supplied."
+  fi
   echo -e "${YELLOW}║${NC}  Email:    ${ADMIN_EMAIL}"
   echo -e "${YELLOW}╚══════════════════════════════════════════════════════╝${NC}"
   echo ""
@@ -1597,10 +2180,10 @@ header "Deployment Complete"
 
 echo -e "${GREEN}TestLookup has been deployed to your K3s cluster.${NC}"
 echo ""
-echo "  Dashboard:      http://${K3S_HOST}"
-echo "  User Docs:      http://${K3S_HOST}/docs"
-echo "  API Reference:  http://${K3S_HOST}/api-docs"
-echo "  Health Check:   http://${K3S_HOST}/health/live"
+echo "  Dashboard:      ${K3S_PUBLIC_SCHEME}://${K3S_HOST}"
+echo "  User Docs:      ${K3S_PUBLIC_SCHEME}://${K3S_HOST}/docs"
+echo "  API Reference:  ${K3S_PUBLIC_SCHEME}://${K3S_HOST}/api-docs"
+echo "  Health Check:   ${K3S_PUBLIC_SCHEME}://${K3S_HOST}/health/live"
 echo ""
 echo "  Note: the ingress is HTTP-only. If a browser keeps redirecting"
 echo "        to https://, clear the site's HSTS cache (chrome://net-internals/#hsts)."

@@ -1,8 +1,8 @@
 {
-  "attested_at": "2026-11-17T16:24:54.004667+00:00",
-  "change_id": "GPT6-D-0010",
+  "attested_at": "2026-11-23T17:15:48.749875+00:00",
+  "change_id": "api-mcp-launch-qa-2026-11-23",
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "3d2a80f15635b4f21fdc8c08700c1b42f147c8b20e4138e2ee4efdf4c8a8ff65",
+  "eval_manifest_checksum": "fe32249b962c6920c2ffe505ff213547fb884ec5bb1d9fef523748d50c6b9e8d",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -93,9 +93,9 @@
       "task_type": "release_decision"
     }
   ],
-  "manifest_digest": "7fa198b1eec6e5ffe3dc7ecd200b2d00f69037d9f043fccc1f3a7e376d08cb56",
+  "manifest_digest": "0475d1649f7941fe5ead5a282435e5dccbebcead368cc02d0f0eb01b0c6a1181",
   "mode": "source_review",
-  "notes": "chat_system v4 -> v5 (D-0010, GPT-6 exploratory round, owner plan P6): one rule - each build and test the answer names from the snapshot or a tool result is shown as a link under the answer (up to eight), so the model never writes URLs, never says it cannot provide links and never tells the reader to search for a build or test it named. GPT-6 asked for links and the model said it could not give any, above the three links the app rendered. The prompt feeds no scored task and is not gated in prompt_eval_recordings (the W11-REL-07 / W23c-F-1 / F-OR07-2 precedent): reviewed from source, pinned by test_chat_system_is_deliberate_v5 and the chat-turn test that reads the system message; the gate results are the real offline run (classification, root_cause, release_decision pass; duplicate_detection insufficient_samples as on main). No model choice, routing or watched source changed. The live-model check is the homelab re-test (at most 3 paid calls). Offline golden verdict as computed: insufficient_samples.",
+  "notes": "API/MCP launch QA (TL-QA-09, TL-QA-10, TL-QA-16; owner asked for this PR 2026-11-23): three MCP templates changed. mcp.investigate_failure v1 -> v2 gives get_test_case its test_id, takes an optional run_id and stops to ask for the run when none is given (no tool finds a run from a test case id); mcp.release_readiness_report v2 -> v3 reads the named release's stored gate first with get_release_gate(evaluate=False) and lists ACTIVE defects; mcp.defect_triage_session v1 -> v2 lists ACTIVE defects (OPEN and IN_PROGRESS). MCP prompts steer an external assistant's tool calls, feed no scored task and are not gated in prompt_eval_recordings: reviewed from source, pinned by mcp/tests/test_mcp_prompt_contract.py, mcp/tests/test_mcp_launch_qa_sweep.py, test_mcp_release_readiness_report_reads_the_gate_verdict and test_mcp_templates_changed_by_the_launch_qa_are_versioned. Gate results are the real offline run: classification, root_cause and release_decision pass; duplicate_detection insufficient_samples as on main. No backend prompt, model choice, routing or watched source changed. Offline golden verdict as computed: insufficient_samples. Recorded as a source-reviewed pass on the owner's approval (2026-11-23), as the 2026-11-22 prompts-no-release-verdict change was.",
   "prompt_versions": {
     "anomaly_narrative": "v1:0298a3b5009f",
     "chat_compression": "v1:68e08a32dff5",
@@ -116,10 +116,10 @@
     "run_compare_system": "v1:bbba41240c3f",
     "summary_action_plan": "v2:a554d240b844",
     "summary_evidence_pack": "v2:531118f798af",
-    "summary_executive": "v2:c2c9f1ea9b26",
-    "summary_incident_view": "v2:674423db4627",
+    "summary_executive": "v3:cf1ba2c86529",
+    "summary_incident_view": "v3:4cd5a618f203",
     "summary_renderer_developer": "v1:58d153d90e99",
-    "summary_renderer_manager": "v1:fb02a6a74429",
+    "summary_renderer_manager": "v2:40ccaf2bc2b4",
     "summary_renderer_system": "v1:42fc12956d2f",
     "summary_system": "v2:eec62087f55e",
     "test_case_coverage": "v1:16988c2ae516",

@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
 import shlex
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -367,6 +369,47 @@ def test_every_action_is_pinned_to_a_full_commit_sha() -> None:
     assert seen >= 80, f"only {seen} action references found; the scan cannot have looked"
 
 
+def test_delivery_policy_checks_gate_the_existing_backend_job() -> None:
+    jobs = _workflow(WORKFLOWS / "ci.yml")["jobs"]
+    steps = {step.get("name"): step for step in jobs["backend-test"]["steps"]}
+    for name, script in (
+        ("Enforce targeted security source policy", "scripts/security/source_policy.py"),
+        ("Check rendered infrastructure profiles", "scripts/security/render_reference_profiles.py"),
+    ):
+        step = steps[name]
+        assert script in step["run"] and '--source-sha "$GITHUB_SHA"' in step["run"]
+        assert step["working-directory"] == "." and not step.get("if") and not step.get("continue-on-error")
+    assert "backend-test" in jobs["build-images"]["needs"]
+    dev = jobs["deploy-dev"]
+    assert dev["needs"] == ["build-images"] and dev["permissions"] == {"contents": "read", "packages": "read"}
+    by_name = {step.get("name"): step for step in dev["steps"]}
+    assert "verified-images-${{ github.sha }}" == by_name["Download verified image manifest"]["with"]["name"]
+    pins = by_name["Pin the verified image digests in kustomization"]
+    assert set(pins["env"]) == {"BACKEND_DIGEST", "FRONTEND_DIGEST", "MCP_DIGEST"}
+    assert 'manifest["images"][component]["source_ref"] != expected' in pins["run"]
+    verified = by_name["Verify all application roles and running digests"]["run"]
+    assert 'verify_kubernetes_rollout.py' in verified and '--inactive-role beat' in verified
+
+
+def test_opted_in_signal_evidence_gates_the_release_manifest() -> None:
+    workflow = _workflow(WORKFLOWS / "release-e2e.yml")
+    triggers = workflow.get("on", workflow.get(True))
+    for event in ("workflow_dispatch", "workflow_call"):
+        signal_input = triggers[event]["inputs"]["verify_signals"]
+        assert signal_input["type"] == "boolean" and signal_input["default"] is False
+    steps = workflow["jobs"]["regression"]["steps"]
+    run = next(step for step in steps if "e2e-runner/monitored_ephemeral.py" in step.get("run", ""))
+    attest = next(step for step in steps if step.get("id") == "attest")
+    assert run["env"]["VERIFY_SIGNALS"] == attest["env"]["VERIFY_SIGNALS"] == "${{ inputs.verify_signals }}"
+    assert steps.index(run) < steps.index(attest)
+    assert 'signal.get("cleanup") != "completed"' in attest["run"]
+    assert 'signal.get("source_sha") != manifest["source_sha"]' in attest["run"]
+    assert 'signal.get("manifest_sha256") != digest' in attest["run"]
+    jobs = _workflow(RELEASE)["jobs"]
+    assert "vars.REQUIRE_RELEASE_SIGNAL_GATE" in jobs["functional-verification"]["with"]["verify_signals"]
+    assert "functional-verification" in jobs["promote"]["needs"]
+
+
 def test_crane_is_checksum_verified_before_it_runs_with_packages_write() -> None:
     promote = _workflow(RELEASE)["jobs"]["promote"]
     assert promote["permissions"].get("packages") == "write"
@@ -440,13 +483,21 @@ def test_the_secret_scan_runs_on_every_change_and_blocks() -> None:
     install = next(s for s in steps if "gitleaks" in s.get("name", "").lower() and "curl" in s.get("run", ""))
     assert re.fullmatch(r"[0-9a-f]{64}", install["env"]["GITLEAKS_ARCHIVE_SHA256"])
     assert install["run"].index("sha256sum --check --strict") < install["run"].index("tar ")
-    scan = steps[-1]
+    scan = next(step for step in steps if step.get("name") == "Scan the added commits")
     assert "gitleaks git --config .gitleaks.toml" in scan["run"]
     assert "--exit-code 1" in scan["run"]
     assert "${{" not in scan["run"], "pass event values through env:, never into the script"
     version = re.search(r"/download/v([\d.]+)/", install["run"]).group(1)
     push_check = (ROOT / "scripts" / "push_check.py").read_text(encoding="utf-8")
     assert f"gitleaks/v8@v{version}" in push_check, "push_check.py installs a different gitleaks"
+    snapshot = next(step for step in steps if step.get("name") == "Scan the full tracked candidate snapshot")
+    assert snapshot["if"] == "github.event_name == 'push'"
+    assert 'scan_secret_snapshot.py' in snapshot["run"]
+    assert '--source-sha "$GITHUB_SHA"' in snapshot["run"]
+    assert '--gitleaks /usr/local/bin/gitleaks' in snapshot["run"]
+    assert not snapshot.get("continue-on-error")
+    proof = next(step for step in steps if step.get("name") == "Prove full candidate coverage and raw-blob isolation")
+    assert proof["env"]["GITLEAKS_TEST_BINARY"] == "/usr/local/bin/gitleaks"
 
 
 def test_the_gitleaks_rules_add_the_tokens_the_defaults_missed() -> None:
@@ -512,6 +563,7 @@ _REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _COMMAND_SPLIT = re.compile(r"&&|\|\||;|\|")
 _LEADING_KEYWORD = re.compile(r"^(?:RUN|then|do|else)\s+")
 _PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
+_PIP = re.compile(r"pip(?:3(?:\.\d+)?)?")
 _FAST_CHECK = re.compile(
     r"""(from\s+['"](fast-check|@fast-check/(ava|jest|vitest))['"]"""
     r"""|require\(\s*['"](fast-check|@fast-check/(ava|jest|vitest))['"]\s*\))"""
@@ -533,20 +585,89 @@ def _shell_commands(script: str) -> list[list[str]]:
     for line in script.replace("\\\n", " ").splitlines():
         for segment in _COMMAND_SPLIT.split(line):
             segment = _LEADING_KEYWORD.sub("", segment.strip())
-            if "pip" not in segment:
-                continue
-            try:
-                commands.append(shlex.split(segment))
-            except ValueError:
-                commands.append(segment.split())
+            if "pip" in segment:
+                commands.append(_shell_words(segment))
     return commands
 
 
+def _shell_words(segment: str) -> list[str]:
+    """Split on unquoted whitespace and KEEP the quotes, so `"$X"/w.whl` stays one
+    word and _scorecard_word can tell which words Scorecard's parser keeps.
+    (shlex drops the quotes, and its non-POSIX mode splits after a closing quote.)"""
+    words: list[str] = []
+    current: list[str] = []
+    quote = ""
+    started = False
+    for ch in segment:
+        if quote:
+            current.append(ch)
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote, started = ch, True
+            current.append(ch)
+        elif ch.isspace():
+            if started:
+                words.append("".join(current))
+                current, started = [], False
+        else:
+            current.append(ch)
+            started = True
+    if started:
+        words.append("".join(current))
+    return words
+
+
+def _scorecard_word(token: str) -> str | None:
+    """The word as Scorecard's extractCommand sees it, or None when it drops it.
+
+    It keeps a word only when the shell parses it as ONE part: a plain literal,
+    or a single- or double-quoted literal (kept with its quotes). A word holding
+    a variable or command substitution, or mixing quoted and unquoted text, is
+    dropped, so `pip install --no-deps "$RUNNER_TEMP"/w/*.whl` reads as a bare
+    `pip install --no-deps` and counts as unpinned (alert #199 on 86e53ba6)."""
+    if len(token) >= 2 and token[0] == token[-1] == "'" and "'" not in token[1:-1]:
+        return token
+    if (len(token) >= 2 and token[0] == token[-1] == '"' and '"' not in token[1:-1]
+            and "$" not in token and "`" not in token):
+        return token
+    if any(c in token for c in "'\"$`"):
+        return None
+    return token
+
+
+def _command_name(word: str) -> str:
+    """The program a shell word runs: quotes and directories dropped, so
+    `"$RUNNER_TEMP/tl-e2e/bin/pip"` and `/opt/venv/bin/pip3` both read as pip."""
+    return word.replace('"', "").replace("'", "").rsplit("/", 1)[-1]
+
+
+def _pip_subcommand(argv: list[str]) -> list[str] | None:
+    """`install ...` / `wheel ...` / `check` of a pip call, however pip is named:
+    `pip`, `pip3`, a pip called by path, or `<python> -m pip`."""
+    if not argv:
+        return None
+    name = _command_name(argv[0])
+    if _PIP.fullmatch(name):
+        return argv[1:]
+    if argv[1:3] == ["-m", "pip"] and (_PYTHON.fullmatch(name) or "$" in argv[0]):
+        return argv[3:]
+    return None
+
+
 def _pip_install_args(argv: list[str]) -> list[str] | None:
-    if len(argv) >= 2 and argv[0] in ("pip", "pip3") and argv[1] == "install":
-        return argv[2:]
-    if len(argv) >= 4 and _PYTHON.fullmatch(argv[0]) and argv[1:4] == ["-m", "pip", "install"]:
-        return argv[4:]
+    """The arguments of a pip call that downloads and runs code from the package
+    index. `pip wheel` is one: it builds in an isolated environment, for which it
+    downloads the newest build backend (hatchling, setuptools) with no pin and no
+    hash, and `--no-deps` does not cover that. Only `--no-build-isolation`, which
+    builds with what is already installed, makes `pip wheel` download nothing."""
+    rest = _pip_subcommand(argv)
+    if not rest:
+        return None
+    if rest[0] == "install":
+        return rest[1:]
+    if rest[0] == "wheel" and "--no-build-isolation" not in rest:
+        return rest[1:]
     return None
 
 
@@ -559,7 +680,7 @@ def _scorecard_reads_as_pinned(args: list[str]) -> bool:
     others: list[str] = []
     editable_sources: list[str] = []
     take_source = False
-    for arg in args:
+    for arg in (w for w in map(_scorecard_word, args) if w is not None):
         if take_source:
             editable_sources.append(arg)
             take_source = False
@@ -626,7 +747,7 @@ def test_the_pin_rule_matches_scorecards_reading() -> None:
         ["--require-hashes", "-r", "requirements-lock.txt"],
         ["--no-cache-dir", "--require-hashes", "-r", "a.txt", "-r", "b.txt"],
         ["--no-deps", "-e", "../cli"],
-        ["--no-deps", "$RUNNER_TEMP/sdk-wheels/*.whl"],
+        ["--no-deps", "/tmp/sdk-wheels/*.whl"],
     ]
     unpinned = [
         ["pytest"],
@@ -636,11 +757,160 @@ def test_the_pin_rule_matches_scorecards_reading() -> None:
         ["-c", "constraints.txt", "-r", "requirements.txt", "./cli"],
         ["--no-deps", "-e", "git+https://example.invalid/x.git"],
         [],
+        # Words with a variable are dropped, leaving a bare `pip install --no-deps`.
+        ["--no-deps", '"$RUNNER_TEMP"/sdk-wheels/*.whl'],
+        ["--no-deps", "$RUNNER_TEMP/sdk-wheels/*.whl"],
+        # A quoted literal keeps its quotes, so it no longer ends in .whl.
+        ["--no-deps", '"/tmp/sdk-wheels/x.whl"'],
     ]
     assert all(_scorecard_reads_as_pinned(a) for a in pinned)
     assert not any(_scorecard_reads_as_pinned(a) for a in unpinned)
+    # The line Scorecard flagged on 86e53ba6 (alert #199), end to end.
+    [argv] = _shell_commands('pip install --no-deps "$RUNNER_TEMP"/sdk-wheels/*.whl')
+    assert not _scorecard_reads_as_pinned(_pip_install_args(argv) or [])
     assert _pip_install_args(["python", "-m", "pip", "install", "x"]) == ["x"]
-    assert _pip_install_args(["pip", "wheel", "--no-deps", "./cli"]) is None
+    # A pip called by path is still pip (release-e2e.yml installed PyYAML that way, unhashed).
+    [argv] = _shell_commands('"$RUNNER_TEMP/tl-e2e/bin/pip" install PyYAML==6.0.3')
+    assert _pip_install_args(argv) == ["PyYAML==6.0.3"]
+    assert _pip_install_args(["/opt/venv/bin/pip3", "install", "x"]) == ["x"]
+    assert _pip_install_args(['"$CLI_PY"', "-m", "pip", "install", "x"]) == ["x"]
+    assert _pip_install_args(["pip", "check"]) is None
+    assert _pip_install_args(["python3", "-m", "venv", "/tmp/pip-env"]) is None
+    # `pip wheel` downloads its build backend unless build isolation is off.
+    assert _pip_install_args(["pip", "wheel", "--no-deps", "./cli"]) == ["--no-deps", "./cli"]
+    assert not _scorecard_reads_as_pinned(["--no-deps", "--wheel-dir", "/tmp/w", "./cli"])
+    assert _pip_install_args(["python3", "-m", "pip", "wheel", "--no-deps", "--quiet", "./cli"]) is not None
+    assert _pip_install_args(["pip", "wheel", "--no-build-isolation", "--no-deps", "./cli"]) is None
+
+
+BUILD_LOCK = "scripts/requirements-build.txt"
+# Wheel builds that still download their build backend. Each is fixed in the
+# pull request named beside it; the test below fails once the file is fixed, so
+# the entry is removed and the rule covers the file from then on.
+_WHEEL_BUILDS_PENDING: dict[str, str] = {}
+
+
+def _ordered_pip_commands(script: str) -> list[list[str]]:
+    return [argv for argv in _shell_commands(script) if _pip_subcommand(argv) is not None]
+
+
+def _wheel_build_scripts() -> list[tuple[str, str]]:
+    """(where, script) for every script that can run `pip wheel`: workflow run
+    steps, Dockerfile RUN lines and the tracked shell scripts."""
+    found = []
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        for job_name, job in (_workflow(path).get("jobs") or {}).items():
+            for step in job.get("steps") or []:
+                if "run" in step:
+                    found.append((f"{path.name}: {job_name}: {step.get('name', '')}", step["run"]))
+    for rel in _tracked_files():
+        name = rel.rsplit("/", 1)[-1]
+        if rel.startswith("client/examples/"):
+            continue
+        if name == "Dockerfile" or (name.startswith("Dockerfile.") and not name.endswith(".dockerignore")):
+            text = (ROOT / rel).read_text(encoding="utf-8").replace("\\\n", " ")
+            found.extend((rel, line.strip()) for line in text.splitlines() if line.lstrip().startswith("RUN "))
+        elif name.endswith(".sh"):
+            found.append((rel, (ROOT / rel).read_text(encoding="utf-8")))
+    return found
+
+
+def _unlocked_wheel_builds(script: str) -> list[str]:
+    """Every `pip wheel` in the script that could download a build backend: it
+    lacks --no-build-isolation, or the same pip did not first install the hashed
+    build lock (so the backend it builds with came from somewhere else)."""
+    problems = []
+    locked: set[str] = set()                   # the pip words that installed the build lock
+    for argv in _ordered_pip_commands(script):
+        rest = _pip_subcommand(argv) or []
+        if not rest:
+            continue
+        pip_word = " ".join(argv[: len(argv) - len(rest)])
+        if rest[0] == "install":
+            files = [rest[i + 1] for i, word in enumerate(rest[:-1]) if word == "-r"]
+            if "--require-hashes" in rest and any(_command_name(f) == "requirements-build.txt" for f in files):
+                locked.add(pip_word)
+        elif rest[0] == "wheel":
+            if "--no-build-isolation" not in rest:
+                problems.append(f"{' '.join(argv)}: no --no-build-isolation")
+            elif pip_word not in locked:
+                problems.append(f"{' '.join(argv)}: {pip_word} did not install {BUILD_LOCK} with --require-hashes first")
+    return problems
+
+
+def test_every_wheel_build_uses_the_hashed_build_lock() -> None:
+    """Security audit 2026-11-18: `pip wheel --no-deps ./cli` ran in build-images
+    after the registry logins, with packages: write and id-token: write, and
+    downloaded the newest hatchling to build with. Every wheel build now installs
+    scripts/requirements-build.txt with --require-hashes and builds with
+    --no-build-isolation."""
+    builds = 0
+    for where, script in _wheel_build_scripts():
+        wheels = [argv for argv in _ordered_pip_commands(script) if (_pip_subcommand(argv) or [""])[0] == "wheel"]
+        if not wheels:
+            continue
+        pending = _WHEEL_BUILDS_PENDING.get(where)
+        problems = _unlocked_wheel_builds(script)
+        if pending:
+            assert problems, (
+                f"{where} now builds from the hashed lock: delete it from _WHEEL_BUILDS_PENDING"
+            )
+            continue
+        builds += len(wheels)
+        assert not problems, f"{where}:\n  " + "\n  ".join(problems)
+    assert builds >= 4, f"only {builds} wheel builds found; the scan cannot have looked"
+
+
+def test_the_wheel_build_rule_reads_the_shapes_this_repo_uses() -> None:
+    good = (
+        'python3 -m venv "$RUNNER_TEMP/wheel-build"\n'
+        '"$RUNNER_TEMP/wheel-build/bin/pip" install --require-hashes -r scripts/requirements-build.txt\n'
+        '"$RUNNER_TEMP/wheel-build/bin/pip" wheel --no-build-isolation --no-deps --wheel-dir /tmp/w ./cli\n'
+    )
+    assert _unlocked_wheel_builds(good) == []
+    assert _unlocked_wheel_builds(
+        "RUN /tmp/b/bin/pip install --no-cache-dir --require-hashes -r scripts/requirements-build.txt"
+        " && /tmp/b/bin/pip wheel --no-build-isolation --no-deps ./cli"
+    ) == []
+    # Isolation left on: pip downloads the backend whatever is installed.
+    assert _unlocked_wheel_builds(good.replace("--no-build-isolation ", ""))
+    # The lock installed without hashes, not installed, or installed by another pip.
+    assert _unlocked_wheel_builds(good.replace("--require-hashes ", ""))
+    assert _unlocked_wheel_builds(good.splitlines()[2])
+    assert _unlocked_wheel_builds(good.replace('"$RUNNER_TEMP/wheel-build/bin/pip" wheel', "pip wheel"))
+    assert _unlocked_wheel_builds('"$CLI_PY" -m pip wheel --no-deps --quiet --wheel-dir "$S/cli" "$R/cli"')
+
+
+def test_the_build_lock_holds_every_declared_build_requirement() -> None:
+    """--no-build-isolation builds with what the lock installed and nothing else,
+    so a build requirement added to either pyproject.toml must be in the lock."""
+    import tomllib
+
+    pins = _lock_pins(ROOT / BUILD_LOCK)
+    for project in ("cli", "client"):
+        requires = tomllib.loads((ROOT / project / "pyproject.toml").read_text(encoding="utf-8"))["build-system"]["requires"]
+        wanted = {_norm(_REQ_NAME.match(r).group(1)) for r in requires}
+        assert wanted and wanted <= set(pins), f"{project}: {wanted - set(pins)} missing from {BUILD_LOCK}"
+    # The release runner image reads the lock from its own (allow-list) build context.
+    ignore = (ROOT / "e2e-runner" / "Dockerfile.dockerignore").read_text(encoding="utf-8").splitlines()
+    assert f"!{BUILD_LOCK}" in ignore
+    assert ignore.index(f"!{BUILD_LOCK}") > ignore.index("scripts/**")
+
+
+def test_build_images_runs_no_package_manager_after_a_registry_login() -> None:
+    """Once docker/login-action has run, the job's Docker config holds registry
+    credentials with packages: write. Nothing after that point may download and
+    run code from a package index; the SDK staging step (which builds the CLI
+    wheel) therefore comes before the logins."""
+    steps = _jobs()["build-images"]["steps"]
+    logins = [i for i, s in enumerate(steps) if "docker/login-action" in s.get("uses", "")]
+    assert len(logins) == 2
+    stage = next(i for i, s in enumerate(steps) if s.get("name") == "Stage client SDKs into backend context")
+    assert stage < logins[0]
+    assert "pip" in steps[stage]["run"], "the staging step no longer builds the CLI wheel"
+    for step in steps[logins[0]:]:
+        match = re.search(r"\b(pip3?|npm|npx|pnpm|yarn|uv|go (?:install|get)|cargo|gem|curl|wget)\b", step.get("run", ""))
+        assert not match, f"{step.get('name')!r} runs {match.group(0)} after the registry login"
 
 
 def _lock_pins(path: Path) -> dict[str, str]:
@@ -723,29 +993,364 @@ def test_a_typescript_property_test_keeps_the_fuzzing_signal() -> None:
     } <= fuzzed, fuzzed
 
 
+# A release run of offline-bundle.yml: dispatched by hand, from main, with a
+# version. RELEASING.md step 6 (`gh workflow run offline-bundle.yml -f
+# version=X.Y.Z`) starts it on the default branch, so it meets all three.
+_RELEASE_BUNDLE_RUN = (
+    "env.RELEASE_TAG != '' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'"
+)
+_SIGNER = "test-intelligence/testlookup/.github/workflows/"
+_VERIFY_DOCS = (
+    "RELEASING.md",
+    "README.md",
+    "user-guide/air-gapped-install.md",
+    ".github/workflows/ci.yml",
+    ".github/workflows/offline-bundle.yml",
+)
+_INSTALL_BOOTSTRAP_DOCS = (
+    "README.md",
+    "GETTING_STARTED.md",
+    "docs/operations/deploy-compose.md",
+)
+_BASH_BOOTSTRAP_ONLY = pytest.mark.skipif(
+    os.name == "nt",
+    reason="installer bootstrap behavioral fixture requires /bin/bash and POSIX executable stubs",
+)
+
+
+def _attestation_verify_commands(text: str) -> list[str]:
+    """Every `gh attestation verify ...` in a document or workflow comment, with
+    its backslash-continued lines joined and comment markers dropped."""
+    commands = []
+    lines = text.splitlines()
+    for at, line in enumerate(lines):
+        start = line.find("gh attestation verify")
+        if start < 0:
+            continue
+        command = line[start:]
+        while command.rstrip().endswith("\\") and at + 1 < len(lines):
+            at += 1
+            command = command.rstrip()[:-1].rstrip() + " " + lines[at].strip().lstrip("#").strip()
+        commands.append(command.split("`")[0].strip())
+    return commands
+
+
+def test_the_bundle_is_signed_only_on_a_release_run_dispatched_from_main() -> None:
+    """Security audit 2026-11-18: the attest step ran on any run that was given a
+    version, including one dispatched from a branch whose workflow file had been
+    changed, and the documented check accepted that signature. A run from another
+    ref still builds and checks the bundle; it is just not signed."""
+    workflow = _workflow(OFFLINE_BUNDLE)
+    assert workflow["env"]["RELEASE_TAG"] == "${{ inputs.version && format('v{0}', inputs.version) || '' }}"
+    triggers = workflow.get("on") or workflow.get(True)
+    assert "version" in triggers["workflow_dispatch"]["inputs"]
+    steps = workflow["jobs"]["build-bundle"]["steps"]
+    signing = [s for s in steps if "attest" in s.get("uses", "") or "steps.attest." in str(s.get("env", ""))]
+    assert len(signing) == 2
+    for step in signing:
+        condition = step["if"]
+        assert "github.ref == 'refs/heads/main'" in condition, step.get("name")
+        assert "github.event_name == 'workflow_dispatch'" in condition, step.get("name")
+        assert "env.RELEASE_TAG != ''" in condition, step.get("name")
+        assert "||" not in condition, "an `or` would let another kind of run sign"
+
+
+def test_the_documented_attestation_checks_name_the_signing_workflow_and_main() -> None:
+    """`gh attestation verify --repo ...` alone accepts a signature from ANY
+    workflow run in the repository, including one started from a branch. The
+    documented commands also bind the workflow file and the source ref."""
+    seen = 0
+    for rel in _VERIFY_DOCS:
+        commands = _attestation_verify_commands((ROOT / rel).read_text(encoding="utf-8"))
+        assert commands, f"{rel} documents no `gh attestation verify` command"
+        for command in commands:
+            seen += 1
+            signer = _SIGNER + ("ci.yml" if "oci://" in command else "offline-bundle.yml")
+            assert f"--signer-workflow {signer}" in command, f"{rel}: {command}"
+            assert "--source-ref refs/heads/main" in command, f"{rel}: {command}"
+            assert "--repo test-intelligence/testlookup" in command, f"{rel}: {command}"
+    assert seen >= 6, f"only {seen} commands found; the scan cannot have looked"
+    # The helper reads a continued command in a workflow comment as one command.
+    assert _attestation_verify_commands("  #   gh attestation verify a.tar.gz \\\n  #     --repo o/r \\\n  #     --bundle b\n  # next") == [
+        "gh attestation verify a.tar.gz --repo o/r --bundle b"
+    ]
+
+
+def test_the_documented_installer_is_authenticated_before_bash() -> None:
+    """The primary paths select one eligible immutable release and perform both
+    independent installer checks before Bash interprets downloaded bytes."""
+    for rel in _INSTALL_BOOTSTRAP_DOCS:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "raw.githubusercontent.com/test-intelligence/testlookup/main/install.sh |" not in text
+        assert "gh auth login" in text and "GH_TOKEN" in text
+        assert ".immutable == true" in text
+        assert 'index("install.sh")' in text
+        assert 'index("testlookup-offline-\\($tag | ltrimstr("v")).intoto.jsonl")' in text
+        assert 'releases/tags/${TL_INSTALLER_VERSION}' in text
+        assert 'gh api --paginate "repos/${TL_REPOSITORY}/releases?per_page=100"' in text
+        download = text.index('gh release download "$TL_INSTALLER_VERSION"')
+        release_verify = text.index('gh release verify-asset "$TL_INSTALLER_VERSION"', download)
+        provenance_verify = text.index('gh attestation verify "$TL_BOOTSTRAP/install.sh"', release_verify)
+        execute = text.index('bash "$TL_BOOTSTRAP/install.sh"', provenance_verify)
+        assert download < release_verify < provenance_verify < execute, rel
+        command = text[release_verify:execute + len('bash "$TL_BOOTSTRAP/install.sh"')]
+        assert 'verify-asset "$TL_INSTALLER_VERSION" "$TL_BOOTSTRAP/install.sh"' in command
+        assert "--repo test-intelligence/testlookup" in command
+        assert "--signer-workflow test-intelligence/testlookup/.github/workflows/offline-bundle.yml" in command
+        assert "--source-ref refs/heads/main" in command
+        assert 'TL_REF="$TL_INSTALLER_VERSION"' in command
+        assert 'TESTLOOKUP_VERSION="$TL_INSTALLER_VERSION"' in command
+
+    for rel in (
+        "docker-compose.release.yml",
+        "frontend/src/components/onboarding/firstRunSteps.ts",
+    ):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert "raw.githubusercontent.com/test-intelligence/testlookup/main/install.sh |" not in text
+
+
+def _documented_installer_bootstrap() -> str:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    marker = text.index("TL_RELEASE_FILTER=")
+    start = text.rfind("```bash\n", 0, marker) + len("```bash\n")
+    end = text.index("\n```", marker)
+    return text[start:end]
+
+
+def _write_installer_bootstrap_stubs(directory: Path) -> Path:
+    """Provide deterministic gh and Bash boundaries for the documented block.
+
+    The gh API stub returns post-`--jq` output: v0.1.0 represents the current
+    immutable release without installer assets, while v0.2.0 is eligible.
+    """
+    bin_dir = directory / "bin"
+    bin_dir.mkdir(parents=True)
+    gh = bin_dir / "gh"
+    gh.write_text(
+        r'''#!/bin/sh
+set -eu
+printf 'gh\t%s\n' "$*" >> "$GH_LOG"
+case "$1:$2" in
+  api:--paginate)
+    case "$*" in
+      *'.immutable == true'*'index("install.sh")'*'testlookup-offline-'*) ;;
+      *) exit 90 ;;
+    esac
+    [ "$GH_SCENARIO" = no_candidates ] || printf '%s\n' v0.2.0
+    ;;
+  api:repos/*/releases/tags/*)
+    tag=${2##*/}
+    case "$tag" in
+      v0.2.0) printf '%s\n' "$tag" ;;
+      v0.1.0) : ;; # Existing, but removed by --jq because both assets are absent.
+      *) exit 1 ;;
+    esac
+    ;;
+  release:download)
+    tag=$3
+    shift 3
+    destination=
+    while [ "$#" -gt 0 ]; do
+      if [ "$1" = --dir ]; then destination=$2; shift; fi
+      shift
+    done
+    mkdir -p "$destination"
+    printf '# installer fixture\n' > "$destination/install.sh"
+    : > "$destination/testlookup-offline-${tag#v}.intoto.jsonl"
+    ;;
+  release:verify-asset)
+    [ "$GH_SCENARIO" != asset_failure ]
+    ;;
+  attestation:verify)
+    [ "$GH_SCENARIO" != provenance_failure ]
+    ;;
+  *) exit 91 ;;
+esac
+''',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    bash = bin_dir / "bash"
+    bash.write_text(
+        "#!/bin/sh\n"
+        "printf 'bash\\tTL_REF=%s\\tTESTLOOKUP_VERSION=%s\\tTL_PROFILE=%s\\t%s\\n' "
+        '"${TL_REF:-}" "${TESTLOOKUP_VERSION:-}" "${TL_PROFILE:-}" "$*" >> "$GH_LOG"\n',
+        encoding="utf-8",
+    )
+    bash.chmod(0o755)
+    return bin_dir
+
+
+def _run_documented_installer_bootstrap(
+    directory: Path,
+    scenario: str,
+    version: str | None = None,
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    directory.mkdir(parents=True, exist_ok=True)
+    script = directory / "bootstrap.sh"
+    script.write_text(_documented_installer_bootstrap(), encoding="utf-8")
+    log = directory / "commands.log"
+    bin_dir = _write_installer_bootstrap_stubs(directory)
+    env = os.environ.copy()
+    env.update({
+        "PATH": f"{bin_dir}:{env['PATH']}",
+        "GH_LOG": str(log),
+        "GH_SCENARIO": scenario,
+    })
+    if version is None:
+        env.pop("TL_INSTALLER_VERSION", None)
+    else:
+        env["TL_INSTALLER_VERSION"] = version
+    completed = subprocess.run(
+        ["/bin/bash", str(script)],
+        cwd=directory,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed, log.read_text(encoding="utf-8") if log.exists() else ""
+
+
+@_BASH_BOOTSTRAP_ONLY
+def test_installer_bootstrap_skips_v010_without_assets(tmp_path: Path) -> None:
+    completed, commands = _run_documented_installer_bootstrap(tmp_path, "eligible_after_v010")
+
+    assert completed.returncode == 0, completed.stderr
+    assert "gh\tapi --paginate" in commands
+    assert "gh\trelease download v0.2.0" in commands
+    assert "release download v0.1.0" not in commands
+    assert "gh\trelease verify-asset v0.2.0" in commands
+    assert "gh\tattestation verify" in commands
+    assert "bash\tTL_REF=v0.2.0\tTESTLOOKUP_VERSION=v0.2.0\tTL_PROFILE=demo" in commands
+
+
+@_BASH_BOOTSTRAP_ONLY
+def test_installer_bootstrap_rejects_explicit_assetless_release(tmp_path: Path) -> None:
+    completed, commands = _run_documented_installer_bootstrap(tmp_path, "explicit", "v0.1.0")
+
+    assert completed.returncode != 0
+    assert "not an eligible immutable installer release" in completed.stderr
+    assert "gh\tapi repos/test-intelligence/testlookup/releases/tags/v0.1.0" in commands
+    assert "api --paginate" not in commands
+    assert "release download" not in commands
+    assert "bash\t" not in commands
+
+
+@_BASH_BOOTSTRAP_ONLY
+def test_installer_bootstrap_fails_when_no_candidate_exists(tmp_path: Path) -> None:
+    completed, commands = _run_documented_installer_bootstrap(tmp_path, "no_candidates")
+
+    assert completed.returncode != 0
+    assert "no eligible immutable TestLookup release" in completed.stderr
+    assert "release download" not in commands
+    assert "bash\t" not in commands
+
+
+@_BASH_BOOTSTRAP_ONLY
+def test_installer_bootstrap_stops_before_bash_on_verification_failure(tmp_path: Path) -> None:
+    asset_result, asset_commands = _run_documented_installer_bootstrap(
+        tmp_path / "asset",
+        "asset_failure",
+    )
+    provenance_result, provenance_commands = _run_documented_installer_bootstrap(
+        tmp_path / "provenance",
+        "provenance_failure",
+    )
+
+    assert asset_result.returncode != 0
+    assert "failed immutable release-asset verification" in asset_result.stderr
+    assert "gh\trelease verify-asset v0.2.0" in asset_commands
+    assert "gh\tattestation verify" not in asset_commands
+    assert "bash\t" not in asset_commands
+
+    assert provenance_result.returncode != 0
+    assert "failed trusted offline-bundle.yml/main provenance verification" in provenance_result.stderr
+    assert provenance_commands.index("gh\trelease verify-asset") < provenance_commands.index(
+        "gh\tattestation verify"
+    )
+    assert "bash\t" not in provenance_commands
+
+
+def test_the_air_gap_guide_authenticates_the_bundle_before_extraction() -> None:
+    """The transferred checksum is attacker-replaceable, so signed provenance
+    must authenticate the tarball before any archive member can be trusted."""
+    guide = (ROOT / "user-guide" / "air-gapped-install.md").read_text(encoding="utf-8")
+    transfer = guide.split("## 4. Transfer and verify", 1)[1].split("\n---", 1)[0]
+    [command] = _attestation_verify_commands(transfer)
+    assert "--bundle testlookup-offline-X.Y.Z.intoto.jsonl" in command
+    assert command.endswith("--custom-trusted-root /path/to/trusted_root.jsonl &&")
+    block = transfer.split("```bash\n", 1)[1].split("\n```", 1)[0]
+    assert block.split(" &&\n")[1:] == [
+        "sha256sum -c testlookup-offline-X.Y.Z.tar.gz.sha256",
+        "tar xzf testlookup-offline-X.Y.Z.tar.gz",
+        "cd testlookup-offline-X.Y.Z",
+        "./import-bundle.sh --verify-only",
+    ]
+    guidance = " ".join(transfer.split())
+    assert "provisioned independently of this transfer" in guidance
+    assert "by themselves they do not establish publisher identity" in guidance
+
+
+def test_the_bundle_builder_does_not_recommend_checksum_only_transfer() -> None:
+    """The custom builder must require publisher authentication before its
+    generated instructions permit checksum, extraction, or import commands."""
+    builder = (ROOT / "scripts" / "release" / "offline-bundle.sh").read_text(encoding="utf-8")
+    assert "Transfer both files to the air-gapped site" not in builder
+    assert "Quick start (after publisher authentication)" in builder
+    assert "before running checksum, tar, or import commands" in builder
+
+
 def test_a_release_bundle_run_attaches_signed_provenance() -> None:
     """Scorecard Signed-Releases (0/10 on 2026-11-18) reads the release assets for
     *.intoto.jsonl / *.sig files. A release run of offline-bundle.yml now attests
-    the three files it publishes and keeps the Sigstore bundle beside them."""
+    the release files it publishes and keeps the Sigstore bundle beside them."""
     job = _workflow(OFFLINE_BUNDLE)["jobs"]["build-bundle"]
     assert job["permissions"] == {
-        "contents": "read", "id-token": "write", "attestations": "write", "artifact-metadata": "write",
+        "actions": "read", "contents": "read", "id-token": "write",
+        "attestations": "write", "artifact-metadata": "write",
     }
     steps = job["steps"]
     [attest] = [s for s in steps if "attest-build-provenance" in s.get("uses", "")]
-    assert attest["if"] == "env.RELEASE_TAG != ''"
+    assert attest["if"] == _RELEASE_BUNDLE_RUN
     assert [p.strip() for p in attest["with"]["subject-path"].splitlines() if p.strip()] == [
         "dist/testlookup-offline-${{ env.BUNDLE_VERSION }}.tar.gz",
         "dist/testlookup-offline-${{ env.BUNDLE_VERSION }}.tar.gz.sha256",
+        "dist/install.sh",
         "dist/SHA256SUMS",
+        "dist/release-manifest.json",
     ]
     [keep] = [s for s in steps if ".intoto.jsonl" in s.get("run", "")]
-    assert keep["if"] == "env.RELEASE_TAG != ''"
+    assert keep["if"] == _RELEASE_BUNDLE_RUN
     assert keep["env"]["BUNDLE_PATH"] == "${{ steps.attest.outputs.bundle-path }}"
     [upload] = [s for s in steps if "upload-artifact" in s.get("uses", "")]
     assert "dist/*.intoto.jsonl" in upload["with"]["path"]
+    assert "dist/install.sh" in upload["with"]["path"]
+    assert "dist/release-manifest.json" in upload["with"]["path"]
+    installer = next(i for i, s in enumerate(steps) if "git show HEAD:install.sh > dist/install.sh" in s.get("run", ""))
     sums = next(i for i, s in enumerate(steps) if "> dist/SHA256SUMS" in s.get("run", ""))
-    assert sums < steps.index(attest) < steps.index(keep) < steps.index(upload)
+    assert installer == sums < steps.index(attest) < steps.index(keep) < steps.index(upload)
+
+
+def test_the_online_manifest_contains_only_ci_attested_release_digests() -> None:
+    """The online installer manifest is generated only after each digest is bound to CI and source."""
+    job = _workflow(OFFLINE_BUNDLE)["jobs"]["build-bundle"]
+    pull = next(s["run"] for s in job["steps"] if s.get("name") == "Pull the release's verified images")
+    publish = next(
+        s["run"] for s in job["steps"]
+        if s.get("name") == "Publish the verified image manifest for online installs"
+    )
+
+    assert 'artifact_name="verified-images-$source_sha"' in pull
+    assert 'gh run download "${matches[0]}" --name "$artifact_name"' in pull
+    assert "release_manifest.py validate" in pull
+    assert '[ "$release_digest" = "$manifest_digest" ]' in pull
+    assert 'gh attestation verify "oci://$manifest_ref"' in pull
+    assert "--signer-workflow test-intelligence/testlookup/.github/workflows/ci.yml" in pull
+    assert "--source-ref refs/heads/main" in pull
+    assert '--source-digest "$source_sha"' in pull
+    assert "cp verified-images/release-manifest.json dist/release-manifest.json" in publish
+    assert publish.count("sha256sum") == 2
 
 
 def test_every_osv_acceptance_says_why_and_expires() -> None:

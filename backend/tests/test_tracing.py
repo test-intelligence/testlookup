@@ -86,6 +86,11 @@ def _processors(provider):
     return provider._active_span_processor._span_processors
 
 
+def _exporters(provider):
+    """The exporting processors: every one but the URL redaction that runs ahead of them."""
+    return [p for p in _processors(provider) if not tracing.is_url_redaction(p)]
+
+
 @pytest.mark.parametrize("environment", ["production", "staging"])
 def test_no_endpoint_outside_development_exports_nothing_and_warns_once(
     monkeypatch, caplog, environment
@@ -108,7 +113,7 @@ def test_development_keeps_the_stdout_fallback(monkeypatch):
     consoles, providers = _spy(monkeypatch)
     tracing.setup_tracing("testlookup", "test", "development", otlp_endpoint=None)
     assert len(consoles) == 1
-    assert len(_processors(providers[0])) == 1
+    assert len(_exporters(providers[0])) == 1
 
 
 def test_missing_otlp_package_in_production_does_not_fall_back_to_stdout(monkeypatch, caplog):
@@ -135,7 +140,48 @@ def test_an_endpoint_gets_the_otlp_exporter_and_no_console(monkeypatch):
     tracing.setup_tracing("testlookup", "test", "production", otlp_endpoint="http://c:4318")
     assert made == [{"endpoint": "http://c:4318/v1/traces", "timeout": 10}]
     assert consoles == []
-    assert len(_processors(providers[0])) == 1
+    assert len(_exporters(providers[0])) == 1
+
+
+def test_trace_sampling_respects_site_ratio_and_sampled_parent(monkeypatch):
+    from opentelemetry import trace
+
+    _, providers = _spy(monkeypatch)
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER", "parentbased_traceidratio")
+    monkeypatch.setenv("OTEL_TRACES_SAMPLER_ARG", "0")
+    tracing.setup_tracing("testlookup", "test", "production", otlp_endpoint=None)
+    provider = providers[0]
+    tracer = provider.get_tracer("synthetic.sampling")
+    parent = trace.SpanContext(
+        trace_id=1, span_id=1, is_remote=True,
+        trace_flags=trace.TraceFlags(trace.TraceFlags.SAMPLED),
+    )
+    context = trace.set_span_in_context(trace.NonRecordingSpan(parent))
+    try:
+        with tracer.start_as_current_span("synthetic.root") as span:
+            assert span.get_span_context().is_valid and not span.is_recording()
+        with tracer.start_as_current_span("synthetic.child", context=context) as span:
+            assert span.is_recording() and span.get_span_context().trace_id == parent.trace_id
+    finally:
+        provider.shutdown()
+
+
+@pytest.mark.parametrize("revision", ["a" * 40, "synthetic-unverified-revision"])
+def test_trace_resource_tags_verified_build_and_role(monkeypatch, revision):
+    from app.core.config import settings
+
+    _, providers = _spy(monkeypatch)
+    monkeypatch.setattr(settings, "BUILD_REVISION", revision)
+    monkeypatch.setattr(settings, "OBSERVABILITY_INSTALLATION", "synthetic-site")
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", "testlookup.build.revision=" + "f" * 40)
+    tracing.setup_tracing("testlookup", "0.1.0", "production", service_role="worker-children")
+    provider = providers[0]
+    try:
+        assert provider.resource.attributes["testlookup.build.revision"] == (revision if len(revision) == 40 else "")
+        assert provider.resource.attributes["testlookup.installation"] == "synthetic-site"
+        assert provider.resource.attributes["testlookup.service.role"] == "worker-children"
+    finally:
+        provider.shutdown()
 
 
 class _NullProcessor:

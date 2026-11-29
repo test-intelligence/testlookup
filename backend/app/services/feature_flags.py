@@ -171,8 +171,11 @@ def _evaluate(
     if enabled_roles:
         if user is None:
             return False
-        user_role = _normalize_role(user.role)
-        if user_role not in {str(r) for r in enabled_roles}:
+        # Enterprise roles D-16: an extra job role (``users.additional_roles``) counts like the primary role.
+        from app.core.permissions import job_roles_in
+
+        held = {_normalize_role(user.role), *(r.value for r in job_roles_in(getattr(user, "additional_roles", None)))}
+        if not held & {str(r) for r in enabled_roles}:
             return False
 
     # Rollout percentage — deterministic by user or project to avoid
@@ -356,6 +359,12 @@ async def create_flag(
     # audit row below can reference them and the response serialization
     # below sees the fully-hydrated row. Router owns the commit.
     await db.flush()
+    from app.services.nightly_job_observation import stage_nightly_activation
+
+    await stage_nightly_activation(
+        db, key, was_enabled=False,
+        is_enabled=flag.enabled_global and flag.rollout_percent > 0, at=flag.updated_at,
+    )
     _write_audit_entry(db, actor, action="create", key=key, after=_serialize_flag(flag), reason=reason)
     return flag
 
@@ -395,6 +404,12 @@ async def update_flag(
     flag.updated_by_user_id = actor.id
     flag.updated_at = datetime.now(timezone.utc)
     await db.flush()
+    from app.services.nightly_job_observation import stage_nightly_activation
+
+    await stage_nightly_activation(
+        db, key, was_enabled=bool(before["enabled_global"] and before["rollout_percent"] > 0),
+        is_enabled=flag.enabled_global and flag.rollout_percent > 0, at=flag.updated_at,
+    )
     _write_audit_entry(
         db, actor, action="update", key=key, before=before, after=_serialize_flag(flag), reason=reason,
     )

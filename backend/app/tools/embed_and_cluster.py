@@ -1,10 +1,19 @@
 """
 Tool: Embed error messages and cluster them semantically using ChromaDB + cosine similarity.
 Groups test failures by root cause before deep investigation (reduces O(n) → O(k) LLM calls).
+
+Nothing is stored. The messages of one call are embedded into an in-memory
+collection that exists for that call only (as ``duplicate_detection_service``
+does). They used to be upserted into one ``failure_clusters`` collection on the
+Chroma server, shared by every project with no project recorded: the messages
+outlived the project they came from, and every clustering call searched all
+projects' documents, so one project's uploads could push another project's own
+neighbours out of the result window and split its clusters.
 """
 import asyncio
 import hashlib
 import logging
+import uuid
 from typing import Any, cast
 
 from langchain_core.tools import tool
@@ -55,10 +64,47 @@ def _cluster_from_neighbours(
     return clusters
 
 
-async def _get_chroma_client() -> Any:
-    from app.db.chroma import get_configured_chroma_client
+def _exact_neighbours(
+    ids: list[str], stored_ids: list[str], stored_embeddings: Any, n_results: int,
+) -> dict[str, list[list[Any]]]:
+    """Each id's ``n_results`` nearest ids in the batch, nearest first, with the
+    squared L2 distances a collection query reports, computed exactly.
 
-    return await get_configured_chroma_client()
+    The collection's own ``query`` is an approximate (HNSW) search. On a batch
+    of near-identical messages it sometimes returned one neighbour short: one
+    message was missing from every row, its own included, and ended up in a
+    cluster of one. About 3 calls in 100 on a 40-message batch, differently on
+    every run. The batch is small (the caller caps the row width), so the
+    exact distances cost little and the grouping is the same on every run.
+    """
+    import numpy as np
+
+    by_id = {stored_id: vector for stored_id, vector in zip(stored_ids, stored_embeddings)}
+    missing = [cid for cid in ids if cid not in by_id]
+    if missing:
+        raise ValueError(f"{len(missing)} message(s) have no stored embedding")
+    vectors = np.asarray([by_id[cid] for cid in ids], dtype=np.float32)
+    squared = (vectors * vectors).sum(axis=1)
+    out_ids: list[list[Any]] = []
+    out_distances: list[list[Any]] = []
+    step = 256  # rows per block: bounds the distance block at step x len(ids)
+    for start in range(0, len(ids), step):
+        block = vectors[start:start + step]
+        distances = squared[start:start + step, None] + squared[None, :] - 2.0 * (block @ vectors.T)
+        np.maximum(distances, 0.0, out=distances)
+        for offset in range(len(block)):
+            distances[offset, start + offset] = 0.0  # a message is its own nearest neighbour
+        order = np.argsort(distances, axis=1, kind="stable")[:, :n_results]
+        for offset in range(len(block)):
+            row = order[offset]
+            out_ids.append([ids[int(k)] for k in row])
+            out_distances.append([float(distances[offset, int(k)]) for k in row])
+    return {"ids": out_ids, "distances": out_distances}
+
+
+def _scratch_collection_name() -> str:
+    """A name no other call can have: the collection lives for one call."""
+    return f"{_COLLECTION}_{uuid.uuid4().hex}"
 
 
 def _simple_cluster(texts: list[str], threshold: float = 0.75) -> list[list[int]]:
@@ -116,19 +162,12 @@ async def embed_and_cluster(error_messages_json: str) -> str:
     try:
         from app.services import chroma_collections
 
-        # W12: the ACTIVE generation's name (``failure_clusters`` on the legacy
-        # generation) and embedding function (the local bundled one on the legacy one).
+        # W12: only the ACTIVE generation's embedding function (the local bundled
+        # one on the legacy generation), named explicitly like every other
+        # collection's. The stored name is not used: nothing is stored.
         target = await chroma_collections.resolve(_COLLECTION)
-        client = await _get_chroma_client()
-        collection = await asyncio.to_thread(
-            client.get_or_create_collection, target.name, **target.create_kwargs()
-        )
-        # Store with unique IDs derived from content hash
+        # IDs derived from the content hash
         ids = [hashlib.md5(e.encode()).hexdigest()[:16] for e in errors]
-        await asyncio.to_thread(
-            collection.upsert, ids=ids, documents=errors
-        )
-        # Query each error against the collection to find nearest neighbours.
         # The lookup size must be large enough not to fragment a big same-cause
         # cluster (see _MAX_NEIGHBOR_QUERY); beyond the cap, log rather than
         # silently truncate.
@@ -139,12 +178,31 @@ async def embed_and_cluster(error_messages_json: str) -> str:
                 "larger than the cap may fragment.",
                 _MAX_NEIGHBOR_QUERY, len(errors),
             )
-        results = await asyncio.to_thread(
-            collection.query,
-            query_texts=errors,
-            n_results=n_query,
-            include=["distances"],
-        )
+
+        def _embed_and_query() -> dict:
+            import chromadb
+
+            # In memory, in this process, for this call: no server is contacted,
+            # so no other project's (or earlier run's) documents can be among
+            # the neighbours, and nothing is left to purge.
+            client = chromadb.EphemeralClient()
+            name = _scratch_collection_name()
+            collection = client.create_collection(name, **target.create_kwargs())
+            try:
+                collection.upsert(ids=ids, documents=errors)
+                # Each error's nearest neighbours in the batch, computed exactly
+                # from the stored embeddings (see _exact_neighbours for why the
+                # collection's approximate query is not used).
+                stored = collection.get(ids=ids, include=["embeddings"])
+                return _exact_neighbours(ids, stored["ids"], stored["embeddings"], n_query)
+            finally:
+                # In-memory collections live as long as the process: drop this one.
+                try:
+                    client.delete_collection(name)
+                except Exception:  # noqa: BLE001 - cleanup only; the result stands
+                    logger.debug("Could not drop the in-memory clustering collection %s", name)
+
+        results = await asyncio.to_thread(_embed_and_query)
         cluster_indices = _cluster_from_neighbours(
             ids, results["ids"], results["distances"],
         )

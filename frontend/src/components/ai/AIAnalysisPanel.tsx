@@ -14,7 +14,12 @@ import FailureCategoryMark from '@/components/charts/FailureCategoryMark'
 import { failureCategoryColor } from '@/components/charts/failureTaxonomy'
 import RoleActionCard from '@/components/ai/RoleActionCard'
 import ReviewStateControl from '@/components/ai/ReviewStateControl'
-import AISuggestion, { BasisChip, normalizeProvenance } from '@/components/ai/AISuggestion'
+import AISuggestion, {
+  engineLabel,
+  isKnownValue,
+  isModelEngine,
+  normalizeProvenance,
+} from '@/components/ai/AISuggestion'
 import CorrectClassificationModal from '@/components/ai/CorrectClassificationModal'
 import { aiFeedbackService } from '@/services/aiFeedbackService'
 
@@ -242,9 +247,24 @@ export default function AIAnalysisPanel({
       setResult(analysis)
     } catch {
       setHasError(true)
-      toast.error('AI analysis failed. Check backend logs.')
+      toast.error('The analysis failed. Check the server logs.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // D-06: a saved correction rewrites the stored analysis (category, is_flaky, actions, basis). Read the stored
+  // row again so the card shows the corrected verdict now, not after the test is reopened.
+  const handleCorrectionSaved = async () => {
+    setCorrectOpen(false)
+    try {
+      const fresh = await aiService.getAnalysis(testCaseId)
+      if (fresh) {
+        setResult(fresh)
+        setConfirmed(false)
+      }
+    } catch {
+      /* keep the card as it was; the correction itself was recorded */
     }
   }
 
@@ -273,7 +293,7 @@ export default function AIAnalysisPanel({
   if (!canTriggerLlm) {
     return (
       <div className="card py-8 text-center text-sm text-[var(--color-text-muted)]" data-ai-panel-restricted="">
-        AI root cause analysis is available to QA engineers and above.
+        Root cause analysis is available to QA engineers and above.
       </div>
     )
   }
@@ -296,7 +316,7 @@ export default function AIAnalysisPanel({
           <Bot className="h-10 w-10 text-[var(--color-text)]" />
         </div>
         <div className="text-center">
-          <p className="font-semibold text-[var(--color-text)]">AI Root Cause Analysis</p>
+          <p className="font-semibold text-[var(--color-text)]">Root Cause Analysis</p>
           <p className="text-sm text-[var(--color-text-muted)] mt-1 max-w-xs">
             {aiMode?.ai_offline_mode === true
               ? 'Runs on this deployment\'s local model — no data leaves your network'
@@ -322,7 +342,7 @@ export default function AIAnalysisPanel({
           <p className="font-semibold text-[var(--color-text)]">Investigating…</p>
         </div>
         <p className="text-sm text-[var(--color-text-muted)]">
-          The ReAct agent is gathering evidence. Actual tools used will be shown when complete.
+          Analysing this failure… The checks it ran will be shown when it finishes.
         </p>
       </div>
     )
@@ -336,7 +356,12 @@ export default function AIAnalysisPanel({
           <AlertTriangle className="h-5 w-5 text-[var(--status-failed)]" />
           <p className="font-semibold text-[var(--status-failed)]">Analysis Failed</p>
         </div>
-        <p className="text-sm text-[var(--color-text-muted)] mb-4">The AI agent encountered an error. Check that your LLM (Ollama) is running.</p>
+        {/* D-13: name the configured mode; in Rules / classifier mode never mention a model. */}
+        <p className="text-sm text-[var(--color-text-muted)] mb-4">
+          {aiMode?.analysis_mode === 'rules' || aiMode?.analysis_mode === 'ml'
+            ? 'The analysis could not finish. Try again; if it keeps failing, check the server logs.'
+            : 'The analysis could not finish. Check that the configured language model is running, then try again.'}
+        </p>
         <button className="btn-secondary text-sm" onClick={() => { setHasError(false) }}>Try Again</button>
       </div>
     )
@@ -360,6 +385,15 @@ export default function AIAnalysisPanel({
   // are all optional on the wire and legitimately absent on older rows.
   const analysisId = result.analysis_id ?? null
   const provenance = normalizeProvenance(result)
+  // D-13: the subtitle names the engine that answered; the provider / model only when a language
+  // model did, and never "unknown · unknown" (S-A-1: the read fills a missing value with "unknown").
+  const modeUsed = provenance?.modeUsed ?? null
+  const modelBits = isModelEngine(modeUsed)
+    ? [result.llm_provider, result.llm_model].filter(v => isKnownValue(v))
+    : []
+  const modelLine = modeUsed
+    ? [`Produced by ${engineLabel(modeUsed)}`, ...modelBits].join(' · ')
+    : [result.llm_provider, result.llm_model].filter(v => isKnownValue(v)).join(' · ')
   const lowConfidence = result.low_confidence ?? result.requires_human_review
   const evidenceLinks = (result.evidence_references ?? []).map(ev => ({
     label: ev.source,
@@ -389,8 +423,9 @@ export default function AIAnalysisPanel({
             <Bot className="h-5 w-5 text-[var(--color-text)]" />
           </div>
           <div>
-            <p className="font-semibold text-[var(--color-text)]">AI Triage Result</p>
-            <p className="text-xs text-[var(--color-text-muted)]">{result.llm_provider} · {result.llm_model}</p>
+            {/* D-13: no "AI" in the title; the subtitle names the engine (rules, classifier or model). */}
+            <p className="font-semibold text-[var(--color-text)]">Triage result</p>
+            {modelLine && <p className="text-xs text-[var(--color-text-muted)]">{modelLine}</p>}
           </div>
         </div>
         <button onClick={() => setExpanded(x => !x)} className="btn-ghost p-1">
@@ -497,9 +532,11 @@ export default function AIAnalysisPanel({
 
       {/* Actions */}
       <div className="flex items-center gap-3 pt-1">
+        {/* D-157: Re-analyse sends the request. It used to clear the result only, so the panel fell back to
+            the idle "Analyse Root Cause" button and the user had to click twice. */}
         <button
           className="btn-secondary text-sm flex items-center gap-2"
-          onClick={() => { setResult(null); setHasError(false) }}
+          onClick={handleAnalyze}
         >
           <Zap className="h-3.5 w-3.5" />
           Re-analyse
@@ -536,6 +573,7 @@ export default function AIAnalysisPanel({
           currentCategory={result.failure_category}
           testName={testName}
           onClose={() => setCorrectOpen(false)}
+          onSaved={handleCorrectionSaved}
         />
       )}
     </div>

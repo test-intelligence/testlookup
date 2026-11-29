@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import ARRAY, Integer, Numeric, case, cast, false, func, literal_column, or_, select, text
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import (
     CanonicalTestCase,
+    LaunchStatus,
     ManagedTestCase,
     Project,
     Release,
@@ -20,6 +21,7 @@ from app.models.postgres import (
     TestStepRun,
 )
 from app.services.flaky_step_flip import StepFlipReport, compute_step_flips
+from app.services.run_time import run_time_column
 
 # Step status vocab (strict TestStatus values, see ingestion._map_step_status).
 # A step "failed" if it ended FAILED or BROKEN; a step "passed" if PASSED.
@@ -396,6 +398,25 @@ def parse_run_list_order(order: str | None) -> str:
     return order
 
 
+def parse_run_list_status(status: str | None) -> str | None:
+    """``status`` before any database access: blank = no filter, else a ``LaunchStatus`` in any case.
+
+    TL-QA-20: the filter is an exact match on the stored upper-case value, so
+    ``failed`` or a typo used to answer an empty page that read as "no such
+    runs". The sibling ``/runs/{id}/tests`` filter already ignored case.
+    """
+    from fastapi import HTTPException  # noqa: PLC0415
+
+    wanted = (status or "").strip().upper()
+    if not wanted:
+        return None
+    # Read here, not at import: tests load this module over a stubbed models module.
+    statuses = [s.value for s in LaunchStatus]
+    if wanted not in statuses:
+        raise HTTPException(status_code=422, detail="status must be one of " + ", ".join(statuses) + ".")
+    return wanted
+
+
 def run_list_newest_order_keys() -> tuple:
     """``order=newest``: the run received last first; ``id`` breaks a tie so pages never overlap."""
     return (TestRun.created_at.desc(), TestRun.id.desc())
@@ -518,7 +539,9 @@ def run_list_filters(
     )
     if days and days > 0:
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-        filters.append(TestRun.created_at >= cutoff)
+        # D-19: the window reads when the run EXECUTED (start_time, else
+        # created_at), so a back-dated upload is listed by its execution day.
+        filters.append(run_time_column() >= cutoff)
     if project_id:
         filters.append(TestRun.project_id == project_id)
     if accessible_project_ids is not None:
@@ -631,7 +654,9 @@ async def list_project_runs(
     )
     if days and days > 0:
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-        filters.append(TestRun.created_at >= cutoff)
+        # D-19: the window reads when the run EXECUTED (start_time, else
+        # created_at), so a back-dated upload is listed by its execution day.
+        filters.append(run_time_column() >= cutoff)
     if project_id:
         filters.append(TestRun.project_id == project_id)
     if accessible_project_ids is not None:
@@ -846,17 +871,34 @@ def _synthesize_run_from_live_session(live) -> "TestRun":
     return run
 
 
+def test_case_status_filter(status: str | Sequence[str] | None) -> tuple[str, ...]:
+    """The statuses a test-case list is narrowed to: upper-cased, deduplicated, in the order given.
+
+    ``status`` is one value (the route's original contract) or several
+    (TL-QA-06: ``?status=FAILED&status=BROKEN``). Empty means no filter.
+    """
+    if not status:
+        return ()
+    values = [status] if isinstance(status, str) else list(status)
+    return tuple(dict.fromkeys(str(v).strip().upper() for v in values if str(v).strip()))
+
+
 async def list_run_test_cases(
     db: AsyncSession,
     run_id: uuid.UUID,
     page: int,
     size: int,
-    status: str | None = None,
+    status: str | Sequence[str] | None = None,
     suite: str | None = None,
 ):
     query = select(TestCase).where(TestCase.test_run_id == run_id)
-    if status:
-        query = query.where(TestCase.status == status.upper())
+    statuses = test_case_status_filter(status)
+    if len(statuses) == 1:
+        query = query.where(TestCase.status == statuses[0])
+    elif statuses:
+        # The union is taken here, before the ordering and the page, so
+        # ``total`` counts every matching row.
+        query = query.where(TestCase.status.in_(statuses))
     if suite:
         from app.services.sql_utils import like_contains
         query = query.where(TestCase.suite_name.ilike(like_contains(suite), escape="\\"))
@@ -887,7 +929,7 @@ async def _live_buffer_test_cases(
     run_id: uuid.UUID,
     page: int,
     size: int,
-    status: str | None = None,
+    status: str | Sequence[str] | None = None,
     suite: str | None = None,
 ) -> tuple[list[dict], int, int] | None:
     """Return per-test rows synthesised from the Redis live buffer for an
@@ -1006,7 +1048,7 @@ async def _live_buffer_test_cases(
     if not events:
         return None
 
-    status_filter = status.upper() if status else None
+    status_filter = set(test_case_status_filter(status))
     suite_lower = suite.strip().lower() if suite else None
 
     rows: list[dict] = []
@@ -1016,10 +1058,12 @@ async def _live_buffer_test_cases(
             # belong in the per-test table.
             continue
         ev_status = (ev.get("status") or "UNKNOWN").upper()
-        if status_filter and ev_status != status_filter:
+        if status_filter and ev_status not in status_filter:
             continue
         ev_suite = ev.get("suite_name")
-        if suite_lower and (ev_suite or "").strip().lower() != suite_lower:
+        # Contains, as the stored rows' ILIKE: an exact match here made the
+        # same filter return different tests while a run was still streaming.
+        if suite_lower and suite_lower not in (ev_suite or "").strip().lower():
             continue
         test_name = ev.get("test_name") or ""
         class_name = ev.get("class_name") or ""

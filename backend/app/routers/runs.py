@@ -16,7 +16,7 @@ from app.core.deps import (
 )
 from app.core.release_filter import UNATTRIBUTED
 from app.db.postgres import get_db
-from app.models.postgres import LaunchStatus, Project, TestCase, TestRun, User, UserRole
+from app.models.postgres import LaunchStatus, Project, TestCase, TestRun, TestStatus, User, UserRole
 from app.models.schemas import (
     DeleteRunAcceptedResponse,
     DeleteRunRequest,
@@ -144,6 +144,7 @@ async def list_runs(
     # The toolbar's values, also before any database access (one 422 text each).
     toolbar = _parse_toolbar(q, branch, recommendation)
     run_order = parse_run_list_order(order)
+    status = runs_service.parse_run_list_status(status)
     # Verify the PROVIDED release(s). This route was the only one accepting
     # ``release_id`` that skipped the check: a malformed value reached
     # ``uuid.UUID()`` in the service and raised ValueError -> 500 rather than
@@ -394,11 +395,28 @@ async def list_test_cases(
     run_id: uuid.UUID,
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=200),
-    status: str | None = None,
+    status: Annotated[
+        list[str] | None,
+        Query(
+            description=(
+                "Test status to keep (PASSED, FAILED, BROKEN, SKIPPED, UNKNOWN; case-insensitive). "
+                "Repeat it for several: `status=FAILED&status=BROKEN` returns their union, "
+                "ordered, paged and counted as one list."
+            ),
+            max_length=len(TestStatus),
+        ),
+    ] = None,
     suite: str | None = None,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_run_access()),
 ):
+    unknown = sorted(set(runs_service.test_case_status_filter(status)) - {s.value for s in TestStatus})
+    if unknown:
+        # An unknown status used to answer an empty list, which read as "no such tests".
+        raise HTTPException(
+            status_code=422,
+            detail="status must be one of " + ", ".join(s.value for s in TestStatus) + ".",
+        )
     items, total, pages = await list_run_test_cases(db, run_id, page, size, status, suite)
     return {"items": items, "total": total, "page": page, "size": size, "pages": pages}
 
@@ -741,7 +759,11 @@ async def set_run_release(
 
     from app.services.release_linker import auto_link_release
 
-    from app.models.postgres import LinkSource, ReleaseTestRunLink
+    from app.models.postgres import LinkSource, Release, ReleaseTestRunLink
+
+    # S-D-6: remember which release the run counted for before, so the
+    # activity row can say "moved from A to B".
+    previous_release_id = getattr(run, "primary_release_id", None)
 
     release, created = await auto_link_release(
         db=db,
@@ -783,6 +805,31 @@ async def set_run_release(
     from app.services.release_linker import sync_primary_release
 
     await sync_primary_release(db, run.id)
+    # S-D-6: re-attributing a run changes what every release-scoped analytic
+    # reads, so it must leave a trace of who did it (outcome mode: the row
+    # commits with the change or not at all).
+    if previous_release_id != release.id:
+        from_release = "no release"
+        if previous_release_id is not None:
+            previous_name = (
+                await db.execute(select(Release.name).where(Release.id == previous_release_id))
+            ).scalar_one_or_none()
+            if previous_name:
+                from_release = f"release {previous_name}"
+        from app.services.activity.service import ActorRef, record as record_activity
+
+        await record_activity(
+            db,
+            project_id=run.project_id,
+            event_type="run.release_changed",
+            actor=ActorRef.from_user(current_user),
+            entity_id=run.id,
+            entity_label=f"Build {getattr(run, 'build_number', None) or str(run.id)[:8]}",
+            release_id=release.id,
+            before={"release_id": str(previous_release_id) if previous_release_id else None},
+            after={"release_id": str(release.id)},
+            context={"release_name": release.name, "from_release": from_release},
+        )
     await db.commit()
     # VIZ-212: release-scoped analytics just re-attributed this run.
     from app.services.cache_service import bump_analytics_epoch
@@ -801,10 +848,14 @@ async def set_run_release(
 async def recover_live_run_from_buffer(
     run_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
+    # QA_ENGINEER, the role every other write of test results needs
+    # (``ensure_ingest_role``): recovery queues a worker job that writes, or
+    # synthesises, the run's test rows. Membership alone let a VIEWER start it.
+    _role: User = Depends(require_role(UserRole.QA_ENGINEER)),
     current_user: User = Depends(require_run_access()),
 ):
     """Re-enqueue ``persist_live_session`` for a live-stream run whose
-    per-test rows never landed in PostgreSQL.
+    per-test rows never landed in PostgreSQL (QA_ENGINEER+).
 
     Looks up the run, checks that it's a ``live_stream`` run with zero
     ``test_cases`` rows, then fires the persistence task with the buffered

@@ -70,7 +70,7 @@ test('the test table starts within the fold budget at 1440 x 900, failures first
 
   // One header, its tab bar, then the chips and the table.
   await expect(page.locator('[data-page-header]')).toHaveCount(1)
-  await expect(page.getByRole('heading', { level: 1, name: 'Run #240' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Build 240' })).toBeVisible()
   const tabs = page.getByRole('tablist', { name: 'Run sections' })
   await expect(tabs.getByRole('tab', { name: /Tests/ })).toHaveAttribute('aria-selected', 'true')
   const chips = page.getByRole('group', { name: 'Filter by status' }).getByRole('button')
@@ -112,8 +112,9 @@ test('each tab renders its section and makes its own requests only when opened',
   await expect(page.locator('[data-primary]')).toContainText('Gateway timeouts')
   const deep = page.getByRole('region', { name: 'Deep investigation' })
   await expect(deep).toContainText('Payment gateway timeout')
-  // W04 AIC-01: the shared LAYOUT answers mode "rules", so the deep control gives way to its note.
-  await expect(deep.getByTestId('deep-disabled-note')).toHaveText('Deep investigation needs LLM or Auto mode (current mode: Rules).')
+  // The shared LAYOUT answers mode "rules": deep investigation is offered there too (D-03).
+  await expect(deep.getByTestId('deep-disabled-note')).toHaveCount(0)
+  await expect(deep.getByRole('button', { name: /Analyze failures/ })).toBeVisible()
   await expect(page.locator('[data-disclosure][data-open="false"]')).toHaveCount(2)
   await networkQuiet(page, api)
   for (const path of TAB_ONLY.analysis) expect(requestsTo(api, path).length, String(path)).toBeGreaterThan(0)
@@ -129,7 +130,7 @@ test('each tab renders its section and makes its own requests only when opened',
   // Evidence: the AI report of the run's pipeline.
   await tabs.getByRole('tab', { name: 'Evidence' }).click()
   await expect(page).toHaveURL(/[?&]tab=evidence/)
-  await expect(page.getByRole('region', { name: 'AI report' })).toContainText(AI_REPORT_SUMMARY)
+  await expect(page.getByRole('region', { name: 'Run report' })).toContainText(AI_REPORT_SUMMARY)
   await networkQuiet(page, api)
   for (const path of TAB_ONLY.evidence) expect(requestsTo(api, path).length, String(path)).toBeGreaterThan(0)
   // No other tab asked for the Timing tab's reads (W39: the evidence timeline belongs to Timing only).
@@ -148,7 +149,7 @@ test('the old URLs of the merged pages land on their tab', async ({ page }) => {
   for (const [old, tab, sentinel] of [
     [`/runs/${RUN_ID}/intelligence`, 'analysis', page.locator('[data-status-banner]')],
     [`/deep-investigate/${RUN_ID}`, 'analysis', page.getByRole('region', { name: 'Deep investigation' })],
-    [`/agents/run/${RUN_ID}`, 'evidence', page.getByRole('region', { name: 'AI report' })],
+    [`/agents/run/${RUN_ID}`, 'evidence', page.getByRole('region', { name: 'Run report' })],
   ] as const) {
     await page.goto(old)
     await expect(page).toHaveURL(new RegExp(`/runs/${RUN_ID}\\?tab=${tab}$`))

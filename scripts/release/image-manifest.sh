@@ -13,9 +13,9 @@
 #   manifest_refs any app any             # app refs still carry @APP_TAG
 #
 #   manifest_refs <surface> <role> <bundle>
-#     surface  compose | k8s | any
+#     surface  compose | k8s | telemetry | any
 #     role     app | infra | any
-#     bundle   comma list (core,llm,external,excluded) | any
+#     bundle   comma list (core,llm,telemetry,telemetry-external,external,excluded) | any
 #
 # Set APP_TAG before calling to have `@APP_TAG` substituted in app refs.
 # Running this file directly prints the whole manifest (a quick sanity check).
@@ -57,7 +57,49 @@ manifest_refs() {
 }
 
 # Strip the tag from a ref: valkey/valkey:8.1-alpine -> valkey/valkey
-manifest_ref_name() { printf '%s\n' "${1%:*}"; }
+manifest_ref_name() {
+  local tagged="${1%@sha256:*}"
+  printf '%s\n' "${tagged%:*}"
+}
+
+# Stable release-manifest key for an infrastructure ref.  The current image
+# inventory has unique repository basenames (postgres, valkey, mongo, ...), so
+# CI and deployment scripts can join the tag catalogue to its signed digest
+# without maintaining a second hardcoded image list.
+manifest_ref_component() {
+  local name
+  name="$(manifest_ref_name "$1")"
+  printf '%s\n' "${name##*/}"
+}
+
+# Expand Docker Hub short names for registry-copy tools, which intentionally
+# do not apply a workstation's interactive short-name resolution policy.
+# The tag/digest suffix is preserved verbatim, so this changes only the
+# spelling of the registry endpoint, never the authenticated image identity.
+manifest_registry_ref() {
+  local ref="$1" name first
+  name="${ref%@sha256:*}"
+  name="${name%:*}"
+  case "$name" in
+    */*)
+      first="${name%%/*}"
+      case "$first" in
+        *.*|*:*|localhost) printf '%s\n' "$ref" ;;
+        *) printf 'docker.io/%s\n' "$ref" ;;
+      esac
+      ;;
+    *) printf 'docker.io/library/%s\n' "$ref" ;;
+  esac
+}
+
+# docker save/load preserves repository tags but not the registry index digest.
+# A separate namespace prevents the temporary alias overwriting a vendor tag.
+manifest_archive_ref() {
+  case "$1" in
+    *@sha256:*) printf 'localhost/testlookup-telemetry/%s\n' "${1%@sha256:*}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
 
 # Turn a ref into a filesystem-safe basename for images/<name>.tar
 manifest_ref_slug() { printf '%s\n' "$1" | tr '/:' '__' | tr -cd 'A-Za-z0-9._-'; }

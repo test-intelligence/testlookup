@@ -13,8 +13,8 @@
  * summary is not built yet; the worker rebuilds it after every pipeline).
  *
  * WHAT IT SAYS. The recommendation the run's Analysis tab shows, chosen the
- * same way (`RunIntelligencePage`): a verified decision report's
- * recommendation wins; when a report envelope exists but none of it is
+ * same way (`RunIntelligencePage`): a person's override wins; then a verified
+ * decision report's recommendation; when a report envelope exists but none of it is
  * displayable, there is no verdict; otherwise the persisted release decision.
  * ONE reducer (`aiVerdictOf`) runs over the full payload (the Analysis tab)
  * and over the slim one (this column), so the two agree by construction; the
@@ -77,8 +77,13 @@ export function aiVerdictOf(intel: Partial<RunIntelligence> | null | undefined):
   const attempt = summary?.latest_decision_attempt ?? null
   const hasReportEnvelope = Boolean(report || verification || attempt)
   const trust = deriveDecisionTrustState(report, verification, attempt)
+  // D-99: a person's override wins over the report and its verification state.
+  const fromOverride = intel.release_decision?.human_override
+    ? asRecommendation(intel.release_decision.recommendation)
+    : null
   const fromReport = trust.displayReport ? asRecommendation(trust.displayReport.release_decision?.recommendation) : null
-  const recommendation = fromReport ?? (hasReportEnvelope ? null : asRecommendation(intel.release_decision?.recommendation))
+  const recommendation =
+    fromOverride ?? fromReport ?? (hasReportEnvelope ? null : asRecommendation(intel.release_decision?.recommendation))
   if (recommendation) {
     const state = intel.review?.state
     return {
@@ -100,17 +105,17 @@ export const RECOMMENDATION_LABEL: Record<AiRecommendation, string> = {
 
 /** The "—" cell's title. */
 export const NO_VERDICT_TITLE: Record<NoVerdictReason, string> = {
-  'in-progress': 'No AI verdict: the run is still in progress',
-  'not-analysed': 'No AI verdict: this run has not been analysed',
+  'in-progress': 'No verdict: the run is still in progress',
+  'not-analysed': 'No verdict: this run has not been analysed',
   'not-summarised':
-    "No AI verdict on this list yet: the run was analysed but its summary is not built. Open the run's analysis to build it.",
-  'no-recommendation': 'No AI verdict: the analysis made no release recommendation',
-  'not-verified': 'No AI verdict: the decision report did not pass verification',
-  unavailable: 'AI verdict unavailable: the request failed',
+    "No verdict on this list yet: the run was analysed but its summary is not built. Open the run's analysis to build it.",
+  'no-recommendation': 'No verdict: the analysis made no release recommendation',
+  'not-verified': 'No verdict: the decision report did not pass verification',
+  unavailable: 'Verdict unavailable: the request failed',
 }
 
 /** The title of a run the batch answered as unavailable (unknown or not accessible: one answer). */
-export const UNAVAILABLE_RUN_TITLE = 'AI verdict unavailable: the run is not available to you'
+export const UNAVAILABLE_RUN_TITLE = 'Verdict unavailable: the run is not available to you'
 
 /**
  * One run's verdict from its `GET /runs/ai-verdicts` item. `unavailable`: the

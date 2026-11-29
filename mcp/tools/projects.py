@@ -16,7 +16,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Returns project names, slugs, integration keys (Jira, OCP, Splunk),
         and unique IDs needed for other tool calls.
         """
-        data = await api.get("/api/v1/projects")
+        data = await api.get(api.path("/api/v1/projects"))
         if not data:
             return "No active projects found."
 
@@ -42,7 +42,7 @@ def register(mcp) -> None:  # noqa: ANN001
         Args:
             project_id: The project UUID (from list_projects).
         """
-        data = await api.get(f"/api/v1/projects/{project_id}")
+        data = await api.get(api.path("/api/v1/projects/{project_id}", project_id=api.uuid_id(project_id)))
 
         lines = [
             f"## Project: {data['name']}",
@@ -79,7 +79,8 @@ def register(mcp) -> None:  # noqa: ANN001
             name: Human-readable project name (e.g., "Payments Service").
             slug: URL-safe identifier, lowercase, hyphens (e.g., "payments-service").
             description: Optional description of the project.
-            jira_project_key: Jira project key for auto-ticket creation (e.g., "PAY").
+            jira_project_key: Jira project key for auto-ticket creation (e.g., "PAY"). Only an
+                administrator's credential that is not bound to a project may set it.
             splunk_index: Splunk index the AI log lookups use for this project (empty: the deployment's index).
             ocp_namespace: OpenShift namespace used for a run that names a pod but no namespace.
             jenkins_job_pattern: Stored for older clients; TestLookup does not use it.
@@ -96,7 +97,7 @@ def register(mcp) -> None:  # noqa: ANN001
         # Remove None values
         body = {k: v for k, v in body.items() if v is not None}
 
-        data = await api.post("/api/v1/projects", json_body=body)
+        data = await api.post(api.path("/api/v1/projects"), json_body=body)
 
         return (
             f"Project **{data['name']}** created successfully.\n"

@@ -32,7 +32,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
-from app.models.postgres import User, UserRole
+from app.models.postgres import FlakyQuarantineStatus, User, UserRole
 from app.models.schemas import (
     FlakyQuarantineRead,
     QuarantineDecisionRequest,
@@ -73,14 +73,23 @@ async def _with_owner_names(db: AsyncSession, rows) -> list[FlakyQuarantineRead]
 
     payloads = [FlakyQuarantineRead.model_validate(r) for r in rows]
     owner_ids = {p.owner_user_id for p in payloads if p.owner_user_id}
-    if owner_ids:
+    # D-53: the proposer rides the same ONE batched lookup.
+    proposer_ids = {p.proposed_by_user_id for p in payloads if p.proposed_by_user_id}
+    if owner_ids or proposer_ids:
         result = await db.execute(
-            _select(User.id, User.username).where(User.id.in_(owner_ids))
+            _select(User.id, User.username, User.full_name).where(
+                User.id.in_(owner_ids | proposer_ids)
+            )
         )
-        names = {r.id: r.username for r in result.all()}
+        users = {r.id: r for r in result.all()}
         for p in payloads:
-            if p.owner_user_id:
-                p.owner_name = names.get(p.owner_user_id)
+            owner = users.get(p.owner_user_id) if p.owner_user_id else None
+            if owner is not None:
+                # D-101 sibling: a person reads as full name, else username (as the proposer below).
+                p.owner_name = owner.full_name or owner.username
+            proposer = users.get(p.proposed_by_user_id) if p.proposed_by_user_id else None
+            if proposer is not None:
+                p.proposed_by_name = proposer.full_name or proposer.username
 
     defect_ids = {p.defect_id for p in payloads if p.defect_id}
     if defect_ids:
@@ -110,15 +119,31 @@ async def list_quarantine_requests(
     status_filter: Optional[str] = None,
     live_only: bool = False,
     limit: int = 200,
+    response: Response = None,  # type: ignore[assignment]  # injected; absent on a direct call
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """List quarantine requests visible to the caller.
 
+    The body stays a bare list, newest first, cut at ``limit`` (at most 500).
+    The number of requests matching the filters is the ``X-Total-Count``
+    header, so a caller can tell a full page from the whole list.
+
     Non-admin callers see only projects they're members of. Admins see
     everything. The ``status_filter`` parameter accepts any value from
     ``FlakyQuarantineStatus``.
     """
+    if status_filter is not None and status_filter.strip():
+        # Any case; an unknown word is a 422, not an empty list.
+        wanted = status_filter.strip().upper()
+        if wanted not in {s.value for s in FlakyQuarantineStatus}:
+            raise HTTPException(
+                status_code=422,
+                detail="status_filter must be one of " + ", ".join(s.value for s in FlakyQuarantineStatus) + ".",
+            )
+        status_filter = wanted
+    else:
+        status_filter = None
     project_ids: Optional[set[uuid.UUID]]
     if project_id is not None:
         await resolve_project_scope(db, current_user, str(project_id))
@@ -134,6 +159,11 @@ async def list_quarantine_requests(
         live_only=live_only,
         limit=min(max(1, limit), 500),
     )
+    if response is not None:
+        total = await svc.count_requests(
+            db, project_ids=project_ids, status_filter=status_filter, live_only=live_only,
+        )
+        response.headers["X-Total-Count"] = str(max(total, len(rows)))
     return await _with_owner_names(db, rows)
 
 
@@ -234,7 +264,8 @@ async def create_proposal(
                 "the 'flaky_auto_quarantine' feature flag."
             ),
         )
-    return row
+    # D-53: the same serialisation as the list, so the reply names the proposer.
+    return (await _with_owner_names(db, [row]))[0]
 
 
 @router.post("/{request_id}/approve", response_model=FlakyQuarantineRead)

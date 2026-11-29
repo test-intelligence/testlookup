@@ -10,14 +10,17 @@ List Reviews
 
 The project's review queue, newest first. ``?state=pending_review`` for the open queue.
 
-Source: [backend/app/routers/reviews.py:255](../../../backend/app/routers/reviews.py#L255).
+The body stays a bare list cut at ``limit``; the number of reviews
+matching the filter is the ``X-Total-Count`` header.
+
+Source: [backend/app/routers/reviews.py:260](../../../backend/app/routers/reviews.py#L260).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID, state: Optional[ReviewState]=Query(default=None), limit: int=Query(default=50, ge=1, le=200), db: AsyncSession=Depends(get_db), _: User=Depends(require_project_access())
+project_id: uuid.UUID, state: Optional[ReviewState]=Query(default=None), limit: int=Query(default=50, ge=1, le=200), response: Response=None, db: AsyncSession=Depends(get_db), _: User=Depends(require_project_access())
 ```
 
 ### Declared wire contract
@@ -129,7 +132,7 @@ Get Review
 
 
 
-Source: [backend/app/routers/reviews.py:280](../../../backend/app/routers/reviews.py#L280).
+Source: [backend/app/routers/reviews.py:293](../../../backend/app/routers/reviews.py#L293).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_review_access.<locals>._check`.
 
@@ -216,7 +219,7 @@ Accept Review
 
 Accept an AI report. Its run becomes ``passed``.
 
-Source: [backend/app/routers/reviews.py:294](../../../backend/app/routers/reviews.py#L294).
+Source: [backend/app/routers/reviews.py:307](../../../backend/app/routers/reviews.py#L307).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_review_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -314,7 +317,7 @@ Reject Review
 
 Reject an AI report with a reason code. Its run becomes ``failed``.
 
-Source: [backend/app/routers/reviews.py:321](../../../backend/app/routers/reviews.py#L321).
+Source: [backend/app/routers/reviews.py:334](../../../backend/app/routers/reviews.py#L334).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_review_access.<locals>._check`, `require_role.<locals>._check`.
 

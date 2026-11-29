@@ -80,10 +80,16 @@ Every setting the backend reads, with its default, is in the generated [configur
 
 | Overlay | Namespace | Images | What it changes |
 |---|---|---|---|
-| `dev` | `testlookup-dev` | `ghcr.io/test-intelligence/testlookup/*:dev-latest`, `imagePullPolicy: Always` | One replica each, beat scaled to 0, HPAs pinned to 1, `APP_ENV=development`, `LOG_LEVEL=DEBUG` |
+| `dev` | `testlookup-dev` | `ghcr.io/test-intelligence/testlookup/*:dev-latest`, `imagePullPolicy: Always` | One replica each, beat scaled to 0, HPAs pinned to 1, `LOG_LEVEL=DEBUG`, `APP_ENV=production` in every process, Ingresses on the class `nginx-internal` (see below) |
 | `staging` | `testlookup-staging` | `ghcr.io/test-intelligence/testlookup/*:staging-latest`, `imagePullPolicy: Always` | Two API and UI replicas, one per worker, HPA ceilings of 2, `APP_ENV=staging`, `AI_OFFLINE_MODE=false` (hosted providers allowed) |
 | `prod` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.0` | `APP_ENV=production`, `AI_OFFLINE_MODE=true`, TLS on the ingress, worker replica floors and wider HPA ranges |
 | `self-hosted` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.0` | Builds on `prod` for kubeadm, K3s, RKE2, Rancher, OpenStack/VMware clusters and kind/minikube: NGINX ingress class, `TRUSTED_PROXY_IPS` set to common on-premise pod CIDRs, optional StorageClass patch |
+
+The `dev` overlay is a small install on a shared cluster, not the application's development mode: the API, the workers and beat all run with `APP_ENV=production`, so the production secret check runs and the debug routes stay off. Its two Ingresses use the class `nginx-internal` so that the internet-facing controller (class `nginx`) does not serve an install that runs moving image tags with debug logging. To publish it inside your network, run an ingress controller with that class behind an internal load balancer. Without one, nothing serves the Ingresses and you reach the UI through the API server:
+
+```bash
+kubectl -n testlookup-dev port-forward svc/testlookup-frontend 3000:80   # then open http://localhost:3000
+```
 
 Before applying any overlay, replace the example host names and `CORS_ORIGINS` (`*.yourdomain.com`, `testlookup.example.com`) with yours, and check the images. The base pulls the published images, `ghcr.io/test-intelligence/testlookup/{backend,frontend,mcp}`, and `prod` and `self-hosted` pin the release tag `v0.1.0`. CI publishes `latest` and the full commit SHA for every build of `main`; a release adds `vX.Y.Z` to the digests CI verified. Until `v0.1.0` is tagged, pass a commit SHA with `scripts/deploy-k8s.sh --image-tag=<sha>`. The overlays key their `images:` entries by the base name `ghcr.io/test-intelligence/testlookup/<image>`, so a `kustomize edit set image` must use that name too. To run your own builds, push them (`make build-push REGISTRY=<registry> VERSION=<tag>`) and let `scripts/deploy-k8s.sh` re-point the overlay (`--registry`, `--image-tag`, `--release-manifest`).
 
@@ -134,7 +140,19 @@ Runs `alembic upgrade head` as one Kubernetes Job (`backoffLimit: 0`, kept for 7
 
 ## Network policies
 
-`default-deny-all` blocks all traffic, then explicit policies open what each component needs: DNS egress for every pod; the frontend (port 80), the backend (port 8000) and MCP (port 8002) accept traffic from the `ingress-nginx` namespace and from OpenShift's router, matched by the `openshift-ingress` namespace name and by the `policy-group.network.openshift.io/ingress` namespace label (which also covers a router on the host network); the backend also accepts port 8000 from the frontend, workers and MCP; workers and the backend accept metrics scrapes from the `monitoring`, `openshift-monitoring` and `openshift-user-workload-monitoring` namespaces, or any namespace labelled `testlookup.io/metrics-scraper: "true"`. Backend and worker egress reaches every pod in the cluster, because datastores may live in another namespace, and every address outside it except the cloud metadata service (`169.254.169.254`, and `fd00:ec2::254` on AWS), which hands out the node's cloud credentials.
+**NetworkPolicy must be enforced by the cluster.** Kubernetes stores every NetworkPolicy object whether or not anything acts on it. On a cluster whose network plugin does not enforce policies, everything in this section is silently a no-op: any pod in the cluster can reach the ChromaDB and Ollama services, which have no authentication, and the cloud metadata address. K3s (kube-router) and OpenShift (OVN-Kubernetes) enforce policies out of the box. On managed Kubernetes it is a switch you must turn on:
+
+| Platform | Switch |
+|---|---|
+| AWS EKS | The VPC CNI addon setting `enableNetworkPolicy: "true"` (VPC CNI v1.14 or later). The Terraform in `infra/aws/` has the switch `enable_network_policy`; it is off by default, so set it to `true` once the policies admit your load balancer (see [AWS EKS](deploy-cloud.md#aws-eks)). On a cluster you built another way: `aws eks update-addon --cluster-name <name> --addon-name vpc-cni --configuration-values '{"enableNetworkPolicy":"true"}'` |
+| Azure AKS | Create the cluster with a network policy engine: `az aks create ... --network-policy azure` (or `calico`, or `cilium` with `--network-dataplane cilium`) |
+| Google GKE | Dataplane V2 (`gcloud container clusters create ... --enable-dataplane-v2`; Autopilot clusters always have it), or on a Standard cluster without it `--enable-network-policy` |
+
+Any cluster can instead run Calico or Cilium as the policy engine. To check a running cluster, start a throwaway pod in another namespace and try a connection the policies must refuse, for example `kubectl -n default run np-check --rm -it --restart=Never --image=busybox:1.36 -- wget -T 5 -qO- http://testlookup-chromadb.testlookup:8001/api/v2/heartbeat`: it must time out. `scripts/deploy-k8s.sh` does not run this check for you.
+
+Turning enforcement on for a cluster that already runs TestLookup starts applying `default-deny-all` at once. Traffic the policies do not name is then blocked: a load balancer that sends straight to pod IPs and a monitoring namespace without the label below are the usual cases, and both are covered at the end of this section.
+
+`default-deny-all` blocks all traffic, then explicit policies open what each component needs: DNS egress for every pod; the frontend (pod port 8080; its Service stays on 80), the backend (port 8000) and MCP (port 8002) accept traffic from the `ingress-nginx` namespace and from OpenShift's router, matched by the `openshift-ingress` namespace name and by the `policy-group.network.openshift.io/ingress` namespace label (which also covers a router on the host network); the backend also accepts port 8000 from the frontend, workers and MCP; workers and the backend accept metrics scrapes from the `monitoring`, `openshift-monitoring` and `openshift-user-workload-monitoring` namespaces, or any namespace labelled `testlookup.io/metrics-scraper: "true"`. Backend and worker egress reaches every pod in the cluster, because datastores may live in another namespace, and every address outside it except the cloud metadata service (`169.254.169.254`, and `fd00:ec2::254` on AWS), which hands out the node's cloud credentials.
 
 If the backend or the workers get cloud credentials from the metadata service on purpose (an EC2 instance role, GKE Workload Identity, an Azure IMDS managed identity), patch `allow-backend` and `allow-workers` in your overlay with an egress rule for the metadata endpoint your platform documents. IRSA, EKS Pod Identity and Azure Workload Identity do not use it.
 
@@ -160,9 +178,23 @@ kubectl apply -k k8s/monitoring
 | File | Contents |
 |---|---|
 | `podmonitors.yaml` | `PodMonitor` `testlookup-backend` (port `http`, `/metrics` on 8000) and `testlookup-worker` (port `metrics`, 9100), each setting the `job` label the rules select on |
-| `prometheusrule.yaml` | `PrometheusRule` `testlookup-alerts`, generated from `infra/monitoring/prometheus-rules/testlookup-alerts.yml` by `scripts/render_prometheusrule.py`: application alerts (backend or worker down, error rate, slow requests, AI pipeline failures, LLM circuit breaker, DLQ, stale reviews, live-event archive failures), infrastructure alerts (DB pool, broker memory, queue backlog, task latency, disk, OOM kills), latency SLOs for key API routes, and the two backup alerts |
+| `prometheusrule.yaml` | `PrometheusRule` `testlookup-alerts`, generated from `infra/monitoring/prometheus-rules/testlookup-alerts.yml` by `scripts/render_prometheusrule.py`. It covers application errors and availability, infrastructure pressure, key API route latency and backups. |
 
-The backup alerts read kube-state-metrics, and the disk and OOM alerts read node-exporter; without those exporters the rules stay silent. If your Prometheus selects rules and monitors by label (kube-prometheus-stack uses `release: <name>`), add that label in `k8s/monitoring/kustomization.yaml` as its comment shows.
+The backup alerts read kube-state-metrics, and the disk and OOM alerts read node-exporter. If your Prometheus selects rules and monitors by label (kube-prometheus-stack uses `release: <name>`), add that label in your site monitoring overlay. Confirm that the Prometheus resource selects rules and PodMonitors in the application namespace.
+
+Include the telemetry inventory Rule along with the shared alert Rule. The monitoring guides cover role labels, namespace scope and queue progress. Use the cluster's Alertmanager and check delivery against your site configuration. [Telemetry contract](telemetry-contract.md), [Celery queue monitoring](celery-queue-monitoring.md), [alert delivery and watchdog routing](alert-routing.md).
+
+The optional `k8s/monitoring-objectives` overlay records availability, latency and coverage for a named installation. [API objectives](api-objectives.md).
+
+### Authenticate the API scrape
+
+Provision a Secret named `testlookup-metrics-auth` with key `token` in the application namespace through your secret manager. Include the `k8s/components/metrics-auth` component in your application overlay. It mounts the token read-only in the backend container. Select `k8s/monitoring-authenticated` as the monitoring resource in your site overlay. It uses `PodMonitor` bearer authorization with the same Secret key. The Operator needs permission to read that Secret in the PodMonitor namespace. [Prometheus Operator API](https://prometheus-operator.dev/docs/api-reference/api/).
+
+In the selected Prometheus, confirm discovery for each API and worker pod and verify `up{job="testlookup-backend"} == 1`. A direct API scrape from the private network should return 401 with missing or mismatched credentials and return samples with the mounted token. Worker port 9100 relies on the monitoring namespace NetworkPolicy. On platforms with an external scraper, supply a site-specific policy and TLS before crossing a trust boundary.
+
+The [durable telemetry adapters](durable-telemetry.md#kubernetes-and-managed-gateways) add client-authenticated OTLP export for API, workers and MCP to a site-operated gateway.
+
+Rotate the Secret, wait for the Operator to reconcile its scrape configuration, and roll the backend deployment so each API process loads the new token. A rolling transition can produce temporary 401s from pods using different token generations. Verify every API target returns samples after the rollout and the old credential receives 401. Keep token values out of rendered manifests, commands and verification records.
 
 ## Backups
 
@@ -176,6 +208,8 @@ components:
 It creates a daily CronJob (`testlookup-backup`, 02:17) that writes `pg_dump`, `mongodump` and the object-store contents with a checksummed manifest to the `testlookup-backups` PVC, keeps the newest `BACKUP_KEEP` archives (14), and a restore CronJob template that runs only after you set `RESTORE_CONFIRM=yes` on `testlookup-restore-request`. Valkey, ChromaDB and Ollama are excluded. Copy archives off the cluster on a schedule. For managed datastores, use the provider's snapshots instead and add egress rules if you still run the component against external stores.
 
 ## Verify the rollout
+
+Use the [release assurance verifier](release-assurance.md#verify-a-kubernetes-rollout) to record every application role's verified image identity against the release manifest.
 
 ```bash
 make k8s-rollout-async K8S_NAMESPACE=testlookup

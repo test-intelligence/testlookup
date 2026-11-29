@@ -233,10 +233,15 @@ def _spec(
 _SPECS: tuple[ActivityEventSpec, ...] = (
     # ── runs ────────────────────────────────────────────────────────────────
     _spec("run.received", "runs", "run", "Report received for {entity_label}", "attempt"),
+    _spec("run.upload_resumed", "runs", "run", "Upload delivery resumed for {entity_label}", "attempt"),
     _spec("run.completed", "runs", "run", "{entity_label} completed — {failed} failed of {total}"),
     _spec("run.ingest_failed", "runs", "run", "Ingestion failed for {entity_label}: {error}", "attempt"),
     _spec("run.deleted", "runs", "run", "{entity_label} was deleted", "attempt"),
     _spec("run.release_attached", "runs", "run", "{entity_label} was attached to release {release_name}"),
+    # S-D-6: routers/runs.py set_run_release (POST /runs/{id}/release) on the
+    # request session (outcome: commits with the re-attribution). context:
+    # release_name (new), from_release (the previous primary, or "no release").
+    _spec("run.release_changed", "runs", "run", "{entity_label} moved from {from_release} to release {release_name}"),
     _spec("run.live_started", "runs", "run", "Live run {entity_label} started"),
     _spec("run.live_finalized", "runs", "run", "Live run {entity_label} finalized"),
     _spec("run.live_recovered", "runs", "run", "Live run {entity_label} was recovered", "attempt"),
@@ -264,8 +269,9 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # thing worth recording even if the dispatch or the worker's own stop later
     # fails. A cancel in particular must leave a trace precisely when it did
     # NOT tidily succeed.
-    _spec("analysis.retried", "analysis", "run", "AI analysis for {entity_label} was retried ({mode})", "attempt"),
-    _spec("analysis.cancelled", "analysis", "run", "AI analysis for {entity_label} was cancelled", "attempt"),
+    _spec("analysis.retried", "analysis", "run", "Analysis for {entity_label} was retried ({mode})", "attempt"),
+    _spec("analysis.event_delivery_requeued", "analysis", "project", "{entity_label} was requeued", "outcome"),
+    _spec("analysis.cancelled", "analysis", "run", "Analysis for {entity_label} was cancelled", "attempt"),
     # W14 AGT-12: a tracked bulk job was cancelled (one row per project of the
     # job). An attempt write, like the bulk trigger it cancels: the cancel
     # route never commits, and the ask is the fact worth recording.
@@ -362,10 +368,11 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("project.imported", "configuration", "project", "Project {entity_label} was imported from {source}", "outcome"),
     _spec("policy.created", "configuration", "policy", "Release gate policy {entity_label} was created"),
     _spec("policy.updated", "configuration", "policy", "Release gate policy {entity_label} changed: {changed}"),
-    # W21 ACT-01: no ``policy.deleted`` -- gate policies are versioned and
-    # never deleted (a superseded version is deactivated, which records
-    # ``policy.updated``), so the name was removed rather than left as a
-    # filter that matches nothing.
+    # W21 ACT-01: no ``policy.deleted`` -- a published gate policy is never
+    # deleted (a superseded version is deactivated, which records
+    # ``policy.updated``). Since D-141 a never-published draft can be deleted;
+    # that also records ``policy.updated`` ("draft deleted"), so the feed's
+    # policy filter keeps one name for every change.
     _spec("policy.activated", "configuration", "policy", "Release gate policy {entity_label} was activated"),
     _spec("agent_config.updated", "configuration", "project", "Agent {entity_label} configuration changed to version {config_version}: {changed}", "outcome", _HUMAN_OR_KEY),
     _spec("workflow.created", "configuration", "workflow", "Workflow {entity_label} version {version} was created", "outcome", _HUMAN_OR_KEY),
@@ -440,6 +447,13 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("member.added", "membership", "member", "{entity_label} was added as {role}"),
     _spec("member.role_changed", "membership", "member", "{entity_label} role changed to {role}"),
     _spec("member.removed", "membership", "member", "{entity_label} was removed from the project"),
+    # Enterprise roles E01: services/agent_principal_service.py, one row per affected project, on the request
+    # session (outcome). Entity = the agent's user row. context: sponsor (username), permissions (comma-joined),
+    # reason (revocations), scopes (keys).
+    _spec("agent.registered", "membership", "member", "Agent {entity_label} was registered (sponsor {sponsor})"),
+    _spec("agent.grants_changed", "membership", "member", "Agent {entity_label} may now: {permissions}"),
+    _spec("agent.revoked", "membership", "member", "Agent {entity_label} was revoked: {reason}"),
+    _spec("agent.key_created", "membership", "member", "A key ({scopes}) was created for agent {entity_label}"),
     _spec("invitation.sent", "membership", "member", "Invitation sent to {entity_label}"),
     # ── test management ─────────────────────────────────────────────────────
     _spec("test_case.created", "test_management", "test", "Test case {entity_label} was created"),
@@ -476,6 +490,11 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # requirement_traceability_service add_link / remove_link (context:
     # requirement_key, link_type).
     _spec("suite.updated", "test_management", "suite", "Suite {entity_label} changed: {changed}"),
+    # D-56 / S-D-6: routers/suites.py link_canonical_to_suite and
+    # bulk_link_canonicals_to_suite, one row per request on the request session
+    # (outcome). Entity = the TARGET suite. context: count, from_suites (the
+    # previous suite names, comma-joined), tests (up to 5 test names).
+    _spec("suite.cases_moved", "test_management", "suite", "{count} test(s) moved to suite {entity_label} from {from_suites}"),
     _spec("test_case.imported", "test_management", "test_library", "Imported {count} test cases from {entity_label}"),
     _spec("test_case.requirement_linked", "test_management", "test_case",
           "Test case {entity_label} linked to {requirement_key}"),

@@ -23,7 +23,7 @@ test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'e
 const NEVER = 'No agent pipeline has analysed this run yet.'
 const COULD_NOT = "Could not load this run's pipelines."
 const EVIDENCE = `/runs/${RUN_ID}?tab=evidence`
-const report = (p: Page) => p.getByRole('region', { name: 'AI report' })
+const report = (p: Page) => p.getByRole('region', { name: 'Run report' })
 const pipelinePicker = (p: Page) => report(p).getByLabel('Pipeline')
 
 /** The run's two pipelines: the world's (newest, whose stages and report `RUN_PAGE` answers) and an older failed one. */
@@ -63,7 +63,7 @@ function open(page: Page, projectId: string, pipelines: ApiHandler) {
 }
 
 async function expectTheRunsPipelines(page: Page) {
-  await expect(page.getByRole('heading', { level: 1, name: `Run #${RUN.build_number}` })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: `Build ${RUN.build_number}` })).toBeVisible()
   await expect(pipelinePicker(page).locator('option')).toHaveCount(2)
   await expect(page.getByText(NEVER)).toHaveCount(0)
 }

@@ -4,7 +4,7 @@ Triggers the deep analysis pipeline and exposes cluster/finding results.
 """
 import logging
 import uuid
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -67,9 +67,14 @@ logger = logging.getLogger("routers.deep_investigation")
 
 router = APIRouter(prefix="/api/v1/deep-investigate", tags=["Deep Investigation"])
 
+#: ``GET /{run_id}/clusters/ranked``: the largest clusters ranked per call.
+RANKED_CLUSTER_LIMIT = 20
+
 
 class TriggerDeepRequest(BaseModel):
-    mode: str = "deep"  # "deep" | "offline"
+    # TL-QA-01: the two workflows this route dispatches. Any other value is a
+    # 422 on ``body.mode``; it used to be queued as "deep" without a word.
+    mode: Literal["deep", "offline"] = "deep"
     # W14 AGT-07: a tighten-only run configuration (every field optional; an
     # unconfigured body queues exactly today's payload).
     failure_ids: Optional[list[uuid.UUID]] = Field(None, min_length=1, max_length=RUN_CONFIG_FAILURE_IDS_MAX)
@@ -142,7 +147,7 @@ async def trigger_deep_investigation(
     if not run:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Test run not found")
 
-    workflow_type = body.mode if body.mode in ("deep", "offline") else "deep"
+    workflow_type = body.mode
 
     # W14 AGT-07: the run configuration is judged FIRST (every refusal a 422
     # before anything is queued); the worker freezes it at task start.
@@ -204,7 +209,15 @@ async def trigger_deep_investigation(
         task = run_agent_pipeline.apply_async(kwargs=kwargs, queue="ai_analysis")
     except Exception as exc:
         logger.error("Failed to queue deep pipeline for run %s: %s", run_id, type(exc).__name__)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        # S-D-5: the broker's error text names hosts, ports and errno values;
+        # it belongs in the log, not in a QA engineer's toast.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "The analysis queue is unavailable, so the investigation was not "
+                "started. Check that the worker and Redis are running."
+            ),
+        ) from exc
 
     # Attempt mode (this handler never commits): a dispatch was issued.
     await record_activity(
@@ -455,11 +468,11 @@ async def get_ranked_clusters(
         select(FailureCluster)
         .where(FailureCluster.test_run_id == run_id, is_current_snapshot())
         .order_by(FailureCluster.size.desc())
-        .limit(20)
+        .limit(RANKED_CLUSTER_LIMIT)
     )
     clusters = result.scalars().all()
     if not clusters:
-        return {"items": [], "total": 0}
+        return {"items": [], "total": 0, "truncated": False}
 
     cluster_dicts = [
         {
@@ -476,7 +489,20 @@ async def get_ranked_clusters(
     ]
 
     ranked = rank_clusters(cluster_dicts)
-    return {"items": ranked, "total": len(ranked)}
+    total = len(ranked)
+    if len(clusters) >= RANKED_CLUSTER_LIMIT:
+        # The list is cut at the limit: count the run's clusters so ``total`` is not the page length.
+        total = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(FailureCluster)
+                    .where(FailureCluster.test_run_id == run_id, is_current_snapshot())
+                )
+            ).scalar()
+            or total
+        )
+    return {"items": ranked, "total": total, "truncated": total > len(ranked)}
 
 
 @router.get("/{run_id}/clusters/{cluster_id}/duplicate-check")

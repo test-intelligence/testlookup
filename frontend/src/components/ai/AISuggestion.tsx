@@ -4,8 +4,9 @@
  * Every AI-produced conclusion in the product renders through this one
  * component so the trust contract is identical everywhere:
  *
- *   - an "AI-suggested" badge (always — an AI output is never presented as
- *     a verdict),
+ *   - a provenance badge (always; never a verdict). It says "AI-suggested" only
+ *     when a language model answered (D-13): rules read "Rule-based suggestion",
+ *     the classifier "Classifier suggestion" (`producedByWord`),
  *   - an OPTIONAL confidence + calibration-basis chip. Optional is load-
  *     bearing: the chat copilot has no confidence at all and the component
  *     must not imply one exists. When a confidence IS shown it always
@@ -130,12 +131,95 @@ const ENGINE_LABELS: Record<string, string> = {
   local_llm: 'local LLM',
   hybrid: 'hybrid pipeline',
   hint: 'project hint',
+  // D-160: the analysis router's small-model tier.
+  slm: 'small model',
+  // D-149: the ReAct agent — the full investigation the fast classifier stands in for after a timeout.
+  react_agent: 'full investigation',
+  react: 'full investigation',
+  // D-06: a reviewer's correction (routing_metadata.analysis_mode = "human_corrected").
+  human_corrected: 'human review',
 }
 
 /** Human label for an engine id; unknown ids render as-is (underscores out). */
 export function engineLabel(mode: string | null | undefined): string {
   if (!mode) return 'unknown engine'
   return ENGINE_LABELS[mode.toLowerCase()] ?? mode.replace(/_/g, ' ')
+}
+
+/** Badge text, tooltip and accessible name for what produced an output. */
+export interface ProducedBy {
+  badge: string
+  title: string
+  ariaLabel: string
+}
+
+const HEDGE = 'a suggestion for a human to confirm, not a verdict.'
+const MODEL_ENGINES = new Set(['llm', 'local_llm', 'slm', 'react_agent', 'react', 'hybrid'])
+const RULE_ENGINES = new Set(['rules', 'rule', 'rules_engine', 'heuristic'])
+const CLASSIFIER_ENGINES = new Set(['ml', 'ml_classifier', 'classifier'])
+
+/**
+ * D-13: the badge names what answered. "AI" only when a language model did; a rules or classifier
+ * result is never called AI. No engine recorded (the chat copilot, the fixer: model-only features)
+ * keeps "AI-suggested"; an engine id we do not know reads as a plain "Suggestion".
+ */
+export function producedByWord(mode: string | null | undefined): ProducedBy {
+  const m = mode?.trim().toLowerCase() ?? ''
+  if (!m || MODEL_ENGINES.has(m)) {
+    return { badge: 'AI-suggested', title: `Written by a language model: ${HEDGE}`, ariaLabel: 'AI-suggested output' }
+  }
+  if (RULE_ENGINES.has(m)) {
+    return { badge: 'Rule-based suggestion', title: `Produced by the rules engine: ${HEDGE}`, ariaLabel: 'Rule-based suggestion' }
+  }
+  if (CLASSIFIER_ENGINES.has(m)) {
+    return { badge: 'Classifier suggestion', title: `Produced by the classifier: ${HEDGE}`, ariaLabel: 'Classifier suggestion' }
+  }
+  if (m === 'hint') {
+    return { badge: 'From a project hint', title: "Set by a project hint (a QA lead's rule), not by a model.", ariaLabel: 'From a project hint' }
+  }
+  if (m === 'human_corrected') {
+    return { badge: 'Corrected by a person', title: 'A reviewer corrected this result.', ariaLabel: 'Corrected by a person' }
+  }
+  return { badge: 'Suggestion', title: `Produced by ${engineLabel(mode)}: ${HEDGE}`, ariaLabel: 'Suggestion' }
+}
+
+/** True when a language model produced the output (so a model name is worth printing). */
+export function isModelEngine(mode: string | null | undefined): boolean {
+  return MODEL_ENGINES.has(mode?.trim().toLowerCase() ?? '')
+}
+
+/**
+ * D-149 / D-160: what happened to the engine that did not answer, as the middle of
+ * "The {engine} {clause}, so this came from …". Only these codes reach the sentence; any other
+ * code goes to the notice's tooltip, never into the visible text. `llm_error: <detail>` matches
+ * on the part before the colon.
+ */
+const FALLBACK_REASON_CLAUSES: Record<string, string> = {
+  slm_call_failed: 'did not answer',
+  llm_unavailable: 'could not be reached',
+  llm_error: 'returned an error',
+  llm_timeout: 'did not answer in time',
+  react_timeout: 'ran out of time',
+  budget: 'is over its usage budget',
+  step_llm_budget: 'used up its allowed model calls',
+  tier_pinned: 'is not used, because the AI settings fix the engine',
+}
+
+/** The plain-words clause for a known reason code, or null for an unknown one (or none). */
+export function fallbackReasonClause(reason: string | null | undefined): string | null {
+  if (!reason) return null
+  const code = reason.split(':')[0].trim().toLowerCase()
+  return FALLBACK_REASON_CLAUSES[code] ?? null
+}
+
+/**
+ * S-A-1: the stored-analysis read fills a missing provider / model with "unknown". Such a value
+ * names nothing, so it is treated as absent everywhere the trust chrome prints a model.
+ */
+export function isKnownValue(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const v = value.trim().toLowerCase()
+  return v !== '' && v !== 'unknown' && v !== 'none'
 }
 
 function str(value: unknown): string | null {
@@ -162,13 +246,22 @@ export function normalizeProvenance(raw: unknown): AIProvenance | null {
     }
     return null
   }
+  // S-A-1: "unknown" is the read's filler for a missing provider / model, not a name.
+  const pickKnown = (...keys: string[]): string | null => {
+    for (const k of keys) {
+      for (const v of [nested[k], r[k]]) {
+        if (isKnownValue(v)) return v.trim()
+      }
+    }
+    return null
+  }
   const out: AIProvenance = {
     modeUsed: pick('mode_used', 'modeUsed', 'engine'),
     modeRequested: pick('mode_requested', 'modeRequested'),
     fallbackFrom: pick('fallback_from', 'fallbackFrom'),
     fallbackReason: pick('fallback_reason', 'fallbackReason'),
-    llmProvider: pick('llm_provider', 'llmProvider'),
-    llmModel: pick('llm_model', 'llmModel'),
+    llmProvider: pickKnown('llm_provider', 'llmProvider'),
+    llmModel: pickKnown('llm_model', 'llmModel'),
   }
   const hasAny = Object.values(out).some(v => v != null)
   return hasAny ? out : null
@@ -193,8 +286,8 @@ export interface AISuggestionProps {
   /** What the AI suggested — "root cause", "failure kind", or a richer node
    *  such as a kind pill. Rendered next to the badge. */
   label?: ReactNode
-  /** Override the badge copy. Defaults to "AI-suggested" — override only
-   *  for an equally hedged phrasing ("AI-classified"), never a verdict. */
+  /** Override the badge copy. Defaults to the words for `provenance.modeUsed`
+   *  (`producedByWord`); override only with an equally hedged phrasing, never a verdict. */
   badgeText?: string
   badgeTitle?: string
   /** 0-100. Omit entirely when the surface has no confidence — the chrome
@@ -222,12 +315,15 @@ export interface AISuggestionProps {
   'data-testid'?: string
 }
 
-/** "AI-suggested" pill. Exported for surfaces that only need the marker. */
-export function AIBadge({ text = 'AI-suggested', title, compact }: {
+/** Provenance pill ("AI-suggested", "Rule-based suggestion", ...). Exported for surfaces that only need the marker. */
+export function AIBadge({ text, title, compact, mode }: {
   text?: string
   title?: string
   compact?: boolean
+  /** Engine that answered; picks the words when `text` / `title` are not given (D-13). */
+  mode?: string | null
 }) {
+  const words = producedByWord(mode)
   return (
     <span
       data-testid="ai-suggested-badge"
@@ -238,13 +334,10 @@ export function AIBadge({ text = 'AI-suggested', title, compact }: {
         border: '1px solid var(--color-border)',
         color: 'var(--color-text-secondary)',
       }}
-      title={
-        title ??
-        'Produced by the AI pipeline — a suggestion for a human to confirm, not a verdict.'
-      }
+      title={title ?? words.title}
     >
       <Bot aria-hidden className="h-2.5 w-2.5" />
-      {text}
+      {text ?? words.badge}
     </span>
   )
 }
@@ -273,15 +366,33 @@ export default function AISuggestion({
   const prov = provenance ?? null
   const provBits: string[] = []
   if (prov?.modeUsed) provBits.push(engineLabel(prov.modeUsed))
-  if (prov?.llmProvider || prov?.llmModel) {
-    provBits.push([prov.llmProvider, prov.llmModel].filter(Boolean).join(' · '))
-  }
-  const showFallback = Boolean(prov?.fallbackFrom)
+  const modelBits = [prov?.llmProvider, prov?.llmModel].filter(isKnownValue)
+  if (modelBits.length > 0) provBits.push(modelBits.join(' · '))
+  // S-A-1: a stub no engine wrote is stored with a null engine and a fallback reason. Say so, rather
+  // than "Produced by LLM · unknown · unknown".
+  const noEngineAnswered =
+    prov != null && !prov.modeUsed && modelBits.length === 0 &&
+    Boolean(prov.fallbackFrom || prov.fallbackReason || prov.modeRequested)
+  // D-149: "The LLM was unavailable — this came from the LLM instead" contradicts itself; an engine
+  // cannot fall back to itself, so no notice then.
+  const fromId = prov?.fallbackFrom?.toLowerCase() ?? null
+  const usedId = prov?.modeUsed?.toLowerCase() ?? null
+  const sameEngine = fromId !== null && fromId === usedId
+  const showFallback = fromId !== null && !sameEngine
+  const reasonClause = fallbackReasonClause(prov?.fallbackReason)
+  // D-160: the backend's reason is "<code>: <detail>" (e.g. "llm_timeout: LLM timed out after 120 s").
+  // The sentence carries only the plain words for a known code; the full raw string goes to the
+  // tooltip, never into the visible text.
+  const fallbackTitle = prov?.fallbackReason ? `Reason recorded: ${prov.fallbackReason}` : undefined
+  // D-13: the badge, its tooltip and the section's accessible name say what answered.
+  const words: ProducedBy = noEngineAnswered
+    ? { badge: 'Needs review', title: 'No engine produced this output; a human should review it.', ariaLabel: 'Output for review' }
+    : producedByWord(prov?.modeUsed)
 
   return (
     <section
       data-testid={testId}
-      aria-label="AI-suggested output"
+      aria-label={words.ariaLabel}
       className={clsx(
         !bare && 'rounded-xl p-3.5',
         'space-y-2.5',
@@ -296,7 +407,7 @@ export default function AISuggestion({
       {/* Header row — badge + label on the left, confidence on the right. */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-1.5 border-b border-[var(--color-border)]">
         <span className="flex items-center gap-2 min-w-0 flex-wrap">
-          <AIBadge text={badgeText} title={badgeTitle} />
+          <AIBadge text={badgeText ?? words.badge} title={badgeTitle ?? words.title} />
           {label != null && label !== false && (
             <span className="text-2xs text-[var(--color-text-muted)] inline-flex items-center gap-1.5 min-w-0">
               {label}
@@ -330,7 +441,15 @@ export default function AISuggestion({
       </div>
 
       {/* Routing provenance — which engine actually answered. */}
-      {provBits.length > 0 && (
+      {noEngineAnswered ? (
+        <p
+          data-testid="ai-provenance"
+          className="text-2xs text-[var(--color-text-muted)] m-0"
+          title="No rules, classifier or model produced this output; it is a placeholder for a human to review."
+        >
+          No engine answered
+        </p>
+      ) : provBits.length > 0 && (
         <p
           data-testid="ai-provenance"
           className="text-2xs text-[var(--color-text-muted)] m-0"
@@ -347,6 +466,7 @@ export default function AISuggestion({
       {showFallback && (
         <p
           data-testid="ai-fallback-notice"
+          title={fallbackTitle}
           className="flex items-start gap-1.5 text-2xs m-0 rounded-md px-2.5 py-1.5"
           style={{
             background: 'color-mix(in srgb, var(--gate-conditional) 10%, transparent)',
@@ -360,9 +480,10 @@ export default function AISuggestion({
             style={{ color: 'var(--gate-conditional)' }}
           />
           <span>
-            The {engineLabel(prov?.fallbackFrom)} was unavailable — this came from the{' '}
-            {engineLabel(prov?.modeUsed ?? 'rules')} instead.
-            {prov?.fallbackReason ? ` ${prov.fallbackReason}` : ''}
+            The {engineLabel(prov?.fallbackFrom)} {reasonClause ?? 'was unavailable'}
+            {prov?.modeUsed
+              ? <>, so this came from the {engineLabel(prov.modeUsed)} instead.</>
+              : <>, and no other engine answered.</>}
           </span>
         </p>
       )}

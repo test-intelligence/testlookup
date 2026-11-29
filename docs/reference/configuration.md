@@ -10,6 +10,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 |---|---|---|
 | `APP_NAME` | `str` | `'TestLookup'` |
 | `APP_ENV` | `Literal['development', 'staging', 'production']` | `'development'` |
+| `OBSERVABILITY_INSTALLATION` | `str` | `''` |
 | `APP_SECRET_KEY` | `str` | `'change-me-in-production'` |
 | `APP_SECRET_KEY_PREVIOUS` | `Optional[str]` | `None` |
 | `APP_DEBUG` | `bool` | `False` |
@@ -76,7 +77,10 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `MAX_ARCHIVE_RATIO` | `int` | `100` |
 | `FORM_URLENCODED_MAX_BYTES` | `int` | `64 * 1024` |
 | `FORM_URLENCODED_ACS_MAX_BYTES` | `int` | `2 * 1024 * 1024` |
+| `REQUEST_BODY_MAX_BYTES` | `int` | `Field(default=10 * 1024 * 1024, ge=0)` |
+| `REQUEST_BODY_UPLOAD_MAX_BYTES` | `int` | `Field(default=100 * 1024 * 1024, ge=0)` |
 | `INGEST_MAX_RESULTS_PER_UPLOAD` | `int` | `MAX_RESULTS_PER_INGEST` |
+| `INGEST_DROP_MAX_OBJECT_BYTES` | `int` | `Field(default=50 * 1024 * 1024, ge=0)` |
 | `INGEST_REDIS_MEMORY_THRESHOLD_PCT` | `float` | `75.0` |
 | `INGEST_REDIS_MEMORY_ABSOLUTE_BYTES` | `int` | `0` |
 | `LIVE_BUFFER_MAX_EVENTS_PER_RUN` | `int` | `50000` |
@@ -184,9 +188,10 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `SEARCH_QUERY_TIMEOUT_MS` | `int` | `5000` |
 | `SEARCH_MAX_RESULTS` | `int` | `200` |
 | `DEV_AUTO_LOGIN_ENABLED` | `bool` | `False` |
+| `ALLOW_INSECURE_DEV_SECRETS` | `bool` | `False` |
 | `JWT_SECRET_KEY` | `str` | `'change-me-jwt-secret'` |
 | `JWT_ALGORITHM` | `str` | `'HS256'` |
-| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `int` | `720` |
+| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `int` | `30` |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | `int` | `7` |
 | `AUTH_REVOCATION_FAIL_OPEN` | `bool` | `False` |
 | `REGISTRATION_ENABLED` | `bool` | `False` |
@@ -204,6 +209,8 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `SSO_ALLOW_PRIVATE_IDP_ENDPOINTS` | `bool` | `False` |
 | `SAML_ALLOW_IDP_INITIATED` | `bool` | `False` |
 | `SAML_CLOCK_SKEW_SECONDS` | `int` | `60` |
+| `SAML_BROWSER_BINDING` | `bool` | `True` |
+| `SAML_MAX_ASSERTION_LIFETIME_SECONDS` | `int` | `Field(default=600, ge=60, le=86400)` |
 | `SSO_MAX_PROVISIONED_ROLE` | `str` | `'ADMIN'` |
 | `SECRET_PROVIDER_VAULT_ADDR` | `str` | `''` |
 | `SECRET_PROVIDER_VAULT_AUTH` | `str` | `'token'` |
@@ -267,16 +274,24 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `PROMETHEUS_URL` | `Optional[str]` | `None` |
 | `SLOW_QUERY_MS` | `int` | `500` |
 | `GITHUB_TOKEN` | `Optional[str]` | `None` |
+| `GITHUB_APP_API_BASE_URL` | `str` | `'https://api.github.com'` |
 | `GITHUB_REPO` | `Optional[str]` | `None` |
 | `COMMIT_RANGE_FILE_FETCH_LIMIT` | `int` | `25` |
 | `HTTP_VERIFY_TLS` | `bool` | `True` |
 | `HTTP_CA_BUNDLE` | `Optional[str]` | `None` |
 | `WEBHOOK_SECRET` | `str` | `'change-me-webhook-secret'` |
 | `TRUSTED_PROXY_IPS` | `str` | `''` |
+| `RATE_LIMIT_SHARED_STORAGE` | `Literal['auto', 'on', 'off']` | `'auto'` |
+| `LOGIN_ATTEMPTS_PER_USERNAME_PER_MINUTE` | `int` | `Field(default=20, ge=0)` |
 | `LIVE_EVENTS_REQUIRE_PROJECT_KEY` | `bool` | `True` |
 | `OTEL_ENABLED` | `bool` | `True` |
 | `OTEL_SERVICE_NAME` | `str` | `'testlookup'` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `Optional[str]` | `None` |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | `str` | `''` |
+| `OTEL_LOGS_ROLE` | `Literal['api', 'worker', 'worker-children', 'beat']` | `'api'` |
 | `METRICS_ENABLED` | `bool` | `True` |
+| `METRICS_TOKEN` | `str` | `''` |
+| `METRICS_TOKEN_FILE` | `str` | `''` |
+| `API_DOCS_ENABLED` | `bool` | `True` |
 | `LOG_LEVEL` | `str` | `'INFO'` |
 | `LOG_FORMAT` | `Literal['json', 'text']` | `'json'` |

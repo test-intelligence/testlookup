@@ -12,6 +12,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FlakyQuarantineRead } from '@/services/flakyQuarantineService'
+import toast from 'react-hot-toast'
 
 const hooks = vi.hoisted(() => ({
   requests: [] as unknown[],
@@ -40,8 +41,15 @@ vi.mock('@/hooks/usePermissions', () => ({
 }))
 
 // W27 PAN-04: File Jira's form (its reads stay loading here: nothing is filed in these tests).
+// D-43: the page itself reads no probe; offline mode comes from the AI mode setting.
+const ai = vi.hoisted(() => ({ offline: false }))
+vi.mock('@/hooks/useAIConfig', () => ({ useAIConfig: () => ({ data: { ai_offline_mode: ai.offline } }) }))
+const jira = vi.hoisted(() => ({ meta: undefined as unknown, keys: [] as unknown[] }))
 vi.mock('@/hooks/useJiraDefects', () => ({
-  useJiraDefectMetadata: () => ({ metadata: undefined, isLoading: true, isError: false }),
+  useJiraDefectMetadata: (projectId: unknown) => {
+    jira.keys.push(projectId)
+    return { metadata: jira.meta, isLoading: jira.meta === undefined, isError: false }
+  },
   useJiraDefectPreview: () => ({ preview: undefined, isLoading: true, isError: false }),
 }))
 
@@ -50,7 +58,8 @@ const service = vi.hoisted(() => ({
   reject: vi.fn(() => Promise.resolve({})),
   release: vi.fn(() => Promise.resolve({})),
 }))
-vi.mock('@/services/flakyQuarantineService', () => ({ flakyQuarantineService: service }))
+vi.mock('@/services/flakyQuarantineService', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/services/flakyQuarantineService')>(), flakyQuarantineService: service }))
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 
@@ -94,6 +103,8 @@ beforeEach(() => {
   hooks.stats = undefined
   hooks.policy = null
   hooks.policyCalls = []
+  jira.meta = undefined
+  jira.keys = []
 })
 
 afterEach(() => {
@@ -115,6 +126,38 @@ describe('quarantine decisions record their notes inline', () => {
     expect(hooks.refreshStats).toHaveBeenCalled()
     expect(prompt).not.toHaveBeenCalled()
     expect(screen.queryByTestId('quarantine-decision-form')).toBeNull()
+  })
+
+  // S-E-4: a refused decision showed "Failed: Request failed with status code 409" beside the
+  // server's sentence (which the shared client toasts). The page adds no toast of its own then,
+  // and for a 404 (the client stays quiet) it shows the server's words.
+  async function approveAndFail(error: unknown) {
+    hooks.requests = [row('a', 'PROPOSED')]
+    service.approve.mockImplementationOnce(() => Promise.reject(error))
+    renderBody('proposals')
+    fireEvent.click(screen.getByTestId('quarantine-approve'))
+    const form = screen.getByTestId('quarantine-decision-form')
+    await act(async () => {
+      fireEvent.click(within(form).getByRole('button', { name: 'Confirm approve' }))
+    })
+  }
+
+  it('S-E-4: a 409 adds no status-code toast on top of the server sentence', async () => {
+    await approveAndFail(Object.assign(new Error('Request failed with status code 409'), {
+      response: { status: 409, data: { detail: 'This request is quarantined now, so it cannot be approved. Refresh the list to see where it stands.' } },
+      config: {},
+    }))
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('S-E-4: a 404 the client keeps quiet reads as the server sentence', async () => {
+    await approveAndFail(Object.assign(new Error('Request failed with status code 404'), {
+      response: { status: 404, data: { detail: 'Quarantine request not found' } },
+      config: {},
+    }))
+    expect(toast.error).toHaveBeenCalledWith('Quarantine request not found')
+    expect(vi.mocked(toast.error).mock.calls.flat().join(' ')).not.toMatch(/status code/)
   })
 
   it('rejects with no notes as undefined, and Cancel records nothing', async () => {
@@ -267,5 +310,65 @@ describe('File Jira opens under its row', () => {
     expect((forms[0].closest('tr') as HTMLElement).previousElementSibling).toBe(rowOf('b'))
     fireEvent.click(within(forms[0]).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('region', { name: 'Create Jira issue' })).toBeNull()
+  })
+})
+
+// D-43: a proposal row offered "File Jira" while offline mode blocked Jira; the
+// refusal only appeared after the form opened.
+describe('File Jira knows whether Jira is available before the form opens (D-43)', () => {
+  beforeEach(() => {
+    perms.isQaEngineer = true
+    hooks.requests = [row('a', 'PROPOSED')]
+  })
+
+  it('offline: the action reads "File defect" and says why and where it goes', () => {
+    ai.offline = true
+    renderBody('proposals')
+    expect(screen.queryByRole('button', { name: 'File Jira' })).toBeNull()
+    const button = screen.getByRole('button', { name: 'File defect' })
+    expect(button).toBeEnabled()
+    expect(button).toHaveAttribute('title', expect.stringContaining('Offline mode is on, so nothing is sent to Jira'))
+    expect(button).toHaveAttribute('title', expect.stringContaining('webhook receiver'))
+  })
+
+  it('online: "File Jira" as before, and the page reads no Jira probe before the form opens', () => {
+    ai.offline = false
+    renderBody('proposals')
+    expect(screen.getByRole('button', { name: 'File Jira' })).toBeEnabled()
+    expect(jira.keys).toEqual([])
+  })
+})
+
+describe('D-53: the Proposed tab names who asked', () => {
+  it('reads "Proposed by {name}", "Detected automatically", or "Proposed manually" for an older manual row', () => {
+    hooks.requests = [
+      row('a', 'PROPOSED', { detection_method: 'manual', proposed_by_name: 'Quinn Lead' }),
+      row('b', 'PROPOSED', { detection_method: 'pass_fail_ratio', proposed_by_name: null }),
+      row('c', 'PROPOSED', { detection_method: 'manual', proposed_by_name: null }),
+      // An agent action: the agent asked and a person approved; an older row recorded the approver as proposer.
+      row('d', 'PROPOSED', { detection_method: 'agent_action', proposed_by_name: 'Quinn Lead' }),
+    ]
+    renderBody('proposals')
+    const lines = screen
+      .getAllByTestId('quarantine-row')
+      .map((tr) => tr.querySelector('[data-quarantine-proposer]')?.textContent)
+    expect(lines).toEqual(['Proposed by Quinn Lead', 'Detected automatically', 'Proposed manually', 'Proposed by an agent'])
+  })
+
+  it('shows no proposer line on the Quarantined tab', () => {
+    hooks.requests = [row('a', 'QUARANTINED', { detection_method: 'manual', proposed_by_name: 'Quinn Lead' })]
+    renderBody('active')
+    expect(screen.queryByText('Proposed by Quinn Lead')).toBeNull()
+  })
+})
+
+describe('D-52: an unmeasured flip figure says so', () => {
+  it('reads "not measured" with a reason, never a bare dash', () => {
+    hooks.requests = [row('a', 'PROPOSED', { flip_rate: null, flip_window_size: null })]
+    renderBody('proposals')
+    const tr = screen.getByTestId('quarantine-row')
+    const cells = within(tr).getAllByText('not measured')
+    expect(cells).toHaveLength(2)
+    for (const cell of cells) expect(cell.getAttribute('title')).toMatch(/No pass or fail result/)
   })
 })
