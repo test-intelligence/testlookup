@@ -64,7 +64,7 @@ services:
   # DATABASE LAYER
   # ──────────────────────────────────────────────────────────
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     command: ["postgres", "-c", "max_connections=${PG_FLEET_MAX_CONNECTIONS:-400}"]
     container_name: testlookup_postgres
     restart: unless-stopped
