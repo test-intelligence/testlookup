@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0 AS ubuntu-packages
+FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 AS ubuntu-packages
 ARG OS_PATCH_DAY=unset
 ARG UBUNTU_ARCHIVE_HOST=archive.ubuntu.com
 # The hosted build must receive complete signed indexes, including security updates.
