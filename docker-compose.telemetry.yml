@@ -22,7 +22,7 @@ x-worker-telemetry: &worker-telemetry
 
 services:
   telemetry-volume-init:
-    image: busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+    image: busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
     user: "0:0"
     network_mode: none
     read_only: true
@@ -75,7 +75,7 @@ services:
 
   loki:
     <<: *telemetry-hardening
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     user: "10001:10001"
     command: [-config.file=/etc/loki/testlookup.yml]
     environment:
