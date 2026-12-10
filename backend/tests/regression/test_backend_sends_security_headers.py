@@ -97,3 +97,34 @@ def test_the_values_are_the_ones_the_frontend_nginx_sends(name: str, header: str
         assert not values and "add_header Referrer-Policy $tl_referrer_policy always;" in config
         values = set(re.findall(r'map \$upstream_http_referrer_policy \$tl_referrer_policy \{\s*""\s+"([^"]+)";', config))
     assert values == {EXPECTED[header.lower()]}, (name, header, values)
+
+
+def _api_app() -> ResponseSecurityHeadersMiddleware:
+    async def data(_request: Request) -> JSONResponse:
+        return JSONResponse({"name": "Ada"})
+
+    async def revalidated(_request: Request) -> JSONResponse:
+        return JSONResponse({"cells": []}, headers={"ETag": '"abc"'})
+
+    async def chosen(_request: Request) -> JSONResponse:
+        return JSONResponse({"cells": []}, headers={"Cache-Control": "private, max-age=30"})
+
+    async def download(_request: Request) -> PlainTextResponse:
+        return PlainTextResponse("a,b\n")
+
+    return ResponseSecurityHeadersMiddleware(Starlette(routes=[
+        Route("/api/v1/users/me", data), Route("/api/v1/heatmap", revalidated),
+        Route("/api/v1/chosen", chosen), Route("/api/v1/export.csv", download), Route("/health", data),
+    ]))
+
+
+async def test_an_api_json_answer_is_not_stored_unless_the_route_said_otherwise() -> None:
+    """API answers carry personal and project data; a proxy or the history must not keep one."""
+    async with _client(_api_app()) as client:
+        assert (await client.get("/api/v1/users/me")).headers["cache-control"] == "no-store"
+        # A route that revalidates or set its own directive made its own decision.
+        assert "cache-control" not in (await client.get("/api/v1/heatmap")).headers
+        assert (await client.get("/api/v1/chosen")).headers["cache-control"] == "private, max-age=30"
+        # Not JSON, and not under /api/: left as they were.
+        assert "cache-control" not in (await client.get("/api/v1/export.csv")).headers
+        assert "cache-control" not in (await client.get("/health")).headers
