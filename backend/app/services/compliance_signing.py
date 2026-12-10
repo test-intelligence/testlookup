@@ -231,7 +231,19 @@ async def active_signing_key(db: AsyncSession, *, actor: Any, create: bool) -> O
         await _lock(db)
         row = await _active_row(db)
         if row is None:
-            return await _create(db, actor=actor)
+            created = await _create(db, actor=actor)
+            if created is not None:
+                # Who made the deployment's first key, and when (field names only).
+                db.add(SettingsAuditLog(
+                    setting_key=AUDIT_SETTING_KEY,
+                    action="created",
+                    actor_id=getattr(actor, "id", None),
+                    actor_name=(
+                        getattr(actor, "username", None) or getattr(actor, "email", None)
+                    ) if actor else "system",
+                    changed_fields=["key_id"],
+                ))
+            return created
     return await _load(db, row)
 
 
@@ -240,7 +252,26 @@ async def public_keys(db: AsyncSession) -> dict[str, str]:
     rows = (
         await db.execute(select(ComplianceSigningKey.key_id, ComplianceSigningKey.public_key_pem))
     ).all()
-    return {str(key_id): str(pem) for key_id, pem in rows}
+    keys = {str(key_id): str(pem) for key_id, pem in rows}
+    trusted = trusted_key_ids()
+    if trusted is None:
+        return keys
+    # A key row someone added to the database is not a key the operator
+    # trusts: with a trust list set, only the listed ids verify anything.
+    untrusted = sorted(set(keys) - trusted)
+    if untrusted:
+        logger.warning("compliance_signing_keys_not_trusted", key_ids=untrusted)
+    return {key_id: pem for key_id, pem in keys.items() if key_id in trusted}
+
+
+def trusted_key_ids() -> Optional[frozenset[str]]:
+    """The key ids named in ``COMPLIANCE_TRUSTED_KEY_IDS``; ``None`` when it is unset."""
+    from app.core.config import settings
+
+    listed = frozenset(
+        entry.strip() for entry in (settings.COMPLIANCE_TRUSTED_KEY_IDS or "").split(",") if entry.strip()
+    )
+    return listed or None
 
 
 async def list_keys(db: AsyncSession) -> list[ComplianceSigningKey]:

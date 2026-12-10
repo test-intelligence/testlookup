@@ -312,6 +312,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `METRICS_TOKEN_FILE` | `str` | `''` |
 | `API_DOCS_ENABLED` | `bool` | `True` |
 | `ERASURE_LEDGER_DIR` | `str` | `''` |
+| `COMPLIANCE_TRUSTED_KEY_IDS` | `str` | `''` |
 | `AUDIT_SEAL_ENABLED` | `bool` | `False` |
 | `AUDIT_STREAM_URL` | `str` | `''` |
 | `AUDIT_STREAM_SECRET` | `str` | `''` |
