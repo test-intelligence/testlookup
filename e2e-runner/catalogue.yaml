@@ -431,6 +431,19 @@
     "oracle": "The release evidence read distinguishes never evaluated, insufficient, matching, stale, missing suite and mismatched project, commit and environment without recording a new decision."
   },
   {
+    "id": "TL-GATE-004",
+    "title": "A Jenkins upload is followed from its receipt to the release's advisory evidence",
+    "journey": "J06",
+    "priority": "P1",
+    "role": "QA_LEAD",
+    "area": "release",
+    "layer": "CLI + API",
+    "use_case": "UC-006",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "A producer's JUnit report is uploaded by the CLI in Jenkins context against a release. The receipt's run carries the report's own counts, the commit and the Jenkins context, and the release evidence names that run after the lead's decision. The CLI prints the same evidence as the API for a never evaluated release, a stored NOT_EVALUATED and a stored verdict. The upload key cannot record a decision. A failing producer still uploads and its release is NO_GO."
+  },
+  {
     "id": "TL-GATE-002",
     "title": "Empty release stays unmeasured on preview",
     "journey": "J06",
