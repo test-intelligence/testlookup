@@ -57,7 +57,7 @@ The shared retry policy defaults to five total attempts, base 30 seconds, expone
 
 Automatic retry resumes frozen authority. Manual retry compares current behavior-affecting configuration; incompatible authority causes a new linked run. Checkpoint reuse verifies stage/input/config/version/evidence authority and pipeline-bound outputs; blindly copying stage JSON is unsafe. Leases/fencing prevent stale attempts from overwriting current results. Cancellation is cooperative and records failure/cancellation meaning without inventing another public status.
 
-The default pipeline wall-clock budget is 1,500 seconds. Decision report and critic are deadline-exempt deterministic terminal stages so a budget-truncated run can still explain missing work. Actual latency includes debounce (default 60-second age plus beat cadence), queue wait, evidence calls, model inference, child joins and retries. No per-test 300 ms LLM promise is supported by this documentation.
+The default pipeline wall-clock budget is 1,500 seconds. Decision report and critic are deadline-exempt deterministic terminal stages so a budget-truncated run can still explain missing work. Actual latency includes the outbox relay (a beat task publishes staged pipelines once a minute), queue wait, evidence calls, model inference, child joins and retries. No per-test 300 ms LLM promise is supported by this documentation.
 
 ## Determinism and evaluation
 
