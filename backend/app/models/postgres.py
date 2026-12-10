@@ -401,6 +401,12 @@ class Project(Base):
     discard_raw_uploads: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # Migration 0273: store each commit's author under a stable per-project
+    # pseudonym (services/commit_author_pseudonym.py) instead of the name.
+    # Default off: author names are stored as before.
+    pseudonymise_commit_authors: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
 

@@ -36074,6 +36074,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Ocp Namespace"
     },
+    "pseudonymise_commit_authors": {
+      "default": false,
+      "title": "Pseudonymise Commit Authors",
+      "type": "boolean"
+    },
     "require_case_review": {
       "default": false,
       "title": "Require Case Review",
@@ -36397,6 +36402,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Ocp Namespace"
+    },
+    "pseudonymise_commit_authors": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pseudonymise Commit Authors"
     },
     "require_case_review": {
       "anyOf": [
