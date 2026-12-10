@@ -681,6 +681,58 @@ async def test_a_project_bound_api_key_cannot_change_the_jira_key_even_for_an_ad
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("field,stored,requested,word", [
+    ("splunk_index", "team_logs", "other_team_logs", "Splunk"),
+    ("splunk_index", None, "other_team_logs", "Splunk"),
+    ("ocp_namespace", "team-qa", "other-team", "OpenShift"),
+    ("ocp_namespace", "team-qa", "", "OpenShift"),
+])
+async def test_a_lead_cannot_change_where_the_shared_splunk_or_cluster_account_reads(
+    no_ledger, field, stored, requested, word,
+):
+    """The index and the namespace are read with the deployment's one credential."""
+    world = _world(UserRole.QA_LEAD, key="TEAM")
+    project = world.db.of(Project)[0]
+    setattr(project, field, stored)
+
+    with pytest.raises(HTTPException) as refused:
+        await _update(world, description="new text", **{field: requested})
+
+    assert refused.value.status_code == 403
+    assert word in refused.value.detail and "administrator" in refused.value.detail
+    assert getattr(project, field) == stored and project.description is None
+    assert "commit" not in world.db.journal
+
+
+@pytest.mark.asyncio
+async def test_a_lead_may_send_the_unchanged_index_and_namespace_with_other_fields(no_ledger):
+    world = _world(UserRole.QA_LEAD, key="TEAM")
+    project = world.db.of(Project)[0]
+    project.splunk_index, project.ocp_namespace = "team_logs", "team-qa"
+
+    await _update(world, splunk_index="team_logs", ocp_namespace="team-qa", description="new text")
+
+    assert (project.splunk_index, project.ocp_namespace, project.description) == ("team_logs", "team-qa", "new text")
+
+
+@pytest.mark.asyncio
+async def test_an_administrator_changes_the_index_and_namespace_and_a_bound_key_cannot(no_ledger, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.integration_config_service.invalidate_runtime_integrations", lambda _project_id: None,
+    )
+    world = _world(UserRole.ADMIN, key="TEAM")
+    project = world.db.of(Project)[0]
+
+    await _update(world, splunk_index="team_logs", ocp_namespace="team-qa")
+    assert (project.splunk_index, project.ocp_namespace) == ("team_logs", "team-qa")
+
+    _bind_api_key_project(world.user, PID)
+    with pytest.raises(HTTPException) as refused:
+        await _update(world, ocp_namespace="other-team")
+    assert refused.value.status_code == 403 and project.ocp_namespace == "team-qa"
+
+
+@pytest.mark.asyncio
 async def test_a_lead_cannot_create_a_project_with_a_jira_key(monkeypatch):
     from app.models.schemas import ProjectCreate
 
