@@ -79,6 +79,7 @@ LIVE_CLIENT_JOURNEYS = {
     "test_jenkins_upload_receipt_replay": "TL-CLI-004",
     "test_revoked_jenkins_writer_preserves_accepted_receipt": "TL-CLI-005",
     "test_jenkins_release_advisory_evidence": "TL-GATE-003",
+    "test_jenkins_receipt_to_release_evidence": "TL-GATE-004",
     "test_triage_evidence_scoped_without_inference": "TL-AI-002",
 }
 
