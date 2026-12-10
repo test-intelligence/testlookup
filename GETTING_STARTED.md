@@ -13,6 +13,8 @@ This walkthrough takes you from nothing to your own test results in TestLookup o
 
 Choose one option, not both.
 
+> Release 0.1.0 was published without the signed installer, so Option A stops with `no eligible immutable TestLookup release` until a newer release is out. Use Option B until then.
+
 **Option A: authenticated release install (recommended for evaluation).** It requires a [GitHub CLI](https://cli.github.com/) version that provides `gh api`, `gh release download`, `gh release verify-asset`, and `gh attestation verify`; authenticate with `gh auth login` or set `GH_TOKEN` (a fine-grained token needs Contents and Attestations read access). It verifies the versioned installer before running it, uses the published images, builds nothing, and adds the demo projects:
 
 ```bash
