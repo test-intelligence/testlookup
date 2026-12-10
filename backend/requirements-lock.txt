@@ -1738,9 +1738,9 @@ langchain-ollama==1.2.0 \
     --hash=sha256:779e1d9c8c74a9bd870f3a464028e14fc29a8b3e54e0cdd14965c6e200009362 \
     --hash=sha256:c0618c6557dd80aeb3a061433a7cb28bd0f45e2762cb4c9793d9542c127874ea
     # via -r requirements.txt
-langchain-openai==1.8.7 \
-    --hash=sha256:2aaf551f7372a7d17eabe0bcd41319e716085e6150a86bd5e01fc5f5d0ffbc27 \
-    --hash=sha256:9752a8045c27446676f5758e1e5d4b97f6602a88e1797e690c545d53cebbda49
+langchain-openai==1.8.8 \
+    --hash=sha256:543a892f7a78d70221acfca7f515482ac7ba1200366fb6f7da75814d272bbf68 \
+    --hash=sha256:718047382772547b45e240aa05300aabd4545f579559806f18fd2a8b1618c2e7
     # via -r requirements.txt
 langchain-protocol==0.0.22 \
     --hash=sha256:61267bc9f478c9df35ccdafd9fdf556b2698435232d59def54b3809bb02585bb \
@@ -2988,9 +2988,9 @@ overrides==7.7.0 \
     --hash=sha256:55158fa3d93b98cc75299b1e67078ad9003ca27945c76162c1c0766d6f91820a \
     --hash=sha256:c7ed9d062f78b8e4c1a7b70bd8796b35ead4d9f510227ef9c5dc7626c60d7e49
     # via chromadb
-packaging==26.3 \
-    --hash=sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79 \
-    --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
+    --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
     # via
     #   build
     #   huggingface-hub
