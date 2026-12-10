@@ -42,7 +42,7 @@ provider mode, source SHA, applicable flags and outcome for each check.
 |---|---|---|
 | Failure triage | `backend/tests/test_triage_evidence.py`, `TriageEvidencePanel.test.tsx`, `triage-evidence.spec.ts` and `TL-AI-002` | Read a failed test from its persisted run, verify scope and provenance, and exercise unavailable history without starting a model call. |
 | Grounded Draft | RAG project-scope tests, lifecycle review integration, `TL-TCM-002`, `TL-TCM-003` and `reviewed-generation-draft.spec.ts` | Read the saved Draft and citations after reload. Use two authorized actors to exercise disposition and the separate case lifecycle. Hold one admitted generation across a pause and confirm a fresh request is refused. |
-| Jenkins and releases | CLI upload and release commands, advisory read service tests and `TL-CLI-004`/`TL-CLI-005`/`TL-GATE-003` | Reconcile the exact receipt and commit, exercise conflicting replay, revoke the upload key while its receipt is pending, and compare stored release decisions across complete, missing, stale and mismatched evidence. |
+| Jenkins and releases | CLI upload and release commands, advisory read service tests and `TL-CLI-004`/`TL-CLI-005`/`TL-GATE-003`/`TL-GATE-004` | Reconcile the exact receipt and commit, exercise conflicting replay, revoke the upload key while its receipt is pending, and compare stored release decisions across complete, missing, stale and mismatched evidence. `TL-GATE-004` follows one CLI upload from its receipt to the release evidence and compares the CLI's output with the API's. |
 
 For advisory run comparison, run the labelled backend cases
 (`backend/tests/test_run_advisory.py`), the brief unit test
