@@ -1061,6 +1061,11 @@ class Settings(BaseSettings):
     # signed-in person; an API key is refused. Off by default, because some
     # teams drive these from CI.
     GOVERNANCE_REQUIRES_INTERACTIVE_SESSION: bool = False
+    # Changes to who can sign in (users, project memberships, SSO
+    # configurations, SCIM tokens) need a signed-in person; a request that
+    # presents an API key is refused. Reads are unaffected. Off by default,
+    # because some teams provision users from automation with a key.
+    IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION: bool = False
     # The person who approves a quarantine must not be the one who proposed it.
     QUARANTINE_APPROVER_MUST_DIFFER: bool = False
     # Refuse URL knowledge sources while the domain allow-list is empty. By

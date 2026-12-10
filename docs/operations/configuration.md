@@ -108,6 +108,7 @@ Two more production-only behaviours:
 | `AUDIT_STREAM_SECRET` | secret | unset | At least 32 characters. Each batch carries `X-TestLookup-Signature`: the hex HMAC-SHA256 of the request body under this secret. |
 | `KNOWLEDGE_URL_ALLOWLIST_REQUIRED` | bool | `false` | Refuse URL knowledge sources while the domain allow-list is empty. By default an empty list admits every public host. |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | bool | `false` | Overriding a release verdict, approving a quarantine, and publishing, deactivating or deleting a gate policy need a signed-in person; an API key gets 403. Leave off if CI drives these actions. |
+| `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | bool | `false` | Creating or changing a user, a project membership, an SSO configuration or a SCIM token needs a signed-in person: a request that presents an API key is refused with 403 on every write of those routes (reads are unaffected, and the SCIM protocol itself keeps its own tokens). Off by default, because some teams provision users from automation with a key. |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | bool | `false` | The person who approves a quarantine must not be the one who proposed it. |
 | `ALLOW_INSECURE_DEV_SECRETS` | bool | `false` | Development only. With `APP_ENV=development` (the default when unset) the API refuses to start while `JWT_SECRET_KEY` is the placeholder from the source; `true` starts anyway. Never set it on a machine others can reach. |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | int | `7` | Refresh-token lifetime. |

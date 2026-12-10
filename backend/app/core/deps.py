@@ -2409,6 +2409,38 @@ async def governance_by_a_person(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=GOVERNANCE_NEEDS_A_PERSON_DETAIL)
 
 
+IDENTITY_PLANE_NEEDS_A_PERSON_DETAIL = (
+    "This deployment requires a signed-in person to change users, memberships, sign-in "
+    "configuration and provisioning tokens (IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION). "
+    "Sign in and repeat the action; an API key cannot make it."
+)
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+async def identity_plane_by_a_person(request: Request) -> None:
+    """Refuse an API key on a change to who can sign in, when the deployment asks for a person.
+
+    Creating or changing a user, a membership, an SSO configuration or a SCIM
+    token decides who has access. By default these accept an administrator's
+    API key like any other administrator write. With
+    ``IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION`` on, a request that
+    presents an API key is refused on every write of those routers, so a
+    leaked key cannot mint itself an account. Reads are unaffected.
+
+    Decided on the header, before authentication: the routers it guards also
+    carry public routes, and a browser session never sends ``X-API-Key``. A
+    request with both a session token and a key is refused too, because the
+    key is what authenticates it when the token has expired.
+    """
+    if not settings.IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION:
+        return
+    if request.method.upper() in _SAFE_METHODS:
+        return
+    if request.headers.get("x-api-key"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=IDENTITY_PLANE_NEEDS_A_PERSON_DETAIL)
+
+
 async def require_interactive_session(
     request: Request,
     current_user: User = Depends(get_current_active_user),
