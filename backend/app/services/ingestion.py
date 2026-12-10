@@ -522,6 +522,18 @@ def _pod_scope_from_report(project: Any, sentinel: SentinelFile) -> tuple[Option
 
 async def _upsert_test_run(db, sentinel: SentinelFile, minio_prefix: str) -> TestRun:
     """Idempotent upsert of a test run record."""
+    # Before the run is matched or stored: a credential a CI system put into a
+    # label must not become the run's name, nor the key a re-upload matches on.
+    from app.services.ingestion_sanitization import RUN_LABEL_FIELDS, scrub_run_label  # noqa: PLC0415
+
+    scrubbed = {
+        field: scrub_run_label(getattr(sentinel, field))
+        for field in RUN_LABEL_FIELDS
+        if isinstance(getattr(sentinel, field, None), str)
+    }
+    changed = {field: value for field, value in scrubbed.items() if value != getattr(sentinel, field)}
+    if changed:
+        sentinel = sentinel.model_copy(update=changed)
     from app.models.postgres import Project
 
     # Resolve UUIDs and slugs separately. PostgreSQL attempts to coerce the
@@ -628,9 +640,13 @@ async def _upsert_test_case(
     # One policy for file, JSON, and live transports. This returns a copy so
     # callers may safely reuse their normalized parser payload.
     from app.services.ingestion_sanitization import (  # noqa: PLC0415
+        display_names,
         sanitize_test_result_payload,
     )
     _safe_case = sanitize_test_result_payload(case_data)
+    # What is stored and shown as the test's names; the fingerprint above was
+    # made from the names as uploaded and stays the row's identity.
+    _names = display_names(case_data)
     _safe_error = _safe_case.get("error_message")
 
     def _bounded_source_metadata(value):
@@ -679,17 +695,17 @@ async def _upsert_test_case(
         tc = TestCase(
             test_run_id=run.id,
             test_fingerprint=fingerprint,
-            test_name=case_data.get("test_name", "Unknown"),
-            full_name=case_data.get("full_name"),
-            suite_name=case_data.get("suite_name"),
-            class_name=case_data.get("class_name"),
-            package_name=case_data.get("package_name"),
+            test_name=_names["test_name"] if _names["test_name"] is not None else "Unknown",
+            full_name=_names["full_name"],
+            suite_name=_names["suite_name"],
+            class_name=_names["class_name"],
+            package_name=_names["package_name"],
             status=status,
             duration_ms=case_data.get("duration_ms"),
             severity=case_data.get("severity"),
-            feature=case_data.get("feature"),
-            story=case_data.get("story"),
-            epic=case_data.get("epic"),
+            feature=_names["feature"],
+            story=_names["story"],
+            epic=_names["epic"],
             owner=case_data.get("owner"),
             tags=_safe_case.get("tags", []),
             error_message=_safe_error,
@@ -811,14 +827,18 @@ async def _persist_step_snapshot(
     from app.services.privacy_service import sanitize_for_persistence as _sanitize  # noqa: PLC0415
     from sqlalchemy import delete as _sql_delete  # noqa: PLC0415
 
+    from app.services.ingestion_sanitization import display_names  # noqa: PLC0415
+
+    # The same display names the per-run row stores; ``fingerprint`` is the identity.
+    _names = display_names(case_data)
     canonical = await get_or_create_canonical(
         db,
         run.project_id,
         run.id,
         test_fingerprint=fingerprint,
-        test_name=case_data.get("test_name", "Unknown"),
-        class_name=case_data.get("class_name"),
-        suite_name=case_data.get("suite_name"),
+        test_name=_names["test_name"] if _names["test_name"] is not None else "Unknown",
+        class_name=_names["class_name"],
+        suite_name=_names["suite_name"],
     )
 
     # Link the per-run TestCase to its canonical anchor at WRITE time. The read
