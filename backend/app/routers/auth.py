@@ -272,10 +272,11 @@ async def accept_invitation(
             enrollment_token=enroll_token, expires_in=ttl, required_for_role=policy.required_for_role,
         )
 
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.PASSWORD
     )
+    access_token = await issue_access_jwt(db, str(user.id))
     await mfa_service.register_successful_login(db, user)
     _record_identity_event(
         db, IdentityEventType.INVITATION_ACCEPTED, user.id, None,
@@ -664,10 +665,11 @@ async def login(
             required_for_role=policy.required_for_role,
         )
 
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.PASSWORD
     )
+    access_token = await issue_access_jwt(db, str(user.id))
     await mfa_service.register_successful_login(db, user)
     _record_identity_event(db, IdentityEventType.LOGIN_SUCCESS, user.id, request, detail={"method": "password"})
     await db.commit()
@@ -842,10 +844,11 @@ async def dev_login(
             ),
         )
 
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.PASSWORD
     )
+    access_token = await issue_access_jwt(db, str(user.id))
     await db.commit()
     logger.info("dev-login: issued token for user_id=%s (%s)", user.id, role)
 
@@ -907,10 +910,11 @@ async def demo_login(db: AsyncSession = Depends(get_db)):
         logger.warning("demo-login: refused configured account user_id=%s (role=%s)", user.id, role)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=DEMO_ACCOUNT_REFUSED)
 
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.PASSWORD
     )
+    access_token = await issue_access_jwt(db, str(user.id))
     await db.commit()
 
     return TokenResponse(
@@ -1182,18 +1186,29 @@ class SessionRead(BaseModel):
     expires_at: Optional[datetime] = None
     client_address: Optional[str] = None
     user_agent: Optional[str] = None
+    #: True for the session the request itself was made in.
+    current: bool = False
 
 
 @router.get("/sessions", response_model=list[SessionRead])
 async def list_my_sessions(
     limit: int = Query(50, ge=1, le=200, description="The most recently used sessions to return."),
     current_user: User = Depends(require_interactive_session),
+    token: str = Depends(oauth2_scheme),
     db: AsyncSession = Depends(get_db),
 ):
-    """The caller's live sessions, most recently used first. Interactive sessions only."""
+    """The caller's live sessions, most recently used first; ``current`` marks the one this request
+    was made in. Interactive sessions only."""
+    from app.core.security import SESSION_ID_CLAIM
     from app.services.refresh_token_service import list_sessions
 
-    return (await list_sessions(db, current_user.id))[:limit]
+    try:
+        # Already verified by the dependency above; read again only for the session it names.
+        mine = str(decode_token(token).get(SESSION_ID_CLAIM) or "")
+    except JWTError:
+        mine = ""
+    listed = (await list_sessions(db, current_user.id))[:limit]
+    return [{**session, "current": bool(mine) and str(session["id"]) == mine} for session in listed]
 
 
 # Any signed-in person may end their own sessions: VIEWER is the lowest role,

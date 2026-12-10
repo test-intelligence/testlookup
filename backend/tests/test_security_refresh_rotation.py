@@ -535,3 +535,38 @@ async def test_a_token_from_before_sessions_is_listed_gets_a_session_on_refresh_
     )
     assert ended.status_code == 204
     _assert_refused(await _refresh(client, rotated))
+
+
+async def test_the_list_marks_the_session_the_request_was_made_in(client, sessions):
+    user = await _user(sessions, "ses-gus")
+    laptop = await _login_tokens(client, user, "Laptop/1.0")
+    phone = await _login_tokens(client, user, "Phone/2.0")
+
+    from_laptop = (await client.get("/api/v1/auth/sessions", headers=_bearer(laptop["access_token"]))).json()
+    from_phone = (await client.get("/api/v1/auth/sessions", headers=_bearer(phone["access_token"]))).json()
+
+    assert {s["user_agent"]: s["current"] for s in from_laptop} == {"Laptop/1.0": True, "Phone/2.0": False}
+    assert {s["user_agent"]: s["current"] for s in from_phone} == {"Laptop/1.0": False, "Phone/2.0": True}
+
+
+async def test_a_refreshed_access_token_still_names_its_session(client, sessions):
+    user = await _user(sessions, "ses-hal")
+    first = await _login_tokens(client, user, "Laptop/1.0")
+    await _login_tokens(client, user, "Phone/2.0")
+
+    rotated = (await _refresh(client, first["refresh_token"])).json()
+    listed = (await client.get("/api/v1/auth/sessions", headers=_bearer(rotated["access_token"]))).json()
+
+    assert [s["user_agent"] for s in listed if s["current"]] == ["Laptop/1.0"]
+
+
+async def test_an_access_token_from_before_the_claim_marks_nothing(client, sessions):
+    from app.core.security import create_access_token
+
+    user = await _user(sessions, "ses-ida")
+    await _login_tokens(client, user, "Laptop/1.0")
+    old_style = create_access_token(str(user.id))  # no session named
+
+    listed = (await client.get("/api/v1/auth/sessions", headers=_bearer(old_style))).json()
+
+    assert len(listed) == 1 and listed[0]["current"] is False

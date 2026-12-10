@@ -24,8 +24,14 @@ async def issue_access_jwt(
     subject: Any,
     expires_delta: Optional[timedelta] = None,
 ) -> str:
+    # The session of the refresh token issued or rotated earlier in this
+    # request, when there is one: the access token then names it.
+    from app.services.refresh_token_service import CURRENT_SESSION_ID  # noqa: PLC0415
+
     issued_at = await _database_issued_at(db)
-    return create_access_token(subject, expires_delta, issued_at=issued_at)
+    return create_access_token(
+        subject, expires_delta, issued_at=issued_at, session_id=CURRENT_SESSION_ID.get(),
+    )
 
 
 async def issue_mfa_jwt(

@@ -47104,6 +47104,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Client Address"
     },
+    "current": {
+      "default": false,
+      "title": "Current",
+      "type": "boolean"
+    },
     "expires_at": {
       "anyOf": [
         {

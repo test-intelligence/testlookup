@@ -200,10 +200,11 @@ def _assert_not_locked(user: User) -> None:
 
 
 async def _issue_session(db: AsyncSession, user: User) -> TokenResponse:
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.MFA
     )
+    access_token = await issue_access_jwt(db, str(user.id))
     await mfa_service.register_successful_login(db, user)
     return TokenResponse(
         access_token=access_token,

@@ -480,10 +480,11 @@ async def oidc_callback(
 
     await db.execute(select(User.id).where(User.id == user.id).with_for_update())
     await db.refresh(user)
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.SSO
     )
+    access_token = await issue_access_jwt(db, str(user.id))
     await log_identity_event(
         db,
         IdentityEventType.SSO_LOGIN,
@@ -667,10 +668,11 @@ async def saml_acs(
     await db.refresh(user)
 
     # Issue tokens
-    access_token = await issue_access_jwt(db, str(user.id))
+    # The refresh token first: it opens the session the access token then names.
     refresh_token = await issue_refresh_token(
         db, user.id, authentication_assurance=AuthenticationAssurance.SSO
     )
+    access_token = await issue_access_jwt(db, str(user.id))
 
     await log_identity_event(
         db,

@@ -304,7 +304,8 @@ async def test_demo_login_signs_in_the_demo_account_and_locks_the_row(monkeypatc
     assert token.access_token == "access-token-demo"
     assert token.refresh_token == "refresh-token-demo"
     assert token.token_type == "bearer"
-    assert issued == [f"access:{user.id}", f"refresh:{user.id}"]
+    # The refresh token first: it opens the session that the access token then names.
+    assert issued == [f"refresh:{user.id}", f"access:{user.id}"]
     assert session.committed is True
     assert any(getattr(s, "_for_update_arg", None) is not None for s in session.statements), (
         "demo_login must lock the user row before issuing a session"

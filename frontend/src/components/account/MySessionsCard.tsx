@@ -7,8 +7,8 @@
  *
  *   - Nothing is requested until the reader asks ("Show my sessions"): the profile page's own reads stay as they were.
  *   - Ending a session asks once, in place; no modal and no native confirm dialog.
- *   - The server does not say which entry is this browser, so none is marked. Ending this browser's own session
- *     leaves it signed in until its current access token runs out, a few minutes at most.
+ *   - The session this page was loaded in is marked "This browser". Ending it leaves this browser signed in
+ *     until its current access token runs out, a few minutes at most; the confirmation says so.
  */
 import { useState } from 'react'
 import { MonitorSmartphone } from 'lucide-react'
@@ -20,7 +20,10 @@ import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
 import { api } from '@/services/api'
 import {
   deviceLabel,
+  SESSION_CURRENT,
+  SESSION_END_CURRENT,
   SESSION_END_FAILED,
+  SESSION_END_OTHER,
   SESSIONS_BODY,
   SESSIONS_LOAD_FAILED,
   SESSIONS_NONE,
@@ -94,7 +97,14 @@ export default function MySessionsCard() {
           {sessions.map(session => (
             <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="text-sm text-[var(--color-text)] break-words">{deviceLabel(session.user_agent)}</p>
+                <p className="text-sm text-[var(--color-text)] break-words">
+                  {deviceLabel(session.user_agent)}
+                  {session.current && (
+                    <span className="ml-2 text-xs text-[var(--color-text-muted)]" data-testid="session-current">
+                      ({SESSION_CURRENT})
+                    </span>
+                  )}
+                </p>
                 <p className="text-xs text-[var(--color-text-muted)]">
                   {session.client_address ?? 'Address not recorded'} · signed in {when(session.started_at)} · last used{' '}
                   {when(session.last_used_at)}
@@ -102,7 +112,7 @@ export default function MySessionsCard() {
               </div>
               {confirming === session.id ? (
                 <InlineConfirm
-                  message="End this session? That device will have to sign in again."
+                  message={session.current ? SESSION_END_CURRENT : SESSION_END_OTHER}
                   confirmLabel="End session"
                   cancelLabel="Keep"
                   tone="danger"
