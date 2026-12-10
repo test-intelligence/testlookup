@@ -102,7 +102,7 @@ chromadb/chroma:1.5.9                       infra  compose,k8s   llm
 # (docker-compose.yml). The air-gapped compose path is
 # docker-compose.release.yml + docker-compose.airgap.yml, which has no flower
 # service, so shipping it would be dead weight.
-mher/flower:2.1                              infra  compose       excluded
+mher/flower:2.2                              infra  compose       excluded
 
 # Optional durable Compose telemetry. Source references are immutable. The
 # offline builder saves the selected architecture under a local-only alias.

@@ -1,6 +1,7 @@
 """Upload real framework output using the installed TestLookup command."""
 
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
+import xml.etree.ElementTree as ET
 
 import httpx
 import pytest
@@ -75,7 +77,16 @@ def run_upload(project, role_client, tmp_path):
     )
     key = created.json()
 
-    def invoke(arguments, *, ci_environment=None, conflict=False):
+    def invoke(
+        arguments, *, ci_environment=None, conflict=False,
+        command=("upload", "file"), exit_code=0, refusal=None,
+    ):
+        """Run one CLI command as the project's upload key and return its JSON output.
+
+        ``exit_code`` is the code the command must exit with. ``refusal`` is the
+        text a refused command must print on its error stream; nothing is
+        parsed from its output then.
+        """
         child_environment = {
             **os.environ,
             "TESTLOOKUP_URL": os.environ["TL_API"],
@@ -93,19 +104,23 @@ def run_upload(project, role_client, tmp_path):
                 child_environment.pop(name)
             child_environment.update(ci_environment)
         result = subprocess.run(
-            [str(executable), "upload", "file", *arguments],
+            [str(executable), *command, *arguments],
             env=child_environment,
             cwd=tmp_path,
             capture_output=True,
             timeout=180,
         )
         # Never include raw subprocess output or the API key in release evidence.
-        exit_code = result.returncode
+        observed = result.returncode
         if conflict:
             has_conflict = b"Server error (409)" in result.stderr
-            assert exit_code == 1 and has_conflict, "Changed replay intent must return HTTP 409"
+            assert observed == 1 and has_conflict, "Changed replay intent must return HTTP 409"
             return None
-        assert exit_code == 0, f"CLI upload --wait exited {exit_code}"
+        label = " ".join(command)
+        assert observed == exit_code, f"CLI {label} exited {observed}, expected {exit_code}"
+        if refusal is not None:
+            assert refusal.encode() in result.stderr, f"CLI {label} did not report: {refusal}"
+            return None
         return json.loads(result.stdout)
 
     try:
@@ -225,6 +240,177 @@ def test_jenkins_upload_receipt_replay(project, run_upload, tmp_path):
     listed = client.get("runs", params={"project_id": project_id})
     assert listed.status_code == 200
     assert [row["id"] for row in listed.json()["items"]] == [original["run_id"]]
+
+
+# The release gate gives no verdict on fewer than five exercised tests.
+CHAIN_CASES = ("cart_total", "cart_tax", "address_valid", "address_invalid", "payment_declined")
+CHAIN_COMMIT = "5e16" * 10
+# pytest names the one suite of its JUnit report "pytest".
+CHAIN_SUITE = "pytest"
+
+
+def produce(directory, label, failing=None):
+    """Run a synthetic upstream suite and count its report without TestLookup.
+
+    Returns the JUnit report, the producer's exit code and (tests, passed, failed)
+    as counted from the report file itself.
+    """
+    module = directory / f"test_{label}.py"
+    module.write_text(
+        "".join(f"def test_{case}():\n    assert {case != failing}\n\n\n" for case in CHAIN_CASES),
+        encoding="utf-8",
+    )
+    report = directory / f"{label}.xml"
+    upstream = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", str(module), f"--junitxml={report}"],
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_ADDOPTS": ""},
+        cwd=directory,
+        capture_output=True,
+        timeout=60,
+    )
+    assert report.is_file()
+    cases = list(ET.parse(report).getroot().iter("testcase"))
+    failed = sum(case.find("failure") is not None for case in cases)
+    return report, upstream.returncode, (len(cases), len(cases) - failed, failed)
+
+
+def test_jenkins_receipt_to_release_evidence(project, run_upload, tmp_path):
+    """One Jenkins upload is followed from its receipt to the release's advisory evidence."""
+    from test_release_decisions import create_release, evaluate, response
+
+    owner, project_id, name = project
+    jenkins = {
+        "JENKINS_URL": "https://jenkins.example.test/",
+        "BUILD_URL": f"https://jenkins.example.test/job/pilot/{name}/",
+        "GIT_URL": "https://git.example.test/pilot/checkout.git",
+    }
+    executed_at = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+
+    def upload(report, build, release_name):
+        return run_upload(
+            [
+                str(report), "--project", project_id, "--build", build,
+                "--release", release_name, "--commit", CHAIN_COMMIT, "--environment", "ci",
+                "--executed-at", executed_at, "--format", "junit", "--no-ai",
+                "--no-commit-range", "--no-run-context", "--wait", "--wait-timeout", "90",
+                "--profile", name, "--output", "json",
+                "--idempotency-key", f"jenkins:{project_id}:{build}",
+            ],
+            ci_environment=jenkins,
+        )
+
+    def evidence(release, commit=CHAIN_COMMIT):
+        """One build's evidence, read by the lead over REST and by the upload key through the CLI."""
+        stored = response(
+            owner, "GET", f"releases/{release['id']}/gate/evidence",
+            params={
+                "project_id": project_id, "commit": commit, "environment": "ci",
+                "suite": [CHAIN_SUITE], "max_age_hours": 24,
+            },
+        )
+        printed = run_upload(
+            [
+                release["name"], "--project", project_id, "--commit", commit,
+                "--environment", "ci", "--suite", CHAIN_SUITE, "--max-age-hours", "24",
+                "--profile", name,
+            ],
+            command=("release", "evidence"),
+        )
+        assert printed == stored, "The CLI and the API differ on the same stored decision"
+        return stored
+
+    def gate(release, exit_code):
+        """The standing verdict as the CLI prints it, with the exit code a CI step would see."""
+        return run_upload(
+            [release["name"], "--project", project_id, "--json", "--profile", name],
+            command=("release", "gate"),
+            exit_code=exit_code,
+        )["gate"]
+
+    release = create_release(owner, project_id, name)
+    standing_route = f"releases/{release['id']}/gate"
+
+    # Never evaluated and a stored NOT_EVALUATED are different answers everywhere.
+    never = evidence(release)
+    assert never["status"] == "never_evaluated" and never["decision"] is None
+    assert gate(release, 3) is None
+    empty = evaluate(owner, release, "NOT_EVALUATED")
+    unmeasured = evidence(release)
+    assert unmeasured["status"] == "insufficient"
+    assert unmeasured["decision"]["id"] == empty["decision_id"]
+    assert unmeasured["decision"]["verdict"] == "NOT_EVALUATED"
+    assert gate(release, 3)["verdict"] == "NOT_EVALUATED"
+
+    # The receipt names the run that holds the report's own counts, commit and Jenkins context.
+    report, producer_exit, counted = produce(tmp_path, "passing")
+    assert (producer_exit, counted) == (0, (len(CHAIN_CASES), len(CHAIN_CASES), 0))
+    receipt = upload(report, name + "-jenkins", name)
+    assert receipt["state"] == "succeeded" and receipt["task_id"]
+    run = response(owner, "GET", f"runs/{receipt['run_id']}")
+    assert (run["id"], run["project_id"], run["build_number"]) == (
+        receipt["run_id"], project_id, name + "-jenkins",
+    )
+    assert (run["commit_hash"], run["environment"], run["ci_provider"]) == (
+        CHAIN_COMMIT, "ci", "jenkins",
+    )
+    assert run["ci_run_url"] == jenkins["BUILD_URL"]
+    assert (run["total_tests"], run["passed_tests"], run["failed_tests"]) == counted
+
+    # The key that uploads cannot record the release decision. The lead does.
+    run_upload(
+        [name, "--project", project_id, "--evaluate", "--json", "--profile", name],
+        command=("release", "gate"),
+        exit_code=2,
+        refusal="Permission denied",
+    )
+    unchanged = response(owner, "GET", standing_route)
+    assert (unchanged["verdict"], unchanged["decided_at"]) == (
+        "NOT_EVALUATED", unmeasured["decision"]["decided_at"],
+    )
+    decision = evaluate(owner, release, "GO")
+    observed = evidence(release)
+    assert observed["status"] == "observed_match" and observed["issues"] == []
+    assert observed["matching_run_ids"] == [receipt["run_id"]]
+    assert observed["decision"]["id"] == decision["decision_id"]
+    [suite] = observed["suites"]
+    assert (suite["suite"], suite["status"]) == (CHAIN_SUITE, "observed")
+    assert (suite["observations"], suite["skipped"]) == (counted[0], 0)
+    assert gate(release, 0)["verdict"] == "GO"
+
+    # Another commit is not this build, and reading decides nothing.
+    other = evidence(release, commit="f" * 40)
+    assert other["status"] == "review_required" and "commit_mismatch" in other["issues"]
+    assert other["matching_run_ids"] == []
+    assert evidence(release) == observed
+
+    # A failing producer still uploads. Its exit code, the receipt and the verdict are separate facts.
+    blocked = create_release(owner, project_id, name + "-blocked")
+    failing_report, failing_exit, failing_counts = produce(
+        tmp_path, "failing", failing=CHAIN_CASES[-1],
+    )
+    assert (failing_exit, failing_counts) == (1, (len(CHAIN_CASES), len(CHAIN_CASES) - 1, 1))
+    failed_receipt = upload(failing_report, name + "-jenkins-failed", blocked["name"])
+    assert failed_receipt["state"] == "succeeded"
+    assert failed_receipt["run_id"] != receipt["run_id"]
+    failed_run = response(owner, "GET", f"runs/{failed_receipt['run_id']}")
+    assert (
+        failed_run["total_tests"], failed_run["passed_tests"], failed_run["failed_tests"],
+    ) == failing_counts
+    blocked_decision = evaluate(owner, blocked, "NO_GO")
+    blocked_evidence = evidence(blocked)
+    assert blocked_evidence["status"] == "observed_match"
+    assert blocked_evidence["matching_run_ids"] == [failed_receipt["run_id"]]
+    assert blocked_evidence["decision"]["id"] == blocked_decision["decision_id"]
+    assert blocked_evidence["decision"]["verdict"] == "NO_GO"
+    assert blocked_evidence["suites"][0]["observations"] == failing_counts[0]
+    assert gate(blocked, 1)["verdict"] == "NO_GO"
+
+    # The first release still stands on the decision the lead recorded for it.
+    standing = response(owner, "GET", standing_route)
+    assert (standing["verdict"], standing["decided_at"]) == (
+        "GO", observed["decision"]["decided_at"],
+    )
+
 
 def test_revoked_jenkins_writer_preserves_accepted_receipt(project, role_client):
     """Revoking one project writer stops new work while a held, pending upload settles later."""
