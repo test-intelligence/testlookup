@@ -193,7 +193,12 @@ def _first_line(message: Optional[str]) -> str:
     if not stripped:
         return ""
     line = stripped.splitlines()[0].strip()
-    return line[:_MESSAGE_CAP]
+    # A commit subject is free text from whoever pushed: it is stored, shown
+    # beside the failure and sent on, so a credential pasted into it is
+    # removed here, for every source (supplied, GitHub, GitLab).
+    from app.services.ingestion_sanitization import scrub_label_text  # noqa: PLC0415
+
+    return scrub_label_text(line, emails=False)[:_MESSAGE_CAP]
 
 
 def _strip_test_affixes(stem: str) -> str:
