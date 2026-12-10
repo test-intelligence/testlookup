@@ -113,6 +113,27 @@ def test_evaluate_records_a_fresh_verdict(api):
     assert body["release_id"] == R1 and body["gate"]["verdict"] == "NO_GO" and body["gate"]["recorded"] is True
 
 
+def test_never_evaluated_prints_a_null_gate_as_json(api):
+    """A CI step reading --json can tell "never evaluated" (no gate) from a stored NOT_EVALUATED."""
+    api["gate"] = None
+    result = _run("release", "gate", R1, "--json")
+    assert result.exit_code == 3
+    assert json.loads(result.output) == {"release_id": R1, "gate": None}
+    api["gate"] = _gate("NOT_EVALUATED")
+    stored = _run("release", "gate", R1, "--json")
+    assert stored.exit_code == 3
+    assert json.loads(stored.output)["gate"]["verdict"] == "NOT_EVALUATED"
+
+
+def test_a_refused_evaluate_is_2_and_prints_no_verdict(api):
+    """An upload key without project:admin cannot record a decision; the step fails closed."""
+    api["fail"] = map_http_error(403, "This API key's scopes do not include 'project:admin'")
+    result = _run("release", "gate", R1, "--evaluate", "--json")
+    assert result.exit_code == 2
+    assert "Permission denied" in result.output and "project:admin" in result.output
+    assert '"gate"' not in result.output
+
+
 def test_the_blockers_are_printed(api):
     api["gate"] = _gate("NO_GO")
     result = _run("release", "gate", R1)

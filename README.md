@@ -7,13 +7,13 @@
 
 <p align="center">
   <b>Know why your software tests fail. Know when your release is ready.</b><br>
-  Open-source software test intelligence: manage test reports and software test releases, find the issues behind failing tests, and decide each release with evidence.
+  Open-source, self-hosted software test intelligence: collect test results from every CI, find the cause behind failing and flaky tests, and decide each release with evidence.
 </p>
 
 <p align="center">
   <a href="https://testlookup.app"><b>Website</b></a> ·
   <a href="https://testlookup.app/docs/">Docs</a> ·
-  <a href="#install-an-authenticated-release">Quick start</a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="https://testlookup.app/demo/"><b>Demo</b></a> ·
   <a href="https://testlookup.app/features/">Features</a> ·
   <a href="https://testlookup.app/roadmap/">Roadmap</a>
@@ -22,6 +22,7 @@
 <p align="center">
   <a href="https://github.com/test-intelligence/testlookup/actions/workflows/ci.yml"><img src="https://github.com/test-intelligence/testlookup/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/test-intelligence/testlookup"><img src="https://api.scorecard.dev/projects/github.com/test-intelligence/testlookup/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/test-intelligence/testlookup/releases/latest"><img src="https://img.shields.io/github/v/release/test-intelligence/testlookup?label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
   <a href="https://github.com/orgs/test-intelligence/packages?repo_name=testlookup"><img src="https://img.shields.io/badge/images-ghcr.io-2496ED.svg" alt="Container images on GitHub Container Registry"></a>
   <a href="https://codespaces.new/test-intelligence/testlookup?quickstart=1"><img src="https://github.com/codespaces/badge.svg" alt="Open in GitHub Codespaces" height="20"></a>
@@ -31,30 +32,75 @@
   <img src="docs/product/screenshots/readme-hero.png" alt="TestLookup shows a project's pass rate for each of the last 14 days against the GO line, with the trend called out, and lists the failing tests classified as product or infrastructure failures with repeat and flaky signals" width="820">
 </p>
 
-TestLookup collects the test reports your CI already produces, keeps their history per project, classifies why each test fails, and turns that evidence into a release recommendation you can audit. It runs on your own servers, and its AI analysis defaults to a local model, with hosted model providers blocked until you allow them.
+A CI system tells you that a build went red. It does not tell you whether the 37 failures are one broken service, a flaky test that has failed twice a week since spring, an expired test certificate, or a real regression in the code you are about to release. Answering that usually means opening logs across several pipelines and keeping notes in a spreadsheet.
 
-## Install an authenticated release
+TestLookup answers it from the test reports your CI already produces:
 
-You need Docker with Compose v2, Bash (Git Bash or WSL on Windows), `curl` or `wget`, and a current [GitHub CLI](https://cli.github.com/) with support for immutable release-asset and artifact attestation verification (Ubuntu 24.04's stock `gh` 2.45 is too old). Run `gh auth login` first or set `GH_TOKEN` with Contents and Attestations read access. Then run this command to install the latest eligible release with demo projects.
+- **Every result in one place.** Reports from Jenkins, GitHub Actions, GitLab or any other CI are kept per project with their history. It reads JUnit XML, pytest, Playwright, Cypress, TestNG, Allure and [more formats](#features).
+- **Failures with a reason.** Each failing test is classified (product, test data, automation, flaky or infrastructure) and grouped with the failures that share its error signature.
+- **A release verdict you can audit.** Each run or release gets a GO, CONDITIONAL_GO or NO_GO recommendation, with the policy and evidence behind it.
+- **Private by default.** It runs on your own servers. AI analysis uses a local model, and hosted model providers stay blocked until you allow them. There is no telemetry, analytics or update check.
+- **Open to your tools.** A REST API, a CLI, live reporters for Python, Java, JavaScript and Go, and an MCP server that lets AI assistants query results with the caller's own permissions.
+
+## Quick start
+
+| Way to try it | You need | Wait |
+|---|---|---|
+| [Guided tours](https://testlookup.app/demo/) in the browser: real screens of a first run, failure triage and a release review | Nothing | None |
+| [GitHub Codespace](https://codespaces.new/test-intelligence/testlookup?quickstart=1): the full app with demo data | A GitHub account. It runs on your Codespaces allowance, on a 4-core machine | A few minutes for the first build |
+| [Build from a clone](#build-from-a-clone) on your machine | Docker, Git and GNU Make | 10 minutes or more for the first build |
+| [Install a release](#install-an-authenticated-release) from published images | Docker, a current GitHub CLI, and a release that carries the signed installer (0.1.0 does not) | About 5 minutes |
+
+The two local options need Docker with Compose v2 and Bash (Git Bash or WSL on Windows), about 8 GB of free memory, and free ports 3000, 8000, 8002, 5433, 6379, 9000 and 27017; see the [sizing guide](user-guide/sizing.md) for disk. They use the same ports and container names, so only one copy runs on a machine.
+
+### Build from a clone
+
+```bash
+git clone https://github.com/test-intelligence/testlookup.git
+cd testlookup
+make quickstart
+```
+
+`make quickstart` writes a development `.env` with random secrets, builds and starts the stack, loads demo projects and uploads the sample reports from `samples/junit/` (that step runs `curl` and `python3` on your machine). It builds every image from source, so allow 10 minutes or more the first time (CI's own build of the three app images takes about 9 minutes).
+
+Then open [localhost:3000](http://localhost:3000). A clone runs in development mode, so the login page shows **Quick Login** buttons that need no password; choose **Admin**.
+
+To add local models, run `make dev-llm` instead. `make dev-llm` waits for Ollama and pulls the pinned models: `qwen2.5:7b-instruct` (default, Apache-2.0), `qwen2.5:14b-instruct-q5_K_M` and `nomic-embed-text:v1.5`. Download time and inference speed depend on your hardware.
+
+### Install an authenticated release
+
+This option builds nothing. It pulls the published `ghcr.io/test-intelligence/testlookup` images by the digests of a signed release, and it checks the installer against that release before running it.
+
+> **Release 0.1.0 cannot be installed this way.** It was published without the signed installer, so until a newer release is out the command below stops with `no eligible immutable TestLookup release`. [Build from a clone](#build-from-a-clone) instead.
+
+Besides Docker and Bash you need `curl` or `wget`, and a current [GitHub CLI](https://cli.github.com/) with support for immutable release-asset and artifact attestation verification (Ubuntu 24.04's stock `gh` 2.45 is too old). Run `gh auth login` first or set `GH_TOKEN` with Contents and Attestations read access. Then run this command to install the latest eligible release with demo projects.
 
 ```bash
 (installer="$(gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' repos/test-intelligence/testlookup/git/blobs/d7bc661d3b22a6628cf1d8b008521cacede88261)" && TL_PROFILE=demo bash -c "$installer")
 ```
 
-- **Time and size:** the images are about 1 GB to download (0.95 GB for linux/amd64, measured on 11 November 2026). On a 100 Mbit/s connection, expect about 5 minutes from the command to a working dashboard. Leave about 8 GB of memory free for the services.
+- **Time and size:** the images are about 1 GB to download (0.95 GB for linux/amd64, measured on 11 November 2026). On a 100 Mbit/s connection, expect about 5 minutes from the command to a working dashboard.
 - **Then:** open [localhost:3000](http://localhost:3000) and sign in as `admin`. The installer never prints the password: it is in `testlookup/.env` as `INITIAL_ADMIN_PASSWORD` (readable by you only; `grep '^INITIAL_ADMIN_PASSWORD=' testlookup/.env` shows it), and you choose a new one at the first sign-in. The demo projects load in the background after the database is ready.
 
-The [bootstrap](scripts/release/install-bootstrap.sh) verifies the installer against the immutable release and its signed build provenance before running it. For a specific release or a team install without demo data, see the [Compose guide](docs/operations/deploy-compose.md#release-images-without-a-clone). If no eligible release is available, use the [source-clone quick start](#option-b-build-from-a-clone-development).
+The [bootstrap](scripts/release/install-bootstrap.sh) verifies the installer against the immutable release and its signed build provenance before running it. For a specific release, a team install without demo data, or local models, see [Deploy for a team](#deploy-for-a-team).
 
-Nothing to install? Replay real screens in the browser with the [guided tours](https://testlookup.app/demo/) (first run, failure triage, release review), or [open a Codespace](https://codespaces.new/test-intelligence/testlookup?quickstart=1) that starts the full app with demo data on your GitHub account's Codespaces allowance.
+Both local options serve the dashboard at [localhost:3000](http://localhost:3000), the in-app guide at `/docs` and the API reference at [localhost:3000/api-docs](http://localhost:3000/api-docs). [GETTING_STARTED.md](GETTING_STARTED.md) walks through a first run step by step, from sign-in to your own report.
 
-## What you get in the first five minutes
+## Send your first results
 
-1. **Your results in one place.** Upload a JUnit XML report (or use the demo projects) and see the run with its history.
-2. **Failures with a reason.** Each failing test is classified (product, test data, automation, flaky or infrastructure) and grouped with the failures that share its error signature.
-3. **A release verdict.** The run gets a GO, CONDITIONAL_GO or NO_GO recommendation, with the policy and evidence behind it.
+From CI, or any machine that can reach the API, upload a report with a project API key (create it under **Settings › Account › My API keys**):
 
-## Feature tour
+```bash
+curl --fail-with-body http://localhost:8000/api/v1/ingest/file \
+  -H "X-API-Key: $TL_API_KEY" \
+  -F project_id=<project-id> -F build_number=<build> -F format=auto -F file=@results.xml
+```
+
+The CLI does the same with `testlookup upload file results.xml -p <project-id> -b <build>`; it is not on PyPI, so install it from your deployment (the in-app getting-started guide shows the command) or from a clone with `pip install -e cli/`.
+
+In a pipeline, run the upload even when the tests fail: that is the run you most want recorded. There are recipes for [GitHub Actions, Jenkins and GitLab CI](user-guide/flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict), which also fail the build only on failures that are not quarantined as flaky. The [API guide](docs/api/README.md) has copy-paste requests, and the [CLI, SDK and MCP guide](user-guide/cli-sdk-mcp.md) covers the live reporters for pytest, TestNG/JUnit 5, Jest/Mocha and Go.
+
+## Features
 
 <p align="center">
   <img src="docs/product/screenshots/overview-kpis.png" alt="Overview: total executions, average pass rate, new failures in 24 hours, flaky tests and active defects, each with a 30-day sparkline" width="100%">
@@ -78,15 +124,19 @@ Nothing to install? Replay real screens in the browser with the [guided tours](h
 - **Test management**: authored test cases, plans and strategies with a reviewed lifecycle, linked to the executions they describe.
 - **Reports and sharing**: summary reports, PDF and Excel exports, evidence bundles, share links and compliance packs, with an optional human-review gate before AI-generated content is distributed.
 - **Integrations**: Jira, GitHub and GitLab (checks and merge-request notes), Slack, Microsoft Teams and email notifications, outbound webhooks, and knowledge sources for retrieval.
+- **AI assistants and agents**: an [MCP server](mcp/README.md) lets Claude Desktop, Claude Code, Cursor, VS Code and other MCP clients read results and close the triage loop (propose quarantines, correct classifications, prepare defect previews for a person to submit). Every call runs as a TestLookup user, so role and project checks apply and writes are audit-logged.
 - **Access control**: five ranked roles (`VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`), job roles for release teams (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) and an `AGENT` role for AI agents, each a set of permissions; plus project membership, API keys, MFA, SAML and OpenID Connect single sign-on, and SCIM provisioning.
 
 Some features are off by default and are turned on per installation or project with feature flags; the in-app guide (`/docs` on your instance) describes each one.
 
 ## Why TestLookup
 
-A CI system tells you that a build went red. It does not tell you whether the 37 failures are one broken service, a flaky test that has failed twice a week since spring, an expired test certificate, or a real regression in the code you are about to release. Answering that usually means opening logs across several pipelines and keeping notes in a spreadsheet.
+### Who it is for
 
-TestLookup is built for the people who answer that question: **test and automation engineers** telling product bugs from test-data, automation, flaky and infrastructure failures; **QA leads** who sign off releases and need an evidence trail; **developers and service owners** investigating failures in the code they own; and **platform teams** who want one place for results from Jenkins, GitHub Actions, GitLab and anything else that produces a report.
+- **Test and automation engineers** telling product bugs from test-data, automation, flaky and infrastructure failures.
+- **QA leads** who sign off releases and need an evidence trail.
+- **Developers and service owners** investigating failures in the code they own.
+- **Platform teams** who want one place for results from Jenkins, GitHub Actions, GitLab and anything else that produces a report.
 
 ### How it differs from what you may already use
 
@@ -108,17 +158,27 @@ TestLookup ingests Allure results and JUnit-style output from those tools; it co
 - An [offline bundle](user-guide/air-gapped-install.md) installs TestLookup on networks with no internet access (MongoDB, licensed SSPL-1.0, is mirrored separately).
 - TestLookup sends nothing to the project: no telemetry, analytics or update check. [Data and privacy](DATA_AND_PRIVACY.md) lists what is stored and what can leave your network.
 
-## Install options
+## Deploy for a team
 
-The website's [quick start](https://testlookup.app/docs/next/quickstart/) uses the same two options. Pick one: both use the same ports and container names, so only one copy runs on a machine. Both need Docker with Compose v2 and Bash, about 8 GB of free memory, and free ports 3000, 8000, 8002, 5433, 6379, 9000 and 27017; see the [sizing guide](user-guide/sizing.md) for disk.
+The quick start is a one-machine evaluation. For a shared installation, the [deployment guide](docs/operations/deployment.md) covers every mode with its required secrets, TLS, backups and upgrades.
 
-### Option A: authenticated release install (published images)
+| Target | Start here |
+|---|---|
+| One host with Docker Compose | [Compose guide](docs/operations/deploy-compose.md#release-images-without-a-clone): a release without demo data, a pinned version, local models (`TL_PROFILE=local-llm`) and the other installer settings (`TL_DIR`, `TL_NO_UP`) |
+| Kubernetes and OpenShift | [Kubernetes guide](docs/operations/deploy-kubernetes.md) or the [single-node K3s guide](docs/operations/deploy-k3s.md) |
+| A network with no internet access | [Offline bundle](user-guide/air-gapped-install.md) |
 
-The [install command above](#install-an-authenticated-release) pulls `ghcr.io/test-intelligence/testlookup` images by the authenticated release digests and builds nothing. Sign-in is always `admin`, with the password from `.env` (`INITIAL_ADMIN_PASSWORD`). Other settings (`TL_PROFILE=local-llm` for local models, `TL_DIR`, `TL_NO_UP`) are in the [Compose guide](docs/operations/deploy-compose.md#release-images-without-a-clone). Explicit `TL_REF=main` installs remain available for unreleased evaluation builds after authenticating a release installer; they warn that the subsequently downloaded files are unverified and use the moving `latest` tag.
+On Kubernetes, provide PostgreSQL, MongoDB, Valkey (or another Redis-compatible broker) and S3-compatible storage, create the `testlookup-secrets` Secret, then deploy an overlay; the script runs the database migration before the rollout:
 
-#### Check a release before you run it
+```bash
+scripts/deploy-k8s.sh --cloud=self-hosted --image-tag=<release tag or commit SHA>
+```
 
-CI signs every published image, and the release process signs the installer, digest manifest and offline bundle. The bootstrap above authenticates the installer before it runs, and the installer checks the remaining release inputs automatically. You can also use the GitHub CLI to check that an image or bundle came from this repository's own workflow on `main`:
+The manifests pull the published images from `ghcr.io/test-intelligence/testlookup`; `--registry` points them at your own mirror. Overlays exist for generic clusters, EKS, GKE, AKS, OpenShift (including an air-gapped Artifactory variant) and single-node K3s.
+
+### Verify a release
+
+CI signs every published image, and the release process signs the installer, digest manifest and offline bundle. The [release install](#install-an-authenticated-release) authenticates the installer before it runs, and the installer checks the remaining release inputs automatically. You can also use the GitHub CLI to check that an image or bundle came from this repository's own workflow on `main`:
 
 ```bash
 # An image (the same for frontend and mcp)
@@ -135,42 +195,6 @@ gh attestation verify testlookup-offline-X.Y.Z.tar.gz \
 ```
 
 Keep the last two flags: without them the command accepts a signature made by any workflow run in the repository, including one started from a branch.
-
-### Option B: build from a clone (development)
-
-Needs Git and GNU Make as well. The sample upload step runs `curl` and `python3` on your machine.
-
-```bash
-git clone https://github.com/test-intelligence/testlookup.git
-cd testlookup
-make quickstart
-```
-
-`make quickstart` writes a development `.env` with random secrets, builds and starts the stack, loads demo projects and uploads the sample reports from `samples/junit/`. It builds every image from source, so allow 10 minutes or more the first time (CI's own build of the three app images takes about 9 minutes). Because it runs in development mode, the login page shows **Quick Login** buttons that need no password; choose **Admin**. To add local models, run `make dev-llm` instead. `make dev-llm` waits for Ollama and pulls the pinned models: `qwen2.5:7b-instruct` (default, Apache-2.0), `qwen2.5:14b-instruct-q5_K_M` and `nomic-embed-text:v1.5`. Download time and inference speed depend on your hardware.
-
-Both options serve the dashboard at [localhost:3000](http://localhost:3000), the in-app guide at `/docs` and the API reference at [localhost:3000/api-docs](http://localhost:3000/api-docs). A step-by-step first run, from sign-in to your own report: [GETTING_STARTED.md](GETTING_STARTED.md).
-
-### Beyond one machine: Kubernetes and OpenShift
-
-Provide PostgreSQL, MongoDB, Valkey (or another Redis-compatible broker) and S3-compatible storage, create the `testlookup-secrets` Secret, then deploy an overlay; the script runs the database migration before the rollout:
-
-```bash
-scripts/deploy-k8s.sh --cloud=self-hosted --image-tag=<release tag or commit SHA>
-```
-
-The manifests pull the published images from `ghcr.io/test-intelligence/testlookup`; `--registry` points them at your own mirror. Overlays exist for generic clusters, EKS, GKE, AKS, OpenShift (including an air-gapped Artifactory variant) and single-node K3s. Start with the [Kubernetes guide](docs/operations/deploy-kubernetes.md) or the [single-node K3s guide](docs/operations/deploy-k3s.md). Every mode, its required secrets, TLS, backups and upgrades: [deployment guide](docs/operations/deployment.md).
-
-## Send your first results
-
-From CI, or any machine that can reach the API, upload a report with a project API key (create it under **Settings › Account › My API keys**):
-
-```bash
-curl --fail-with-body http://localhost:8000/api/v1/ingest/file \
-  -H "X-API-Key: $TL_API_KEY" \
-  -F project_id=<project-id> -F build_number=<build> -F format=auto -F file=@results.xml
-```
-
-The CLI does the same with `testlookup upload file results.xml -p <project-id> -b <build>`; it is not on PyPI, so install it from your deployment (the in-app getting-started guide shows the command) or from a clone with `pip install -e cli/`. The [API guide](docs/api/README.md) has copy-paste requests, and the [CLI, SDK and MCP guide](user-guide/cli-sdk-mcp.md) covers the live reporters for pytest, TestNG/JUnit 5, Jest/Mocha and Go.
 
 ## Architecture at a glance
 
@@ -205,10 +229,14 @@ The full index by audience is [docs/README.md](docs/README.md).
 
 ## Community
 
-- **Contribute:** issues labelled [good first issue](https://github.com/test-intelligence/testlookup/labels/good%20first%20issue) and [help wanted](https://github.com/test-intelligence/testlookup/labels/help%20wanted) are a good start. [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, tests and the DCO sign-off (`git commit -s`).
-- **Ask and report:** [getting help](SUPPORT.md), the bug and feature forms in [issues](https://github.com/test-intelligence/testlookup/issues/new/choose), and the [Code of Conduct](CODE_OF_CONDUCT.md).
+TestLookup is pre-1.0: a minor version may contain breaking changes, and [UPGRADING.md](UPGRADING.md) lists them.
+
+- **Get help:** [SUPPORT.md](SUPPORT.md) says where to ask, and the [troubleshooting guide](user-guide/troubleshooting.md) lists the first checks for an installation that misbehaves. Bugs and feature requests go through the forms in [issues](https://github.com/test-intelligence/testlookup/issues/new/choose).
+- **Contribute:** [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, tests and the DCO sign-off (`git commit -s`). Issues labelled [good first issue](https://github.com/test-intelligence/testlookup/labels/good%20first%20issue) and [help wanted](https://github.com/test-intelligence/testlookup/labels/help%20wanted) are a good start, and the [Code of Conduct](CODE_OF_CONDUCT.md) applies everywhere.
 - **Security:** report vulnerabilities privately, not in issues; see the [security policy](SECURITY.md).
-- **Project:** [governance](GOVERNANCE.md), [maintainers](MAINTAINERS.md), [changelog](CHANGELOG.md) and the [roadmap](https://testlookup.app/roadmap/).
+- **Follow the project:** [governance](GOVERNANCE.md), [maintainers](MAINTAINERS.md), [changelog](CHANGELOG.md) and the [roadmap](https://testlookup.app/roadmap/). To hear about new versions, choose **Watch › Custom › Releases** on the repository page.
+
+If TestLookup is useful to you, a star on the repository helps other teams find it.
 
 ## Built by
 

@@ -144,3 +144,22 @@ async def test_the_api_path_scrubs_the_labels_before_the_run_is_looked_up(monkey
     assert TOKEN not in str(captured["build_number"]) and str(captured["build_number"]).startswith("nightly-")
     assert captured["ci_repo"] == "acme/payments"
     assert TOKEN not in str(captured["jenkins_job"])
+
+
+# ── commit subjects ──────────────────────────────────────────────────────────
+
+
+def test_a_commit_subject_is_stored_without_a_credential_pasted_into_it():
+    from app.services.commit_attribution_service import _first_line, normalize_supplied_range
+
+    assert _first_line("Fix flaky login test\n\nbody") == "Fix flaky login test"
+    assert _first_line("Fix #123: retry on 503 (thanks ada@example.test)") == (
+        "Fix #123: retry on 503 (thanks ada@example.test)"
+    )
+    scrubbed = _first_line(f"temp: use token {TOKEN} for the deploy")
+    assert TOKEN not in scrubbed and scrubbed.startswith("temp: use token ")
+
+    stored = normalize_supplied_range(
+        [{"sha": "a" * 40, "author": "Ada Lovelace", "message": f"wip {TOKEN}", "files": ["src/app.py"]}]
+    )
+    assert TOKEN not in stored[0]["message"] and stored[0]["author"] == "Ada Lovelace"

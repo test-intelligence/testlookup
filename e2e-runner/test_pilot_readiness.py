@@ -1,5 +1,7 @@
 """Pilot evidence policy and command-line checks using synthetic artifacts."""
 
+import ast
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -10,7 +12,7 @@ import pytest
 
 import pilot_readiness
 from release_manifest import APPLICATION_COMPONENTS, COMPONENTS, EXPECTED_SOURCE_NAMES
-from run import IDENTITIES, release_inventory
+from run import CATALOGUE, IDENTITIES, LIVE_CLIENT_JOURNEYS, release_inventory
 
 SOURCE_SHA = "1" * 40
 CONFIG_HASH = "3" * 64
@@ -548,3 +550,47 @@ def test_packet_command_rejects_ambiguous_or_nonfinite_json(artifacts, extra):
         "reason": "Missing or invalid pilot evidence input.",
     }
     assert blocked.stderr == ""
+
+
+def test_every_mapped_live_journey_is_a_test_and_an_implemented_case():
+    """A journey the runner expects by name must exist, or its case can only ever be BLOCKED."""
+    defined = set()
+    for module in sorted((Path(__file__).parent / "live").glob("test_*.py")):
+        defined.update(
+            node.name
+            for node in ast.parse(module.read_text(encoding="utf-8")).body
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+        )
+    assert len(defined) >= len(LIVE_CLIENT_JOURNEYS)
+    for function, case_id in LIVE_CLIENT_JOURNEYS.items():
+        assert function in defined, f"{case_id} is mapped to {function}, which no live module defines"
+        assert CATALOGUE[case_id]["status"] == "implemented", case_id
+    assert len(set(LIVE_CLIENT_JOURNEYS.values())) == len(LIVE_CLIENT_JOURNEYS)
+
+
+def test_readme_counts_are_the_catalogue_and_the_regression_inventory():
+    readme = (Path(__file__).parent / "README.md").read_text(encoding="utf-8")
+    catalogue = Counter(entry["priority"] for entry in CATALOGUE.values())
+    recorded = Counter(release_inventory("regression", "ephemeral")[0].values())
+    assert set(catalogue) == set(recorded) == {"P0", "P1"}
+    assert (
+        f"`catalogue.yaml` holds {len(CATALOGUE)} case IDs across them: "
+        f"{catalogue['P0']} P0 and {catalogue['P1']} P1."
+    ) in readme
+    assert (
+        f"records {sum(recorded.values())} cases: {recorded['P0']} P0 and {recorded['P1']} P1."
+    ) in readme
+
+
+def test_receipt_to_evidence_journey_is_recorded_but_not_required_for_readiness():
+    """TL-GATE-004 runs on the disposable stack as P1. Readiness sign-off does not wait for it."""
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    assert clients["test_jenkins_receipt_to_release_evidence"] == "TL-GATE-004"
+    assert inventory["TL-GATE-004"] == CATALOGUE["TL-GATE-004"]["priority"] == "P1"
+    assert CATALOGUE["TL-GATE-004"]["eligibility"] == "ephemeral-only"
+    assert "TL-GATE-004" not in release_inventory("regression", "external")[0]
+    assert "TL-GATE-004" not in release_inventory("smoke", "ephemeral")[0]
+    assert pilot_readiness.REQUIRED_JOURNEYS == (
+        "TL-AI-002", "TL-CLI-004", "TL-CLI-005", "TL-DEPLOY-001",
+        "TL-GATE-003", "TL-TCM-001", "TL-TCM-002", "TL-TCM-003",
+    )
