@@ -3398,6 +3398,9 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `scim_group_mappings` | `SCIMGroupMapping` | [Fields and constraints](../docs/reference/data-dictionary.md#scim_group_mappings) |
 | `systemic_cluster_epics` | `SystemicClusterEpic` | [Fields and constraints](../docs/reference/data-dictionary.md#systemic_cluster_epics) |
 | `subject_erasure_requests` | `SubjectErasureRequest` | [Fields and constraints](../docs/reference/data-dictionary.md#subject_erasure_requests) |
+| `audit_checkpoints` | `AuditCheckpoint` | [Fields and constraints](../docs/reference/data-dictionary.md#audit_checkpoints) |
+| `audit_prunings` | `AuditPruning` | [Fields and constraints](../docs/reference/data-dictionary.md#audit_prunings) |
+| `audit_stream_cursors` | `AuditStreamCursor` | [Fields and constraints](../docs/reference/data-dictionary.md#audit_stream_cursors) |
 
 ## Cross-run insights and expected run cadences (migrations 0243 / 0244, W23a)
 
