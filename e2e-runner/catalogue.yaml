@@ -380,6 +380,19 @@
     "oracle": "One grounded generation over an indexed synthetic requirement is held at the fixture model. Generation is paused for the project and a fresh request is refused while the first is still held. Once released, the admitted request saves one Draft that cites only that requirement's source, an independent reviewer reads the same Draft, batch and coverage, and the separate review lifecycle approves it."
   },
   {
+    "id": "TL-TCM-004",
+    "title": "Generated Drafts are accepted or rejected, then reviewed and activated by other people",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "QA_ENGINEER + QA_LEAD + ADMIN",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "Five indexed synthetic requirements produce five Drafts, each citing only its own source; the same request without persist saves none. The author accepts one Draft with a correction: it gets a new version and stays a Draft that a project requiring review will not activate. A second person rejects another with a reason, a Draft that entered review without a disposition can no longer get one, and a batch accept is refused whole when one of its cases already has a disposition. In the separate review a stale version is refused, exactly one of two concurrent claims succeeds, and neither the author nor the reviewer who lost the claim can approve. The claimant approves, the author activates, and the versions, the citation and the review record are read back. An edit after approval is reviewed again, and with review turned off an accepted Draft is activated directly."
+  },
+  {
     "id": "TL-CLI-005",
     "title": "Revoked Jenkins writer leaves its accepted upload recoverable",
     "journey": "J02",

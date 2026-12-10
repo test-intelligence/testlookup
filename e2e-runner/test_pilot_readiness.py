@@ -594,3 +594,26 @@ def test_receipt_to_evidence_journey_is_recorded_but_not_required_for_readiness(
         "TL-AI-002", "TL-CLI-004", "TL-CLI-005", "TL-DEPLOY-001",
         "TL-GATE-003", "TL-TCM-001", "TL-TCM-002", "TL-TCM-003",
     )
+
+
+def test_generated_draft_review_journey_is_p1_and_runs_after_the_required_draft_journeys():
+    """TL-TCM-004 is recorded on the disposable stack only, and readiness does not wait for it.
+
+    It shares the fixture index, the embedder and the generation flag with
+    TL-TCM-002 and TL-TCM-003. pytest runs the live modules in file-name order,
+    so its module has to sort after theirs: whatever it leaves behind must not
+    be able to reach a journey that readiness requires.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    assert clients["test_generated_drafts_are_disposed_reviewed_and_activated"] == "TL-TCM-004"
+    assert inventory["TL-TCM-004"] == CATALOGUE["TL-TCM-004"]["priority"] == "P1"
+    assert CATALOGUE["TL-TCM-004"]["eligibility"] == "ephemeral-only"
+    assert "TL-TCM-004" not in release_inventory("regression", "external")[0]
+    assert "TL-TCM-004" not in release_inventory("smoke", "ephemeral")[0]
+    assert "TL-TCM-004" not in pilot_readiness.REQUIRED_JOURNEYS
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert position["TL-TCM-004"] > max(position["TL-TCM-002"], position["TL-TCM-003"])

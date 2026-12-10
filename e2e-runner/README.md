@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 39 case IDs across them: 24 P0 and 15 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 74 cases: 59 P0 and 15 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 40 case IDs across them: 24 P0 and 16 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 75 cases: 59 P0 and 16 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -222,6 +222,21 @@ still held, releases it, and reads the saved Draft, batch, coverage and review
 lifecycle with a second actor. **TL-TCM-002** covers refusal and the manual
 case.
 
+**TL-TCM-004** uses the index control without the hold. It files five
+synthetic requirements, one knowledge source each, and generates one cited
+Draft per requirement. It then follows what people do with generated Drafts.
+The author accepts one with a correction, a second person rejects one with a
+reason, and a batch accept takes two more. The corrected Draft goes through
+the separate review with a stale version, two reviewers claiming at once, and
+approval attempts by the author and by the reviewer who lost the claim. After
+approval and activation it reads back the versions, the saved citation and the
+review record, edits the active case and has it reviewed again. Last, it
+turns review off for the project and activates an accepted Draft directly. It
+runs after TL-TCM-003 and TL-TCM-002, and the pilot readiness check does not
+require it. It does not cover the user interface, imported cases or a real
+model, and it asserts nothing about activating a generated Draft that nobody
+accepted.
+
 Pilot triage and advisory release evidence read existing records and create
 no report jobs. Verify those reads on the paused profile. If the profile
 also uses legacy report generation, identify its separate admission control
@@ -286,7 +301,10 @@ Give the case a stable TL ID, priority, journey, area, role, tier and environmen
 **TL-TCM-002** checks the paused grounded-generation boundary with authorized
 manual case readback and review. **TL-TCM-003** checks a successful grounded
 generation admitted before the pause, against the release fixture's model and
-index. Neither measures a real model: that needs an approved model lane.
+index. **TL-TCM-004** checks what happens to generated Drafts afterwards:
+acceptance with a correction, rejection, batch acceptance, the separate
+two-person review, activation and re-review after an edit. None of the three
+measures a real model: that needs an approved model lane.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.
 
