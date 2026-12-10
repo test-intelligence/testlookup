@@ -48,6 +48,29 @@ class _Redis:
         return self.data.pop(key, None)
 
 
+@pytest.fixture(autouse=True)
+def _github_resolves_to_a_public_address(monkeypatch):
+    """Answer the egress check's lookup of ``api.github.com`` here, not from the network.
+
+    The check refuses a host when any address it resolves to is not public.
+    Asked of the runner's resolver, the answer for ``api.github.com`` is
+    whatever that network returns that minute, and these tests are about the
+    routes, not about GitHub's DNS. Every other name is resolved as before.
+    """
+    import socket
+
+    from app.services import url_safety
+
+    real = socket.getaddrinfo
+
+    def _lookup(host, port, *args, **kwargs):
+        if host == "api.github.com":
+            return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("140.82.112.6", port))]
+        return real(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(url_safety.socket, "getaddrinfo", _lookup)
+
+
 def _dsn() -> str:
     value = os.getenv("TESTLOOKUP_POSTGRES_TEST_DSN", "").strip()
     if not value:
