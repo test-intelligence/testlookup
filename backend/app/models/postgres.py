@@ -8915,3 +8915,77 @@ class UploadDispatchReceipt(Base):
     payload_deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class AuditCheckpoint(Base):
+    """A signed digest of one stretch of an audit table (migration 0274).
+
+    One chain per audit table. Each row covers the audit rows whose
+    ``created_at`` falls in ``(window_start, window_end]`` and records how many
+    there were and the sum of their digests, so a row changed, removed or
+    added afterwards no longer adds up. ``hash`` covers this row's fields and
+    the previous row's ``hash``; ``signature`` is the deployment's signing key
+    over ``hash``. See ``app/services/audit_seal.py``.
+    """
+    __tablename__ = "audit_checkpoints"
+    __table_args__ = (
+        UniqueConstraint("table_name", "seq", name="uq_audit_checkpoints_table_seq"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    table_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    window_start: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Hex of the sum of the rows' digests (see audit_seal.SUM_BITS).
+    rows_sum: Mapped[str] = mapped_column(Text, nullable=False)
+    prev_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    key_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    signature: Mapped[str] = mapped_column(Text, nullable=False)
+    sealed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False,
+    )
+
+
+class AuditPruning(Base):
+    """What the retention purge removed from a sealed stretch (migration 0274).
+
+    Written in the purge's own transaction, before its DELETE: the number of
+    rows that left the checkpoint ``(table_name, checkpoint_seq)`` and the sum
+    of their digests, so the checkpoint still adds up after a purge that was
+    meant to happen. ``signature`` is empty when no signing key could be read
+    at the time; the verifier reports such a stretch separately.
+    """
+    __tablename__ = "audit_prunings"
+    __table_args__ = (
+        Index("ix_audit_prunings_table_seq", "table_name", "checkpoint_seq"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    table_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    checkpoint_seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    removed_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    removed_sum: Mapped[str] = mapped_column(Text, nullable=False)
+    key_id: Mapped[Optional[str]] = mapped_column(String(64))
+    signature: Mapped[Optional[str]] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False,
+    )
+
+
+class AuditStreamCursor(Base):
+    """How far each audit table has been sent to the collector (migration 0274).
+
+    One row per table, written by ``app/services/audit_stream.py`` after the
+    collector accepts a batch: the timestamp and id of the last row sent.
+    """
+    __tablename__ = "audit_stream_cursors"
+
+    table_name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False,
+    )

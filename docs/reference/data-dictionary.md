@@ -32,6 +32,9 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 | [ai_feedback](#ai_feedback) | AIFeedback | 12 |
 | [api_keys](#api_keys) | ApiKey | 12 |
 | [app_settings](#app_settings) | AppSetting | 6 |
+| [audit_checkpoints](#audit_checkpoints) | AuditCheckpoint | 12 |
+| [audit_prunings](#audit_prunings) | AuditPruning | 8 |
+| [audit_stream_cursors](#audit_stream_cursors) | AuditStreamCursor | 4 |
 | [canonical_test_cases](#canonical_test_cases) | CanonicalTestCase | 20 |
 | [chat_messages](#chat_messages) | ChatMessage | 6 |
 | [chat_sessions](#chat_sessions) | ChatSession | 9 |
@@ -1180,6 +1183,87 @@ Constraints and indexes:
 - `ForeignKeyConstraint` `unnamed`: `secret_ref_id`
 - `ForeignKeyConstraint` `unnamed`: `updated_by`
 - `PrimaryKeyConstraint` `unnamed`: `key`
+
+## audit_checkpoints
+
+[backend/app/models/postgres.py:8920](../../backend/app/models/postgres.py#L8920)
+
+A signed digest of one stretch of an audit table (migration 0274).
+
+One chain per audit table. Each row covers the audit rows whose
+``created_at`` falls in ``(window_start, window_end]`` and records how many
+there were and the sum of their digests, so a row changed, removed or
+added afterwards no longer adds up. ``hash`` covers this row's fields and
+the previous row's ``hash``; ``signature`` is the deployment's signing key
+over ``hash``. See ``app/services/audit_seal.py``.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `UUID` | False | True | `application=uuid4` |  |
+| `table_name` | `VARCHAR(40)` | False | False | `—` |  |
+| `seq` | `INTEGER` | False | False | `—` |  |
+| `window_start` | `DATETIME` | True | False | `—` |  |
+| `window_end` | `DATETIME` | False | False | `—` |  |
+| `row_count` | `INTEGER` | False | False | `—` |  |
+| `rows_sum` | `TEXT` | False | False | `—` |  |
+| `prev_hash` | `VARCHAR(64)` | True | False | `—` |  |
+| `hash` | `VARCHAR(64)` | False | False | `—` |  |
+| `key_id` | `VARCHAR(64)` | False | False | `—` |  |
+| `signature` | `TEXT` | False | False | `—` |  |
+| `sealed_at` | `DATETIME` | False | False | `server=now()` |  |
+
+Constraints and indexes:
+
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- `UniqueConstraint` `uq_audit_checkpoints_table_seq`: `table_name, seq`
+
+## audit_prunings
+
+[backend/app/models/postgres.py:8952](../../backend/app/models/postgres.py#L8952)
+
+What the retention purge removed from a sealed stretch (migration 0274).
+
+Written in the purge's own transaction, before its DELETE: the number of
+rows that left the checkpoint ``(table_name, checkpoint_seq)`` and the sum
+of their digests, so the checkpoint still adds up after a purge that was
+meant to happen. ``signature`` is empty when no signing key could be read
+at the time; the verifier reports such a stretch separately.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `UUID` | False | True | `application=uuid4` |  |
+| `table_name` | `VARCHAR(40)` | False | False | `—` |  |
+| `checkpoint_seq` | `INTEGER` | False | False | `—` |  |
+| `removed_count` | `INTEGER` | False | False | `—` |  |
+| `removed_sum` | `TEXT` | False | False | `—` |  |
+| `key_id` | `VARCHAR(64)` | True | False | `—` |  |
+| `signature` | `TEXT` | True | False | `—` |  |
+| `recorded_at` | `DATETIME` | False | False | `server=now()` |  |
+
+Constraints and indexes:
+
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- Index `ix_audit_prunings_table_seq` (unique=False): `audit_prunings.table_name, audit_prunings.checkpoint_seq`; options `{}`
+
+## audit_stream_cursors
+
+[backend/app/models/postgres.py:8978](../../backend/app/models/postgres.py#L8978)
+
+How far each audit table has been sent to the collector (migration 0274).
+
+One row per table, written by ``app/services/audit_stream.py`` after the
+collector accepts a batch: the timestamp and id of the last row sent.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `table_name` | `VARCHAR(40)` | False | True | `—` |  |
+| `last_at` | `DATETIME` | False | False | `—` |  |
+| `last_id` | `UUID` | True | False | `—` |  |
+| `updated_at` | `DATETIME` | False | False | `server=now(); onupdate=now()` |  |
+
+Constraints and indexes:
+
+- `PrimaryKeyConstraint` `unnamed`: `table_name`
 
 ## canonical_test_cases
 

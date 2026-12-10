@@ -174,6 +174,10 @@ class _FakeDB:
         s = str(stmt)
         # The overridden decisions of the runs about to be deleted, copied to
         # the audit log first (release_override_record). None in these worlds.
+        # The purge asks which sealed stretches its audit deletes touch
+        # (audit_seal.record_pruning). Nothing is sealed in these worlds.
+        if "FROM audit_checkpoints" in s:
+            return _Rows([])
         if "FROM release_decisions JOIN test_runs" in s:
             return _Rows(getattr(self, "overridden_decisions", []))
         # W22b (deliberate): the resolver's instance read (ACT-06 W-1).

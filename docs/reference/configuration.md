@@ -289,6 +289,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_OPENSHIFT` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_PROMETHEUS` | `str` | `''` |
+| `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_AUDIT_STREAM` | `str` | `''` |
 | `HTTP_VERIFY_TLS` | `bool` | `True` |
 | `HTTP_CA_BUNDLE` | `Optional[str]` | `None` |
 | `WEBHOOK_SECRET` | `str` | `'change-me-webhook-secret'` |
@@ -311,6 +312,9 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `METRICS_TOKEN_FILE` | `str` | `''` |
 | `API_DOCS_ENABLED` | `bool` | `True` |
 | `ERASURE_LEDGER_DIR` | `str` | `''` |
+| `AUDIT_SEAL_ENABLED` | `bool` | `False` |
+| `AUDIT_STREAM_URL` | `str` | `''` |
+| `AUDIT_STREAM_SECRET` | `str` | `''` |
 | `SECURITY_BASELINE` | `Literal['off', 'strict']` | `'off'` |
 | `LOG_LEVEL` | `str` | `'INFO'` |
 | `LOG_FORMAT` | `Literal['json', 'text']` | `'json'` |

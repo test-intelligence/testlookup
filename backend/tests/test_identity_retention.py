@@ -19,7 +19,7 @@ from app.core.deps import (
 from app.db.postgres import get_db
 from app.models.identity_retention import ROUTINE_EVENT_TYPES, IdentityRetentionDocument
 from app.models.postgres import (
-    AppSetting, FederatedIdentity, IdentityEvent, InstanceRetentionPolicy, SettingsAuditLog, User,
+    AppSetting, AuditCheckpoint, AuditPruning, FederatedIdentity, IdentityEvent, InstanceRetentionPolicy, SettingsAuditLog, User,
 )
 from app.routers.identity_events import router
 from app.services import identity_retention_service as service
@@ -43,7 +43,9 @@ async def world(tmp_path, monkeypatch):
     async with engine.begin() as connection:
         await connection.run_sync(users.create)
         for table in (AppSetting.__table__, IdentityEvent.__table__, SettingsAuditLog.__table__,
-                      FederatedIdentity.__table__, InstanceRetentionPolicy.__table__):
+                      FederatedIdentity.__table__, InstanceRetentionPolicy.__table__,
+                      # The purge asks which sealed stretches its deletes touch.
+                      AuditCheckpoint.__table__, AuditPruning.__table__):
             await connection.run_sync(table.create)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     principal, local, admin = uuid.uuid4(), uuid.uuid4(), actor()
