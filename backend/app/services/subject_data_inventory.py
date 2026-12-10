@@ -515,6 +515,9 @@ _MODEL = "a model / agent / stage / provider name — not a person"
 _TEAM = "a team / service / repository / group name — not a person"
 NOT_A_PERSON: dict[str, str] = {
     "projects.pseudonymise_commit_authors": "a project setting (a boolean), not a person",
+    "audit_checkpoints.table_name": "the name of the audit table a checkpoint covers, not a person",
+    "audit_prunings.table_name": "the name of the audit table a purge removed rows from, not a person",
+    "audit_stream_cursors.table_name": "the name of the audit table a position belongs to, not a person",
     "agent_investigations.triggered_by": f"{_KIND} (manual | auto:newly_failing | auto:gate_no_go)",
     "agent_invocations.stage_name": _MODEL,
     "agent_pipeline_runs.lease_owner": _LEASE,

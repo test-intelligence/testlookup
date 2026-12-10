@@ -986,6 +986,7 @@ class Settings(BaseSettings):
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK: str = ""
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_OPENSHIFT: str = ""
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_PROMETHEUS: str = ""
+    INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_AUDIT_STREAM: str = ""
     # Default to strict certificate verification. Operators with self-signed
     # internal CAs should set HTTP_CA_BUNDLE to the PEM path instead of
     # disabling verification. HTTP_VERIFY_TLS=false is intended only for
@@ -1084,6 +1085,23 @@ class Settings(BaseSettings):
     # erased but the restored database shows as not. Empty (the default): no
     # ledger is kept and a restore silently brings erased people back.
     ERASURE_LEDGER_DIR: str = ""
+    # true makes the hourly maintenance task seal the audit tables: a signed
+    # checkpoint over the audit rows written since the last one, chained to
+    # the one before, so a row changed or removed in the database afterwards
+    # shows when the chain is verified (scripts/verify_audit_seal.py). false
+    # (the default) seals nothing new; what was sealed before stays verifiable
+    # and the retention purge keeps recording what it removes from it.
+    AUDIT_SEAL_ENABLED: bool = False
+    # An https endpoint the operator runs (a SIEM or log collector). With
+    # both set, the hourly maintenance task posts the audit rows written since
+    # its last run, and the signed checkpoints over them, as JSON signed with
+    # HMAC-SHA256 under the secret (X-TestLookup-Signature). The rows carry
+    # names, addresses and before/after values. Public addresses only, unless
+    # the exact origin is in INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_AUDIT_STREAM;
+    # with AI_OFFLINE_MODE on, only such a listed origin is used. Empty (the
+    # default): nothing is sent.
+    AUDIT_STREAM_URL: str = ""
+    AUDIT_STREAM_SECRET: str = ""
     # "strict" makes the process refuse to start on the configuration faults
     # listed in app/core/security_posture.py (development mode, open API
     # documentation in production, fail-open revocation, development sign-in
