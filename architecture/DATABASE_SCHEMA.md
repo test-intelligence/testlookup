@@ -8,7 +8,7 @@
 > reference with the extractor in `architecture/` after model changes — see
 > [Keeping these docs current](#keeping-these-docs-current).
 
-PostgreSQL is the **relational system of record** (139 declared tables, Alembic head `0193`). Authority is distributed by data type: published decision-report bodies and evidence are also stored in MongoDB, and original uploads/artifacts in object storage. These stores are not all disposable caches. See the current [data architecture](../docs/architecture/data-model.md) and [backup guidance](../docs/operations/deployment.md); this historical document focuses on relational structure.
+PostgreSQL is the **relational system of record**; the generated [data dictionary](../docs/reference/data-dictionary.md) lists every declared table and the [migration inventory](../docs/reference/migrations.md) every Alembic revision. Authority is distributed by data type: published decision-report bodies and evidence are also stored in MongoDB, and original uploads/artifacts in object storage. These stores are not all disposable caches. See the current [data architecture](../docs/architecture/data-model.md) and [backup guidance](../docs/operations/deployment.md); this historical document focuses on relational structure.
 
 ## Storage responsibilities at a glance
 
@@ -16,7 +16,7 @@ PostgreSQL is the **relational system of record** (139 declared tables, Alembic 
 |-------|-------|------------------|
 | **PostgreSQL** | Users, projects, runs, test cases, AI pipeline results, defects, releases, authored test cases, audit | **Yes** — relational system of record |
 | **MongoDB** | Raw/sanitized evidence, API and AI payloads, pod events, run summaries, published decision reports/attempts and live timelines | Authoritative for stored document bodies/evidence; relational authority remains in PostgreSQL |
-| **Redis** | Celery broker + result backend, live-session state (hashes/sorted-sets), live-event Streams, the AI-pipeline debounce queue, feature-flag + analysis-mode cache | No — ephemeral / in-flight |
+| **Redis** | Celery broker + result backend, live-session state (hashes/sorted-sets), live-event Streams, task de-duplication keys, feature-flag + analysis-mode cache | No — ephemeral / in-flight |
 | **MinIO (S3)** | Raw uploaded report files, generated report PDFs, compliance-pack ZIPs, RAG knowledge docs, training-data exports | Authoritative payload/artifact storage; some derived objects can be regenerated |
 | **ChromaDB** | Per-project embeddings for semantic search (optional) | No — derived index |
 
@@ -949,7 +949,7 @@ verify against `backend/app/db/mongo.py`, `redis_client.py`, `storage.py`,
 | `testlookup:stream:dlq` | Stream | Dead-letter for events that exhausted the retry budget |
 | `session::{session_id}` | Hash | Per-live-session state (status, run_id, counters) |
 | `session::{session_id}:tests` | Sorted Set | Buffered per-test events (capped, drained mid-session) |
-| `ai_pipeline_queue:{project_id}` | Sorted Set | Debounced run ids awaiting the AI pipeline (Phase 3 debouncer) |
+| `testlookup:dedup:pipeline:{run_id}:{workflow}` | String | Admission key (2 h TTL): a second automatic AI pipeline for the same run and workflow is dropped. Runs awaiting the pipeline are rows in PostgreSQL's `run_downstream_outbox`, not a Redis queue |
 | `config:analysis_mode` | String | Cached analysis-mode override |
 | Celery broker / result backend | — | `REDIS_URL` (db 0) broker, result backend (db 1) |
 
@@ -1001,7 +1001,7 @@ After changing `models/postgres.py`:
 ---
 ## Full schema reference
 
-Generated incrementally from `backend/app/models/postgres.py` — **152 of 157 declared tables** are currently documented. The extractor reports the remaining historical gaps. Types are the SQLAlchemy column types (PostgreSQL dialect). `PK`=primary key, `FK →`=foreign key target, `NN`=NOT NULL, `U`=unique, `IX`=indexed, `def`=has default/server_default.
+Generated incrementally from `backend/app/models/postgres.py`. Every declared table is named in this file: the older ones have a full entry below, and the tables added since are listed under [Current-schema additions](#current-schema-additions-2026-09-18) and the sections after it, with their fields in the generated [data dictionary](../docs/reference/data-dictionary.md). `python scripts/gen_schema_docs.py --check` fails when a declared table is not named here. Types are the SQLAlchemy column types (PostgreSQL dialect). `PK`=primary key, `FK →`=foreign key target, `NN`=NOT NULL, `U`=unique, `IX`=indexed, `def`=has default/server_default.
 
 ### Identity, Tenancy & Access
 
@@ -3390,6 +3390,14 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `project_data_jobs` | `ProjectDataJob` | [Fields and constraints](../docs/reference/data-dictionary.md#project_data_jobs) |
 | `subject_rights_jobs` | `SubjectRightsJob` | [Fields and constraints](../docs/reference/data-dictionary.md#subject_rights_jobs) |
 | `upload_dispatch_receipts` | `UploadDispatchReceipt` | [Fields and constraints](../docs/reference/data-dictionary.md#upload_dispatch_receipts) |
+| `agent_permission_grants` | `AgentPermissionGrant` | [Fields and constraints](../docs/reference/data-dictionary.md#agent_permission_grants) |
+| `suite_membership_parity_runs` | `SuiteMembershipParityRun` | [Fields and constraints](../docs/reference/data-dictionary.md#suite_membership_parity_runs) |
+| `password_reset_tokens` | `PasswordResetToken` | [Fields and constraints](../docs/reference/data-dictionary.md#password_reset_tokens) |
+| `scim_groups` | `SCIMGroup` | [Fields and constraints](../docs/reference/data-dictionary.md#scim_groups) |
+| `scim_group_members` | `SCIMGroupMember` | [Fields and constraints](../docs/reference/data-dictionary.md#scim_group_members) |
+| `scim_group_mappings` | `SCIMGroupMapping` | [Fields and constraints](../docs/reference/data-dictionary.md#scim_group_mappings) |
+| `systemic_cluster_epics` | `SystemicClusterEpic` | [Fields and constraints](../docs/reference/data-dictionary.md#systemic_cluster_epics) |
+| `subject_erasure_requests` | `SubjectErasureRequest` | [Fields and constraints](../docs/reference/data-dictionary.md#subject_erasure_requests) |
 
 ## Cross-run insights and expected run cadences (migrations 0243 / 0244, W23a)
 

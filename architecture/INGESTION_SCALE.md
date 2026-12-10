@@ -17,7 +17,7 @@ ingest path:
 | Unbounded live buffers | per-run **buffer cap** (LTRIM) |
 | Long sessions outliving the cap | incremental **drainer** |
 | Persist crashing silently | **DLQ** + recovery beats |
-| LLM cost blow-up on high volume | **debouncer**, **budget gate**, **sampling** |
+| LLM cost blow-up on high volume | one pipeline per run (**outbox** and admission key), **budget gate**, **sampling** |
 
 ## 1. The admission gate (two layers, order matters)
 
@@ -127,15 +127,30 @@ already exists in that project, so the write is idempotent per
 
 Ingestion volume must not translate 1:1 into LLM spend:
 
-- **Debouncer** (`services/ai_pipeline_debouncer.py`) — bursts of run
-  completions are grouped by project; one pipeline is fanned out per run with
-  the budget's `mode_override` baked in, instead of dispatching on every event.
-- **Budget gate** — a per-project daily cost budget (default $10/project/day)
-  consulted at fan-out; over budget, the pipeline downgrades mode (LLM → ML/
-  rules) rather than silently spending.
-- **High-volume sampling** — `HIGH_VOLUME_SAMPLE_EVERY_N` (default 2 = 50%)
-  samples which high-volume runs get full analysis; `N=1` disables sampling.
-  Sampling is logged, never silent.
+- **One pipeline per run, through the outbox.** There is no debouncer.
+  `finalize_run()` stages one `agent_pipeline` operation in
+  `run_downstream_outbox` when the run asked for analysis (`run_ai`,
+  default on). The `relay_run_downstream_outbox` beat publishes staged rows to
+  the `ai_analysis` queue once a minute. A second automatic trigger for the
+  same run and workflow is dropped for two hours by the admission key
+  `testlookup:dedup:pipeline:{run_id}:{workflow}`. A person's trigger
+  (`POST /api/v1/agents/pipelines/trigger`) is not held back by that key; only
+  the same person's repeat within two minutes is dropped.
+- **Budget gate.** With the `llm_cost_budget` flag on, a project that has a
+  quota (`project_llm_quota`, `hard_cap_usd` above zero) is checked against
+  its spend for the calendar month (UTC) when the pipeline starts. Past
+  `soft_warn_threshold_pct` of the cap the project's `at_cap_action` applies:
+  warn only, downgrade to the ML classifier, downgrade to rules, or block LLM
+  work. At 100 % of the cap LLM work is blocked whatever the action. A project
+  with no quota, or a cap of zero, has no limit: there is no built-in default
+  budget. See [feature flags](../docs/operations/feature-flags.md).
+- **High-volume sampling.** A project that sustains
+  `HIGH_VOLUME_TESTS_PER_MINUTE` (default 1,000) live test events a minute for
+  `HIGH_VOLUME_CONSECUTIVE_MINUTES` (default 3) is flagged, and
+  `persist_live_session` then stores one test row in
+  `HIGH_VOLUME_SAMPLE_EVERY_N` (default 2); `1` disables sampling. Run totals
+  stay exact because they come from the live counters, and each sampled run is
+  logged.
 
 ## 7. The scaled path end-to-end
 
@@ -153,8 +168,9 @@ flowchart TB
     SHARD --> PG
     SHARD -. failure .-> DLQ["DLQ + auto-recovery beat<br/>(re-stage event_archive)"]
     DLQ -.-> SHARD
-    PG --> DEB["AI debouncer<br/>group by project"]
-    DEB --> BUDGET{"cost budget /<br/>sampling"}
+    PG --> OUTBOX[("run_downstream_outbox<br/>one agent_pipeline row per run")]
+    OUTBOX --> RELAY["relay beat (1 min)<br/>to the ai_analysis queue"]
+    RELAY --> BUDGET{"project LLM quota<br/>(monthly cap)"}
     BUDGET --> PIPE["analysis pipeline<br/>(mode possibly downgraded)"]
 ```
 
