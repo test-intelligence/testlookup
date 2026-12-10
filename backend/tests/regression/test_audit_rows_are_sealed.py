@@ -276,3 +276,15 @@ async def test_without_a_usable_signing_key_nothing_is_sealed(db, monkeypatch):
     monkeypatch.setattr(compliance_signing, "active_signing_key", _none)
     assert await audit_seal.seal(db, now=NOW) == {}
     assert (await db.execute(select(AuditCheckpoint))).first() is None
+
+
+async def test_with_a_trust_list_a_checkpoint_signed_by_an_unlisted_key_is_reported(db, monkeypatch):
+    from app.core.config import settings
+
+    db.add(_access(60))
+    await db.flush()
+    await audit_seal.seal(db, now=NOW)
+    assert await _problems(db) == []
+
+    monkeypatch.setattr(settings, "COMPLIANCE_TRUSTED_KEY_IDS", "k-ffffffffffffffff")
+    assert await _problems(db) == ["signature_invalid"]

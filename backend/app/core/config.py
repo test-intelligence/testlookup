@@ -1091,6 +1091,12 @@ class Settings(BaseSettings):
     # shows when the chain is verified (scripts/verify_audit_seal.py). false
     # (the default) seals nothing new; what was sealed before stays verifiable
     # and the retention purge keeps recording what it removes from it.
+    # Comma-separated signing-key ids (k-...). When set, a compliance pack or
+    # an audit checkpoint verifies only against these keys, so a key row
+    # added to the database by someone with access to it verifies nothing.
+    # After rotating the signing key, add the new id here. Empty (the
+    # default): every key row in the database is trusted, as before.
+    COMPLIANCE_TRUSTED_KEY_IDS: str = ""
     AUDIT_SEAL_ENABLED: bool = False
     # An https endpoint the operator runs (a SIEM or log collector). With
     # both set, the hourly maintenance task posts the audit rows written since

@@ -253,8 +253,9 @@ async def test_rotate_retires_the_old_key_destroys_its_secret_and_old_signatures
     assert secrets[old.key_id].rotation_status == "expired"
     assert secrets[new.key_id].rotation_status == "active"
     assert active is not None and active.key_id == new.key_id
-    # One audit row, field names only.
-    assert [(a.setting_key, a.action, a.changed_fields, a.actor_id) for a in audit] == [
+    # The first key's creation and the rotation, field names only.
+    assert sorted((a.setting_key, a.action, a.changed_fields, a.actor_id) for a in audit) == [
+        (signing.AUDIT_SETTING_KEY, "created", ["key_id"], admin.id),
         (signing.AUDIT_SETTING_KEY, "secret_rotated", ["key_id"], admin.id),
     ]
     # The old public key is kept, so a pack signed before the rotation verifies.
@@ -300,3 +301,36 @@ def test_the_signed_statement_and_the_key_id():
         "format_version", "algorithm", "statement", "pack_id", "manifest_sha256", "key_id", "signed_at", "signature",
     }
     assert (doc["algorithm"], doc["statement"], doc["format_version"]) == ("ed25519", "testlookup-compliance-pack-v1", 1)
+
+
+async def test_with_a_trust_list_only_listed_keys_verify(session_factory, admin, monkeypatch):
+    """A key row added to the database is not a key the operator trusts."""
+    from app.core.config import settings
+
+    async with session_factory() as db:
+        mine = await signing.active_signing_key(db, actor=admin, create=True)
+        db.add(ComplianceSigningKey(
+            key_id="k-0000000000000000", algorithm="ed25519", public_key_pem="planted",
+            created_at=datetime.now(timezone.utc), retired_at=datetime.now(timezone.utc),
+        ))
+        await db.commit()
+    assert mine is not None
+
+    async with session_factory() as db:
+        assert set(await signing.public_keys(db)) == {mine.key_id, "k-0000000000000000"}
+        monkeypatch.setattr(settings, "COMPLIANCE_TRUSTED_KEY_IDS", f" {mine.key_id} ,")
+        assert set(await signing.public_keys(db)) == {mine.key_id}
+        monkeypatch.setattr(settings, "COMPLIANCE_TRUSTED_KEY_IDS", "k-ffffffffffffffff")
+        assert await signing.public_keys(db) == {}
+
+
+async def test_the_first_key_is_recorded_in_the_audit_log_once(session_factory, admin):
+    async with session_factory() as db:
+        first = await signing.active_signing_key(db, actor=admin, create=True)
+        await signing.active_signing_key(db, actor=admin, create=True)
+        await db.commit()
+    async with session_factory() as db:
+        audit = await _rows(db, SettingsAuditLog)
+    assert first is not None
+    assert [(a.action, a.changed_fields, a.actor_id) for a in audit] == [("created", ["key_id"], admin.id)]
+    assert first.key_id not in repr([(a.changed_fields, a.reason) for a in audit])

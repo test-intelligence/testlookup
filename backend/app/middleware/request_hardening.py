@@ -347,6 +347,28 @@ RESPONSE_SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
 )
 
 
+#: Sent on an API JSON answer that says nothing about caching itself.
+NO_STORE_HEADER: tuple[bytes, bytes] = (b"cache-control", b"no-store")
+
+
+def _is_uncached_api_json(scope: Scope, headers: list[tuple[bytes, bytes]], present: set[bytes]) -> bool:
+    """An ``/api/`` JSON answer with no caching headers of its own.
+
+    API answers carry project data and personal data. Without a directive a
+    shared proxy or the browser's history may keep one after sign-out. A route
+    that set ``Cache-Control`` or an ``ETag`` has made its own decision (the
+    analytics endpoints revalidate with 304) and is left alone.
+    """
+    if not str(scope.get("path") or "").startswith("/api/"):
+        return False
+    if b"cache-control" in present or b"etag" in present:
+        return False
+    for name, value in headers:
+        if bytes(name).lower() == b"content-type":
+            return bytes(value).lower().startswith(b"application/json")
+    return False
+
+
 class ResponseSecurityHeadersMiddleware:
     """Send the browser security headers on every http answer of the backend.
 
@@ -375,6 +397,8 @@ class ResponseSecurityHeadersMiddleware:
                 headers = list(message.get("headers") or [])
                 present = {bytes(name).lower() for name, _ in headers}
                 missing = [pair for pair in RESPONSE_SECURITY_HEADERS if pair[0] not in present]
+                if _is_uncached_api_json(scope, headers, present):
+                    missing.append(NO_STORE_HEADER)
                 if missing:
                     message = {**message, "headers": headers + missing}
             await send(message)

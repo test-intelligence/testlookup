@@ -180,7 +180,10 @@ async def test_a_pack_signed_before_a_rotation_still_verifies(factory):
     assert new.key_id != old.key_id and active is not None and active.key_id == new.key_id
     assert set(keys) == {old.key_id, new.key_id}
     assert tuple(retired_secret) == (None, "expired"), "the retired private key is destroyed"
-    assert [tuple(a) for a in audit] == [("compliance_signing_key", "secret_rotated")]
+    # The first key's creation, then the rotation.
+    assert sorted(tuple(a) for a in audit) == [
+        ("compliance_signing_key", "created"), ("compliance_signing_key", "secret_rotated"),
+    ]
     result = verify.verify_pack_bytes(
         blob, recorded_manifest_sha256=digest, public_keys=keys, pack_id=pack_id,
         record_signature=signature, record_signing_key_id=old.key_id,

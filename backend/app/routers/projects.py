@@ -154,6 +154,41 @@ def refuse_jira_key_change(current_user: User, current: str | None, requested: s
     raise HTTPException(status_code=403, detail=JIRA_KEY_NEEDS_ADMIN_DETAIL)
 
 
+#: The project fields that decide what the deployment's shared Splunk and
+#: OpenShift credentials read for a project, and what a refused caller is told.
+INTEGRATION_REACH_FIELDS: dict[str, str] = {
+    "splunk_index": (
+        "Only an instance administrator can set or change a project's Splunk index: it decides which "
+        "index the shared Splunk account searches for this project. Leave it as it is, or ask an "
+        "administrator to change it."
+    ),
+    "ocp_namespace": (
+        "Only an instance administrator can set or change a project's OpenShift namespace: it decides "
+        "which namespace the shared cluster account reads pods and logs from for this project. Leave "
+        "it as it is, or ask an administrator to change it."
+    ),
+}
+
+
+def refuse_integration_reach_change(
+    current_user: User, field: str, current: str | None, requested: str | None,
+) -> None:
+    """403 when ``requested`` differs from ``current`` and the caller is not an instance ADMIN.
+
+    The same rule as ``refuse_jira_key_change``, for the same reason: the
+    Splunk index and the OpenShift namespace are read with the deployment's
+    one credential, so a QA_LEAD who could set them could point their project
+    at another team's logs or pods. Re-sending the stored value is not a
+    change. An API key bound to one project is refused whatever its owner's
+    role.
+    """
+    if (requested or "").strip() == (current or "").strip():
+        return
+    if _role_value(current_user) == UserRole.ADMIN.value and _api_key_bound_project(current_user) is None:
+        return
+    raise HTTPException(status_code=403, detail=INTEGRATION_REACH_FIELDS[field])
+
+
 @router.post(
     "",
     response_model=ProjectResponse,
@@ -166,6 +201,8 @@ async def create_project(
     current_user: User = Depends(get_current_active_user),
 ):
     refuse_jira_key_change(current_user, None, payload.jira_project_key)
+    for reach_field in INTEGRATION_REACH_FIELDS:
+        refuse_integration_reach_change(current_user, reach_field, None, getattr(payload, reach_field, None))
     existing = await db.execute(select(Project).where(Project.slug == payload.slug))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail=f"Project with slug '{payload.slug}' already exists")
@@ -235,6 +272,11 @@ async def update_project(
     updates = payload.model_dump(exclude_none=True)
     if "jira_project_key" in updates:
         refuse_jira_key_change(current_user, project.jira_project_key, updates["jira_project_key"])
+    for reach_field in INTEGRATION_REACH_FIELDS:
+        if reach_field in updates:
+            refuse_integration_reach_change(
+                current_user, reach_field, getattr(project, reach_field), updates[reach_field],
+            )
 
     # 0079: validate default_qa_lead_user_id, if changing, before persisting.
     # ``exclude_none=True`` means the key is only present when the caller
