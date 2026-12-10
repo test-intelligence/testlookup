@@ -95,6 +95,24 @@ class _PacedSocket:
 
 # ── Connection manager ─────────────────────────────────────────────────────
 
+def _origin_is_allowed(origin: str | None) -> bool:
+    """Whether a WebSocket handshake's ``Origin`` is one this deployment serves.
+
+    A browser always sends ``Origin`` on a WebSocket handshake and a page
+    cannot forge it, so a page on another site is told apart here. A client
+    that is not a browser (the SDK, a script) sends none and is let through:
+    it still has to sign in on the socket. The allowed origins are the ones
+    the HTTP API already answers for (``CORS_ORIGINS``) and ``PUBLIC_BASE_URL``.
+    """
+    if not origin:
+        return True
+    allowed = {str(entry).strip().rstrip("/").lower() for entry in settings.CORS_ORIGINS}
+    base = (settings.PUBLIC_BASE_URL or "").strip().rstrip("/").lower()
+    if base:
+        allowed.add(base)
+    return origin.strip().rstrip("/").lower() in allowed
+
+
 class ConnectionManager:
     """Manages WebSocket connections per project channel with connection limits.
 
@@ -131,6 +149,11 @@ class ConnectionManager:
             _uuid.UUID(str(project_id))
         except ValueError:
             await websocket.close(code=1008, reason="Invalid project_id")
+            return False
+
+        if settings.WS_ENFORCE_ORIGIN and not _origin_is_allowed(websocket.headers.get("origin")):
+            await websocket.close(code=1008, reason="Origin not allowed")
+            logger.warning("ws_rejected_origin")
             return False
 
         if len(self._pending) >= settings.WS_MAX_PENDING_CONNECTIONS:

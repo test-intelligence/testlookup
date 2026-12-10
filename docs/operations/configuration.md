@@ -237,6 +237,7 @@ The backend talks to any S3-compatible endpoint through `aioboto3` (signature v4
 | `WS_MAX_CONNECTIONS_PER_PROJECT` | int | `500` | Live-view WebSocket connections per project per API process. |
 | `WS_MAX_TOTAL_CONNECTIONS` | int | `5000` | Live-view WebSocket connections per API process. |
 | `WS_MAX_PENDING_CONNECTIONS` | int | `500` | Live-view WebSocket connections per API process that are open and have not signed in yet. A socket has 5 seconds to sign in; past this number a new one is closed with code 1013 and the client reconnects. Raise it if many viewers reconnect at once after a restart. |
+| `WS_ENFORCE_ORIGIN` | bool | `false` | `true` refuses a live-view WebSocket handshake whose `Origin` header is not one of `CORS_ORIGINS` or `PUBLIC_BASE_URL`, so a page on another site cannot open the socket from a signed-in person's browser. A client that sends no `Origin` (the SDK, a script) is unaffected and still has to sign in on the socket. Before turning it on, check that every host name people use to reach the application is in `CORS_ORIGINS`. |
 | `WS_BROADCAST_TIMEOUT` | float | `5.0` | Seconds before a slow WebSocket client is dropped. |
 
 ## AI and LLM providers

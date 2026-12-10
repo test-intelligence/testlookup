@@ -318,6 +318,11 @@ class Settings(BaseSettings):
     WS_MAX_TOTAL_CONNECTIONS: int = 5000
     # Sockets that were accepted and have not signed in yet (they have 5 seconds to).
     WS_MAX_PENDING_CONNECTIONS: int = 500
+    # true refuses a live-view WebSocket handshake whose Origin header is not
+    # one of CORS_ORIGINS or PUBLIC_BASE_URL. A client that sends no Origin
+    # (the SDK, a script) is unaffected. Off by default: a deployment reached
+    # under a host name missing from CORS_ORIGINS would lose its live view.
+    WS_ENFORCE_ORIGIN: bool = False
     WS_BROADCAST_TIMEOUT: float = 5.0           # seconds before dropping a dead connection
 
     # ── Live-stream ingestion gate ──────
