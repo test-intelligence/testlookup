@@ -146,7 +146,7 @@ async def lock_out_pending(db: AsyncSession) -> list[uuid.UUID]:
     return locked
 
 
-async def _report() -> int:
+async def _report(*, lock_out: bool = False) -> int:
     import sys
 
     from app.db.postgres import AsyncSessionLocal
@@ -158,6 +158,12 @@ async def _report() -> int:
         say("ERASURE_LEDGER_DIR is not set: no ledger is kept.")
         return 0
     async with AsyncSessionLocal() as db:
+        if lock_out:
+            # What the hourly task does, now: a restore script runs this
+            # before it starts the application.
+            locked = await lock_out_pending(db)
+            await db.commit()
+            say(f"{len(locked)} restored account(s) locked out.")
         waiting = await pending(db)
     say(f"{len(entries())} erasure(s) in the ledger; {len(waiting)} not erased in this database.")
     for entry in waiting:
@@ -168,8 +174,9 @@ async def _report() -> int:
 def main() -> int:
     """The command-line entry point: print the comparison; status 1 while an account is waiting."""
     import asyncio
+    import sys
 
-    return asyncio.run(_report())
+    return asyncio.run(_report(lock_out="--lock-out" in sys.argv[1:]))
 
 
 if __name__ == "__main__":  # pragma: no cover - a thin command-line wrapper

@@ -135,3 +135,49 @@ async def test_a_finished_erasure_writes_its_entry(directory, monkeypatch):
     assert outcome == runner.SUCCEEDED
     stored = json.loads((directory / f"{job_id}.json").read_text())
     assert stored["user_id"] == str(subject) and stored["job_id"] == str(job_id)
+
+
+async def test_the_restore_form_of_the_command_locks_out_before_it_reports(directory, monkeypatch, capsys):
+    """``--lock-out`` does now what the hourly task would do later, and commits it."""
+    calls: list[str] = []
+    waiting = [{"job_id": uuid.uuid4(), "user_id": uuid.uuid4(), "erased_at": "2026-12-01T09:30:00+00:00"}]
+
+    async def _lock_out(_db):
+        calls.append("lock_out")
+        return [waiting[0]["user_id"]]
+
+    async def _pending(_db):
+        calls.append("pending")
+        return waiting
+
+    db = SimpleNamespace(commit=AsyncMock(side_effect=lambda: calls.append("commit")))
+
+    class _Session:
+        async def __aenter__(self):
+            return db
+
+        async def __aexit__(self, *_exc):
+            return False
+
+    import app.db.postgres as postgres
+
+    monkeypatch.setattr(postgres, "AsyncSessionLocal", lambda: _Session())
+    monkeypatch.setattr(ledger, "lock_out_pending", _lock_out)
+    monkeypatch.setattr(ledger, "pending", _pending)
+
+    assert await ledger._report(lock_out=True) == 1  # status 1: an erasure has to be run again
+    assert calls == ["lock_out", "commit", "pending"]
+    assert "1 restored account(s) locked out." in capsys.readouterr().out
+
+    calls.clear()
+    assert await ledger._report() == 1
+    assert calls == ["pending"], "the plain report changes nothing"
+
+
+def test_the_restore_script_checks_the_ledger_before_it_starts_the_application():
+    from pathlib import Path
+
+    script = (Path(__file__).resolve().parents[3] / "scripts" / "ops" / "restore.sh").read_text()
+    check = script.index("app.services.erasure_ledger --lock-out")
+    assert check < script.index('log "Starting the stack..."'), "accounts are locked out before anything is served"
+    assert "RESTORE VERDICT: ACTION NEEDED" in script
