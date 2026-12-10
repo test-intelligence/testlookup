@@ -65,6 +65,13 @@ updates:
       # requirements-ragas.txt: instructor 1.18.0 needs jiter <0.19.
       - dependency-name: "jiter"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # kombu 5.7.0 (the newest) pins packaging==26.3 in its redis extra, which
+      # celery[redis] pulls in (2026-12: #629).
+      - dependency-name: "packaging"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # langsmith needs uuid-utils <1.0, up to its newest release (2026-12: #632).
+      - dependency-name: "uuid-utils"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/mcp"
