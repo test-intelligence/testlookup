@@ -292,6 +292,7 @@ async def test_a_human_correction_stages_a_version_with_its_actor(path):
     feedback = SimpleNamespace(rating=None)
     results = [analysis] if path == "submit" else [feedback, analysis]
     db = MagicMock()
+    db.flush = AsyncMock()
     db.execute = AsyncMock(side_effect=[
         MagicMock(scalar_one_or_none=MagicMock(return_value=r)) for r in results
     ])
@@ -316,6 +317,7 @@ async def test_plain_rating_feedback_stages_nothing():
 
     analysis = _analysis()
     db = MagicMock()
+    db.flush = AsyncMock()
     db.execute = AsyncMock(return_value=MagicMock(scalar_one_or_none=MagicMock(return_value=analysis)))
     stage = AsyncMock()
     body = SimpleNamespace(rating=FeedbackRating.CORRECT, corrected_category=None, corrected_root_cause=None, comment=None)
