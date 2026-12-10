@@ -4,6 +4,7 @@ Redis Streams producer — thin, fire-and-forget event publisher.
 HTTP endpoints call these functions to enqueue events immediately and return 202.
 The actual work happens asynchronously in the stream consumer.
 """
+import asyncio
 import json
 import logging
 from typing import Any, cast
@@ -35,7 +36,9 @@ async def publish_live_event(run_id: str, event: dict) -> str:
     Event types: run_start | test_result | run_complete
     """
     run_id = validate_live_identifier("run_id", run_id)
-    event = sanitize_test_result_payload({**event, "run_id": run_id})
+    # Redaction is regular-expression work over uploader-controlled text; on a
+    # worker thread a slow payload costs its own request, not the event loop.
+    event = await asyncio.to_thread(sanitize_test_result_payload, {**event, "run_id": run_id})
     redis = get_redis()
     msg_id = await redis.xadd(
         LIVE_EVENTS_STREAM,
@@ -93,15 +96,18 @@ async def publish_event_batch(session_id: str, run_id: str, events: list) -> int
         # If we can't check stream length (Redis issue), allow the publish
         logger.debug("Backpressure check failed (non-blocking): %s", exc)
 
+    def _sanitized_batch() -> list[dict]:
+        out: list[dict] = []
+        for event in events:
+            # Accept both Pydantic models and raw dicts
+            raw: dict = event.model_dump() if hasattr(event, "model_dump") else dict(event)
+            out.append(sanitize_test_result_payload({**raw, "session_id": session_id, "run_id": run_id}))
+        return out
+
+    # One thread hop for the whole batch: redaction stays off the event loop.
+    sanitized = await asyncio.to_thread(_sanitized_batch)
     pipe = redis.pipeline()
-    for event in events:
-        # Accept both Pydantic models and raw dicts
-        event_dict: dict = event.model_dump() if hasattr(event, "model_dump") else dict(event)
-        event_dict = sanitize_test_result_payload({
-            **event_dict,
-            "session_id": session_id,
-            "run_id": run_id,
-        })
+    for event_dict in sanitized:
         event_type = event_dict.get("event_type", "test_result")
         pipe.xadd(
             LIVE_EVENTS_STREAM,

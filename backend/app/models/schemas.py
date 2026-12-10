@@ -5858,6 +5858,10 @@ class LiveSessionResponse(BaseModel):
     created_at: datetime
 
 
+#: The longest ``error_message`` / ``stack_trace`` a live event keeps (the sanitiser's own text limit).
+LIVE_EVENT_TEXT_MAX_CHARS = 100_000
+
+
 class LiveEvent(BaseModel):
     """A single test execution event from a client machine."""
     event_type: str = Field(
@@ -5910,6 +5914,19 @@ class LiveEvent(BaseModel):
         description="The parallel worker / runner slot that ran the test (at most 64 characters).",
         exclude_if=lambda value: value is None,
     )
+
+    @field_validator("error_message", "stack_trace", mode="before")
+    @classmethod
+    def _bounded_failure_text(cls, value: Any) -> Any:
+        """Keep the start of an over-long message or trace.
+
+        The sanitiser replaces a text longer than 100,000 characters with a
+        single marker, which loses the failure altogether; the first lines are
+        what names it. Cutting here also bounds what redaction has to read.
+        """
+        if isinstance(value, str) and len(value) > LIVE_EVENT_TEXT_MAX_CHARS:
+            return value[:LIVE_EVENT_TEXT_MAX_CHARS]
+        return value
 
     @field_validator("started_at_ms", "setup_ms", "call_ms", "teardown_ms", mode="before")
     @classmethod
