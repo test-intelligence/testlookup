@@ -35,6 +35,21 @@ _TABLES = [
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _signing_logger_is_not_bound_here(monkeypatch):
+    """Keep the signing module's own logger unused by these tests.
+
+    The application caches a logger on its first use, and a cached logger no
+    longer reaches ``structlog.testing.capture_logs``. The signing tests
+    capture that module's events, so the first use must not happen here.
+    """
+    import structlog
+
+    from app.services import compliance_signing as signing
+
+    monkeypatch.setattr(signing, "logger", structlog.get_logger("audit-seal-tests"))
+
+
 @pytest.fixture
 async def db():
     engine = create_async_engine(
