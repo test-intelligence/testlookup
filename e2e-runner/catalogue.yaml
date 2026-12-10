@@ -431,6 +431,32 @@
     "oracle": "A failed run remains readable by its authorized project user. Same-named results from another project and lower-role reads are denied, and no analysis is created by the evidence read."
   },
   {
+    "id": "TL-AI-003",
+    "title": "Triage evidence grades stored history and rechecks access on every read",
+    "journey": "J04",
+    "priority": "P1",
+    "role": "QA_ENGINEER + QA_LEAD + ADMIN",
+    "area": "analysis",
+    "layer": "API",
+    "use_case": "UC-004",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "One synthetic test fails in five runs of one project. Its history is built from analyses classified by a project hint and from people's corrections, so no model is called. The stored evidence reports no history as insufficient, one earlier analysis as available and sources that disagree as conflicting. The newest correction is listed first under the id of its feedback record, keeps that id when it is edited and is dropped when it is withdrawn. Only the newest three earlier analyses are read, and nothing from another project's test of the same name. A reader whose membership is removed is refused the read, a new analysis and a feedback edit, and the evidence other members read is unchanged."
+  },
+  {
+    "id": "TL-AI-004",
+    "title": "Feedback, a budget stop, cancellation and refused retries keep their records",
+    "journey": "J04",
+    "priority": "P1",
+    "role": "VIEWER + QA_ENGINEER + QA_LEAD + ADMIN",
+    "area": "analysis",
+    "layer": "API",
+    "use_case": "UC-004",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "A viewer's rating is a record with its own id, and a viewer cannot correct. An engineer's correction changes the stored analysis, keeps its id when edited, is replayed ahead of the project hint when the same test is analysed in a later run, and is neither listed nor replayed once withdrawn. One agent invocation that is allowed no model calls still finishes: its stage records the stop reason and zero model calls. The same idempotency key returns that invocation, and a different request under the key is refused. A finished invocation refuses retry and cancel, a cancelled one stays cancelled, and a request cannot raise the project's budget. While the agent is disabled for the project new invocations are refused and earlier ones stay readable with the settings they ran under. A removed member cannot read, retry, cancel or invoke."
+  },
+  {
     "id": "TL-GATE-003",
     "title": "Advisory release evidence distinguishes stored and mismatched scopes",
     "journey": "J06",
