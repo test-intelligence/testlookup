@@ -203,7 +203,7 @@ else
     # erasure ledger configured, lock them out before anything is served.
     ERASURES_TO_REPEAT=0
     LEDGER_STATUS=0
-    compose run --rm --no-deps -T backend python -m app.services.erasure_ledger --lock-out || LEDGER_STATUS=$?
+    compose run --rm --no-deps -T backend python /app/scripts/lock_out_restored_accounts.py || LEDGER_STATUS=$?
     if [ "$LEDGER_STATUS" = "1" ]; then
         ERASURES_TO_REPEAT=1
     elif [ "$LEDGER_STATUS" != "0" ]; then

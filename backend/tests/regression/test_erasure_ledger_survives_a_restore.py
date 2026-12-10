@@ -137,10 +137,23 @@ async def test_a_finished_erasure_writes_its_entry(directory, monkeypatch):
     assert stored["user_id"] == str(subject) and stored["job_id"] == str(job_id)
 
 
-async def test_the_restore_form_of_the_command_locks_out_before_it_reports(directory, monkeypatch, capsys):
-    """``--lock-out`` does now what the hourly task would do later, and commits it."""
+def _script():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "lock_out_restored_accounts.py"
+    spec = importlib.util.spec_from_file_location("lock_out_restored_accounts", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+async def test_the_restore_step_locks_out_commits_and_then_reports(directory, monkeypatch, capsys):
+    """What the hourly task would do later, done before the application starts."""
+    script = _script()
     calls: list[str] = []
     waiting = [{"job_id": uuid.uuid4(), "user_id": uuid.uuid4(), "erased_at": "2026-12-01T09:30:00+00:00"}]
+    ledger.record(job_id=waiting[0]["job_id"], user_id=waiting[0]["user_id"])
 
     async def _lock_out(_db):
         calls.append("lock_out")
@@ -159,25 +172,27 @@ async def test_the_restore_form_of_the_command_locks_out_before_it_reports(direc
         async def __aexit__(self, *_exc):
             return False
 
-    import app.db.postgres as postgres
-
-    monkeypatch.setattr(postgres, "AsyncSessionLocal", lambda: _Session())
+    monkeypatch.setattr(script, "get_session_factory", lambda: (lambda: _Session()))
     monkeypatch.setattr(ledger, "lock_out_pending", _lock_out)
     monkeypatch.setattr(ledger, "pending", _pending)
 
-    assert await ledger._report(lock_out=True) == 1  # status 1: an erasure has to be run again
+    assert await script._run() == 1  # status 1: an erasure has to be run again
     assert calls == ["lock_out", "commit", "pending"]
-    assert "1 restored account(s) locked out." in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "1 restored account(s) locked out." in out and str(waiting[0]["user_id"]) in out
 
-    calls.clear()
-    assert await ledger._report() == 1
-    assert calls == ["pending"], "the plain report changes nothing"
+
+async def test_the_restore_step_asks_the_database_nothing_without_a_ledger(monkeypatch):
+    script = _script()
+    monkeypatch.setattr(settings, "ERASURE_LEDGER_DIR", "")
+    monkeypatch.setattr(script, "get_session_factory", lambda: pytest.fail("no ledger: no session"))
+    assert await script._run() == 0
 
 
 def test_the_restore_script_checks_the_ledger_before_it_starts_the_application():
     from pathlib import Path
 
     script = (Path(__file__).resolve().parents[3] / "scripts" / "ops" / "restore.sh").read_text()
-    check = script.index("app.services.erasure_ledger --lock-out")
+    check = script.index("lock_out_restored_accounts.py")
     assert check < script.index('log "Starting the stack..."'), "accounts are locked out before anything is served"
     assert "RESTORE VERDICT: ACTION NEEDED" in script
