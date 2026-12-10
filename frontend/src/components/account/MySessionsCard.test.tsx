@@ -70,6 +70,18 @@ describe('MySessionsCard', () => {
     expect(list).toHaveTextContent('Laptop/1.0')
   })
 
+  it('marks the session this page was loaded in, and says what ending it means', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [{ ...LAPTOP, current: true }, PHONE] })
+    render(<MySessionsCard />)
+    fireEvent.click(screen.getByRole('button', { name: SESSIONS_SHOW }))
+    const rows = await screen.findAllByRole('listitem')
+    expect(within(rows[0]).getByTestId('session-current')).toHaveTextContent('This browser')
+    expect(within(rows[1]).queryByTestId('session-current')).toBeNull()
+
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Sign out' }))
+    expect(rows[0]).toHaveTextContent('This is the browser you are using')
+  })
+
   it('"Keep" sends nothing', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: [LAPTOP] })
     render(<MySessionsCard />)

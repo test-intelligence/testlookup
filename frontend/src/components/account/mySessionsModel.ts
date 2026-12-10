@@ -8,6 +8,8 @@ export interface SignInSession {
   expires_at: string | null
   client_address: string | null
   user_agent: string | null
+  /** True for the session this page's own request was made in (an older server sends nothing). */
+  current?: boolean
 }
 
 export const SESSIONS_TITLE = "Where you're signed in"
@@ -25,3 +27,7 @@ export function deviceLabel(userAgent: string | null): string {
   if (!userAgent) return 'Unknown device'
   return userAgent.length > 80 ? `${userAgent.slice(0, 77)}…` : userAgent
 }
+export const SESSION_CURRENT = 'This browser'
+export const SESSION_END_CURRENT =
+  'End this session? This is the browser you are using: it stays signed in for a few more minutes, then asks you to sign in again.'
+export const SESSION_END_OTHER = 'End this session? That device will have to sign in again.'

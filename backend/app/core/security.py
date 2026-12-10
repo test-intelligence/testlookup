@@ -86,6 +86,7 @@ def create_access_token(
     expires_delta: Optional[timedelta] = None,
     *,
     issued_at: Optional[datetime] = None,
+    session_id: Optional[Any] = None,
 ) -> str:
     now = issued_at or datetime.now(timezone.utc)
     expire = now + (
@@ -101,8 +102,15 @@ def create_access_token(
         "type": "access",
         "jti": uuid.uuid4().hex,
     }
+    if session_id is not None:
+        # Which sign-in session this token belongs to, so the session list can
+        # say "this browser". Informational: nothing authorizes on it.
+        payload[SESSION_ID_CLAIM] = str(session_id)
     return cast(str, jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM))
 
+
+#: Access-token claim: the sign-in session (``refresh_token_records.family_id``) the token was issued in.
+SESSION_ID_CLAIM = "sid"
 
 #: Refresh-token claim: when the session began (epoch seconds), copied on rotation.
 SESSION_START_CLAIM = "sst"

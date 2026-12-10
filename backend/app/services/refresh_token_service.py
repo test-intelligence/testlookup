@@ -23,6 +23,7 @@ This gives us:
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -35,6 +36,13 @@ from app.core.security import AuthenticationAssurance, create_refresh_token, has
 from app.models.postgres import RefreshTokenRecord
 
 logger = logging.getLogger(__name__)
+
+#: The session (``family_id``) of the refresh token issued or rotated while
+#: serving the current request. ``issue_access_jwt`` reads it so the access
+#: token minted beside that refresh token names the same session.
+CURRENT_SESSION_ID: contextvars.ContextVar[Optional[uuid.UUID]] = contextvars.ContextVar(
+    "current_session_id", default=None
+)
 
 
 class RefreshTokenError(ValueError):
@@ -75,6 +83,7 @@ async def issue_refresh_token(
     )
     db.add(record)
     await db.flush()
+    CURRENT_SESSION_ID.set(record.family_id)
     return encoded
 
 
@@ -211,6 +220,7 @@ async def rotate_refresh_token(
     db.add(new_record)
     await db.flush()
 
+    CURRENT_SESSION_ID.set(new_record.family_id)
     record.rotated_to_id = new_record.id
     record.revoked_at = now
     return new_encoded

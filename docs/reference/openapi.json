@@ -43871,6 +43871,11 @@
             ],
             "title": "Client Address"
           },
+          "current": {
+            "default": false,
+            "title": "Current",
+            "type": "boolean"
+          },
           "expires_at": {
             "anyOf": [
               {
@@ -66405,7 +66410,7 @@
     },
     "/api/v1/auth/sessions": {
       "get": {
-        "description": "The caller's live sessions, most recently used first. Interactive sessions only.",
+        "description": "The caller's live sessions, most recently used first; ``current`` marks the one this request\nwas made in. Interactive sessions only.",
         "operationId": "list_my_sessions_api_v1_auth_sessions_get",
         "parameters": [
           {

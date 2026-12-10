@@ -19,7 +19,7 @@ The POST comes from the browser. It answers with a 303 into the app
 app exchanges for the tokens (``POST /sso/exchange``); a refusal goes back
 to ``/login``. A client that asks for JSON gets the tokens as before.
 
-Source: [backend/app/routers/sso.py:534](../../../backend/app/routers/sso.py#L534).
+Source: [backend/app/routers/sso.py:535](../../../backend/app/routers/sso.py#L535).
 
 Dependency chain: `get_db`.
 
@@ -64,7 +64,7 @@ List Sso Configs
 
 List all SSO configurations (ADMIN only).
 
-Source: [backend/app/routers/sso.py:751](../../../backend/app/routers/sso.py#L751).
+Source: [backend/app/routers/sso.py:753](../../../backend/app/routers/sso.py#L753).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -139,7 +139,7 @@ Create Sso Config
 
 Create a new SSO configuration (ADMIN only).
 
-Source: [backend/app/routers/sso.py:780](../../../backend/app/routers/sso.py#L780).
+Source: [backend/app/routers/sso.py:782](../../../backend/app/routers/sso.py#L782).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -227,7 +227,7 @@ Delete Sso Config
 
 Delete an SSO configuration (ADMIN only).
 
-Source: [backend/app/routers/sso.py:965](../../../backend/app/routers/sso.py#L965).
+Source: [backend/app/routers/sso.py:967](../../../backend/app/routers/sso.py#L967).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -307,7 +307,7 @@ Get Sso Config
 
 Get a specific SSO configuration (ADMIN only).
 
-Source: [backend/app/routers/sso.py:764](../../../backend/app/routers/sso.py#L764).
+Source: [backend/app/routers/sso.py:766](../../../backend/app/routers/sso.py#L766).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -394,7 +394,7 @@ Update Sso Config
 
 Update an SSO configuration (ADMIN only).
 
-Source: [backend/app/routers/sso.py:855](../../../backend/app/routers/sso.py#L855).
+Source: [backend/app/routers/sso.py:857](../../../backend/app/routers/sso.py#L857).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -497,7 +497,7 @@ W20 ADM-08a: the role a user in these IdP groups would get (ADMIN only; pure, wr
 
 The posted ``role_mapping`` / ``default_role`` preview an unsaved edit; otherwise the stored ones answer.
 
-Source: [backend/app/routers/sso.py:999](../../../backend/app/routers/sso.py#L999).
+Source: [backend/app/routers/sso.py:1001](../../../backend/app/routers/sso.py#L1001).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -596,7 +596,7 @@ Test Sso Connection
 
 Test an SSO configuration by validating the certificate and IdP metadata (ADMIN only).
 
-Source: [backend/app/routers/sso.py:1028](../../../backend/app/routers/sso.py#L1028).
+Source: [backend/app/routers/sso.py:1030](../../../backend/app/routers/sso.py#L1030).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -686,7 +686,7 @@ The tokens for an SSO sign-in the ACS completed, for its one-time code.
 Public, like the ACS: the code is the credential. It works once, within a
 minute of the IdP's response.
 
-Source: [backend/app/routers/sso.py:712](../../../backend/app/routers/sso.py#L712).
+Source: [backend/app/routers/sso.py:714](../../../backend/app/routers/sso.py#L714).
 
 Dependency chain: .
 
@@ -1349,7 +1349,7 @@ Get Sso Status
 
 Public endpoint to check if SSO is enabled and available.
 
-Source: [backend/app/routers/sso.py:730](../../../backend/app/routers/sso.py#L730).
+Source: [backend/app/routers/sso.py:732](../../../backend/app/routers/sso.py#L732).
 
 Dependency chain: `get_db`.
 
