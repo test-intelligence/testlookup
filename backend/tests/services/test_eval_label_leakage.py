@@ -48,6 +48,9 @@ class _DB:
     def add(self, row):
         self.added.append(row)
 
+    async def flush(self):
+        pass
+
 
 def _feedback(checksum: str, *, age_days: int = 20):
     return SimpleNamespace(
