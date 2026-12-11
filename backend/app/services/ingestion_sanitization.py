@@ -305,16 +305,20 @@ def scrub_label_text(value: str, *, emails: bool = True) -> str:
     """A short uploaded label (a step name) without the credentials it may carry.
 
     Labels are shown, searched and grouped on, so they get the high-precision rules only: provider token shapes
-    (:func:`token_shape_pass.token_pass`) and credentials recognisable by their own shape
-    (:func:`redaction_service.redact_credential_shapes`). The failure-text heuristics are not applied: they would
-    rewrite ordinary names. Deterministic, so the same upload always stores the same label.
+    and long random runs (:func:`token_shape_pass.label_token_pass`) and credentials recognisable by their own
+    shape (:func:`redaction_service.redact_credential_shapes`). The failure-text heuristics are not applied: they
+    would rewrite ordinary names. Deterministic, so the same upload always stores the same label.
+
+    The label pass, not :func:`token_shape_pass.token_pass`: that one reads any 40+ run of letters, digits,
+    ``-`` and ``_`` as a key, which a long kebab-case or snake_case name is. It stored most pytest test names
+    and every long build label as ``[REDACTED]``, so two different builds could share one stored label.
     """
     if not isinstance(value, str) or not value:
         return value
     from app.services.redaction_service import redact_credential_shapes  # noqa: PLC0415
-    from app.services.token_shape_pass import token_pass  # noqa: PLC0415
+    from app.services.token_shape_pass import label_token_pass  # noqa: PLC0415
 
-    return redact_credential_shapes(token_pass(value), emails=emails)
+    return redact_credential_shapes(label_token_pass(value), emails=emails)
 
 
 #: The name-like fields of an uploaded result. They are shown, searched, grouped on and sent to notifications,
