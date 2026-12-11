@@ -183,6 +183,7 @@ async def update_smtp_config(
 
     result = await db.execute(select(AppSetting).where(AppSetting.key == _SMTP_KEY))
     row = result.scalar_one_or_none()
+    smtp_before = dict(row.value) if row and row.value else {}
     if row:
         row.value = new_value
         row.updated_by = current_user.id
@@ -196,6 +197,7 @@ async def update_smtp_config(
         "updated",
         current_user,
         changed_fields=list(new_value.keys()) + ([_SMTP_SECRET_FIELD] if payload.password is not None else []),
+        before=smtp_before, after=new_value,
     )
     await db.commit()
 
@@ -918,6 +920,7 @@ async def update_ai_config(
         store_value.pop(_derived, None)
     result = await db.execute(select(AppSetting).where(AppSetting.key == _AI_CONFIG_KEY))
     row = result.scalar_one_or_none()
+    ai_before = dict(row.value) if row and row.value else {}
     if row:
         row.value = store_value
         row.updated_by = current_user.id
@@ -939,7 +942,10 @@ async def update_ai_config(
         )
 
     # Audit log
-    await log_settings_change(db, _AI_CONFIG_KEY, "updated", current_user, changed_fields=list(updates.keys()))
+    await log_settings_change(
+        db, _AI_CONFIG_KEY, "updated", current_user, changed_fields=list(updates.keys()),
+        before=ai_before, after=store_value,
+    )
     await db.commit()
     await invalidate_ai_config_cache()
     if generation_request is not None:
@@ -1294,7 +1300,10 @@ async def update_integrations_config(
     else:
         db.add(AppSetting(key=_INTEGRATIONS_KEY, value=store_value, updated_by=current_user.id, is_secret_backed=secret_backed))
 
-    await log_settings_change(db, _INTEGRATIONS_KEY, "updated", current_user, changed_fields=list(updates.keys()))
+    await log_settings_change(
+        db, _INTEGRATIONS_KEY, "updated", current_user, changed_fields=list(updates.keys()),
+        before=saved, after=store_value,
+    )
     await db.commit()
     # This process reads the new values at once; others within 30 s.
     invalidate_runtime_integrations()
@@ -1446,7 +1455,10 @@ async def update_storage_config(
             ["chroma_collection"],
         )
 
-    await log_settings_change(db, _STORAGE_KEY, "updated", current_user, changed_fields=list(updates.keys()))
+    await log_settings_change(
+        db, _STORAGE_KEY, "updated", current_user, changed_fields=list(updates.keys()),
+        before=existing, after=merged,
+    )
     await db.commit()
     from app.services.storage_config_service import invalidate_storage_config_cache
 
@@ -1465,11 +1477,18 @@ async def update_storage_config(
 async def get_audit_log(
     setting_key: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=200),
-    _: User = Depends(require_role(UserRole.QA_LEAD)),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
     db: AsyncSession = Depends(get_db),
 ):
-    """Return recent settings change audit entries."""
-    return await get_settings_audit_log(db, setting_key=setting_key, limit=limit)
+    """Return recent settings change audit entries.
+
+    An administrator also gets each change's ``before`` and ``after`` values
+    (never a secret: those read ``[set]`` / ``[not set]``). They are
+    configuration the settings pages show to administrators only, so a QA
+    lead gets the field names, as before.
+    """
+    is_admin = getattr(current_user.role, "value", current_user.role) == UserRole.ADMIN.value
+    return await get_settings_audit_log(db, setting_key=setting_key, limit=limit, include_values=is_admin)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

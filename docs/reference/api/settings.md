@@ -10,7 +10,7 @@ Get Ai Config
 
 
 
-Source: [backend/app/routers/app_settings.py:588](../../../backend/app/routers/app_settings.py#L588).
+Source: [backend/app/routers/app_settings.py:590](../../../backend/app/routers/app_settings.py#L590).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -81,7 +81,7 @@ Update Ai Config
 
 
 
-Source: [backend/app/routers/app_settings.py:791](../../../backend/app/routers/app_settings.py#L791).
+Source: [backend/app/routers/app_settings.py:793](../../../backend/app/routers/app_settings.py#L793).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -173,7 +173,7 @@ Deployment-wide. The settings page polls this only while a build runs
 (``GET /settings/ai`` carries the same body on load). 503 when the state
 cannot be read: an unreadable state is never reported as in sync.
 
-Source: [backend/app/routers/app_settings.py:1032](../../../backend/app/routers/app_settings.py#L1032).
+Source: [backend/app/routers/app_settings.py:1038](../../../backend/app/routers/app_settings.py#L1038).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -257,7 +257,7 @@ while a build toward it runs (a failed one may be retried, and so may a
 STALLED one -- ``build_is_stalled``: its worker died), 422 with the
 embedder's sentence when this deployment refuses it.
 
-Source: [backend/app/routers/app_settings.py:1055](../../../backend/app/routers/app_settings.py#L1055).
+Source: [backend/app/routers/app_settings.py:1061](../../../backend/app/routers/app_settings.py#L1061).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -344,7 +344,7 @@ tester or viewer got "Requires at least QA_LEAD role" toasts on every
 page and never saw Ask AI (the UX redesign's browser E2E pass). Nothing
 else of the config — providers, models, which keys are set — is here.
 
-Source: [backend/app/routers/app_settings.py:707](../../../backend/app/routers/app_settings.py#L707).
+Source: [backend/app/routers/app_settings.py:709](../../../backend/app/routers/app_settings.py#L709).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -420,7 +420,7 @@ settings row, or a broken ML model directory all degrade into honest
 fields rather than a 500 — an operator debugging an air-gapped install
 needs this page to render precisely when things are broken.
 
-Source: [backend/app/routers/app_settings.py:729](../../../backend/app/routers/app_settings.py#L729).
+Source: [backend/app/routers/app_settings.py:731](../../../backend/app/routers/app_settings.py#L731).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -491,14 +491,19 @@ Get Audit Log
 
 Return recent settings change audit entries.
 
-Source: [backend/app/routers/app_settings.py:1464](../../../backend/app/routers/app_settings.py#L1464).
+An administrator also gets each change's ``before`` and ``after`` values
+(never a secret: those read ``[set]`` / ``[not set]``). They are
+configuration the settings pages show to administrators only, so a QA
+lead gets the field names, as before.
+
+Source: [backend/app/routers/app_settings.py:1476](../../../backend/app/routers/app_settings.py#L1476).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-setting_key: Optional[str]=Query(None), limit: int=Query(50, ge=1, le=200), _: User=Depends(require_role(UserRole.QA_LEAD)), db: AsyncSession=Depends(get_db)
+setting_key: Optional[str]=Query(None), limit: int=Query(50, ge=1, le=200), current_user: User=Depends(require_role(UserRole.QA_LEAD)), db: AsyncSession=Depends(get_db)
 ```
 
 ### Declared wire contract
@@ -585,7 +590,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
-await get_settings_audit_log(db, setting_key=setting_key, limit=limit)
+await get_settings_audit_log(db, setting_key=setting_key, limit=limit, include_values=is_admin)
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
@@ -599,7 +604,7 @@ List all feature flags (legacy shape). Deprecated: use GET /api/v1/feature-flags
 A database failure propagates to the error boundary: an empty list is a
 valid authority answer and must never stand in for an outage.
 
-Source: [backend/app/routers/app_settings.py:1517](../../../backend/app/routers/app_settings.py#L1517).
+Source: [backend/app/routers/app_settings.py:1536](../../../backend/app/routers/app_settings.py#L1536).
 
 Dependency chain: `OAuth2PasswordBearer`, `_legacy_flag_deprecation`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -679,7 +684,7 @@ Delete a feature flag. Requires ADMIN. Deprecated: use /api/v1/feature-flags.
 
 A missing key is still a 204: no service call, no audit row.
 
-Source: [backend/app/routers/app_settings.py:1572](../../../backend/app/routers/app_settings.py#L1572).
+Source: [backend/app/routers/app_settings.py:1591](../../../backend/app/routers/app_settings.py#L1591).
 
 Dependency chain: `OAuth2PasswordBearer`, `_legacy_flag_deprecation`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -755,7 +760,7 @@ Create or update a flag's global toggle. Requires ADMIN. Deprecated: use /api/v1
 
 ``scope`` and ``config`` are accepted and ignored, as they always were.
 
-Source: [backend/app/routers/app_settings.py:1531](../../../backend/app/routers/app_settings.py#L1531).
+Source: [backend/app/routers/app_settings.py:1550](../../../backend/app/routers/app_settings.py#L1550).
 
 Dependency chain: `OAuth2PasswordBearer`, `_legacy_flag_deprecation`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -853,7 +858,7 @@ Get Integrations Config
 
 
 
-Source: [backend/app/routers/app_settings.py:1218](../../../backend/app/routers/app_settings.py#L1218).
+Source: [backend/app/routers/app_settings.py:1224](../../../backend/app/routers/app_settings.py#L1224).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -924,7 +929,7 @@ Update Integrations Config
 
 
 
-Source: [backend/app/routers/app_settings.py:1227](../../../backend/app/routers/app_settings.py#L1227).
+Source: [backend/app/routers/app_settings.py:1233](../../../backend/app/routers/app_settings.py#L1233).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1014,7 +1019,7 @@ Return health status for all tracked integration providers.
 The deployment-wide view only (``scope_key = ''``): per-project GitHub /
 GitLab rows (W10 INT-04) are Integration Health's ``?scope=all`` read.
 
-Source: [backend/app/routers/app_settings.py:1699](../../../backend/app/routers/app_settings.py#L1699).
+Source: [backend/app/routers/app_settings.py:1718](../../../backend/app/routers/app_settings.py#L1718).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1091,7 +1096,7 @@ Get Mfa Policy
 
 Read the workspace MFA + lockout policy. QA_LEAD or higher.
 
-Source: [backend/app/routers/app_settings.py:1609](../../../backend/app/routers/app_settings.py#L1609).
+Source: [backend/app/routers/app_settings.py:1628](../../../backend/app/routers/app_settings.py#L1628).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1162,7 +1167,7 @@ Update Mfa Policy
 
 Update the workspace MFA + lockout policy. ADMIN only, audit-logged.
 
-Source: [backend/app/routers/app_settings.py:1621](../../../backend/app/routers/app_settings.py#L1621).
+Source: [backend/app/routers/app_settings.py:1640](../../../backend/app/routers/app_settings.py#L1640).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1252,7 +1257,7 @@ The instance retention defaults: the stored values (NULL = the code
 default), the code defaults, the effective values, how many projects
 inherit each field, and who switched the default on. Reads only.
 
-Source: [backend/app/routers/app_settings.py:1749](../../../backend/app/routers/app_settings.py#L1749).
+Source: [backend/app/routers/app_settings.py:1768](../../../backend/app/routers/app_settings.py#L1768).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1325,7 +1330,7 @@ Save the instance defaults (``clear`` resets a field to the code
 default). ``enabled: true`` is refused (422 ``enable_via_flow``);
 ``enabled: false`` switches the default off at once. Interactive login only.
 
-Source: [backend/app/routers/app_settings.py:1775](../../../backend/app/routers/app_settings.py#L1775).
+Source: [backend/app/routers/app_settings.py:1794](../../../backend/app/routers/app_settings.py#L1794).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1415,7 +1420,7 @@ Switch the instance default ON for every project without its own
 ``preview_stale``) and the confirmation must be the exact phrase (422
 ``confirmation_mismatch``). Interactive login only.
 
-Source: [backend/app/routers/app_settings.py:1803](../../../backend/app/routers/app_settings.py#L1803).
+Source: [backend/app/routers/app_settings.py:1822](../../../backend/app/routers/app_settings.py#L1822).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1499,7 +1504,7 @@ no explicit ``enabled``), the hash ``POST …/enable`` must echo and the phrase
 it must type. An instance administrator's deployment-wide view. Writes
 NOTHING.
 
-Source: [backend/app/routers/app_settings.py:1762](../../../backend/app/routers/app_settings.py#L1762).
+Source: [backend/app/routers/app_settings.py:1781](../../../backend/app/routers/app_settings.py#L1781).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1573,7 +1578,7 @@ none = audit only), whether the gate is enforced right now and why, and the
 distribution attempts that would have been withheld in the last 30 days.
 Reads only.
 
-Source: [backend/app/routers/app_settings.py:1876](../../../backend/app/routers/app_settings.py#L1876).
+Source: [backend/app/routers/app_settings.py:1895](../../../backend/app/routers/app_settings.py#L1895).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1646,7 +1651,7 @@ Set the enforcement date (an ISO-8601 instant with an offset; past or
 future) or clear it with ``null`` (back to audit only). A past instant
 enforces at once. Interactive login only; audited once per actual change.
 
-Source: [backend/app/routers/app_settings.py:1888](../../../backend/app/routers/app_settings.py#L1888).
+Source: [backend/app/routers/app_settings.py:1907](../../../backend/app/routers/app_settings.py#L1907).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1734,7 +1739,7 @@ Get Scim Delete Action
 What an identity provider's SCIM ``DELETE /Users/{id}`` does: ``deactivate`` (the default — the account is
 switched off and kept) or ``erase`` (the person's data is erased, as by an administrator). Reads only.
 
-Source: [backend/app/routers/app_settings.py:1937](../../../backend/app/routers/app_settings.py#L1937).
+Source: [backend/app/routers/app_settings.py:1956](../../../backend/app/routers/app_settings.py#L1956).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1806,7 +1811,7 @@ Update Scim Delete Action
 Set what a SCIM ``DELETE`` does: ``deactivate`` or ``erase`` (anything else is the coded 422
 ``scim_delete_action_invalid``). Interactive login only; audited once per actual change.
 
-Source: [backend/app/routers/app_settings.py:1947](../../../backend/app/routers/app_settings.py#L1947).
+Source: [backend/app/routers/app_settings.py:1966](../../../backend/app/routers/app_settings.py#L1966).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2125,7 +2130,7 @@ Test Smtp Config
 
 Send a test email to the current user's address using the stored SMTP config.
 
-Source: [backend/app/routers/app_settings.py:214](../../../backend/app/routers/app_settings.py#L214).
+Source: [backend/app/routers/app_settings.py:216](../../../backend/app/routers/app_settings.py#L216).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2196,7 +2201,7 @@ Get Storage Config
 
 
 
-Source: [backend/app/routers/app_settings.py:1386](../../../backend/app/routers/app_settings.py#L1386).
+Source: [backend/app/routers/app_settings.py:1395](../../../backend/app/routers/app_settings.py#L1395).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2267,7 +2272,7 @@ Update Storage Config
 
 
 
-Source: [backend/app/routers/app_settings.py:1400](../../../backend/app/routers/app_settings.py#L1400).
+Source: [backend/app/routers/app_settings.py:1409](../../../backend/app/routers/app_settings.py#L1409).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

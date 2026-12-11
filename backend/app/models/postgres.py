@@ -4627,6 +4627,12 @@ class SettingsAuditLog(Base):
     changed_fields: Mapped[Optional[list]] = mapped_column(JSON)         # field names only, no secret values
     # W17 ADM-07 (migration 0232): the administrator's optional "why", written once with the row.
     reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # The changed fields' values before and after (migration 0275). Never a
+    # secret: a field kept in secret_refs, or one whose name reads as a
+    # credential, is recorded as "[set]" / "[not set]". NULL on rows written
+    # before 0275 and on changes that record field names only.
+    before_value: Mapped[Optional[dict]] = mapped_column(JSON)
+    after_value: Mapped[Optional[dict]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
