@@ -2873,7 +2873,10 @@ class ChatSession(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    project_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"), nullable=True)
+    # CASCADE (migration 0278): a conversation about a project is deleted with
+    # it. It used to be SET NULL, which kept every question and answer about a
+    # deleted project in a session that no longer named it.
+    project_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
     # Optional immutable-report anchor used by report-grounded chat sessions.
     active_test_run_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("test_runs.id", ondelete="SET NULL"), nullable=True, index=True)
     active_report_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
