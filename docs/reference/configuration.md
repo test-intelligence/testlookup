@@ -144,6 +144,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `CHAT_TURN_TIMEOUT_SECONDS` | `int` | `120` |
 | `CHAT_MAX_TOOL_ROUNDS` | `int` | `4` |
 | `CHAT_HISTORY_MESSAGES` | `int` | `12` |
+| `CHAT_QUESTIONS_PER_USER_PER_HOUR` | `int` | `Field(default=120, ge=0)` |
 | `CHAT_LLM_MODEL` | `str` | `''` |
 | `AGENT_PIPELINE_MAX_ATTEMPTS` | `int` | `5` |
 | `AGENT_MAX_ATTEMPTS_CEILING` | `int` | `10` |

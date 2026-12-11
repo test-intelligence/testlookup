@@ -40,6 +40,7 @@ REGISTERED = {
     "testlookup:ws_audit:{user_id}:{project_id}": "redis:testlookup:ws_audit:{id}:*",
     "auth:tokens_valid_from:{user_id}": "redis:auth:tokens_valid_from:{id}",
     "notif:test:{user_id}": "redis:notif:test:{id}",
+    "chat:questions:{user_id}": "redis:chat:questions:{id}",
     "testlookup:idempotency:{user_id}:{project_id}:POST:/api/v1/agents/{agent_id}/invoke:{digest}":
         "redis:testlookup:idempotency:{id}:*",
     "live:session-tokens:user:{user_id}": "redis:live:session-tokens:*:{id}",
