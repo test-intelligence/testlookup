@@ -58,7 +58,7 @@ def role_client():
 @pytest.fixture
 def project(role_client):
     client, _ = role_client("QA_LEAD")
-    name = "e2e-" + uuid.uuid4().hex
+    name = "e2e-" + uuid.uuid4().hex[:20]  # DIAGNOSTIC ONLY: keeps every build label under 40 characters
     response = client.post("projects", json={"name": name, "slug": name})
     assert response.status_code == 201, f"Create project {response.status_code}"
     owned = response.json()["id"]

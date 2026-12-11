@@ -42,7 +42,7 @@ export async function createDataProject(request: APIRequestContext, role: 'qa_en
   if (process.env.TL_TARGET !== 'ephemeral') throw Error('BLOCKED: disposable project required')
   const lead = await login(request, 'qa_lead')
   const actor = await login(request, role)
-  const name = 'e2e-' + randomUUID()
+  const name = 'e2e-' + randomUUID().slice(0, 23)  // DIAGNOSTIC ONLY: keeps every build label under 40 characters
   const created = await apiRequest(request, 'POST', lead.api + '/projects', { headers: lead.headers, data: { name, slug: name } })
   await checkStatus('POST', created, 201)
   const project = await created.json()
