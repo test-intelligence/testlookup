@@ -42,6 +42,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import (
     ProjectLlmQuota,
@@ -166,6 +167,36 @@ async def _load_quota(
     return result.scalar_one_or_none()
 
 
+def _default_quota(project_id: uuid.UUID) -> Optional[ProjectLlmQuota]:
+    """The cap a project without a quota row runs under, or ``None``.
+
+    ``LLM_DEFAULT_HARD_CAP_USD`` (0 = none) is a monthly hard cap for every
+    project nobody has configured: without it a new project spends without a
+    ceiling until someone opens its budget page. The row is not stored, so
+    changing the setting changes every such project at once, and saving a
+    quota for a project (even one that turns the cap off) replaces it.
+    """
+    cap = float(settings.LLM_DEFAULT_HARD_CAP_USD or 0.0)
+    if cap <= 0:
+        return None
+    return ProjectLlmQuota(
+        project_id=project_id,
+        enabled=True,
+        period_type="MONTHLY",
+        included_usd=0.0,
+        overage_rate_usd=1.0,
+        hard_cap_usd=cap,
+        soft_warn_threshold_pct=100,
+        at_cap_action=QuotaCapAction.AUTO_DOWNGRADE_TO_ML.value,
+    )
+
+
+async def effective_quota(db: AsyncSession, project_id: uuid.UUID) -> Optional[ProjectLlmQuota]:
+    """The project's stored quota, or the deployment default when it has none."""
+    quota = await _load_quota(db, project_id)
+    return quota if quota is not None else _default_quota(project_id)
+
+
 async def _load_usage_row(
     db: AsyncSession, project_id: uuid.UUID, period_start: datetime,
 ) -> Optional[ProjectLlmUsage]:
@@ -253,7 +284,7 @@ async def check_and_apply_cap(
 
     try:
         async with AsyncSessionLocal() as db:
-            quota = await _load_quota(db, pid)
+            quota = await effective_quota(db, pid)
             if quota is None or not quota.enabled or quota.hard_cap_usd <= 0:
                 return _NOOP_DECISION
 
@@ -564,7 +595,7 @@ async def get_current_usage(
     now = now or datetime.now(timezone.utc)
     period_start, period_end = current_period_bounds(now)
     usage = await _load_usage_row(db, project_id, period_start)
-    quota = await _load_quota(db, project_id)
+    quota = await effective_quota(db, project_id)
     spend = float(usage.total_cost_usd) if usage else 0.0
 
     base = {
