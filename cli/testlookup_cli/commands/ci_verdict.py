@@ -30,11 +30,14 @@ from __future__ import annotations
 
 import asyncio
 import time
+from asyncio import timeout as request_deadline
+from collections import Counter
 from typing import Optional
 
 import typer
 
 from testlookup_cli import client, output
+from testlookup_cli.errors import CLIError
 from testlookup_cli.verdict_logic import (
     EXIT_INFRA_ERROR,
     FAILURE_STATUSES,
@@ -118,26 +121,67 @@ async def _fetch_run(run_id: str, profile_name: Optional[str]) -> dict:
     )
 
 
-async def _wait_for_completion(
-    run_id: str, timeout_seconds: int, profile_name: Optional[str]
-) -> dict:
-    """Poll the run until it leaves IN_PROGRESS or the budget is spent.
+class EvidenceError(Exception):
+    """A reachable run lacks evidence required for an authoritative verdict."""
 
-    Returns the last-seen run payload; raises ``TimeoutError`` when the run
-    is still executing after the budget — a verdict on a partial run could
-    green a build whose failures simply haven't landed yet.
-    """
-    deadline = time.monotonic() + max(0, timeout_seconds)
-    run = await _fetch_run(run_id, profile_name)
-    while str(run.get("status", "")).upper() in _IN_PROGRESS_STATUSES:
-        if time.monotonic() >= deadline:
-            raise TimeoutError(
-                f"Run {run_id} still in progress after {timeout_seconds}s — "
-                "refusing to compute a verdict on partial results"
-            )
-        await asyncio.sleep(_POLL_INTERVAL_SECONDS)
-        run = await _fetch_run(run_id, profile_name)
-    return run
+    def __init__(self, reason: str, message: str):
+        self.reason = reason
+        super().__init__(message)
+
+
+async def _run_project(run: dict, run_id: str, project: str | None, profile_name: str | None) -> str:
+    stored = run.get("project_id")
+    if isinstance(stored, str) and stored.strip():
+        if project is not None and project.casefold() != stored.casefold():
+            raise EvidenceError("project_mismatch", "The requested project differs from the run's owner.")
+        return stored
+    if not project:
+        raise EvidenceError("project_unknown", "The run omitted its project ID; pass --project explicitly to verify membership.")
+
+    # Older detail responses can omit ownership. The authenticated run list
+    # filters by project and days=0 includes historical runs. A supplied ID
+    # alone cannot select a quarantine policy.
+    page = 1
+    while True:
+        try:
+            data = await client.request("GET", "/api/v1/runs", profile_name=profile_name,
+                                        params={"project_id": project, "days": 0, "page": page, "size": 200})
+        except CLIError as exc:
+            raise EvidenceError("project_unknown", "The server could not verify run membership.") from exc
+        items = data.get("items") if isinstance(data, dict) else None
+        if not isinstance(items, list) or not items:
+            break
+        for item in items:
+            if isinstance(item, dict) and item.get("id") == run_id:
+                owner = item.get("project_id")
+                if owner is None or (isinstance(owner, str) and owner.casefold() == project.casefold()):
+                    return project
+                raise EvidenceError("project_mismatch", "The scoped run listing reports a different owner.")
+        pages = data.get("pages")
+        if type(pages) is not int or page >= pages:
+            break
+        page += 1
+    raise EvidenceError("project_unknown", "The run was not found in the project's authorized run list.")
+
+
+def _require_projection(run: dict) -> None:
+    projection = run.get("result_projection")
+    if projection is None:
+        # Legacy live test listings merge Redis and PostgreSQL. Even equal
+        # aggregate and listing counts cannot establish that anything is durable.
+        if run.get("trigger_source") == "live_stream" or run.get("ingestion_source") not in ("file", "sdk", "upload"):
+            raise EvidenceError("projection_unknown", "The server did not report durable projection for this run.")
+        if any(type(run.get(k)) is not int or run[k] < 0 for k in ("failed_tests", "broken_tests")):
+            raise EvidenceError("projection_unknown", "The batch run lacks authoritative failure counts.")
+        return
+    if not isinstance(projection, dict):
+        raise EvidenceError("projection_unknown", "The server returned an unrecognized projection.")
+    if projection.get("complete") is not True or any(
+        type(projection.get(bucket)) is not int or projection[bucket] < 0
+        or projection[bucket] != run.get(bucket + "_tests")
+        for bucket in ("total", "failed", "broken")
+    ):
+        raise EvidenceError("projection_incomplete", "Persisted result counts do not yet match the run.")
 
 
 async def _fetch_failures(run_id: str, profile_name: Optional[str]) -> list[dict]:
@@ -161,12 +205,45 @@ async def _fetch_failures(run_id: str, profile_name: Optional[str]) -> list[dict
     return failures
 
 
+def _require_matching_failures(run: dict, failures: list[dict]) -> None:
+    counts = Counter(row.get("status") for row in failures)
+    expected = {status: run.get(status.lower() + "_tests") for status in FAILURE_STATUSES}
+    ids = [row["id"] for row in failures if row.get("id")]
+    if (counts != Counter(expected) or len(ids) != len(set(ids))
+            or (str(run.get("status", "")).upper() == "FAILED" and not failures)):
+        raise EvidenceError("projection_incomplete", "Listed failures do not match the authoritative run counts.")
+
+
 async def _fetch_manifest(project_id: str, profile_name: Optional[str]) -> dict:
     return await client.request(
         "GET",
         f"/api/v1/projects/{project_id}/quarantine/manifest",
         profile_name=profile_name,
     )
+
+
+async def _read_verdict_inputs(
+    run_id: str, project: str | None, profile_name: str | None,
+    *, wait: bool, allow_partial: bool,
+) -> tuple[str, list[dict]]:
+    run = await _fetch_run(run_id, profile_name)
+    project_id = await _run_project(run, run_id, project, profile_name)
+    executing = str(run.get("status", "")).upper() in _IN_PROGRESS_STATUSES
+    if executing and wait:
+        raise EvidenceError("run_in_progress", "The run is still executing.")
+    if not allow_partial:
+        _refuse_a_run_that_is_not_ready(run_id, run)
+
+    # --allow-partial retains in-progress and empty batch snapshot behavior.
+    # A closed live run always requires a durable projection.
+    live = run.get("ingestion_source") == "live" or run.get("trigger_source") == "live_stream"
+    check_projection = not executing and (live or run.get("total_tests") != 0)
+    if check_projection:
+        _require_projection(run)
+    failures = await _fetch_failures(run_id, profile_name)
+    if check_projection:
+        _require_matching_failures(run, failures)
+    return project_id, failures
 
 
 async def _gather(
@@ -176,19 +253,40 @@ async def _gather(
     profile_name: Optional[str],
     allow_partial: bool = False,
 ) -> tuple[list[dict], dict]:
-    if timeout_seconds > 0:
-        run = await _wait_for_completion(run_id, timeout_seconds, profile_name)
-    else:
-        run = await _fetch_run(run_id, profile_name)
-    if not allow_partial:
-        _refuse_a_run_that_is_not_ready(run_id, run)
-    project_id = project or str(run.get("project_id", ""))
-    if not project_id:
-        raise ValueError(
-            "Could not determine the project — pass --project explicitly"
-        )
-    failures = await _fetch_failures(run_id, profile_name)
+    wait = timeout_seconds > 0
+    deadline = time.monotonic() + timeout_seconds
+    pending = None
+    try:
+        async with request_deadline(timeout_seconds if wait else None):
+            while True:
+                try:
+                    project_id, failures = await _read_verdict_inputs(
+                        run_id, project, profile_name, wait=wait, allow_partial=allow_partial
+                    )
+                    break
+                except EvidenceError as exc:
+                    if not wait or exc.reason not in ("run_in_progress", "projection_incomplete"):
+                        raise
+                    pending = exc
+                except CLIError as exc:
+                    if pending is not None:
+                        # A failed recheck cannot convert known missing evidence into a pass.
+                        raise pending from exc
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                await asyncio.sleep(min(_POLL_INTERVAL_SECONDS, remaining))
+    except TimeoutError as exc:
+        if pending and pending.reason == "projection_incomplete":
+            raise EvidenceError("projection_timeout", f"Timed out waiting for durable results after {timeout_seconds}s.") from exc
+        if pending and pending.reason == "run_in_progress":
+            raise EvidenceError("run_timeout", f"Run {run_id} still in progress after {timeout_seconds}s (failing CLOSED).") from exc
+        raise EvidenceError("run_timeout", f"The run verdict wait exceeded {timeout_seconds}s.") from exc
     manifest = await _fetch_manifest(project_id, profile_name)
+    owner = manifest.get("project_id") if isinstance(manifest, dict) else None
+    if owner is not None and (not isinstance(owner, str) or owner.casefold() != project_id.casefold()):
+        raise EvidenceError("project_mismatch", "The quarantine manifest reports a different project.")
     return failures, manifest
 
 
@@ -234,7 +332,7 @@ def ci_verdict(
     ),
     project: Optional[str] = typer.Option(
         None, "--project", "-p",
-        help="Project ID (inferred from the run when omitted)",
+        help="Assert that the run belongs to this project before using its quarantine manifest",
     ),
     strict: bool = typer.Option(
         False, "--strict",
@@ -250,7 +348,7 @@ def ci_verdict(
     timeout_seconds: int = typer.Option(
         0, "--timeout-seconds",
         help=(
-            "Wait up to N seconds for the run to finish before judging "
+            "Wait up to N seconds for run completion and durable result projection "
             "(polls every 5s). Default 0 = do not wait: a run that is still "
             "in progress exits 2 unless --allow-partial is given."
         ),
@@ -289,6 +387,12 @@ def ci_verdict(
         failures, manifest = asyncio.run(
             _gather(run_id, project, timeout_seconds, profile_name, allow_partial)
         )
+    except EvidenceError as exc:
+        if output_format == "json":
+            output.print_json({"verdict": "unavailable", "reason": exc.reason,
+                               "message": str(exc), "exit_code": EXIT_INFRA_ERROR})
+        output.print_error(f"ci-verdict refused ({exc.reason}): {exc}")
+        raise typer.Exit(EXIT_INFRA_ERROR)
     except RunNotReadyError as exc:
         # Not an infrastructure error: TestLookup answered, the run is not
         # ready. --fail-open must not turn this into a pass.

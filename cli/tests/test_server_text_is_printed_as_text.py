@@ -225,6 +225,7 @@ def _ci_verdict_routes():
     return {
         f"/runs/{RUN_ID}": {
             "id": RUN_ID, "status": "FAILED", "project_id": PROJECT_ID, "total_tests": 4,
+            "ingestion_source": "upload", "failed_tests": 1, "broken_tests": 0,
         },
         "/tests": _tests,
         "/quarantine/manifest": {"entries": []},

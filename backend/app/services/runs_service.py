@@ -834,10 +834,37 @@ async def get_run_with_release(db: AsyncSession, run_id: uuid.UUID):
     project_map = await fetch_project_name_map(db, project_ids)
     run_seq_map = await fetch_run_seq_map(db, [run_id])
     suite_map = await fetch_run_suites_map(db, [run_id])
-    return enrich_runs_with_release(
+    detail = enrich_runs_with_release(
         [run], release_map, project_map,
         run_seq_map=run_seq_map, suite_map=suite_map,
     )[0]
+    # The live test-list route deliberately includes Redis-buffered cases.
+    # A verdict consumer needs a count that can only come from committed rows.
+    if (run.ingestion_source in ("live", "unknown") or run.trigger_source == "live_stream") and run.status != LaunchStatus.IN_PROGRESS:
+        detail["result_projection"] = await _result_projection(db, run)
+    return detail
+
+
+async def _result_projection(db: AsyncSession, run: TestRun) -> dict:
+    """Reconcile each terminal bucket against real persisted test cases."""
+    rows = await db.execute(
+        select(TestCase.status, func.count(TestCase.id))
+        .where(
+            TestCase.test_run_id == run.id,
+            # Both live finalization and historical backfill synthesize rows
+            # with this marker when only aggregate counters survived.
+            ~TestCase.test_name.startswith("[ingestion gap — per-test detail unavailable] #"),
+        )
+        .group_by(TestCase.status)
+    )
+    counts = {status: count for status, count in rows.all()}
+    total = sum(counts.values())
+    complete = total == run.total_tests and all(
+        counts.get(bucket.upper(), 0) == getattr(run, bucket + "_tests")
+        for bucket in ("passed", "failed", "broken", "skipped", "unknown")
+    )
+    return {"complete": complete, "total": total, "failed": counts.get("FAILED", 0),
+            "broken": counts.get("BROKEN", 0)}
 
 
 def _synthesize_run_from_live_session(live) -> "TestRun":

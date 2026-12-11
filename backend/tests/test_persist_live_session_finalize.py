@@ -311,3 +311,32 @@ def test_persist_live_session_retry_repairs_failed_postcommit_redis_finalize():
     assert finalize_attempts == [run_id, run_id]
     assert len(sessions) == 2
     assert all(session.committed for session in sessions)
+
+
+
+@pytest.mark.asyncio
+async def test_closed_run_projection_counts_only_real_stored_outcomes_for_this_run():
+    """Run the grouped count against synthetic rows before and after the drain."""
+    from sqlalchemy import create_engine, text
+
+    from app.models.postgres import TestRun
+    from app.services.runs_service import _result_projection
+
+    run = TestRun(id=uuid.uuid4(), total_tests=2, passed_tests=1, failed_tests=1,
+                  skipped_tests=0, broken_tests=0, unknown_tests=0)
+    with create_engine("sqlite://").begin() as connection:
+        connection.execute(text("CREATE TABLE test_cases (id INTEGER PRIMARY KEY, test_run_id TEXT, test_name TEXT, status TEXT)"))
+        insert_case = text("INSERT INTO test_cases(test_run_id, test_name, status) VALUES (:run, :name, :status)")
+        connection.execute(insert_case, [
+            {"run": run.id.hex, "name": "cart", "status": "PASSED"},
+            {"run": uuid.uuid4().hex, "name": "login", "status": "FAILED"},
+            {"run": run.id.hex, "name": "[ingestion gap — per-test detail unavailable] #1", "status": "FAILED"},
+        ])
+        db = SimpleNamespace(execute=AsyncMock(side_effect=connection.execute))
+        pending = await _result_projection(db, run)
+        assert pending == {"complete": False, "total": 1, "failed": 0, "broken": 0}
+
+        connection.execute(insert_case, {"run": run.id.hex, "name": "login", "status": "BROKEN"})
+        assert (await _result_projection(db, run))["complete"] is False
+        connection.execute(text("UPDATE test_cases SET status = 'FAILED' WHERE status = 'BROKEN'"))
+        assert await _result_projection(db, run) == {"complete": True, "total": 2, "failed": 1, "broken": 0}
