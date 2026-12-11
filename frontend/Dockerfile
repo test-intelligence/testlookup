@@ -37,8 +37,9 @@ CMD ["npm", "run", "dev"]
 # Build stage — Vite handles TypeScript compilation internally via esbuild
 FROM base AS builder
 # Default to empty so the bundle uses same-origin relative URLs (works behind
-# any ingress, e.g. testlookup.localhost on K3s). Deployments that need an absolute
-# URL (gcp-vm, cloudrun) override this via --build-arg.
+# any ingress, e.g. testlookup.localhost on K3s). Deployments that need an
+# absolute URL (for example, Cloud Run with separate frontend and API services)
+# override this via --build-arg. The authenticated GCP VM image keeps this empty.
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 COPY . .

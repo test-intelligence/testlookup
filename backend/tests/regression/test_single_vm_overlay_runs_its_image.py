@@ -72,6 +72,8 @@ def test_gcp_override_owns_only_routing_and_profiles():
     assert set(services) == RUNTIME_SERVICES
     assert all(service.get("image") is None and service.get("build") is None for service in services.values())
     assert all("volumes" not in service for service in services.values())
+    assert services["backend"]["environment"] == ["REQUIRE_HTTPS_PUBLIC_URLS=true"]
+    assert services["frontend"]["ports"] == ["127.0.0.1:3000:8080"]
     assert services["worker"]["profiles"] == ["async"]
     assert services["worker-children"]["profiles"] == ["async"]
     assert services["beat"]["profiles"] == ["async"]

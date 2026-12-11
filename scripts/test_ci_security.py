@@ -1237,6 +1237,61 @@ def test_gcp_single_vm_uses_only_the_authenticated_release_stack() -> None:
     assert "dist/testlookup-gcp-vm-v1" in workflow
 
 
+def test_gcp_single_vm_requires_tls_before_start_or_sign_in() -> None:
+    """The supported VM path must keep credentials off public cleartext HTTP."""
+    guide = (ROOT / _GCP_GUIDE).read_text(encoding="utf-8")
+    override = (ROOT / "docker-compose.gcp-vm.yml").read_text(encoding="utf-8")
+    example = (ROOT / ".env.gcp-vm.example").read_text(encoding="utf-8")
+    dockerfile = (ROOT / "frontend/Dockerfile").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    frontend_build = workflow.split("- name: Build & push frontend", 1)[1].split(
+        "- name: Build & push MCP server", 1
+    )[0]
+
+    tls = guide.index("## Step 4: provision TLS")
+    validate = guide.index("sudo caddy validate --config /etc/caddy/Caddyfile", tls)
+    enable = guide.index("sudo systemctl enable --now caddy", validate)
+    reload = guide.index("sudo systemctl reload caddy", enable)
+    certificate = guide.index("--proto '=https' --tlsv1.2 https://testlookup.example.com/", reload)
+    initial_redirect = guide.index("--head http://testlookup.example.com/", certificate)
+    start = guide.index("## Step 5: start and verify the stack")
+    ready = guide.index("curl --fail --silent --show-error http://localhost:8000/health/ready", start)
+    application = guide.index("--proto '=https' --tlsv1.2 https://testlookup.example.com/", ready)
+    final_redirect = guide.index("curl --head http://testlookup.example.com/", application)
+    sign_in = guide.index("Sign in at `https://testlookup.example.com`", final_redirect)
+    assert tls < validate < enable < reload < certificate < initial_redirect < start
+    assert start < ready < application < final_redirect < sign_in
+    assert "reverse_proxy 127.0.0.1:3000" in guide
+    assert "http://<VM external IP>" not in guide
+    assert '"127.0.0.1:3000:8080"' in override
+    assert "0.0.0.0" not in override
+    assert "REQUIRE_HTTPS_PUBLIC_URLS=true" in override
+    assert 'ARG VITE_API_BASE_URL=""' in dockerfile
+    assert "VITE_API_BASE_URL" not in frontend_build
+    assert "CORS_ORIGINS=https://testlookup.example.com" in example
+    assert "PUBLIC_BASE_URL=https://testlookup.example.com" in example
+
+    cutover = guide.split("### Cut over an existing public-port-80 installation", 1)[1].split(
+        "## Operating the VM", 1
+    )[0]
+    stage = cutover.index("Stage the capable release before downtime")
+    private_stage = cutover.index('chmod 0700 "$stage_dir"', stage)
+    copied_env = cutover.index('install -m 0600 "$live_dir/.env" "$stage_dir/.env"', private_stage)
+    stage_install = cutover.index('TL_DIR="$stage_dir"', copied_env)
+    stop_old = cutover.index('docker compose --project-name testlookup --profile "*" down', stage_install)
+    live_install = cutover.index('TL_DIR="$live_dir"', stop_old)
+    boundary = cutover.index("Move the traffic boundary", live_install)
+    external_lb = cutover.index("external load balancer", boundary)
+    verify = cutover.index("Verify before credentials", external_lb)
+    assert stage < private_stage < copied_env < stage_install < stop_old
+    assert stop_old < live_install < boundary < external_lb < verify
+    assert 'live_dir="$(pwd -P)/testlookup"' in cutover
+    assert 'TL_DIR=testlookup' not in cutover
+    assert cutover.count('TL_NO_UP=1 bash -c "$installer"') == 2
+    assert "TL_GCP_VM=1" in cutover and "TL_NO_UP=1" in cutover
+    assert "Never add `--volumes`" in cutover
+
+
 def _write_installer_bootstrap_stubs(directory: Path) -> Path:
     """Provide deterministic gh and Bash boundaries for the documented command.
 

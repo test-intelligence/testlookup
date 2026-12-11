@@ -4,9 +4,10 @@
   check knows the values of the example env files, not ``changeme`` or
   ``minioadmin``, and the stores accept anything.
 * A public address or allowed origin that is plain ``http://`` on a host other
-  than this machine.
+  than this machine. It becomes a startup refusal when the deployment requires
+  HTTPS public URLs, as the GCP single-VM override does.
 
-Both are warnings: they must not stop an install that has run this way.
+Weak datastore passwords and deployments without that boundary remain warnings.
 """
 from __future__ import annotations
 
@@ -68,11 +69,56 @@ def test_a_plain_http_allowed_origin_is_a_warning(production) -> None:  # noqa: 
     assert _origins_named(found[0]) == ["http://tl.example.com"]
 
 
-@pytest.mark.parametrize("origin", ["https://testlookup.example.com", "http://localhost:3000", "http://127.0.0.1", ""])
-def test_https_and_this_machine_draw_no_warning(production, origin: str) -> None:  # noqa: F811
+@pytest.mark.parametrize("field", ["PUBLIC_BASE_URL", "CORS_ORIGINS_RAW"])
+@pytest.mark.parametrize("environment", ["development", "staging", "production"])
+@pytest.mark.parametrize(
+    "origin",
+    ["http://testlookup.example.com", "http://10.0.0.12:3000", "http://127.attacker.example"],
+)
+def test_required_https_makes_plain_http_critical_in_every_environment(
+    production, field: str, environment: str, origin: str  # noqa: F811
+) -> None:
+    production.setattr(settings, "APP_ENV", environment)
+    production.setattr(settings, "REQUIRE_HTTPS_PUBLIC_URLS", True)
+    production.setattr(settings, field, origin)
+    found = _about(settings.validate_production_secrets(), "plain HTTP")
+    assert len(found) == 1 and found[0].startswith("CRITICAL")
+    assert _origins_named(found[0]) == [origin]
+    assert found == _about(settings.critical_security_failures(), "plain HTTP")
+
+
+@pytest.mark.parametrize(
+    ("environment", "expected_severity"),
+    [("development", None), ("staging", "WARNING"), ("production", "WARNING")],
+)
+def test_flag_disabled_preserves_existing_environment_behavior(
+    production, environment: str, expected_severity: str | None  # noqa: F811
+) -> None:
+    production.setattr(settings, "APP_ENV", environment)
+    production.setattr(settings, "REQUIRE_HTTPS_PUBLIC_URLS", False)
+    production.setattr(settings, "PUBLIC_BASE_URL", "http://testlookup.example.com")
+    found = _about(settings.validate_production_secrets(), "plain HTTP")
+    if expected_severity is None:
+        assert found == []
+    else:
+        assert len(found) == 1 and found[0].startswith(expected_severity)
+    assert _about(settings.critical_security_failures(), "plain HTTP") == []
+
+
+@pytest.mark.parametrize("environment", ["development", "staging", "production"])
+@pytest.mark.parametrize(
+    "origin",
+    ["https://testlookup.example.com", "http://localhost:3000", "http://127.0.0.1", "http://[::1]", ""],
+)
+def test_required_https_preserves_secure_loopback_and_empty_values(
+    production, environment: str, origin: str  # noqa: F811
+) -> None:
+    production.setattr(settings, "APP_ENV", environment)
+    production.setattr(settings, "REQUIRE_HTTPS_PUBLIC_URLS", True)
     production.setattr(settings, "PUBLIC_BASE_URL", origin)
     production.setattr(settings, "CORS_ORIGINS_RAW", "https://testlookup.example.com")
     assert _about(settings.validate_production_secrets(), "plain HTTP") == []
+    assert _about(settings.critical_security_failures(), "plain HTTP") == []
 
 
 def test_development_is_not_warned(monkeypatch) -> None:

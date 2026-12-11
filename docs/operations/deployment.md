@@ -80,7 +80,7 @@ A production-mode installation has no passwordless login. `scripts/create_admin.
 | Mode | How traffic reaches TestLookup | TLS |
 |---|---|---|
 | Compose | Frontend on host port 3000 (source build) or 3000 mapped to nginx port 8080 inside the container (release images); backend 8000; MCP 8002 bound to loopback | None built in. Put a reverse proxy (nginx, Caddy, Traefik) in front and terminate TLS there |
-| Single VM | Frontend nginx on port 80 | Add a reverse proxy or load balancer with a certificate before exposing it publicly |
+| Single VM | Frontend nginx on loopback port 3000, behind a same-host proxy on public ports 80 and 443 | Provision the proxy certificate before starting TestLookup; port 80 redirects to HTTPS and never reaches the application directly |
 | Kubernetes `prod` / `self-hosted` / `azure-aks` | NGINX Ingress `testlookup-ingress` (`/api/`, `/api-docs`, `/ws/`, `/webhooks/` and the health endpoints to the backend, `/` to the frontend; `/metrics` is not routed) and `testlookup-mcp-ingress` on its own host. `prod` and `self-hosted` publish the whole `/health/` prefix; `azure-aks` publishes `/health/live`, `/health/ready`, `/health/version` and `/health/details` by exact path | cert-manager annotation `cert-manager.io/cluster-issuer: letsencrypt-prod`, Secrets `testlookup-tls-cert` and `testlookup-mcp-tls-cert` |
 | GKE | GCE Ingress for the application and MCP hosts, with the same four health endpoints by exact path | Google-managed certificate (`managed-cert.yaml`); plain HTTP is redirected to HTTPS by a `FrontendConfig` |
 | EKS | AWS Load Balancer Controller (ALB), with the same four health endpoints by exact path | ACM certificate ARN annotation; port 80 redirects to 443 |

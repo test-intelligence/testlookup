@@ -24,7 +24,12 @@ from pathlib import Path
 
 import pytest
 import yaml
-from compose_topology_contract import load_compose_file
+from compose_topology_contract import (
+    _environment_mapping,
+    _interpolate,
+    load_compose_file,
+    load_compose_topology,
+)
 from uvicorn.middleware.proxy_headers import _TrustedHosts
 
 from ._overlay_layers import overlay_layers
@@ -480,10 +485,8 @@ def test_the_release_api_port_is_not_published_to_every_interface():
 #: Compose files that stand up a production topology on their own.
 SELF_CONTAINED_PRODUCTION_COMPOSE = ("docker-compose.release.yml",)
 
-#: Overlays layered on one of the above with `-f base -f override`. They must
-#: NOT redefine the backend environment, or they silently drop the boundary the
-#: base declares (compose merges list-form `environment:` by key, so a partial
-#: list is fine — a replaced one is not).
+#: Overlays may add environment keys or narrow the proxy boundary. Check the
+#: merged environment because Compose merges these settings by key.
 PRODUCTION_COMPOSE_OVERRIDES = {
     "docker-compose.airgap.yml": "docker-compose.release.yml",
     "docker-compose.demo.yml": "docker-compose.release.yml",
@@ -578,32 +581,28 @@ def test_every_self_contained_production_compose_declares_the_boundary(name):
 
 
 def test_the_gcp_vm_override_inherits_the_release_proxy_boundary():
-    """GCP changes routing only and cannot replace the release backend."""
-    override = load_compose_file(ROOT / "docker-compose.gcp-vm.yml")["services"]
-    assert override["backend"].get("build") is None
-    assert not _declared_env_keys(override["backend"])
-    assert "command" not in override["backend"]
-    service = _compose_backend("docker-compose.release.yml")
+    """GCP adds HTTPS enforcement while retaining the release backend's proxy boundary."""
+    overlay = "docker-compose.gcp-vm.yml"
+    override = _compose_backend(overlay)
+    assert "command" not in override
+    release = PRODUCTION_COMPOSE_OVERRIDES[overlay]
+    service = load_compose_topology((ROOT / release, ROOT / overlay))["services"]["backend"]
+    assert service.get("build") is None
     assert "gunicorn" in str(service.get("command", ""))
-    value = next(
-        str(item).partition(":-")[2].rstrip("}")
-        for item in service["environment"]
-        if str(item).startswith("TRUSTED_PROXY_IPS=")
-    )
-    default = value
-    assert _is_a_real_trust_boundary(default)
+    merged_env = _environment_mapping(service.get("environment"))
+    release_env = _environment_mapping(_compose_backend(release).get("environment"))
+    assert merged_env["TRUSTED_PROXY_IPS"] == release_env["TRUSTED_PROXY_IPS"]
+    assert merged_env["REQUIRE_HTTPS_PUBLIC_URLS"] == "true"
 
 
-@pytest.mark.parametrize("name", ["docker-compose.airgap.yml", "docker-compose.demo.yml", "docker-compose.gcp-vm.yml"])
+@pytest.mark.parametrize("name", PRODUCTION_COMPOSE_OVERRIDES)
 def test_an_override_does_not_drop_the_boundary_its_base_declares(name):
-    """Production overrides layer on release; redefining backend env can drop it."""
-    service = load_compose_file(ROOT / name).get("services", {}).get("backend", {})
-    keys = _declared_env_keys(service)
-    assert not keys or "TRUSTED_PROXY_IPS" in keys, (
-        f"{name} now sets backend environment keys without "
-        "FORWARDED_ALLOW_IPS; confirm the merge still leaves the release "
-        "value in place, then declare it here too"
-    )
+    """Each production overlay must leave a usable proxy boundary in the merged backend."""
+    base = PRODUCTION_COMPOSE_OVERRIDES[name]
+    service = load_compose_topology((ROOT / base, ROOT / name))["services"]["backend"]
+    value = _environment_mapping(service.get("environment")).get("TRUSTED_PROXY_IPS", "")
+    default = _interpolate(value, environment={})
+    assert _is_a_real_trust_boundary(default), f"{name} has an invalid merged TRUSTED_PROXY_IPS default: {default!r}"
 
 
 def test_the_demo_override_trusts_only_its_own_compose_network():
