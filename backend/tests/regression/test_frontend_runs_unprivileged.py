@@ -206,9 +206,10 @@ def test_the_release_healthcheck_asks_the_port_nginx_listens_on() -> None:
     assert probes[1:] == ["wget -q -O /dev/null http://127.0.0.1:80/"]
 
 
-def test_the_single_vm_overlay_still_publishes_host_port_80() -> None:
+def test_the_single_vm_overlay_keeps_plain_http_on_loopback() -> None:
     text = (ROOT / "docker-compose.gcp-vm.yml").read_text(encoding="utf-8")
-    assert f'"${{FRONTEND_PUBLISH_ADDR:-0.0.0.0}}:80:{CONTAINER_PORT}"' in text
+    assert f'"127.0.0.1:3000:{CONTAINER_PORT}"' in text
+    assert "0.0.0.0" not in text
 
 
 def test_the_demo_tunnel_still_finds_the_frontend_on_80() -> None:

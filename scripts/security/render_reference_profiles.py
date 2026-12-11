@@ -161,13 +161,14 @@ def gcp_release_controls(data: bytes) -> dict[str, bool]:
         )
 
     frontend_ports = services.get("frontend", {}).get("ports", [])
-    route_preserved = any(
-        str(port.get("published")) == "80"
-        and port.get("target") == 8080
-        and port.get("host_ip") in (None, "", "0.0.0.0")
-        for port in frontend_ports
+    expected_routes = [
+        port for port in frontend_ports
         if isinstance(port, dict)
-    )
+        and str(port.get("published")) == "3000"
+        and port.get("target") == 8080
+        and port.get("host_ip") == "127.0.0.1"
+    ]
+    route_preserved = len(frontend_ports) == 1 and len(expected_routes) == 1
     immutable = bool(images) and all(re.search(r"@sha256:[0-9a-f]{64}$", image) for image in images)
     return {
         "immutable_release_images": immutable,

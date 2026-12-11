@@ -19,6 +19,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `BUILD_DATE` | `str` | `''` |
 | `CORS_ORIGINS_RAW` | `str` | `Field(default='http://localhost:3000,http://localhost:5173', validation_alias=AliasChoices('CORS_ORIGINS_RAW', 'CORS_ORIGINS'))` |
 | `PUBLIC_BASE_URL` | `str` | `''` |
+| `REQUIRE_HTTPS_PUBLIC_URLS` | `bool` | `False` |
 | `POSTGRES_HOST` | `str` | `'localhost'` |
 | `POSTGRES_PORT` | `int` | `5433` |
 | `POSTGRES_DB` | `str` | `'testlookup'` |

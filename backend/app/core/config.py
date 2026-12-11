@@ -112,6 +112,7 @@ def _is_weak_datastore_password(value: str) -> bool:
 
 def _is_plain_http_beyond_this_machine(origin: str) -> bool:
     """``http://`` with a host other than this machine (localhost, a loopback address)."""
+    from ipaddress import ip_address
     from urllib.parse import urlsplit
 
     try:
@@ -121,7 +122,13 @@ def _is_plain_http_beyond_this_machine(origin: str) -> bool:
     host = (parts.hostname or "").lower()
     if parts.scheme.lower() != "http" or not host:
         return False
-    return not (host == "localhost" or host.endswith(".localhost") or host.startswith("127.") or host == "::1")
+    if host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        return not ip_address(host).is_loopback
+    except ValueError:
+        # A hostname merely beginning with "127." is not a loopback address.
+        return True
 
 
 def _uri_password(uri: str) -> Optional[str]:
@@ -218,6 +225,10 @@ class Settings(BaseSettings):
     # When unset, falls back to the first CORS_ORIGINS entry, or localhost in
     # development.
     PUBLIC_BASE_URL: str = ""
+    # Deployment boundaries that expose a public application endpoint set this
+    # to promote non-loopback HTTP public URLs from a warning to a startup
+    # refusal. The authenticated GCP single-VM override forces it on.
+    REQUIRE_HTTPS_PUBLIC_URLS: bool = False
 
     # ── Database (PostgreSQL) ────────────────────────────────
     POSTGRES_HOST: str = "localhost"
@@ -1226,7 +1237,7 @@ class Settings(BaseSettings):
 
     def validate_production_secrets(self) -> list[str]:
         """
-        Check for insecure default secrets in production/staging.
+        Check production/staging settings and opt-in deployment boundaries.
         Returns a list of warning messages. Empty list = all clear.
         Called at startup to fail-fast on misconfiguration.
         """
@@ -1357,21 +1368,6 @@ class Settings(BaseSettings):
                         f"WARNING: {name} is short or a well-known default — use a generated "
                         f"value of at least {MIN_DATASTORE_PASSWORD_LENGTH} characters"
                     )
-            # The site is published over plain HTTP. Sign-in, session tokens
-            # and API keys then cross the network unencrypted. A WARNING: an
-            # install behind a TLS-terminating proxy may name its internal
-            # http origin here, and a lab on a private network may mean it.
-            plain_http = sorted({
-                origin for origin in [self.PUBLIC_BASE_URL.strip(), *self.CORS_ORIGINS]
-                if _is_plain_http_beyond_this_machine(origin)
-            })
-            if plain_http:
-                warnings.append(
-                    "WARNING: the application is published over plain HTTP ("
-                    + ", ".join(plain_http)
-                    + ") — passwords, session tokens and API keys cross the network unencrypted; "
-                    "serve it over HTTPS and set PUBLIC_BASE_URL and CORS_ORIGINS to https://"
-                )
             # /metrics is on the API port and answers anyone who can reach
             # that port unless a token is set. The bundled front end never
             # proxies it, but an ingress or a load balancer that forwards the
@@ -1390,16 +1386,37 @@ class Settings(BaseSettings):
                 warnings.append(
                     "WARNING: CORS_ORIGINS contains a wildcard '*' — set explicit allowed origins"
                 )
+        # PUBLIC_BASE_URL and CORS_ORIGINS name browser-facing origins, not
+        # the proxy's private upstream. Non-loopback HTTP sends passwords,
+        # session tokens and API keys across a network in clear text. The
+        # explicit deployment boundary is independent of APP_ENV so changing
+        # an environment label cannot bypass it. Without the flag, preserve
+        # the existing production/staging warning and development behavior.
+        plain_http = sorted({
+            origin for origin in [self.PUBLIC_BASE_URL.strip(), *self.CORS_ORIGINS]
+            if _is_plain_http_beyond_this_machine(origin)
+        })
+        if plain_http and (
+            self.REQUIRE_HTTPS_PUBLIC_URLS or self.APP_ENV in ("production", "staging")
+        ):
+            severity = "CRITICAL" if self.REQUIRE_HTTPS_PUBLIC_URLS else "WARNING"
+            warnings.append(
+                severity + ": the application is published over plain HTTP ("
+                + ", ".join(plain_http)
+                + ") — passwords, session tokens and API keys cross the network unencrypted; "
+                "serve it over HTTPS and set PUBLIC_BASE_URL and CORS_ORIGINS to https://"
+            )
         return warnings
 
     def critical_security_failures(self) -> list[str]:
         """
         CRITICAL-severity subset of validate_production_secrets().
 
-        Drives the startup fail-fast guard. Returns [] outside production/staging
-        (validate_production_secrets only emits there). Development has its own,
-        narrower guard: see development_startup_refusal().
-        Staging is treated like production: a CRITICAL default secret refuses startup.
+        Drives the startup fail-fast guard. Production and staging refuse
+        critical secret failures. Any environment also refuses a non-loopback
+        HTTP public URL when REQUIRE_HTTPS_PUBLIC_URLS enables that deployment
+        boundary. Development otherwise uses its narrower guard; see
+        development_startup_refusal().
         """
         return [w for w in self.validate_production_secrets() if w.startswith("CRITICAL")]
 

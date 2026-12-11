@@ -46,7 +46,7 @@ def gcp_compose():
         "minio": {"image": f"ghcr.io/versity/versitygw:v1.12.0@sha256:{digest}",
                   "volumes": [{"type": "volume", "source": "minio_data", "target": "/data"}]},
         "frontend": {"image": f"registry.invalid/policy-fixture/frontend@sha256:{digest}",
-                     "ports": [{"target": 8080, "published": "80", "host_ip": "0.0.0.0"}]},
+                     "ports": [{"target": 8080, "published": "3000", "host_ip": "127.0.0.1"}]},
         "mcp": {"image": f"registry.invalid/policy-fixture/mcp@sha256:{digest}"},
     }}
     for name in ("db-budget-check", "minio-setup", "db-migrate", "backend", "worker",
@@ -338,6 +338,25 @@ def test_gcp_release_controls_reject_mutable_or_built_images():
     controls = renderer.gcp_release_controls(json.dumps(document).encode())
     assert controls["immutable_release_images"] is False
     assert controls["source_builds_absent"] is False
+
+
+@pytest.mark.parametrize(
+    "unexpected_route",
+    [
+        {"target": 8080, "published": "80", "host_ip": "0.0.0.0"},
+        {"target": 8080, "published": "3000", "host_ip": "0.0.0.0"},
+        {"target": 8080, "published": "3001", "host_ip": "127.0.0.1"},
+    ],
+)
+def test_gcp_release_controls_reject_additional_or_replaced_frontend_routes(unexpected_route):
+    document = gcp_compose()
+    document["services"]["frontend"]["ports"].append(unexpected_route)
+    controls = renderer.gcp_release_controls(json.dumps(document).encode())
+    assert controls["gcp_frontend_route_preserved"] is False
+
+    document["services"]["frontend"]["ports"] = [unexpected_route]
+    controls = renderer.gcp_release_controls(json.dumps(document).encode())
+    assert controls["gcp_frontend_route_preserved"] is False
 
 
 def test_absent_renderer_never_turns_into_a_skipped_gate(monkeypatch):

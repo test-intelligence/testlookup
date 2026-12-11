@@ -51,14 +51,18 @@ services:
   backend:
     image: !reset null
     build: !reset null
+    environment:
+      # PUBLIC_BASE_URL and CORS_ORIGINS are browser-facing in this deployment;
+      # refuse startup if either names non-loopback plain HTTP.
+      - REQUIRE_HTTPS_PUBLIC_URLS=true
 
   frontend:
     image: !reset null
     build: !reset null
     ports: !override
-      # Preserve the single-VM public listener. Nothing here terminates TLS;
-      # put a TLS proxy or load balancer in front before users sign in.
-      - "${FRONTEND_PUBLISH_ADDR:-0.0.0.0}:80:8080"
+      # This listener is plain HTTP, so the GCP production path never publishes
+      # it directly. A same-host TLS proxy reaches it over loopback.
+      - "127.0.0.1:3000:8080"
 
   # Uploads require both worker pools and the scheduler. install.sh always
   # enables this profile in TL_GCP_VM mode, including when another optional

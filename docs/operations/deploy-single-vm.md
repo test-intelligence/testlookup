@@ -19,7 +19,7 @@ The bootstrap selects only releases carrying the authenticated GCP capability, o
 | Area | Behavior |
 |---|---|
 | Images | Resets every inherited image and source-build definition, making the GCP merge invalid until the final `docker-compose.images.yml` supplies every application and infrastructure digest |
-| Routing | Publishes the frontend's nginx listener on host port 80; backend, MCP, datastores and object storage remain loopback-only |
+| Routing | Keeps the frontend's plain nginx listener on `127.0.0.1:3000`; a same-host TLS proxy owns public ports 80 and 443, while backend, MCP, datastores and object storage remain loopback-only |
 | Workers | Keeps `worker`, `worker-children` and `beat` together in the required `async` profile; the installer enables it automatically in GCP mode |
 | Optional profiles | Supports release `demo` and `local-llm` profiles; the former GCP name `ai` remains an alias for `local-llm` |
 | Persistence | Keeps the release stack's `postgres_data`, `mongo_data`, `redis_data`, `minio_data`, Chroma and Ollama volumes |
@@ -89,14 +89,13 @@ The installer generated `.env` with random production secrets and mode `0600`. K
 ```bash
 CORS_ORIGINS=https://testlookup.example.com
 PUBLIC_BASE_URL=https://testlookup.example.com
-FRONTEND_PUBLISH_ADDR=0.0.0.0
 
 # Keep the authenticated files and required workers in every command.
 COMPOSE_FILE=docker-compose.release.yml:docker-compose.gcp-vm.yml:docker-compose.images.yml
 COMPOSE_PROFILES=async
 ```
 
-For initial HTTP-only setup, use `http://<VM external IP>` for `CORS_ORIGINS` and `PUBLIC_BASE_URL`, then switch both to the final HTTPS URL before real users or credentials reach the VM. `TRUSTED_PROXY_IPS` defaults to the pinned Compose bridge range; never set it to `*`.
+The authenticated GCP override sets `REQUIRE_HTTPS_PUBLIC_URLS=true`, so the backend refuses to start when either public URL contains non-loopback `http://`. The authenticated frontend uses same-origin API requests, so keep `VITE_API_BASE_URL` unset. The override also fixes the unencrypted frontend listener to `127.0.0.1:3000`; do not publish that port on another interface. `TRUSTED_PROXY_IPS` defaults to the pinned Compose bridge range; never set it to `*`.
 
 ### Choose how analysis runs
 
@@ -122,7 +121,33 @@ To use a hosted provider, leave `local-llm` out, set `AI_OFFLINE_MODE=false`, ch
 
 For demo projects, add `demo` to the comma-separated `COMPOSE_PROFILES`. Multiple optional profiles may be combined, for example `async,demo,local-llm`. Every profile's image is already covered by the generated digest override even when that profile is not started.
 
-## Step 4: start and verify the stack
+## Step 4: provision TLS
+
+Point the DNS A record for `testlookup.example.com` at the reserved VM address, then install [Caddy 2 from its official Debian repository](https://caddyserver.com/docs/install#debian-ubuntu-raspbian). Configure the public listener before TestLookup starts:
+
+```bash
+sudo install -d -m 0755 /etc/caddy
+sudo tee /etc/caddy/Caddyfile >/dev/null <<'EOF'
+testlookup.example.com {
+  reverse_proxy 127.0.0.1:3000
+}
+EOF
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl enable --now caddy
+sudo systemctl reload caddy
+```
+
+Caddy's Debian package may already have started the service with its packaged configuration. The explicit reload after validation ensures the running service uses this Caddyfile. Caddy obtains and renews the certificate, redirects port 80 to HTTPS, and forwards verified HTTPS requests to the loopback-only application listener. Trigger certificate issuance and inspect the redirect before starting TestLookup:
+
+```bash
+curl --silent --show-error --output /dev/null \
+  --proto '=https' --tlsv1.2 https://testlookup.example.com/
+curl --silent --show-error --head http://testlookup.example.com/
+```
+
+The HTTPS request can receive `502 Bad Gateway` until TestLookup starts; without `--fail`, that HTTP response is accepted, while DNS or certificate verification errors still stop `curl`. Do not add `--insecure`. The HTTP response must be a redirect with `Location: https://testlookup.example.com/`, never application content. If your organization supplies another same-host proxy, it must provide the same boundary: a trusted certificate on port 443, an HTTP-to-HTTPS redirect on port 80, and an upstream connection only to `127.0.0.1:3000`.
+
+## Step 5: start and verify the stack
 
 The `.env` settings above make plain Compose commands include all three files and the workers. Keep this block as one shell session: `set -euo pipefail` prevents pull or startup after any artifact, build, or digest check fails.
 
@@ -153,10 +178,22 @@ Every line from `docker compose config --images` must end in `@sha256:<64 lowerc
 Check readiness from the VM:
 
 ```bash
-curl -s http://localhost:8000/health/ready
+curl --fail --silent --show-error http://localhost:8000/health/ready
 ```
 
-The first start applies migrations and creates the `admin` account on a new database. Its generated password is stored in `.env` as `INITIAL_ADMIN_PASSWORD`; the installer never prints the value. Sign in, change the password, then remove that line from `.env`.
+The first start applies migrations and creates the `admin` account on a new database. Its generated password is stored in `.env` as `INITIAL_ADMIN_PASSWORD`; the installer never prints the value. Do not use that credential until the public checks below succeed.
+
+Verify the ready application through trusted HTTPS and recheck that port 80 only redirects:
+
+```bash
+curl --fail --silent --show-error \
+  --proto '=https' --tlsv1.2 https://testlookup.example.com/
+curl --head http://testlookup.example.com/
+```
+
+The second response must redirect to `https://testlookup.example.com/`; it must never serve the application over HTTP.
+
+Only after both public checks succeed may credentials cross the public boundary. Sign in at `https://testlookup.example.com`, change the generated administrator password, and remove `INITIAL_ADMIN_PASSWORD` from `.env`.
 
 For the API reference and MCP server, tunnel from your workstation instead of opening their ports:
 
@@ -166,26 +203,49 @@ gcloud compute ssh testlookup-vm --zone=us-central1-a -- -N -L 8000:127.0.0.1:80
 
 Browse [localhost:8000/api-docs](http://localhost:8000/api-docs), and point MCP clients at `http://127.0.0.1:8002/sse` with their own `Authorization: Bearer <access token>` header. Client configuration: [`mcp/README.md`](../../mcp/README.md).
 
-## Step 5: add TLS
-
-Before real users or credentials reach the VM, terminate HTTPS in front of port 80 with a same-host reverse proxy or a Google Cloud load balancer. Set `CORS_ORIGINS` and `PUBLIC_BASE_URL` to the HTTPS address, then recreate the affected services with `docker compose up -d --no-build`. If the proxy connects from outside the Compose network, include only its address or CIDR in `TRUSTED_PROXY_IPS`.
-
 ## Upgrades
 
-Back up PostgreSQL, MongoDB and object storage together before an upgrade. Then rerun the same authenticated bootstrap against the existing directory; the installer reuses `.env`, authenticates the new release files and manifest in a private staging directory, regenerates the complete digest override, and validates the merged Compose configuration before replacing containers.
+Back up PostgreSQL, MongoDB and object storage together before an upgrade. For an installation that already uses the loopback-only frontend, rerun the same authenticated bootstrap against the existing directory; the installer reuses `.env`, authenticates the new release files and manifest in a private staging directory, regenerates the complete digest override, and validates the merged Compose configuration before replacing containers. An older installation that still publishes port 80 must use the cutover below: do not point the bootstrap at its live directory until the old stack is stopped, because `TL_NO_UP=1` skips container startup but still installs the selected release files.
 
-For an existing source deployment, schedule a maintenance window and keep the install directory and its `.env`. After backing up and before staging the release, run `docker compose --profile "*" down` with the existing source configuration to remove the old containers, including Flower. Omitting `--volumes` preserves the data. Run the bootstrap from the parent with `TL_DIR` naming the existing directory, then update `COMPOSE_FILE` and `COMPOSE_PROFILES` as described in [Step 3](#step-3-configure-env). Both Compose roots declare project `testlookup` and use the same PostgreSQL, MongoDB, Valkey, object-store, Chroma and Ollama volume names.
+### Cut over an existing public-port-80 installation
 
-```bash
-set -euo pipefail
-cd ..
-export TL_INSTALLER_VERSION=vX.Y.Z
-# Re-export TESTLOOKUP_IMAGE here when using an application-image mirror.
-(installer="$(gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' repos/test-intelligence/testlookup/git/blobs/d7bc661d3b22a6628cf1d8b008521cacede88261)" && TL_GCP_VM=1 TL_DIR=testlookup TL_NO_UP=1 bash -c "$installer")
-cd testlookup
-```
+Older GCP Compose releases published the frontend directly on public port 80, and some external load balancers used that listener as their backend. Treat removal of that cleartext route as a maintenance cutover; never leave it available as a fallback.
 
-After staging succeeds and `.env` selects the authenticated merge, use [Step 4](#step-4-start-and-verify-the-stack) to verify and start the release.
+1. **Stage the capable release before downtime.** Select a signed `vX.Y.Z` release carrying the authenticated `testlookup-gcp-vm-v1` capability. Keep this shell session open through the cutover. Preflight the immutable bootstrap in a distinct mode-`0700` temporary directory while the old containers continue serving. The mode-`0600` environment copy lets Compose validate the real configuration without changing any file in the live directory. Continue only after provenance, checksums, image digests and the complete loopback-only Compose merge validate. Do not substitute a branch, source build or hand-edited image override.
+
+   ```bash
+   set -euo pipefail
+   cd ..
+   live_dir="$(pwd -P)/testlookup"
+   test -f "$live_dir/.env"
+   stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/testlookup-upgrade.XXXXXXXX")"
+   chmod 0700 "$stage_dir"
+   trap 'rm -rf -- "$stage_dir"' EXIT
+   install -m 0600 "$live_dir/.env" "$stage_dir/.env"
+
+   export TL_INSTALLER_VERSION=vX.Y.Z
+   # Re-export TESTLOOKUP_IMAGE here when using an application-image mirror.
+   installer="$(gh api --hostname github.com -H 'Accept: application/vnd.github.raw+json' repos/test-intelligence/testlookup/git/blobs/d7bc661d3b22a6628cf1d8b008521cacede88261)"
+   TL_GCP_VM=1 TL_DIR="$stage_dir" TL_NO_UP=1 bash -c "$installer"
+   ```
+
+2. **Stop the old stack, then install the pinned release.** Keep the existing install directory and mode-`0600` `.env`, take the coordinated backup, and record the named volumes. During the window, run `down` from the live directory so the old stack's existing Compose files and `testlookup` project identity remove its containers. Never add `--volumes`; this preserves PostgreSQL, MongoDB, Valkey, object-store, Chroma and Ollama data while freeing the old public `:80` binding. Only after `down` succeeds, install the same pinned release into the live directory with `TL_NO_UP=1`, then update the retained `.env` with the Step 3 HTTPS and Compose values.
+
+   ```bash
+   (
+     cd "$live_dir"
+     docker compose --project-name testlookup --profile "*" down
+   )
+   TL_GCP_VM=1 TL_DIR="$live_dir" TL_NO_UP=1 bash -c "$installer"
+   cd "$live_dir"
+   ```
+
+3. **Move the traffic boundary.** For the documented same-host path, confirm public port 80 is free, install or update the Step 4 Caddyfile, and validate then start and reload Caddy before starting the new stack. If an external load balancer previously targeted the Compose `:80` listener, coordinate its backend and firewall change during the same window so it reaches only the replacement TLS/proxy path to `127.0.0.1:3000` and cannot fall back to the old cleartext listener.
+4. **Verify before credentials.** Set the Step 3 Compose variables, start the authenticated release, and require local readiness, trusted public HTTPS, and the port-80 redirect to pass before any administrator password, token or upload crosses the boundary. If a check fails, keep the service in maintenance rather than reopening public cleartext HTTP.
+
+For an existing source deployment, use the same sequence. Both Compose roots declare project `testlookup` and use the same volume names, so the authenticated release can reuse them after the old project is stopped without `--volumes`.
+
+After staging succeeds and `.env` selects the authenticated merge, complete the maintenance cutover above: free the old listener, confirm the [Step 4](#step-4-provision-tls) proxy is serving a valid certificate and redirect, then use [Step 5](#step-5-start-and-verify-the-stack) to start and verify the release before signing in.
 
 Do not use `git pull`, rebuild an existing checkout, set `IMAGE_TAG`, or edit generated image references during an upgrade. Keep the previous `docker-compose.images.yml` and backup until readiness and one ingest-to-report flow succeed.
 
