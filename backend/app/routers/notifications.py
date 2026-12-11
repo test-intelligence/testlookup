@@ -331,12 +331,45 @@ def notification_test_failure_sentence(error: str | None) -> str:
     )
 
 
+#: Test notifications one person may send in ``TEST_WINDOW_SECONDS``.
+TEST_LIMIT = 10
+TEST_WINDOW_SECONDS = 600
+TEST_LIMIT_DETAIL = (
+    "Too many test notifications. Each one sends a real message; wait a few minutes and try again."
+)
+
+
+async def _within_test_limit(user_id: Any) -> bool:
+    """Whether this person may send another test notification now.
+
+    A test sends a real email or posts to a real webhook, to an address the
+    caller chose, so an unthrottled route is a way to flood a mailbox or a
+    channel from the deployment's own relay. Counted per person in Redis. If
+    the counter cannot be read the test is allowed: a missed limit on a test
+    message is better than a notifications page that cannot be checked.
+    """
+    try:
+        from app.db.redis_client import get_redis
+
+        redis = get_redis()
+        key = f"notif:test:{user_id}"
+        count = await redis.incr(key)
+        if int(count) == 1:
+            await redis.expire(key, TEST_WINDOW_SECONDS)
+        return int(count) <= TEST_LIMIT
+    except Exception as exc:  # noqa: BLE001 - the limiter never fails the route
+        logger.warning("test_notification_limiter_unavailable: %s", type(exc).__name__)
+        return True
+
+
 @router.post("/test")
 async def send_test(
     payload: TestNotificationRequest,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not await _within_test_limit(current_user.id):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=TEST_LIMIT_DETAIL)
     email_override, slack_webhook_url, teams_webhook_url = await resolve_notification_overrides(
         db, current_user, payload.preference_id
     )
