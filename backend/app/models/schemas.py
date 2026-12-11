@@ -10812,9 +10812,10 @@ class RunCompareTestDelta(BaseModel):
     left_duration_ms: Optional[int] = None
     right_duration_ms: Optional[int] = None
     delta_duration_ms: Optional[int] = None
-    classification: str
-    # One of: new_failure | fixed | still_failing | regressed |
-    # improved | new_test | removed_test | duration_spike | renamed
+    classification: Literal[
+        "new_failure", "fixed", "still_failing", "regressed", "improved",
+        "new_test", "removed_test", "duration_spike", "renamed", "coverage_change",
+    ]
     paired_by: Optional[str] = None
     # "fingerprint" (first-pass stable-hash match) or
     # "fuzzy_name_match" (second-pass SequenceMatcher rename pairing).
@@ -10879,7 +10880,30 @@ class RunCompareTransition(BaseModel):
     count: int = Field(ge=1)
 
 
+RunCompareDetailState = Literal["complete", "empty", "partial", "unavailable"]
+
+
+class RunCompareDetailAvailability(BaseModel):
+    """Availability of comparable test identities within the selected scope."""
+
+    left: RunCompareDetailState
+    right: RunCompareDetailState
+
+
+class RunCompareRollupAvailability(BaseModel):
+    """Whether each side has measured aggregate counts for the selected scope."""
+
+    left: bool
+    right: bool
+
+
 class RunCompareResponse(BaseModel):
+    data_gap: bool = Field(False, description="When true, per-test counts and transitions are unavailable.")
+    detail_availability: Optional[RunCompareDetailAvailability] = None
+    rollup_available: Optional[RunCompareRollupAvailability] = Field(
+        None, description="Aggregate deltas are measured only when both sides have rollups.",
+    )
+    coverage_changes: int = Field(0, ge=0, description="Changes involving skipped or unmeasured outcomes.")
     left: RunCompareSummary
     right: RunCompareSummary
     # VIZ-507: every test's status flow, unchanged tests included (additive).

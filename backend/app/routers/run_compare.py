@@ -128,7 +128,7 @@ async def compare_two_runs(
         suite_name=suite_name,
     )
 
-    if include_ai_report:
+    if include_ai_report and not result.get("data_gap"):
         result["ai_report"] = await _cached_ai_report(
             db,
             project_id=right_project,
@@ -201,7 +201,7 @@ async def compare_latest_suite_runs(
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
-    if include_ai_report:
+    if include_ai_report and not result.get("data_gap"):
         result["ai_report"] = await _cached_ai_report(
             db,
             project_id=effective_project_id,
@@ -226,7 +226,9 @@ async def generate_run_compare_report(
     target project. A scoped API key additionally needs ``project:write`` (or
     ``project:admin``); legacy empty-scope keys keep their full-access behavior.
     Existing cached or queued reports are returned without starting duplicate
-    work.
+    work. When per-test detail is incomplete, the comparison describes the
+    missing input and returns a null report. Generation can be requested again
+    once both sides have comparable detail.
     """
     result, project_id = await _compare_selected_runs(
         db,
@@ -339,7 +341,7 @@ async def _generate_ai_report(
     right_run_id: uuid.UUID,
     suite_name: Optional[str],
     current_user: User,
-) -> dict:
+) -> Optional[dict]:
     """Generate only after the command's credential and project checks pass.
 
     Generating a report is a paid model call charged to the project and a saved
@@ -358,6 +360,9 @@ async def _generate_ai_report(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=permission_refusal_detail(Permission.ANALYSIS_TRIGGER, in_project=True),
         )
+
+    if result.get("data_gap"):
+        return None
 
     cached = await _cached_ai_report(
         db,

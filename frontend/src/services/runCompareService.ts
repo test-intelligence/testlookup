@@ -65,6 +65,7 @@ export type RunCompareClassification =
   | 'removed_test'
   | 'duration_spike'
   | 'renamed'
+  | 'coverage_change'
 
 export type RunComparePairedBy = 'fingerprint' | 'fuzzy_name_match'
 
@@ -86,7 +87,13 @@ export interface RunCompareTestDelta {
   previous_test_fingerprint?: string | null
 }
 
+export type RunDetailAvailability = 'complete' | 'empty' | 'partial' | 'unavailable'
+
 export interface RunCompareResponse {
+  data_gap?: boolean
+  detail_availability?: Record<'left' | 'right', RunDetailAvailability>
+  rollup_available?: Record<'left' | 'right', boolean>
+  coverage_changes?: number
   left: RunCompareSummary
   right: RunCompareSummary
   /** VIZ-507: every test's status flow, unchanged included (absent from older servers). */

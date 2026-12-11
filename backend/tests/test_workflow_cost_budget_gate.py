@@ -786,7 +786,8 @@ def test_suite_comparison_retries_failures_and_resumes_ready_reports(monkeypatch
     assert all(call.kwargs["right_run_id"] == test_run_id for call in pair_calls)
 
 
-def test_suite_comparison_includes_primary_suite_without_case_suite_rows(monkeypatch):
+@pytest.mark.parametrize("data_gap", [False, True])
+def test_suite_comparison_includes_primary_suite_without_case_suite_rows(monkeypatch, data_gap):
     import asyncio
 
     from app.db import postgres
@@ -831,7 +832,7 @@ def test_suite_comparison_includes_primary_suite_without_case_suite_rows(monkeyp
     monkeypatch.setattr(
         run_compare_service,
         "compare_runs",
-        AsyncMock(return_value={"scope": "suite"}),
+        AsyncMock(return_value={"scope": "suite", "data_gap": data_gap}),
     )
     monkeypatch.setattr(
         run_compare_ai_service,
@@ -851,5 +852,8 @@ def test_suite_comparison_includes_primary_suite_without_case_suite_rows(monkeyp
     finally:
         task.pop_request()
 
-    assert result["generated"] == 1
+    assert result["generated"] == int(not data_gap)
+    assert result["skipped_incomplete"] == int(data_gap)
+    assert llm_cost_budget.check_and_apply_cap.await_count == int(not data_gap)
+    assert run_compare_ai_service.generate_and_save_report.await_count == int(not data_gap)
     assert resolve_pair.await_args.kwargs["suite_name"] == "Primary Smoke"

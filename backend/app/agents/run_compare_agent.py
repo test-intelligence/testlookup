@@ -264,6 +264,7 @@ def _build_context(compare_payload: dict[str, Any]) -> dict[str, Any]:
             "fixed": compare_payload.get("fixed"),
             "still_failing": compare_payload.get("still_failing"),
             "regressed": compare_payload.get("regressed"),
+            "coverage_changes": compare_payload.get("coverage_changes"),
             "duration_spikes": compare_payload.get("duration_spikes"),
             "new_tests": compare_payload.get("new_tests"),
             "removed_tests": compare_payload.get("removed_tests"),
@@ -271,6 +272,7 @@ def _build_context(compare_payload: dict[str, Any]) -> dict[str, Any]:
         },
         "top_new_failures": _top_deltas(compare_payload, "new_failure"),
         "top_regressions": _top_deltas(compare_payload, "regressed"),
+        "top_coverage_changes": _top_deltas(compare_payload, "coverage_change"),
         "top_still_failing": _top_deltas(compare_payload, "still_failing"),
         "top_duration_spikes": _top_deltas(compare_payload, "duration_spike"),
         "top_fixed": _top_deltas(compare_payload, "fixed"),
@@ -315,6 +317,9 @@ def build_fallback_report(compare_payload: dict[str, Any]) -> dict[str, Any]:
         f"{fixed} fixed test(s)",
         f"{duration_spikes} duration spike(s)",
     ]
+    coverage_changes = compare_payload.get("coverage_changes")
+    if coverage_changes:
+        key_differences.append(f"{coverage_changes} coverage change(s) involving skipped or unknown outcomes")
     if delta_pass_rate is not None:
         key_differences.insert(0, f"Pass rate changed by {delta_pass_rate:+.1f} percentage points")
 

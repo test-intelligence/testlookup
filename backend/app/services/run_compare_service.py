@@ -9,35 +9,25 @@ Pairing uses ``TestCase.test_fingerprint`` — the stable hash of test
 name + suite + package — so the same logical test matches across
 builds even when its UUID changes.
 
-Classifications (see ``_classify`` for the authoritative rules):
-
-* ``new_failure``   — left=passed → right=failed/broken, OR a test absent
-                      from the left run that lands failing on the right.
-* ``fixed``         — left=failed/broken/skipped → right=passed.
-* ``still_failing`` — left=failed → right=failed, or broken → broken.
-* ``regressed``     — left=passed → right=skipped, plus any other status
-                      change not covered above (catch-all for triage).
-* ``new_test``      — absent from the left run and passing on the right.
-* ``removed_test``  — present in the left run, absent on the right.
-* ``duration_spike``— same status, right_duration > 3× left_duration.
-* ``renamed``       — fuzzy second pass: a removed_test + new_test pair
-                      whose ``suite::name`` is similar enough to be the
-                      same logical test after a rename.
-* ``improved``      — RESERVED. Always 0 today: broken→passed is reported
-                      as ``fixed`` (pinned by ``test_classify_fixed``). The
-                      bucket is kept in the envelope for API stability.
+New failures and fixes require an observed failing outcome. A change involving
+an unmeasured or skipped outcome is a coverage change. Added passing tests,
+removals, persistent failures, renames and duration spikes keep their own
+categories. Per-test comparisons require complete detail on both sides.
 
 The response includes aggregate counts so the UI's summary tiles can
 render without re-computing the classification client-side.
 """
 from __future__ import annotations
 
+import hashlib
 import uuid
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any, Optional
 
 import structlog
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, true
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import LaunchStatus, TestCase, TestRun
@@ -103,24 +93,22 @@ def _classify(
 ) -> Optional[str]:
     """Return a classification label or ``None`` when there's no change
     worth surfacing (both sides identical pass + similar duration)."""
-    if left_status is None and right_status is not None:
-        return "new_test" if _status_bucket(right_status) == "passed" else "new_failure"
-    if right_status is None and left_status is not None:
-        return "removed_test"
-
     lb = _status_bucket(left_status)
     rb = _status_bucket(right_status)
-
-    if lb == "passed" and rb in ("failed", "broken"):
-        return "new_failure"
+    if left_status is None:
+        if right_status is None:
+            return None
+        if rb == "passed":
+            return "new_test"
+        return "new_failure" if rb in ("failed", "broken") else "coverage_change"
+    if right_status is None:
+        return "removed_test"
+    if lb in ("skipped", "unknown") or rb in ("skipped", "unknown"):
+        return None if lb == rb else "coverage_change"
+    if rb in ("failed", "broken"):
+        return "new_failure" if lb == "passed" else "still_failing"
     if lb in ("failed", "broken") and rb == "passed":
         return "fixed"
-    if lb == "failed" and rb == "failed":
-        return "still_failing"
-    if lb == "broken" and rb == "broken":
-        return "still_failing"
-    if lb == "passed" and rb == "skipped":
-        return "regressed"
     if lb == "passed" and rb == "passed":
         # Same status — only surface on duration spike.
         if (
@@ -131,11 +119,6 @@ def _classify(
         ):
             return "duration_spike"
         return None
-    if lb == "skipped" and rb == "passed":
-        return "fixed"
-    if lb != rb:
-        # Any other status change — surface as regressed for triage.
-        return "regressed"
     return None
 
 
@@ -242,28 +225,7 @@ async def _load_summary(db: AsyncSession, run_id: uuid.UUID) -> Optional[TestRun
     return result.scalar_one_or_none()
 
 
-async def _load_test_rows(
-    db: AsyncSession,
-    run_id: uuid.UUID,
-    suite_name: Optional[str] = None,
-) -> dict[str, TestCase]:
-    """Return a map keyed by ``test_fingerprint``.
-
-    Same-fingerprint duplicates inside a single run (e.g. retries) are
-    resolved by keeping the most recent row (highest ``created_at``) —
-    matches how the release dashboards render the run. The query is
-    ordered ``created_at, id`` ascending and we keep-last on insert, so
-    the winner is deterministic instead of whatever order the DB happened
-    to return.
-
-    Suite scoping mirrors ``resolve_latest_suite_pair``'s union semantics
-    so the compare path doesn't reject runs the resolver accepted. The
-    SDK sends ``testlookup.suite`` once at session-create — it lands on
-    ``TestRun.primary_suite_name`` but per-event ``TestCase.suite_name``
-    stays NULL for live-stream runs. A pure ``TestCase.suite_name == X``
-    filter then matches zero rows even though the run is correctly
-    tagged at the run level. See ``feedback_live_stream_suite_name_nulls``.
-    """
+def _scoped_test_query(run_id: uuid.UUID, suite_name: Optional[str]):
     stmt = select(TestCase).where(TestCase.test_run_id == run_id)
     suite_key = normalize_suite_name(suite_name)
     if suite_key:
@@ -305,9 +267,34 @@ async def _load_test_rows(
                 run_level_match,
             )
         )
+    return stmt
+
+
+async def _load_test_rows(
+    db: AsyncSession,
+    run_id: uuid.UUID,
+    suite_name: Optional[str] = None,
+) -> dict[str, TestCase]:
+    """Return a map keyed by ``test_fingerprint``.
+
+    Same-fingerprint duplicates inside a single run (e.g. retries) are
+    resolved by keeping the most recent row (highest ``created_at``) —
+    matches how the release dashboards render the run. The query is
+    ordered ``created_at, id`` ascending and we keep-last on insert, so
+    the winner is deterministic instead of whatever order the DB happened
+    to return.
+
+    Suite scoping mirrors ``resolve_latest_suite_pair``'s union semantics
+    so the compare path doesn't reject runs the resolver accepted. The
+    SDK sends ``testlookup.suite`` once at session-create — it lands on
+    ``TestRun.primary_suite_name`` but per-event ``TestCase.suite_name``
+    stays NULL for live-stream runs. A pure ``TestCase.suite_name == X``
+    filter then matches zero rows even though the run is correctly
+    tagged at the run level. See ``feedback_live_stream_suite_name_nulls``.
+    """
     # Ascending order so the keep-last loop below deterministically retains
     # the most recent execution per fingerprint (id breaks created_at ties).
-    stmt = stmt.order_by(TestCase.created_at.asc(), TestCase.id.asc())
+    stmt = _scoped_test_query(run_id, suite_name).order_by(TestCase.created_at.asc(), TestCase.id.asc())
     result = await db.execute(stmt)
     rows: dict[str, TestCase] = {}
     for tc in result.scalars().all():
@@ -316,6 +303,76 @@ async def _load_test_rows(
             continue
         rows[fp] = tc
     return rows
+
+
+@dataclass
+class _CompareRows:
+    # Physical row count for the whole run, before suite filtering and retry deduplication.
+    total: Optional[int]
+    scoped: list[Any]
+
+
+async def _load_compare_rows(db: AsyncSession, run_id: uuid.UUID, suite_name: Optional[str]) -> _CompareRows:
+    counts = select(func.count(TestCase.id).label("n")).where(TestCase.test_run_id == run_id).subquery()
+    scoped = _scoped_test_query(run_id, suite_name).with_only_columns(
+        TestCase.id, TestCase.created_at, TestCase.test_fingerprint, TestCase.test_name,
+        TestCase.suite_name, TestCase.status, TestCase.duration_ms,
+    ).subquery()
+    # One snapshot ties the raw intake count to the rows used for pairing.
+    # The outer join also returns the count when the requested suite has no rows.
+    stmt = select(counts.c.n, *scoped.c).select_from(counts.outerjoin(scoped, true())).order_by(
+        scoped.c.created_at, scoped.c.id
+    )
+    try:
+        async with db.begin_nested():
+            rows = (await db.execute(stmt)).all()
+    except DBAPIError as exc:
+        if exc.connection_invalidated:
+            raise
+        logger.warning("run_compare_detail_unavailable", run_id=str(run_id), error_type=type(exc).__name__)
+        return _CompareRows(None, [])
+    return _CompareRows(rows[0].n, [row for row in rows if row.id is not None])
+
+
+def _has_rollup(run: TestRun) -> bool:
+    # Older terminal runs can have measured nonzero counts without an ingestion flag.
+    return (run.total_tests is not None and run.status != LaunchStatus.IN_PROGRESS
+            and run.ingestion_complete is not False
+            and (run.total_tests > 0 or run.ingestion_complete is True))
+
+
+def _is_gap_marker(run_id: uuid.UUID, test_name: str | None, fingerprint: str) -> bool:
+    # Recovery creates one synthetic row per retained aggregate. These have
+    # deliberately run-specific fingerprints and cannot be matched across runs.
+    prefix = "[ingestion gap \u2014 per-test detail unavailable] #"
+    name = test_name or ""
+    if not name.startswith(prefix):
+        return False
+    number = name[len(prefix):]
+    if not (number.isascii() and number.isdecimal() and 0 < len(number) <= 12):
+        return False
+    key = f"placeholder:{run_id}:{int(number) - 1}".encode()
+    return fingerprint == hashlib.md5(key, usedforsecurity=False).hexdigest()
+
+
+def _detail_availability(run: TestRun, rows: _CompareRows) -> str:
+    if rows.total is None:
+        return "unavailable"
+    observed = sum(
+        bool(row.test_fingerprint) and not _is_gap_marker(run.id, row.test_name, row.test_fingerprint)
+        for row in rows.scoped
+    )
+    if _has_rollup(run) and rows.total == run.total_tests and observed == len(rows.scoped):
+        return "complete" if observed else "empty"
+    return "partial" if observed else "unavailable"
+
+
+def _whole_run_scope(run: TestRun, suite_key: str) -> bool:
+    if not suite_key:
+        return True
+    if run.trigger_source == "live_stream" and normalize_suite_name(run.primary_suite_name) == suite_key:
+        return True
+    return {normalize_suite_name(name) for name in run.suite_names or []} == {suite_key}
 
 
 def _summary_dict(
@@ -589,51 +646,34 @@ async def compare_runs(
     if right_run is None:
         raise LookupError(f"Right run {right_id} not found")
 
-    left_tests = await _load_test_rows(db, left_id, suite_name=suite_name)
-    right_tests = await _load_test_rows(db, right_id, suite_name=suite_name)
+    left_rows = await _load_compare_rows(db, left_id, suite_name)
+    right_rows = await _load_compare_rows(db, right_id, suite_name)
+    sides = ((left_run, left_rows), (right_run, right_rows))
+    suite_key = normalize_suite_name(suite_name)
+    if suite_key:
+        missing = [
+            side for side, (run, rows) in zip(("left", "right"), sides)
+            if rows.total is not None and not rows.scoped
+            and suite_key not in {normalize_suite_name(name)
+                                  for name in [run.primary_suite_name, *(run.suite_names or [])]}
+        ]
+        if missing:
+            raise LookupError(f"Suite {suite_name} was not found in the {' and '.join(missing)} run")
 
-    # Soft-fail mode: when a suite name is supplied but the requested
-    # runs have no per-test rows for it (very common for live-stream
-    # PASSED runs that finalised before placeholder synthesis kicked
-    # in, or for runs that lost their per-test buffer to the 50K LTRIM
-    # cap before the drainer fired), we used to raise LookupError and
-    # the UI rendered "Suite was not found in the left and right run"
-    # — confusing because the resolver had already proved the suite
-    # IS tagged on both runs via ``primary_suite_name``.
-    #
-    # Bug 2026-05-19: 47 runs available via the resolver, "Compare
-    # latest" raised the lookup error anyway. Fix: when both runs
-    # carry the suite at the RUN level but lack per-test detail, fall
-    # through with an empty delta set + a ``data_gap`` warning. The
-    # frontend now renders aggregate-only diff with a banner instead
-    # of a generic error.
-    if suite_name and (not left_tests or not right_tests):
-        suite_key = normalize_suite_name(suite_name)
-        both_runs_tagged = (
-            normalize_suite_name(getattr(left_run, "primary_suite_name", None)) == suite_key
-            and normalize_suite_name(getattr(right_run, "primary_suite_name", None)) == suite_key
-        )
-        if not both_runs_tagged:
-            missing = []
-            if not left_tests:
-                missing.append("left")
-            if not right_tests:
-                missing.append("right")
-            raise LookupError(
-                f"Suite {suite_name} was not found in the {' and '.join(missing)} run"
-            )
-        # Empty per-test sets on both/either side, but the runs ARE
-        # tagged with this suite. Continue with empty maps so the
-        # downstream code emits an empty delta list + aggregate
-        # summary instead of failing the request.
-
-    all_fingerprints = set(left_tests.keys()) | set(right_tests.keys())
+    availability = {side: _detail_availability(run, rows)
+                    for side, (run, rows) in zip(("left", "right"), sides)}
+    data_gap = any(state not in ("complete", "empty") for state in availability.values())
+    # A retained fingerprint on just one side cannot establish removal or addition.
+    left_tests = {row.test_fingerprint: row for row in left_rows.scoped} if not data_gap else {}
+    right_tests = {row.test_fingerprint: row for row in right_rows.scoped} if not data_gap else {}
+    all_fingerprints = left_tests.keys() | right_tests.keys()
 
     counts = {
         "new_failure": 0,
         "fixed": 0,
         "still_failing": 0,
         "regressed": 0,
+        "coverage_change": 0,
         "improved": 0,
         "new_test": 0,
         "removed_test": 0,
@@ -671,7 +711,8 @@ async def compare_runs(
         )
 
         classification = _classify(
-            left_status, right_status, left_duration, right_duration,
+            (left_status or "UNKNOWN") if left_tc else None,
+            (right_status or "UNKNOWN") if right_tc else None, left_duration, right_duration,
         )
         if classification is None:
             continue
@@ -739,7 +780,7 @@ async def compare_runs(
 
         for left_tc, right_tc, score in fuzzy_pairs:
             base_class = _classify(
-                left_tc.status, right_tc.status,
+                left_tc.status or "UNKNOWN", right_tc.status or "UNKNOWN",
                 left_tc.duration_ms, right_tc.duration_ms,
             )
             # Same-status-passed pairs return None from _classify. We
@@ -781,6 +822,7 @@ async def compare_runs(
         "improved": 6,
         "new_test": 7,
         "renamed": 8,
+        "coverage_change": 9,
     }
     deltas.sort(
         key=lambda d: (
@@ -793,34 +835,23 @@ async def compare_runs(
     if truncated:
         deltas = deltas[:_MAX_DELTA_ROWS]
 
-    left_summary = _summary_dict(
-        left_run,
-        scoped_tests=list(left_tests.values()) if suite_name else None,
-        suite_name=suite_name,
-    )
-    right_summary = _summary_dict(
-        right_run,
-        scoped_tests=list(right_tests.values()) if suite_name else None,
-        suite_name=suite_name,
-    )
+    summaries = []
+    rollup_available = {}
+    for side, (run, rows) in zip(("left", "right"), sides):
+        whole_run = _whole_run_scope(run, suite_key)
+        measured = _has_rollup(run) if whole_run else availability[side] in ("complete", "empty")
+        rollup_available[side] = measured
+        summaries.append(_summary_dict(run, scoped_tests=None if whole_run else rows.scoped, suite_name=suite_name))
+    left_summary, right_summary = summaries
+    measured_delta = all(rollup_available.values())
 
     delta_pass_rate: Optional[float] = None
-    if left_summary["pass_rate"] is not None and right_summary["pass_rate"] is not None:
+    if measured_delta and left_summary["pass_rate"] is not None and right_summary["pass_rate"] is not None:
         delta_pass_rate = round(float(right_summary["pass_rate"]) - float(left_summary["pass_rate"]), 3)
 
     delta_duration_ms: Optional[int] = None
-    if left_summary["duration_ms"] is not None and right_summary["duration_ms"] is not None:
+    if measured_delta and left_summary["duration_ms"] is not None and right_summary["duration_ms"] is not None:
         delta_duration_ms = int(right_summary["duration_ms"]) - int(left_summary["duration_ms"])
-
-    # Surface a data-gap flag so the UI can show "Aggregate-only diff —
-    # per-test detail unavailable for this suite" instead of an empty
-    # delta list with no explanation. Fires when the run carries the
-    # suite via ``primary_suite_name`` but ``test_cases`` is empty for
-    # one or both sides (Phase 4.5 buffer-eviction / passing live runs
-    # that skipped placeholder synthesis).
-    data_gap = bool(
-        suite_name and (not left_tests or not right_tests)
-    )
 
     payload: dict[str, Any] = {
         "left": left_summary,
@@ -837,12 +868,15 @@ async def compare_runs(
         "scope": "suite" if suite_name else "run",
         "suite_name": suite_name,
         "selection": selection,
-        "ai_report": ai_report,
-        "delta_total": right_summary["total_tests"] - left_summary["total_tests"],
-        "delta_passed": right_summary["passed_tests"] - left_summary["passed_tests"],
-        "delta_failed": right_summary["failed_tests"] - left_summary["failed_tests"],
-        "delta_broken": right_summary["broken_tests"] - left_summary["broken_tests"],
-        "delta_skipped": right_summary["skipped_tests"] - left_summary["skipped_tests"],
+        "ai_report": None if data_gap else ai_report,
+        "detail_availability": availability,
+        "rollup_available": rollup_available,
+        "coverage_changes": counts["coverage_change"],
+        "delta_total": right_summary["total_tests"] - left_summary["total_tests"] if measured_delta else 0,
+        "delta_passed": right_summary["passed_tests"] - left_summary["passed_tests"] if measured_delta else 0,
+        "delta_failed": right_summary["failed_tests"] - left_summary["failed_tests"] if measured_delta else 0,
+        "delta_broken": right_summary["broken_tests"] - left_summary["broken_tests"] if measured_delta else 0,
+        "delta_skipped": right_summary["skipped_tests"] - left_summary["skipped_tests"] if measured_delta else 0,
         "delta_pass_rate": delta_pass_rate,
         "delta_duration_ms": delta_duration_ms,
         "new_failures": counts["new_failure"],
@@ -859,7 +893,8 @@ async def compare_runs(
         "data_gap": data_gap,
     }
     if include_ai_analysis:
-        payload["ai_analysis_diff"] = await _ai_analysis_diff(db, left_run, right_run)
+        payload["ai_analysis_diff"] = ({"available": False, "reason": "comparison_detail_incomplete"} if data_gap
+                                       else await _ai_analysis_diff(db, left_run, right_run))
     return payload
 
 

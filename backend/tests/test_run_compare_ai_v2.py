@@ -339,7 +339,8 @@ def compare(monkeypatch):
 
     runs = {LEFT: _run_row(LEFT, PROJECT), RIGHT: _run_row(RIGHT, PROJECT)}
     monkeypatch.setattr(rcs, "_load_summary", AsyncMock(side_effect=lambda db, rid: runs[rid]))
-    monkeypatch.setattr(rcs, "_load_test_rows", AsyncMock(return_value={}))
+    row = SimpleNamespace(test_fingerprint="fp", test_name="T", suite_name="checkout", status="FAILED", duration_ms=10)
+    monkeypatch.setattr(rcs, "_load_compare_rows", AsyncMock(return_value=rcs._CompareRows(1, [row])))
     brief = AsyncMock(return_value=dict(BRIEF))
     monkeypatch.setattr(reads, "compare_brief", brief)
     monkeypatch.setattr("app.db.mongo.get_mongo_db", lambda: "mongo")
@@ -381,7 +382,8 @@ async def test_two_projects_are_never_ai_compared(monkeypatch):
 
     runs = {LEFT: _run_row(LEFT, PROJECT), RIGHT: _run_row(RIGHT, uuid.uuid4())}
     monkeypatch.setattr(rcs, "_load_summary", AsyncMock(side_effect=lambda db, rid: runs[rid]))
-    monkeypatch.setattr(rcs, "_load_test_rows", AsyncMock(return_value={}))
+    row = SimpleNamespace(test_fingerprint="fp", test_name="T", suite_name="checkout", status="FAILED", duration_ms=10)
+    monkeypatch.setattr(rcs, "_load_compare_rows", AsyncMock(return_value=rcs._CompareRows(1, [row])))
     monkeypatch.setattr(reads, "build_digest", AsyncMock(side_effect=AssertionError("no digest across projects")))
     payload = await rcs.compare_runs(None, LEFT, RIGHT, include_ai_analysis=True)
     assert payload["ai_analysis_diff"] == {"available": False, "reason": "different_projects"}

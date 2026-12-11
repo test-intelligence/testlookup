@@ -405,7 +405,9 @@ A signed-in user needs effective ``analysis.trigger`` permission in the
 target project. A scoped API key additionally needs ``project:write`` (or
 ``project:admin``); legacy empty-scope keys keep their full-access behavior.
 Existing cached or queued reports are returned without starting duplicate
-work.
+work. When per-test detail is incomplete, the comparison describes the
+missing input and returns a null report. Generation can be requested again
+once both sides have comparable detail.
 
 Source: [backend/app/routers/run_compare.py:215](../../../backend/app/routers/run_compare.py#L215).
 

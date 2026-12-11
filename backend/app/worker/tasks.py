@@ -3584,13 +3584,13 @@ def generate_run_compare_report(
     suite_name: str | None = None,
 ):
     """Generate and cache the AI report for a deterministic run comparison."""
-    _bind_task_context(
-        self,
-        project_id=project_id,
-        left_run_id=left_run_id,
-        right_run_id=right_run_id,
-        suite_name=suite_name,
-    )
+    task_args = {
+        "project_id": project_id,
+        "left_run_id": left_run_id,
+        "right_run_id": right_run_id,
+        "suite_name": suite_name,
+    }
+    _bind_task_context(self, **task_args)
 
     async def _run():
         import uuid as _uuid
@@ -3619,6 +3619,13 @@ def generate_run_compare_report(
                 selection=selection,
                 include_ai_analysis=True,
             )
+            if compare_payload.get("data_gap"):
+                await run_compare_ai_service.close_incomplete_request(
+                    db, project_id=pid, left_run_id=left, right_run_id=right,
+                    suite_name=suite_name, compare_payload=compare_payload,
+                )
+                await db.commit()
+                return {"status": "skipped", "reason": "comparison_detail_incomplete"}
             try:
                 report = await run_compare_ai_service.generate_and_save_report(
                     db,
@@ -3628,9 +3635,7 @@ def generate_run_compare_report(
                     suite_name=suite_name,
                     compare_payload=compare_payload,
                 )
-                # Worker owns the transaction boundary here — the service was
-                # converted to stage-only (flush, not commit) to satisfy the
-                # architectural test, so the worker has to commit explicitly.
+                # Commit the staged report before returning it to the caller.
                 await db.commit()
                 return report
             except Exception as exc:
@@ -3656,12 +3661,7 @@ def generate_run_compare_report(
             _run_async(_send_to_dlq(
                 task_name=self.name,
                 task_id=self.request.id,
-                kwargs={
-                    "project_id": project_id,
-                    "left_run_id": left_run_id,
-                    "right_run_id": right_run_id,
-                    "suite_name": suite_name,
-                },
+                kwargs=task_args,
                 error=str(exc),
             ))
         raise self.retry(exc=exc, countdown=_exponential_backoff(self.request.retries))
@@ -3695,6 +3695,7 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
         generated = 0
         already_ready = 0
         skipped_no_baseline = 0
+        skipped_incomplete = 0
         budget_actions: list[str] = []
         deterministic_fallbacks = 0
         last_cost_budget_mode_override = None
@@ -3743,14 +3744,18 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
                     skipped_no_baseline += 1
                     continue
 
+                report_key = {
+                    "project_id": pid,
+                    "left_run_id": previous.id,
+                    "right_run_id": latest.id,
+                    "suite_name": suite,
+                }
+
                 compare_payload = None
                 try:
                     if await run_compare_ai_service.is_report_ready(
                         db,
-                        project_id=pid,
-                        left_run_id=previous.id,
-                        right_run_id=latest.id,
-                        suite_name=suite,
+                        **report_key,
                     ):
                         already_ready += 1
                         continue
@@ -3775,6 +3780,9 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
                         selection=selection,
                         include_ai_analysis=True,
                     )
+                    if compare_payload.get("data_gap"):
+                        skipped_incomplete += 1
+                        continue
                     # Re-evaluate immediately before each possible LLM call.
                     # A run may contain many suites, and usage from this or a
                     # concurrent worker can cross the cap while the loop is in
@@ -3787,10 +3795,7 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
                     deterministic_only = budget_decision.is_capped()
                     await run_compare_ai_service.generate_and_save_report(
                         db,
-                        project_id=pid,
-                        left_run_id=previous.id,
-                        right_run_id=latest.id,
-                        suite_name=suite,
+                        **report_key,
                         compare_payload=compare_payload,
                         deterministic_only=deterministic_only,
                         cost_budget_prechecked=True,
@@ -3798,10 +3803,7 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
                     deterministic_fallbacks += int(deterministic_only)
                     if not await run_compare_ai_service.is_report_ready(
                         db,
-                        project_id=pid,
-                        left_run_id=previous.id,
-                        right_run_id=latest.id,
-                        suite_name=suite,
+                        **report_key,
                     ):
                         raise RuntimeError(
                             "suite comparison generator returned without a ready report"
@@ -3814,10 +3816,7 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
                         try:
                             await run_compare_ai_service.mark_failed(
                                 db,
-                                project_id=pid,
-                                left_run_id=previous.id,
-                                right_run_id=latest.id,
-                                suite_name=suite,
+                                **report_key,
                                 compare_payload=compare_payload,
                                 error_message=(
                                     f"{type(exc).__name__}: {exc}"
@@ -3843,6 +3842,7 @@ def precompute_suite_comparisons_for_run(self, test_run_id: str, project_id: str
             "generated": generated,
             "already_ready": already_ready,
             "skipped_no_baseline": skipped_no_baseline,
+            "skipped_incomplete": skipped_incomplete,
             "budget_action": budget_actions[-1] if budget_actions else "NOT_EVALUATED",
             "budget_actions": budget_actions,
             "deterministic_fallbacks": deterministic_fallbacks,

@@ -43154,6 +43154,42 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## RunCompareDetailAvailability
+
+```json
+{
+  "description": "Availability of comparable test identities within the selected scope.",
+  "properties": {
+    "left": {
+      "enum": [
+        "complete",
+        "empty",
+        "partial",
+        "unavailable"
+      ],
+      "title": "Left",
+      "type": "string"
+    },
+    "right": {
+      "enum": [
+        "complete",
+        "empty",
+        "partial",
+        "unavailable"
+      ],
+      "title": "Right",
+      "type": "string"
+    }
+  },
+  "required": [
+    "left",
+    "right"
+  ],
+  "title": "RunCompareDetailAvailability",
+  "type": "object"
+}
+```
+
 ## RunCompareResponse
 
 ```json
@@ -43178,6 +43214,19 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ]
+    },
+    "coverage_changes": {
+      "default": 0,
+      "description": "Changes involving skipped or unmeasured outcomes.",
+      "minimum": 0.0,
+      "title": "Coverage Changes",
+      "type": "integer"
+    },
+    "data_gap": {
+      "default": false,
+      "description": "When true, per-test counts and transitions are unavailable.",
+      "title": "Data Gap",
+      "type": "boolean"
     },
     "delta_broken": {
       "default": 0,
@@ -43226,6 +43275,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Delta Total",
       "type": "integer"
     },
+    "detail_availability": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RunCompareDetailAvailability"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "duration_spikes": {
       "default": 0,
       "title": "Duration Spikes",
@@ -43271,6 +43330,17 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "right": {
       "$ref": "#/components/schemas/RunCompareSummary"
+    },
+    "rollup_available": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/RunCompareRollupAvailability"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Aggregate deltas are measured only when both sides have rollups."
     },
     "scope": {
       "default": "run",
@@ -43332,6 +43402,30 @@ These are the full generated JSON Schema definitions, including required fields,
     "right"
   ],
   "title": "RunCompareResponse",
+  "type": "object"
+}
+```
+
+## RunCompareRollupAvailability
+
+```json
+{
+  "description": "Whether each side has measured aggregate counts for the selected scope.",
+  "properties": {
+    "left": {
+      "title": "Left",
+      "type": "boolean"
+    },
+    "right": {
+      "title": "Right",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "left",
+    "right"
+  ],
+  "title": "RunCompareRollupAvailability",
   "type": "object"
 }
 ```
@@ -43594,6 +43688,18 @@ These are the full generated JSON Schema definitions, including required fields,
   "description": "A single test whose status or duration differed between the two runs.",
   "properties": {
     "classification": {
+      "enum": [
+        "new_failure",
+        "fixed",
+        "still_failing",
+        "regressed",
+        "improved",
+        "new_test",
+        "removed_test",
+        "duration_spike",
+        "renamed",
+        "coverage_change"
+      ],
       "title": "Classification",
       "type": "string"
     },

@@ -33,17 +33,18 @@ def _summary(tests: dict) -> dict:
 
 async def _compare(monkeypatch, left: dict, right: dict) -> dict:
     left_id, right_id = uuid.uuid4(), uuid.uuid4()
-    runs = {left_id: SimpleNamespace(id=left_id), right_id: SimpleNamespace(id=right_id)}
+    runs = {rid: SimpleNamespace(id=rid, total_tests=len(rows), ingestion_complete=True, status="PASSED")
+            for rid, rows in ((left_id, left), (right_id, right))}
     tests = {left_id: left, right_id: right}
 
     async def load_summary(_db, run_id):
         return runs[run_id]
 
     async def load_rows(_db, run_id, suite_name=None):
-        return tests[run_id]
+        return svc._CompareRows(len(tests[run_id]), list(tests[run_id].values()))
 
     monkeypatch.setattr(svc, "_load_summary", load_summary)
-    monkeypatch.setattr(svc, "_load_test_rows", load_rows)
+    monkeypatch.setattr(svc, "_load_compare_rows", load_rows)
     monkeypatch.setattr(svc, "_summary_dict", lambda run, **_: _summary(tests[run.id]))
     return await svc.compare_runs(None, left_id, right_id)
 
@@ -104,3 +105,15 @@ async def test_transitions_are_ordered_and_carry_no_zero_flows(monkeypatch):
     result = await _compare(monkeypatch, left, right)
     assert [(t["before"], t["after"]) for t in result["transitions"]] == [("passed", "passed"), ("failed", "failed")]
     assert all(t["count"] > 0 for t in result["transitions"])
+
+@pytest.mark.asyncio
+async def test_coverage_changes_do_not_inflate_failure_or_fix_counts(monkeypatch):
+    pairs = [("PASSED", "FAILED"), ("FAILED", "PASSED"), ("SKIPPED", "PASSED"),
+             ("PASSED", "SKIPPED"), ("PASSED", "UNKNOWN"), ("FAILED", "BROKEN")]
+    left = {str(i): _tc(str(i), str(i), a) for i, (a, _) in enumerate(pairs)}
+    right = {str(i): _tc(str(i), str(i), b) for i, (_, b) in enumerate(pairs)}
+    right["new"] = _tc("new", "new", "SKIPPED")
+    result = await _compare(monkeypatch, left, right)
+    assert result["new_failures"] == result["fixed"] == result["still_failing"] == 1
+    assert result["coverage_changes"] == 4 and result["regressed"] == 0
+    assert sum(d["classification"] == "coverage_change" for d in result["test_deltas"]) == 4

@@ -80,14 +80,22 @@ describe('statusSankeyModel (VIZ-507)', () => {
     expect(classificationFor('passed', 'failed')).toBe('new_failure')
     expect(classificationFor('passed', 'broken')).toBe('new_failure')
     expect(classificationFor('failed', 'passed')).toBe('fixed')
-    expect(classificationFor('skipped', 'passed')).toBe('fixed')
+    expect(classificationFor('skipped', 'passed')).toBe('coverage_change')
     expect(classificationFor('failed', 'failed')).toBe('still_failing')
     expect(classificationFor('absent', 'passed')).toBe('new_test')
     expect(classificationFor('absent', 'failed')).toBe('new_failure')
     expect(classificationFor('passed', 'absent')).toBe('removed_test')
-    expect(classificationFor('passed', 'skipped')).toBe('regressed')
+    expect(classificationFor('passed', 'skipped')).toBe('coverage_change')
     expect(classificationFor('passed', 'passed')).toBeNull()
     expect(classificationFor('skipped', 'skipped')).toBeNull()
+    expect(classificationFor('absent', 'unknown')).toBe('coverage_change')
+    expect(classificationFor('unknown', 'failed')).toBe('coverage_change')
+    expect(classificationFor('broken', 'failed')).toBe('still_failing')
+    expect(buildStatusSankey([
+      { before: 'unknown', after: 'passed', count: 6 },
+      { before: 'skipped', after: 'passed', count: 5 },
+      { before: 'failed', after: 'passed', count: 1 },
+    ])?.fixes).toBe(1)
   })
 
   it('the option: regressions in the failed colour at full strength, the rest faint in their source colour', () => {
