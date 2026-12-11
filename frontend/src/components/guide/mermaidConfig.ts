@@ -66,6 +66,13 @@ export function mermaidConfig(palette: DiagramPalette): MermaidConfig {
     // what this component already handles: it shows the diagram source in
     // place, where the reader can see which diagram is broken.
     suppressErrorRendering: true,
+    // The layout engine, named: Mermaid 12's default is `elk`, and its engine
+    // (elkjs, EPL-2.0 OR GPL-3.0-or-later) is not shipped, because
+    // scripts/license-allowlist.json does not accept that license
+    // (stubs/elkjs/lib/elk.bundled.js). Without this line every flowchart asks
+    // for ELK, fails, and shows its source. `dagre` is the engine Mermaid 11
+    // drew these diagrams with, so they keep the layout they had.
+    layout: 'dagre',
     // 'base' is the only theme that honours themeVariables fully.
     theme: 'base',
     // A CONCRETE stack, never 'inherit'. Mermaid sizes every node box by

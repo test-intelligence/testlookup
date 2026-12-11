@@ -14,6 +14,9 @@ WORKDIR /app
 ARG INSTALL_EXTRA_CA=0
 COPY certs/ /opt/extra-ca/
 COPY package*.json ./
+# package.json points elkjs at this local stand-in (stubs/elkjs/lib/elk.bundled.js
+# says why); npm ci links it, so it has to be here before the install.
+COPY stubs/ ./stubs/
 # npm ci installs exactly what package-lock.json records, including the
 # platform-specific optional binaries (rolldown's linux-musl binding). Plain
 # `npm install` can skip those (npm/cli#4828) and break `vite build`.

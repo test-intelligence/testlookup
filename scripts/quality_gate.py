@@ -7246,6 +7246,13 @@ _DEPENDABOT_EXEMPT: dict[str, str] = {
         "sample projects users copy; their pins show a working setup and are "
         "not dependencies of this repo"
     ),
+    # One file, not the folder: another manifest under frontend/stubs/ has to
+    # make its own case. scripts/test_quality_gate.py holds this one to it.
+    "frontend/stubs/elkjs/package.json": (
+        "the local stand-in the frontend installs in place of elkjs (EPL-2.0 "
+        "or GPL-3.0, not shipped); it declares no dependencies, so Dependabot "
+        "has nothing to update there"
+    ),
 }
 
 
