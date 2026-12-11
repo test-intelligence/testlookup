@@ -34,13 +34,16 @@
 
 A CI system tells you that a build went red. It does not tell you whether the 37 failures are one broken service, a flaky test that has failed twice a week since spring, an expired test certificate, or a real regression in the code you are about to release. Answering that usually means opening logs across several pipelines and keeping notes in a spreadsheet.
 
-TestLookup answers it from the test reports your CI already produces:
+TestLookup is a test intelligence application that you run on your own servers. It collects the results your test suites already produce, keeps their history for every project, and helps you answer three questions faster: **what broke, whether it matters, and whether it has broken before.** It does not run your tests. Your CI system, test framework and test code stay as they are, and TestLookup reads the reports they emit.
 
-- **Every result in one place.** Reports from Jenkins, GitHub Actions, GitLab or any other CI are kept per project with their history. It reads JUnit XML, pytest, Playwright, Cypress, TestNG, Allure and [more formats](#features).
-- **Failures with a reason.** Each failing test is classified (product, test data, automation, flaky or infrastructure) and grouped with the failures that share its error signature.
-- **A release verdict you can audit.** Each run or release gets a GO, CONDITIONAL_GO or NO_GO recommendation, with the policy and evidence behind it.
-- **Private by default.** It runs on your own servers. AI analysis uses a local model, and hosted model providers stay blocked until you allow them. There is no telemetry, analytics or update check.
+- **Every result in one place.** Reports from Jenkins, GitHub Actions, GitLab or any other CI are kept per project with their history. It reads JUnit XML, pytest, Playwright, Cypress, TestNG, Allure and [more formats](#collect-results-from-every-pipeline).
+- **Failures with a reason.** Each failing test gets a category (product bug, test data, automation defect, flaky or infrastructure), a confidence and the evidence behind it, and is grouped with the failures that look alike.
+- **Flaky tests you can name.** Each test gets a flakiness score from its run history, shown with the signals behind it, and "not enough data" instead of a guess when the history is short.
+- **A release verdict you can audit.** Each run gets a GO, CONDITIONAL_GO or NO_GO recommendation and each release a Go or No-Go gate verdict, computed under a versioned policy, with the blockers, the policy version and every override on record.
+- **Private by default.** It runs on your own servers. AI analysis is optional and uses a local model by default; hosted model providers stay blocked until you allow them. There is no telemetry, analytics or update check.
 - **Open to your tools.** A REST API, a CLI, live reporters for Python, Java, JavaScript and Go, and an MCP server that lets AI assistants query results with the caller's own permissions.
+
+Further down: the [project goals](#project-goals), each [feature area](#features) in detail, and the [benefits for each role](#why-testlookup).
 
 ## Quick start
 
@@ -100,6 +103,24 @@ The CLI does the same with `testlookup upload file results.xml -p <project-id> -
 
 In a pipeline, run the upload even when the tests fail: that is the run you most want recorded. There are recipes for [GitHub Actions, Jenkins and GitLab CI](user-guide/flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict), which also fail the build only on failures that are not quarantined as flaky. The [API guide](docs/api/README.md) has copy-paste requests, and the [CLI, SDK and MCP guide](user-guide/cli-sdk-mcp.md) covers the live reporters for pytest, TestNG/JUnit 5, Jest/Mocha and Go.
 
+## Project goals
+
+TestLookup is built so that a team can trust what its test results say and act on them. The project has six goals:
+
+1. **Give test results a memory.** Keep every run from every pipeline in one place per project, with one identity for each test across runs, so that "has this failed before?" always has an answer.
+2. **Turn a failure list into a short list of causes.** Classify each failure, group the ones that look alike and compare them with earlier runs. What a person confirms or corrects is recorded and reused, so triage does not start from scratch every time.
+3. **Make release readiness a decision you can repeat and explain.** The verdict is arithmetic over recorded evidence under a versioned policy, not generated text. Each decision keeps its evidence, its policy version and any override with the reason given.
+4. **Keep your data under your control.** Everything runs on infrastructure you operate, the core analysis works without any AI model, and no test data leaves your network unless an administrator allows it.
+5. **Keep people in the loop.** AI-generated conclusions are labelled and carry their evidence, confidence and origin, and the decisions stay with people: a QA lead approves each quarantine, a person approves each action an agent proposes, and a gate override needs a named user and a reason.
+6. **Stay open.** The code is Apache-2.0, and the same data is available through a documented REST API, a CLI, SDKs and an MCP server, so your results are not locked into one tool.
+
+### What TestLookup does not do
+
+- **It does not run tests.** It does not execute, retry, quarantine or modify them. A quarantine in TestLookup is a recommendation and a record: the test still runs in your pipeline and is still recorded, and only its failures stop counting against the release gate.
+- **It does not decide whether you release.** The release gate gives a recommendation with its reasoning attached. `GO` means that nothing blocking was found in what was assessed, not that the release is safe.
+- **It does not guarantee a root cause.** A generated explanation is a suggestion to confirm, like the first hypothesis a colleague would offer.
+- **It does not replace your CI system or test framework,** and its coverage pages show which tests ran, not code coverage.
+
 ## Features
 
 <p align="center">
@@ -115,28 +136,122 @@ In a pipeline, run the upload even when the tests fail: that is the run you most
 
 <sub>Screenshots: captured on 11 November 2026 from the images built at commit 347f5abd, with seeded demo data and one demo run a day. See [docs/product/screenshots](docs/product/screenshots/README.md).</sub>
 
-- **Collect results** by uploading report files (UI, CLI or API), posting JSON batches, streaming live from the Python, Java, JavaScript and Go SDKs, or dropping files into object storage. Supported formats: JUnit XML, TestNG, NUnit, xUnit.net, Visual Studio TRX, pytest, Robot Framework, Cucumber, Allure, Cypress and Playwright, with automatic format detection.
-- **Overview and trends**: pass rate, executions, new failures, flaky tests and defects per project, with release markers, coverage maps, heatmaps and an explorer for comparing suites, environments and releases.
-- **Failure analysis**: every failure is classified with a confidence and the evidence behind it, grouped into clusters by error signature, and compared against previous runs to separate regressions from known problems.
-- **Flaky tests**: flakiness scores from run history, with an optional quarantine workflow so known-flaky tests stop blocking pipelines (`testlookup ci-verdict` in CI).
-- **Release gate**: a GO / CONDITIONAL_GO / NO_GO recommendation per run or release, driven by policies you configure, with recorded overrides and a decision trail.
-- **Ask AI and deep investigation**: chat about a run or project with answers grounded in its stored evidence, and multi-step investigations that run under per-project budgets and policies.
-- **Test management**: authored test cases, plans and strategies with a reviewed lifecycle, linked to the executions they describe.
-- **Reports and sharing**: summary reports, PDF and Excel exports, evidence bundles, share links and compliance packs, with an optional human-review gate before AI-generated content is distributed.
-- **Integrations**: Jira, GitHub and GitLab (checks and merge-request notes), Slack, Microsoft Teams and email notifications, outbound webhooks, and knowledge sources for retrieval.
-- **AI assistants and agents**: an [MCP server](mcp/README.md) lets Claude Desktop, Claude Code, Cursor, VS Code and other MCP clients read results and close the triage loop (propose quarantines, correct classifications, prepare defect previews for a person to submit). Every call runs as a TestLookup user, so role and project checks apply and writes are audit-logged.
-- **Access control**: five ranked roles (`VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`), job roles for release teams (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) and an `AGENT` role for AI agents, each a set of permissions; plus project membership, API keys, MFA, SAML and OpenID Connect single sign-on, and SCIM provisioning.
+### Collect results from every pipeline
+
+TestLookup reads what your CI and test frameworks already emit, so nothing in your tests has to change.
+
+- **Ways in:** upload a report in the web app, post it from CI to the REST API or with the CLI, send JSON batches, or stream results while the tests run with the reporters for pytest, TestNG and JUnit 5, Jest and Mocha, and Go. A drop folder in S3-compatible storage is also available and is off by default.
+- **Formats, detected from the file's content:** JUnit XML (the default), TestNG, NUnit 3, xUnit.net v2, Visual Studio TRX, pytest (`--json-report`), Robot Framework, Cucumber JSON, Allure results, Cypress (Mochawesome) and Playwright JSON, or a zip archive of any of them.
+- **History that lines up:** each run is stored per project with every test's outcome, duration and error text, and a test keeps one identity across runs, so trends, comparisons and flakiness scores work across builds, environments and releases.
+- **Made for CI:** an upload is queued and processed by background workers, a request repeated with the same `Idempotency-Key` does not create a second run, and a run can name the release it belongs to.
+- **Request and response capture** for API tests (pytest with `requests` or `httpx`, Java with RestAssured) is optional, off by default, and redacted before anything is stored.
+
+### Dashboards, trends and search
+
+- **Home, Runs and Live:** the project's release readiness and key numbers, every run with its verdict, and a live view of runs that are streaming results.
+- **Trends:** pass rate drawn against the GO line and No-Go zone of your gate policy, with execution time, the slowest tests and duration percentiles.
+- **Coverage:** a map of which tests ran, with heatmaps of suite pass rate by environment or by release. It is coverage of test execution, not code coverage.
+- **Explorer:** compare suites, environments and releases side by side, save a view, and share it as a URL. Charts export to PNG, SVG and CSV.
+- **Insights:** hourly checks across runs, made without any AI call, for suites and tests that are getting slower, flakiness that is rising and coverage that is dropping.
+- **Expected runs:** set a cadence for a pipeline and TestLookup reports the runs that did not arrive.
+- **Search:** one box for tests, runs, suites, defects, flaky tests and releases, with keyword search by default and semantic or hybrid search over test results when the optional ChromaDB store is enabled.
+- **Charts that do not guess:** an empty chart means there is no data, never a zero filled in.
+
+### Failure analysis
+
+- **A category for every failure:** Product Bug, Test Data, Automation Defect, Flaky or Infrastructure, with a confidence and the evidence it rests on.
+- **Three engines, one record:** built-in rules, a trained ML classifier and, if you configure one, a language model. A router chooses between them and records which one produced each result. With no model at all, the rules and the classifier still do the work.
+- **Clusters:** failures that look alike are grouped, so one investigation can cover many failing tests, and each failure is compared with previous runs to separate new regressions from known problems.
+- **Corrections that stick:** a correction is stored beside the original answer, is applied first the next time the same test is analysed, and is what the ML classifier learns from. QA leads can also write per-project hints ("error message contains this text: use this category").
+- **Ownership:** a failure is assigned to its suite's owner, or to the owner found through a path rule or CODEOWNERS match, and appears in that person's inbox.
+- **From failure to defect:** promote a cluster or a failing test to a defect and, if you use Jira, file it there. High-severity and low-confidence promotions wait for approval, and fully automatic promotion is off by default.
+- **Deep investigation:** a multi-step root-cause analysis across a run's failure clusters, with a time and cost estimate shown before it starts. It needs a language model.
+
+### Flaky tests
+
+- **A score that shows its working:** a weighted mean of four signals from the run history: result volatility, retry rate, environment instability and duration variance.
+- **Honest about thin data:** the score comes with a confidence band based on the number of observations, and with fewer than five there is no score at all.
+- **Quarantine as a reviewed record:** TestLookup proposes, a QA lead approves or rejects, and an approved quarantine has a due date (14 days by default). A quarantined test keeps running and keeps being recorded; it is only left out of the release gate's failure signal.
+- **CI that fails on real failures only:** `testlookup ci-verdict` fails a build on the failures that are not quarantined, with recipes for GitHub Actions, Jenkins and GitLab CI.
+
+### Release gate
+
+- **Two levels:** each run gets a recommendation (`GO`, `CONDITIONAL_GO` or `NO_GO`) with a risk score, the blocking issues and the conditions for GO. Each release gets a gate verdict (Go, No-Go or Not evaluated) worked out from its linked runs' results and open defects.
+- **Policies you control:** thresholds, pass-rate bands and rules such as a flaky recurrence limit, an open defect limit or a performance regression rule. Policies are versioned (draft, then publish), two versions can be compared, and the Policy Simulator shows what a policy would decide for a run before you publish it.
+- **Deterministic scoring:** seven risk dimensions (user impact, environment sensitivity, reproducibility, regression likelihood, historical recurrence, blast radius and diagnosis confidence) feed a fixed order of decision rules. The same inputs give the same verdict, and a past verdict keeps the policy version that produced it.
+- **Overrides on record:** a QA lead can override a verdict with a required reason, and the override history stays with the decision.
+- **Evidence to hand over:** a decision PDF, a read-only share link, and a compliance pack that collects the evidence behind a release decision in one ZIP file.
+
+### AI analysis, Ask AI and agents
+
+AI is optional. Classification, flakiness scores and the release gate work without a language model; a model adds explanations, summaries and investigation on top.
+
+- **Your choice of model:** local runtimes (Ollama by default, LM Studio, LocalAI or vLLM) work in the default offline mode. Hosted providers (OpenAI, Gemini, Anthropic or OpenRouter) can be used only after an administrator turns offline mode off.
+- **Ask AI:** ask questions about a project in plain language. Each answer lists the lookups it made and links to the runs and tests it used. The lookups are read-only, and a suggested action changes nothing until you submit it yourself.
+- **An analysis pipeline with limits:** each stage is read-only, may propose an action, or may change records. The one stage that changes records, automatic defect promotion, is off until an administrator enables it.
+- **Checked before publication:** a run's decision report is verified by a separate critic stage, which can reject publication.
+- **Investigator and Fixer agents:** the Investigator reasons about failure clusters and the Fixer proposes fixes for flaky tests as draft pull requests. Both start in shadow mode, where they only record what they would do. A QA lead can raise them to suggest actions, and then to run approved actions of the types the lead has selected.
+- **Budgets:** a monthly AI budget per project, with spend metered against it.
+- **AI assistants:** the [MCP server](mcp/README.md) lets Claude Desktop, Claude Code, Cursor, VS Code and other MCP clients read results and close the triage loop (propose quarantines, correct classifications, prepare defect previews for a person to submit). Every call runs as a TestLookup user, so role and project checks apply and writes are audit-logged.
+
+### Test management
+
+- **Authored test cases** with a reviewed lifecycle (draft, in review, approved, active, deprecated, archived), kept apart from the observed tests and linked to the executions they describe. A project can require review before a case becomes active.
+- **Plans and strategies:** test plans with Word and PDF export, and test strategies for a project.
+- **A healthy library:** a library health score, duplicate detection, import from CSV or Excel, and requirement traceability.
+- **Generation from your documents:** with knowledge sources and a model enabled, TestLookup drafts test cases from documents you provide. They are saved as drafts with citations, for a person to review.
+
+### Reports and sharing
+
+- **For a run:** a summary, per-test analysis, failure clusters, a decision report, a comparison with another run, a PDF report and a downloadable evidence bundle.
+- **For a release:** the gate decision as a PDF or a read-only share link (seven days by default, with every access audited), and the compliance pack.
+- **Across runs:** summary reports as PDF or Excel, a trends report as PDF or by email, and notifications and digests by Slack, Microsoft Teams or email.
+- **Value metrics:** an estimate of the engineer-hours saved, with the counts and the formula behind it. It appears only when a project has at least 14 days of runs to estimate from.
+- **Computed and generated, kept apart:** counts, scores and verdicts are computed and prose is generated. An optional human-review gate can hold AI-generated reports back from distribution until a QA lead accepts them.
+
+### Integrations
+
+- **REST API** with an OpenAPI reference on every instance at `/api-docs`, and a `testlookup` **CLI** that the server itself serves for download.
+- **SDKs and live reporters** for Python, Java, JavaScript/TypeScript and Go.
+- **MCP server** over stdio and SSE for AI assistants and agents.
+- **Issue trackers and code hosts:** Jira defects, and for GitHub and GitLab a comment on the pull or merge request plus a check or commit status.
+- **Notifications:** Slack, Microsoft Teams and email, and signed outbound webhooks.
+- **Knowledge sources** for retrieval-backed test generation.
+
+The outbound integrations (Jira, GitHub, GitLab, Slack, Microsoft Teams, webhooks and email to an outside relay) are opt-in, and they are blocked while offline mode is on, which is the default.
+
+### Security and administration
+
+- **Projects are the isolation boundary.** Access to runs, analyses and reports is scoped to project membership on the server.
+- **Roles:** five ranked roles (`VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`), job roles for release teams (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) and an `AGENT` role for AI agents, each a set of permissions.
+- **Authentication:** API keys, MFA, SAML and OpenID Connect single sign-on, and SCIM provisioning.
+- **Audit and data lifecycle:** an append-only audit log, retention periods per project, retention holds, and best-effort redaction of secrets in stored evidence.
+- **Verifiable releases:** CI signs every published image, and you can [verify a release](#verify-a-release) before you install it.
 
 Some features are off by default and are turned on per installation or project with feature flags; the in-app guide (`/docs` on your instance) describes each one.
 
 ## Why TestLookup
 
+### Benefits
+
+- **Less repeated triage.** Failures that look alike are investigated once, as a cluster, and a correction is applied the next time the same test fails, so nobody reads a stack trace that a colleague already read last week.
+- **Flaky tests stop being folklore.** They are named, scored and backed by their history. A quarantine has an approver and a due date, so a flaky test stops blocking pipelines without being forgotten.
+- **Release decisions that hold up later.** The same evidence gives the same verdict, and a decision from last month can be read with the policy version, blockers and overrides that produced it.
+- **One view across CI systems and frameworks.** A team with Jenkins, GitHub Actions and GitLab pipelines, and suites in several languages, reads one history instead of several dashboards.
+- **Test data stays inside your network.** Logs, stack traces and captured requests are stored in databases and object storage that you run, and the default configuration blocks hosted AI providers and the outbound integrations.
+- **Useful before any AI is configured.** Rules, the ML classifier, flakiness scores and the release gate work on their own. When you add a model, its output stays advisory and reviewable.
+- **A return you can measure.** The Value metrics page estimates the engineer-hours saved from your own run data and shows how the number is calculated, instead of quoting a figure from somewhere else.
+
 ### Who it is for
 
-- **Test and automation engineers** telling product bugs from test-data, automation, flaky and infrastructure failures.
-- **QA leads** who sign off releases and need an evidence trail.
-- **Developers and service owners** investigating failures in the code they own.
-- **Platform teams** who want one place for results from Jenkins, GitHub Actions, GitLab and anything else that produces a report.
+| Role | What TestLookup gives them |
+|---|---|
+| Test and automation engineers | A failed run that arrives already grouped and categorised, with the evidence for each category; corrections that are remembered; live results while a suite is still running |
+| QA leads and release managers | A readiness verdict under a policy they publish, the list of blockers, one inbox for quarantine, report and test-case approvals, and a decision and override history to show an auditor |
+| Developers and service owners | Failures routed to the owner of the suite or code path, new regressions told apart from known problems, and optional status on the pull or merge request |
+| Platform teams | One self-hosted place for results from Jenkins, GitHub Actions, GitLab and anything else that produces a report, with signed images, Kubernetes manifests and an offline bundle |
+| Managers and product owners | Trends, release readiness and summary reports, and an estimate of the time saved with its method shown |
+| AI assistants and CI agents | The same data over the REST API, CLI and MCP server, limited to the caller's role and projects, with writes audit-logged |
 
 ### How it differs from what you may already use
 
@@ -145,7 +260,7 @@ Some features are off by default and are turned on per installation or project w
 | Scope | One pipeline's runs | A report per test run (with trend history if you carry it between runs) | Every run from every CI, per project, over time |
 | Test identity across runs | Per job | Per report | Canonical test identities across runs, suites and branches |
 | Failure triage | Logs | Steps, attachments, categories you define | Classification (product, test data, automation, flaky, infrastructure), failure clusters, regression comparison |
-| Release decisions | Pass/fail of a pipeline | Not in scope | GO / CONDITIONAL_GO / NO_GO with configurable policies, overrides and a decision history |
+| Release decisions | Pass/fail of a pipeline | Not in scope | A GO / CONDITIONAL_GO / NO_GO recommendation per run and a Go / No-Go gate per release, with configurable policies, overrides and a decision history |
 | AI | Varies by vendor | Not in scope | Optional, local by default, with provenance and human review |
 
 TestLookup ingests Allure results and JUnit-style output from those tools; it complements them rather than replacing the CI system. Self-hosted results servers such as ReportPortal also keep cross-run history; TestLookup's emphasis is release gating with an audit trail, offline-first AI with a hard egress switch, and an MCP server so AI assistants can query results with the caller's own permissions.
@@ -153,7 +268,7 @@ TestLookup ingests Allure results and JUnit-style output from those tools; it co
 ### Offline-first: your data stays local
 
 - Results, logs, analyses and decisions are stored in PostgreSQL, MongoDB and an S3-compatible store that you run.
-- `AI_OFFLINE_MODE=true` is the default. It blocks hosted model providers and other outbound AI calls, while local endpoints such as [Ollama](https://ollama.com) keep working. The default local model is `qwen2.5:7b-instruct` (Apache-2.0).
+- `AI_OFFLINE_MODE=true` is the default. It blocks hosted model providers and the outbound integrations (Jira, Slack, Microsoft Teams, GitHub, GitLab, webhooks and email to outside relays), while local endpoints such as [Ollama](https://ollama.com) keep working. The default local model is `qwen2.5:7b-instruct` (Apache-2.0).
 - Without any model, analysis still works through the built-in rules and ML classifiers; models add explanations and summaries on top.
 - An [offline bundle](user-guide/air-gapped-install.md) installs TestLookup on networks with no internet access (MongoDB, licensed SSPL-1.0, is mirrored separately).
 - TestLookup sends nothing to the project: no telemetry, analytics or update check. [Data and privacy](DATA_AND_PRIVACY.md) lists what is stored and what can leave your network.
