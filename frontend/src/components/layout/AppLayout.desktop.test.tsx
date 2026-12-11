@@ -28,7 +28,12 @@
  * for axe 4.14's label-content-name-mismatch (WCAG 2.5.3), the account
  * trigger drops `aria-label="Account menu"` for its own words: the initials
  * `aria-hidden`, then an `sr-only` "Account menu" (out of flow, no layout
- * change). Any other change at desktop width fails here. The drawer's own
+ * change), and once more for lucide-react 1.88 (2026-12, PR 662), two redrawn
+ * glyphs and nothing else: the Inbox icon's tray path no longer ends in `z`
+ * (it already ends where it starts), and the Help icon's question mark is a
+ * new curve (`M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3` →
+ * `M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5`); same elements, classes and
+ * attributes. Any other change at desktop width fails here. The drawer's own
  * styling lives ONLY in `max-lg:` utilities, which apply below 1024 px, so
  * they are removed before the comparison. `AppLayout.drawer.test.tsx` covers
  * the narrow shell itself.
