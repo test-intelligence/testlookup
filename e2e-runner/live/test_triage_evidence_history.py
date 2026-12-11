@@ -214,7 +214,8 @@ def test_triage_evidence_grades_history_and_rechecks_access(project, role_client
         # membership refuses the read and both writes, and changes nothing.
         path = f"analyze/{cases['five']}/triage-evidence"
         member = f"projects/{pid}/members/{person['id']}"
-        assert admin.delete(member).status_code == 204
+        removed = admin.delete(member)
+        assert removed.status_code == 204
         refusal = data(engineer.get(path), 403)
         assert "sources" not in refusal
         data(engineer.post("analyze", json={"test_case_id": cases["five"]}), 403)
@@ -235,4 +236,5 @@ def test_triage_evidence_grades_history_and_rechecks_access(project, role_client
         )
         assert evidence(engineer, "five") == window
     finally:
-        assert lead.delete(f"projects/{other_id}").status_code == 204
+        deleted = lead.delete(f"projects/{other_id}")
+        assert deleted.status_code == 204
