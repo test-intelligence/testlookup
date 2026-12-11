@@ -75,7 +75,8 @@ def _tools(monkeypatch, answer):
 
 
 def _run(tools, name, *args, **kwargs) -> str:
-    return asyncio.run(tools[name](*args, **kwargs))
+    result = asyncio.run(tools[name](*args, **kwargs))
+    return result.content[0].text if name == "check_release_readiness" else result
 
 
 # ── the fixture is the service's shape ──────────────────────────────────────
@@ -199,7 +200,7 @@ def test_readiness_states_the_server_verdict_and_its_downgrades(monkeypatch):
     assert [line for line in blockers.splitlines() if line.startswith("- ")] == [
         "- 2 open critical (P0) defect(s); the policy allows 0 (`p0_defects:2>0`)",
     ]
-    assert "No-Go" in text
+    assert "project signal is RED" in text
     # No local thresholds: the old text, and the old blockers drawn from them.
     assert "threshold" not in text.lower()
     assert "85%" not in text and "95%" not in text
@@ -207,9 +208,9 @@ def test_readiness_states_the_server_verdict_and_its_downgrades(monkeypatch):
 
 
 @pytest.mark.parametrize("readiness, band, words", [
-    ("GREEN", "yellow", "**Go**"),
+    ("GREEN", "yellow", "project signal is GREEN"),
     ("AMBER", "orange", "**AMBER — review first.**"),
-    ("GREEN", None, "**Go**"),
+    ("GREEN", None, "project signal is GREEN"),
 ])
 def test_readiness_without_downgrades_lists_no_blockers(monkeypatch, readiness, band, words):
     summary = _summary()
@@ -247,7 +248,7 @@ def test_the_tool_carries_no_literal_thresholds():
 
 def test_a_release_id_reads_the_stored_gate_decision(monkeypatch):
     gate = {
-        "release_id": RELEASE_ID,
+        "release_id": RELEASE_ID, "project_id": "proj-1",
         "verdict": "NO_GO",
         "blocking_reasons": ["checkout::test_pay is FAILED", "CRITICAL defect open: Card declined"],
         "decided_at": "2026-10-12T09:30:00+00:00",
@@ -257,12 +258,12 @@ def test_a_release_id_reads_the_stored_gate_decision(monkeypatch):
     tools, calls = _tools(monkeypatch, gate)
     text = _run(tools, "check_release_readiness", "proj-1", release_id=RELEASE_ID)
 
-    assert calls == [(f"/api/v1/releases/{RELEASE_ID}/gate", None)]
+    assert calls == [(f"/api/v1/releases/{RELEASE_ID}/gate", {"project_id": "proj-1"})]
     assert "Release Gate: **NO_GO**" in text
     assert "- <test-output>checkout::test_pay is FAILED</test-output>" in text
     assert "- <test-output>CRITICAL defect open: Card declined</test-output>" in text
     assert "| Tests with evidence | 118 of 120 |" in text
-    assert "decided 2026-10-12T09:30:00+00:00" in text
+    assert "2026-10-12T09:30:00+00:00" in text
 
 
 def _gate_404(detail):
@@ -295,8 +296,9 @@ def test_a_release_gate_error_other_than_404_is_not_swallowed(monkeypatch):
         raise httpx.HTTPStatusError("403", request=request, response=httpx.Response(403, request=request))
 
     tools, _ = _tools(monkeypatch, _forbidden)
-    with pytest.raises(httpx.HTTPStatusError):
-        _run(tools, "check_release_readiness", "proj-1", release_id=RELEASE_ID)
+    result = asyncio.run(tools["check_release_readiness"]("proj-1", release_id=RELEASE_ID))
+    assert result.structured_content["release_decisions"][0]["state"] == "unavailable"
+    assert "HTTP 403" in result.content[0].text
 
 
 # ── D-120: an active release's stored gate leads the project signal ─────────
@@ -310,7 +312,7 @@ def _amber_with_releases(releases):
         if path == "/api/v1/releases":
             if isinstance(releases, Exception):
                 raise releases
-            return {"items": releases, "total": len(releases)}
+            return {"items": [{**r, "project_id": "proj-1"} for r in releases], "total": len(releases)}
         return summary
 
     return _answer
@@ -342,7 +344,7 @@ def test_an_amber_project_with_a_no_go_release_leads_with_the_release(monkeypatc
 
 
 def test_an_amber_project_with_a_go_release_lists_it_and_does_not_say_conditional_go(monkeypatch):
-    go = {"id": RELEASE_ID, "name": "2026.12", "gate": {"verdict": "GO", "blocking_reasons": [], "blocking_total": 0}}
+    go = {"id": RELEASE_ID, "name": "2026.12", "gate": {"verdict": "GO", "decided_at": "2026-01-01T00:00:00Z", "blocking_reasons": [], "blocking_total": 0}}
     never = {"id": "r2", "name": "2027.01", "gate": None}
     tools, _ = _tools(monkeypatch, _amber_with_releases([go, never]))
     text = _run(tools, "check_release_readiness", "proj-1")
@@ -379,3 +381,87 @@ def test_a_release_id_that_is_not_a_uuid_is_refused_before_any_call(monkeypatch)
     text = _run(tools, "check_release_readiness", "proj-1", release_id="../../admin")
     assert "not a release UUID" in text
     assert calls == []
+
+
+@pytest.mark.parametrize(("verdict", "expected"), [("GO", "GO"), ("NO_GO", "NO_GO"),
+                                                  ("NOT_EVALUATED", "NOT_EVALUATED")])
+def test_scoped_stored_decision_agrees_in_text_and_data(monkeypatch, verdict, expected):
+    gate = {"release_id": RELEASE_ID, "project_id": "proj-1", "decision_id": "d1", "policy_id": "p1",
+            "verdict": verdict, "decided_at": "2025-01-02T03:00:00Z"}
+    tools, calls = _tools(monkeypatch, gate)
+    result = asyncio.run(tools["check_release_readiness"]("proj-1", release_id=RELEASE_ID))
+    payload = result.structured_content
+    decision, = payload["release_decisions"]
+    assert payload["project_pulse"] is None
+    assert decision["state"] == "evaluated" and decision["verdict"] == expected
+    assert (decision["decision_id"], decision["policy_id"], decision["decided_at"]) == ("d1", "p1", gate["decided_at"])
+    assert f"**{expected}**" in result.content[0].text
+    assert result.content[0].text == payload["result"]
+    assert calls == [(f"/api/v1/releases/{RELEASE_ID}/gate", {"project_id": "proj-1"})]
+
+
+@pytest.mark.parametrize(("change", "max_age", "state"), [
+    ({"project_id": "other"}, None, "unavailable"), ({"release_id": "other"}, None, "unavailable"),
+    ({"decided_at": None}, 48, "unavailable"), ({"decided_at": "2999-01-01T00:00:00Z"}, None, "unavailable"),
+    ({}, 24, "stale"), ({"verdict": "unexpected"}, None, "unavailable"),
+])
+def test_non_authoritative_snapshots_cannot_emit_go(monkeypatch, change, max_age, state):
+    gate = {"release_id": RELEASE_ID, "project_id": "proj-1", "decided_at": "2020-01-01T00:00:00Z",
+            "verdict": "GO", **change}
+    tools, _ = _tools(monkeypatch, gate)
+    result = asyncio.run(tools["check_release_readiness"]("proj-1", release_id=RELEASE_ID, max_age_hours=max_age))
+    assert f"**{state}**" in result.content[0].text
+    decision, = result.structured_content["release_decisions"]
+    assert decision["state"] == state and decision["verdict"] is None
+
+
+@pytest.mark.parametrize("lookup", ["empty", "unevaluated", "timeout", "stale"])
+def test_green_pulse_never_substitutes_for_a_release_decision(monkeypatch, lookup):
+    summary = {**_summary(), "release_readiness": "GREEN", "release_readiness_band": "green",
+               "release_readiness_downgrades": []}
+    def answer(path, params):
+        if "metrics" in path:
+            return summary
+        if lookup == "timeout":
+            raise httpx.ReadTimeout("backend timed out")
+        gate = {"verdict": "GO", "decided_at": "2001-01-01T00:00:00Z"} if lookup == "stale" else None
+        return {"items": [] if lookup == "empty" else [{"id": RELEASE_ID, "project_id": "proj-1", "gate": gate}]}
+
+    tools, _ = _tools(monkeypatch, answer)
+    result = asyncio.run(tools["check_release_readiness"]("proj-1", max_age_hours=1))
+    payload = result.structured_content
+    assert payload["project_pulse"]["signal"] == "GREEN"
+    assert "**Go**" not in payload["result"] and "**GO**" not in result.content[0].text
+    assert payload["release_lookup"] == ("unavailable" if lookup == "timeout" else "available")
+    assert [r["state"] for r in payload["release_decisions"]] == ([lookup] if lookup in {"stale", "unevaluated"} else [])
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_readiness_protocol_agrees_across_supported_sdk_modes(monkeypatch, mode):
+    from mcp.client import Client
+    from mcp.server.mcpserver import MCPServer
+    from tools import release
+
+    calls = []
+
+    async def stored(path, params=None):
+        calls.append((str(path), params))
+        return {"release_id": RELEASE_ID, "project_id": "proj-1", "verdict": "GO",
+                "decision_id": "d1", "decided_at": "2021-01-02T03:00:00Z"}
+
+    monkeypatch.setattr(release.api, "get", stored)
+    adapter = MCPServer(name="Readiness contract")
+    release.register(adapter)
+    async def read():
+        async with Client(adapter, mode=mode) as peer:
+            tools = await peer.list_tools()
+            advertised = next(tool for tool in tools.tools if tool.name == "check_release_readiness")
+            assert {"project_pulse", "release_decisions"} <= set(advertised.output_schema["properties"])
+            return await peer.call_tool("check_release_readiness", {"project_id": "proj-1", "release_id": RELEASE_ID})
+
+    result = asyncio.run(read())
+    assert not result.is_error
+    payload = result.structured_content
+    assert payload["result"] == result.content[0].text
+    assert "**GO**" in result.content[0].text
+    assert payload["release_decisions"][0]["decision_id"] == "d1"
+    assert calls == [(f"/api/v1/releases/{RELEASE_ID}/gate", {"project_id": "proj-1"})]

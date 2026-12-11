@@ -240,9 +240,10 @@ async def test_the_gate_route_names_tests_inside_the_releases_project_only(db, w
     await db.flush()
     judged = await _release(db, world["a"], "2026.11")
     raw = [f"checkout-e2e::{tag}-pay is FAILED", f"checkout-e2e::{tag}-ghost is FAILED", "defect PROJ-1 is open"]
-    await _decision(db, judged, "NO_GO", reasons=raw)
+    blocked = await _decision(db, judged, "NO_GO", reasons=raw)
 
-    gate = await rel_router.get_release_gate(release_id=str(judged.id), db=db, _=None)
+    gate = await rel_router.get_release_gate(release_id=str(judged.id), db=db, _=None, project_id=world["a"].id)
+    assert (gate["project_id"], gate["decision_id"], gate["verdict"]) == (str(world["a"].id), str(blocked.id), "NO_GO")
 
     assert gate["blocking_reasons"] == raw, "the stored reasons are the record"
     assert gate["blocking_reasons_display"] == [
@@ -253,8 +254,9 @@ async def test_the_gate_route_names_tests_inside_the_releases_project_only(db, w
     assert gate["blocking_total"] == 3
 
     clean = await _release(db, world["a"], "2026.12")
-    await _decision(db, clean, "GO", reasons=[], rollup={"PASSED": 9}, evidence=9)
-    passed = await rel_router.get_release_gate(release_id=str(clean.id), db=db, _=None)
+    approved = await _decision(db, clean, "GO", reasons=[], rollup={"PASSED": 9}, evidence=9)
+    passed = await rel_router.get_release_gate(release_id=str(clean.id), db=db, _=None, project_id=world["a"].id)
+    assert passed["decision_id"] == str(approved.id) and passed["verdict"] == "GO"
     assert "blocking_reasons_display" not in passed
 
 

@@ -222,6 +222,8 @@ async def current_gate(
     blocking_reasons = decision.blocking_reasons or []
     measured = _is_measured(decision.evidence_count, ingestion_complete)
     return {
+        "decision_id": str(decision.id) if getattr(decision, "id", None) else None,
+        "policy_id": str(decision.policy_id) if getattr(decision, "policy_id", None) else None,
         "release_id": str(release_id),
         "verdict": decision.verdict,
         "blocking_reasons": blocking_reasons,
@@ -354,6 +356,7 @@ def shape_gate_summary(
 #: reasons are translated inside the right tenant.
 CURRENT_GATE_SUMMARIES_SQL = (
     "SELECT d.release_id::text AS release_id, r.project_id::text AS project_id, "
+    "d.id::text AS decision_id, d.policy_id::text AS policy_id, "
     "d.verdict, d.created_at, d.denominator, d.evidence_count, d.status_rollup, "
     "d.ingestion_complete, d.incomplete_runs, "
     "CASE WHEN json_typeof(d.run_ids) = 'array' THEN json_array_length(d.run_ids) ELSE 0 END "
@@ -430,7 +433,7 @@ async def current_gate_summaries(
             cursors[pid] = start + len(head)
         status_counts = _json(row["status_rollup"])
         incomplete = _json(row["incomplete_runs"])
-        out[str(row["release_id"])] = shape_gate_summary(
+        summary = shape_gate_summary(
             verdict=row["verdict"],
             decided_at=row["created_at"],
             denominator=row["denominator"],
@@ -442,4 +445,5 @@ async def current_gate_summaries(
             blocking_reasons=display,
             blocking_total=row["blocking_total"],
         )
+        out[str(row["release_id"])] = {**summary, "decision_id": row.get("decision_id"), "policy_id": row.get("policy_id")}
     return out

@@ -417,11 +417,22 @@ async def _release_exists(db: AsyncSession, release_id: str) -> bool:
     return (await db.execute(select(Release.id).where(Release.id == wanted))).scalar_one_or_none() is not None
 
 
+async def _require_release_project(db: AsyncSession, release_id: uuid.UUID, project_id: uuid.UUID) -> None:
+    owning_project = (
+        await db.execute(select(Release.project_id).where(Release.id == release_id))
+    ).scalar_one_or_none()
+    if owning_project is None:
+        raise HTTPException(status_code=404, detail="Release not found")
+    if owning_project != project_id:
+        raise HTTPException(status_code=409, detail="Release is outside the requested project")
+
+
 @router.get("/{release_id}/gate")
 async def get_release_gate(
     release_id: str,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_release_access()),
+    project_id: uuid.UUID | None = None,
 ):
     """The standing verdict for this release, read from the stored snapshot.
 
@@ -434,6 +445,12 @@ async def get_release_gate(
     evidence to say. Collapsing those two into one response would lose the
     difference between "we have not looked" and "we looked and cannot say".
     """
+    if project_id is not None:
+        try:
+            rid = uuid.UUID(str(release_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="Release not found") from exc
+        await _require_release_project(db, rid, project_id)
     gate = await release_gate_service.current_gate(db, release_id)
     if gate is None:
         if not await _release_exists(db, release_id):
@@ -452,6 +469,8 @@ async def get_release_gate(
         gate["blocking_reasons_display"] = await release_gate_reasons.display_reasons_for_release(
             db, uuid.UUID(str(release_id)), reasons[: release_gate_service.GATE_DETAIL_REASON_CAP]
         )
+    if project_id is not None:
+        gate["project_id"] = str(project_id)
     return gate
 
 
@@ -509,13 +528,7 @@ async def get_release_advisory_evidence(
     `review_required` (`issues` lists what does not match) or `observed_match`. Each entry of
     `suites` has a `status` of `observed`, `missing`, `unknown`, `skipped_or_quarantined` or `unmeasured`.
     """
-    owning_project = (
-        await db.execute(select(Release.project_id).where(Release.id == release_id))
-    ).scalar_one_or_none()
-    if owning_project is None:
-        raise HTTPException(status_code=404, detail="Release not found")
-    if owning_project != project_id:
-        raise HTTPException(status_code=409, detail="Release is outside the requested project")
+    await _require_release_project(db, release_id, project_id)
     response.headers["Cache-Control"] = "private, no-store"
     return await release_advisory_evidence.advisory_evidence(
         db,

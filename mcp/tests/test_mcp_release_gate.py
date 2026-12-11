@@ -90,3 +90,11 @@ def test_an_unknown_name_is_an_error_not_a_guess(monkeypatch):
     _, tool = _tool(monkeypatch)
     out = asyncio.run(tool(release="Checkout 2026.11"))
     assert out["ok"] is False and out["code"] == "unresolved_name"
+
+def test_explicit_project_is_checked_for_uuid_before_any_evaluation(monkeypatch):
+    project = "11111111-1111-4111-8111-111111111111"
+    gate = {"id": R1, "project_id": "another-project"}
+    calls, tool = _tool(monkeypatch, gate=gate)
+    result = asyncio.run(tool(release=R1, project=project, evaluate=True))
+    assert result["code"] == "project_mismatch"
+    assert calls == [("GET", f"/api/v1/releases/{R1}")]
