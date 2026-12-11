@@ -4,6 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_request_limit import refuse_past_the_generation_limit
 from app.core.deps import (
     get_current_active_user,
     require_generation_batch_access,
@@ -131,6 +132,7 @@ async def rag_generate(
     # — or read RAG evidence from — a project they can't access. Verify before
     # the (write-capable) generation runs.
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
     from app.services.rag_generation_service import (
         RagEvidenceUnavailable,
         RagGenerationUnavailable,

@@ -307,6 +307,7 @@ TestLookup works without any model (`ANALYSIS_MODE=rules`). With a model, it is 
 | `CHAT_MAX_TOOL_ROUNDS` | int | `4` | Rounds of read-only lookups per answer. |
 | `CHAT_HISTORY_MESSAGES` | int | `12` | Earlier messages replayed to the model each turn. |
 | `CHAT_QUESTIONS_PER_USER_PER_HOUR` | int | `120` | Questions one person may ask the Ask-AI chat in an hour; the next is refused with 429 until the hour that began with their first question ends. `0` removes the limit. Counted in Valkey; if it cannot be reached the question is allowed. |
+| `AI_GENERATIONS_PER_USER_PER_HOUR` | int | `60` | AI generations one person may start in an hour: test cases, strategies, plans, case reviews, coverage analysis and grounded generation, counted together. The next is refused with 429 until the hour that began with their first ends. `0` removes the limit. Counted in Valkey; if it cannot be reached the request is allowed. |
 
 ### Analysis engine, ML classifier and fine-tuning
 
