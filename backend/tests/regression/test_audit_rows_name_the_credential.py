@@ -87,8 +87,9 @@ async def test_a_writer_that_set_the_credential_itself_is_left_alone(db):
 
 
 def test_every_audit_model_is_stamped_and_registration_is_idempotent():
-    import app.models.postgres as models
+    import sys
 
+    models = sys.modules[AccessAuditLog.__module__]
     audit_credential.register(models)  # a second registration adds no second listener
     for name in audit_credential.AUDITED_MODEL_NAMES:
         model = getattr(models, name)
