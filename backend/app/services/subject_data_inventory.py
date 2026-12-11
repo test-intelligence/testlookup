@@ -518,6 +518,14 @@ _MODEL = "a model / agent / stage / provider name — not a person"
 _TEAM = "a team / service / repository / group name — not a person"
 NOT_A_PERSON: dict[str, str] = {
     "projects.pseudonymise_commit_authors": "a project setting (a boolean), not a person",
+    "settings_audit_log.actor_credential_kind": "which kind of credential made the request (session | api_key), not a person",
+    "settings_audit_log.actor_credential_id": "the id of the API key that made the request (api_keys.id); kept with the audit row",
+    "access_audit_logs.actor_credential_kind": "which kind of credential made the request (session | api_key), not a person",
+    "access_audit_logs.actor_credential_id": "the id of the API key that made the request (api_keys.id); kept with the audit row",
+    "test_case_audit_logs.actor_credential_kind": "which kind of credential made the request (session | api_key), not a person",
+    "test_case_audit_logs.actor_credential_id": "the id of the API key that made the request (api_keys.id); kept with the audit row",
+    "identity_events.actor_credential_kind": "which kind of credential made the request (session | api_key), not a person",
+    "identity_events.actor_credential_id": "the id of the API key that made the request (api_keys.id); kept with the audit row",
     "audit_checkpoints.table_name": "the name of the audit table a checkpoint covers, not a person",
     "audit_prunings.table_name": "the name of the audit table a purge removed rows from, not a person",
     "audit_stream_cursors.table_name": "the name of the audit table a position belongs to, not a person",

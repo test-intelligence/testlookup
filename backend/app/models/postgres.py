@@ -4001,6 +4001,12 @@ class TestCaseAuditLog(Base):
     transition_from: Mapped[Optional[str]] = mapped_column(String(30))
     transition_to: Mapped[Optional[str]] = mapped_column(String(30))
 
+    # Which credential made the request that wrote this row (migration 0276):
+    # "session" or "api_key", and the key's id for a key. Set on insert from
+    # the request (models/audit_credential.py); NULL for rows written by the
+    # worker or before 0276.
+    actor_credential_kind: Mapped[Optional[str]] = mapped_column(String(20))
+    actor_credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
@@ -4633,6 +4639,12 @@ class SettingsAuditLog(Base):
     # before 0275 and on changes that record field names only.
     before_value: Mapped[Optional[dict]] = mapped_column(JSON)
     after_value: Mapped[Optional[dict]] = mapped_column(JSON)
+    # Which credential made the request that wrote this row (migration 0276):
+    # "session" or "api_key", and the key's id for a key. Set on insert from
+    # the request (models/audit_credential.py); NULL for rows written by the
+    # worker or before 0276.
+    actor_credential_kind: Mapped[Optional[str]] = mapped_column(String(20))
+    actor_credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -4964,6 +4976,12 @@ class AccessAuditLog(Base):
     action: Mapped[str] = mapped_column(String(50), nullable=False)
     before_value: Mapped[Optional[dict]] = mapped_column(JSON)
     after_value: Mapped[Optional[dict]] = mapped_column(JSON)
+    # Which credential made the request that wrote this row (migration 0276):
+    # "session" or "api_key", and the key's id for a key. Set on insert from
+    # the request (models/audit_credential.py); NULL for rows written by the
+    # worker or before 0276.
+    actor_credential_kind: Mapped[Optional[str]] = mapped_column(String(20))
+    actor_credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -5358,6 +5376,12 @@ class IdentityEvent(Base):
     ip_address: Mapped[Optional[str]] = mapped_column(String(45))  # IPv4 or IPv6
     success: Mapped[bool] = mapped_column(Boolean, default=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text)
+    # Which credential made the request that wrote this row (migration 0276):
+    # "session" or "api_key", and the key's id for a key. Set on insert from
+    # the request (models/audit_credential.py); NULL for rows written by the
+    # worker or before 0276.
+    actor_credential_kind: Mapped[Optional[str]] = mapped_column(String(20))
+    actor_credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -8995,3 +9019,9 @@ class AuditStreamCursor(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False,
     )
+
+
+# Each new audit row records which credential made the request (see the module).
+from app.models import audit_credential as _audit_credential  # noqa: E402
+
+_audit_credential.register(__import__("sys").modules[__name__])

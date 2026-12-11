@@ -431,6 +431,7 @@ _HTTP_PATH_CALLS = {
     "str": "n/a",
     "_bind_api_key_grant": "n/a: request-local API-key bookkeeping",
     "_bind_credential_kind": "n/a: request-local bookkeeping",
+    "bind": "mirrored: credential_context.bind, so an audit row written under a stream names the session",
     "_bind_api_key_project": "n/a: request-local API-key bookkeeping",
     # get_current_active_user (its user comes from get_current_user for a JWT)
     "Depends": "n/a",
