@@ -251,17 +251,19 @@ def _verified_claims(token: str) -> dict[Any, Any]:
     is tried only after the current one fails on the SIGNATURE: an expired or
     malformed token is not retried.
     """
-    options = {"verify_iat": False}
+    # The options dict is a fresh literal per call, never shared (PyJWT has
+    # mutated a caller's options in place before: GHSA-gvp8-978c-rx2q).
     try:
         return cast(dict[Any, Any], jwt.decode(
-            token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM], options=dict(options),
+            token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+            options={"verify_iat": False},
         ))
     except jwt.InvalidSignatureError:
         previous = (settings.JWT_SECRET_KEY_PREVIOUS or "").strip()
         if not previous or previous == settings.JWT_SECRET_KEY:
             raise
         return cast(dict[Any, Any], jwt.decode(
-            token, previous, algorithms=[settings.JWT_ALGORITHM], options=dict(options),
+            token, previous, algorithms=[settings.JWT_ALGORITHM], options={"verify_iat": False},
         ))
 
 
