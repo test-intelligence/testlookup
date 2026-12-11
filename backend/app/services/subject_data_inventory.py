@@ -469,6 +469,9 @@ _E_REDIS: tuple[Location, ...] = (
     # routers/notifications.py: how many test notifications a person sent in the last 10 minutes
     _store("redis:notif:test:{id}", "redis", match="id_key", erase="keep_record",
            label="Test-notification counter", reason="An id and a count only; it expires on its own within 10 minutes"),
+    # routers/chat.py: how many questions a person asked the chat in the last hour
+    _store("redis:chat:questions:{id}", "redis", match="id_key", erase="keep_record",
+           label="Chat question counter", reason="An id and a count only; it expires on its own within an hour"),
     _store("redis:auth:tokens_valid_from:{id}", "redis", match="id_key", erase="keep_record",
            label="Legacy sign-out cutoff", reason="An id and a time only; it expires on its own"),
     _store("redis:testlookup:idempotency:{id}:*", "redis", match="id_key", erase="keep_record",

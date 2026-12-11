@@ -611,6 +611,10 @@ class Settings(BaseSettings):
     CHAT_MAX_TOOL_ROUNDS: int = 4
     # Earlier user/assistant messages replayed to the model each turn.
     CHAT_HISTORY_MESSAGES: int = 12
+    # Questions one person may ask the chat in an hour. Every question is at
+    # least one model call, and any reader of a project may ask, so without a
+    # limit one account can run up the provider bill. 0 = no limit.
+    CHAT_QUESTIONS_PER_USER_PER_HOUR: int = Field(default=120, ge=0)
     # Optional model for chat only (same provider as LLM_PROVIDER), e.g. a
     # stronger tool user than the pipeline's model. Empty = LLM_MODEL.
     CHAT_LLM_MODEL: str = ""

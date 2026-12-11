@@ -11,6 +11,7 @@ Transaction model (pilot of the target "one commit per request" pattern):
   * Ownership checks live in the ``require_session_access`` dependency so
     the handler receives an already-authorized :class:`ChatSession`.
 """
+import logging
 import uuid
 from typing import Optional, cast
 
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.deps import (
     _enforce_api_key_project_binding,
     get_current_active_user,
@@ -34,6 +36,8 @@ from app.models.schemas import (
     StreamMessageRequest,
 )
 from app.services import chat_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["Chat"])
 
@@ -152,6 +156,7 @@ async def send_message(
 
     from app.agents.conversation import ChatTurnError  # noqa: PLC0415
 
+    await _refuse_past_the_question_limit(current_user.id)
     try:
         result = await chat_service.send_message(db, session, payload, current_user)
     except ChatTurnError as exc:
@@ -163,6 +168,45 @@ async def send_message(
     # manages its own writes internally; we only commit our unit of work.
     await db.commit()
     return SendMessageResponse(**result)
+
+
+QUESTION_WINDOW_SECONDS = 3600
+QUESTION_LIMIT_MESSAGE = "You have asked the assistant a lot of questions in the last hour. Try again later."
+
+
+async def _within_question_limit(user_id: object) -> bool:
+    """Whether this person may ask the chat another question now.
+
+    Every question is at least one model call and any reader of a project may
+    ask, so one account could otherwise spend the provider budget alone.
+    Counted per person in Redis over an hour. If the counter cannot be read
+    the question is allowed: the project's LLM budget still applies, and a
+    chat that stops when Redis does is the worse failure.
+    """
+    limit = settings.CHAT_QUESTIONS_PER_USER_PER_HOUR
+    if limit <= 0:
+        return True
+    try:
+        from app.db.redis_client import get_redis  # noqa: PLC0415
+
+        redis = get_redis()
+        key = f"chat:questions:{user_id}"
+        count = await redis.incr(key)
+        if int(count) == 1:
+            await redis.expire(key, QUESTION_WINDOW_SECONDS)
+        return int(count) <= limit
+    except Exception as exc:  # noqa: BLE001 - the limiter never fails the route
+        logger.warning("chat_question_limiter_unavailable: %s", type(exc).__name__)
+        return True
+
+
+async def _refuse_past_the_question_limit(user_id: object) -> None:
+    if not await _within_question_limit(user_id):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "rate_limited", "message": QUESTION_LIMIT_MESSAGE, "retryable": True},
+            headers={"Retry-After": str(QUESTION_WINDOW_SECONDS)},
+        )
 
 
 def _turn_error_status(code: str) -> int:
@@ -203,6 +247,7 @@ async def stream_message(
     # The session's project is the only scope: there is no per-message
     # project to re-point it with (F-041).
     _require_chat_project(current_user, session.project_id)
+    await _refuse_past_the_question_limit(current_user.id)
     chat_service.stage_title(session, payload.message)
     await db.commit()
     turn = chat_service.start_turn(session, payload, current_user)
