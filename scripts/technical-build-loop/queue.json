@@ -1,0 +1,674 @@
+{
+  "version": 1,
+  "batches": [
+    {
+      "id": "cli-verdict",
+      "title": "Scope CLI verdicts and wait for durable live results",
+      "items": [
+        "TL-R03",
+        "TL-C02"
+      ],
+      "depends_on": [],
+      "ready": true,
+      "reason": "Local fixture lane checks CLI scope, exit codes and live-close persistence. Full service-backed E2E-02 is a separate acceptance lane.",
+      "test_paths": [
+        "cli/tests/test_ci_verdict_command.py",
+        "backend/tests/regression/test_live_close_publishes_persist_now.py",
+        "backend/tests/test_persist_live_session_finalize.py"
+      ],
+      "checks": [
+        {
+          "cwd": "cli",
+          "label": "CLI verdict contract",
+          "argv": [
+            "{python}",
+            "-m",
+            "pytest",
+            "--disable-plugin-autoload",
+            "-q",
+            "tests/test_ci_verdict_command.py"
+          ]
+        },
+        {
+          "cwd": "backend",
+          "label": "Live close and projection regression",
+          "argv": [
+            "{python}",
+            "-m",
+            "pytest",
+            "--disable-plugin-autoload",
+            "-p",
+            "asyncio",
+            "-q",
+            "tests/regression/test_live_close_publishes_persist_now.py",
+            "tests/test_persist_live_session_finalize.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mcp-release-readiness",
+      "title": "Read authoritative release readiness through MCP",
+      "items": [
+        "TL-R04"
+      ],
+      "depends_on": [],
+      "ready": true,
+      "reason": "Local synthetic MCP and release fixtures protect the evaluated verdict and project metrics contracts. Cross-client E2E-03 remains separate.",
+      "test_paths": [
+        "mcp/tests/test_mcp_metrics_release_shape.py",
+        "mcp/tests/test_mcp_release_gate.py",
+        "mcp/tests/test_mcp_open_findings.py"
+      ],
+      "checks": [
+        {
+          "cwd": "mcp",
+          "label": "MCP release data and readiness contract",
+          "argv": [
+            "{python}",
+            "-m",
+            "pytest",
+            "--disable-plugin-autoload",
+            "-q",
+            "tests/test_mcp_metrics_release_shape.py",
+            "tests/test_mcp_release_gate.py",
+            "tests/test_mcp_open_findings.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "comparison-completeness",
+      "title": "Expose missing run detail and separate coverage transitions",
+      "items": [
+        "TL-R08",
+        "TL-X01"
+      ],
+      "depends_on": [],
+      "ready": true,
+      "reason": "Run comparison checks require installed backend dependencies and the frontend npm lockfile installation. Service-backed E2E-04 remains separate.",
+      "test_paths": [
+        "backend/tests/regression/test_run_compare_soft_fail.py",
+        "backend/tests/regression/test_run_compare_transitions.py",
+        "backend/tests/services/test_run_compare_service.py",
+        "frontend/src/hooks/useRunCompare.test.ts",
+        "frontend/src/services/runCompareService.test.ts",
+        "frontend/src/pages/RunComparePage.aiAnalysis.test.tsx",
+        "frontend/src/pages/RunComparePage.pickers.test.tsx"
+      ],
+      "checks": [
+        {
+          "cwd": "backend",
+          "label": "Run compare service and transition regressions",
+          "argv": [
+            "{python}",
+            "-m",
+            "pytest",
+            "--disable-plugin-autoload",
+            "-p",
+            "asyncio",
+            "-q",
+            "tests/regression/test_run_compare_soft_fail.py",
+            "tests/regression/test_run_compare_transitions.py",
+            "tests/services/test_run_compare_service.py"
+          ]
+        },
+        {
+          "cwd": "frontend",
+          "label": "Run Compare frontend contracts",
+          "argv": [
+            "node",
+            "node_modules/vitest/vitest.mjs",
+            "run",
+            "src/hooks/useRunCompare.test.ts",
+            "src/services/runCompareService.test.ts",
+            "src/pages/RunComparePage.aiAnalysis.test.tsx",
+            "src/pages/RunComparePage.pickers.test.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "go-reporter-drain",
+      "title": "Drain accepted Go reporter results before closing",
+      "items": [
+        "TL-R05"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure Go reporter barrier, timeout and race tests plus a disposable persisted-result control."
+    },
+    {
+      "id": "ai-eval-coverage",
+      "title": "Require planned AI evaluation coverage",
+      "items": [
+        "TL-A01"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Set the accepted versioned rubric and configure deterministic full-cohort, sparse-cohort and failure-state checks."
+    },
+    {
+      "id": "run-intelligence-status",
+      "title": "Report actual Run Intelligence status",
+      "items": [
+        "TL-X03"
+      ],
+      "depends_on": [
+        "cli-verdict",
+        "comparison-completeness"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Agree on the availability vocabulary and configure mounted and browser checks for terminal, partial and unknown states."
+    },
+    {
+      "id": "writer-quiescence",
+      "title": "Quiesce all Compose writers before snapshots",
+      "items": [
+        "TL-O03"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure synthetic held-writer and rollback fixtures for the declared Compose profiles."
+    },
+    {
+      "id": "exact-ci-evidence",
+      "title": "Preserve exact-commit qualification evidence",
+      "items": [
+        "TL-O04"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Define timeout, queue and retry policy and configure local rapid-push workflow fixtures. Hosted dispatch and publication remain separate."
+    },
+    {
+      "id": "upgrade-qualification",
+      "title": "Verify Compose upgrade target and harness baseline",
+      "items": [
+        "TL-O02",
+        "TL-O05"
+      ],
+      "depends_on": [
+        "writer-quiescence",
+        "exact-ci-evidence"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Pin the supported release and harness matrix and configure disposable upgrade and rollback evidence. The two items share a compatibility contract."
+    },
+    {
+      "id": "playwright-outcomes",
+      "title": "Normalize native Playwright outcomes",
+      "items": [
+        "TL-R01"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Agree on expected-failure treatment and normalization policy. Configure native JSON and live reporter controls."
+    },
+    {
+      "id": "native-test-identity",
+      "title": "Preserve logical test identity across upload and live",
+      "items": [
+        "TL-R02",
+        "TL-C01"
+      ],
+      "depends_on": [
+        "playwright-outcomes",
+        "go-reporter-drain"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve the alias and historical ambiguity policy and configure native producer, live projection and migration/rollback checks."
+    },
+    {
+      "id": "comparison-evidence-revision",
+      "title": "Bind AI comparison to the evidence revision",
+      "items": [
+        "TL-X02"
+      ],
+      "depends_on": [
+        "comparison-completeness"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure synthetic evidence revision, retry and one-generator controls and confirm local provider fixtures."
+    },
+    {
+      "id": "grounding-boundaries",
+      "title": "Validate case grounding and generation inputs",
+      "items": [
+        "TL-A02",
+        "TL-X04"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure typed action/expected-result controls and local malformed-request and provider boundary fixtures."
+    },
+    {
+      "id": "citation-review-revisions",
+      "title": "Bind citations and approval to exact versions",
+      "items": [
+        "TL-A03"
+      ],
+      "depends_on": [
+        "grounding-boundaries"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure service-backed synchronization, final-edited oracle review and historical readback checks."
+    },
+    {
+      "id": "model-requirement-provenance",
+      "title": "Persist model and requirement provenance",
+      "items": [
+        "TL-A04"
+      ],
+      "depends_on": [
+        "citation-review-revisions"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure end-to-end selected provider metadata and complete evidence versus partial evidence checks using a fake provider."
+    },
+    {
+      "id": "compatible-corrections",
+      "title": "Carry corrections forward only across compatible evidence",
+      "items": [
+        "TL-A05"
+      ],
+      "depends_on": [
+        "native-test-identity"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve compatibility and override rules, then configure replay tests for both triage paths."
+    },
+    {
+      "id": "erasure-completion",
+      "title": "Verify cache and ledger cleanup before erasure completion",
+      "items": [
+        "TL-O07",
+        "TL-O08"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve the privacy completion policy and configure isolated cleanup/outbox interruption and backup-restore tests."
+    },
+    {
+      "id": "required-ci-result",
+      "title": "Emit a required policy result for doc and mixed changes",
+      "items": [
+        "TL-O06"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure local workflow fixture verification for docs, QA-only and mixed paths. Remote policy changes remain separate."
+    },
+    {
+      "id": "authenticated-installer",
+      "title": "Qualify an eligible authenticated installer",
+      "items": [
+        "TL-O01"
+      ],
+      "depends_on": [
+        "writer-quiescence",
+        "upgrade-qualification",
+        "exact-ci-evidence",
+        "required-ci-result"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure draft asset and disposable clean-install checks. Publication requires separately authorized release execution."
+    },
+    {
+      "id": "suite-plan-linking",
+      "title": "Reconcile suite-to-plan links and retries",
+      "items": [
+        "TL-U01"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure browser and durable plan fixtures for partial and failed-only links, duplicates and a 501-case suite."
+    },
+    {
+      "id": "plan-execution-outcomes",
+      "title": "Persist supported plan execution outcomes",
+      "items": [
+        "TL-U02"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure backend and UI readback for optional evidence, case versions and supported outcomes. Coordinate plan scope with suite linking."
+    },
+    {
+      "id": "chart-export-scope",
+      "title": "Bind charts and exports to actual scope",
+      "items": [
+        "TL-U03"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure browser and delayed project/release data fixtures and compare export scope to the displayed scope."
+    },
+    {
+      "id": "transient-ui-recovery",
+      "title": "Preserve application context through transient failures",
+      "items": [
+        "TL-U04"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Check existing browser-history retry work and configure transient failure and recovery fixtures."
+    },
+    {
+      "id": "review-comment-continuation",
+      "title": "Make review and comment continuation reachable",
+      "items": [
+        "TL-U05"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure stable pagination and concurrent-write fixtures with more than one page of data."
+    },
+    {
+      "id": "accessible-tabs",
+      "title": "Repair shared keyboard and panel relationships",
+      "items": [
+        "TL-U06"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure component and keyboard checks and record the manual assistive-technology acceptance lane."
+    },
+    {
+      "id": "report-scope-authority",
+      "title": "Expose report authorization and scope",
+      "items": [
+        "TL-U07"
+      ],
+      "depends_on": [
+        "chart-export-scope"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure role, display and export assertions with multiple scopes."
+    },
+    {
+      "id": "gitlab-milestone-pages",
+      "title": "Reconcile every GitLab milestone page",
+      "items": [
+        "TL-C03"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure fake GitLab continuation, partial-page failure and repeat-sync PostgreSQL readback."
+    },
+    {
+      "id": "typed-api-responses",
+      "title": "Type and verify critical success responses",
+      "items": [
+        "TL-C04"
+      ],
+      "depends_on": [
+        "cli-verdict",
+        "mcp-release-readiness",
+        "comparison-completeness",
+        "review-comment-continuation",
+        "gitlab-milestone-pages"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure mounted response validation and generated OpenAPI drift checks at each contract slice."
+    },
+    {
+      "id": "mcp-transport-packages",
+      "title": "Trial MCP transport and signed client packages",
+      "items": [
+        "TL-C05"
+      ],
+      "depends_on": [
+        "authenticated-installer",
+        "upgrade-qualification",
+        "typed-api-responses"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve the supported package and transport matrix and configure compatibility tests. Any publication is a separate action."
+    },
+    {
+      "id": "receipt-cleanup-fairness",
+      "title": "Keep receipt cleanup fair during storage failures",
+      "items": [
+        "TL-R06"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure a two-project object-store and expiry fixture and gather an approved fairness baseline."
+    },
+    {
+      "id": "bounded-intake-recovery",
+      "title": "Bound intake recovery and drop-folder scans",
+      "items": [
+        "TL-R07"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure cursor recovery and representative two-project queue/list budgets. Coordinate measurement with receipt cleanup."
+    },
+    {
+      "id": "defensive-deployment-evidence",
+      "title": "Verify defensive policy and deployment ingress evidence",
+      "items": [
+        "TL-O09"
+      ],
+      "depends_on": [],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve owner thresholds and exception workflow. Configure existing defensive and render-fixture tests without live policy changes."
+    },
+    {
+      "id": "reliability-capacity-budgets",
+      "title": "Measure reliability and capacity budgets",
+      "items": [
+        "TL-O10"
+      ],
+      "depends_on": [
+        "receipt-cleanup-fairness",
+        "bounded-intake-recovery",
+        "comparison-completeness",
+        "upgrade-qualification",
+        "writer-quiescence"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve a representative disposable workload and repeatability budget before defining profile SLOs."
+    },
+    {
+      "id": "archive-erasure-lookup",
+      "title": "Bound archive lookup during erasure",
+      "items": [
+        "TL-X05"
+      ],
+      "depends_on": [
+        "erasure-completion"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve retention and access policy and configure interrupted reconciliation and legacy archive fixtures."
+    },
+    {
+      "id": "offline-notification-demo",
+      "title": "Align offline notification docs and optional demo evidence",
+      "items": [
+        "TL-X06"
+      ],
+      "depends_on": [
+        "authenticated-installer",
+        "defensive-deployment-evidence"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure fake mail-recipient and digest-scoped render fixtures; real sending and infrastructure changes remain separate."
+    },
+    {
+      "id": "first-result-pilot",
+      "title": "Pilot the first result through diagnosis",
+      "items": [
+        "TL-E01"
+      ],
+      "depends_on": [
+        "authenticated-installer",
+        "transient-ui-recovery",
+        "cli-verdict",
+        "run-intelligence-status"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Product owner defines pilot cohort, baseline and approved rollout. This remains a separate pilot."
+    },
+    {
+      "id": "triage-inbox-pilot",
+      "title": "Pilot an owned triage and quarantine inbox",
+      "items": [
+        "TL-E02"
+      ],
+      "depends_on": [
+        "cli-verdict",
+        "review-comment-continuation",
+        "native-test-identity"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Triage owner defines workflow and measures pilot outcomes before enabling."
+    },
+    {
+      "id": "release-decision-packet",
+      "title": "Pilot an attributable release decision packet",
+      "items": [
+        "TL-E03"
+      ],
+      "depends_on": [
+        "cli-verdict",
+        "mcp-release-readiness",
+        "typed-api-responses",
+        "report-scope-authority"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Release owner approves packet contract and verification across supported clients."
+    },
+    {
+      "id": "grounded-ai-pilot",
+      "title": "Pilot grounded AI and requirements review",
+      "items": [
+        "TL-E04"
+      ],
+      "depends_on": [
+        "ai-eval-coverage",
+        "grounding-boundaries",
+        "citation-review-revisions",
+        "model-requirement-provenance",
+        "compatible-corrections"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Use approved AI pilot scope, synthetic fixtures and measured baseline. Provider enablement remains separate."
+    },
+    {
+      "id": "operator-self-hosting-pilot",
+      "title": "Qualify the operator-managed self-hosting journey",
+      "items": [
+        "TL-E05"
+      ],
+      "depends_on": [
+        "authenticated-installer",
+        "upgrade-qualification",
+        "writer-quiescence",
+        "exact-ci-evidence",
+        "reliability-capacity-budgets"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Support owner defines authorized deployment profile, recovery window and first-run acceptance."
+    },
+    {
+      "id": "ci-rerun-handoff-pilot",
+      "title": "Pilot an approved connected-CI rerun handoff",
+      "items": [
+        "TL-E09"
+      ],
+      "depends_on": [
+        "cli-verdict",
+        "typed-api-responses",
+        "exact-ci-evidence"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Configure synthetic provider fixtures and get explicit workflow and project scope for any later dispatch."
+    },
+    {
+      "id": "test-impact-pilot",
+      "title": "Evaluate advisory test-impact and rerun recommendations",
+      "items": [
+        "TL-E06"
+      ],
+      "depends_on": [
+        "playwright-outcomes",
+        "native-test-identity",
+        "ci-rerun-handoff-pilot"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Choose a shadow baseline and safety threshold for coverage recommendations. Keep existing CI checks."
+    },
+    {
+      "id": "reviewable-rules-pilot",
+      "title": "Pilot reviewable analyst rules",
+      "items": [
+        "TL-E07"
+      ],
+      "depends_on": [
+        "compatible-corrections",
+        "native-test-identity",
+        "triage-inbox-pilot"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Approve the review and override contract and configure deterministic held-out rule fixtures."
+    },
+    {
+      "id": "case-ci-linking-pilot",
+      "title": "Pilot case-version links to automated execution",
+      "items": [
+        "TL-E08"
+      ],
+      "depends_on": [
+        "native-test-identity",
+        "suite-plan-linking",
+        "release-decision-packet"
+      ],
+      "checks": [],
+      "ready": false,
+      "reason": "Validate ambiguity dry runs and history preservation before adoption."
+    }
+  ]
+}
