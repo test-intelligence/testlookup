@@ -8009,6 +8009,21 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
                     restored_accounts = None
                     _slog.warning("erasure_ledger_check_failed", error_type=type(exc).__name__)
+            idle_chat = None
+            if project_id is None:
+                from app.services import chat_retention
+
+                try:
+                    from app.db.postgres import AsyncSessionLocal
+
+                    # Conversations idle for longer than CHAT_RETENTION_DAYS (off
+                    # when 0). The service stages; this task commits.
+                    async with AsyncSessionLocal() as chat_db:
+                        idle_chat = await chat_retention.purge_idle_conversations(chat_db)
+                        await chat_db.commit()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    idle_chat = None
+                    _slog.warning("chat_retention_failed", error_type=type(exc).__name__)
             operational = None
             if project_id is None:
                 from app.services import operational_retention
@@ -8060,6 +8075,8 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
             out = await _retention_purge_sweep(project_id, owner=owner)
             if sealed_audit:
                 out["audit_checkpoints_sealed"] = sum(sealed_audit.values())
+            if idle_chat:
+                out["chat_conversations_deleted"] = idle_chat
             if operational:
                 out["operational_rows_deleted"] = operational
             if streamed_audit and streamed_audit.get("sent"):

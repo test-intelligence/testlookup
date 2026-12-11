@@ -635,6 +635,10 @@ class Settings(BaseSettings):
     WEBHOOK_DELIVERY_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
     INVITATION_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
     USAGE_EVENT_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
+    # Days a chat conversation is kept after its last message. 0 = kept until
+    # its owner, or its project, is deleted. The hourly retention task deletes
+    # conversations idle for longer, messages included.
+    CHAT_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
     # Questions one person may ask the chat in an hour. Every question is at
     # least one model call, and any reader of a project may ask, so without a
     # limit one account can run up the provider bill. 0 = no limit.
