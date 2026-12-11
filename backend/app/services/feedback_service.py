@@ -205,6 +205,10 @@ async def submit_feedback(db: AsyncSession, analysis_id: uuid.UUID, body, curren
         await apply_human_category(db, analysis.test_case_id, body.corrected_category)
         await _stage_correction_version(db, analysis, current_user)
 
+    # The id is a column default, so the row has none until it is flushed. A
+    # plain rating stages nothing else that flushes, and the response used to
+    # carry the text "None" where the record's id belongs.
+    await db.flush()
     # stage-only: router handler commits
     return {"feedback_id": str(feedback.id), "message": "Feedback recorded — thank you!"}
 

@@ -14,7 +14,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_principals import PRINCIPAL_AGENT, is_agent
-from app.core.deps import get_current_active_user, require_project_access, require_role
+from app.core.deps import (
+    get_current_active_user,
+    identity_plane_by_a_person,
+    require_project_access,
+    require_role,
+)
 from app.core.security import get_password_hash
 from app.db.postgres import get_db
 from app.core.permissions import (
@@ -75,8 +80,10 @@ from app.services.user_account_guards import refuse_erased, refuse_reserved_user
 
 logger = structlog.get_logger(__name__)
 
-router = APIRouter(prefix="/api/v1/users", tags=["User Management"])
-projects_router = APIRouter(prefix="/api/v1/projects", tags=["User Management"])
+# Opt-in (IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION): an API key cannot change users or memberships.
+_BY_A_PERSON = [Depends(identity_plane_by_a_person)]
+router = APIRouter(prefix="/api/v1/users", tags=["User Management"], dependencies=_BY_A_PERSON)
+projects_router = APIRouter(prefix="/api/v1/projects", tags=["User Management"], dependencies=_BY_A_PERSON)
 
 
 def _normalize_user_role(value: UserRole | str) -> UserRole:

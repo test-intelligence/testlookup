@@ -41,6 +41,11 @@ export interface Project {
    * be replayed later. Default off; an older server sends nothing.
    */
   discard_raw_uploads?: boolean
+  /**
+   * Migration 0273: store each commit's author under a stable per-project pseudonym instead of the name.
+   * Default off; an older server sends nothing.
+   */
+  pseudonymise_commit_authors?: boolean
 }
 
 export interface ProjectUpdate {
@@ -63,4 +68,6 @@ export interface ProjectUpdate {
   cluster_epic_suggestions?: boolean
   /** Sent only when it differs from the project's current value (QA_LEAD+, the existing PUT). */
   discard_raw_uploads?: boolean
+  /** Sent only when it differs from the project's current value (QA_LEAD+, the existing PUT). */
+  pseudonymise_commit_authors?: boolean
 }

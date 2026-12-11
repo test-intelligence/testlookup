@@ -470,6 +470,7 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
     "allow_unreviewed_distribution", "require_case_review", "automation_target_pct",
     "cluster_epic_suggestions",     # W36 STRAT-03 (0255): a setting; the epics it led to stay behind (EXCLUDED)
     "discard_raw_uploads",          # 0272: a setting; an imported project keeps the choice
+    "pseudonymise_commit_authors",  # 0273: a setting; an imported project keeps the choice
 )
 
 #: Project-scoped tables that do NOT travel → one EXCLUSION_REASONS key each. (W30: the former
@@ -590,6 +591,9 @@ NOT_PROJECT_SCOPED: Mapping[str, str] = {
     "feature_flags": "instance flags; a copy starts on the instance defaults",
     "instance_retention_policy": _INSTANCE,
     "compliance_signing_keys": "this deployment's signing keys",
+    "audit_checkpoints": "this deployment's signed checkpoints over its instance audit tables",
+    "audit_prunings": "what this deployment's retention purge removed from a sealed stretch",
+    "audit_stream_cursors": "how far this deployment has sent its audit rows to its collector",
     "model_versions": "the instance model registry",
     "nightly_job_observations": "instance scheduler observations, recomputed by this deployment's jobs",
     "ai_eval_datasets": "instance eval datasets",

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_principals import is_agent
 from app.core.config import settings
-from app.core.deps import require_role
+from app.core.deps import identity_plane_by_a_person, require_role
 from app.core.security import AuthenticationAssurance
 from app.services.auth_session_tokens import issue_access_jwt
 from app.services.refresh_token_service import issue_refresh_token
@@ -779,7 +779,7 @@ async def get_sso_config(
     return await _config_response(db, config)
 
 
-@router.post("/configs", response_model=SSOConfigResponse, status_code=201)
+@router.post("/configs", response_model=SSOConfigResponse, status_code=201, dependencies=[Depends(identity_plane_by_a_person)])
 async def create_sso_config(
     payload: SSOConfigCreate,
     request: Request,
@@ -854,7 +854,7 @@ async def create_sso_config(
     return await _config_response(db, config)
 
 
-@router.patch("/configs/{config_id}", response_model=SSOConfigResponse)
+@router.patch("/configs/{config_id}", response_model=SSOConfigResponse, dependencies=[Depends(identity_plane_by_a_person)])
 async def update_sso_config(
     config_id: uuid.UUID,
     payload: SSOConfigUpdate,
@@ -964,7 +964,7 @@ async def update_sso_config(
     return await _config_response(db, config)
 
 
-@router.delete("/configs/{config_id}", status_code=204)
+@router.delete("/configs/{config_id}", status_code=204, dependencies=[Depends(identity_plane_by_a_person)])
 async def delete_sso_config(
     config_id: uuid.UUID,
     request: Request,

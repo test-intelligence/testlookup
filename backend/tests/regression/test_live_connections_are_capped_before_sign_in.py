@@ -77,3 +77,32 @@ def test_the_sse_endpoint_takes_and_returns_a_slot() -> None:
     assert "refusal = SSE_SLOTS.acquire(stream_user_id)" in source
     assert source.count("SSE_SLOTS.release(stream_user_id)") == 2
     assert "status_code=429 if refusal == \"too_many_streams\" else 503" in source
+
+
+def _socket_from(origin: str | None) -> AsyncMock:
+    socket = _socket()
+    socket.headers = {} if origin is None else {"origin": origin}
+    return socket
+
+
+@pytest.mark.asyncio
+async def test_with_the_origin_check_on_a_page_on_another_site_is_refused(monkeypatch) -> None:
+    """A browser always sends Origin on the handshake and a page cannot forge it."""
+    monkeypatch.setattr(settings, "WS_ENFORCE_ORIGIN", True)
+    monkeypatch.setattr(settings, "CORS_ORIGINS_RAW", "https://testlookup.example.test")
+    monkeypatch.setattr(settings, "PUBLIC_BASE_URL", "https://app.example.test/")
+    manager = ConnectionManager()
+
+    stranger = _socket_from("https://other.example.test")
+    assert await manager.accept(PROJECT, stranger) is False
+    stranger.accept.assert_not_awaited()
+    assert stranger.close.await_args.kwargs["code"] == 1008
+
+    for origin in ("https://testlookup.example.test", "https://APP.example.test", None):
+        assert await manager.accept(PROJECT, _socket_from(origin)) is True, origin
+
+
+@pytest.mark.asyncio
+async def test_by_default_the_origin_is_not_checked(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "WS_ENFORCE_ORIGIN", False)
+    assert await ConnectionManager().accept(PROJECT, _socket_from("https://other.example.test")) is True

@@ -8009,7 +8009,43 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
                     restored_accounts = None
                     _slog.warning("erasure_ledger_check_failed", error_type=type(exc).__name__)
+            sealed_audit = None
+            from app.core.config import settings as _seal_settings
+
+            if project_id is None and _seal_settings.AUDIT_SEAL_ENABLED:
+                from app.services import audit_seal
+
+                try:
+                    from app.db.postgres import AsyncSessionLocal
+
+                    # Before the purge, so rows about to age out are sealed
+                    # first. The service stages; this task commits.
+                    async with AsyncSessionLocal() as seal_db:
+                        sealed_audit = await audit_seal.seal(seal_db)
+                        await seal_db.commit()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    sealed_audit = None
+                    _slog.warning("audit_seal_failed", error_type=type(exc).__name__)
+            streamed_audit = None
+            if project_id is None and (_seal_settings.AUDIT_STREAM_URL or _seal_settings.AUDIT_STREAM_SECRET):
+                from app.services import audit_stream
+
+                try:
+                    from app.db.postgres import AsyncSessionLocal
+
+                    # After sealing, so a new checkpoint leaves with the rows
+                    # it covers. The service stages; this task commits.
+                    async with AsyncSessionLocal() as stream_db:
+                        streamed_audit = await audit_stream.forward(stream_db)
+                        await stream_db.commit()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    streamed_audit = None
+                    _slog.warning("audit_stream_failed", error_type=type(exc).__name__)
             out = await _retention_purge_sweep(project_id, owner=owner)
+            if sealed_audit:
+                out["audit_checkpoints_sealed"] = sum(sealed_audit.values())
+            if streamed_audit and streamed_audit.get("sent"):
+                out["audit_rows_streamed"] = sum(streamed_audit["sent"].values())
             if restored_accounts:
                 out["erased_accounts_locked_out_after_restore"] = restored_accounts
             if sealed_webhooks:

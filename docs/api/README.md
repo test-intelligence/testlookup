@@ -39,7 +39,7 @@ A key with an empty scope list is a legacy full-access key. A key created with a
 
 **MCP server.** The MCP server is a client of this API, not a credential type of its own. On stdio it signs in with `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the resulting JWT; on its SSE transport each MCP client must send its own `Authorization: Bearer <JWT access token>`, which the server checks against `GET /api/v1/auth/me` on every request. API keys and SCIM tokens are not accepted by the MCP server. See [mcp/README.md](../../mcp/README.md).
 
-**WebSocket and SSE.** `/ws/live/{project_id}` takes the JWT in its first frame, live-session SSE takes it as a `token` query parameter, and invocation SSE uses short-lived single-use tickets; see [Streaming and operational routes](#streaming-and-operational-routes).
+**WebSocket and SSE.** `/ws/live/{project_id}` takes the JWT in its first frame, live-session SSE takes it in an `Authorization: Bearer` header (a `token` query parameter is refused with 400), and invocation SSE uses short-lived single-use tickets; see [Streaming and operational routes](#streaming-and-operational-routes).
 
 ## Working examples
 

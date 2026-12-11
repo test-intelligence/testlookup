@@ -53,6 +53,7 @@ data:
   INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK: ""
   INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_OPENSHIFT: ""
   INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_PROMETHEUS: ""
+  INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_AUDIT_STREAM: ""
   # Off-box hosts the deployment's own Slack/Teams webhooks and SMTP relay may
   # still reach while offline (comma-separated host names; .example.com matches
   # subdomains). A shared host admits every tenant on it, so a webhook set per

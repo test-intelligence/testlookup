@@ -540,7 +540,9 @@ def test_8_pinned_counts():
     # W38 W31 F-1 (deliberate, 2026-11-07): + subject_erasure_requests under NOT_PROJECT_SCOPED (26 → 27)
     # Operational admission/outbox identities stay at the source; nightly observations belong to the instance.
     # Enterprise roles E01 (deliberate): + agent_permission_grants under EXCLUDED, access_grant like api_keys (78 → 79)
-    assert counts == (58, 79, 28), (
+    # Audit sealing (deliberate): + audit_checkpoints, audit_prunings, audit_stream_cursors under
+    # NOT_PROJECT_SCOPED (28 → 31)
+    assert counts == (58, 79, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
