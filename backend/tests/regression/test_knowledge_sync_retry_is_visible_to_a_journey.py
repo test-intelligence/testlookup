@@ -162,7 +162,7 @@ def test_a_failed_attempt_reads_failed_until_the_worker_retries_it(worker, harne
         clock=lambda: seconds[0], sleep=lambda step: seconds.__setitem__(0, seconds[0] + step),
     )
     assert synced == {"sync_status": "synced", "sync_error": None}
-    assert notes == [("retried", "fetch_connection")]
+    assert notes == [("retried", "fetch_connection_not_opened")]
     assert seconds[0] == harness.RETRY_SECONDS
     assert worker.committed == ["syncing", "failed", "syncing", "synced"]
 
@@ -174,9 +174,9 @@ def _no_name(*_args, **_kwargs):
 @pytest.mark.parametrize(("answer", "sync_error", "retried", "word"), [
     # The fetch never got an answer: the worker retries.
     (httpx.ConnectError("All connection attempts failed"),
-     "Failed to fetch Jira issue QA-7: All connection attempts failed", True, "fetch_connection"),
+     "Failed to fetch Jira issue QA-7: All connection attempts failed", True, "fetch_connection_not_opened"),
     (httpx.RemoteProtocolError("Server disconnected without sending a response."),
-     "Failed to fetch Jira issue QA-7: Server disconnected without sending a response.", True, "fetch_connection"),
+     "Failed to fetch Jira issue QA-7: Server disconnected without sending a response.", True, "fetch_connection_closed"),
     (httpx.ConnectTimeout("timed out"), "Timeout fetching Jira issue QA-7", True, "fetch_timeout"),
     (httpx.ReadTimeout("timed out"), "Timeout fetching Jira issue QA-7", True, "fetch_timeout"),
     ("name service", "Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)",
@@ -214,7 +214,7 @@ def test_a_failure_after_the_fetch_leaves_failed_and_is_retried(worker, harness)
         assert worker.attempt() == "retry"
     assert worker.read() == {"sync_status": "failed", "sync_error": "store unreachable"}
     assert worker.countdowns == [30]
-    assert harness.category(worker.source.sync_error) == "connection"
+    assert harness.category(worker.source.sync_error) == "connection_not_opened"
 
 
 @pytest.mark.asyncio

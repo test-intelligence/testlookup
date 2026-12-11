@@ -36,6 +36,8 @@ CATEGORIES = (
     "fetch_timeout",
     "fetch_http_status",
     "fetch_refused",
+    "fetch_connection_not_opened",
+    "fetch_connection_closed",
     "fetch_connection",
     "fetch_other",
     "name_resolution",
@@ -44,7 +46,10 @@ CATEGORIES = (
     "storage",
     "index",
     "embedding",
+    "redis",
     "timeout",
+    "connection_not_opened",
+    "connection_closed",
     "connection",
     "unclassified",
 )
@@ -52,7 +57,15 @@ CATEGORIES = (
 _NAME_RESOLUTION = r"DNS resolution|name resolution|not known|getaddrinfo|gaierror|did not resolve|nodename nor servname"
 _TLS = r"\bSSL\b|\bTLS\b|certificate"
 _TIMEOUT = r"timed out|time ?out|deadline"
-_CONNECTION = r"connect|disconnected|reset by peer|refused|unreachable|broken pipe|closed"
+# A connection that could not be opened, and one the other side closed after it
+# was open, point at different faults (nothing listening or no route; a kept
+# connection that was dropped), so they are named apart.
+_NOT_OPENED = (
+    r"refused|all connection attempts failed|unreachable|no route to host"
+    r"|cannot connect|could not connect|failed to connect|failed to establish"
+)
+_CLOSED = r"disconnected|reset by peer|broken pipe|closed|aborted|\bEOF\b"
+_CONNECTION = r"connect"
 
 # The Jira connector's own sentences, as it writes them into ``sync_error``.
 _FETCH_RULES = (
@@ -74,6 +87,8 @@ _FETCH_DETAIL_RULES = (
     ),
     ("fetch_tls", _TLS),
     ("fetch_timeout", _TIMEOUT),
+    ("fetch_connection_not_opened", _NOT_OPENED),
+    ("fetch_connection_closed", _CLOSED),
     ("fetch_connection", _CONNECTION),
 )
 # Everything else: the step after the fetch (store, index), the queue, the reaper.
@@ -87,7 +102,10 @@ _RULES = (
     ("database", r"QueuePool|asyncpg|sqlalchemy|psycopg|deadlock"),
     ("storage", r"\bS3\b|bucket|botocore|storage|endpoint URL|NoSuchKey"),
     ("embedding", r"embed|ollama|onnx"),
+    ("redis", r"redis"),
     ("timeout", _TIMEOUT),
+    ("connection_not_opened", _NOT_OPENED),
+    ("connection_closed", _CLOSED),
     ("connection", _CONNECTION),
 )
 _FETCH_FAILED = re.compile(r"^Failed to fetch Jira issue \S+: (.*)$", re.S)
