@@ -54,12 +54,16 @@ function personLine(value) {
   return [value.name, value.email && `<${value.email}>`, value.url && `(${value.url})`].filter(Boolean).join(' ')
 }
 
-/** Every non-dev package in package-lock.json, once per name@version. */
+/**
+ * Every non-dev package in package-lock.json, once per name@version. An entry
+ * outside node_modules/ is a package of this repository that a link points at
+ * (stubs/elkjs): TestLookup's own code, not a third party's.
+ */
 export function productionPackages(lockText) {
   const lock = JSON.parse(lockText)
   const seen = new Map()
   for (const [key, meta] of Object.entries(lock.packages || {})) {
-    if (!key || meta.dev || meta.link) continue
+    if (!key || !key.includes('node_modules/') || meta.dev || meta.link) continue
     const name = key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
     const version = meta.version || '?'
     const id = `${name}@${version}`
