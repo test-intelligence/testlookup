@@ -280,3 +280,6 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0270_notification_webhook_text.py](../../backend/migrations/versions/0270_notification_webhook_text.py) | `'0270'` | `'0269'` | Make room for sealed personal webhook URLs. |
 | [backend/migrations/versions/0271_refresh_token_sessions.py](../../backend/migrations/versions/0271_refresh_token_sessions.py) | `'0271'` | `'0270'` | Give refresh tokens a session they belong to. |
 | [backend/migrations/versions/0272_project_discard_raw_uploads.py](../../backend/migrations/versions/0272_project_discard_raw_uploads.py) | `'0272'` | `'0271'` | A per-project switch to keep no copy of the uploaded report file. |
+| [backend/migrations/versions/0273_project_pseudonymise_commit_authors.py](../../backend/migrations/versions/0273_project_pseudonymise_commit_authors.py) | `'0273'` | `'0272'` | A per-project switch to store commit authors under a pseudonym. |
+| [backend/migrations/versions/0274_audit_checkpoints.py](../../backend/migrations/versions/0274_audit_checkpoints.py) | `'0274'` | `'0273'` | Signed checkpoints over the audit tables. |
+| [backend/migrations/versions/0275_settings_audit_before_after.py](../../backend/migrations/versions/0275_settings_audit_before_after.py) | `'0275'` | `'0274'` | Before and after values on the settings audit log. |

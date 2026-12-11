@@ -53,7 +53,7 @@ Everything above runs the rules/ML analysis tier. Adding the local LLM tier (Oll
 | `nomic-embed-text:v1.5` | ~0.3 GB | small | Embeddings for semantic search / RAG. |
 | ChromaDB | ~1–2 KB per indexed test (estimate) | ~0.5–1 GB | Rebuildable state — it is deliberately **excluded from backups** and re-indexed hourly from Postgres. |
 
-LLM **cost** ceilings are separate from sizing: analysis is debounced, budgeted per project/day, and sampled at high volume ([INGESTION_SCALE.md §6](../architecture/INGESTION_SCALE.md#6-keeping-the-ai-layer-affordable-under-volume)), so ingestion volume does not translate 1:1 into inference load.
+LLM **cost** ceilings are separate from sizing: each run queues one analysis pipeline, a project can carry a monthly LLM budget, and a project flagged as high volume stores a sample of its live test rows ([INGESTION_SCALE.md §6](../architecture/INGESTION_SCALE.md#6-keeping-the-ai-layer-affordable-under-volume)), so ingestion volume does not translate 1:1 into inference load.
 
 ## Disk-growth math (retention planning)
 

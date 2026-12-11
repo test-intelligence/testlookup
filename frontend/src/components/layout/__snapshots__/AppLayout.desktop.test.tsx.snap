@@ -29,7 +29,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
         <a class="sidebar-link relative" data-discover="true" data-nav-id="inbox" href="/my-failures">
           <svg aria-hidden="true" class="lucide lucide-inbox h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
             <polyline points="22 12 16 12 14 15 10 15 8 12 2 12">
-            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z">
+            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11">
           <span class="truncate">
             "Inbox"
           <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
@@ -160,7 +160,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /overvi
           <button aria-expanded="false" aria-haspopup="menu" aria-label="Help" class="p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors" data-help-menu="" title="Help" type="button">
             <svg aria-hidden="true" class="lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help w-5 h-5" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <circle cx="12" cy="12" r="10">
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3">
+              <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5">
               <path d="M12 17h.01">
       <div class="relative">
         <button aria-label="Notifications (2 unread)" class="relative p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors">
@@ -217,7 +217,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
         <a class="sidebar-link relative" data-discover="true" data-nav-id="inbox" href="/my-failures">
           <svg aria-hidden="true" class="lucide lucide-inbox h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
             <polyline points="22 12 16 12 14 15 10 15 8 12 2 12">
-            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z">
+            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11">
           <span class="truncate">
             "Inbox"
           <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
@@ -348,7 +348,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /settin
           <button aria-expanded="false" aria-haspopup="menu" aria-label="Help" class="p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors" data-help-menu="" title="Help" type="button">
             <svg aria-hidden="true" class="lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help w-5 h-5" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <circle cx="12" cy="12" r="10">
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3">
+              <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5">
               <path d="M12 17h.01">
       <div class="relative">
         <button aria-label="Notifications (2 unread)" class="relative p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors">
@@ -547,7 +547,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
         <a class="sidebar-link relative" data-discover="true" data-nav-id="inbox" href="/my-failures">
           <svg aria-hidden="true" class="lucide lucide-inbox h-4 w-4 flex-shrink-0" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
             <polyline points="22 12 16 12 14 15 10 15 8 12 2 12">
-            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z">
+            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11">
           <span class="truncate">
             "Inbox"
           <span class="rounded-full text-2xs font-medium tabular-nums ml-auto px-1.5 py-0.5" data-nav-badge="" style="background: color-mix(in srgb, var(--status-failed) 18%, transparent); color: var(--status-failed); border: 1px solid color-mix(in srgb, var(--status-failed) 30%, transparent);" title="3 assigned failures, all projects, 30 days">
@@ -678,7 +678,7 @@ exports[`AppLayout at 1024 px and above: the shell origin/main shipped > /trends
           <button aria-expanded="false" aria-haspopup="menu" aria-label="Help" class="p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors" data-help-menu="" title="Help" type="button">
             <svg aria-hidden="true" class="lucide lucide-circle-question-mark lucide-help-circle lucide-circle-help w-5 h-5" fill="none" height="24" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" stroke="currentColor" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
               <circle cx="12" cy="12" r="10">
-              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3">
+              <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5">
               <path d="M12 17h.01">
       <div class="relative">
         <button aria-label="Notifications (2 unread)" class="relative p-2 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-bg-secondary)] transition-colors">

@@ -70,6 +70,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `WS_MAX_CONNECTIONS_PER_PROJECT` | `int` | `500` |
 | `WS_MAX_TOTAL_CONNECTIONS` | `int` | `5000` |
 | `WS_MAX_PENDING_CONNECTIONS` | `int` | `500` |
+| `WS_ENFORCE_ORIGIN` | `bool` | `False` |
 | `WS_BROADCAST_TIMEOUT` | `float` | `5.0` |
 | `INGEST_RATE_LIMIT_PER_MINUTE` | `int` | `200` |
 | `INGEST_EVENT_RATE_LIMIT_PER_MINUTE` | `int` | `20000` |
@@ -289,6 +290,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_OPENSHIFT` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_PROMETHEUS` | `str` | `''` |
+| `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_AUDIT_STREAM` | `str` | `''` |
 | `HTTP_VERIFY_TLS` | `bool` | `True` |
 | `HTTP_CA_BUNDLE` | `Optional[str]` | `None` |
 | `WEBHOOK_SECRET` | `str` | `'change-me-webhook-secret'` |
@@ -304,6 +306,9 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `API_KEY_MAX_LIFETIME_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `API_KEY_REQUIRE_SCOPES` | `bool` | `False` |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
+| `PASSWORD_MIN_LENGTH` | `int` | `Field(default=8, ge=8, le=128)` |
+| `SECURITY_NOTICE_EMAILS` | `bool` | `True` |
+| `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | `bool` | `False` |
 | `KNOWLEDGE_URL_ALLOWLIST_REQUIRED` | `bool` | `False` |
 | `METRICS_ENABLED` | `bool` | `True` |
@@ -311,6 +316,10 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `METRICS_TOKEN_FILE` | `str` | `''` |
 | `API_DOCS_ENABLED` | `bool` | `True` |
 | `ERASURE_LEDGER_DIR` | `str` | `''` |
+| `COMPLIANCE_TRUSTED_KEY_IDS` | `str` | `''` |
+| `AUDIT_SEAL_ENABLED` | `bool` | `False` |
+| `AUDIT_STREAM_URL` | `str` | `''` |
+| `AUDIT_STREAM_SECRET` | `str` | `''` |
 | `SECURITY_BASELINE` | `Literal['off', 'strict']` | `'off'` |
 | `LOG_LEVEL` | `str` | `'INFO'` |
 | `LOG_FORMAT` | `Literal['json', 'text']` | `'json'` |

@@ -398,7 +398,9 @@ async def test_a_rotation_commits_once_and_stages_one_audit_row(sqlite):
     async with sqlite.factory() as db:
         audit = list((await db.execute(select(SettingsAuditLog))).scalars().all())
         rows = {r.key_id: r for r in (await db.execute(select(ComplianceSigningKey))).scalars().all()}
-    assert [(a.setting_key, a.action, a.changed_fields) for a in audit] == [
+    # The seeded first key's creation, then this rotation: one row for the rotation.
+    assert sorted((a.setting_key, a.action, a.changed_fields) for a in audit) == [
+        ("compliance_signing_key", "created", ["key_id"]),
         ("compliance_signing_key", "secret_rotated", ["key_id"]),
     ]
     assert rows[old.key_id].retired_reason == "annual rotation"

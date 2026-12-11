@@ -466,6 +466,9 @@ _E_REDIS: tuple[Location, ...] = (
     # core/agent_ops_vocab.BULK_CLIENT_KEY: a 10-minute idempotency marker for a bulk agent job
     _store("redis:testlookup:bulk-job:client:{id}:*", "redis", match="id_key", erase="keep_record",
            label="Bulk-job request markers", reason="Ids only; they expire on their own within 10 minutes"),
+    # routers/notifications.py: how many test notifications a person sent in the last 10 minutes
+    _store("redis:notif:test:{id}", "redis", match="id_key", erase="keep_record",
+           label="Test-notification counter", reason="An id and a count only; it expires on its own within 10 minutes"),
     _store("redis:auth:tokens_valid_from:{id}", "redis", match="id_key", erase="keep_record",
            label="Legacy sign-out cutoff", reason="An id and a time only; it expires on its own"),
     _store("redis:testlookup:idempotency:{id}:*", "redis", match="id_key", erase="keep_record",
@@ -514,6 +517,10 @@ _LEASE = "a worker lease id — not a person"
 _MODEL = "a model / agent / stage / provider name — not a person"
 _TEAM = "a team / service / repository / group name — not a person"
 NOT_A_PERSON: dict[str, str] = {
+    "projects.pseudonymise_commit_authors": "a project setting (a boolean), not a person",
+    "audit_checkpoints.table_name": "the name of the audit table a checkpoint covers, not a person",
+    "audit_prunings.table_name": "the name of the audit table a purge removed rows from, not a person",
+    "audit_stream_cursors.table_name": "the name of the audit table a position belongs to, not a person",
     "agent_investigations.triggered_by": f"{_KIND} (manual | auto:newly_failing | auto:gate_no_go)",
     "agent_invocations.stage_name": _MODEL,
     "agent_pipeline_runs.lease_owner": _LEASE,

@@ -16,7 +16,7 @@ TestLookup is a modular Python backend deployed as API and worker processes, wit
 | Agent runtime | Registry, planner, frozen workflow, checkpoints, leases, tools and review | [workflow](../../backend/app/agents/workflow.py), [registry](../../backend/app/services/agent_capability_registry.py) |
 | PostgreSQL | Authoritative relational state and durable orchestration records | [models](../../backend/app/models/postgres.py) |
 | MongoDB | Rich evidence, summaries, decision documents and raw/sanitized payload collections | [Mongo collection/index registry](../../backend/app/db/mongo.py) |
-| Redis | Broker/results, live streams, fan-out, session buffers, quotas/caches/debounce | `backend/app/streams`, [Redis client](../../backend/app/db/redis_client.py) |
+| Redis | Broker/results, live streams, fan-out, session buffers, quotas/caches/task de-duplication | `backend/app/streams`, [Redis client](../../backend/app/db/redis_client.py) |
 | Object storage | Queued uploads, artifacts, exports and training/knowledge assets | [storage providers](../../backend/app/db/storage.py) |
 | Model/vector services | Configured local/cloud inference and optional retrieval | [LLM factory](../../backend/app/services/llm_factory.py), [semantic search](../../backend/app/services/semantic_search.py) |
 | CLI/MCP/SDK | API consumption and producer integration | [integration map](integrations.md) |

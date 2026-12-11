@@ -1,0 +1,14 @@
+{
+  "name": "elkjs",
+  "version": "0.0.0-stub",
+  "private": true,
+  "description": "TestLookup's stand-in for elkjs, so that no EPL-2.0 / GPL-3.0 code is installed or shipped. Mermaid's ELK layout is not available; the guide's diagrams are laid out by dagre.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./lib/elk.bundled.js": {
+      "types": "./lib/elk.bundled.d.ts",
+      "default": "./lib/elk.bundled.js"
+    }
+  }
+}

@@ -45,6 +45,21 @@
  * class (14 px / 600 `leading-tight`, `PANEL_TITLE_CLASS`); the
  * `timeseries-*` baselines change with it.
  *
+ * A fifth (2026-12, Recharts 3.10.1 → 3.11.3, PR 662), markup only: each axis
+ * tick and axis title `<text>` also carries its `fill` as an inline `style`
+ * (the same value as the attribute beside it), each z-index layer `<g>`
+ * carries `outline: none` (jsdom prints it as `outline: medium`), there is
+ * one more, empty, layer (`recharts-zIndex-layer_1900`, the label
+ * background), the single-point item's lone dot also carries
+ * `fill-opacity="1"` and its datum's `x` (not a `<circle>` attribute: it
+ * draws nothing), and React's `useId` values are renumbered because Recharts
+ * takes more of them. Every x / y / width / height / `d` / `points` /
+ * `transform` and every text is as it was, and CI's Linux run changed no
+ * `timeseries-*` baseline. (In a real browser 3.11 also measures the legend
+ * by its layout size, not its transformed box: only the presentation-scale
+ * frame moves, `trends-presentation-pass-rate`, whose plot is about 18 px
+ * taller.)
+ *
  * Wave 2.4 (VIZ-606 / VIZ-608) gave EVERY drawn frame two toolbar buttons —
  * Export and Full screen. They belong to `ChartFrame`, not to the time-series
  * chart, and are pinned by `ChartFrame.fullscreen.test.tsx`'s own regression

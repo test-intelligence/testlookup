@@ -14,7 +14,7 @@ ADMIN can filter by project_id to see all keys bound to a project.
 A caller authenticated with a project-bound key sees only keys bound to
 that project, and naming another project is a 403 (re-audit N20).
 
-Source: [backend/app/routers/api_keys.py:331](../../../backend/app/routers/api_keys.py#L331).
+Source: [backend/app/routers/api_keys.py:339](../../../backend/app/routers/api_keys.py#L339).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -141,14 +141,14 @@ project-administration routes a project-bound key may use (run deletion,
 project reset, retention and deletion jobs, member removal, release/phase
 deletion, compliance packs, release-gate policies).
 
-Source: [backend/app/routers/api_keys.py:69](../../../backend/app/routers/api_keys.py#L69).
+Source: [backend/app/routers/api_keys.py:70](../../../backend/app/routers/api_keys.py#L70).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-payload: ApiKeyCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
+payload: ApiKeyCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), background_tasks: BackgroundTasks=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -256,7 +256,7 @@ to that project; ``require_api_key_owner`` refuses the rest (re-audit N20).
 Every revocation is written to the identity trail naming the actor and the
 key's owner, so "who killed this key" has an answer when they differ.
 
-Source: [backend/app/routers/api_keys.py:371](../../../backend/app/routers/api_keys.py#L371).
+Source: [backend/app/routers/api_keys.py:379](../../../backend/app/routers/api_keys.py#L379).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_api_key_owner.<locals>._check`, `require_role.<locals>._check`.
 

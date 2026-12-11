@@ -817,6 +817,12 @@ async def _upsert_range(
         base_source = BASE_SOURCE_UNAVAILABLE
     if not base_commit:
         base_source = BASE_SOURCE_UNAVAILABLE
+    # The one place a range is stored: a project that chose pseudonyms never
+    # has an author's name written, whatever the source of the commits.
+    from app.services import commit_author_pseudonym  # noqa: PLC0415
+
+    if commits and await commit_author_pseudonym.enabled_for(db, run.project_id):
+        commits = commit_author_pseudonym.apply(run.project_id, commits)
     values: dict[str, Any] = {
         "base_commit": base_commit,
         "head_commit": head_commit,

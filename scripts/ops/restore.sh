@@ -199,11 +199,29 @@ if [ "${TL_RESTORE_NO_START:-0}" = "1" ]; then
 else
     log "Applying pending migrations with the one-shot migration service..."
     compose up --force-recreate --abort-on-container-exit --exit-code-from db-migrate db-migrate
+    # Accounts erased after this backup was taken come back with it. With an
+    # erasure ledger configured, lock them out before anything is served.
+    ERASURES_TO_REPEAT=0
+    LEDGER_STATUS=0
+    compose run --rm --no-deps -T backend python /app/scripts/lock_out_restored_accounts.py || LEDGER_STATUS=$?
+    if [ "$LEDGER_STATUS" = "1" ]; then
+        ERASURES_TO_REPEAT=1
+    elif [ "$LEDGER_STATUS" != "0" ]; then
+        warn "the erasure ledger could not be checked (status $LEDGER_STATUS); the hourly maintenance task checks it again."
+    fi
     log "Starting the stack..."
     compose up -d
     log "Waiting for backend readiness at $TL_API/health/ready (up to 300s)..."
     if wait_for_ready "$TL_API/health/ready" 300; then
         if run_smoke; then
+            if [ "$ERASURES_TO_REPEAT" = "1" ]; then
+                echo ""
+                echo "RESTORE VERDICT: ACTION NEEDED — stack restored and healthy, but the erasure"
+                echo "ledger lists accounts that were erased after this backup was taken (above)."
+                echo "They are locked out; their data is back. Run the erasure again for each,"
+                echo "then confirm with: docker compose exec backend python -m app.services.erasure_ledger"
+                exit 1
+            fi
             echo ""
             echo "RESTORE VERDICT: PASS — stack restored and healthy."
         else

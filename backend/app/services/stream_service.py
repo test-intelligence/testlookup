@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import inspect
 import json
@@ -1095,9 +1096,14 @@ async def close_session(
             receipt_rows = receipt_result.all()
             if inspect.isawaitable(receipt_rows):
                 receipt_rows = await receipt_rows
-            for event_id, payload in receipt_rows:
+            receipt_rows = list(receipt_rows)
+            # Redaction runs on a worker thread, off the event loop.
+            sanitized_receipts = await asyncio.to_thread(
+                lambda: [sanitize_test_result_payload(payload) for _event_id, payload in receipt_rows]
+            )
+            for (event_id, _payload), sanitized_payload in zip(receipt_rows, sanitized_receipts):
                 seen_event_ids.add(str(event_id))
-                decoded.append(sanitize_test_result_payload(payload))
+                decoded.append(sanitized_payload)
         except Exception as receipt_error:
             logger.warning(
                 "live_event_archive_receipt_read_failed session_id=%s error=%s",
@@ -1116,9 +1122,18 @@ async def close_session(
                 decoded.append(item["payload"])
 
         raw_events = await redis.lrange(list_key, 0, -1)
-        for raw in raw_events:
+
+        def _sanitized_or_none(raw: Any) -> Optional[dict]:
             try:
-                payload = sanitize_test_result_payload(json.loads(raw))
+                return sanitize_test_result_payload(json.loads(raw))
+            except Exception:  # noqa: BLE001 - an undecodable buffered event is skipped, as before
+                return None
+
+        sanitized_events = await asyncio.to_thread(lambda: [_sanitized_or_none(raw) for raw in raw_events])
+        for payload in sanitized_events:
+            if payload is None:
+                continue
+            try:
                 event_id = str(payload.pop("_event_id", ""))
                 if event_id and event_id in seen_event_ids:
                     continue

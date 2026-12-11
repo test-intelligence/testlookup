@@ -429,3 +429,46 @@ describe('Edit Project raw-upload opt-out', () => {
     expect(projectsService.update).toHaveBeenCalledWith(LEGACY.id, { discard_raw_uploads: true })
   })
 })
+
+// ── Edit Project's "Store commit authors under a pseudonym" (migration 0273; opt-in, default off) ──
+
+describe('Edit Project commit-author pseudonym', () => {
+  const LABEL = 'Store commit authors under a pseudonym'
+  const OPTED_IN = { ...OTHER, pseudonymise_commit_authors: true }
+
+  afterEach(() => {
+    storeState.refreshProjects.mockImplementation(async () => [])
+    vi.mocked(projectsService.update).mockClear()
+  })
+
+  async function openEdit(projects: unknown[], name: string) {
+    storeState.refreshProjects.mockImplementation(async () => projects as never[])
+    render(<ProjectsPage />)
+    await screen.findByText(name)
+    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    fireEvent.click(within(card).getByTitle('Edit'))
+    return screen.getByRole('region', { name: 'Edit Project' })
+  }
+
+  it('reads the saved choice, says what the Changes tab shows, and is left out of an untouched PUT', async () => {
+    const section = await openEdit([LEGACY, OPTED_IN], OPTED_IN.name)
+    const box = within(section).getByLabelText(LABEL) as HTMLInputElement
+    expect(box).toBeChecked()
+    expect(box).toHaveAccessibleDescription(expect.stringContaining("instead of each committer's name"))
+
+    fireEvent.change(within(section).getByLabelText('Description'), { target: { value: 'Payments' } })
+    fireEvent.click(within(section).getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(projectsService.update).toHaveBeenCalledTimes(1))
+    expect(projectsService.update).toHaveBeenCalledWith(OPTED_IN.id, { description: 'Payments' })
+  })
+
+  it('a project without the field reads unticked; ticking it sends exactly pseudonymise_commit_authors: true', async () => {
+    const section = await openEdit([LEGACY, OTHER], LEGACY.name)
+    const box = within(section).getByLabelText(LABEL)
+    expect(box).not.toBeChecked()
+    fireEvent.click(box)
+    fireEvent.click(within(section).getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(projectsService.update).toHaveBeenCalledTimes(1))
+    expect(projectsService.update).toHaveBeenCalledWith(LEGACY.id, { pseudonymise_commit_authors: true })
+  })
+})

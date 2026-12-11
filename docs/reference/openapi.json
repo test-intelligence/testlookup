@@ -33621,6 +33621,11 @@
             ],
             "title": "Ocp Namespace"
           },
+          "pseudonymise_commit_authors": {
+            "default": false,
+            "title": "Pseudonymise Commit Authors",
+            "type": "boolean"
+          },
           "require_case_review": {
             "default": false,
             "title": "Require Case Review",
@@ -33929,6 +33934,17 @@
               }
             ],
             "title": "Ocp Namespace"
+          },
+          "pseudonymise_commit_authors": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pseudonymise Commit Authors"
           },
           "require_case_review": {
             "anyOf": [
@@ -100342,7 +100358,7 @@
     },
     "/api/v1/settings/audit-log": {
       "get": {
-        "description": "Return recent settings change audit entries.",
+        "description": "Return recent settings change audit entries.\n\nAn administrator also gets each change's ``before`` and ``after`` values\n(never a secret: those read ``[set]`` / ``[not set]``). They are\nconfiguration the settings pages show to administrators only, so a QA\nlead gets the field names, as before.",
         "operationId": "get_audit_log_api_v1_settings_audit_log_get",
         "parameters": [
           {

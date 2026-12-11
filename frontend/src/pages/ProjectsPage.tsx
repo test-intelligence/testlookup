@@ -454,6 +454,8 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
   const [clusterEpicSuggestions, setClusterEpicSuggestions] = useState(project.cluster_epic_suggestions ?? false)
   // Keep no copy of uploaded report files (an older server sends nothing: off).
   const [discardRawUploads, setDiscardRawUploads] = useState(project.discard_raw_uploads ?? false)
+  // Store commit authors under a pseudonym (an older server sends nothing: off).
+  const [pseudonymiseAuthors, setPseudonymiseAuthors] = useState(project.pseudonymise_commit_authors ?? false)
   const [saving, setSaving] = useState(false)
   // W10 INT-03: the server's 422 sentence per field, shown under it.
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -484,6 +486,9 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
         updates.cluster_epic_suggestions = clusterEpicSuggestions
       }
       if (discardRawUploads !== (project.discard_raw_uploads ?? false)) updates.discard_raw_uploads = discardRawUploads
+      if (pseudonymiseAuthors !== (project.pseudonymise_commit_authors ?? false)) {
+        updates.pseudonymise_commit_authors = pseudonymiseAuthors
+      }
 
       if (Object.keys(updates).length === 0) {
         toast('No changes to save')
@@ -601,6 +606,19 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
             </div>
             <p id="ep-discard-uploads-help" className="text-xs text-[var(--color-text-faint)] mt-1">
               When on, an uploaded report is read and then discarded: the results are kept, the original file is not, so it cannot be re-read later. Files already stored are not removed.
+            </p>
+          </div>
+
+          <div>
+            <div className="text-sm">
+              <input id="ep-pseudonymise-authors" type="checkbox" className="mr-2 align-middle" checked={pseudonymiseAuthors}
+                onChange={e => setPseudonymiseAuthors(e.target.checked)} aria-describedby="ep-pseudonymise-authors-help" />
+              <label htmlFor="ep-pseudonymise-authors" className="align-middle text-[var(--color-text)]">
+                Store commit authors under a pseudonym
+              </label>
+            </div>
+            <p id="ep-pseudonymise-authors-help" className="text-xs text-[var(--color-text-faint)] mt-1">
+              When on, the Changes tab shows a stable stand-in such as &apos;Author 3f9a1c2e&apos; instead of each committer&apos;s name. Commit ranges already stored keep their names until they are resolved again.
             </p>
           </div>
 

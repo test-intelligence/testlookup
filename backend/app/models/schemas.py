@@ -21,6 +21,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.config import MAX_RESULTS_PER_INGEST
+from app.core.password_policy import check_new_password
 # W30 (ADM-05 phase 2): the project-export caps and sentences (a pure constants module, no app import).
 from app.services import project_export_vocab as _pdv
 # W11 (REL-05 / REL-07): the bulk-phase bound lives with the release-planning
@@ -220,6 +221,11 @@ class UserCreate(BaseModel):
     @classmethod
     def _username_characters(cls, value):
         return check_new_username(value)
+
+    @field_validator("password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
 
 
 class UserResponse(TimestampMixin):
@@ -562,11 +568,21 @@ class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., max_length=MAX_PASSWORD_LENGTH)
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
 
+    @field_validator("new_password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
+
 
 class FirstTimeResetRequest(BaseModel):
     """Used for forced password reset on first login — no current password required."""
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
     confirm_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
 
 
 # ── MFA (TOTP) Schemas ────────────────────────────────────────
@@ -822,6 +838,9 @@ class ProjectUpdate(BaseModel):
     # Migration 0272: keep no copy of the uploaded report file; exclude_none
     # in the PUT applies a False.
     discard_raw_uploads: Optional[bool] = None
+    # Migration 0273: store commit authors under a per-project pseudonym;
+    # exclude_none in the PUT applies a False.
+    pseudonymise_commit_authors: Optional[bool] = None
     # W13 TCL-03 (migration 0228): the library health's automation target, a
     # whole percentage; exclude_none in the PUT applies it (0 included).
     automation_target_pct: Optional[int] = Field(None, ge=0, le=100)
@@ -858,6 +877,7 @@ class ProjectResponse(TimestampMixin):
     require_case_review: bool = False  # migration 0222 (W28 TCM-02)
     cluster_epic_suggestions: bool = False  # migration 0255 (W36 STRAT-03)
     discard_raw_uploads: bool = False  # migration 0272
+    pseudonymise_commit_authors: bool = False  # migration 0273
     automation_target_pct: int = AUTOMATION_TARGET_DEFAULT  # migration 0228 (W13 TCL-03)
     # W17 ADM-04 (migration 0232): when / by whom it was archived (NULL when active,
     # or archived before 0232), and the archiver's name for the Archived list.
@@ -874,7 +894,8 @@ class ProjectResponse(TimestampMixin):
 
     model_config = ConfigDict(from_attributes=True)
 
-    @field_validator("require_case_review", "cluster_epic_suggestions", "discard_raw_uploads", mode="before")
+    @field_validator("require_case_review", "cluster_epic_suggestions", "discard_raw_uploads",
+                     "pseudonymise_commit_authors", mode="before")
     @classmethod
     def _unflushed_review_setting_is_off(cls, value: Any) -> Any:
         # The column is NOT NULL DEFAULT false, but its ORM default applies only
@@ -5853,6 +5874,10 @@ class LiveSessionResponse(BaseModel):
     created_at: datetime
 
 
+#: The longest ``error_message`` / ``stack_trace`` a live event keeps (the sanitiser's own text limit).
+LIVE_EVENT_TEXT_MAX_CHARS = 100_000
+
+
 class LiveEvent(BaseModel):
     """A single test execution event from a client machine."""
     event_type: str = Field(
@@ -5905,6 +5930,19 @@ class LiveEvent(BaseModel):
         description="The parallel worker / runner slot that ran the test (at most 64 characters).",
         exclude_if=lambda value: value is None,
     )
+
+    @field_validator("error_message", "stack_trace", mode="before")
+    @classmethod
+    def _bounded_failure_text(cls, value: Any) -> Any:
+        """Keep the start of an over-long message or trace.
+
+        The sanitiser replaces a text longer than 100,000 characters with a
+        single marker, which loses the failure altogether; the first lines are
+        what names it. Cutting here also bounds what redaction has to read.
+        """
+        if isinstance(value, str) and len(value) > LIVE_EVENT_TEXT_MAX_CHARS:
+            return value[:LIVE_EVENT_TEXT_MAX_CHARS]
+        return value
 
     @field_validator("started_at_ms", "setup_ms", "call_ms", "teardown_ms", mode="before")
     @classmethod
@@ -7023,6 +7061,11 @@ class AcceptInvitationRequest(BaseModel):
     def _username_characters(cls, value):
         return check_new_username(value)
 
+    @field_validator("password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
+
 
 class ResetLinkRequest(BaseModel):
     email: EmailStr
@@ -7031,6 +7074,11 @@ class ResetLinkRequest(BaseModel):
 class RedeemResetLinkRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=256)
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
 
 
 class PasswordResetLinkResponse(BaseModel):

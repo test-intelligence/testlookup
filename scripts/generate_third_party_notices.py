@@ -164,7 +164,9 @@ def _npm_section(lockfile: Path, title: str, overrides: dict[str, str]) -> str:
     packages = json.loads(lockfile.read_text(encoding="utf-8")).get("packages", {})
     by_license: dict[str, list[str]] = defaultdict(list)
     for key, meta in packages.items():
-        if not key or meta.get("dev") or meta.get("link"):
+        # Outside node_modules/ is a package of this repository that a link points
+        # at (frontend/stubs/elkjs): TestLookup's own code, not a third party's.
+        if not key or "node_modules/" not in key or meta.get("dev") or meta.get("link"):
             continue
         name = key.rsplit("node_modules/", 1)[-1]
         license_expr = meta.get("license") or overrides.get(name, "UNKNOWN")
