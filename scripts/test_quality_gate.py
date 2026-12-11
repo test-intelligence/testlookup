@@ -2613,6 +2613,23 @@ def test_the_real_dependabot_config_covers_every_manifest() -> None:
     assert [gap[0] for gap in gaps] == ["mcp/requirements-lock.txt", "mcp/requirements.txt"]
 
 
+def test_the_elkjs_stand_in_is_exempt_only_while_it_declares_no_dependencies() -> None:
+    """The exemption's reason is that Dependabot has nothing to update in the
+    stand-in. A dependency added to it needs a Dependabot entry instead."""
+    import json
+
+    path = "frontend/stubs/elkjs/package.json"
+    assert path in qg._DEPENDABOT_EXEMPT
+    manifest = json.loads((qg.REPO_ROOT / path).read_text(encoding="utf-8"))
+    declared = {key for key in manifest if key.lower().endswith("dependencies")}
+    assert declared == set()
+    # The exemption is the one file: a second manifest beside it is still a gap.
+    text = 'updates:\n  - package-ecosystem: "npm"\n    directory: "/frontend"\n'
+    assert qg._dependabot_gaps([path, "frontend/stubs/other/package.json"], text) == [
+        ("frontend/stubs/other/package.json", "npm", "/frontend/stubs/other"),
+    ]
+
+
 def test_compose_files_are_docker_compose_manifests() -> None:
     """The images in docker-compose*.yml (Ollama, Grafana, postgres, ...) need
     their own Dependabot entry: the "docker" ecosystem reads only Dockerfiles."""
