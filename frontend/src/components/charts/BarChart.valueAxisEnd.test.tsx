@@ -18,6 +18,16 @@
  * compact card's value labels are 11 px (were 10). Nothing else moved: every
  * x / y / width in the snapshot is as it was. The `bar-*` / `breakdown-*`
  * baselines change with it, on purpose.
+ *
+ * A second (2026-12, Recharts 3.10.1 → 3.11.3, PR 662), markup only: each axis
+ * tick and axis title `<text>` also carries its `fill` as an inline `style`
+ * (the same value as the attribute beside it), a bar's `<path>` no longer has
+ * the stray `name="undefined"`, each z-index layer `<g>` carries
+ * `outline: none` (jsdom prints it as `outline: medium`), there is one more,
+ * empty, layer (`recharts-zIndex-layer_1900`, the label background), and
+ * React's `useId` values are renumbered because Recharts takes more of them.
+ * Every x / y / width / height / `d` and every text in the snapshot is as it
+ * was, and CI's Linux run changed no `bar-*` or `breakdown-*` baseline.
  */
 import { render } from '@testing-library/react'
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'

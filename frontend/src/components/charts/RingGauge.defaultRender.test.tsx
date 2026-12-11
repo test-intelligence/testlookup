@@ -32,6 +32,15 @@
  * `PassRateGauge`: the snapshot below was recorded while that equality proof
  * still ran, in the same run, so it is exactly the old pins with those three
  * differences, and it is now the ring's own pin.
+ *
+ * Re-pinned once more (2026-12, Recharts 3.10.1 → 3.11.3, PR 662), markup only:
+ * a sector's class no longer ends in a stray ` undefined`, the background
+ * sector prints `cx` / `cy` after its stroke instead of before it, each
+ * z-index layer `<g>` carries `outline: none` (jsdom prints it as
+ * `outline: medium`), and there is one more, empty, layer
+ * (`recharts-zIndex-layer_1900`, the label background). Every `d`, `cx`,
+ * `cy`, fill, stroke and text is as it was, and CI's Linux run changed no
+ * `ring-gauge-*` or `gate-risk-gauge` baseline.
  */
 import { render } from '@testing-library/react'
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
