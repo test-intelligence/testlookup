@@ -226,7 +226,7 @@ async def create_api_key(
 
     # ── target user resolution ────────────────────────────────────────────
     owner_id = current_user.id
-    owner_email = current_user.email
+    owner_email = getattr(current_user, "email", None)
     if payload.target_user_id is not None:
         if current_user.role != UserRole.ADMIN.value and current_user.role != UserRole.ADMIN:
             raise HTTPException(
@@ -241,7 +241,7 @@ async def create_api_key(
             # Agent keys are always project-bound, scoped and expiring; only that route mints them.
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=AGENT_KEYS_ELSEWHERE_DETAIL)
         owner_id = payload.target_user_id
-        owner_email = target_user.email
+        owner_email = getattr(target_user, "email", None)
 
     # ── project validation ────────────────────────────────────────────────
     if payload.project_id is not None:
