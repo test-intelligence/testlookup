@@ -194,6 +194,8 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `DEV_AUTO_LOGIN_ENABLED` | `bool` | `False` |
 | `ALLOW_INSECURE_DEV_SECRETS` | `bool` | `False` |
 | `JWT_SECRET_KEY` | `str` | `'change-me-jwt-secret'` |
+| `JWT_SECRET_KEY_PREVIOUS` | `str` | `''` |
+| `JWT_REQUIRE_ISSUER` | `bool` | `False` |
 | `JWT_ALGORITHM` | `str` | `'HS256'` |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `int` | `30` |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | `int` | `7` |
