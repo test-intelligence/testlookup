@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fakes_config import APP_SETTINGS  # the runner folder is not a package
 from test_grounded_draft_inflight import CASES, FIXTURE_EMBEDDER, FLAG, call, use_embedder
-from test_integrated_journeys import receiver, until  # noqa: F401 - receiver is a fixture
+from test_integrated_journeys import receiver  # noqa: F401 - receiver is a fixture
 
 pytestmark = [pytest.mark.live, pytest.mark.ephemeral]
 
@@ -50,7 +50,7 @@ def changes(client, case_id):
     ]
 
 
-def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_client, receiver):  # noqa: F811
+def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_client, receiver, source_synced):  # noqa: F811
     reviewer, project_id, name = project
     author, author_user = role_client("QA_ENGINEER")
     admin, admin_user = role_client("ADMIN")
@@ -108,12 +108,10 @@ def test_generated_drafts_are_disposed_reviewed_and_activated(project, role_clie
             sources[requirement] = source["id"]
             call(author, "POST", f"knowledge-sources/{source['id']}/sync")
         for requirement, source_id in sources.items():
-            synced = until(
+            source_synced(
                 lambda source_id=source_id: call(author, "GET", f"knowledge-sources/{source_id}"),
-                lambda body: body["sync_status"] in ("synced", "failed"),
-                f"the {requirement} source to sync",
+                f"the {requirement} source",
             )
-            assert synced["sync_status"] == "synced", (requirement, synced.get("sync_error"))
         source_ids = list(sources.values())
         found = call(author, "POST", CASES + "/rag-retrieve", json={
             "project_id": project_id, "query_text": "Verify the checkout requirements.",
