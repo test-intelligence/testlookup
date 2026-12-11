@@ -189,7 +189,7 @@ def test_unscoped_summary_reports_unknown_too():
 def test_run_level_suite_fallback_is_restricted_to_live_stream():
     """The fallback must not fire for uploads, which have authoritative
     per-row suite names."""
-    src = inspect.getsource(rcs._load_test_rows)
+    src = inspect.getsource(rcs._scoped_test_query)
     match = re.search(
         r"run_level_match\s*=\s*\((?:.|\n)*?\)\s*\n\s*stmt = stmt\.where", src
     )
@@ -203,13 +203,13 @@ def test_run_level_suite_fallback_is_restricted_to_live_stream():
 
 def test_the_per_row_suite_filter_survives():
     """Losing the per-row arm would break scoping entirely."""
-    src = inspect.getsource(rcs._load_test_rows)
+    src = inspect.getsource(rcs._scoped_test_query)
     assert "func.lower(func.trim(TestCase.suite_name)) == suite_key" in src
 
 
 def test_the_fallback_itself_survives():
     """It exists for live_stream runs whose per-event suite_name is NULL —
     8 rows on the deployment. Deleting it would regress that."""
-    src = inspect.getsource(rcs._load_test_rows)
+    src = inspect.getsource(rcs._scoped_test_query)
     assert "TestRun.primary_suite_name" in src
     assert "or_(" in src

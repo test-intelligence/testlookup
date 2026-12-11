@@ -12,7 +12,7 @@ import { expect, test } from '@playwright/test'
 import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { HOSTILE_NAME } from '../visual/production/fixtures'
 import { TEST_CASE_NAME } from '../visual/production/fixtures-pages'
-import { AI_COMPARE_PATH, COMPARE_PAGE_PATH, PREVIOUS_RUN_ID, RUN_COMPARE_PAGE } from '../visual/production/fixtures-ai-history'
+import { AI_COMPARE_PATH, COMPARE_PAGE_PATH, PREVIOUS_RUN_ID, RUN_COMPARE, RUN_COMPARE_PAGE } from '../visual/production/fixtures-ai-history'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
@@ -53,5 +53,33 @@ test('Run Compare shows both runs\' AI analyses side by side and what changed be
   const asked = requestsTo(api, AI_COMPARE_PATH)
   expect(asked.length).toBeGreaterThan(0)
   expect(asked.every((line) => line.includes(`baseline_run_id=${PREVIOUS_RUN_ID}`))).toBe(true)
+  assertHermetic(api, errors)
+})
+
+test('comparison keeps measured rollups while detail is absent and restores test changes on reload', async ({ page }) => {
+  let restored = false
+  const partial = {
+    ...RUN_COMPARE, data_gap: true, detail_availability: { left: 'partial', right: 'complete' },
+    rollup_available: { left: true, right: true }, ai_report: null, transitions: [], test_deltas: [],
+  }
+  const { api, errors } = await openRollout(page, COMPARE_PAGE_PATH, {
+    handlers: [
+      ['/api/v1/runs/compare', () => restored ? RUN_COMPARE : partial],
+      ...RUN_COMPARE_PAGE,
+    ],
+    ready: (p) => p.getByRole('region', { name: 'Incomplete comparison' }),
+  })
+  await expect(page.getByRole('region', { name: 'Incomplete comparison' })).toContainText('Baseline detail is partial. Target detail is complete.')
+  await expect(page.getByText('+12', { exact: true })).toBeVisible()
+  await expect(page.getByText('No matching deltas')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /New failures/ })).toHaveCount(0)
+  expect(requestsTo(api, AI_COMPARE_PATH)).toHaveLength(0)
+
+  restored = true
+  await page.reload()
+  await expect(page.locator('[data-delta-table]')).toContainText(TEST_CASE_NAME)
+  await expect(page.getByRole('region', { name: 'Incomplete comparison' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'New failures (12)' })).toBeVisible()
+  await networkQuiet(page, api)
   assertHermetic(api, errors)
 })

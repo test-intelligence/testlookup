@@ -40189,6 +40189,37 @@
         "title": "RunCompareAIReport",
         "type": "object"
       },
+      "RunCompareDetailAvailability": {
+        "description": "Availability of comparable test identities within the selected scope.",
+        "properties": {
+          "left": {
+            "enum": [
+              "complete",
+              "empty",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Left",
+            "type": "string"
+          },
+          "right": {
+            "enum": [
+              "complete",
+              "empty",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Right",
+            "type": "string"
+          }
+        },
+        "required": [
+          "left",
+          "right"
+        ],
+        "title": "RunCompareDetailAvailability",
+        "type": "object"
+      },
       "RunCompareResponse": {
         "properties": {
           "ai_analysis_diff": {
@@ -40210,6 +40241,19 @@
                 "type": "null"
               }
             ]
+          },
+          "coverage_changes": {
+            "default": 0,
+            "description": "Changes involving skipped or unmeasured outcomes.",
+            "minimum": 0.0,
+            "title": "Coverage Changes",
+            "type": "integer"
+          },
+          "data_gap": {
+            "default": false,
+            "description": "When true, per-test counts and transitions are unavailable.",
+            "title": "Data Gap",
+            "type": "boolean"
           },
           "delta_broken": {
             "default": 0,
@@ -40258,6 +40302,16 @@
             "title": "Delta Total",
             "type": "integer"
           },
+          "detail_availability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunCompareDetailAvailability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "duration_spikes": {
             "default": 0,
             "title": "Duration Spikes",
@@ -40303,6 +40357,17 @@
           },
           "right": {
             "$ref": "#/components/schemas/RunCompareSummary"
+          },
+          "rollup_available": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunCompareRollupAvailability"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aggregate deltas are measured only when both sides have rollups."
           },
           "scope": {
             "default": "run",
@@ -40364,6 +40429,25 @@
           "right"
         ],
         "title": "RunCompareResponse",
+        "type": "object"
+      },
+      "RunCompareRollupAvailability": {
+        "description": "Whether each side has measured aggregate counts for the selected scope.",
+        "properties": {
+          "left": {
+            "title": "Left",
+            "type": "boolean"
+          },
+          "right": {
+            "title": "Right",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "left",
+          "right"
+        ],
+        "title": "RunCompareRollupAvailability",
         "type": "object"
       },
       "RunCompareSelection": {
@@ -40611,6 +40695,18 @@
         "description": "A single test whose status or duration differed between the two runs.",
         "properties": {
           "classification": {
+            "enum": [
+              "new_failure",
+              "fixed",
+              "still_failing",
+              "regressed",
+              "improved",
+              "new_test",
+              "removed_test",
+              "duration_spike",
+              "renamed",
+              "coverage_change"
+            ],
             "title": "Classification",
             "type": "string"
           },
@@ -93911,7 +94007,7 @@
     },
     "/api/v1/runs/compare/report": {
       "post": {
-        "description": "Explicitly generate or retrieve the AI comparison report for two runs.\n\nA signed-in user needs effective ``analysis.trigger`` permission in the\ntarget project. A scoped API key additionally needs ``project:write`` (or\n``project:admin``); legacy empty-scope keys keep their full-access behavior.\nExisting cached or queued reports are returned without starting duplicate\nwork.",
+        "description": "Explicitly generate or retrieve the AI comparison report for two runs.\n\nA signed-in user needs effective ``analysis.trigger`` permission in the\ntarget project. A scoped API key additionally needs ``project:write`` (or\n``project:admin``); legacy empty-scope keys keep their full-access behavior.\nExisting cached or queued reports are returned without starting duplicate\nwork. When per-test detail is incomplete, the comparison describes the\nmissing input and returns a null report. Generation can be requested again\nonce both sides have comparable detail.",
         "operationId": "generate_run_compare_report_api_v1_runs_compare_report_post",
         "parameters": [
           {

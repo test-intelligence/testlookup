@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.run_compare_agent import (
@@ -20,6 +20,14 @@ from app.services.run_compare_service import normalize_suite_name
 
 def _jsonable(data: dict[str, Any]) -> dict[str, Any]:
     return json.loads(json.dumps(data, default=str))
+
+
+def _has_verified_detail(row: RunComparisonReport) -> bool:
+    # Older saved comparisons lack a completeness determination. Their counts
+    # can describe partial inputs, even when their legacy data_gap was false.
+    inputs = row.compare_payload
+    states = inputs.get("detail_availability") or {}
+    return inputs.get("data_gap") is False and all(states.get(side) in {"complete", "empty"} for side in ("left", "right"))
 
 
 async def get_cached_report(
@@ -37,7 +45,7 @@ async def get_cached_report(
         right_run_id=right_run_id,
         suite_name=suite_name,
     )
-    if not row:
+    if not row or not _has_verified_detail(row):
         return None
     if row.status == "ready" and row.ai_report:
         return dict(row.ai_report)
@@ -81,7 +89,7 @@ async def is_report_ready(
         right_run_id=right_run_id,
         suite_name=suite_name,
     )
-    return bool(row and row.status == "ready" and row.ai_report)
+    return bool(row and row.status == "ready" and row.ai_report and _has_verified_detail(row))
 
 
 async def mark_queued(
@@ -102,9 +110,11 @@ async def mark_queued(
         suite_name=suite_name,
     )
     if row:
-        if row.status == "ready":
+        if row.status == "ready" and _has_verified_detail(row):
             return
         row.status = "queued"
+        row.ai_report = None
+        row.fallback_used = False
         row.compare_payload = _jsonable(compare_payload)
         row.error_message = None
         row.updated_at = datetime.now(timezone.utc)
@@ -135,6 +145,8 @@ async def generate_and_save_report(
     deterministic_only: bool = False,
     cost_budget_prechecked: bool = False,
 ) -> dict[str, Any]:
+    if compare_payload.get("data_gap"):
+        raise ValueError("Comparison report requires complete test detail on both runs")
     if not cost_budget_prechecked:
         from app.services.llm_cost_budget import check_and_apply_cap
 
@@ -175,6 +187,35 @@ async def generate_and_save_report(
         row.updated_at = datetime.now(timezone.utc)
         await db.flush()
     return report
+
+
+async def close_incomplete_request(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    left_run_id: uuid.UUID,
+    right_run_id: uuid.UUID,
+    suite_name: Optional[str],
+    compare_payload: dict[str, Any],
+) -> None:
+    """Close only an outstanding request whose inputs became incomplete."""
+    await db.execute(
+        update(RunComparisonReport)
+        .where(
+            RunComparisonReport.project_id == project_id,
+            RunComparisonReport.left_run_id == left_run_id,
+            RunComparisonReport.right_run_id == right_run_id,
+            RunComparisonReport.suite_name_normalized == normalize_suite_name(suite_name),
+            RunComparisonReport.prompt_version == PROMPT_VERSION,
+            RunComparisonReport.status == "queued",
+        )
+        .values(
+            status="failed",
+            compare_payload=_jsonable(compare_payload),
+            error_message="Comparison report requires complete test detail on both runs",
+            updated_at=datetime.now(timezone.utc),
+        )
+    )
 
 
 async def mark_failed(

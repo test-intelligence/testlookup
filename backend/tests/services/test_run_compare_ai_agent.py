@@ -141,3 +141,19 @@ async def test_service_hard_cap_uses_fallback_before_constructing_agent(monkeypa
     agent.assert_not_called()
     assert report["fallback_used"] is True
     assert row.status == "ready"
+
+
+def test_report_context_and_fallback_distinguish_coverage_changes_from_failures():
+    from app.agents.run_compare_agent import _build_context
+
+    payload = {
+        "coverage_changes": 1, "new_failures": 0, "fixed": 0,
+        "test_deltas": [{"test_name": "one", "classification": "coverage_change"}],
+    }
+    context = _build_context(payload)
+    assert context["deltas"]["coverage_changes"] == 1
+    assert [t["test_name"] for t in context["top_coverage_changes"]] == ["one"]
+    assert context["top_new_failures"] == context["top_fixed"] == []
+    report = build_fallback_report(payload)
+    assert report["new_risks"] == report["resolved_risks"] == []
+    assert any("1 coverage change" in line for line in report["key_differences"])

@@ -57,12 +57,18 @@ export const isRegression = (before: FlowStatus, after: FlowStatus) =>
  * per-test diff does not list (an unchanged status: those tests did not change).
  */
 export function classificationFor(before: FlowStatus, after: FlowStatus): RunCompareClassification | null {
+  const beforeFailed = before === 'failed' || before === 'broken'
+  const afterFailed = after === 'failed' || after === 'broken'
   if (after === 'absent') return before === 'absent' ? null : 'removed_test'
-  if (before === 'absent') return after === 'passed' ? 'new_test' : after === 'failed' || after === 'broken' ? 'new_failure' : null
+  if (before === 'absent') {
+    if (afterFailed) return 'new_failure'
+    return after === 'passed' ? 'new_test' : 'coverage_change'
+  }
+  if (beforeFailed && afterFailed) return 'still_failing'
+  if (before === after) return null
   if (isRegression(before, after)) return 'new_failure'
-  if (after === 'passed' && before !== 'passed') return 'fixed'
-  if (before === after) return before === 'failed' || before === 'broken' ? 'still_failing' : null
-  return 'regressed'
+  if (beforeFailed && after === 'passed') return 'fixed'
+  return 'coverage_change'
 }
 
 export interface SankeyNode {
@@ -124,7 +130,7 @@ export function buildStatusSankey(transitions: readonly StatusTransition[] | nul
     beforeTotal: sum((t) => t.before !== 'absent'),
     afterTotal: sum((t) => t.after !== 'absent'),
     regressions: sum((t) => isRegression(t.before, t.after)),
-    fixes: sum((t) => t.after === 'passed' && t.before !== 'passed' && t.before !== 'absent'),
+    fixes: sum((t) => classificationFor(t.before, t.after) === 'fixed'),
     matrix: {
       kind: 'matrix',
       value_type: 'count',

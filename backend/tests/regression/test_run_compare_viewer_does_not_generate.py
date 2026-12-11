@@ -15,6 +15,7 @@ import asyncio
 import json
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
@@ -145,6 +146,7 @@ def spies(monkeypatch):
         "cached": None,
         "has_analysis_permission": True,
         "timeout": False,
+        "comparison_fields": {},
         "user": _user("VIEWER"),
         "db": _Db(),
     }
@@ -156,7 +158,8 @@ def spies(monkeypatch):
         return SimpleNamespace(id=LEFT, branch="main"), SimpleNamespace(id=RIGHT, branch="main")
 
     async def _compare(_db, left, right, **kwargs):
-        return _comparison(selection=kwargs.get("selection"), suite_name=kwargs.get("suite_name"))
+        payload = _comparison(selection=kwargs.get("selection"), suite_name=kwargs.get("suite_name"))
+        return {**payload, **state["comparison_fields"]}
 
     async def _cached(_db, **kwargs):
         calls["cache"].append(kwargs)
@@ -447,3 +450,149 @@ async def test_explicit_post_reaches_the_budgeted_model_once(real_generation):
     )
     assert result["ai_report"]["executive_summary"] == "One test newly fails."
     assert real_generation["n"] == 1
+
+@pytest.mark.parametrize("method,path", [("get", GET_CASES[0]), ("get", GET_CASES[1]), ("post", POST)])
+@pytest.mark.parametrize("left_state,right_state", [
+    ("partial", "complete"), ("complete", "unavailable"), ("unavailable", "unavailable"),
+])
+def test_incomplete_comparison_hides_cached_report_and_blocks_generation(http, method, path, left_state, right_state):
+    client, calls, state = http
+    state["cached"] = CACHED
+    state["user"] = _user("QA_ENGINEER")
+    states = {"left": left_state, "right": right_state}
+    state["comparison_fields"] = {
+        "data_gap": True, "detail_availability": states, "new_failures": 0,
+        "coverage_changes": 0, "rollup_available": {"left": True, "right": True}, "delta_total": 2,
+    }
+    response = client.request(method, path)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["data_gap"] and result["detail_availability"] == states
+    assert result["rollup_available"] == {"left": True, "right": True}
+    assert result["delta_total"] == 2
+    assert result["ai_report"] is None and result["test_deltas"] == []
+    assert calls["cache"] == calls["activity"] == calls["generate"] == calls["queue"] == calls["enqueue"] == []
+    if method == "post":
+        assert len(calls["permission"]) == 1
+
+
+@pytest.mark.parametrize("left_total,left_rows,right_total,right_rows,expected", [
+    (3, [], 3, ["SKIPPED", "PASSED", "FAILED"], ("unavailable", "complete")),
+    (3, ["PASSED"], 3, [], ("partial", "unavailable")),
+    (3, ["PASSED", "FAILED", "PASSED"], 3, [], ("complete", "unavailable")),
+    (3, [], 3, [], ("unavailable", "unavailable")),
+    (0, [], 1, ["PASSED"], ("empty", "complete")),
+    (3, ["PASSED", "FAILED", "PASSED"], 3, ["SKIPPED", "PASSED", "FAILED"], ("complete", "complete")),
+])
+def test_mounted_comparison_declares_detail_and_classifies_observed_changes(
+    monkeypatch, left_total, left_rows, right_total, right_rows, expected,
+):
+    from app.models.postgres import TestRun
+
+    summaries = []
+    rows = []
+    for run_id, total, statuses in ((LEFT, left_total, left_rows), (RIGHT, right_total, right_rows)):
+        summaries.append(TestRun(
+            id=run_id, project_id=PROJECT, status="FAILED", ingestion_complete=True,
+            total_tests=total, failed_tests=statuses.count("FAILED"),
+            passed_tests=statuses.count("PASSED"), skipped_tests=statuses.count("SKIPPED"),
+        ))
+        details = [SimpleNamespace(
+            test_fingerprint=f"fp-{i}", test_name=f"case{i}", suite_name="Auth", duration_ms=100, status=value,
+        ) for i, value in enumerate(statuses)]
+        rows.append(run_compare_service._CompareRows(len(details), details))
+    monkeypatch.setattr(router, "resolve_project_scope", AsyncMock(return_value=(PROJECT, {PROJECT})))
+    monkeypatch.setattr(run_compare_service, "_load_summary", AsyncMock(side_effect=summaries))
+    monkeypatch.setattr(run_compare_service, "_load_compare_rows", AsyncMock(side_effect=rows))
+    brief = AsyncMock(return_value={"available": False, "reason": "baseline_not_analysed"})
+    monkeypatch.setattr(run_compare_service, "_ai_analysis_diff", brief)
+    cached = AsyncMock(return_value=CACHED)
+    monkeypatch.setattr(run_compare_ai_service, "get_cached_report", cached)
+    app = FastAPI()
+    app.include_router(router.router)
+    app.dependency_overrides[router.get_db] = _Db
+    app.dependency_overrides[router.get_current_active_user] = lambda: _user("VIEWER")
+    result = TestClient(app).get(GET_CASES[0])
+    assert result.status_code == 200
+    body = result.json()
+    assert body["detail_availability"] == dict(zip(("left", "right"), expected))
+    assert body["rollup_available"] == {"left": True, "right": True}
+    assert body["delta_total"] == right_total - left_total
+    if "unavailable" in expected or "partial" in expected:
+        assert body["data_gap"] and body["ai_report"] is None
+        assert body["test_deltas"] == body["transitions"] == []
+        assert body["ai_analysis_diff"]["available"] is False
+        brief.assert_not_awaited()
+        cached.assert_not_awaited()
+    elif "empty" in expected:
+        assert body["data_gap"] is False and body["new_tests"] == 1
+        assert body["test_deltas"][0]["classification"] == "new_test"
+        cached.assert_awaited_once()
+    else:
+        assert body["data_gap"] is False and body["ai_report"]["status"] == "ready"
+        assert body["coverage_changes"] == body["fixed"] == body["new_failures"] == 1
+        assert {d["classification"] for d in body["test_deltas"]} == {"coverage_change", "fixed", "new_failure"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deterministic_only", [False, True])
+async def test_service_declines_incomplete_inputs_before_budget_queue_or_generation(monkeypatch, deterministic_only):
+    from app.services import llm_cost_budget
+
+    budget = AsyncMock()
+    mark_queued = AsyncMock()
+    agent = MagicMock()
+    monkeypatch.setattr(llm_cost_budget, "check_and_apply_cap", budget)
+    monkeypatch.setattr(run_compare_ai_service, "mark_queued", mark_queued)
+    monkeypatch.setattr(run_compare_ai_service, "RunCompareAgent", agent)
+    with pytest.raises(ValueError, match="complete test detail"):
+        await run_compare_ai_service.generate_and_save_report(
+            None, project_id=PROJECT, left_run_id=LEFT, right_run_id=RIGHT, suite_name=None,
+            compare_payload={"data_gap": True}, deterministic_only=deterministic_only,
+        )
+    budget.assert_not_awaited()
+    mark_queued.assert_not_awaited()
+    agent.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("payload,expected", [
+    ({"data_gap": False}, False),  # archived before per-side verification
+    ({"data_gap": False, "detail_availability": {"left": "partial", "right": "complete"}}, False),
+    ({"data_gap": True, "detail_availability": {"left": "partial", "right": "complete"}}, False),
+    ({"data_gap": False, "detail_availability": {"left": "empty", "right": "complete"}}, True),
+])
+async def test_cached_reports_require_verified_source_detail(monkeypatch, payload, expected):
+    row = SimpleNamespace(status="ready", ai_report=CACHED, compare_payload=payload)
+    monkeypatch.setattr(run_compare_ai_service, "_get_row", AsyncMock(return_value=row))
+    ids = dict(project_id=PROJECT, left_run_id=LEFT, right_run_id=RIGHT, suite_name=None)
+    assert await run_compare_ai_service.get_cached_report(None, **ids) == (CACHED if expected else None)
+    assert await run_compare_ai_service.is_report_ready(None, **ids) is expected
+
+def test_worker_closes_pending_request_if_detail_changed_after_timeout(monkeypatch):
+    from app.db import postgres
+    from app.worker import tasks
+
+    payload = {"data_gap": True, "detail_availability": {"left": "complete", "right": "unavailable"}}
+    db = SimpleNamespace(execute=AsyncMock(), commit=AsyncMock())
+    context = MagicMock()
+    context.__aenter__ = AsyncMock(return_value=db)
+    context.__aexit__ = AsyncMock(return_value=False)
+    monkeypatch.setattr(postgres, "AsyncSessionLocal", lambda: context)
+    monkeypatch.setattr(tasks, "_run_async", asyncio.run)
+    monkeypatch.setattr(run_compare_service, "compare_runs", AsyncMock(return_value=payload))
+    generate = AsyncMock()
+    monkeypatch.setattr(run_compare_ai_service, "generate_and_save_report", generate)
+    task = tasks.generate_run_compare_report
+    task.push_request(id="comparison-detail-gap", retries=0)
+    try:
+        result = task.run(project_id=str(PROJECT), left_run_id=str(LEFT), right_run_id=str(RIGHT), suite_name="Auth")
+    finally:
+        task.pop_request()
+    assert result == {"status": "skipped", "reason": "comparison_detail_incomplete"}
+    generate.assert_not_awaited()
+    [update] = db.execute.await_args.args
+    params = update.compile().params
+    assert params["status"] == "failed" and "queued" in params.values()
+    assert params["compare_payload"] == payload and {PROJECT, LEFT, RIGHT} <= {v for v in params.values() if isinstance(v, uuid.UUID)}
+    db.commit.assert_awaited_once()

@@ -33,6 +33,7 @@ import {
   type RunCompareAIReport,
   type RunCompareClassification,
   type RunCompareTestDelta,
+  type RunDetailAvailability,
 } from '@/services/runCompareService'
 import type { TestRun } from '@/types/runs'
 import { runIdent } from '@/utils/runOption'
@@ -131,7 +132,7 @@ export default function RunComparePage() {
   }
 
   async function generateReport() {
-    if (!compare) return
+    if (!compare || compare.data_gap) return
     setReportRequesting(true)
     setReportRequestError(null)
     try {
@@ -294,61 +295,81 @@ export default function RunComparePage() {
         <div className="space-y-4">
           <SummaryTiles compare={compare} />
           {compare.selection && <SelectionNotice compare={compare} />}
-          {compare.ai_report && <AIReportPanel report={compare.ai_report} />}
-          {!compare.ai_report && (
-            <div data-ai-report-not-generated="" className="text-xs text-[var(--color-text-muted)] flex flex-wrap items-center gap-2">
-              <p className="m-0 flex items-center gap-1.5">
-                <Info className="h-3.5 w-3.5 shrink-0" />
-                No comparison report exists for these runs yet.
-                {!canGenerateReport && ' A user with analysis permission in this project can request one.'}
-              </p>
-              {canGenerateReport && (
-                <button
-                  type="button"
-                  className="btn-secondary text-xs"
-                  disabled={reportRequesting}
-                  onClick={() => void generateReport()}
-                >
-                  <Sparkles className="h-3.5 w-3.5 inline mr-1" />
-                  {reportRequesting ? 'Requesting report…' : 'Generate comparison report'}
-                </button>
+          {compare.data_gap ? (
+            <section aria-label="Incomplete comparison" className="rounded-md border border-[var(--color-border)] p-3 space-y-2">
+              <h2 className="text-sm font-semibold">Per-test comparison unavailable</h2>
+              {compare.detail_availability && (
+                <p className="text-sm">
+                  Baseline detail is {detailLabel[compare.detail_availability.left]}. Target detail is {detailLabel[compare.detail_availability.right]}.
+                </p>
               )}
-            </div>
+              <p className="text-xs text-[var(--color-text-muted)]">
+                Test changes and the comparison report require complete detail for both runs.
+              </p>
+              <button className="btn-secondary text-xs" type="button" onClick={() => void refreshCompare()}>
+                Refresh comparison
+              </button>
+            </section>
+          ) : (
+            <>
+              {compare.ai_report && <AIReportPanel report={compare.ai_report} />}
+              {!compare.ai_report && (
+                <div data-ai-report-not-generated="" className="text-xs text-[var(--color-text-muted)] flex flex-wrap items-center gap-2">
+                  <p className="m-0 flex items-center gap-1.5">
+                    <Info className="h-3.5 w-3.5 shrink-0" />
+                    No comparison report exists for these runs yet.
+                    {!canGenerateReport && ' A user with analysis permission in this project can request one.'}
+                  </p>
+                  {canGenerateReport && (
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs"
+                      disabled={reportRequesting}
+                      onClick={() => void generateReport()}
+                    >
+                      <Sparkles className="h-3.5 w-3.5 inline mr-1" />
+                      {reportRequesting ? 'Requesting report…' : 'Generate comparison report'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {reportRequestError && (
+                <p role="alert" className="text-xs text-[var(--ui-danger)] m-0">{reportRequestError}</p>
+              )}
+              {/* W03 AIH-03/04: both runs' AI analyses side by side and what changed between them. */}
+              <AIAnalysisCompareSection
+                leftRunId={compare.left.id}
+                rightRunId={compare.right.id}
+                suiteName={compare.suite_name}
+                sameProject={compare.left.project_id === compare.right.project_id}
+                leftLabel={`Build #${compare.left.build_number || compare.left.id.slice(0, 8)}`}
+                rightLabel={`Build #${compare.right.build_number || compare.right.id.slice(0, 8)}`}
+              />
+              <RunAdvisoryPanel
+                key={JSON.stringify([activeProjectId, compare.left.id, compare.right.id, compare.suite_name])}
+                leftId={compare.left.id}
+                rightId={compare.right.id}
+                suiteName={compare.suite_name}
+              />
+              {/* VIZ-507: the status flows; a click filters the table below to that flow's tests. */}
+              <StatusFlowSection
+                transitions={compare.transitions}
+                onSelectClassification={(classification) => {
+                  // A legacy response can have transitions without the coverage-change bucket.
+                  setFilter(classification === 'coverage_change' && compare.coverage_changes == null ? 'all' : classification ?? 'all')
+                  document.querySelector('[data-delta-table]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }}
+              />
+              <DeltaFilterBar
+                compare={compare}
+                filter={filter}
+                onFilterChange={setFilter}
+              />
+              <div data-delta-table="">
+                <DeltaTable deltas={filteredDeltas} truncated={compare.truncated} />
+              </div>
+            </>
           )}
-          {reportRequestError && (
-            <p role="alert" className="text-xs text-[var(--ui-danger)] m-0">{reportRequestError}</p>
-          )}
-          {/* W03 AIH-03/04: both runs' AI analyses side by side and what changed between them. */}
-          <AIAnalysisCompareSection
-            leftRunId={compare.left.id}
-            rightRunId={compare.right.id}
-            suiteName={compare.suite_name}
-            sameProject={compare.left.project_id === compare.right.project_id}
-            leftLabel={`Build #${compare.left.build_number || compare.left.id.slice(0, 8)}`}
-            rightLabel={`Build #${compare.right.build_number || compare.right.id.slice(0, 8)}`}
-          />
-          <RunAdvisoryPanel
-            key={JSON.stringify([activeProjectId, compare.left.id, compare.right.id, compare.suite_name])}
-            leftId={compare.left.id}
-            rightId={compare.right.id}
-            suiteName={compare.suite_name}
-          />
-          {/* VIZ-507: the status flows; a click filters the table below to that flow's tests. */}
-          <StatusFlowSection
-            transitions={compare.transitions}
-            onSelectClassification={(classification) => {
-              setFilter(classification ?? 'all')
-              document.querySelector('[data-delta-table]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }}
-          />
-          <DeltaFilterBar
-            compare={compare}
-            filter={filter}
-            onFilterChange={setFilter}
-          />
-          <div data-delta-table="">
-            <DeltaTable deltas={filteredDeltas} truncated={compare.truncated} />
-          </div>
         </div>
       )}
     </div>
@@ -411,6 +432,13 @@ function RunsInSuiteSummary({ suiteName, onPickBaseline }: { suiteName: string; 
 
 // ── Summary tiles ──────────────────────────────────────────────────────────
 
+const detailLabel: Record<RunDetailAvailability, string> = {
+  complete: 'complete',
+  empty: 'confirmed empty',
+  partial: 'partial',
+  unavailable: 'unavailable',
+}
+
 function SummaryTiles({
   compare,
 }: {
@@ -418,50 +446,58 @@ function SummaryTiles({
 }) {
   const leftBuild = compare.left.build_number || compare.left.id.slice(0, 8)
   const rightBuild = compare.right.build_number || compare.right.id.slice(0, 8)
+  // Older servers mark suite detail gaps without identifying which rollups are valid.
+  const legacyRollup = compare.scope === 'run' || !compare.data_gap
+  const leftAvailable = compare.rollup_available?.left ?? legacyRollup
+  const rightAvailable = compare.rollup_available?.right ?? legacyRollup
   const passRateDelta = compare.delta_pass_rate
   const durationDelta = compare.delta_duration_ms
 
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <SideCard label="Left (baseline)" buildLabel={leftBuild} run={compare.left} />
-        <SideCard label="Right (target)" buildLabel={rightBuild} run={compare.right} />
+        <SideCard label="Left (baseline)" buildLabel={leftBuild} run={compare.left} available={leftAvailable} detail={compare.detail_availability?.left} />
+        <SideCard label="Right (target)" buildLabel={rightBuild} run={compare.right} available={rightAvailable} detail={compare.detail_availability?.right} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <DeltaTile
-          label="Pass rate"
-          value={
-            passRateDelta == null
-              ? '—'
-              : `${passRateDelta >= 0 ? '+' : ''}${passRateDelta.toFixed(1)}%`
-          }
-          trend={passRateDelta == null ? 'flat' : passRateDelta >= 0 ? 'up' : 'down'}
-        />
-        <DeltaTile
-          label="Failed tests"
-          value={
-            compare.delta_failed === 0
-              ? '±0'
-              : `${compare.delta_failed >= 0 ? '+' : ''}${compare.delta_failed}`
-          }
-          trend={compare.delta_failed > 0 ? 'down' : compare.delta_failed < 0 ? 'up' : 'flat'}
-        />
-        <DeltaTile
-          label="New failures"
-          value={String(compare.new_failures)}
-          trend={compare.new_failures > 0 ? 'down' : 'flat'}
-        />
-        <DeltaTile
-          label="Duration"
-          value={
-            durationDelta == null
-              ? '—'
-              : `${durationDelta >= 0 ? '+' : ''}${(durationDelta / 1000).toFixed(1)}s`
-          }
-          trend={durationDelta == null ? 'flat' : durationDelta > 0 ? 'down' : 'up'}
-        />
-      </div>
+      {leftAvailable && rightAvailable && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <DeltaTile
+            label="Pass rate"
+            value={
+              passRateDelta == null
+                ? '—'
+                : `${passRateDelta >= 0 ? '+' : ''}${passRateDelta.toFixed(1)}%`
+            }
+            trend={passRateDelta == null ? 'flat' : passRateDelta >= 0 ? 'up' : 'down'}
+          />
+          <DeltaTile
+            label="Failed tests"
+            value={
+              compare.delta_failed === 0
+                ? '±0'
+                : `${compare.delta_failed >= 0 ? '+' : ''}${compare.delta_failed}`
+            }
+            trend={compare.delta_failed > 0 ? 'down' : compare.delta_failed < 0 ? 'up' : 'flat'}
+          />
+          {!compare.data_gap && (
+            <DeltaTile
+              label="New failures"
+              value={String(compare.new_failures)}
+              trend={compare.new_failures > 0 ? 'down' : 'flat'}
+            />
+          )}
+          <DeltaTile
+            label="Duration"
+            value={
+              durationDelta == null
+                ? '—'
+                : `${durationDelta >= 0 ? '+' : ''}${(durationDelta / 1000).toFixed(1)}s`
+            }
+            trend={durationDelta == null ? 'flat' : durationDelta > 0 ? 'down' : 'up'}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -566,9 +602,13 @@ function SideCard({
   label,
   buildLabel,
   run,
+  available,
+  detail,
 }: {
   label: string
   buildLabel: string
+  available: boolean
+  detail?: RunDetailAvailability
   run: import('@/services/runCompareService').RunCompareSummary
 }) {
   return (
@@ -583,24 +623,29 @@ function SideCard({
       <div className="mt-1">
         <SuiteBadge primary={run.primary_suite_name} all={run.suite_names} />
       </div>
-      <div className="mt-2 flex items-center gap-3 text-xs">
-        <span className="text-[var(--status-passed)]">✓ {run.passed_tests}</span>
-        <span className="text-[var(--status-failed)]">✗ {run.failed_tests}</span>
-        <span className="text-[var(--status-broken)]">⚠ {run.broken_tests}</span>
-        <span className="text-[var(--color-text-muted)]">◯ {run.skipped_tests}</span>
-        {(run.unknown_tests ?? 0) > 0 && (
-          <span className="text-[var(--status-broken)]" title="Unrecognised status">
-            ? {run.unknown_tests}
+      {detail === 'empty' && <p className="mt-2 text-xs text-[var(--color-text-muted)]">No test cases in this scope</p>}
+      {available ? (
+        <div className="mt-2 flex items-center gap-3 text-xs">
+          <span className="text-[var(--status-passed)]">✓ {run.passed_tests}</span>
+          <span className="text-[var(--status-failed)]">✗ {run.failed_tests}</span>
+          <span className="text-[var(--status-broken)]">⚠ {run.broken_tests}</span>
+          <span className="text-[var(--color-text-muted)]">◯ {run.skipped_tests}</span>
+          {(run.unknown_tests ?? 0) > 0 && (
+            <span className="text-[var(--status-broken)]" title="Unrecognised status">
+              ? {run.unknown_tests}
+            </span>
+          )}
+          <span className="ml-auto text-[var(--color-text-faint)]">
+            {/* D-0005: no rate without evidence (an all-skipped run is "—", not 0.0%). */}
+            {(() => {
+              const pct = measuredRunPassRate(run)
+              return pct === null ? <span title={noPassRateReason(run) ?? undefined}>—</span> : `${pct.toFixed(1)}%`
+            })()}
           </span>
-        )}
-        <span className="ml-auto text-[var(--color-text-faint)]">
-          {/* D-0005: no rate without evidence (an all-skipped run is "—", not 0.0%). */}
-          {(() => {
-            const pct = measuredRunPassRate(run)
-            return pct === null ? <span title={noPassRateReason(run) ?? undefined}>—</span> : `${pct.toFixed(1)}%`
-          })()}
-        </span>
-      </div>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">Totals unavailable for this scope</p>
+      )}
     </div>
   )
 }
@@ -648,6 +693,7 @@ const FILTER_OPTIONS: Array<{
   { key: 'new_test', label: 'New tests', countKey: 'new_tests' },
   { key: 'removed_test', label: 'Removed', countKey: 'removed_tests' },
   { key: 'renamed', label: 'Renamed', countKey: 'renamed' },
+  { key: 'coverage_change', label: 'Coverage changes', countKey: 'coverage_changes' },
 ]
 
 function DeltaFilterBar({
@@ -662,6 +708,7 @@ function DeltaFilterBar({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {FILTER_OPTIONS.map((opt) => {
+        if (opt.key === 'coverage_change' && compare.coverage_changes == null) return null
         const count =
           opt.countKey && typeof compare[opt.countKey] === 'number'
             ? (compare[opt.countKey] as number)
@@ -674,6 +721,8 @@ function DeltaFilterBar({
             key={opt.key}
             type="button"
             onClick={() => onFilterChange(opt.key)}
+            aria-pressed={active}
+            title={opt.key === 'coverage_change' ? 'Tests whose skipped or unknown status changed between runs' : undefined}
             className={`text-xs px-2 py-1 rounded border ${
               active
                 ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]'
@@ -745,11 +794,13 @@ function DeltaTable({
                   {d.suite_name || '—'}
                 </td>
                 <td className="px-3 py-2 text-center">
-                  <StatusIcon status={d.left_status} />
+                  <span className="sr-only">{d.left_status ?? 'Absent'}</span>
+                  <span aria-hidden="true"><StatusIcon status={d.left_status} /></span>
                 </td>
                 <td className="px-3 py-2 text-center text-[var(--color-text-faint)]">→</td>
                 <td className="px-3 py-2 text-center">
-                  <StatusIcon status={d.right_status} />
+                  <span className="sr-only">{d.right_status ?? 'Absent'}</span>
+                  <span aria-hidden="true"><StatusIcon status={d.right_status} /></span>
                 </td>
                 <td className="px-3 py-2 text-right text-xs font-mono text-[var(--color-text-muted)]">
                   {d.delta_duration_ms == null
@@ -795,6 +846,7 @@ function ClassificationBadge({ c }: { c: RunCompareClassification }) {
     improved: { label: 'improved', tone: 'border-[var(--status-passed-bd)]/40 text-[var(--status-passed)]' },
     new_test: { label: 'new test', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent)]' },
     removed_test: { label: 'removed', tone: 'border-[var(--color-border)] text-[var(--color-text-muted)]' },
+    coverage_change: { label: 'coverage change', tone: 'border-[var(--color-border)] text-[var(--color-text-muted)]' },
     renamed: { label: 'renamed', tone: 'border-[var(--color-accent)]/40 text-[var(--color-accent)]' },
   }
   const cfg = map[c]
@@ -802,7 +854,7 @@ function ClassificationBadge({ c }: { c: RunCompareClassification }) {
     : c === 'fixed' || c === 'improved' ? CheckCircle2
     : c === 'new_test' ? PlusCircle
     : c === 'removed_test' ? MinusCircle
-    : c === 'renamed' ? ArrowLeftRight
+    : c === 'renamed' || c === 'coverage_change' ? ArrowLeftRight
     : AlertTriangle
   return (
     <span className={`text-2xs px-1.5 py-0.5 rounded border ${cfg.tone} inline-flex items-center gap-1`}>
