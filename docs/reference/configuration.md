@@ -308,6 +308,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `API_KEY_MAX_LIFETIME_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `API_KEY_REQUIRE_SCOPES` | `bool` | `False` |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
+| `USER_DIRECTORY_SCOPE` | `Literal['instance', 'projects']` | `'instance'` |
 | `PASSWORD_MIN_LENGTH` | `int` | `Field(default=8, ge=8, le=128)` |
 | `SECURITY_NOTICE_EMAILS` | `bool` | `True` |
 | `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |

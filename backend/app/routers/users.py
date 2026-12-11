@@ -14,6 +14,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_principals import PRINCIPAL_AGENT, is_agent
+from app.core.config import settings
 from app.core.deps import (
     get_current_active_user,
     identity_plane_by_a_person,
@@ -300,6 +301,9 @@ async def list_users(
     """
     # AI agents are managed under Settings > AI agents (enterprise roles E01), not in the user directory.
     filters = [User.principal_type != PRINCIPAL_AGENT]
+    scope = _directory_scope_for(current_user)
+    if scope is not None:
+        filters.append(scope)
     if is_active is not None:
         filters.append(User.is_active == is_active)
     if role is not None:
@@ -320,6 +324,25 @@ async def list_users(
     )
     result = await db.execute(stmt)
     return result.scalars().all()
+
+
+def _directory_scope_for(current_user: User):
+    """The extra filter a caller's view of the user directory carries, or ``None``.
+
+    By default a QA lead sees every account on the instance: name, e-mail
+    address and role. With ``USER_DIRECTORY_SCOPE=projects`` a caller who is
+    not an instance administrator sees themselves and the people they share
+    at least one project with. Opt-in, because a lead on a scoped instance can
+    no longer find a colleague to add to a project; an administrator adds
+    them, or invites them.
+    """
+    if settings.USER_DIRECTORY_SCOPE != "projects":
+        return None
+    if getattr(current_user.role, "value", current_user.role) == UserRole.ADMIN.value:
+        return None
+    mine = select(ProjectMember.project_id).where(ProjectMember.user_id == current_user.id)
+    colleagues = select(ProjectMember.user_id).where(ProjectMember.project_id.in_(mine))
+    return or_(User.id == current_user.id, User.id.in_(colleagues))
 
 
 @router.get("/invitations", response_model=list[InvitationSummary])
@@ -345,8 +368,17 @@ async def get_user(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
-    """Get a specific user by ID."""
-    result = await db.execute(select(User).where(User.id == user_id))
+    """Get a specific user by ID.
+
+    With ``USER_DIRECTORY_SCOPE=projects`` a caller who is not an
+    administrator gets 404 for someone they share no project with, the same
+    answer as for an id that does not exist.
+    """
+    filters = [User.id == user_id]
+    scope = _directory_scope_for(current_user)
+    if scope is not None:
+        filters.append(scope)
+    result = await db.execute(select(User).where(*filters))
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")

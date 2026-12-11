@@ -110943,7 +110943,7 @@
     },
     "/api/v1/users/{user_id}": {
       "get": {
-        "description": "Get a specific user by ID.",
+        "description": "Get a specific user by ID.\n\nWith ``USER_DIRECTORY_SCOPE=projects`` a caller who is not an\nadministrator gets 404 for someone they share no project with, the same\nanswer as for an id that does not exist.",
         "operationId": "get_user_api_v1_users__user_id__get",
         "parameters": [
           {
