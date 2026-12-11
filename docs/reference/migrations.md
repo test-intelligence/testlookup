@@ -283,3 +283,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0273_project_pseudonymise_commit_authors.py](../../backend/migrations/versions/0273_project_pseudonymise_commit_authors.py) | `'0273'` | `'0272'` | A per-project switch to store commit authors under a pseudonym. |
 | [backend/migrations/versions/0274_audit_checkpoints.py](../../backend/migrations/versions/0274_audit_checkpoints.py) | `'0274'` | `'0273'` | Signed checkpoints over the audit tables. |
 | [backend/migrations/versions/0275_settings_audit_before_after.py](../../backend/migrations/versions/0275_settings_audit_before_after.py) | `'0275'` | `'0274'` | Before and after values on the settings audit log. |
+| [backend/migrations/versions/0276_audit_actor_credential.py](../../backend/migrations/versions/0276_audit_actor_credential.py) | `'0276'` | `'0275'` | Which credential wrote an audit row. |

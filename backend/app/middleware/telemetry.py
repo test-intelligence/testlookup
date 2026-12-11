@@ -26,6 +26,8 @@ import uuid
 from typing import Optional
 
 import structlog
+
+from app.core.credential_context import REQUEST_CREDENTIAL_CTX
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
@@ -85,6 +87,9 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
 
         # Set correlation ID for non-structlog consumers
         _token = REQUEST_ID_CTX.set(request_id)
+        # No credential has been accepted yet: an audit row written before
+        # authentication (a failed sign-in) records none.
+        REQUEST_CREDENTIAL_CTX.set(None)
         _client_token = REQUEST_CLIENT_CTX.set((
             request.client.host if request.client else None,
             request.headers.get("User-Agent"),
