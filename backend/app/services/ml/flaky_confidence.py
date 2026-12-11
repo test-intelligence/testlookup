@@ -449,6 +449,7 @@ async def _gather_flaky_training_data() -> tuple[list[dict], list[int]]:
             TestRun,
         )
         from app.services.flaky_signals import compute_intermittency_signals
+        from app.services.ml.training_scope import training_allows_project
 
         async with AsyncSessionLocal() as db:
             decided = (await db.execute(
@@ -459,7 +460,8 @@ async def _gather_flaky_training_data() -> tuple[list[dict], list[int]]:
                 ).where(
                     FlakyQuarantineRequest.status.in_(
                         sorted(_LABEL_FLAKY | _LABEL_NOT_FLAKY)
-                    )
+                    ),
+                    training_allows_project(FlakyQuarantineRequest.project_id),
                 )
             )).all()
 
