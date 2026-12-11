@@ -1,0 +1,82 @@
+rule_files:
+- ../prometheus-rules/testlookup-alerts.yml
+evaluation_interval: 30s
+tests:
+- name: expired tokens alone, and a trickle of refusals, are quiet
+  interval: 30s
+  input_series:
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="expired_token"}
+    values: '0+300x60'
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="invalid_token"}
+    values: '0+3x60'
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="insufficient_role"}
+    values: '0+3x60'
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="revocation_unavailable"}
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 25m
+    alertname: TestLookupCredentialRefusalsHigh
+    exp_alerts: []
+  - eval_time: 25m
+    alertname: TestLookupPermissionRefusalsHigh
+    exp_alerts: []
+  - eval_time: 25m
+    alertname: TestLookupRevocationStoreUnavailable
+    exp_alerts: []
+- name: a sustained burst of refused credentials fires, and only that alert
+  interval: 30s
+  input_series:
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="invalid_token"}
+    values: '0+60x60'
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="insufficient_role"}
+    values: '0x60'
+  alert_rule_test:
+  - eval_time: 25m
+    alertname: TestLookupCredentialRefusalsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        cluster: lab
+        namespace: prod
+      exp_annotations:
+        summary: "Many requests carry a token or key that is not accepted"
+        description: "More than one request a second has been refused for an invalid token or a deactivated account for ten minutes. A client stuck on a revoked credential does this; so does someone trying tokens or keys. Read the identity events and the access log for the source before treating it as either."
+  - eval_time: 25m
+    alertname: TestLookupPermissionRefusalsHigh
+    exp_alerts: []
+- name: a sustained burst of permission refusals fires
+  interval: 30s
+  input_series:
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="insufficient_role"}
+    values: '0+60x60'
+  alert_rule_test:
+  - eval_time: 25m
+    alertname: TestLookupPermissionRefusalsHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        cluster: lab
+        namespace: prod
+      exp_annotations:
+        summary: "Many signed-in requests are refused for lack of a role"
+        description: "More than one request a second from signed-in callers has been refused with 403 for ten minutes. A script running with too little access does this; so does an account probing what it can reach. Find the caller in the access log."
+- name: one failure to reach the revocation store fires at once and clears afterwards
+  interval: 30s
+  input_series:
+  - series: testlookup_auth_failures_total{cluster="lab",namespace="prod",job="testlookup-backend",instance="api",reason="revocation_unavailable"}
+    values: '0x10 1x60'
+  alert_rule_test:
+  - eval_time: 6m
+    alertname: TestLookupRevocationStoreUnavailable
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        cluster: lab
+        namespace: prod
+        reason: revocation_unavailable
+      exp_annotations:
+        summary: "Sign-out and token revocation cannot be checked or recorded"
+        description: "The revocation store (Valkey) could not be read or written. While it cannot be read, requests are refused with 503 unless AUTH_REVOCATION_FAIL_OPEN is set, in which case a revoked token keeps working. While it cannot be written, a sign-out or a deactivation may not have taken effect. Restore the store, then repeat any revocation made during the outage."
+  - eval_time: 25m
+    alertname: TestLookupRevocationStoreUnavailable
+    exp_alerts: []

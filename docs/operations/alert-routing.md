@@ -179,3 +179,15 @@ then stops Alertmanager while Prometheus remains ready. The independent
 receiver detects both failures and recovers on a fresh evaluation. Its short
 test intervals exercise behavior. Measure the deadline again with production
 routing and the site's approved receiver.
+
+## Security alerts
+
+Three rules in the `testlookup.security` group read `testlookup_auth_failures_total`, the counter of refused requests:
+
+| Alert | Fires when | Severity | What to do |
+|---|---|---|---|
+| `TestLookupCredentialRefusalsHigh` | More than one request a second is refused for an invalid token or a deactivated account, for ten minutes | warning | Find the source in the identity events and the access log. A client stuck on a revoked credential looks the same as someone trying tokens or keys. |
+| `TestLookupPermissionRefusalsHigh` | More than one request a second from signed-in callers is refused for lack of a role, for ten minutes | warning | Find the caller in the access log. A script with too little access looks the same as an account probing what it can reach. |
+| `TestLookupRevocationStoreUnavailable` | The revocation store (Valkey) could not be read or written, once | critical | Restore the store, then repeat any sign-out, deactivation or revocation made during the outage. |
+
+Expired tokens are not counted by the first two: every browser tab produces one when it wakes up, and a deploy produces a burst. The thresholds are per cluster and namespace; a small installation with one busy script may need a higher one, a large one behind a scanner a lower one.
