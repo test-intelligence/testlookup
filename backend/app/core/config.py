@@ -611,6 +611,11 @@ class Settings(BaseSettings):
     CHAT_MAX_TOOL_ROUNDS: int = 4
     # Earlier user/assistant messages replayed to the model each turn.
     CHAT_HISTORY_MESSAGES: int = 12
+    # Monthly LLM hard cap (USD) for a project that has no quota of its own.
+    # Without it a new project spends without a ceiling until someone opens
+    # its budget page. Applies only where the ``llm_cost_budget`` feature is
+    # on; a quota saved for a project replaces it. 0 = no default cap.
+    LLM_DEFAULT_HARD_CAP_USD: float = Field(default=0.0, ge=0)
     # Questions one person may ask the chat in an hour. Every question is at
     # least one model call, and any reader of a project may ask, so without a
     # limit one account can run up the provider bill. 0 = no limit.

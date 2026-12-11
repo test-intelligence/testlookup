@@ -200,9 +200,9 @@ async def _cap_context(project_id: uuid.UUID) -> Optional[tuple[float, float]]:
     from app.db.postgres import AsyncSessionLocal
     from app.services.feature_flags import is_enabled
     from app.services.llm_cost_budget import (
-        _load_quota,
         _load_usage_row,
         current_period_bounds,
+        effective_quota,
     )
 
     # The cap is the project's own (``project_llm_quotas``): ask for that
@@ -210,7 +210,7 @@ async def _cap_context(project_id: uuid.UUID) -> Optional[tuple[float, float]]:
     if not await is_enabled("llm_cost_budget", project_id=project_id):
         return None
     async with AsyncSessionLocal() as db:
-        quota = await _load_quota(db, project_id)
+        quota = await effective_quota(db, project_id)
         if quota is None or not quota.enabled or float(quota.hard_cap_usd or 0) <= 0:
             return None
         period_start, _ = current_period_bounds()
