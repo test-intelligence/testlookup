@@ -38,6 +38,7 @@ from app.core.security import (
 from app.core.token_revocation import RevocationUnavailable, revoke_all_user_tokens, revoke_jti
 from app.db.postgres import get_db
 from app.models.postgres import IdentityEventType, User, UserRole
+from app.services import security_notice
 from app.services import mfa_service, ui_dismissal_service
 from app.services.auth_session_tokens import issue_access_jwt, issue_mfa_jwt
 from app.services.refresh_token_service import (
@@ -335,7 +336,11 @@ async def process_forgot_request(email: str, request_ip: str | None) -> None:
 
 
 @router.post("/password/reset", status_code=204)
-async def reset_password(payload: RedeemResetLinkRequest, db: AsyncSession = Depends(get_db)):
+async def reset_password(
+    payload: RedeemResetLinkRequest,
+    db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call sends no notice
+):
     """Redeem a reset link: set the password, clear lockout, sign out everywhere.
 
     MFA is untouched — the next sign-in still asks for the code.
@@ -380,7 +385,9 @@ async def reset_password(payload: RedeemResetLinkRequest, db: AsyncSession = Dep
         db, IdentityEventType.PASSWORD_RESET_REDEEMED, user.id, None,
         detail={"admin_issued": token.issued_by_user_id is not None},
     )
+    owner_email = user.email
     await db.commit()
+    security_notice.schedule(background_tasks, owner_email, "password_reset")
     logger.info("Password reset via link: user_id=%s admin_issued=%s", user.id, token.issued_by_user_id is not None)
     return None
 
@@ -1345,6 +1352,7 @@ async def change_password(
     request: Request,
     current_user: User = Depends(require_interactive_session),
     db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call sends no notice
 ):
     """Change the current user's password. Interactive sessions only: an API key gets 403.
 
@@ -1384,6 +1392,8 @@ async def change_password(
         await db.rollback()
         raise HTTPException(status_code=503, detail="Token revocation store unavailable; password change was not applied") from exc
     _record_identity_event(db, IdentityEventType.PASSWORD_CHANGED, current_user.id, request, detail={"first_time": False})
+    owner_email = current_user.email
     await db.commit()
+    security_notice.schedule(background_tasks, owner_email, "password_changed")
     logger.info("Password changed: user_id=%s", current_user.id)
     return None
