@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.agent_principals import PRINCIPAL_AGENT, is_agent
 from app.core.config import settings
 from app.core.deps import (
+    _api_key_bound_project,
     get_current_active_user,
     identity_plane_by_a_person,
     require_project_access,
@@ -338,7 +339,11 @@ def _directory_scope_for(current_user: User):
     """
     if settings.USER_DIRECTORY_SCOPE != "projects":
         return None
-    if getattr(current_user.role, "value", current_user.role) == UserRole.ADMIN.value:
+    # An administrator sees everyone, in a session or with their own key. A
+    # key bound to one project is a pipeline's credential, whoever owns it:
+    # it gets the scoped view.
+    unbound = _api_key_bound_project(current_user) is None
+    if unbound and getattr(current_user.role, "value", current_user.role) == UserRole.ADMIN.value:
         return None
     mine = select(ProjectMember.project_id).where(ProjectMember.user_id == current_user.id)
     colleagues = select(ProjectMember.user_id).where(ProjectMember.project_id.in_(mine))

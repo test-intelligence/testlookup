@@ -104,3 +104,18 @@ async def test_scoped_a_lead_with_no_project_sees_only_themselves(world, monkeyp
     await db.commit()
     assert await _listed(db, loner) == {"loner"}
     assert (await db.execute(select(User))).scalars().all()  # the others exist; they are just not shown
+
+
+async def test_scoped_an_administrators_project_bound_key_gets_the_scoped_view(world, monkeypatch):
+    """A key bound to one project is a pipeline's credential, whoever owns it."""
+    from app.core.deps import _bind_api_key_project
+
+    db, people = world
+    monkeypatch.setattr(settings, "USER_DIRECTORY_SCOPE", "projects")
+    admin = people["admin"]
+    _bind_api_key_project(admin, uuid.uuid4())
+    try:
+        assert await _listed(db, admin) == {"admin"}
+    finally:
+        _bind_api_key_project(admin, None)
+    assert await _listed(db, admin) == set(people)
