@@ -2,10 +2,15 @@
 
 from contextlib import ExitStack
 import os
+from pathlib import Path
+import sys
 import uuid
 
 import httpx
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from source_sync import PROPERTY, settle  # noqa: E402 - the runner folder is not a package
 
 
 def connecting_transport():
@@ -21,6 +26,25 @@ def connecting_transport():
         # deployed server and port-forward expire connections.
         limits=httpx.Limits(max_keepalive_connections=0),
     )
+
+
+@pytest.fixture
+def source_synced(request):
+    """Wait until a knowledge source is synced, through the worker's own retry.
+
+    A source that failed first, or stayed failed, is recorded on the test case
+    by category, so the release report shows it.
+    """
+
+    def wait(read, what):
+        # The report names the last journey line of a failure, not this one.
+        __tracebackhide__ = True
+        return settle(
+            read, what,
+            note=lambda kind, word: request.node.user_properties.append((PROPERTY + kind, word)),
+        )
+
+    return wait
 
 
 @pytest.fixture

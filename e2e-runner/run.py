@@ -18,6 +18,7 @@ from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
 from policy import evaluate
+from source_sync import CATEGORIES, KINDS, PROPERTY
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
@@ -95,10 +96,36 @@ def specs(suites):
         yield from specs(suite.get("suites", []))
 
 
-def client_evidence(name, problem):
+SYNC_PHRASES = {"retried": "source sync retried after ", "failed": "source sync failed: "}
+
+
+def sync_evidence(properties):
+    """What a journey recorded about its knowledge-source syncs, in fixed words.
+
+    ``properties`` are the test case's junit ``(name, value)`` pairs. Only the
+    kind and a word from the fixed category list are shown, with a count. Any
+    other value is counted as ``unclassified`` and never printed.
+    """
+    evidence = ""
+    for kind in KINDS:
+        words = Counter(
+            value if value in CATEGORIES else "unclassified"
+            for name, value in properties
+            if name == PROPERTY + kind
+        )
+        if words:
+            evidence += " · " + SYNC_PHRASES[kind] + ", ".join(
+                word if words[word] == 1 else f"{word} x{words[word]}"
+                for word in CATEGORIES
+                if word in words
+            )
+    return evidence
+
+
+def client_evidence(name, problem, properties=()):
     evidence = "clients.xml · " + name
     if problem is None:
-        return evidence
+        return evidence + sync_evidence(properties)
     traceback = (problem.text or "").replace("\\", "/")
     locations = re.findall(r"(e2e-runner/live/[\w-]+\.py:[0-9]+): in ", traceback)
     if locations:
@@ -110,7 +137,7 @@ def client_evidence(name, problem):
     )
     if comparison:
         evidence += " · observed vs expected " + comparison[1].replace(" == ", " / ")
-    return evidence
+    return evidence + sync_evidence(properties)
 
 
 def security_evidence(observed, source_sha):
@@ -655,8 +682,12 @@ def main():
             if "BLOCKED:" in reason:
                 status = "BLOCKED"
             problem = outcome if outcome is not None else test_case.find("error")
+            properties = [
+                (item.get("name"), item.get("value")) for item in test_case.iter("property")
+            ]
             cases[key].update(
-                status=status, evidence=client_evidence(test_case.get("name"), problem)
+                status=status,
+                evidence=client_evidence(test_case.get("name"), problem, properties),
             )
         if client_process.returncode and all(
             cases[k]["status"] == "PASSED" for k in clients.values()

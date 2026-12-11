@@ -56,7 +56,7 @@ def use_embedder(admin, embedder):
     )
 
 
-def test_paused_grounded_generation_keeps_admitted_draft(project, role_client, receiver):  # noqa: F811
+def test_paused_grounded_generation_keeps_admitted_draft(project, role_client, receiver, source_synced):  # noqa: F811
     reviewer, project_id, name = project
     author, author_user = role_client("QA_ENGINEER")
     admin, _ = role_client("ADMIN")
@@ -121,12 +121,9 @@ def test_paused_grounded_generation_keeps_admitted_draft(project, role_client, r
         )
         source_id = source["id"]
         call(author, "POST", f"knowledge-sources/{source_id}/sync")
-        synced = until(
-            lambda: call(author, "GET", f"knowledge-sources/{source_id}"),
-            lambda body: body["sync_status"] in ("synced", "failed"),
-            "the requirement source to sync",
+        source_synced(
+            lambda: call(author, "GET", f"knowledge-sources/{source_id}"), "the requirement source",
         )
-        assert synced["sync_status"] == "synced", synced.get("sync_error")
         found = call(author, "POST", CASES + "/rag-retrieve", json={
             "project_id": project_id, "query_text": STATEMENT, "source_ids": [source_id],
         })
