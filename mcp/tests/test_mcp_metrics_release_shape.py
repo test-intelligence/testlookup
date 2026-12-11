@@ -439,7 +439,6 @@ def test_green_pulse_never_substitutes_for_a_release_decision(monkeypatch, looku
 def test_readiness_protocol_agrees_across_supported_sdk_modes(monkeypatch, mode):
     from mcp.client import Client
     from mcp.server.mcpserver import MCPServer
-    import client
     from tools import release
 
     calls = []
@@ -449,7 +448,7 @@ def test_readiness_protocol_agrees_across_supported_sdk_modes(monkeypatch, mode)
         return {"release_id": RELEASE_ID, "project_id": "proj-1", "verdict": "GO",
                 "decision_id": "d1", "decided_at": "2021-01-02T03:00:00Z"}
 
-    monkeypatch.setattr(client, "get", stored)
+    monkeypatch.setattr(release.api, "get", stored)
     adapter = MCPServer(name="Readiness contract")
     release.register(adapter)
     async def read():
