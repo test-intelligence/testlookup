@@ -102,9 +102,14 @@ def client_evidence(name, problem):
     if problem is None:
         return evidence
     traceback = (problem.text or "").replace("\\", "/")
-    locations = re.findall(r"(e2e-runner/live/[\w-]+\.py:[0-9]+): in ", traceback)
-    if locations:
-        evidence += " · " + locations[-1]
+    frames = re.findall(r"(e2e-runner/live/[\w-]+\.py:[0-9]+): in (\S+)", traceback)
+    if frames:
+        # A journey that stops inside a shared helper names its own line first,
+        # so the report says which step failed and not only which helper.
+        own = [where for where, function in frames if function == name.split("[")[0]]
+        if own and own[-1] != frames[-1][0]:
+            evidence += " · " + own[-1]
+        evidence += " · " + frames[-1][0]
     # Numeric count comparisons are safe to display. Request headers, response
     # payloads and arbitrary exception text remain in the private diagnostics.
     comparison = re.search(
