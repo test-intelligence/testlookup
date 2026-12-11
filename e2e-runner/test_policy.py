@@ -22,6 +22,53 @@ def test_client_failure_report_keeps_only_safe_location_and_counts():
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "frames", "own"),
+    [
+        (
+            "test_feedback_matrix",
+            ["test_feedback_matrix.py:155: in test_feedback_matrix"],
+            "test_feedback_matrix.py:155",
+        ),
+        # A poll: the journey, its own closure, the shared poller, a lambda.
+        (
+            "test_feedback_matrix",
+            [
+                "test_feedback_matrix.py:156: in test_feedback_matrix",
+                "test_feedback_matrix.py:124: in settled",
+                "test_integrated_journeys.py:29: in until",
+                "test_feedback_matrix.py:125: in <lambda>",
+            ],
+            "test_feedback_matrix.py:156",
+        ),
+        (
+            "test_file_counts[pytest]",
+            ["test_cli_uploads.py:210: in test_file_counts"],
+            "test_cli_uploads.py:210",
+        ),
+    ],
+)
+def test_a_failure_inside_a_shared_helper_also_names_the_journeys_own_line(name, frames, own):
+    """Many steps of a journey end in the same helper line.
+
+    That line alone does not say which step stopped, and the report is the
+    only public record of a hosted run. The journey's own line is a file and a
+    line number, like the helper's, so it is as safe to publish.
+    """
+    failure = ET.Element("failure")
+    failure.text = "".join(
+        f"e2e-runner/live/{frame}\n    synthetic source line\n" for frame in frames
+    ) + (
+        "e2e-runner/live/test_integrated_journeys.py:19: in data\n"
+        "    assert response.status_code in (codes or (200,)), (\n"
+        "E   AssertionError: POST /api/v1/synthetic: 500; request synthetic-request-id"
+    )
+    assert client_evidence(name, failure) == (
+        f"clients.xml · {name} · e2e-runner/live/{own}"
+        " · e2e-runner/live/test_integrated_journeys.py:19"
+    )
+
+
 def test_missing_or_retried_p0_blocks():
     for state in ("BLOCKED", "SKIPPED", "FLAKY", "FAILED"):
         assert evaluate([case("P0", state, "a")], [], "regression")[0] == "NO_GO"

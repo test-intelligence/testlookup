@@ -617,3 +617,36 @@ def test_generated_draft_review_journey_is_p1_and_runs_after_the_required_draft_
             if isinstance(node, ast.FunctionDef) and node.name in clients:
                 position[clients[node.name]] = index
     assert position["TL-TCM-004"] > max(position["TL-TCM-002"], position["TL-TCM-003"])
+
+
+def test_triage_history_and_feedback_journeys_are_p1_and_run_after_every_required_journey():
+    """TL-AI-003 and TL-AI-004 are recorded on the disposable stack only, and readiness waits for neither.
+
+    Each works in its own project and puts back what it changed, but both
+    remove a membership and TL-AI-004 switches an agent off on the way.
+    pytest runs the live modules in file-name order, so their modules have to
+    sort after every journey that readiness requires: one that stopped halfway
+    must not run ahead of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    # The upgrade drill is the one required journey that is not a live client module.
+    assert set(pilot_readiness.REQUIRED_JOURNEYS) - set(position) == {"TL-DEPLOY-001"}
+    last_required = max(
+        position[case] for case in pilot_readiness.REQUIRED_JOURNEYS if case in position
+    )
+    for function, case in (
+        ("test_triage_evidence_grades_history_and_rechecks_access", "TL-AI-003"),
+        ("test_feedback_budget_cancel_and_retry_keep_their_records", "TL-AI-004"),
+    ):
+        assert clients[function] == case
+        assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+        assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+        assert case not in release_inventory("regression", "external")[0]
+        assert case not in release_inventory("smoke", "ephemeral")[0]
+        assert case not in pilot_readiness.REQUIRED_JOURNEYS
+        assert position[case] > last_required
