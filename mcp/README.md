@@ -290,10 +290,14 @@ works as before.
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
-| `check_release_readiness` | `project_id`, `days?`, `release_id?` | Without `release_id`: the stored gate verdict (GO/NO_GO/NOT_EVALUATED) of each in-progress release, led by any NO_GO ("Active release 2026.11: NO_GO, 5 blockers"), then "Project readiness (last N days)", the project's GREEN/AMBER/RED policy signal, which is not a release verdict. With `release_id`: that release's stored gate decision |
+| `check_release_readiness` | `project_id`, `days?`, `release_id?`, `max_age_hours?` | Reads stored gate decisions for in-progress releases and the windowed project signal, or reads one release within its owning project. Each decision includes its state, verdict, timestamp and available decision and policy IDs. |
 | `get_release_gate` | `release`, `project?`, `evaluate?` | A release's gate verdict as data (verdict, pass rate, evidence, blockers, decided_at); `release` is an id or a name / version (an ambiguous name lists the candidates); `evaluate=true` records a fresh verdict (QA lead); never evaluated is `evaluated: false` |
 | `check_run_release_readiness` | `run_id` | Single-run GO/CONDITIONAL_GO/NO_GO with risk score and blocking issues |
 | `create_share_link` | `run_id`, `expires_days?`, `layout?`, `confirm?` | Public, time-limited share URL for a run report (QA_LEAD). Sends nothing until `confirm` is true |
+
+The tool keeps its name, existing inputs, Markdown content and structured `result` text. The additive `project_pulse` field contains the windowed signal. `release_decisions` contains a record for each scoped release. A stored GO or NO_GO has state `evaluated`. A stored NOT_EVALUATED also has state `evaluated` and means the evidence was insufficient. A release with no stored decision has state `unevaluated`. A failed read, mismatched scope or unknown decision time yields `unavailable`. A failed active-release listing sets `release_lookup` to `unavailable`, while a successful empty list has `release_lookup: available` and no decisions.
+
+By default the tool reports the standing dated snapshot. Supply `max_age_hours` (1 to 8760) to suppress an older verdict with state `stale`. The age limit applies to decision time. Use the REST gate evidence endpoint for run age, commit, environment and suite matching. Each readiness call uses only GET. An explicitly selected release requires a backend that confirms the requested project in the stored gate response.
 
 ### Activity ledger
 

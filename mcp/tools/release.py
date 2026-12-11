@@ -12,9 +12,12 @@ API does not send, so every pass rate read 0% and every answer was a blocker.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Any, Literal
 
 import httpx
+from mcp_types import CallToolResult, TextContent
+from typing_extensions import NotRequired, TypedDict
 
 import client as api  # type: ignore[import]
 import release_resolver  # type: ignore[import]
@@ -50,51 +53,139 @@ def _reason_text(reason: Any) -> str:
     return str(reason)
 
 
-async def _release_gate(release_id: str) -> str:
-    try:
-        release_id = str(uuid.UUID(str(release_id).strip()))
-    except ValueError:
-        return f"`{release_id}` is not a release UUID."
-    try:
-        gate = await api.get(api.path("/api/v1/releases/{release_id}/gate", release_id=release_id))
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404 and _never_evaluated(exc.response):
-            return (
-                f"## ⚪ Release Gate: **never evaluated**\n\n"
-                f"Release `{release_id}` has no recorded gate decision yet. "
-                f"A QA lead records one with `get_release_gate(evaluate=True)`."
-            )
-        if exc.response.status_code == 404:
-            return f"Release `{release_id}` was not found (or you cannot read it)."
-        raise
+class ProjectPulse(TypedDict):
+    state: Literal["available", "pending", "unavailable"]
+    days: int
+    signal: str | None
+    band: NotRequired[str | None]
+    downgrades: NotRequired[list[str]]
 
-    verdict = str(gate.get("verdict") or "UNKNOWN")
-    # The display strings name the tests; the raw reasons are fingerprints.
+
+class ReleaseDecision(TypedDict):
+    state: Literal["evaluated", "unevaluated", "unavailable", "stale"]
+    release_id: str
+    verdict: Literal["GO", "NO_GO", "NOT_EVALUATED"] | None
+    decision_id: str | None
+    policy_id: str | None
+    decided_at: str | None
+    reason: str
+    reasons: list[str]
+    blocking_total: int
+    name: NotRequired[str]
+
+
+class ReleaseReadiness(TypedDict):
+    result: str
+    project_id: str
+    project_pulse: ProjectPulse | None
+    release_decisions: list[ReleaseDecision]
+    release_lookup: Literal["available", "unavailable"]
+    max_age_hours: int | None
+    content_notice: str
+
+
+def _reply(text: str, project_id: str, pulse: dict | None, decisions: list[dict], status: str,
+           max_age_hours: int | None) -> CallToolResult:
+    # Keep the legacy markdown "result" alongside the new machine-readable fields.
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structured_content={
+            "result": text, "project_id": project_id, "project_pulse": pulse,
+            "release_decisions": decisions, "release_lookup": status,
+            "max_age_hours": max_age_hours, "content_notice": untrusted.DATA_NOTICE,
+        },
+    )
+
+
+def _decision(release_id: str, gate: dict | None, max_age_hours: int | None) -> dict:
+    result = {
+        "release_id": release_id, "state": "unevaluated", "verdict": None,
+        "decision_id": None, "policy_id": None, "decided_at": None,
+        "reason": "No stored decision", "reasons": [], "blocking_total": 0,
+    }
+    if gate is None:
+        return result
+    verdict = gate.get("verdict")
+    timestamp = gate.get("decided_at")
     reasons = [_reason_text(r) for r in gate.get("blocking_reasons_display") or gate.get("blocking_reasons") or []]
-    scorecard = gate.get("scorecard") or {}
+    total = gate.get("blocking_total")
+    result.update(decision_id=gate.get("decision_id"), policy_id=gate.get("policy_id"),
+                  decided_at=timestamp, reasons=reasons,
+                  blocking_total=total if isinstance(total, int) else len(reasons))
+    if verdict not in {"GO", "NO_GO", "NOT_EVALUATED"}:
+        return {**result, "state": "unavailable", "reason": "Unrecognized stored decision"}
+    try:
+        decided = datetime.fromisoformat(timestamp)
+        if decided.tzinfo is None:
+            decided = decided.replace(tzinfo=timezone.utc)  # Legacy backend UTC.
+    except (TypeError, ValueError):
+        return {**result, "state": "unavailable", "reason": "Unknown decision time"}
+    now = datetime.now(timezone.utc)
+    if decided > now:
+        return {**result, "state": "unavailable", "reason": "Decision time is in the future"}
+    if max_age_hours is not None and decided < now - timedelta(hours=max_age_hours):
+        return {**result, "state": "stale", "reason": "Decision exceeds the requested age limit"}
+    card = gate.get("scorecard") or gate
+    return {**result, "state": "evaluated", "verdict": verdict,
+            "reason": card.get("insufficient_reason") or (reasons[0] if reasons else "Stored release decision")}
 
-    lines = [
-        f"## {_GATE_ICON.get(verdict, '⚪')} Release Gate: **{verdict}**",
-        f"*Stored decision for release `{release_id}`"
-        + (f", decided {gate['decided_at']}" if gate.get("decided_at") else "")
-        + " — a snapshot, not a live re-evaluation.*",
-    ]
+
+def _failed_decision(release_id: str, reason: str) -> dict:
+    return {**_decision(release_id, None, None), "state": "unavailable", "reason": reason}
+
+
+def _read_error(exc: httpx.HTTPError) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    return type(exc).__name__
+
+
+async def _release_gate(project_id: str, release_id: str, max_age_hours: int | None) -> CallToolResult:
+    gate = None
+    try:
+        release_id = str(uuid.UUID(release_id.strip()))
+    except ValueError:
+        decision = _failed_decision(release_id, "The supplied id is not a release UUID.")
+    else:
+        try:
+            gate = await api.get(api.path("/api/v1/releases/{release_id}/gate", release_id=release_id),
+                                 params={"project_id": project_id})
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 404 and _never_evaluated(exc.response):
+                decision = _decision(release_id, None, max_age_hours)
+            else:
+                detail = "Release was not found (or you cannot read it)." if exc.response.status_code == 404 else _read_error(exc)
+                decision = _failed_decision(release_id, detail)
+        except httpx.RequestError as exc:
+            decision = _failed_decision(release_id, _read_error(exc))
+        else:
+            if (isinstance(gate, dict) and gate.get("release_id") == release_id
+                    and str(gate.get("project_id")).lower() == project_id.lower()):
+                decision = _decision(release_id, gate, max_age_hours)
+            else:
+                decision = _failed_decision(release_id, "The stored decision did not confirm the requested release and project.")
+
+    verdict = decision["verdict"]
+    heading = verdict or ("never evaluated" if decision["state"] == "unevaluated" else decision["state"])
+    lines = [f"## {_GATE_ICON.get(verdict, '⚪')} Release Gate: **{heading}**",
+             f"Project {untrusted.short(project_id)}, release {untrusted.short(release_id)}."]
+    if decision["decided_at"]:
+        lines.append(f"Stored snapshot, decided {untrusted.short(decision['decided_at'])}.")
+    if verdict is None or verdict == "NOT_EVALUATED":
+        lines.append(untrusted.inline(decision["reason"]))
+    scorecard = (gate or {}).get("scorecard") if verdict else None
     if scorecard:
         lines += [
-            "",
-            "| Evidence | Value |",
-            "|----------|-------|",
+            "", "| Evidence | Value |", "|----------|-------|",
             f"| Tests with evidence | {scorecard.get('evidence_count', 0)} of {scorecard.get('denominator', 0)} |",
             f"| Runs | {scorecard.get('run_count', 0)} |",
             f"| Measured (above the evidence floor) | {'yes' if scorecard.get('measured') else 'no'} |",
         ]
-    if reasons:
-        heading = "### ❌ Blocking reasons" if verdict == "NO_GO" else "### Reasons"
-        lines += ["", heading]
-        lines += [f"- {untrusted.inline(r, limit=400)}" for r in reasons]
-    elif verdict == "GO":
-        lines += ["", "No blocking reasons were recorded."]
-    return "\n".join(untrusted.with_notice(lines))
+    if verdict and decision["reasons"]:
+        lines += ["", "### Blocking reasons" if verdict == "NO_GO" else "### Reasons"]
+        lines += [f"- {untrusted.inline(r, limit=400)}" for r in decision["reasons"]]
+    return _reply("\n".join(untrusted.with_notice(lines)), project_id, None, [decision],
+                  "unavailable" if decision["state"] == "unavailable" else "available", max_age_hours)
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -121,6 +212,12 @@ def register(mcp) -> None:  # noqa: ANN001
         try:
             pid = await release_resolver.resolve_project(project)
             rid = await release_resolver.resolve_release(release, pid)
+            if pid and release_resolver.is_uuid(release):
+                # UUID resolution is local. Confirm membership even if the caller
+                # can read both projects, before an optional evaluation can write.
+                details = await api.get(api.path("/api/v1/releases/{release_id}", release_id=rid))
+                if not isinstance(details, dict) or details.get("id") != rid or details.get("project_id") != pid:
+                    return {"ok": False, "code": "project_mismatch", "detail": "Release is outside the requested project."}
         except release_resolver.UnresolvedName as exc:
             return release_resolver.unresolved_payload(exc)
         except Exception as exc:
@@ -155,6 +252,8 @@ def register(mcp) -> None:  # noqa: ANN001
         return {
             "ok": True,
             "release_id": rid,
+            "decision_id": gate.get("decision_id"),
+            "policy_id": gate.get("policy_id"),
             "evaluated": True,
             "verdict": gate.get("verdict"),
             "recorded": gate.get("recorded"),
@@ -172,37 +271,40 @@ def register(mcp) -> None:  # noqa: ANN001
         project_id: str,
         days: int = DEFAULT_WINDOW_DAYS,
         release_id: str | None = None,
-    ) -> str:
+        max_age_hours: int | None = None,
+    ) -> Annotated[CallToolResult, ReleaseReadiness]:
+        """Read a project's metrics and active release decisions, or one release's stored gate.
+
+        Each release has an evaluated, unevaluated, unavailable or stale state.
+        An evaluated NOT_EVALUATED verdict means the stored evidence was insufficient.
+        max_age_hours optionally limits the age of a stored decision (1–8760).
+        The project pulse is limited to the selected days and carries no release verdict.
         """
-        Is this project ready to release? Without ``release_id``: the stored
-        gate verdict of each in-progress release of the project (GO / NO_GO /
-        NOT_EVALUATED, led by any NO_GO), then the project's windowed
-        readiness signal (GREEN / AMBER / RED, the /overview page's, decided
-        by the server from the release-gate policy) with the hard caps that
-        fired. The project signal is not a release verdict. "Pending" means no
-        executions in the window, not RED.
+        if max_age_hours is not None and not 1 <= max_age_hours <= 8760:
+            return _reply("max_age_hours must be between 1 and 8760.", project_id, None, [],
+                          "unavailable", max_age_hours)
+        if release_id is not None:
+            return await _release_gate(project_id, release_id, max_age_hours)
 
-        With ``release_id``, returns that release's stored gate decision
-        (GO / NO_GO / NOT_EVALUATED) and its blocking reasons instead.
+        try:
+            data = await api.get(api.path("/api/v1/metrics/summary"),
+                                 params={"project_id": project_id, "days": days})
+        except httpx.HTTPError as exc:
+            data = {}
+            pulse_error = f"Project metrics could not be read ({_read_error(exc)})."
+        else:
+            pulse_error = f"No readiness data was returned for project {untrusted.short(project_id)} (no access to it, or no data in the last {days} days)."
 
-        Args:
-            project_id: Project UUID.
-            days: Analysis window for the project signal (1-90, default 30).
-            release_id: Optional release UUID; reads the release's own gate decision.
-        """
-        if release_id:
-            return await _release_gate(release_id)
-
-        data: dict[str, Any] = await api.get(
-            api.path("/api/v1/metrics/summary"),
-            params={"project_id": project_id, "days": days},
-        ) or {}
-
-        if not any(key in data for key in SUMMARY_KPIS):
-            return (
-                f"No readiness data was returned for project {project_id} "
-                f"(no access to it, or no data in the last {days} days)."
-            )
+        active, active_error = await _active_release_gates(project_id, max_age_hours)
+        if not isinstance(data, dict) or not any(key in data for key in SUMMARY_KPIS):
+            lines = [pulse_error]
+            for release in active:
+                lines.append(f"- {untrusted.short(release['name'])}: {release['verdict'] or release['state']}")
+            if active_error:
+                lines.append(f"The project's in-progress releases could not be read ({active_error}).")
+            return _reply("\n".join(untrusted.with_notice(lines)), project_id,
+                          {"signal": None, "state": "unavailable", "days": days},
+                          active, "unavailable" if active_error else "available", max_age_hours)
 
         readiness = readiness_of(data)
         band = data.get("release_readiness_band")
@@ -213,7 +315,6 @@ def register(mcp) -> None:  # noqa: ANN001
         # D-120: the release answer is the release's stored gate, not the
         # project's windowed signal. Read the in-progress releases first so a
         # NO_GO release leads instead of hiding under an AMBER project.
-        active, active_error = await _active_release_gates(project_id)
         no_go = [r for r in active if r["verdict"] == "NO_GO"]
 
         lines: list[str] = []
@@ -270,7 +371,9 @@ def register(mcp) -> None:  # noqa: ANN001
         if others or active_error:
             lines += ["", "### Active releases"]
             for r in others:
-                if r["verdict"] is None:
+                if r["state"] in {"stale", "unavailable"}:
+                    lines.append(f"- {untrusted.short(r['name'])}: {r['state']} ({r['reason']})")
+                elif r["verdict"] is None:
                     lines.append(f"- {untrusted.short(r['name'])}: gate not evaluated yet")
                 else:
                     lines.append(
@@ -280,6 +383,8 @@ def register(mcp) -> None:  # noqa: ANN001
             if active_error:
                 lines.append(f"- The project's in-progress releases could not be read ({active_error}).")
 
+        if not active and not active_error:
+            lines.append("No in-progress release has a stored decision for this project.")
         lines += ["", "### Recommendation"]
         if no_go:
             names = ", ".join(untrusted.short(r["name"]) for r in no_go)
@@ -290,7 +395,7 @@ def register(mcp) -> None:  # noqa: ANN001
         elif readiness is None:
             lines.append("⚪ **No verdict yet** — run the suites for this window first.")
         elif readiness == "GREEN":
-            lines.append("✅ **Go** — the server's readiness verdict is GREEN.")
+            lines.append("The project signal is GREEN. Use the stored decision for the intended release.")
         elif readiness == "AMBER":
             # D-120: AMBER is a project signal, not a release recommendation.
             lines.append(
@@ -300,11 +405,14 @@ def register(mcp) -> None:  # noqa: ANN001
             )
         else:
             lines.append(
-                "🔴 **No-Go** — resolve the blockers above before releasing. "
+                "The project signal is RED. Review the project blockers. "
                 "Run `get_top_failing_tests` and `get_defects` for details."
             )
 
-        return "\n".join(untrusted.with_notice(lines))
+        pulse = {"signal": readiness, "state": "available" if readiness else "pending",
+                 "days": days, "band": band, "downgrades": downgrades}
+        return _reply("\n".join(untrusted.with_notice(lines)), project_id, pulse,
+                      active, "unavailable" if active_error else "available", max_age_hours)
 
 
 def _blockers_text(count: int) -> str:
@@ -323,7 +431,7 @@ def _project_heading(data: dict, days: int) -> str:
     return f"{_READINESS_ICON.get(readiness, '⚪')} {label}: **{readiness}**{band_text}"
 
 
-async def _active_release_gates(project_id: str) -> tuple[list[dict], str | None]:
+async def _active_release_gates(project_id: str, max_age_hours: int | None) -> tuple[list[dict], str | None]:
     """The project's in-progress releases with their stored gate summary.
 
     ``GET /api/v1/releases?status=in_progress`` carries each release's last
@@ -336,22 +444,22 @@ async def _active_release_gates(project_id: str) -> tuple[list[dict], str | None
             api.path("/api/v1/releases"),
             params={"project_id": project_id, "status": "in_progress"},
         )
-    except Exception as exc:  # noqa: BLE001 - reported in the answer
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        return [], f"HTTP {status}" if status else type(exc).__name__
+    except httpx.HTTPError as exc:
+        return [], _read_error(exc)
     items = body.get("items") if isinstance(body, dict) else body
-    out: list[dict] = []
-    for item in items if isinstance(items, list) else []:
-        if not isinstance(item, dict):
-            continue
-        gate = item.get("gate") if isinstance(item.get("gate"), dict) else None
-        reasons = [_reason_text(r) for r in (gate or {}).get("blocking_reasons") or []]
-        total = (gate or {}).get("blocking_total")
-        out.append({
-            "name": str(item.get("name") or item.get("version") or item.get("id") or "?"),
-            "verdict": str(gate["verdict"]) if gate and gate.get("verdict") else None,
-            "reasons": reasons,
-            "blocking_total": int(total) if isinstance(total, int) else len(reasons),
-            "decided_at": (gate or {}).get("decided_at"),
-        })
+    if not isinstance(items, list):
+        return [], "unexpected release list"
+    out = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("id") or str(item.get("project_id")).lower() != project_id.lower():
+            return [], "release list did not confirm the requested project"
+        release_id = str(item["id"])
+        gate = item.get("gate")
+        if "gate" not in item or (gate is not None and not isinstance(gate, dict)):
+            decision = _failed_decision(release_id, "Missing release gate detail")
+        elif isinstance(gate, dict) and gate.get("release_id", release_id) != release_id:
+            decision = _failed_decision(release_id, "Gate summary refers to a different release")
+        else:
+            decision = _decision(release_id, gate, max_age_hours)
+        out.append({**decision, "name": str(item.get("name") or item.get("version") or release_id)})
     return out, None

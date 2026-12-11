@@ -214,10 +214,13 @@ def test_evaluating_a_gate_answers_with_the_stored_decision(mcp_request):
 
 
 def test_readiness_for_a_release_names_the_tests_that_block_it(mcp_request):
-    gate = {"verdict": "NO_GO", "blocking_reasons": ["checkout::3f9a is FAILED"],
+    gate = {"verdict": "NO_GO", "release_id": RELEASE, "project_id": PROJECT, "decided_at": "2025-01-01T00:00:00Z",
+            "blocking_reasons": ["checkout::3f9a is FAILED"],
             "blocking_reasons_display": ["checkout::test_pay is FAILED"]}
 
-    text = mcp_request(_answer(gate), "check_release_readiness", {"project_id": PROJECT, "release_id": RELEASE})
+    result = mcp_request(_answer(gate), "check_release_readiness", {"project_id": PROJECT, "release_id": RELEASE})
+    assert result["release_decisions"][0]["verdict"] == "NO_GO"
+    text = result["result"]
 
     assert "- <test-output>checkout::test_pay is FAILED</test-output>" in text and "3f9a" not in text
 
@@ -229,7 +232,9 @@ def test_readiness_with_no_executions_shows_no_pass_rate(mcp_request):
         ("GET", "/api/v1/releases"): {"items": []},
     })
 
-    text = mcp_request(handler, "check_release_readiness", {"project_id": PROJECT})
+    result = mcp_request(handler, "check_release_readiness", {"project_id": PROJECT})
+    assert result["project_pulse"]["state"] == "pending"
+    text = result["result"]
 
     assert "| Avg Pass Rate | **n/a (no executions)** |" in text and "0.0%" not in text
 

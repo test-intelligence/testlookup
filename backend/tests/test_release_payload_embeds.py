@@ -229,3 +229,17 @@ async def test_a_never_evaluated_release_is_still_a_404(monkeypatch):
         await router_mod.get_release_gate(release_id=str(uuid.uuid4()), db=object(), _=None)
 
     assert (exc.value.status_code, exc.value.detail) == (404, "This release has not been evaluated yet")
+
+@pytest.mark.asyncio
+async def test_scoped_read_checks_owner_before_loading_gate(monkeypatch):
+    release_id = uuid.uuid4()
+    other = uuid.uuid4()
+    read = AsyncMock(return_value=_gate([]))
+    monkeypatch.setattr(release_gate_service, "current_gate", read)
+    db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: PROJECT)))
+    with pytest.raises(HTTPException) as mismatch:
+        await router_mod.get_release_gate(str(release_id), db=db, _=None, project_id=other)
+    assert mismatch.value.status_code == 409
+    read.assert_not_awaited()
+    result = await router_mod.get_release_gate(str(release_id), db=db, _=None, project_id=PROJECT)
+    assert result["project_id"] == str(PROJECT) and result["verdict"] == "GO"

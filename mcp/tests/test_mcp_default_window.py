@@ -137,7 +137,7 @@ def test_dashboard_and_readiness_default_to_30_days(monkeypatch):
     assert "## Dashboard Metrics — Last 30 Days" in dashboard
 
     calls.clear()
-    readiness = _run(tools, "check_release_readiness", PROJECT)
+    readiness = _run(tools, "check_release_readiness", PROJECT).content[0].text
     assert ("/api/v1/metrics/summary", {"project_id": PROJECT, "days": 30}) in calls
     assert "Project readiness (last 30 days)" in readiness
 
