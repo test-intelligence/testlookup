@@ -34,7 +34,7 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import token_revocation
+from app.core import credential_context, token_revocation
 from app.core.security import ExpiredSignatureError, JWTError, decode_token
 from app.models.postgres import User
 
@@ -153,4 +153,7 @@ async def authenticate_access_token(token: str, db: AsyncSession) -> tuple[User,
 
     exp_raw = payload.get("exp")
     expires_at = float(exp_raw) if isinstance(exp_raw, (int, float)) else 0.0
+    # As the HTTP dependencies do: an audit row written while this stream is
+    # served (the live-view audit) records that a session made the request.
+    credential_context.bind(credential_context.KIND_SESSION)
     return found, expires_at
