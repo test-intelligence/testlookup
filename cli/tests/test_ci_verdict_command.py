@@ -80,7 +80,9 @@ def _plain(text: str) -> str:
 def api(monkeypatch):
     """A fake TestLookup routed by path; ``pages`` maps a status to its pages of items."""
     state = {
-        "run": {"id": RUN_ID, "status": "COMPLETED", "project_id": PROJECT_ID},
+        "run": {"id": RUN_ID, "status": "COMPLETED", "project_id": PROJECT_ID, "ingestion_source": "upload"},
+        "project_runs": [],
+        "projections": [],
         "run_statuses": [],  # consumed one per run fetch before falling back to state["run"]
         "pages": {
             "FAILED": [[FLAKY_BY_FINGERPRINT], [REAL_ON_PAGE_2]],
@@ -99,6 +101,10 @@ def api(monkeypatch):
             raise state["raise_on"][1]
         if path == f"/api/v1/runs/{RUN_ID}":
             run = dict(state["run"])
+            run.setdefault("failed_tests", sum(map(len, state["pages"]["FAILED"])))
+            run.setdefault("broken_tests", sum(map(len, state["pages"]["BROKEN"])))
+            if state["projections"]:
+                run["result_projection"] = state["projections"].pop(0)
             if state["run_statuses"]:
                 run["status"] = state["run_statuses"].pop(0)
             return run
@@ -113,6 +119,10 @@ def api(monkeypatch):
                 "size": params["size"],
                 "pages": len(pages),
             }
+        if path == "/api/v1/runs":
+            assert params["days"] == 0 and params["project_id"] == PROJECT_ID
+            pages = state["project_runs"]
+            return {"items": pages[params["page"] - 1] if pages else [], "pages": len(pages)}
         if path.endswith("/quarantine/manifest"):
             return {"entries": state["entries"], "project_id": path.split("/")[4]}
         raise AssertionError(f"unexpected request {method} {path}")
@@ -290,7 +300,7 @@ def test_a_run_still_executing_past_the_timeout_exits_2_without_a_verdict(
     assert _test_pages(api, "FAILED") == [], (
         "no verdict may be computed on a partial run"
     )
-    assert result.stdout.strip() == ""
+    assert json.loads(result.stdout)["reason"] == "run_timeout"
 
 
 def test_a_run_that_finishes_within_the_timeout_is_judged(api, fake_clock):
@@ -313,16 +323,93 @@ def test_a_run_without_a_project_and_no_project_option_exits_2(api):
     assert _test_pages(api, "FAILED") == []
 
 
-def test_an_explicit_project_is_the_one_whose_manifest_is_read(api):
+def test_a_legacy_project_selector_requires_an_exact_scoped_membership(api):
     api["run"].pop("project_id")
+    api["project_runs"] = [[{"id": "different-run"}], [{"id": RUN_ID}]]
 
-    result = _run("--project", OTHER_PROJECT, "-o", "json")
+    result = _run("--project", PROJECT_ID, "-o", "json")
 
     assert result.exit_code == 1, result.output
-    manifest_paths = [
-        path for _m, path, _p in api["calls"] if path.endswith("/quarantine/manifest")
+    assert json.loads(result.stdout)["verdict"] == "fail"
+    assert [p for _, p, _ in api["calls"] if p.endswith("/manifest")] == [
+        f"/api/v1/projects/{PROJECT_ID}/quarantine/manifest"
     ]
-    assert manifest_paths == [f"/api/v1/projects/{OTHER_PROJECT}/quarantine/manifest"]
+
+
+@pytest.mark.parametrize("options", [(), ("--allow-partial",), ("--fail-open",)])
+def test_foreign_quarantine_is_refused_before_any_lookup(api, options):
+    result = _run("--project", OTHER_PROJECT, "-o", "json", *options)
+    assert result.exit_code == 2, result.output
+    assert json.loads(result.stdout)["reason"] == "project_mismatch"
+    assert len(api["calls"]) == 1
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+def test_unproven_legacy_scope_fails_closed(api, unavailable):
+    api["run"]["project_id"] = None
+    if unavailable:
+        api["raise_on"] = ("/runs", map_http_error(503, "service unavailable"))
+    result = _run("--project", PROJECT_ID, "--fail-open", "-o", "json")
+    assert result.exit_code == 2, result.output
+    assert json.loads(result.stdout)["reason"] == "project_unknown"
+    assert all(not p.endswith("/manifest") for _, p, _ in api["calls"])
+
+
+def _live(api, complete=False):
+    api["run"].update(ingestion_source="live", status="FAILED", total_tests=3,
+                      failed_tests=2, broken_tests=1)
+    api["run"]["result_projection"] = {"complete": complete, "total": 3 if complete else 0,
+                                       "failed": 2 if complete else 0, "broken": 1 if complete else 0}
+
+
+def test_terminal_live_failure_waits_for_durable_rows(api, fake_clock):
+    _live(api, complete=True)
+    api["projections"] = [{"complete": False, "total": 1, "failed": 1, "broken": 0}]
+    result = _run("--timeout-seconds", "9", "-o", "json")
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.stdout)["real_failures"][0]["test_name"] == REAL_ON_PAGE_2["test_name"]
+    assert fake_clock["sleeps"] == [5.0]
+    assert _test_pages(api, "FAILED") == [1, 2]
+
+
+@pytest.mark.parametrize("options", [(), ("--fail-open",), ("--allow-partial",)])
+def test_terminal_pending_projection_refuses_at_the_shared_deadline(api, fake_clock, options):
+    _live(api)
+    api["pages"] = {"FAILED": [[]], "BROKEN": [[]]}
+    result = _run("--timeout-seconds", "2", "-o", "json", *options)
+    assert result.exit_code == 2, result.output
+    assert json.loads(result.stdout)["reason"] == "projection_timeout"
+    assert fake_clock["sleeps"] == [2.0]
+    assert _test_pages(api, "FAILED") == []
+
+
+def test_missing_durable_proof_on_older_live_server_refuses(api):
+    _live(api)
+    del api["run"]["result_projection"]
+    result = _run("-o", "json")
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["reason"] == "projection_unknown"
+
+
+def test_missing_failure_after_complete_projection_refuses(api):
+    _live(api, complete=True)
+    api["pages"]["FAILED"] = [[FLAKY_BY_FINGERPRINT]]
+    result = _run("-o", "json")
+    assert result.exit_code == 2
+    assert json.loads(result.stdout)["reason"] == "projection_incomplete"
+    assert all(not p.endswith("/manifest") for _, p, _ in api["calls"])
+
+
+@pytest.mark.parametrize("quarantined", [False, True])
+def test_complete_live_pass_or_in_scope_quarantine_pass(api, quarantined):
+    n = int(quarantined)
+    api["run"].update(ingestion_source="live", status="FAILED" if n else "PASSED", total_tests=1,
+                      failed_tests=n, broken_tests=0,
+                      result_projection={"complete": True, "total": 1, "failed": n, "broken": 0})
+    api["pages"] = {"FAILED": [[FLAKY_BY_FINGERPRINT] if n else []], "BROKEN": [[]]}
+    result = _run("--project", PROJECT_ID, "-o", "json")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["counts"]["quarantined_failures"] == n
 
 
 # ── a run that cannot be judged yet ──────────────────────────────────────
@@ -570,8 +657,7 @@ def test_allow_partial_judges_such_a_run_on_what_it_holds(api):
     [
         {"status": "PASSED", "total_tests": 40, "unknown_tests": 0, "ingestion_complete": True, "ingestion_rejected_tests": 0},
         {"status": "PASSED", "total_tests": 40, "ingestion_complete": None},
-        {"status": "FAILED", "total_tests": 40},
-        {"status": "COMPLETED"},  # an older server that reports none of the fields
+        {"status": "COMPLETED"},  # an older batch server with only failure counts
     ],
 )
 def test_an_ordinary_finished_run_is_still_judged(api, run_fields):

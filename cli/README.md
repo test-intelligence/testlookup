@@ -248,12 +248,26 @@ blockers, or "Pending" when the window has no executions); given a
 | Option | Meaning |
 |---|---|
 | `--run <run-id>` | Run to judge (required) |
-| `-p`, `--project <project-id>` | Project; inferred from the run when omitted |
+| `-p`, `--project <project-id>` | Assert the stored run belongs to this project |
 | `--strict` | Exit 1 on any failure, quarantined ones included |
 | `--fail-open` | On an API or network error, exit 0 with a warning instead of 2. It does not apply to a run that is still in progress or empty |
-| `--timeout-seconds N` | Wait up to N seconds (polling every 5 s) for an in-progress run to finish. Default 0 does not wait: a run that is still in progress exits 2 |
+| `--timeout-seconds N` | Wait up to N seconds for execution and durable result projection, polling up to every 5 s. Default 0 does not wait: a run that is still in progress exits 2 |
 | `--allow-partial` | Judge the run as it is now, even when it is still in progress or holds zero tests |
 | `--profile`, `-o`/`--output` | Profile to use; `table` or `json` (the full partition) |
+
+The authorized run supplies the project ID. If an older server omits it, pass
+`--project`; the CLI looks for the exact run ID in the authorized, all-time
+run list for that project before reading its quarantine manifest.
+
+For a closed live run, the run detail's `result_projection` reports whether
+committed test rows match all outcome counters, along with the persisted
+total, failed and broken counts. This excludes buffered rows and synthesized
+ingestion-gap markers. A missing or incomplete projection blocks the verdict,
+including with `--fail-open` or `--allow-partial`. Older batch servers can
+supply authoritative failed and broken counts; an older live server or an
+unknown origin requires the projection-aware server. With `-o json`, scope,
+projection and wait refusals return `verdict: unavailable`, a stable `reason`
+and `exit_code: 2`. Complete verdicts keep their existing JSON fields.
 
 | Exit code | Meaning |
 |---|---|
