@@ -407,6 +407,13 @@ class Project(Base):
     pseudonymise_commit_authors: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # Migration 0277: leave this project's failures out of the shared
+    # failure-classification model's training data (services/ml/trainer.py).
+    # Default off: its confirmed and high-confidence classifications are used,
+    # as before.
+    exclude_from_model_training: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
 

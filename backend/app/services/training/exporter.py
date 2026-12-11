@@ -30,6 +30,7 @@ from app.services.prompt_registry import get_prompt_text
 from app.db.mongo import Collections, get_mongo_db
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import AIAnalysis, AIFeedback, Defect, FeedbackRating, TestCase
+from app.services.ml.training_scope import training_allows_case
 from app.services.privacy_service import sanitize_for_persistence
 from app.services.redaction_service import REDACTED, is_sensitive_key
 
@@ -82,6 +83,7 @@ class TrainingDataExporter:
                         AIAnalysis.failure_category.isnot(None),
                         AIAnalysis.failure_category != "UNKNOWN",
                         TestCase.error_message.isnot(None),
+                        training_allows_case(),
                     )
                 )
             )
@@ -111,6 +113,7 @@ class TrainingDataExporter:
                         AIFeedback.rating == FeedbackRating.CORRECT,
                         AIAnalysis.failure_category.isnot(None),
                         TestCase.error_message.isnot(None),
+                        training_allows_case(),
                     )
                 )
             )
@@ -139,6 +142,7 @@ class TrainingDataExporter:
                         AIFeedback.rating == FeedbackRating.INCORRECT,
                         AIFeedback.corrected_category.isnot(None),
                         TestCase.error_message.isnot(None),
+                        training_allows_case(),
                     )
                 )
             )
@@ -200,7 +204,8 @@ class TrainingDataExporter:
         async with AsyncSessionLocal() as pg_db:
             resolved_ids_result = await pg_db.execute(
                 select(Defect.test_case_id.cast(str))
-                .where(Defect.resolution_status == "RESOLVED")
+                .join(TestCase, TestCase.id == Defect.test_case_id)
+                .where(Defect.resolution_status == "RESOLVED", training_allows_case())
             )
             resolved_ids = {str(r[0]) for r in resolved_ids_result.all()}
 
@@ -251,6 +256,7 @@ class TrainingDataExporter:
                         AIAnalysis.failure_category.isnot(None),
                         AIAnalysis.failure_category != "UNKNOWN",
                         TestCase.error_message.isnot(None),
+                        training_allows_case(),
                     )
                 )
                 .limit(10000)

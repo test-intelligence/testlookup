@@ -841,6 +841,9 @@ class ProjectUpdate(BaseModel):
     # Migration 0273: store commit authors under a per-project pseudonym;
     # exclude_none in the PUT applies a False.
     pseudonymise_commit_authors: Optional[bool] = None
+    # Migration 0277: keep this project's failures out of the shared model's
+    # training data; exclude_none in the PUT applies a False.
+    exclude_from_model_training: Optional[bool] = None
     # W13 TCL-03 (migration 0228): the library health's automation target, a
     # whole percentage; exclude_none in the PUT applies it (0 included).
     automation_target_pct: Optional[int] = Field(None, ge=0, le=100)
@@ -878,6 +881,7 @@ class ProjectResponse(TimestampMixin):
     cluster_epic_suggestions: bool = False  # migration 0255 (W36 STRAT-03)
     discard_raw_uploads: bool = False  # migration 0272
     pseudonymise_commit_authors: bool = False  # migration 0273
+    exclude_from_model_training: bool = False  # migration 0277
     automation_target_pct: int = AUTOMATION_TARGET_DEFAULT  # migration 0228 (W13 TCL-03)
     # W17 ADM-04 (migration 0232): when / by whom it was archived (NULL when active,
     # or archived before 0232), and the archiver's name for the Archived list.
@@ -895,7 +899,7 @@ class ProjectResponse(TimestampMixin):
     model_config = ConfigDict(from_attributes=True)
 
     @field_validator("require_case_review", "cluster_epic_suggestions", "discard_raw_uploads",
-                     "pseudonymise_commit_authors", mode="before")
+                     "pseudonymise_commit_authors", "exclude_from_model_training", mode="before")
     @classmethod
     def _unflushed_review_setting_is_off(cls, value: Any) -> Any:
         # The column is NOT NULL DEFAULT false, but its ORM default applies only
