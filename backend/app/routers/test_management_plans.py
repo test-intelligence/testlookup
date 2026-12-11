@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_request_limit import refuse_past_the_generation_limit
 from app.core.deps import get_current_active_user, require_role
 from app.db.postgres import get_db
 from app.models.postgres import ManagedTestCase, TestPlanItem, User, UserRole
@@ -244,6 +245,7 @@ async def ai_create_plan(
 
     # Tenant guard — caller must be a member of the target project.
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
 
     cases = await _approved_cases(db, payload.project_id)
     if not cases:
@@ -302,6 +304,7 @@ async def ai_create_plan_async(
     # enqueue a worker task that builds a plan in it.
     from app.core.deps import resolve_project_scope
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
     # D-58: refuse up front what the worker cannot do. It used to queue the
     # task and answer "queued" with no approved case (the task then returned
     # an error dict as a success) and with no model that could answer.

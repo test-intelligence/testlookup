@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import ai_request_limit
 from app.core.config import settings
 from app.core.deps import (
     _enforce_api_key_project_binding,
@@ -170,43 +171,20 @@ async def send_message(
     return SendMessageResponse(**result)
 
 
-QUESTION_WINDOW_SECONDS = 3600
+QUESTION_WINDOW_SECONDS = ai_request_limit.WINDOW_SECONDS
 QUESTION_LIMIT_MESSAGE = "You have asked the assistant a lot of questions in the last hour. Try again later."
 
 
 async def _within_question_limit(user_id: object) -> bool:
-    """Whether this person may ask the chat another question now.
-
-    Every question is at least one model call and any reader of a project may
-    ask, so one account could otherwise spend the provider budget alone.
-    Counted per person in Redis over an hour. If the counter cannot be read
-    the question is allowed: the project's LLM budget still applies, and a
-    chat that stops when Redis does is the worse failure.
-    """
-    limit = settings.CHAT_QUESTIONS_PER_USER_PER_HOUR
-    if limit <= 0:
-        return True
-    try:
-        from app.db.redis_client import get_redis  # noqa: PLC0415
-
-        redis = get_redis()
-        key = f"chat:questions:{user_id}"
-        count = await redis.incr(key)
-        if int(count) == 1:
-            await redis.expire(key, QUESTION_WINDOW_SECONDS)
-        return int(count) <= limit
-    except Exception as exc:  # noqa: BLE001 - the limiter never fails the route
-        logger.warning("chat_question_limiter_unavailable: %s", type(exc).__name__)
-        return True
+    """Whether this person may ask the chat another question now (see ``core/ai_request_limit``)."""
+    return await ai_request_limit.within_limit(
+        f"chat:questions:{user_id}", settings.CHAT_QUESTIONS_PER_USER_PER_HOUR,
+    )
 
 
 async def _refuse_past_the_question_limit(user_id: object) -> None:
     if not await _within_question_limit(user_id):
-        raise HTTPException(
-            status_code=429,
-            detail={"code": "rate_limited", "message": QUESTION_LIMIT_MESSAGE, "retryable": True},
-            headers={"Retry-After": str(QUESTION_WINDOW_SECONDS)},
-        )
+        raise ai_request_limit.refusal(QUESTION_LIMIT_MESSAGE)
 
 
 def _turn_error_status(code: str) -> int:

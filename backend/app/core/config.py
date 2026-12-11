@@ -615,6 +615,9 @@ class Settings(BaseSettings):
     # least one model call, and any reader of a project may ask, so without a
     # limit one account can run up the provider bill. 0 = no limit.
     CHAT_QUESTIONS_PER_USER_PER_HOUR: int = Field(default=120, ge=0)
+    # AI generations (test cases, strategies, plans, case reviews, coverage
+    # analysis, grounded generation) one person may start in an hour. 0 = no limit.
+    AI_GENERATIONS_PER_USER_PER_HOUR: int = Field(default=60, ge=0)
     # Optional model for chat only (same provider as LLM_PROVIDER), e.g. a
     # stronger tool user than the pipeline's model. Empty = LLM_MODEL.
     CHAT_LLM_MODEL: str = ""

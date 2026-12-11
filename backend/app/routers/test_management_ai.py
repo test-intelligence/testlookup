@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_request_limit import refuse_past_the_generation_limit
 from app.core.deps import get_current_active_user, require_role, resolve_project_scope
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
@@ -42,6 +43,7 @@ async def ai_generate_cases(
     # Tenant guard — caller must be a member of the target project before we
     # persist AI-generated cases into it (matches the /plans/ai-create pattern).
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
     result = await generate_ai_cases(db, payload, current_user)
     await db.commit()
     return result
@@ -55,6 +57,7 @@ async def ai_generate_cases_async(
 ):
     # Verify access before queueing — the worker runs without request context.
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
     return await enqueue_ai_case_generation(payload, current_user)
 
 
@@ -75,6 +78,7 @@ async def ai_review_case(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
 ):
+    await refuse_past_the_generation_limit(current_user)
     result = await review_test_case_with_ai(db, case_id, current_user)
     await db.commit()
     return result
@@ -91,4 +95,5 @@ async def ai_coverage_analysis(
     # Tenant guard — coverage analysis reads the project's existing cases and
     # sends their titles/objectives to the LLM; block cross-project access.
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
     return await analyze_case_coverage(db, payload)
