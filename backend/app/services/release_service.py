@@ -1051,6 +1051,7 @@ async def _enforce_phase_gate(
             ),
         )
 
+    _refuse_override_without_a_person()
     _audit_phase(db, actor, project_id, "release.phase_gate_overridden", phase, {
         "verdict": result.get("verdict"),
         "blocking_reasons": result.get("blocking_reasons"),
@@ -1061,6 +1062,28 @@ async def _enforce_phase_gate(
         {"phase": phase.name, "reason": override, "verdict": result.get("verdict")},
     )
     return True
+
+
+def _refuse_override_without_a_person() -> None:
+    """403 when the deployment asks for a person and this request is not a signed-in session.
+
+    Completing a phase whose gate does not say GO is the same decision as
+    overriding a release verdict: it lets something through that the gate
+    held. The release-verdict override, the quarantine approval and the
+    gate-policy routes already honour ``GOVERNANCE_REQUIRES_INTERACTIVE_SESSION``;
+    this override travels inside an ordinary phase update, so it is checked
+    here, where the override is taken, and only then. A request whose
+    credential is unknown is refused, as on those routes.
+    """
+    from app.core import credential_context
+    from app.core.config import settings
+    from app.core.deps import GOVERNANCE_NEEDS_A_PERSON_DETAIL
+
+    if not settings.GOVERNANCE_REQUIRES_INTERACTIVE_SESSION:
+        return
+    bound = credential_context.current()
+    if bound is None or bound[0] != credential_context.KIND_SESSION:
+        raise HTTPException(status_code=403, detail=GOVERNANCE_NEEDS_A_PERSON_DETAIL)
 
 
 async def _record_phase_event(
