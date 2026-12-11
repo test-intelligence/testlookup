@@ -513,6 +513,16 @@ auth_failures_total = Counter(
     ["reason"],
 )
 
+#: Every reason exists from import with value 0. A labelled counter has no
+#: series until its first ``inc()``, and that first scrape already reads 1, so
+#: ``increase()`` would not see the first refusal of a kind at all.
+AUTH_FAILURE_REASONS = (
+    "expired_token", "invalid_token", "insufficient_role", "inactive_user",
+    "revocation_unavailable", "revocation_write_failed",
+)
+for _reason in AUTH_FAILURE_REASONS:
+    auth_failures_total.labels(reason=_reason)
+
 secret_read_failures_total = Counter(
     "testlookup_secret_read_failures_total",
     "Total failures reading secrets from secret_refs",

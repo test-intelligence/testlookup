@@ -554,3 +554,29 @@ spec:
         summary: A pipeline event was not durably admitted
         description: At least one source event could not enter the SQL delivery boundary. Accepted backlog recovery cannot reconstruct an event that was never admitted; inspect the bounded reason and source failure handling.
         runbook_url: https://github.com/test-intelligence/testlookup/blob/main/docs/operations/pipeline-event-delivery.md
+  - name: testlookup.security
+    interval: 30s
+    rules:
+    - alert: TestLookupCredentialRefusalsHigh
+      expr: "sum by (cluster, namespace) (\n  rate(testlookup_auth_failures_total{reason=~\"invalid_token|inactive_user\"}[10m])\n) > 1\n"
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: Many requests carry a token or key that is not accepted
+        description: More than one request a second has been refused for an invalid token or a deactivated account for ten minutes. A client stuck on a revoked credential does this; so does someone trying tokens or keys. Read the identity events and the access log for the source before treating it as either.
+    - alert: TestLookupPermissionRefusalsHigh
+      expr: "sum by (cluster, namespace) (\n  rate(testlookup_auth_failures_total{reason=\"insufficient_role\"}[10m])\n) > 1\n"
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: Many signed-in requests are refused for lack of a role
+        description: More than one request a second from signed-in callers has been refused with 403 for ten minutes. A script running with too little access does this; so does an account probing what it can reach. Find the caller in the access log.
+    - alert: TestLookupRevocationStoreUnavailable
+      expr: "sum by (cluster, namespace, reason) (\n  increase(testlookup_auth_failures_total{reason=~\"revocation_unavailable|revocation_write_failed\"}[10m])\n) > 0\n"
+      labels:
+        severity: critical
+      annotations:
+        summary: Sign-out and token revocation cannot be checked or recorded
+        description: The revocation store (Valkey) could not be read or written. While it cannot be read, requests are refused with 503 unless AUTH_REVOCATION_FAIL_OPEN is set, in which case a revoked token keeps working. While it cannot be written, a sign-out or a deactivation may not have taken effect. Restore the store, then repeat any revocation made during the outage.

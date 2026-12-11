@@ -95,6 +95,8 @@ Two more production-only behaviours:
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | `JWT_SECRET_KEY` | str | `change-me-jwt-secret` | HMAC key that signs access and refresh tokens. Generate with `openssl rand -hex 32`. Changing it signs every user out. **Secret. Production check.** |
+| `JWT_SECRET_KEY_PREVIOUS` | secret | unset | The value `JWT_SECRET_KEY` had before a rotation. To rotate without signing everyone out: set this to the old secret and `JWT_SECRET_KEY` to the new one, deploy, and remove this again once the refresh-token lifetime (7 days by default) has passed. Tokens signed with the previous secret keep verifying until they expire; new tokens are always signed with `JWT_SECRET_KEY`. |
+| `JWT_REQUIRE_ISSUER` | bool | `false` | Every token this deployment signs names it as the issuer (`iss`), and a token naming another issuer is always refused. `true` also refuses a token that names none. Tokens signed before the upgrade have none, so turn this on only after the refresh-token lifetime has passed since upgrading. |
 | `JWT_ALGORITHM` | str | `HS256` | JWT signing algorithm. Leave as is; the MCP server's token check also assumes HS256. |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | int | `30` | Access-token lifetime. Short on purpose: it is how long a stolen access token keeps working. The SPA, the CLI and the MCP server get a new one with the refresh token or by signing in again; a script that holds a sign-in token for longer should use an API key. |
 | `API_KEY_REQUIRE_SCOPES` | bool | `false` | Refuse a new API key with an empty scope list (an empty list is full access with its owner's role). Existing keys keep working. |

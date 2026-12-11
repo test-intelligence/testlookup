@@ -101,6 +101,7 @@ def create_access_token(
         "exp": expire,
         "type": "access",
         "jti": uuid.uuid4().hex,
+        ISSUER_CLAIM: TOKEN_ISSUER,
     }
     if session_id is not None:
         # Which sign-in session this token belongs to, so the session list can
@@ -111,6 +112,16 @@ def create_access_token(
 
 #: Access-token claim: the sign-in session (``refresh_token_records.family_id``) the token was issued in.
 SESSION_ID_CLAIM = "sid"
+
+#: Who issued a token. Every token this deployment signs says so, and a token
+#: that names another issuer is refused. A token signed with the same secret
+#: by some other service that shares it (a sibling deployment, a tool given
+#: the secret) therefore does not work here unless it claims to be ours.
+#: There is no ``aud`` claim on purpose: a release that added one would be
+#: rejected by the release before it during a rolling upgrade or a rollback,
+#: because the JWT library refuses an audience it was not told to expect.
+ISSUER_CLAIM = "iss"
+TOKEN_ISSUER = "testlookup"
 
 #: Refresh-token claim: when the session began (epoch seconds), copied on rotation.
 SESSION_START_CLAIM = "sst"
@@ -170,6 +181,7 @@ def create_refresh_token(
         "exp": expire,
         "type": "refresh",
         "jti": jti,
+        ISSUER_CLAIM: TOKEN_ISSUER,
         "auth_assurance": authentication_assurance.value,
         SESSION_START_CLAIM: int((session_started_at or datetime.now(timezone.utc)).timestamp()),
     }
@@ -221,11 +233,38 @@ def create_mfa_token(
         "exp": expire,
         "type": token_type,
         "jti": jti,
+        ISSUER_CLAIM: TOKEN_ISSUER,
     }
     token = cast(
         str, jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
     )
     return token, jti, ttl
+
+
+def _verified_claims(token: str) -> dict[Any, Any]:
+    """The token's claims, verified under the current secret or the previous one.
+
+    ``JWT_SECRET_KEY_PREVIOUS`` is what makes rotating ``JWT_SECRET_KEY``
+    possible without signing everyone out: set the old value there, deploy,
+    and tokens signed before the rotation keep verifying until they expire.
+    New tokens are always signed with the current secret. The previous secret
+    is tried only after the current one fails on the SIGNATURE: an expired or
+    malformed token is not retried.
+    """
+    # The options dict is a fresh literal per call, never shared (PyJWT has
+    # mutated a caller's options in place before: GHSA-gvp8-978c-rx2q).
+    try:
+        return cast(dict[Any, Any], jwt.decode(
+            token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+            options={"verify_iat": False},
+        ))
+    except jwt.InvalidSignatureError:
+        previous = (settings.JWT_SECRET_KEY_PREVIOUS or "").strip()
+        if not previous or previous == settings.JWT_SECRET_KEY:
+            raise
+        return cast(dict[Any, Any], jwt.decode(
+            token, previous, algorithms=[settings.JWT_ALGORITHM], options={"verify_iat": False},
+        ))
 
 
 def decode_token(token: str, expected_type: Optional[str] = None) -> dict[Any, Any]:
@@ -239,6 +278,11 @@ def decode_token(token: str, expected_type: Optional[str] = None) -> dict[Any, A
     ``algorithms`` is always the single configured algorithm: the token's own
     ``alg`` header never chooses how it is verified.
 
+    A token that names an issuer must name this deployment (``iss``); one
+    signed before issuers were stamped is accepted unless
+    ``JWT_REQUIRE_ISSUER`` is on. The signature may be under the previous
+    secret while a rotation is in progress (see ``_verified_claims``).
+
     ``iat`` is minted from PostgreSQL's clock (``auth_session_tokens``), not
     this process's. PyJWT rejects an ``iat`` later than "now" by default, so
     with zero leeway a database clock a fraction of a second ahead of the API
@@ -248,15 +292,15 @@ def decode_token(token: str, expected_type: Optional[str] = None) -> dict[Any, A
     dict is built per call, never shared (PyJWT has mutated a caller's options
     in place before: GHSA-gvp8-978c-rx2q).
     """
-    payload = cast(
-        dict[Any, Any],
-        jwt.decode(
-            token,
-            settings.JWT_SECRET_KEY,
-            algorithms=[settings.JWT_ALGORITHM],
-            options={"verify_iat": False},
-        ),
-    )
+    payload = _verified_claims(token)
+    issuer = payload.get(ISSUER_CLAIM)
+    if issuer is None:
+        # Signed before this deployment stamped an issuer. Accepted until the
+        # operator sets JWT_REQUIRE_ISSUER, once such tokens have expired.
+        if settings.JWT_REQUIRE_ISSUER:
+            raise jwt.MissingRequiredClaimError(ISSUER_CLAIM)
+    elif issuer != TOKEN_ISSUER:
+        raise jwt.InvalidIssuerError("Token was not issued by this deployment")
     if "iat" in payload:
         iat = payload["iat"]
         if isinstance(iat, bool) or not isinstance(iat, (int, float)):

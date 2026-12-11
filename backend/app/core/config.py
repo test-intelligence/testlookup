@@ -714,6 +714,15 @@ class Settings(BaseSettings):
 
     # ── Authentication & JWT ──────────────────────────────────
     JWT_SECRET_KEY: str = "change-me-jwt-secret"
+    # The value JWT_SECRET_KEY had before a rotation. Tokens signed with it
+    # keep verifying until they expire; new tokens are always signed with
+    # JWT_SECRET_KEY. Set it when you rotate, remove it after the refresh-token
+    # lifetime has passed. Empty (the default): one secret.
+    JWT_SECRET_KEY_PREVIOUS: str = ""
+    # true refuses a token that names no issuer. Tokens signed before issuers
+    # were stamped have none, so turn this on only once every such token has
+    # expired (the refresh-token lifetime after the upgrade).
+    JWT_REQUIRE_ISSUER: bool = False
     JWT_ALGORITHM: str = "HS256"
     # Short on purpose: an access token cannot be withdrawn one by one (only by
     # the per-user cutoff), so its lifetime is how long a stolen one works.
