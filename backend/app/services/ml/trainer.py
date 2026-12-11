@@ -512,8 +512,12 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
                 JOIN ai_analysis ai ON ai.id = fb.analysis_id
                 JOIN test_cases tc ON tc.id = fb.test_case_id
                 JOIN test_runs tr ON tr.id = tc.test_run_id
-                WHERE fb.rating = 'correct'
-                   OR (fb.rating = 'incorrect' AND fb.corrected_category IS NOT NULL)
+                WHERE (fb.rating = 'correct'
+                       OR (fb.rating = 'incorrect' AND fb.corrected_category IS NOT NULL))
+                  AND NOT EXISTS (
+                      SELECT 1 FROM projects p
+                      WHERE p.id = tr.project_id AND p.exclude_from_model_training
+                  )
                 ORDER BY fb.test_case_id,
                          (CASE WHEN fb.source IN ('manual', 'category_correction')
                                THEN 0 ELSE 1 END),
@@ -542,6 +546,10 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
                   AND ai.failure_category IS NOT NULL
                   AND NOT EXISTS (
                       SELECT 1 FROM ai_feedback fb WHERE fb.analysis_id = ai.id
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM projects p
+                      WHERE p.id = tr.project_id AND p.exclude_from_model_training
                   )
                 LIMIT 50000
             """))

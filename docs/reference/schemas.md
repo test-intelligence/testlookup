@@ -36016,6 +36016,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "End Date"
     },
+    "exclude_from_model_training": {
+      "default": false,
+      "title": "Exclude From Model Training",
+      "type": "boolean"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -36340,6 +36345,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "End Date"
+    },
+    "exclude_from_model_training": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Exclude From Model Training"
     },
     "jenkins_job_pattern": {
       "anyOf": [
