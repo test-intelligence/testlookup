@@ -402,3 +402,50 @@ async def test_other_status_changes_are_not_gated():
             PhaseUpdate(status="in_progress"), actor=_actor(),
         )
     assert phase.status == "in_progress"
+
+
+async def _override(mp, *, verdict: str = "NO_GO", status: str = "completed", reason: str | None = "risk accepted"):
+    db = _Session()
+    gp = _patch(mp, enabled=True, verdict=verdict, reasons=["ui::checkout is FAILED"])
+    gp.phase = _Phase()
+    body = PhaseUpdate(status=status, gate_override_reason=reason) if reason else PhaseUpdate(status=status)
+    phase, _ = await svc.update_phase(db, str(RELEASE), str(gp.phase.id), body, actor=_actor())
+    return db, phase
+
+
+@pytest.mark.parametrize("bound", [None, ("api_key", uuid.uuid4())])
+async def test_when_governance_needs_a_person_a_key_cannot_override_a_phase_gate(bound):
+    """Completing a phase the gate holds is the same decision as overriding a verdict."""
+    from app.core import credential_context
+    from app.core.config import settings
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(settings, "GOVERNANCE_REQUIRES_INTERACTIVE_SESSION", True)
+        credential_context.REQUEST_CREDENTIAL_CTX.set(bound)
+        with pytest.raises(HTTPException) as refused:
+            await _override(mp)
+    assert refused.value.status_code == 403
+    assert "GOVERNANCE_REQUIRES_INTERACTIVE_SESSION" in refused.value.detail
+
+
+async def test_when_governance_needs_a_person_a_signed_in_session_still_overrides():
+    from app.core import credential_context
+    from app.core.config import settings
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(settings, "GOVERNANCE_REQUIRES_INTERACTIVE_SESSION", True)
+        credential_context.bind(credential_context.KIND_SESSION)
+        db, phase = await _override(mp)
+    assert phase.status == "completed" and len(_audits(db)) == 1
+
+
+async def test_the_rule_applies_to_the_override_only_not_to_an_ordinary_completion():
+    """A key that completes a phase whose gate says GO decides nothing the gate held."""
+    from app.core import credential_context
+    from app.core.config import settings
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(settings, "GOVERNANCE_REQUIRES_INTERACTIVE_SESSION", True)
+        credential_context.bind(credential_context.KIND_API_KEY, uuid.uuid4())
+        _db, phase = await _override(mp, verdict="GO", reason=None)
+    assert phase.status == "completed"
