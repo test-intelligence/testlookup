@@ -464,15 +464,28 @@ async def analyze_test_case(
         # Internal marker set by validate_confidence — not part of the contract.
         "confidence_validated",
     }
+    # A replayed human correction carries only what the person decided, and
+    # the response model requires these three. The row stored above holds them
+    # as "nothing found" (the same defaults), so the answer says the same.
+    # Without them the route stored the correction, then failed to build its
+    # answer and returned 500 for a request that had succeeded.
+    reported: dict[str, Any] = {
+        "backend_error_found": False,
+        "pod_issue_found": False,
+        "evidence_references": [],
+    }
+    # Private keys (``_routing``, ``_audit``) are internal plumbing, never
+    # response fields — Pydantic would choke on the leading underscore.
+    reported.update(
+        {k: v for k, v in analysis.items() if k not in _excluded and not k.startswith("_")}
+    )
     return AnalysisResponse(
         test_case_id=tc.id,
         # ``ai_row`` is bound on both branches above (updated or created) and
         # committed, so its id is populated — this is what lets the UI reach
         # POST /api/v1/feedback/{analysis_id}.
         analysis_id=getattr(ai_row, "id", None),
-        # Private keys (``_routing``, ``_audit``) are internal plumbing, never
-        # response fields — Pydantic would choke on the leading underscore.
-        **{k: v for k, v in analysis.items() if k not in _excluded and not k.startswith("_")},
+        **reported,
         role_actions=_build_role_actions(analysis),
         confidence_why=_build_confidence_why(analysis),
         llm_provider=analysis.get("llm_provider", "unknown"),
