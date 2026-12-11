@@ -500,3 +500,24 @@ def test_malformed_exact_name_artifact_pagination_remains_blocked(monkeypatch):
     with pytest.raises(upgrade_baseline.BaselineBlocked, match="bounded retries"):
         api.artifacts("example/project", name=name)
     assert len(calls) == 3
+
+
+def test_the_seed_build_label_is_one_no_earlier_build_rewrites():
+    """The seed runs on the earlier build, which a fix in the candidate cannot reach.
+
+    An earlier build stored a build label of 40 or more letters, digits, "-" or "_" as
+    "[REDACTED]". The seed then read its own run back under another label and the drill
+    stopped at "seed prior data" for every candidate, whatever the candidate had fixed.
+    """
+    import re
+
+    from upgrade_fixture import render
+
+    program = render("seed")
+    label = re.search(r'^\s+build = "([a-z-]+)" \+ fixture_id\[:(\d+)\]$', program, re.M)
+    assert label, "the seed no longer builds its label from a prefix and a slice of the fixture id"
+    assert len(label.group(1)) + int(label.group(2)) < 40
+    assert int(label.group(2)) >= 16, "the label must stay unique per drill"
+    assert '"build_number": build,' in program
+    assert 'run["build_number"] == build' in program
+    assert '"build_number": name' not in program

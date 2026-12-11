@@ -251,6 +251,10 @@ def seed(client):
     client.headers["Authorization"] = "Bearer " + admin_token
     fixture_id = uuid.uuid4().hex
     name = "e2e-upgrade-" + fixture_id
+    # The seed runs on the EARLIER build, which a fix in the candidate cannot reach. An earlier
+    # build stored a build label of 40 or more letters, digits, "-" or "_" as "[REDACTED]", so
+    # this label stays under that length and the drill measures preservation and nothing else.
+    build = "upgrade-" + fixture_id[:24]
     stage("project.seed")
     project = request(client, "POST", "/api/v1/projects", expected=201,
         json={"name": name, "slug": name, "description": "Disposable prior-release preservation fixture " + fixture_id}).json()
@@ -263,7 +267,7 @@ def seed(client):
     request(client, "GET", "/api/v1/projects/" + project["id"], headers={"Authorization": "Bearer " + viewer_token})
     stage("ingestion.seed")
     receipt = request(client, "POST", "/api/v1/ingest/file", expected=202,
-        data={"project_id": project["id"], "build_number": name, "run_ai": "false", "format": "junit"},
+        data={"project_id": project["id"], "build_number": build, "run_ai": "false", "format": "junit"},
         files={"file": ("upgrade-golden.xml", _golden, "application/xml")}).json()
     deadline = time.monotonic() + 180
     while True:
@@ -274,7 +278,7 @@ def seed(client):
         time.sleep(0.5)
     stage("ingestion.persisted")
     run = request(client, "GET", "/api/v1/runs/" + receipt["run_id"]).json()
-    assert run["project_id"] == project["id"] and run["build_number"] == name
+    assert run["project_id"] == project["id"] and run["build_number"] == build
     assert fields(run, _count_fields) == {"total_tests": 4, "passed_tests": 1, "failed_tests": 1, "skipped_tests": 1, "broken_tests": 1}
     run = fields(run, ("id", "project_id", "build_number", *_count_fields))
     leaves = read_leaves(client, run["id"])

@@ -22,6 +22,14 @@ legacy 40-hex OAuth tokens have that shape; callers that know a field holds a di
 upper case past a third of its letters, is not a word: random standard base64 (an AWS secret key holds
 ``/``) fails the path test and stays redacted whole.
 
+:func:`label_token_pass` is the same pass for a short label that is shown and grouped on (a test name, a
+build number, a branch, a job). ``-`` and ``_`` are in the generic rule's character class, so a kebab-case or
+snake_case name of 40 characters is one "run": ``jenkins-payments-service-integration-tests-1234`` and
+``test_that_the_checkout_page_renders_the_discount_banner`` were stored as ``[REDACTED]``. In a label a run
+whose pieces between ``/``, ``-`` and ``_`` are each a word gets the generic rule per piece, the way a path
+gets it per segment. A piece of 40+ characters is still redacted unless it is CamelCase letters alone (so a
+bare hex value is), and so is a run with a piece that is not a word.
+
 PURE: no I/O, no logging. Idempotent: ``token_pass(token_pass(x)) == token_pass(x)``.
 """
 from __future__ import annotations
@@ -101,3 +109,48 @@ def token_pass(text: str) -> str:
     for shape in _SPECIFIC_RES:
         text = shape.sub(REDACTED, text)
     return _GENERIC_RE.sub(_generic, text)
+
+
+#: In a label, ``-`` and ``_`` separate words the way ``/`` separates the segments of a path.
+_LABEL_PIECE = re.compile(r"[^/_-]+")
+
+
+def _reads_as_a_name(run: str) -> bool:
+    """Every piece of ``run`` between ``/``, ``-`` and ``_`` is a :func:`_segment_is_word`, and there is one."""
+    if _NOT_PATH_CHARS.intersection(run):
+        return False
+    pieces = _LABEL_PIECE.findall(run)
+    return bool(pieces) and all(_segment_is_word(piece) for piece in pieces)
+
+
+def _label_piece(piece: re.Match[str]) -> str:
+    """One word of a name. A word of 40+ characters is kept only when it is CamelCase letters alone (a long
+    test method or class name): a hex value, base62 and base64 hold digits, and a lower-case run of that
+    length is not how a name is written."""
+    word = piece.group(0)
+    camel_case = word.isalpha() and not word.islower()
+    return word if camel_case or not _GENERIC_RE.fullmatch(word) else REDACTED
+
+
+def _label_generic(match: re.Match[str]) -> str:
+    run = match.group(0)
+    if _is_prefixed_digest(match) or _SRI.fullmatch(run) or not _reads_as_a_name(run):
+        return _generic(match)
+    return _LABEL_PIECE.sub(_label_piece, run)
+
+
+def label_token_pass(text: str) -> str:
+    """:func:`token_pass` for a label that is shown and grouped on: a test name, a build number, a branch.
+
+    The provider-specific shapes are removed exactly as in :func:`token_pass`. The generic 40+ rule differs
+    in one case: a run that reads as a name (:func:`_reads_as_a_name`) gets the rule per piece, so
+    ``e2e-<32 hex>-jenkins`` and ``test_a_refund_larger_than_the_order_total_is_refused`` are kept and
+    ``nightly-<64 hex>`` becomes ``nightly-[REDACTED]``. A piece of 40+ characters is kept only when it is
+    CamelCase letters alone (:func:`_label_piece`). Random base62 or base64 mixes upper case with digits,
+    so it is not a name and is redacted whole, as before. Idempotent.
+    """
+    if not text:
+        return text
+    for shape in _SPECIFIC_RES:
+        text = shape.sub(REDACTED, text)
+    return _GENERIC_RE.sub(_label_generic, text)
