@@ -475,6 +475,9 @@ _E_REDIS: tuple[Location, ...] = (
     # core/ai_request_limit.py: how many AI generations a person started in the last hour
     _store("redis:ai:generations:{id}", "redis", match="id_key", erase="keep_record",
            label="AI generation counter", reason="An id and a count only; it expires on its own within an hour"),
+    # core/ai_request_limit.py: how many agent invocations a person started in the last hour
+    _store("redis:ai:invocations:{id}", "redis", match="id_key", erase="keep_record",
+           label="Agent invocation counter", reason="An id and a count only; it expires on its own within an hour"),
     _store("redis:auth:tokens_valid_from:{id}", "redis", match="id_key", erase="keep_record",
            label="Legacy sign-out cutoff", reason="An id and a time only; it expires on its own"),
     _store("redis:testlookup:idempotency:{id}:*", "redis", match="id_key", erase="keep_record",

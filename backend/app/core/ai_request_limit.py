@@ -55,3 +55,17 @@ async def refuse_past_the_generation_limit(user: object) -> None:
         return
     if not await within_limit(f"ai:generations:{user_id}", settings.AI_GENERATIONS_PER_USER_PER_HOUR):
         raise refusal(GENERATION_LIMIT_MESSAGE)
+
+
+INVOCATION_LIMIT_MESSAGE = "You have started a lot of agent invocations in the last hour. Try again later."
+
+
+async def refuse_past_the_invocation_limit(user: object) -> None:
+    """Refuse a new agent invocation past the caller's hourly limit."""
+    from app.core.config import settings  # noqa: PLC0415
+
+    user_id = getattr(user, "id", None)
+    if user_id is None:  # no person to count against
+        return
+    if not await within_limit(f"ai:invocations:{user_id}", settings.AGENT_INVOCATIONS_PER_USER_PER_HOUR):
+        raise refusal(INVOCATION_LIMIT_MESSAGE)
