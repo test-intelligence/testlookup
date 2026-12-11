@@ -101,7 +101,7 @@ def test_user_create_password_within_bounds_accepted():
     ok = UserCreate(
         email="a@example.com",
         username="alice",
-        password="x" * 128,
+        password=("xy12" * 32),  # 128 characters, not one repeated (that is refused as guessable)
         full_name="Alice Example",
     )
     assert ok.full_name == "Alice Example"

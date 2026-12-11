@@ -1066,6 +1066,11 @@ class Settings(BaseSettings):
     # signed-in person; an API key is refused. Off by default, because some
     # teams drive these from CI.
     GOVERNANCE_REQUIRES_INTERACTIVE_SESSION: bool = False
+    # The shortest password that may be SET (sign-up, invitation, change,
+    # reset). 8 is the floor; a lower value is treated as 8. Existing
+    # passwords are not checked against it: people meet it the next time they
+    # set one.
+    PASSWORD_MIN_LENGTH: int = Field(default=8, ge=8, le=128)
     # Email the account's owner when their password is changed or reset, MFA
     # is turned on or off, or an API key is created for them. Sent only when
     # an SMTP relay is configured. false turns the notices off.
