@@ -42,6 +42,7 @@ REGISTERED = {
     "notif:test:{user_id}": "redis:notif:test:{id}",
     "chat:questions:{user_id}": "redis:chat:questions:{id}",
     "ai:generations:{user_id}": "redis:ai:generations:{id}",
+    "ai:invocations:{user_id}": "redis:ai:invocations:{id}",
     "testlookup:idempotency:{user_id}:{project_id}:POST:/api/v1/agents/{agent_id}/invoke:{digest}":
         "redis:testlookup:idempotency:{id}:*",
     "live:session-tokens:user:{user_id}": "redis:live:session-tokens:*:{id}",

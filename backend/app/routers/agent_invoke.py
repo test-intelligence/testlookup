@@ -45,6 +45,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_request_limit import refuse_past_the_invocation_limit
 from app.core.config import settings
 from app.core.deps import (
     _enforce_api_key_project_binding,
@@ -1227,6 +1228,10 @@ async def invoke_agent(
                 )
             response.status_code = 200
             return existing
+
+        # Only a new invocation is counted: a replay and a run already in
+        # progress returned above.
+        await refuse_past_the_invocation_limit(current_user)
 
         if sync:
             if not SYNC_SLOTS.try_acquire():
