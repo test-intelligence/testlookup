@@ -10,7 +10,17 @@ to model input it also destroyed data that is not secret:
 * a file path whose characters before the first dot run past 40 (``backend/app/services/commit_attri…``),
   because the class includes ``/``.
 
-:func:`token_pass` applies the provider-specific shapes to the whole text exactly as before, then the
+The provider shape ``sk-[A-Za-z0-9_-]{20,}`` has no boundary in the vocabulary, and "sk" also ends ordinary
+words. Applied as is it matched in the middle of ``ask-``, ``task-``, ``risk-``, ``disk-`` whenever twenty
+more name characters followed: the branch ``fix/ask-ai-follow-up-references`` was stored as
+``fix/a[REDACTED]``, and a stack-trace file ``risk-assessment-summary-card.tsx`` lost its name. Here the shape
+must START a token (``_SK_KEY_STARTS``): the start of the text, or anything in front that is not an ASCII
+letter or digit, or a letter or digit that ends an escape sequence (``%3D``, a line break written as
+backslash-n, a colour code) and not a word. The vocabulary's list is unchanged: it is the SDKs' contract,
+and the passes ported from it (``http_exchange_redaction.text_pass``,
+``run_context_service.redact_env_value``) still use the shape as written.
+
+:func:`token_pass` applies the provider-specific shapes to the whole text (``sk-`` as above), then the
 generic rule with two carve-outs: a run that IS a prefixed digest / SRI value of the algorithm's exact
 length is kept, and a run that reads as a path (``/``-separated segments that each look like a word, a
 snake / kebab name or a CamelCase name) gets the generic rule per segment, as
@@ -43,7 +53,32 @@ GENERIC_SHAPE = r"[A-Za-z0-9+/=_-]{40,}"
 if GENERIC_SHAPE not in TOKEN_SHAPES:  # pragma: no cover - a vocabulary change
     raise RuntimeError("run_context_vocab.TOKEN_SHAPES no longer carries the generic rule token_shape_pass expects")
 
-_SPECIFIC_RES = tuple(re.compile(shape) for shape in TOKEN_SHAPES if shape != GENERIC_SHAPE)
+#: The provider shape that is also the end of ordinary words (checked at import, like the generic rule).
+SK_SHAPE = r"sk-[A-Za-z0-9_-]{20,}"
+if SK_SHAPE not in TOKEN_SHAPES:  # pragma: no cover - a vocabulary change
+    raise RuntimeError("run_context_vocab.TOKEN_SHAPES no longer carries the sk- shape token_shape_pass expects")
+
+#: What may stand in front of a ``sk-`` key. A letter or digit there is the end of a word ("task-", "risk-")
+#: unless it ends an escape sequence, which is where an encoded or logged key really does follow one. Each
+#: rule is a look-behind placed AFTER the literal and ending in it: with the literal first the regex engine
+#: searches for "sk-" and tests the rule only there (in front of it the rule is tried at every character:
+#: 85 ms against 3 ms on 1.6 MB of ordinary text).
+_SK = "sk-"
+_SK_KEY_STARTS = (
+    r"(?<![A-Za-z0-9]sk-)",             # the start of the text, or after anything but an ASCII letter or digit
+    r"(?<=%[0-9A-Fa-f]{2}sk-)",         # after a percent-escape: ``key%3Dsk-…``, ``Bearer%20sk-…``
+    r"(?<=\\[nrt]sk-)",                 # after a line break or tab written as text: ``…\nsk-…``
+    r"(?<=\\u[0-9A-Fa-f]{4}sk-)",       # after a backslash-u escape (how some encoders write a quote)
+    r"(?<=\\x[0-9A-Fa-f]{2}sk-)",       # after a backslash-x escape
+    r"(?<=[0-9]msk-)",                  # after a terminal colour code: ``ESC[33msk-…``
+)
+_SK_KEY = _SK + "(?:" + "|".join(_SK_KEY_STARTS) + ")" + SK_SHAPE.removeprefix(_SK)
+
+#: The other provider shapes in the vocabulary's order, then ``sk-`` with its start rule. It runs last because a
+#: replacement in front of a key (``AKIA…sk-…`` becomes ``[REDACTED]sk-…``) puts the key at the start of a
+#: token, and one pass has to be enough (idempotence).
+_PLAIN_SHAPES = tuple(shape for shape in TOKEN_SHAPES if shape not in (GENERIC_SHAPE, SK_SHAPE))
+_SPECIFIC_RES = tuple(re.compile(shape) for shape in (*_PLAIN_SHAPES, _SK_KEY))
 _GENERIC_RE = re.compile(GENERIC_SHAPE)
 
 #: ``<algorithm>:<hex>``: the hex length each algorithm produces (lower-case hex, as ``DIGEST_RE``).
