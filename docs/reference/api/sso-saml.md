@@ -141,7 +141,7 @@ Create a new SSO configuration (ADMIN only).
 
 Source: [backend/app/routers/sso.py:782](../../../backend/app/routers/sso.py#L782).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -229,7 +229,7 @@ Delete an SSO configuration (ADMIN only).
 
 Source: [backend/app/routers/sso.py:967](../../../backend/app/routers/sso.py#L967).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -396,7 +396,7 @@ Update an SSO configuration (ADMIN only).
 
 Source: [backend/app/routers/sso.py:857](../../../backend/app/routers/sso.py#L857).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 

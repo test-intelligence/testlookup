@@ -70,6 +70,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `WS_MAX_CONNECTIONS_PER_PROJECT` | `int` | `500` |
 | `WS_MAX_TOTAL_CONNECTIONS` | `int` | `5000` |
 | `WS_MAX_PENDING_CONNECTIONS` | `int` | `500` |
+| `WS_ENFORCE_ORIGIN` | `bool` | `False` |
 | `WS_BROADCAST_TIMEOUT` | `float` | `5.0` |
 | `INGEST_RATE_LIMIT_PER_MINUTE` | `int` | `200` |
 | `INGEST_EVENT_RATE_LIMIT_PER_MINUTE` | `int` | `20000` |
@@ -305,6 +306,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `API_KEY_MAX_LIFETIME_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `API_KEY_REQUIRE_SCOPES` | `bool` | `False` |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
+| `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | `bool` | `False` |
 | `KNOWLEDGE_URL_ALLOWLIST_REQUIRED` | `bool` | `False` |
 | `METRICS_ENABLED` | `bool` | `True` |

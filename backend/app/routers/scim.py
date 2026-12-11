@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.deps import invalidate_membership_cache, require_role
+from app.core.deps import identity_plane_by_a_person, invalidate_membership_cache, require_role
 from app.core.scim_errors import SCIMJSONResponse
 from app.db.postgres import get_db
 from app.models.postgres import IdentityEventType, SCIMToken, User, UserRole
@@ -88,7 +88,10 @@ router = APIRouter(
 )
 
 # SCIM token management router (protected — admin only)
-token_router = APIRouter(prefix="/api/v1/scim-tokens", tags=["SCIM Tokens"])
+# Opt-in (IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION): an API key cannot mint or revoke a SCIM token.
+token_router = APIRouter(
+    prefix="/api/v1/scim-tokens", tags=["SCIM Tokens"], dependencies=[Depends(identity_plane_by_a_person)],
+)
 
 
 async def _raise_scim_integrity_conflict(db: AsyncSession, exc: IntegrityError) -> None:

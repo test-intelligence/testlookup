@@ -108,6 +108,7 @@ Two more production-only behaviours:
 | `AUDIT_STREAM_SECRET` | secret | unset | At least 32 characters. Each batch carries `X-TestLookup-Signature`: the hex HMAC-SHA256 of the request body under this secret. |
 | `KNOWLEDGE_URL_ALLOWLIST_REQUIRED` | bool | `false` | Refuse URL knowledge sources while the domain allow-list is empty. By default an empty list admits every public host. |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | bool | `false` | Overriding a release verdict, approving a quarantine, and publishing, deactivating or deleting a gate policy need a signed-in person; an API key gets 403. Leave off if CI drives these actions. |
+| `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | bool | `false` | Creating or changing a user, a project membership, an SSO configuration or a SCIM token needs a signed-in person: a request that presents an API key is refused with 403 on every write of those routes (reads are unaffected, and the SCIM protocol itself keeps its own tokens). Off by default, because some teams provision users from automation with a key. |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | bool | `false` | The person who approves a quarantine must not be the one who proposed it. |
 | `ALLOW_INSECURE_DEV_SECRETS` | bool | `false` | Development only. With `APP_ENV=development` (the default when unset) the API refuses to start while `JWT_SECRET_KEY` is the placeholder from the source; `true` starts anyway. Never set it on a machine others can reach. |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | int | `7` | Refresh-token lifetime. |
@@ -236,6 +237,7 @@ The backend talks to any S3-compatible endpoint through `aioboto3` (signature v4
 | `WS_MAX_CONNECTIONS_PER_PROJECT` | int | `500` | Live-view WebSocket connections per project per API process. |
 | `WS_MAX_TOTAL_CONNECTIONS` | int | `5000` | Live-view WebSocket connections per API process. |
 | `WS_MAX_PENDING_CONNECTIONS` | int | `500` | Live-view WebSocket connections per API process that are open and have not signed in yet. A socket has 5 seconds to sign in; past this number a new one is closed with code 1013 and the client reconnects. Raise it if many viewers reconnect at once after a restart. |
+| `WS_ENFORCE_ORIGIN` | bool | `false` | `true` refuses a live-view WebSocket handshake whose `Origin` header is not one of `CORS_ORIGINS` or `PUBLIC_BASE_URL`, so a page on another site cannot open the socket from a signed-in person's browser. A client that sends no `Origin` (the SDK, a script) is unaffected and still has to sign in on the socket. Before turning it on, check that every host name people use to reach the application is in `CORS_ORIGINS`. |
 | `WS_BROADCAST_TIMEOUT` | float | `5.0` | Seconds before a slow WebSocket client is dropped. |
 
 ## AI and LLM providers

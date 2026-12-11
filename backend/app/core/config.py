@@ -318,6 +318,11 @@ class Settings(BaseSettings):
     WS_MAX_TOTAL_CONNECTIONS: int = 5000
     # Sockets that were accepted and have not signed in yet (they have 5 seconds to).
     WS_MAX_PENDING_CONNECTIONS: int = 500
+    # true refuses a live-view WebSocket handshake whose Origin header is not
+    # one of CORS_ORIGINS or PUBLIC_BASE_URL. A client that sends no Origin
+    # (the SDK, a script) is unaffected. Off by default: a deployment reached
+    # under a host name missing from CORS_ORIGINS would lose its live view.
+    WS_ENFORCE_ORIGIN: bool = False
     WS_BROADCAST_TIMEOUT: float = 5.0           # seconds before dropping a dead connection
 
     # ── Live-stream ingestion gate ──────
@@ -1061,6 +1066,11 @@ class Settings(BaseSettings):
     # signed-in person; an API key is refused. Off by default, because some
     # teams drive these from CI.
     GOVERNANCE_REQUIRES_INTERACTIVE_SESSION: bool = False
+    # Changes to who can sign in (users, project memberships, SSO
+    # configurations, SCIM tokens) need a signed-in person; a request that
+    # presents an API key is refused. Reads are unaffected. Off by default,
+    # because some teams provision users from automation with a key.
+    IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION: bool = False
     # The person who approves a quarantine must not be the one who proposed it.
     QUARANTINE_APPROVER_MUST_DIFFER: bool = False
     # Refuse URL knowledge sources while the domain allow-list is empty. By
