@@ -238,7 +238,8 @@ def test_feedback_budget_cancel_and_retry_keep_their_records(project, role_clien
     # Access is checked on every request. Without the membership the
     # invocation cannot be read, retried or cancelled, and no new one starts.
     member = f"projects/{pid}/members/{person['id']}"
-    assert admin.delete(member).status_code == 204
+    removed = admin.delete(member)
+    assert removed.status_code == 204
     data(engineer.get(path), 404)
     data(engineer.post(path + "/retry"), 404)
     data(engineer.post(path + "/cancel"), 404)
