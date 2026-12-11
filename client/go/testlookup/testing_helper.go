@@ -63,6 +63,11 @@ type TestReporter struct {
 
 // NewTestReporter creates a TestReporter wrapping the given session.
 // suiteName is used as the suite_name in all recorded events (e.g. package path).
+//
+// A nil *TestReporter, or one whose session is nil, is a valid reporter that
+// records nothing: RecordTest, RecordBenchmark, Flush and T(t).Done() do
+// nothing, and RunTest still runs its function. This keeps tests working when
+// TestLookup is not configured and TestMain never creates a reporter.
 func NewTestReporter(session *Session, suiteName string) *TestReporter {
 	return &TestReporter{session: session, suiteName: suiteName}
 }
@@ -74,6 +79,9 @@ func NewTestReporter(session *Session, suiteName string) *TestReporter {
 // after the test body returns.
 func (tr *TestReporter) RecordTest(t testing.TB, testName string, start time.Time) {
 	t.Helper()
+	if !tr.enabled() {
+		return
+	}
 	durationMs := time.Since(start).Milliseconds()
 
 	status := Passed
@@ -115,6 +123,9 @@ func (tr *TestReporter) RunTest(t testing.TB, testName string, fn func()) {
 // Flush flushes buffered events and closes the session on the server.
 // Call this once at the end of TestMain (after m.Run() returns).
 func (tr *TestReporter) Flush(ctx context.Context) {
+	if !tr.enabled() {
+		return
+	}
 	if err := tr.session.Close(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "[TestLookup] failed to close session: %v\n", err)
 	}
@@ -160,6 +171,9 @@ func SessionOptionsFromEnv() SessionOptions {
 //	}
 func (tr *TestReporter) RecordBenchmark(b *testing.B, name string, start time.Time) {
 	b.Helper()
+	if !tr.enabled() {
+		return
+	}
 	ns := time.Since(start).Nanoseconds()
 	tr.session.Metric(context.Background(), name, float64(ns)/1e6, "ms")
 }
@@ -235,6 +249,12 @@ func (qt *T) Done() {
 }
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
+
+// enabled reports whether tr has a session to record into. A nil reporter, or
+// one without a session, means reporting is off.
+func (tr *TestReporter) enabled() bool {
+	return tr != nil && tr.session != nil
+}
 
 func envFirst(keys ...string) string {
 	for i, k := range keys {

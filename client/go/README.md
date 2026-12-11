@@ -71,12 +71,14 @@ func TestLogin(t *testing.T) {
 
 | Helper | What it does |
 |---|---|
-| `RecordTest(t, name, start)` | Records `PASSED`, `FAILED` or `SKIPPED` from `t.Failed()` / `t.Skipped()` and the elapsed time. Use it with `defer` at the top of a test. A failure is recorded with the message `test <name> failed`, not the assertion text. |
-| `RunTest(t, name, fn)` | Runs `fn` and records it; convenient for table-driven subtests. |
-| `T(t)` then `defer qt.Done()` | The same, as a wrapper around `*testing.T`. |
-| `RecordBenchmark(b, name, start)` | Records the elapsed time as a metric event (milliseconds). |
-| `Flush(ctx)` | Flushes buffered events and closes the session on the server. Call it once after `m.Run()`. |
+| `RecordTest(t, name, start)` | Records `PASSED`, `FAILED` or `SKIPPED` from `t.Failed()` / `t.Skipped()` and the elapsed time. Use it with `defer` at the top of a test. A failure is recorded with the message `test <name> failed`, not the assertion text. A no-op when reporting is off. |
+| `RunTest(t, name, fn)` | Runs `fn` and records it; convenient for table-driven subtests. When reporting is off it still runs `fn` and records nothing. |
+| `T(t)` then `defer qt.Done()` | The same, as a wrapper around `*testing.T`. `Done()` is a no-op when reporting is off. |
+| `RecordBenchmark(b, name, start)` | Records the elapsed time as a metric event (milliseconds). A no-op when reporting is off. |
+| `Flush(ctx)` | Flushes buffered events and closes the session on the server. Call it once after `m.Run()`. A no-op when reporting is off. |
 | `CallerPackage()` | The last two path components of the caller's directory, handy as a suite name. |
+
+Reporting is off when `tr` is nil (the `TestMain` above leaves it nil when TestLookup is not configured) or was created with a nil session. The same tests then run unchanged without a server.
 
 `SessionOptionsFromEnv()` fills `BuildNumber` from `CI_BUILD_NUMBER`, `BUILD_NUMBER` or `GITHUB_RUN_NUMBER`, `Branch` from `CI_COMMIT_BRANCH`, `GIT_BRANCH` or `GITHUB_REF_NAME`, and `CommitHash` from `CI_COMMIT_SHA`, `GIT_COMMIT` or `GITHUB_SHA` (first one set wins).
 
