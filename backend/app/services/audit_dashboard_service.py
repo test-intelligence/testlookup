@@ -115,8 +115,21 @@ async def query_unified_audit(
     # event. ``autoescape`` makes the ``_`` literal (LIKE with an ESCAPE character; it was a wildcard).
     report_action = AccessAuditLog.action.startswith("report_", autoescape=True)
 
+    def _credential(row: Any) -> dict[str, str | None]:
+        """Which credential acted: ``session`` or ``api_key`` and, for a key, its id (``api_keys.id``).
+
+        Empty for rows written before the columns existed and for rows no
+        request wrote (a worker, a migration).
+        """
+        credential_id = getattr(row, "actor_credential_id", None)
+        return {
+            "credential_kind": getattr(row, "actor_credential_kind", None),
+            "credential_id": str(credential_id) if credential_id else None,
+        }
+
     def _access_item(row: AccessAuditLog, source: str) -> dict:
         return {
+            **_credential(row),
             "source": source,
             "action": row.action,
             "actor_name": row.actor_name,
@@ -145,6 +158,7 @@ async def query_unified_audit(
         if actor_id:
             settings_query = settings_query.where(SettingsAuditLog.actor_id == actor_id)
         await _collect(settings_query, SettingsAuditLog, "settings", lambda row: {
+            **_credential(row),
             "source": "settings",
             "action": row.action,
             "actor_name": row.actor_name,
@@ -165,6 +179,7 @@ async def query_unified_audit(
         if actor_id:
             test_mgmt_query = test_mgmt_query.where(TestCaseAuditLog.actor_id == actor_id)
         await _collect(test_mgmt_query, TestCaseAuditLog, "test_management", lambda row: {
+            **_credential(row),
             "source": "test_management",
             "action": row.action,
             "actor_name": row.actor_name,
@@ -181,6 +196,7 @@ async def query_unified_audit(
         if actor_id:
             identity_query = identity_query.where(IdentityEvent.actor_id == actor_id)
         await _collect(identity_query, IdentityEvent, "identity", lambda row: {
+            **_credential(row),
             "source": "identity",
             "action": str(row.event_type),
             "actor_name": row.actor_name,
@@ -404,6 +420,8 @@ EXPORT_MAX_ROWS = 50_000
 EXPORT_COLUMNS = (
     "source", "action", "actor_name", "project_id", "created_at",
     "actor_id", "success", "detail",
+    # Appended, so a reader that takes columns by position keeps working.
+    "credential_kind", "credential_id",
 )
 
 
@@ -435,6 +453,8 @@ async def export_audit(
             item.get("actor_id", ""),
             "" if success is None else str(bool(success)).lower(),
             json.dumps(detail, sort_keys=True, default=str) if detail not in (None, "", {}) else "",
+            item.get("credential_kind") or "",
+            item.get("credential_id") or "",
         ]
         writer.writerow([_csv_text(value) for value in values])
     if total > len(items):

@@ -127,7 +127,8 @@ async def test_the_export_carries_detail_and_says_when_it_is_cut(monkeypatch):
     rows = [
         {"source": "access", "action": "role_changed", "actor_name": "Ann", "actor_id": "u-1",
          "project_id": "p-1", "created_at": "2026-12-01T00:00:00+00:00",
-         "detail": {"role": "QA_LEAD"}, "success": True},
+         "detail": {"role": "QA_LEAD"}, "success": True,
+         "credential_kind": "api_key", "credential_id": "k-1"},
         {"source": "notification", "action": "notification_failed", "actor_name": None,
          "project_id": "p-1", "created_at": "2026-12-01T00:00:01+00:00", "detail": None, "success": False},
     ]
@@ -143,8 +144,8 @@ async def test_the_export_carries_detail_and_says_when_it_is_cut(monkeypatch):
     content, written, matched = await service.export_audit(db=object())
     parsed = list(csv.reader(io.StringIO(content, newline="")))
     assert parsed[0] == list(service.EXPORT_COLUMNS) and (written, matched) == (2, 2)
-    assert parsed[1][5:] == ["u-1", "true", '{"role": "QA_LEAD"}']
-    assert parsed[2][5:] == ["", "false", ""]
+    assert parsed[1][5:] == ["u-1", "true", '{"role": "QA_LEAD"}', "api_key", "k-1"]
+    assert parsed[2][5:] == ["", "false", "", "", ""]
     assert len(parsed) == 3
 
     monkeypatch.setattr(service, "query_unified_audit", more)
