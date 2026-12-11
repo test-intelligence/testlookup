@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import bindparam, select, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ from app.core.deps import (
 from app.db.postgres import get_db
 from app.models.postgres import ApiKey, Project, User, UserRole
 from app.models.schemas import ApiKeyCreate, ApiKeyCreatedResponse, ApiKeyResponse
+from app.services import security_notice
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.live_event_authz import forget_streaming_key_hash
 
@@ -72,6 +73,7 @@ async def create_api_key(
     payload: ApiKeyCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call sends no notice
 ):
     """Generate a new scoped API key. The raw key is only shown once.
 
@@ -224,6 +226,7 @@ async def create_api_key(
 
     # ── target user resolution ────────────────────────────────────────────
     owner_id = current_user.id
+    owner_email = current_user.email
     if payload.target_user_id is not None:
         if current_user.role != UserRole.ADMIN.value and current_user.role != UserRole.ADMIN:
             raise HTTPException(
@@ -238,6 +241,7 @@ async def create_api_key(
             # Agent keys are always project-bound, scoped and expiring; only that route mints them.
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=AGENT_KEYS_ELSEWHERE_DETAIL)
         owner_id = payload.target_user_id
+        owner_email = target_user.email
 
     # ── project validation ────────────────────────────────────────────────
     if payload.project_id is not None:
@@ -321,6 +325,10 @@ async def create_api_key(
     ))
     await db.commit()
     await db.refresh(api_key)
+    # The owner hears of a key made in a signed-in session or made for them by
+    # someone else. A key minted by another key is a pipeline's own rotation.
+    if grant is None:
+        security_notice.schedule(background_tasks, owner_email, "api_key_created")
 
     return ApiKeyCreatedResponse(
         **_build_api_key_response(api_key).model_dump(),

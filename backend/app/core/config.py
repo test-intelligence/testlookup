@@ -1066,6 +1066,10 @@ class Settings(BaseSettings):
     # signed-in person; an API key is refused. Off by default, because some
     # teams drive these from CI.
     GOVERNANCE_REQUIRES_INTERACTIVE_SESSION: bool = False
+    # Email the account's owner when their password is changed or reset, MFA
+    # is turned on or off, or an API key is created for them. Sent only when
+    # an SMTP relay is configured. false turns the notices off.
+    SECURITY_NOTICE_EMAILS: bool = True
     # Changes to who can sign in (users, project memberships, SSO
     # configurations, SCIM tokens) need a signed-in person; a request that
     # presents an API key is refused. Reads are unaffected. Off by default,

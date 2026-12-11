@@ -13,7 +13,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,6 +50,7 @@ from app.models.schemas import (
     MfaVerifyRequest,
     TokenResponse,
 )
+from app.services import security_notice
 from app.services import mfa_service
 from app.services.auth_session_tokens import issue_access_jwt
 from app.services.refresh_token_service import (
@@ -358,6 +359,7 @@ async def confirm_enrollment(
     request: Request,
     session_user: Optional[User] = Depends(_optional_session_user),
     db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call sends no notice
 ):
     """Verify a code against the staged seed, then enable MFA.
 
@@ -413,7 +415,9 @@ async def confirm_enrollment(
         # after its MFA-assured replacement has been staged.
         await _consume_mfa_token(user)
 
+    owner_email = user.email
     await db.commit()
+    security_notice.schedule(background_tasks, owner_email, "mfa_enabled")
     logger.info("MFA enabled: user_id=%s (forced=%s)", user.id, forced)
     return MfaEnrollConfirmResponse(recovery_codes=codes, tokens=tokens)
 
@@ -549,6 +553,7 @@ async def disable_mfa(
     request: Request,
     current_user: User = Depends(_require_interactive_user),
     db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]  # FastAPI supplies it; a direct call sends no notice
 ):
     """Turn MFA off. Requires the password **and** a live second factor.
 
@@ -599,7 +604,9 @@ async def disable_mfa(
         detail={"initiated_by": "self"},
         ip_address=_client_ip(request),
     )
+    owner_email = current_user.email
     await db.commit()
+    security_notice.schedule(background_tasks, owner_email, "mfa_disabled")
     logger.info("MFA disabled: user_id=%s", current_user.id)
     return None
 
