@@ -21,7 +21,8 @@ from app.models.schemas import (
 )
 
 _OVER = "a" * (MAX_PASSWORD_LENGTH + 1)
-_AT_CAP = "a" * MAX_PASSWORD_LENGTH
+# Varied characters: a password of one repeated character is refused for being guessable, not for its length.
+_AT_CAP = ("ab12" * (MAX_PASSWORD_LENGTH // 4 + 1))[:MAX_PASSWORD_LENGTH]
 
 
 def test_cap_is_the_documented_value():

@@ -21,6 +21,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.config import MAX_RESULTS_PER_INGEST
+from app.core.password_policy import check_new_password
 # W30 (ADM-05 phase 2): the project-export caps and sentences (a pure constants module, no app import).
 from app.services import project_export_vocab as _pdv
 # W11 (REL-05 / REL-07): the bulk-phase bound lives with the release-planning
@@ -220,6 +221,11 @@ class UserCreate(BaseModel):
     @classmethod
     def _username_characters(cls, value):
         return check_new_username(value)
+
+    @field_validator("password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
 
 
 class UserResponse(TimestampMixin):
@@ -562,11 +568,21 @@ class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., max_length=MAX_PASSWORD_LENGTH)
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
 
+    @field_validator("new_password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
+
 
 class FirstTimeResetRequest(BaseModel):
     """Used for forced password reset on first login — no current password required."""
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
     confirm_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
 
 
 # ── MFA (TOTP) Schemas ────────────────────────────────────────
@@ -7045,6 +7061,11 @@ class AcceptInvitationRequest(BaseModel):
     def _username_characters(cls, value):
         return check_new_username(value)
 
+    @field_validator("password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
+
 
 class ResetLinkRequest(BaseModel):
     email: EmailStr
@@ -7053,6 +7074,11 @@ class ResetLinkRequest(BaseModel):
 class RedeemResetLinkRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=256)
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def _password_may_be_set(cls, value):
+        return check_new_password(value)
 
 
 class PasswordResetLinkResponse(BaseModel):
