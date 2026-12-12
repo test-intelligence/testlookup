@@ -567,6 +567,9 @@ class ChangePasswordRequest(BaseModel):
     # short one at the schema would leak that no short password can be current.
     current_password: str = Field(..., max_length=MAX_PASSWORD_LENGTH)
     new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    # Also revoke every API key the person holds. Off unless asked: a
+    # password change has never touched keys, and CI may depend on them.
+    revoke_api_keys: bool = False
 
     @field_validator("new_password")
     @classmethod

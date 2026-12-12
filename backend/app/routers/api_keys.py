@@ -5,7 +5,7 @@ import hashlib
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Optional, Sequence
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import bindparam, select, text
@@ -426,6 +426,30 @@ async def revoke_api_key(
     grant = api_key_grant(current_user)
     if grant is not None and not grant.allows(PROJECT_ADMIN_SCOPE) and api_key.id != grant.key_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PROJECT_ADMIN_SCOPE_DETAIL)
+    descendants = await _stage_revocation(db, api_key, current_user)
+
+    await db.commit()
+
+    # The live-event path caches each credential's project for a few seconds
+    # so the full check does not run per event. Revocation is exactly when
+    # that lag is least acceptable, and ApiKey.key_hash IS the cache digest,
+    # so drop every revoked key's entry now rather than waiting for the TTL.
+    # After the commit: dropped before it, a request in between re-cached the
+    # key from a row that was still active.
+    #
+    # A live session a revoked key opened is ended the same way: its session
+    # token is the only credential the batch route checks, so it is deleted
+    # here (best effort; the 24-hour session age limit is the backstop).
+    await _forget_revoked((api_key, *descendants))
+    return None
+
+
+async def _stage_revocation(db: AsyncSession, api_key: ApiKey, actor: User) -> list:
+    """Revoke ``api_key`` and every key below it, with the activity and identity rows; the caller commits.
+
+    Returns the descendants that were revoked. After the commit the caller
+    passes the key and those descendants to :func:`_forget_revoked`.
+    """
     api_key.is_active = False
 
     # ── the keys this key minted go with it (re-audit N35) ───────────────
@@ -440,7 +464,7 @@ async def revoke_api_key(
             db,
             project_id=api_key.project_id,
             event_type="api_key.revoked",
-            actor=ActorRef.from_user(current_user),
+            actor=ActorRef.from_user(actor),
             entity_id=api_key.id,
             entity_label=api_key.name,
             context={"key_hint": api_key.key_hint, "revoked_descendants": len(descendants)},
@@ -451,32 +475,54 @@ async def revoke_api_key(
                 db,
                 project_id=child.project_id,
                 event_type="api_key.revoked",
-                actor=ActorRef.from_user(current_user),
+                actor=ActorRef.from_user(actor),
                 entity_id=child.id,
                 entity_label=child.name,
                 context={"key_hint": child.key_hint, "cascade_from": str(api_key.id)},
             )
 
-    await _record_revocation_identity_event(db, api_key, current_user, len(descendants))
+    await _record_revocation_identity_event(db, api_key, actor, len(descendants))
+    return descendants
 
-    await db.commit()
 
-    # The live-event path caches each credential's project for a few seconds
-    # so the full check does not run per event. Revocation is exactly when
-    # that lag is least acceptable, and ApiKey.key_hash IS the cache digest,
-    # so drop every revoked key's entry now rather than waiting for the TTL.
-    # After the commit: dropped before it, a request in between re-cached the
-    # key from a row that was still active.
-    #
-    # A live session a revoked key opened is ended the same way: its session
-    # token is the only credential the batch route checks, so it is deleted
-    # here (best effort; the 24-hour session age limit is the backstop).
+async def _forget_revoked(revoked: Sequence[Any]) -> None:
+    """Drop what is cached about revoked keys. Call after the commit."""
     from app.services import stream_service  # noqa: PLC0415
 
-    for revoked in (api_key, *descendants):
-        await forget_streaming_key_hash(revoked.key_hash)
-        await stream_service.revoke_session_tokens_for_api_key(revoked.id)
-    return None
+    for key in revoked:
+        await forget_streaming_key_hash(key.key_hash)
+        await stream_service.revoke_session_tokens_for_api_key(key.id)
+
+
+async def stage_revocation_of_every_key(db: AsyncSession, owner: User) -> list:
+    """Revoke every active key ``owner`` holds, and the keys those minted; the caller commits.
+
+    For "sign out everywhere" and a password change, when the person asks for
+    their keys to go too: someone who thinks their account was used by
+    another person wants every credential ended, and a key is one. Returns
+    every revoked key for :func:`forget_revoked_keys` after the commit.
+    """
+    keys = (
+        await db.execute(
+            select(ApiKey).where(ApiKey.user_id == owner.id, ApiKey.is_active.is_(True)).order_by(ApiKey.created_at)
+        )
+    ).scalars().all()
+    revoked: list = []
+    seen: set[Any] = set()
+    for api_key in keys:
+        if api_key.id in seen:  # already revoked as a key another of their keys minted
+            continue
+        descendants = await _stage_revocation(db, api_key, owner)
+        for key in (api_key, *descendants):
+            if key.id not in seen:
+                seen.add(key.id)
+                revoked.append(key)
+    return revoked
+
+
+async def forget_revoked_keys(revoked: Sequence[Any]) -> None:
+    """After the commit: drop the cached credentials and live sessions of ``revoked``."""
+    await _forget_revoked(revoked)
 
 
 async def _record_revocation_identity_event(

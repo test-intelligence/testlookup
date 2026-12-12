@@ -304,7 +304,9 @@ def test_a_user_scoped_api_key_writes_no_row():
 
     from app.routers import api_keys
 
-    for fn in (api_keys.create_api_key, api_keys.revoke_api_key):
+    # Revocation's activity rows are staged by a helper the route shares with "revoke every key".
+    assert "await _stage_revocation(db, api_key, current_user)" in inspect.getsource(api_keys.revoke_api_key)
+    for fn in (api_keys.create_api_key, api_keys._stage_revocation):
         src = inspect.getsource(fn)
         assert "if api_key.project_id is not None:" in src, (
             f"{fn.__name__} records activity without checking the key is "

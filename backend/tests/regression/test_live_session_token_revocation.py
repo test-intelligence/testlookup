@@ -420,16 +420,19 @@ def test_key_revocation_revokes_session_tokens_next_to_the_credential_cache():
 
     from app.routers import api_keys
 
-    tree = ast.parse(textwrap.dedent(inspect.getsource(api_keys.revoke_api_key)))
+    # The loop lives in a helper shared with "revoke every key of this person".
+    tree = ast.parse(textwrap.dedent(inspect.getsource(api_keys._forget_revoked)))
     loops = [
         node for node in ast.walk(tree)
         if isinstance(node, ast.For)
         and "forget_streaming_key_hash" in ast.unparse(node)
     ]
-    assert loops, "the credential-cache loop is gone from revoke_api_key"
-    body = ast.unparse(loops[0])
-    assert "revoke_session_tokens_for_api_key" in body
-    assert "descendants" in body
+    assert loops, "the credential-cache loop is gone from _forget_revoked"
+    assert "revoke_session_tokens_for_api_key" in ast.unparse(loops[0])
+    # ... and the route hands it the key together with the keys it minted, after the commit.
+    route = inspect.getsource(api_keys.revoke_api_key)
+    assert "await _forget_revoked((api_key, *descendants))" in route
+    assert route.index("await db.commit()") < route.index("await _forget_revoked(")
 
 
 # ── the token is not readable from the cache ────────────────────────────────
