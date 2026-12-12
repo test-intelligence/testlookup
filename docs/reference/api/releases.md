@@ -127,7 +127,7 @@ Create Release
 
 
 
-Source: [backend/app/routers/releases.py:563](../../../backend/app/routers/releases.py#L563).
+Source: [backend/app/routers/releases.py:568](../../../backend/app/routers/releases.py#L568).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -595,7 +595,7 @@ release's phases, criteria, gate policy and run attribution are never
 touched, because those are TestLookup's and neither GitHub nor Jira knows
 anything about them.
 
-Source: [backend/app/routers/releases.py:599](../../../backend/app/routers/releases.py#L599).
+Source: [backend/app/routers/releases.py:604](../../../backend/app/routers/releases.py#L604).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -690,7 +690,7 @@ Delete Release
 
 
 
-Source: [backend/app/routers/releases.py:818](../../../backend/app/routers/releases.py#L818).
+Source: [backend/app/routers/releases.py:823](../../../backend/app/routers/releases.py#L823).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -850,7 +850,7 @@ Update Release
 
 
 
-Source: [backend/app/routers/releases.py:704](../../../backend/app/routers/releases.py#L704).
+Source: [backend/app/routers/releases.py:709](../../../backend/app/routers/releases.py#L709).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -966,7 +966,7 @@ uuid4, so without it half of all orderings present two active rows to a
 partial unique index. Writing ``is_active`` here instead would route around
 that.
 
-Source: [backend/app/routers/releases.py:1100](../../../backend/app/routers/releases.py#L1100).
+Source: [backend/app/routers/releases.py:1105](../../../backend/app/routers/releases.py#L1105).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1062,6 +1062,11 @@ The standing verdict for this release, read from the stored snapshot.
 Deliberately does NOT recompute. Recomputing would restate a past verdict
 under today's runs and today's policy, which is what the snapshot columns on
 ``ReleaseGateDecision`` exist to prevent.
+
+``stale`` says whether the release's runs are still the ones the verdict
+was decided on: true when a run was linked since (``runs_added_since``) or
+a counted run is gone (``runs_removed_since``), null when that cannot be
+told. Evaluate the gate again to get a verdict on the current runs.
 
 404 when the release has never been evaluated — distinct from a verdict of
 NOT_EVALUATED, which means it WAS evaluated and there was not enough
@@ -1184,7 +1189,7 @@ A delta against a release nothing ran in is arithmetically fine and
 completely meaningless, and once it is a number on a scorecard nobody
 re-derives whether it was meaningful.
 
-Source: [backend/app/routers/releases.py:544](../../../backend/app/routers/releases.py#L544).
+Source: [backend/app/routers/releases.py:549](../../../backend/app/routers/releases.py#L549).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`.
 
@@ -1279,7 +1284,7 @@ demote of the previous verdict and the insert of the new one land as one
 unit of work — a failure cannot leave a release with two current verdicts or
 none.
 
-Source: [backend/app/routers/releases.py:856](../../../backend/app/routers/releases.py#L856).
+Source: [backend/app/routers/releases.py:861](../../../backend/app/routers/releases.py#L861).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1386,7 +1391,7 @@ the release's project may call it. 404: the release does not exist. 409:
 `review_required` (`issues` lists what does not match) or `observed_match`. Each entry of
 `suites` has a `status` of `observed`, `missing`, `unknown`, `skipped_or_quarantined` or `unmeasured`.
 
-Source: [backend/app/routers/releases.py:477](../../../backend/app/routers/releases.py#L477).
+Source: [backend/app/routers/releases.py:482](../../../backend/app/routers/releases.py#L482).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`.
 
@@ -1539,7 +1544,7 @@ Mark Release Outcome
 
 Append a human incident or rollback outcome for later G5 evaluation.
 
-Source: [backend/app/routers/releases.py:787](../../../backend/app/routers/releases.py#L787).
+Source: [backend/app/routers/releases.py:792](../../../backend/app/routers/releases.py#L792).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1635,7 +1640,7 @@ Add Phase
 
 
 
-Source: [backend/app/routers/releases.py:894](../../../backend/app/routers/releases.py#L894).
+Source: [backend/app/routers/releases.py:899](../../../backend/app/routers/releases.py#L899).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1735,7 +1740,7 @@ Create a release's first schedule in one request (REL-07's Create; also a manual
 ``POST /phases``); every name unique in the batch; ``source`` /
 ``model_name`` are recorded in the activity row and the metric only.
 
-Source: [backend/app/routers/releases.py:1034](../../../backend/app/routers/releases.py#L1034).
+Source: [backend/app/routers/releases.py:1039](../../../backend/app/routers/releases.py#L1039).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1830,7 +1835,7 @@ BEFORE anything else reads it: an unknown, malformed (Pydantic's 422) or
 FOREIGN source is the same 404 text, so the route is no oracle for another
 project's release ids. ``require_release_access`` scopes the path id.
 
-Source: [backend/app/routers/releases.py:916](../../../backend/app/routers/releases.py#L916).
+Source: [backend/app/routers/releases.py:921](../../../backend/app/routers/releases.py#L921).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1939,7 +1944,7 @@ a release manager to do the wrong one half the time. ``NO_PHASES`` is a
 fourth state and not a pass: phases are optional, so having none is not a
 failure, but nothing was gated either.
 
-Source: [backend/app/routers/releases.py:1201](../../../backend/app/routers/releases.py#L1201).
+Source: [backend/app/routers/releases.py:1206](../../../backend/app/routers/releases.py#L1206).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`.
 
@@ -2031,7 +2036,7 @@ The heading parser always runs; the model is asked only in ``llm`` /
 back BEFORE the config read and the model call, so no connection is held
 while the model runs. The PRD is never stored or logged.
 
-Source: [backend/app/routers/releases.py:997](../../../backend/app/routers/releases.py#L997).
+Source: [backend/app/routers/releases.py:1002](../../../backend/app/routers/releases.py#L1002).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -2126,7 +2131,7 @@ Delete Phase
 
 
 
-Source: [backend/app/routers/releases.py:1253](../../../backend/app/routers/releases.py#L1253).
+Source: [backend/app/routers/releases.py:1258](../../../backend/app/routers/releases.py#L1258).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -2208,7 +2213,7 @@ Update Phase
 
 
 
-Source: [backend/app/routers/releases.py:1078](../../../backend/app/routers/releases.py#L1078).
+Source: [backend/app/routers/releases.py:1083](../../../backend/app/routers/releases.py#L1083).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -2317,7 +2322,7 @@ Evaluate ONE phase and, by default, record the verdict.
 that table, so writing to it is a deliberate act rather than a side effect
 of looking — which is also why the read endpoint above never records.
 
-Source: [backend/app/routers/releases.py:1229](../../../backend/app/routers/releases.py#L1229).
+Source: [backend/app/routers/releases.py:1234](../../../backend/app/routers/releases.py#L1234).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -2424,7 +2429,7 @@ Link Test Run
 
 
 
-Source: [backend/app/routers/releases.py:1267](../../../backend/app/routers/releases.py#L1267).
+Source: [backend/app/routers/releases.py:1272](../../../backend/app/routers/releases.py#L1272).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -2521,7 +2526,7 @@ Unlink Test Run
 
 
 
-Source: [backend/app/routers/releases.py:1290](../../../backend/app/routers/releases.py#L1290).
+Source: [backend/app/routers/releases.py:1295](../../../backend/app/routers/releases.py#L1295).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
