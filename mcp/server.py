@@ -62,6 +62,7 @@ MCP Client config:
 
 from __future__ import annotations
 
+import logging
 import sys
 import os
 from importlib.metadata import version as package_version
@@ -242,9 +243,9 @@ test_management.register(marked_tools)  # W34 STRAT-11 authored test cases (read
 # say so, or a misspelt name leaves the tool on with nobody the wiser.
 _UNKNOWN_DISABLED = sorted(disabled_tools() - set(marked_tools.skipped))
 if _UNKNOWN_DISABLED:
-    print(
-        "TESTLOOKUP_MCP_DISABLED_TOOLS names no such tool: " + ", ".join(_UNKNOWN_DISABLED),
-        file=sys.stderr,
+    # A warning goes to stderr, never to stdout: stdout carries the stdio protocol.
+    logging.getLogger("testlookup.mcp").warning(
+        "TESTLOOKUP_MCP_DISABLED_TOOLS names no such tool: %s", ", ".join(_UNKNOWN_DISABLED),
     )
 
 # ── Register Resources ────────────────────────────────────────────────────────
