@@ -570,3 +570,104 @@ async def test_an_access_token_from_before_the_claim_marks_nothing(client, sessi
     listed = (await client.get("/api/v1/auth/sessions", headers=_bearer(old_style))).json()
 
     assert len(listed) == 1 and listed[0]["current"] is False
+
+
+# ── Idle timeout ─────────────────────────────────────────────────────────────
+#
+# A session nobody used could be resumed for as long as its refresh token
+# lived (seven days by default). SESSION_IDLE_TIMEOUT_MINUTES ends it sooner.
+
+
+async def _token_last_used(sessions, user: User, ago: timedelta, *, with_iat: bool = True) -> str:
+    """A stored refresh token whose issue time (the session's last use) is ``ago`` in the past."""
+    import jwt
+
+    from app.core.config import settings
+
+    token, jti, expires_at = create_refresh_token(str(user.id))
+    claims = decode_token(token, expected_type="refresh")
+    issued = datetime.now(timezone.utc) - ago
+    if with_iat:
+        claims["iat"] = int(issued.timestamp())
+    else:  # a token issued before the claim existed: only its expiry says when
+        del claims["iat"]
+        claims["exp"] = int((issued + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)).timestamp())
+    token = jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    async with sessions() as db:
+        db.add(RefreshTokenRecord(user_id=user.id, jti_hash=hash_token(jti), expires_at=expires_at))
+        await db.commit()
+    return token
+
+
+async def test_a_new_refresh_token_says_when_it_was_issued(client, sessions):
+    user = await _user(sessions, "idle-ana")
+    claims = decode_token(await _login(client, user), expected_type="refresh")
+    assert abs(claims["iat"] - datetime.now(timezone.utc).timestamp()) < 60
+
+
+async def test_without_the_setting_a_long_unused_session_still_refreshes(client, sessions):
+    from app.core.config import settings
+
+    assert settings.SESSION_IDLE_TIMEOUT_MINUTES == 0
+    user = await _user(sessions, "idle-ben")
+    unused = await _token_last_used(sessions, user, timedelta(days=6))
+
+    assert (await _refresh(client, unused)).status_code == 200
+
+
+@pytest.mark.parametrize("with_iat", [True, False], ids=["issue-time-claim", "token-from-before-the-claim"])
+async def test_an_unused_session_is_refused_and_nothing_rotates(client, sessions, monkeypatch, with_iat):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_MINUTES", 120)
+    user = await _user(sessions, f"idle-cy-{int(with_iat)}")
+    unused = await _token_last_used(sessions, user, timedelta(minutes=121), with_iat=with_iat)
+    used = await _token_last_used(sessions, user, timedelta(minutes=119), with_iat=with_iat)
+
+    refused = await _refresh(client, unused)
+    allowed = await _refresh(client, used)
+
+    assert refused.status_code == 401, refused.text
+    assert "not used for a while" in refused.json()["detail"]
+    assert (await _record(sessions, unused)).rotated_to_id is None
+    assert allowed.status_code == 200, allowed.text
+
+
+async def test_a_session_in_use_is_never_idle(client, sessions, monkeypatch):
+    """Each refresh issues a token dated now, so refreshing keeps the session alive."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_MINUTES", 120)
+    user = await _user(sessions, "idle-dee")
+    token = await _token_last_used(sessions, user, timedelta(minutes=100))
+    for _ in range(3):
+        resp = await _refresh(client, token)
+        assert resp.status_code == 200, resp.text
+        token = resp.json()["refresh_token"]
+
+
+def test_a_timeout_shorter_than_an_access_token_is_raised_to_one_that_can_work(monkeypatch):
+    """A working session refreshes only when its access token runs out: a shorter idle time would end it."""
+    from app.core import security
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_MINUTES", 30)
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_MINUTES", 0)
+    assert security.idle_timeout_minutes() == 0
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_MINUTES", 10)
+    assert security.idle_timeout_minutes() == 35
+    now = datetime.now(timezone.utc)
+    assert security.session_has_been_idle_too_long(now - timedelta(minutes=31), now=now) is False
+    assert security.session_has_been_idle_too_long(now - timedelta(minutes=36), now=now) is True
+    monkeypatch.setattr(settings, "SESSION_IDLE_TIMEOUT_MINUTES", 240)
+    assert security.idle_timeout_minutes() == 240
+
+
+def test_an_issue_time_that_cannot_be_read_never_ends_a_session():
+    from app.core import security
+
+    now = datetime.now(timezone.utc)
+    for claims in ({}, {"iat": "yesterday"}, {"iat": True}, {"iat": 1e30}, {"exp": "soon"}):
+        assert security.refresh_token_issued_at(claims, now=now) == now
+    # A time in the future is clamped to now.
+    assert security.refresh_token_issued_at({"iat": now.timestamp() + 3600}, now=now) == now
