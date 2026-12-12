@@ -62,6 +62,7 @@ MCP Client config:
 
 from __future__ import annotations
 
+import logging
 import sys
 import os
 from importlib.metadata import version as package_version
@@ -74,7 +75,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
 import client as api
-from config import settings
+from config import disabled_tools, settings
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
@@ -206,7 +207,7 @@ async def ready(_request):  # noqa: ANN001
 # ── Register Tools ────────────────────────────────────────────────────────────
 # Tool modules register through ``MarkedTools``: every tool result then carries the
 # untrusted-content statement even when the tool itself marks nothing (untrusted.finalize).
-marked_tools = MarkedTools(mcp)
+marked_tools = MarkedTools(mcp, disabled=disabled_tools())
 auth.register(marked_tools)
 projects.register(marked_tools)
 runs.register(marked_tools)
@@ -237,6 +238,15 @@ agent_actions.register(marked_tools)    # W15 agent-action queue (read-only)
 agents.register(marked_tools)           # E1.5 agent catalog + single-agent invocations
 activity.register(marked_tools)         # W18 DEV-04 project activity ledger (read-only)
 test_management.register(marked_tools)  # W34 STRAT-11 authored test cases (read-only)
+
+# A name in TESTLOOKUP_MCP_DISABLED_TOOLS that matches no tool switches nothing off:
+# say so, or a misspelt name leaves the tool on with nobody the wiser.
+_UNKNOWN_DISABLED = sorted(disabled_tools() - set(marked_tools.skipped))
+if _UNKNOWN_DISABLED:
+    # A warning goes to stderr, never to stdout: stdout carries the stdio protocol.
+    logging.getLogger("testlookup.mcp").warning(
+        "TESTLOOKUP_MCP_DISABLED_TOOLS names no such tool: %s", ", ".join(_UNKNOWN_DISABLED),
+    )
 
 # ── Register Resources ────────────────────────────────────────────────────────
 registry.register(mcp)

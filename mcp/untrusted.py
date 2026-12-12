@@ -163,8 +163,12 @@ class MarkedTools:
     Everything else (``resource``, ``prompt``, attributes) goes straight to the real server.
     """
 
-    def __init__(self, server: Any) -> None:
+    def __init__(self, server: Any, disabled: frozenset[str] = frozenset()) -> None:
         self._server = server
+        #: Tool names an operator switched off: they are never registered.
+        self._disabled = disabled
+        self.registered: list[str] = []
+        self.skipped: list[str] = []
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._server, name)
@@ -172,9 +176,14 @@ class MarkedTools:
     def tool(self, *args: Any, **kwargs: Any) -> Any:
         import functools
 
-        register = self._server.tool(*args, **kwargs)
-
         def decorate(function: Any) -> Any:
+            name = kwargs.get("name") or function.__name__
+            if name in self._disabled:
+                self.skipped.append(name)
+                return function
+            register = self._server.tool(*args, **kwargs)
+            self.registered.append(name)
+
             @functools.wraps(function)
             async def marked(*call_args: Any, **call_kwargs: Any) -> Any:
                 return finalize(await function(*call_args, **call_kwargs))

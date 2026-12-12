@@ -445,6 +445,32 @@ async def get_with_total(path: ApiPath, params: Optional[dict] = None) -> tuple[
     return body, _last_total.get()
 
 
+class ReadOnlyMode(RuntimeError):
+    """A write was asked for while ``TESTLOOKUP_MCP_READ_ONLY`` is on."""
+
+
+#: POSTs that only read: ``(prefix of the path, its ending)``. Verifying a
+#: compliance pack checks its signature and stores nothing.
+READ_ONLY_POSTS: tuple[tuple[str, str], ...] = (("/api/v1/compliance-packs/", "/verify"),)
+
+
+def _refuse_write_in_read_only(method: str, path: object) -> None:
+    """Refuse a changing request before it is sent when the server is read-only.
+
+    Enforced here, on the four helpers every tool sends a write through, so a
+    tool does not have to remember it and a new tool cannot forget it.
+    """
+    if not settings.mcp_read_only:
+        return
+    text = str(path)
+    if method == "POST" and any(text.startswith(start) and text.endswith(end) for start, end in READ_ONLY_POSTS):
+        return
+    raise ReadOnlyMode(
+        "This TestLookup MCP server is read-only (TESTLOOKUP_MCP_READ_ONLY): nothing was sent "
+        "and nothing was changed. Ask whoever runs the server, or make the change in TestLookup."
+    )
+
+
 async def post(
     path: ApiPath,
     json_body: Optional[dict] = None,
@@ -453,6 +479,7 @@ async def post(
 ) -> Any:
     """POST with the caller's auth. ``extra_headers`` (e.g. Idempotency-Key)
     are sent too, but can never override the auth headers."""
+    _refuse_write_in_read_only("POST", path)
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
@@ -477,6 +504,7 @@ async def post(
 
 async def patch(path: ApiPath, json_body: Optional[dict] = None) -> Any:
     """PATCH helper — identical 401-retry semantics as ``post``."""
+    _refuse_write_in_read_only("PATCH", path)
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
@@ -496,6 +524,7 @@ async def patch(path: ApiPath, json_body: Optional[dict] = None) -> Any:
 
 async def put(path: ApiPath, json_body: Optional[dict] = None) -> Any:
     """PUT helper — used by config upserts (feature flags, quotas)."""
+    _refuse_write_in_read_only("PUT", path)
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
@@ -541,6 +570,8 @@ def error_payload(exc: Exception) -> dict[str, Any]:
     validation errors (422) — instead of a stack trace.
     """
     payload: dict[str, Any] = {"ok": False, "error": str(exc)}
+    if isinstance(exc, ReadOnlyMode):
+        payload["code"] = "read_only"
     if isinstance(exc, httpx.HTTPError):
         mark_backend_failure()
     if isinstance(exc, httpx.TimeoutException):
@@ -573,6 +604,7 @@ def error_payload(exc: Exception) -> dict[str, Any]:
 
 async def delete(path: ApiPath) -> None:
     """DELETE helper — most endpoints return 204 No Content."""
+    _refuse_write_in_read_only("DELETE", path)
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
