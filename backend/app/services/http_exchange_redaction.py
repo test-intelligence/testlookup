@@ -49,7 +49,13 @@ from typing import TYPE_CHECKING, Any, Optional
 from urllib.parse import quote, unquote_plus
 
 from app.services import http_exchange_vocab as vocab
-from app.services.redaction_service import REDACTED, SENSITIVE_KEYS, is_log_secret_name, redact_text
+from app.services.redaction_service import (
+    REDACTED,
+    SENSITIVE_KEYS,
+    is_log_secret_name,
+    is_sensitive_key,
+    redact_text,
+)
 from app.services.run_context_vocab import TOKEN_SHAPES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only (schemas imports this module lazily)
@@ -113,10 +119,16 @@ def _path_token_pass(path: str) -> str:
 def _key_is_secret(key: str) -> bool:
     """A JSON / form key named like a secret: ``redaction_service.SENSITIVE_KEYS`` or its log rule
     (``is_log_secret_name``: exact names + the ``_token`` / ``_secret`` … suffixes), on the key
-    lower-cased with ``-`` read as ``_``, and on its camelCase split (``apiKey`` → ``api_key``)."""
+    lower-cased with ``-`` read as ``_``, and on its camelCase split (``apiKey`` → ``api_key``).
+
+    Also every name the shared rule knows (``redaction_service.is_sensitive_key``): it holds names neither
+    list above does, such as ``pwd``, ``dsn``, ``connection_string`` and ``password`` in other languages.
+    The two are joined, so a name this function already caught is still caught."""
     plain = key.lower().replace("-", "_")
     snake = _CAMEL_BOUNDARY.sub("_", key).lower().replace("-", "_")
-    return any(name in SENSITIVE_KEYS or is_log_secret_name(name) for name in (plain, snake))
+    return is_sensitive_key(key) or any(
+        name in SENSITIVE_KEYS or is_log_secret_name(name) for name in (plain, snake)
+    )
 
 
 def _redact_json_pair(match: re.Match[str]) -> str:
