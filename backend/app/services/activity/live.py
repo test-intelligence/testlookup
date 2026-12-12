@@ -36,6 +36,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
 from app.db.redis_client import get_redis
+from app.services.webhook_diagnostics import public_activity_context
 from app.services.activity.live_vocab import (
     HEARTBEAT_SECONDS,
     MAX_PAYLOAD_BYTES,
@@ -421,6 +422,13 @@ async def _sleep(seconds: float) -> None:
 
 def sse_frame(event_name: str, data: str, frame_id: Optional[str] = None) -> str:
     """One ``text/event-stream`` frame. ``data`` is one line of JSON."""
+    if event_name == "activity" and '"webhook.circuit_opened"' in data:
+        # Both replay and live polling can receive a pre-upgrade snapshot
+        # already serialized in Redis. Publish the same context as the REST feed.
+        payload = json.loads(data)
+        if payload.get("event_type") == "webhook.circuit_opened":
+            payload["context"] = public_activity_context(payload["event_type"], payload.get("context"))
+            data = encode_payload(payload)
     id_line = f"id: {frame_id}\n" if frame_id is not None else ""
     return f"event: {event_name}\n{id_line}data: {data}\n\n"
 

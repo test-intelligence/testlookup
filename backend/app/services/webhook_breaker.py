@@ -51,6 +51,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import ProjectMember, User, UserRole, WebhookSubscription
 from app.services.activity.service import ActorRef, record
+from app.services.webhook_diagnostics import REENABLE_HINT as REENABLE_HINT
+from app.services.webhook_diagnostics import paused_notification_body, public_failure_reason
 
 logger = structlog.get_logger("services.webhook_breaker")
 
@@ -62,10 +64,6 @@ TERMINAL_FAILURE_STATUSES = ("FAILED", "DLQ")
 WEBHOOK_DISABLED_REASONS = ("circuit_open", "manual")
 CIRCUIT_OPEN: Final = WEBHOOK_DISABLED_REASONS[0]
 MANUAL: Final = WEBHOOK_DISABLED_REASONS[1]
-
-#: The body's last sentence (the page is in-app, so no link is sent).
-REENABLE_HINT = "Fix the receiver, then Re-enable it in Settings › Outbound webhooks."
-
 
 @dataclass(frozen=True)
 class BreakerTrip:
@@ -206,14 +204,14 @@ async def stage_circuit_opened(db: AsyncSession, trip: BreakerTrip) -> None:
                 context={
                     "count": trip.consecutive_failures,
                     "threshold": trip.breaker_threshold,
-                    "error": (trip.last_error or "")[:200],
+                    "error": public_failure_reason(trip.last_error),
                 },
             )
             # The session does not autoflush: write the row inside the
             # savepoint so a failure below takes it back too.
             await db.flush()
             recipients = await _recipients(db, trip)
-            body = "\n\n".join(part for part in ((trip.last_error or "").strip()[:500], REENABLE_HINT) if part)
+            body = paused_notification_body(trip.last_error)
             await manager.stage_explicit_notification_deliveries(
                 db,
                 project_id=trip.project_id,
