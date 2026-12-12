@@ -30,6 +30,7 @@ from app.models.postgres import (
     User,
 )
 
+from app.services.csv_safe import neutralise_csv_value
 from app.services.redaction_service import redact_dict, redact_value  # noqa: F401
 
 logger = logging.getLogger("services.audit_dashboard")
@@ -478,7 +479,4 @@ async def export_audit_csv(
 
 def _csv_text(value: object) -> str:
     """Keep exported audit values structurally valid and spreadsheet-inert."""
-    text = str(value or "")
-    if text.lstrip().startswith(("=", "+", "-", "@", "\t", "\r")):
-        return "'" + text
-    return text
+    return neutralise_csv_value(value)
