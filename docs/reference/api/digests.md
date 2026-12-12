@@ -20,7 +20,7 @@ that view would receive. The view is checked for THIS caller in THIS
 project with the subscription rule: another project's view, a teammate's
 private view and a layout row all answer the same 422.
 
-Source: [backend/app/routers/digests.py:323](../../../backend/app/routers/digests.py#L323).
+Source: [backend/app/routers/digests.py:299](../../../backend/app/routers/digests.py#L299).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -141,7 +141,7 @@ List Subscriptions
 
 List current user's digest subscriptions.
 
-Source: [backend/app/routers/digests.py:40](../../../backend/app/routers/digests.py#L40).
+Source: [backend/app/routers/digests.py:58](../../../backend/app/routers/digests.py#L58).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -223,7 +223,7 @@ cannot see it. It is verified explicitly: the delivery task reads
 unvalidated row is a standing instruction to mail another tenant's digest
 on a schedule.
 
-Source: [backend/app/routers/digests.py:54](../../../backend/app/routers/digests.py#L54).
+Source: [backend/app/routers/digests.py:70](../../../backend/app/routers/digests.py#L70).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -320,12 +320,6 @@ Declared Python handler arguments (includes exact role/guard options):
 sub_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
-Direct handler error branches (dependency/service errors can add others):
-
-```python
-HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Subscription not found')
-```
-
 ### Declared wire contract
 
 References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
@@ -390,7 +384,7 @@ Get Subscription
 
 Get a single subscription.
 
-Source: [backend/app/routers/digests.py:161](../../../backend/app/routers/digests.py#L161).
+Source: [backend/app/routers/digests.py:177](../../../backend/app/routers/digests.py#L177).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -398,12 +392,6 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 sub_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
-```
-
-Direct handler error branches (dependency/service errors can add others):
-
-```python
-HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Subscription not found')
 ```
 
 ### Declared wire contract
@@ -477,7 +465,7 @@ Update Subscription
 
 Update a digest subscription (own subscriptions only).
 
-Source: [backend/app/routers/digests.py:181](../../../backend/app/routers/digests.py#L181).
+Source: [backend/app/routers/digests.py:189](../../../backend/app/routers/digests.py#L189).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -485,12 +473,6 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 sub_id: uuid.UUID, payload: DigestSubscriptionUpdate, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
-```
-
-Direct handler error branches (dependency/service errors can add others):
-
-```python
-HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Subscription not found')
 ```
 
 ### Declared wire contract
@@ -574,7 +556,7 @@ Pause Subscription
 
 Pause digest delivery without deleting.
 
-Source: [backend/app/routers/digests.py:274](../../../backend/app/routers/digests.py#L274).
+Source: [backend/app/routers/digests.py:266](../../../backend/app/routers/digests.py#L266).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -582,12 +564,6 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 sub_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
-```
-
-Direct handler error branches (dependency/service errors can add others):
-
-```python
-HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Subscription not found')
 ```
 
 ### Declared wire contract
@@ -661,7 +637,7 @@ Resume Subscription
 
 Resume a paused subscription.
 
-Source: [backend/app/routers/digests.py:296](../../../backend/app/routers/digests.py#L296).
+Source: [backend/app/routers/digests.py:280](../../../backend/app/routers/digests.py#L280).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -669,12 +645,6 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 sub_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
-```
-
-Direct handler error branches (dependency/service errors can add others):
-
-```python
-HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Subscription not found')
 ```
 
 ### Declared wire contract

@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user
+from app.core.deps import _api_key_bound_project, get_current_active_user
 from app.db.postgres import get_db
 from app.models.postgres import DigestSubscription, User
 from app.models.schemas import (
@@ -37,6 +37,24 @@ def _refused(exc: DigestScopeError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
 
 
+def _owned_subscriptions(user: User) -> Select[tuple[DigestSubscription]]:
+    query = select(DigestSubscription).where(DigestSubscription.user_id == user.id)
+    project_id = _api_key_bound_project(user)
+    if project_id is not None:
+        query = query.where(DigestSubscription.project_id == project_id)
+    return query
+
+
+async def _subscription_or_404(
+    db: AsyncSession, user: User, sub_id: uuid.UUID,
+) -> DigestSubscription:
+    result = await db.execute(_owned_subscriptions(user).where(DigestSubscription.id == sub_id))
+    sub = result.scalar_one_or_none()
+    if sub is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    return sub
+
+
 @router.get("/subscriptions", response_model=list[DigestSubscriptionResponse])
 async def list_subscriptions(
     db: AsyncSession = Depends(get_db),
@@ -44,9 +62,7 @@ async def list_subscriptions(
 ):
     """List current user's digest subscriptions."""
     result = await db.execute(
-        select(DigestSubscription)
-        .where(DigestSubscription.user_id == current_user.id)
-        .order_by(DigestSubscription.created_at.desc())
+        _owned_subscriptions(current_user).order_by(DigestSubscription.created_at.desc())
     )
     return await decorate_subscriptions(db, result.scalars().all())
 
@@ -165,15 +181,7 @@ async def get_subscription(
     current_user: User = Depends(get_current_active_user),
 ):
     """Get a single subscription."""
-    result = await db.execute(
-        select(DigestSubscription).where(
-            DigestSubscription.id == sub_id,
-            DigestSubscription.user_id == current_user.id,
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    sub = await _subscription_or_404(db, current_user, sub_id)
     await decorate_subscriptions(db, [sub])
     return sub
 
@@ -186,15 +194,7 @@ async def update_subscription(
     current_user: User = Depends(get_current_active_user),
 ):
     """Update a digest subscription (own subscriptions only)."""
-    result = await db.execute(
-        select(DigestSubscription).where(
-            DigestSubscription.id == sub_id,
-            DigestSubscription.user_id == current_user.id,
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    sub = await _subscription_or_404(db, current_user, sub_id)
 
     update_data = payload.model_dump(exclude_unset=True)
 
@@ -257,15 +257,7 @@ async def delete_subscription(
     current_user: User = Depends(get_current_active_user),
 ):
     """Delete (unsubscribe from) a digest subscription."""
-    result = await db.execute(
-        select(DigestSubscription).where(
-            DigestSubscription.id == sub_id,
-            DigestSubscription.user_id == current_user.id,
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    sub = await _subscription_or_404(db, current_user, sub_id)
     await db.delete(sub)
     await db.commit()
     return None
@@ -278,15 +270,7 @@ async def pause_subscription(
     current_user: User = Depends(get_current_active_user),
 ):
     """Pause digest delivery without deleting."""
-    result = await db.execute(
-        select(DigestSubscription).where(
-            DigestSubscription.id == sub_id,
-            DigestSubscription.user_id == current_user.id,
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    sub = await _subscription_or_404(db, current_user, sub_id)
     sub.is_paused = True
     await db.commit()
     await db.refresh(sub)
@@ -300,15 +284,7 @@ async def resume_subscription(
     current_user: User = Depends(get_current_active_user),
 ):
     """Resume a paused subscription."""
-    result = await db.execute(
-        select(DigestSubscription).where(
-            DigestSubscription.id == sub_id,
-            DigestSubscription.user_id == current_user.id,
-        )
-    )
-    sub = result.scalar_one_or_none()
-    if not sub:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
+    sub = await _subscription_or_404(db, current_user, sub_id)
     sub.is_paused = False
     delta = timedelta(days=1) if sub.schedule == "DAILY" else timedelta(weeks=1)
     sub.next_delivery_at = datetime.now(timezone.utc) + delta

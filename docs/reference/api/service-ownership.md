@@ -213,7 +213,7 @@ Resolve Cluster Ownership Endpoint
 
 Resolve the probable owner for a specific failure cluster.
 
-Source: [backend/app/routers/ownership.py:523](../../../backend/app/routers/ownership.py#L523).
+Source: [backend/app/routers/ownership.py:528](../../../backend/app/routers/ownership.py#L528).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1228,7 +1228,7 @@ Delete Team Channel
 Remove a team's notification channel (QA_LEAD+). Transition events
 for that team's tests fall back to the project default channels.
 
-Source: [backend/app/routers/ownership.py:495](../../../backend/app/routers/ownership.py#L495).
+Source: [backend/app/routers/ownership.py:500](../../../backend/app/routers/ownership.py#L500).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1330,6 +1330,7 @@ project_id: uuid.UUID, team_name: str, payload: TeamChannelUpsert, db: AsyncSess
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
+HTTPException(status_code=422, detail='Enter a target for a new channel or a change of channel type.')
 HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail='team_name must be 1-255 characters')
 ```
 

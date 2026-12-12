@@ -31,10 +31,11 @@ from app.core.agent_principals import (
     PRINCIPAL_AGENT,
     PRINCIPAL_HUMAN,
     is_agent,
+    load_agent_scope,
     sponsor_grants,
     sponsor_is_usable,
 )
-from app.core.permissions import AGENT_FORBIDDEN, Permission
+from app.core.permissions import AGENT_FORBIDDEN, Permission, granted
 from app.core.security import get_password_hash
 from app.models.postgres import (
     AgentPermissionGrant,
@@ -433,6 +434,10 @@ async def mint_agent_key(
     if member is None:
         raise AgentPrincipalError(422, "The agent is not registered for that project")
     sponsor = await _load_sponsor(db, agent.sponsor_user_id)
+    if "stream:write" in wanted:
+        scope = await load_agent_scope(db, agent, project_id)
+        if not granted(scope.write, Permission.RUN_INGEST):
+            raise AgentPrincipalError(422, "The stream:write scope requires run.ingest in this project")
     expires_at = _now() + timedelta(days=expires_days)
     if agent.agent_expires_at is not None:
         agent_end = agent.agent_expires_at

@@ -44,7 +44,8 @@ STREAMING_KEY_TTL_SECONDS = 30
 
 #: Prefix for cached credential->project entries. Shared with
 #: ``forget_streaming_key_hash`` so revocation and lookup cannot drift apart.
-STREAMING_KEY_PREFIX = "testlookup:live:key-project:"
+# Older entries also included agent credentials, which must be rechecked on every event.
+STREAMING_KEY_PREFIX = "testlookup:live:key-project:human:"
 
 
 def streaming_key_cache_key(api_key: str) -> str:

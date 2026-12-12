@@ -8307,7 +8307,8 @@ class TeamChannelUpsert(BaseModel):
     """Create/replace the notification channel for one ownership team
     (PMF US-7.3). The team is keyed by name in the URL path."""
     channel_type: str = Field(..., pattern="^(email|slack|teams)$")
-    target: str = Field(..., min_length=1, max_length=2000)  # webhook URL or email address
+    target: Optional[str] = Field(default=None, min_length=1, max_length=2000,
+                                  description="Webhook URL or email address. Omit to keep an existing webhook of the same type.")
     is_active: bool = True
 
 
@@ -8317,11 +8318,18 @@ class TeamChannelResponse(BaseModel):
     project_id: uuid.UUID
     team_name: str
     channel_type: str
-    target: str
+    target: Optional[str] = Field(description="Email address for email channels. Webhook URLs are write-only.")
     is_active: bool
     created_at: datetime
     updated_at: Optional[datetime] = None
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def hide_webhook_target(self):
+        # Older clients could store a webhook URL under the email channel type.
+        if self.channel_type != "email" or (self.target and re.search(r"https?:|//", self.target, re.I)):
+            self.target = None
+        return self
 
 
 # ── Saved Views & Digest Schemas (ENT-05) ────────────────────────────────────
