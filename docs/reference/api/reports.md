@@ -12,12 +12,12 @@ Email one consolidated report to the caller's account mailbox using current per-
 
 Source: [backend/app/routers/consolidated_reports.py:87](../../../backend/app/routers/consolidated_reports.py#L87).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-request: Request, body: ConsolidatedReportRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+request: Request, body: ConsolidatedReportRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.VIEWER))
 ```
 
 Direct handler error branches (dependency/service errors can add others):

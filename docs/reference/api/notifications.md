@@ -726,7 +726,7 @@ Update Email Report Content
 
 Source: [backend/app/routers/notifications.py:218](../../../backend/app/routers/notifications.py#L218).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
@@ -821,7 +821,7 @@ Get Email Report Roles
 
 Project role policies with each role's supported email topics.
 
-Source: [backend/app/routers/notifications.py:237](../../../backend/app/routers/notifications.py#L237).
+Source: [backend/app/routers/notifications.py:246](../../../backend/app/routers/notifications.py#L246).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_project_role.<locals>._check`.
 
@@ -902,7 +902,7 @@ Update Email Report Role
 
 
 
-Source: [backend/app/routers/notifications.py:247](../../../backend/app/routers/notifications.py#L247).
+Source: [backend/app/routers/notifications.py:256](../../../backend/app/routers/notifications.py#L256).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_project_role.<locals>._check`.
 
@@ -1000,7 +1000,7 @@ Get Transition Policy
 The project's transition-notification policy. A missing row means
 the new-project defaults apply (transitions ON, per-run spam OFF).
 
-Source: [backend/app/routers/notifications.py:271](../../../backend/app/routers/notifications.py#L271).
+Source: [backend/app/routers/notifications.py:280](../../../backend/app/routers/notifications.py#L280).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1086,7 +1086,7 @@ W09 NTF-02: records ``notification_policy.updated`` (outcome mode, the same
 transaction as the upsert) when a field changed or the PUT created the
 project's row; a PUT that changes nothing on an existing row records nothing.
 
-Source: [backend/app/routers/notifications.py:309](../../../backend/app/routers/notifications.py#L309).
+Source: [backend/app/routers/notifications.py:318](../../../backend/app/routers/notifications.py#L318).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1177,7 +1177,7 @@ Send Test
 
 
 
-Source: [backend/app/routers/notifications.py:436](../../../backend/app/routers/notifications.py#L436).
+Source: [backend/app/routers/notifications.py:445](../../../backend/app/routers/notifications.py#L445).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

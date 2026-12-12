@@ -5,12 +5,14 @@ import uuid
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.deps import get_current_active_user
 from app.db.postgres import get_db
-from app.models.postgres import Project, ProjectMember, TestCase as Case, TestRun as Run, TestSuiteOwner as Owner, User, UserRole
+from app.models.postgres import (
+    Project, ProjectActivityEvent, ProjectMember, TestCase as Case, TestRun as Run, TestSuiteOwner as Owner, User, UserRole,
+)
 from app.routers.notifications import router
 from app.services.notification.report_content import recipient_sections_batch, save_preference
 from app.services.notification.suite_owner_email import prepare_suite_owner_email
@@ -63,6 +65,11 @@ async def test_role_policy_personal_choices_and_current_project_membership(db):
         assert (await client.put(personal, json={"sections": ["failures"]})).status_code == 422
         assert (await client.put(personal, json={"sections": ["results", "trends"]})).status_code == 200
         assert (await client.get(personal)).json()["selected_sections"] == ["results", "trends"]
+        assert (await client.put(personal, json={"sections": ["results", "trends"]})).status_code == 200
+        events = (await db.scalars(select(ProjectActivityEvent).where(
+            ProjectActivityEvent.project_id == project.id, ProjectActivityEvent.event_type == "notification_pref.updated",
+        ))).all()
+        assert len(events) == 1 and events[0].entity_label == "Email report sections"
         actor = lead
         assert (await client.get(personal)).json()["can_manage_roles"]
         before = (await client.get(roles)).json()["roles"]

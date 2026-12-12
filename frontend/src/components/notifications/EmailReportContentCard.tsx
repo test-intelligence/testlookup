@@ -61,7 +61,7 @@ function SectionEditor({ available, selected, usingDefaults, save, reset }: Edit
         onClick={() => void persist(reset)}>Use role defaults</button>}
       <span role="status" className="text-xs text-[var(--color-text-muted)]">{message}</span>
     </div>
-    {error && <p role="alert" className="text-sm text-[var(--status-failed)]">{error}</p>}
+    {error && <p role="alert" className="text-sm text-[var(--ui-danger-ink)]">{error}</p>}
   </div>
 }
 
@@ -76,7 +76,7 @@ function PersonalEditor({ projectId, userId }: { projectId: string; userId: stri
   }
   return <div className="space-y-3">
     <p className="text-sm text-[var(--color-text-secondary)]">{data.roles.map(roleLabel).join(' + ')} · {data.using_defaults ? 'Using role defaults' : 'Using your selection'}</p>
-    <p className="text-xs text-[var(--color-text-muted)]">Each email includes the selected sections it has data for. Failure messages and AI summaries can mention related tests or builds.</p>
+    <p className="text-xs text-[var(--color-text-muted)]">Each email includes the selected sections it has data for. Failure messages and summaries can mention related tests or builds.</p>
     <SectionEditor key={data.available_sections.join(',')} available={data.available_sections} selected={data.selected_sections}
       usingDefaults={data.using_defaults} save={store} reset={() => store(null)} />
     {data.can_manage_roles && <Link to="/settings/notifications" className="text-xs text-[var(--color-accent)] underline">Manage sections by role</Link>}

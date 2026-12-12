@@ -47,7 +47,7 @@ function ProjectSuites({ id, userId, suites, onChange }: {
       : policy.data && !allowed && <p className={muted}>{eligible
         ? 'Enable Suite breakdown in My email report sections to select individual suites.'
         : 'Suite breakdown is unavailable for this project.'}</p>}
-    {filtered && !allowed && <p role="alert" className="text-sm text-[var(--status-failed)]">
+    {filtered && !allowed && <p role="alert" className="text-sm text-[var(--ui-danger-ink)]">
       The selected suites cannot be included with your current settings. Choose All suites or remove this project.
     </p>}
     {filtered && <>
@@ -65,7 +65,7 @@ function ProjectSuites({ id, userId, suites, onChange }: {
         onClick={() => onChange([...suites, ''])}>Add suite</button>
       {options.error && <p className={muted}>Suggestions are unavailable. You can still enter an exact suite name.</p>}
       {new Set(suites.map(name => name.trim().toLowerCase())).size !== suites.length &&
-        <p role="alert" className="text-sm text-[var(--status-failed)]">Each suite name must be unique within this project.</p>}
+        <p role="alert" className="text-sm text-[var(--ui-danger-ink)]">Each suite name must be unique within this project.</p>}
     </>}
   </div>
 }
@@ -141,7 +141,7 @@ function ConsolidatedForm({ userId, email }: { userId: string; email: string }) 
       </button>
     </fieldset>
     {success && <p role="status" className={muted}>{success}</p>}
-    {error && <p role="alert" className="text-sm text-[var(--status-failed)]">{error}</p>}
+    {error && <p role="alert" className="text-sm text-[var(--ui-danger-ink)]">{error}</p>}
   </form>
 }
 

@@ -215,7 +215,10 @@ async def get_email_report_content(
     return (await _personal_report_settings(db, user, project_id)).response(user)
 
 
-@router.put("/projects/{project_id}/email-report-content", response_model=EmailReportContentResponse)
+@router.put(
+    "/projects/{project_id}/email-report-content", response_model=EmailReportContentResponse,
+    dependencies=[Depends(require_role(UserRole.VIEWER))],
+)
 async def update_email_report_content(
     project_id: uuid.UUID, payload: EmailReportContentUpdate,
     db: AsyncSession = Depends(get_db), user: User = Depends(require_project_access()),
@@ -225,6 +228,12 @@ async def update_email_report_content(
         raise HTTPException(status_code=422, detail="The selection includes sections unavailable to your role in this project.")
     await report_content.save_preference(db, user.id, project_id, payload.sections)
     result = (await _personal_report_settings(db, user, project_id)).response(user)
+    if result.using_defaults != settings.using_defaults or frozenset(result.selected_sections) != settings.selected:
+        await record_activity(
+            db, project_id=project_id, event_type="notification_pref.updated", actor=ActorRef.from_user(user),
+            entity_id=user.id, entity_label="Email report sections",
+            context={"changed": "email report sections updated", "channel": "email"},
+        )
     await db.commit()
     return result
 

@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.analytics_errors import analytics_error_contract
 from app.core.analytics_read_layer import enforce_rate_limit
-from app.core.deps import _api_key_bound_project, get_current_active_user
+from app.core.deps import _api_key_bound_project, require_role
 from app.db.postgres import get_db, release_read_connection
-from app.models.postgres import Project, User
+from app.models.postgres import Project, User, UserRole
 from app.models.viz_contracts import MAX_SUITES, MAX_SUITE_NAME_LENGTH
 from app.routers.reports import RELAY_TIMEOUT, _relay_status
 from app.services import report_service
@@ -88,7 +88,7 @@ async def _account_scope(
 @analytics_error_contract
 async def email_consolidated_report(
     request: Request, body: ConsolidatedReportRequest, db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(require_role(UserRole.VIEWER)),
 ):
     """Email one consolidated report to the caller's account mailbox using current per-project content selections."""
     from app.services.consolidated_email_report import (
