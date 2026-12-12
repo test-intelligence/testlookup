@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 import chromadb
 from chromadb.config import Settings as ChromaSettings
@@ -51,11 +51,30 @@ def get_chroma_client(host: Optional[str] = None, port: Optional[int] = None):
         host: Override for ``settings.CHROMA_HOST``.
         port: Override for ``settings.CHROMA_PORT``.
     """
-    return chromadb.HttpClient(
-        host=host or settings.CHROMA_HOST,
-        port=port or settings.CHROMA_PORT,
-        settings=ChromaSettings(anonymized_telemetry=False),
-    )
+    return chromadb.HttpClient(**client_arguments(host, port))
+
+
+def client_arguments(host: Optional[str] = None, port: Optional[int] = None) -> dict[str, Any]:
+    """What the ChromaDB client is built with: the address, and the link's protection.
+
+    ``CHROMA_SSL`` turns on https, ``CHROMA_AUTH_TOKEN`` is sent as a bearer
+    token and ``CHROMA_CA_BUNDLE`` names the CA file the server's certificate
+    is verified with. With none set the link is what it always was.
+    """
+    options: dict[str, Any] = {"anonymized_telemetry": False}
+    ca_bundle = (settings.CHROMA_CA_BUNDLE or "").strip()
+    if ca_bundle:
+        options["chroma_server_ssl_verify"] = ca_bundle
+    arguments: dict[str, Any] = {
+        "host": host or settings.CHROMA_HOST,
+        "port": port or settings.CHROMA_PORT,
+        "ssl": bool(settings.CHROMA_SSL),
+        "settings": ChromaSettings(**options),
+    }
+    token = (settings.CHROMA_AUTH_TOKEN or "").strip()
+    if token:
+        arguments["headers"] = {"Authorization": f"Bearer {token}"}
+    return arguments
 
 
 async def get_configured_chroma_client():
