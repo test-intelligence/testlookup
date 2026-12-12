@@ -98,9 +98,9 @@ variable "endpoint_public_access" {
 }
 
 variable "enable_network_policy" {
-  description = "Make the VPC CNI enforce Kubernetes NetworkPolicy (addon setting enableNetworkPolicy). When false, EKS stores the policies and applies none of them. Turn it on for any cluster that other workloads share: without it nothing isolates the data stores. The aws-eks overlay admits the load balancer to the frontend, backend and MCP pods; if you render your own manifests, admit the ALB subnets (output public_subnet_cidrs) to allow-frontend and allow-backend first, or the application stops answering through the ALB. Needs VPC CNI v1.14 or later."
+  description = "Make the VPC CNI enforce Kubernetes NetworkPolicy (addon setting enableNetworkPolicy). This defaults on because EKS otherwise stores the policies and applies none of them, leaving the unauthenticated model and data services reachable from other workloads. Production plans reject false. The supported deploy-k8s.sh AWS path requires the ALB subnets (output public_subnet_cidrs) and admits only those sources to frontend, backend and MCP; a plain aws-eks render remains fail-closed. Needs VPC CNI v1.14 or later. This does not enable VPC CNI strict startup mode."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "require_imdsv2" {

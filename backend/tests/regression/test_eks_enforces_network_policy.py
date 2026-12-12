@@ -1,13 +1,18 @@
-"""The shipped AWS Terraform can enforce NetworkPolicy and locks down node metadata.
+"""The shipped AWS Terraform enforces NetworkPolicy and locks down node metadata.
 
-NetworkPolicy remains an opt-in switch because it cannot be turned on for a
-running cluster without preparation:
+NetworkPolicy defaults on because the unauthenticated model and data services
+depend on it for isolation:
 
 * ``enable_network_policy`` sets ``enableNetworkPolicy = "true"`` on the
   ``vpc-cni`` addon. The AWS VPC CNI accepts every NetworkPolicy object and
   enforces none of them until that setting is on. Once it is on,
-  ``default-deny-all`` really applies, so the policies must first admit the
-  load balancer to the frontend and backend pods.
+  ``default-deny-all`` really applies, so the guarded AWS deploy path injects
+  the validated load-balancer subnet rules before it renders or applies.
+* Every shipped environment enables the switch explicitly, and the EKS module
+  refuses a production plan that tries to disable it. Non-production upgrades
+  can still opt out temporarily while their ingress rules are prepared.
+* The Terraform enables the policy feature without implicitly selecting VPC
+  CNI strict startup mode; the guides distinguish standard and strict startup.
 Node metadata hardening is mandatory. ``require_imdsv2`` remains as a
 compatibility input fixed to true and starts nodes from a launch template that
 requires IMDSv2 with a hop limit of 1, so a pod off the host network cannot ask
@@ -21,9 +26,11 @@ The rules pinned here:
   group sets.
 * The root and EKS modules default metadata hardening to true and reject false.
 * Every shipped environment explicitly keeps metadata hardening enabled.
-* The optional NetworkPolicy switch changes only the VPC CNI setting.
+* The NetworkPolicy switch defaults on and changes only the VPC CNI setting.
+* Production plans cannot disable NetworkPolicy enforcement.
 * The two deployment guides say that the cluster must enforce NetworkPolicy,
-  name the switch for EKS, AKS and GKE, and document mandatory node hardening.
+  name the switch for EKS, AKS and GKE, distinguish VPC CNI startup modes, and
+  document mandatory node hardening.
 
 Read from the files, not from a plan: nothing here needs AWS or Terraform.
 """
@@ -33,6 +40,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+from k8s_network_policy_contract import admits_from_namespace, policies_for
 
 pytestmark = pytest.mark.regression
 
@@ -78,12 +87,27 @@ def _variables(path: Path) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("where", ["modules/eks/variables.tf", "variables.tf"])
-def test_network_policy_switch_is_off_by_default(where):
+def test_network_policy_switch_is_on_by_default(where):
     declared = _variables(TERRAFORM / where)
     switch = declared["enable_network_policy"]
     assert _setting(switch, "type") == "bool"
-    assert _setting(switch, "default") == "false", (
-        "enable_network_policy must stay opt-in: turning it on changes a running cluster"
+    assert _setting(switch, "default") == "true"
+
+
+def test_production_cannot_disable_network_policy(module):
+    root = _without_comments((TERRAFORM / "main.tf").read_text(encoding="utf-8"))
+    root_eks = _block(root, r'module\s+"eks"')
+    assert _setting(root_eks, "network_policy_required") == 'var.environment == "prod"'
+
+    declared = _variables(TERRAFORM / "modules" / "eks" / "variables.tf")
+    required = declared["network_policy_required"]
+    assert _setting(required, "type") == "bool"
+    assert _setting(required, "default") == "true"
+
+    cluster = _block(module, r'resource\s+"aws_eks_cluster"\s+"this"')
+    precondition = _block(_block(cluster, r"lifecycle"), r"precondition")
+    assert _setting(precondition, "condition") == (
+        "!var.network_policy_required || var.enable_network_policy"
     )
 
 
@@ -116,6 +140,41 @@ def test_the_switch_turns_network_policy_enforcement_on_for_vpc_cni_only(module)
         r'"vpc-cni"\s*=\s*jsonencode\(\{\s*enableNetworkPolicy\s*=\s*"true"\s*\}\)\s*'
         r'\}\s*:\s*\{\s*\}', module
     ), "addon_configuration_values is not: switch on -> vpc-cni enforcement only, switch off -> nothing"
+
+    assert "NETWORK_POLICY_ENFORCING_MODE" not in module, (
+        "enabling NetworkPolicy must not silently opt existing clusters into strict startup mode"
+    )
+
+
+@pytest.mark.parametrize(
+    ("service", "policy_name", "labels", "port"),
+    [
+        ("ChromaDB", "allow-chromadb", {"app": "testlookup-chromadb"}, 8000),
+        ("Ollama", "allow-ollama", {"app": "testlookup-ollama"}, 11434),
+    ],
+)
+def test_unrelated_namespaces_cannot_reach_unauthenticated_services(
+    service, policy_name, labels, port
+):
+    policies = policies_for("aws-eks")
+    unrelated = {"kubernetes.io/metadata.name": "unrelated"}
+    assert not admits_from_namespace(policies, labels, unrelated, port), (
+        f"an unrelated namespace can reach unauthenticated {service}"
+    )
+
+    policy = next(p for p in policies if p["metadata"]["name"] == policy_name)
+    for rule in policy["spec"]["ingress"]:
+        assert rule.get("from"), f"{policy_name} admits every source"
+        assert all(set(peer) == {"podSelector"} for peer in rule["from"]), (
+            f"{policy_name} admits a namespace or address range"
+        )
+
+    overlay = (ROOT / "k8s" / "overlays" / "aws-eks" / "kustomization.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert f"name: {policy_name}" not in overlay, (
+        f"the aws-eks overlay widens {service}'s base policy"
+    )
 
 
 def test_the_other_addons_are_still_installed(module):
@@ -179,6 +238,9 @@ def test_the_guides_say_the_cluster_must_enforce_network_policy(guide):
     # One switch per managed platform, by the name an operator would search for.
     for switch in ("enableNetworkPolicy", "--network-policy", "Dataplane V2"):
         assert switch in text, f"{guide.name} does not name the switch {switch!r}"
+    for mode in ("`standard` mode", "`strict` mode"):
+        assert mode in text, f"{guide.name} does not explain VPC CNI {mode}"
+    assert "does not implicitly enable strict mode" in text
 
 
 def test_all_shipped_environments_require_imdsv2():
@@ -186,6 +248,14 @@ def test_all_shipped_environments_require_imdsv2():
         text = _without_comments(path.read_text(encoding="utf-8"))
         assert _setting(text, "require_imdsv2") == "true", (
             f"{path.name} disables node hardening"
+        )
+
+
+def test_all_shipped_environments_enable_network_policy():
+    for path in sorted((TERRAFORM / "environments").glob("*.tfvars")):
+        text = _without_comments(path.read_text(encoding="utf-8"))
+        assert _setting(text, "enable_network_policy") == "true", (
+            f"{path.name} disables NetworkPolicy enforcement"
         )
 
 

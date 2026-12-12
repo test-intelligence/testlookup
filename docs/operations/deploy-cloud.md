@@ -20,7 +20,7 @@ Run the script from the repository root, with your kubectl context pointing at t
 scripts/deploy-k8s.sh --cloud=<aws|gcp|azure> --registry=<registry> --image-tag=<tag>
 ```
 
-The script stops if the namespace has no `testlookup-secrets` Secret. It then runs the migration Job with the new backend image, applies the overlay and waits for the rollouts. The other flags are in the [Kubernetes guide](deploy-kubernetes.md#deploy-with-scriptsdeploy-k8ssh).
+For AWS, add the required `--alb-subnet-cidrs` option shown in the [EKS steps](#wire-the-application). The script stops if the namespace has no `testlookup-secrets` Secret. It then runs the migration Job with the new backend image, applies the overlay and waits for the rollouts. The other flags are in the [Kubernetes guide](deploy-kubernetes.md#deploy-with-scriptsdeploy-k8ssh).
 
 ## Deploy from CI
 
@@ -29,19 +29,21 @@ The repository has no workflow that deploys to a cloud. To build one, follow the
 1. Call the reusable workflow `require-verified-sha.yml` with the full commit SHA. It passes only if exactly one successful `ci.yml` run on a push to `main` exists for that commit. It returns the run ID and the name of that run's `verified-images-<sha>` artifact, the digest manifest CI wrote when it published the images. The artifact expires after 14 days.
 2. In a job that `needs` the verifier, download the artifact with `gh run download` and check it with `python3 scripts/release/release_manifest.py validate --expected-source-sha <sha>`.
 3. Run `release_manifest.py materialize --destination-prefix <registry>` to write the digest references the cluster will pull. If that registry is not the one CI pushed to, copy each image there by digest first (for example with `crane copy`).
-4. Run `scripts/deploy-k8s.sh --cloud=<cloud> --release-manifest=<materialized file>`. With a manifest, the script deploys only those digests and afterwards checks every Deployment's image against it.
+4. Run `scripts/deploy-k8s.sh --cloud=<cloud> --release-manifest=<materialized file>`. For AWS, also pass the required `--alb-subnet-cidrs` value described below. With a manifest, the script deploys only those digests and afterwards checks every Deployment's image against it.
 
 Sign in to the cloud with OpenID Connect (`id-token: write`) instead of long-lived keys. To require an approval before each deploy, run the deploy job in a GitHub environment with required reviewers.
 
 ## Before you deploy: NetworkPolicy must be enforced
 
-The manifests isolate the components with NetworkPolicy objects (`default-deny-all`, then one policy per component). **NetworkPolicy must be enforced by the cluster**, and on all three managed platforms that is off unless you ask for it. Without it the API server accepts the policies and nothing applies them, so any pod in the cluster can reach the ChromaDB and Ollama services, which have no authentication, and the cloud metadata address.
+The manifests isolate the components with NetworkPolicy objects (`default-deny-all`, then one policy per component). **NetworkPolicy must be enforced by the cluster.** Managed platforms require an explicit network-plugin setting; the bundled AWS Terraform enables it by default. Without enforcement the API server accepts the policies and nothing applies them, so any pod in the cluster can reach the ChromaDB and Ollama services, which have no authentication, and the cloud metadata address.
 
 | Platform | Switch |
 |---|---|
-| AWS EKS | VPC CNI addon setting `enableNetworkPolicy: "true"` (VPC CNI v1.14 or later). The Terraform in `infra/aws/` has the switch `enable_network_policy`, off by default (see [AWS EKS](#aws-eks) for what must be in place first); on a cluster built another way use `aws eks update-addon --cluster-name <name> --addon-name vpc-cni --configuration-values '{"enableNetworkPolicy":"true"}'` |
+| AWS EKS | VPC CNI addon setting `enableNetworkPolicy: "true"` (VPC CNI v1.14 or later). The Terraform in `infra/aws/` defaults `enable_network_policy` to `true` and rejects `false` for production; on a cluster built another way use `aws eks update-addon --cluster-name <name> --addon-name vpc-cni --configuration-values '{"enableNetworkPolicy":"true"}'` |
 | Azure AKS | `az aks create ... --network-policy azure` (or `calico`, or `cilium` with `--network-dataplane cilium`) |
 | Google GKE | Dataplane V2 (`--enable-dataplane-v2`; always on in Autopilot), or `--enable-network-policy` on a Standard cluster without it |
+
+The bundled Terraform enables the VPC CNI's NetworkPolicy feature but does not change its startup mode. In the default `standard` mode, a new pod starts with allow-all networking until the policy agent installs its rules. In `strict` mode, a new pod starts default-deny; before opting into it, provide policies for every startup dependency, including CoreDNS, and validate controller and node bootstrap traffic. This fix does not implicitly enable strict mode.
 
 How to check a running cluster, and what starts being blocked when you turn enforcement on for an existing install, is in [network policies](deploy-kubernetes.md#network-policies). With enforcement on, a load balancer that sends straight to pod IPs (ALB `target-type: ip`, GKE container-native load balancing) must be allowed in `allow-frontend` and `allow-backend`; the EKS and GKE sections below say which ranges.
 
@@ -55,7 +57,7 @@ How to check a running cluster, and what starts being blocked when you turn enfo
 |---|---|
 | `network` | VPC, subnets across availability zones, NAT |
 | `ecr` | ECR repositories for the backend, frontend and MCP images |
-| `eks` | EKS cluster, managed node group and the core addons. Node metadata hardening is mandatory; `enable_network_policy` remains an opt-in security switch (below) |
+| `eks` | EKS cluster, managed node group and the core addons. Node metadata hardening is mandatory; NetworkPolicy enforcement defaults on and is mandatory in production |
 | `data` | RDS for PostgreSQL 16, Amazon DocumentDB, ElastiCache (Redis OSS 7.1, TLS and auth token), two encrypted S3 buckets, and a Secrets Manager secret with the generated credentials |
 
 ```bash
@@ -69,14 +71,14 @@ aws eks update-kubeconfig --region <region> --name <cluster name>
 
 `validate.sh` needs no AWS account. No CI workflow runs it, so run it yourself after you change `infra/aws/` or the `aws-eks` overlay. The design and cost reasoning are in [`infra/aws/STRATEGY.md`](../../infra/aws/STRATEGY.md); the commands are in [`infra/aws/README.md`](../../infra/aws/README.md).
 
-The `eks` module always requires IMDSv2 with a metadata hop limit of 1. The `require_imdsv2` compatibility input defaults to `true` and cannot be set to `false`. Set it explicitly to `true` in `.tfvars` files so the security requirement remains visible. `enable_network_policy` is still off by default because enabling it on a running cluster needs network-policy preparation. Review the plan before applying either change to an existing cluster.
+The `eks` module always requires IMDSv2 with a metadata hop limit of 1. The `require_imdsv2` compatibility input defaults to `true` and cannot be set to `false`. NetworkPolicy enforcement also defaults to `true`, every shipped `.tfvars` file keeps it explicit, and a production plan fails if it is false. Review the plan before applying either change to an existing cluster because enabling enforcement starts applying every existing policy immediately.
 
 | Variable | Behavior | What must be in place first |
 |---|---|---|
-| `enable_network_policy` | Sets `enableNetworkPolicy` on the VPC CNI addon, so the cluster enforces NetworkPolicy. While it is `false`, every policy in the manifests is stored and none is applied | `default-deny-all` starts applying at once. With ALB `target-type: ip` the load balancer reaches the frontend, backend and MCP pods directly. The `aws-eks` overlay admits it to all three (`allow-frontend`, `allow-backend`, `allow-mcp`) from `0.0.0.0/0`: replace that with the ALB's subnets (Terraform output `public_subnet_cidrs`), which also stops other workloads in the cluster from skipping the load balancer. If you render your own manifests without that overlay, add those rules first, or the application stops answering through the ALB. Label any monitoring namespace as described in [network policies](deploy-kubernetes.md#network-policies). Needs VPC CNI v1.14 or later |
+| `enable_network_policy` | Sets `enableNetworkPolicy` on the VPC CNI addon, so the cluster enforces NetworkPolicy. While it is `false`, every policy in the manifests is stored and none is applied | `default-deny-all` starts applying at once. With ALB `target-type: ip` the load balancer reaches the frontend, backend and MCP pods directly. The checked-in `aws-eks` overlay admits no address range; `deploy-k8s.sh` requires `--alb-subnet-cidrs` and adds only those validated ranges to ports 8080, 8000 and 8002 in a temporary render. Use Terraform output `public_subnet_cidrs`, or the actual ALB subnet CIDRs for an independently provisioned cluster. Label any monitoring namespace as described in [network policies](deploy-kubernetes.md#network-policies). Needs VPC CNI v1.14 or later |
 | `require_imdsv2` | Must remain `true`. Every node starts from a launch template that requires IMDSv2 and sets the metadata hop limit to 1, so a pod off the host network cannot read the node role's credentials | On an existing cluster without the launch template, the plan replaces the managed node group because AWS does not let a node group adopt a launch template in place: every node is recreated and the pods restart. A controller running in a pod can no longer read the region or the VPC id from the instance metadata service: give the AWS Load Balancer Controller its own IAM role (IRSA or EKS Pod Identity) and install it with `--set region=<region> --set vpcId=<vpc id>`; do the same for any other controller that used the node role |
 
-Prepare metadata-dependent controllers before applying this Terraform to an existing cluster, because the mandatory launch template replaces a node group that did not already use it. Turn `enable_network_policy` on once its network rules are ready.
+Prepare metadata-dependent controllers before applying this Terraform to an existing cluster, because the mandatory launch template replaces a node group that did not already use it. Prepare the ingress and monitoring rules before accepting the default `enable_network_policy = true`; a non-production upgrade may temporarily override it to `false`, but production cannot.
 
 ### Wire the application
 
@@ -84,9 +86,16 @@ Prepare metadata-dependent controllers before applying this Terraform to an exis
 2. Object storage: the application reads `MINIO_ENDPOINT`, `MINIO_USE_SSL`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME` and `KNOWLEDGE_DOCS_BUCKET`, and also writes to fixed bucket names (`pipeline-artifacts`, `compliance-packs`, `training-data` by default). Amazon S3 bucket names are global, so those names may be unavailable in your account; the S3 keys in the Terraform secret (`S3_TELEMETRY_BUCKET`, `S3_KNOWLEDGE_BUCKET`) are not read by the application. Until bucket names are fully configurable, the simplest working setup is an S3-compatible store in the cluster (the `minio` Service pattern from the `reference K3s install` overlay), with the Terraform buckets reserved for backups.
 3. DocumentDB implements a subset of the MongoDB API. Test your workload against it, or use MongoDB Atlas or a self-managed MongoDB instead.
 4. In `k8s/overlays/aws-eks/kustomization.yaml`, replace the ACM certificate ARN (`arn:aws:acm:REGION:ACCOUNT:certificate/REPLACE-ME`, on both Ingresses), the ECR image names (`ACCOUNT.dkr.ecr.REGION.amazonaws.com/...`) and the hosts.
-5. Deploy: `scripts/deploy-k8s.sh --cloud=aws --registry=<account>.dkr.ecr.<region>.amazonaws.com --image-tag=<tag>`.
+5. Read the ALB subnet CIDRs from this Terraform root and deploy through the guarded entry point:
 
-The overlay installs a `gp3` StorageClass marked as the cluster default, uses ALB `target-type: ip` with `/health/live` health checks, redirects port 80 to 443, publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version` and `/health/details`, not the whole `/health/` prefix), keeps MCP on the same ALB group with a one-hour idle timeout, and opens the MCP pods' network policy to the ALB (the ALB security group is the perimeter; MCP still requires a bearer token). With `target-type: ip` the ALB also reaches the frontend and backend pods directly, so add the ALB's source range to `allow-frontend` and `allow-backend` ([network policies](deploy-kubernetes.md#network-policies)).
+   ```bash
+   ALB_SUBNET_CIDRS="$(terraform -chdir=infra/aws/terraform output -json public_subnet_cidrs | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)))')"
+   scripts/deploy-k8s.sh --cloud=aws --alb-subnet-cidrs="$ALB_SUBNET_CIDRS" --registry=<account>.dkr.ecr.<region>.amazonaws.com --image-tag=<tag>
+   ```
+
+   For a cluster provisioned independently, pass the CIDR of each actual subnet selected for the ALB (for example, the subnets named by `alb.ingress.kubernetes.io/subnets` or tagged `kubernetes.io/role/elb`) instead of a security-group or client range. Use explicit AWS subnet notation: IPv4 prefixes may be /16 through /28, and IPv6 prefixes may be /44 through /64 in four-bit increments. Public BYOIP subnet ranges remain supported. The script rejects a missing value, bare address, malformed or duplicate network, unsuitable subnet size and unrestricted IPv4 or IPv6 source before any cluster mutation.
+
+The overlay installs a `gp3` StorageClass marked as the cluster default, uses ALB `target-type: ip` with `/health/live` health checks, redirects port 80 to 443, publishes the health endpoints by name (`/health/live`, `/health/ready`, `/health/version` and `/health/details`, not the whole `/health/` prefix), and keeps MCP on the same ALB group with a one-hour idle timeout. The deploy script adds the validated ALB subnet sources to `allow-frontend`, `allow-backend` and `allow-mcp` on their existing application ports; the model and datastore boundaries remain unchanged ([network policies](deploy-kubernetes.md#network-policies)).
 
 ## Google GKE
 

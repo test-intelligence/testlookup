@@ -9,8 +9,10 @@
 #   --cloud=<name>         Required. Selects the kustomize overlay.
 #   --image-tag=<tag>      Override image tag (default: the overlay's, v0.1.0)
 #   --registry=<url>       Override container registry prefix (e.g.
-#   --release-manifest=<path> Deploy only the validated digest manifest.
 #                          123.dkr.ecr.us-east-1.amazonaws.com).
+#   --release-manifest=<path> Deploy only the validated digest manifest.
+#   --alb-subnet-cidrs=<cidrs> Required for AWS. Comma-separated CIDRs of the
+#                          actual ALB subnets (Terraform public_subnet_cidrs).
 #   --namespace=<ns>       Override target namespace (default: testlookup).
 #   --dry-run              Print rendered manifests without applying.
 #   --skip-secrets-check   Don't fail if testlookup-secrets is missing.
@@ -29,12 +31,17 @@ CLOUD=""
 IMAGE_TAG=""
 REGISTRY=""
 RELEASE_MANIFEST=""
+ALB_SUBNET_CIDRS=""
+VALIDATED_ALB_SUBNET_CIDRS=""
+AWS_EKS=0
 NAMESPACE="testlookup"
 DRY_RUN=0
 SKIP_SECRETS_CHECK=0
 LEGACY_MCP_USER=""
 BACKEND_IMAGE=""
 RELEASE_ID=""
+TMP_ROOT=""
+TMP_OVERLAY=""
 
 print_usage() {
   sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
@@ -46,6 +53,7 @@ for arg in "$@"; do
     --image-tag=*)          IMAGE_TAG="${arg#*=}" ;;
     --registry=*)           REGISTRY="${arg#*=}" ;;
     --release-manifest=*)   RELEASE_MANIFEST="${arg#*=}" ;;
+    --alb-subnet-cidrs=*)   ALB_SUBNET_CIDRS="${arg#*=}" ;;
     --namespace=*)          NAMESPACE="${arg#*=}" ;;
     --dry-run)              DRY_RUN=1 ;;
     --skip-secrets-check)   SKIP_SECRETS_CHECK=1 ;;
@@ -69,7 +77,7 @@ if [[ -n "$RELEASE_MANIFEST" ]]; then
 fi
 
 case "$CLOUD" in
-  aws|aws-eks)        OVERLAY="k8s/overlays/aws-eks" ;;
+  aws|aws-eks)        OVERLAY="k8s/overlays/aws-eks"; AWS_EKS=1 ;;
   gcp|gcp-gke|gke)    OVERLAY="k8s/overlays/gcp-gke" ;;
   azure|azure-aks|aks) OVERLAY="k8s/overlays/azure-aks" ;;
   self-hosted|on-prem|k3s|generic) OVERLAY="k8s/overlays/self-hosted" ;;
@@ -87,6 +95,57 @@ esac
 if [[ ! -d "$OVERLAY" ]]; then
   echo "ERROR: overlay directory not found: $OVERLAY" >&2
   echo "       Run this script from the repo root." >&2
+  exit 1
+fi
+
+cleanup_temp_overlay() {
+  [[ -n "$TMP_ROOT" ]] || return 0
+  case "${TMP_ROOT##*/}" in
+    testlookup-kustomize.*) rm -rf -- "$TMP_ROOT" ;;
+    *) echo "WARN: refusing to remove unexpected temporary path: $TMP_ROOT" >&2 ;;
+  esac
+}
+
+prepare_temp_overlay() {
+  [[ -z "$TMP_OVERLAY" ]] || return 0
+  TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/testlookup-kustomize.XXXXXXXX")"
+  # Preserve the complete kustomize resource tree. Every cloud overlay refers
+  # to ../prod, which in turn refers to ../../base; copying only the leaf
+  # overlay makes those resources disappear under the temporary directory.
+  cp -r k8s "$TMP_ROOT/k8s"
+  TMP_OVERLAY="$TMP_ROOT/$OVERLAY"
+}
+
+trap cleanup_temp_overlay EXIT
+
+# The ALB uses target-type ip, so it reaches frontend, backend and MCP pod IPs
+# directly.  Require the actual subnet sources before even reading cluster
+# state; a missing or unsafe value must never fail after namespace creation or
+# any later mutation.  The helper also rejects alternate representations of an
+# unrestricted source, such as the two IPv4 /1 networks.
+if [[ $AWS_EKS -eq 1 ]]; then
+  [[ -n "$ALB_SUBNET_CIDRS" ]] || {
+    echo "ERROR: --alb-subnet-cidrs is required for --cloud=$CLOUD" >&2
+    echo "       Use the Terraform public_subnet_cidrs output or the actual ALB subnet CIDRs." >&2
+    exit 1
+  }
+  command -v python3 >/dev/null 2>&1 \
+    || { echo "ERROR: python3 is required to validate ALB subnet CIDRs" >&2; exit 1; }
+  if ! VALIDATED_ALB_SUBNET_CIDRS="$(
+    python3 scripts/configure-aws-alb-network-policy.py --cidrs "$ALB_SUBNET_CIDRS"
+  )"; then
+    exit 1
+  fi
+
+  # Configure the pristine copy before any kustomize edit command reformats
+  # its kustomization. Image overrides and signed releases reuse this copy.
+  prepare_temp_overlay
+  python3 scripts/configure-aws-alb-network-policy.py \
+    --cidrs "$VALIDATED_ALB_SUBNET_CIDRS" \
+    --kustomization "$TMP_OVERLAY/kustomization.yaml"
+  OVERLAY="$TMP_OVERLAY"
+elif [[ -n "$ALB_SUBNET_CIDRS" ]]; then
+  echo "ERROR: --alb-subnet-cidrs is valid only with --cloud=aws or --cloud=aws-eks" >&2
   exit 1
 fi
 
@@ -150,17 +209,6 @@ fi
 # The image name every manifest under k8s/base uses (the published release
 # images); overlays key their `images:` entries by it.
 BASE_IMAGE_PREFIX="ghcr.io/test-intelligence/testlookup"
-TMP_ROOT=""
-TMP_OVERLAY=""
-
-prepare_temp_overlay() {
-  TMP_ROOT="$(mktemp -d)"
-  # Preserve the complete kustomize resource tree. Every cloud overlay refers
-  # to ../prod, which in turn refers to ../../base; copying only the leaf
-  # overlay makes those resources disappear under the temporary directory.
-  cp -r k8s "$TMP_ROOT/k8s"
-  TMP_OVERLAY="$TMP_ROOT/$OVERLAY"
-}
 
 if [[ -n "$RELEASE_MANIFEST" ]]; then
   BACKEND_IMAGE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["destination_refs"]["backend"])' "$RELEASE_MANIFEST")"
@@ -364,6 +412,3 @@ echo "==> Deploy complete."
 echo "    Pods:      kubectl -n $NAMESPACE get pods"
 echo "    Ingress:   kubectl -n $NAMESPACE get ingress"
 echo "    Logs:      kubectl -n $NAMESPACE logs -l app=testlookup-backend --tail=50"
-
-# Cleanup tmp overlay
-[[ -n "$TMP_ROOT" ]] && rm -rf "$TMP_ROOT"
