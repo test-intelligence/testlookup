@@ -210,6 +210,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `int` | `30` |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | `int` | `7` |
 | `SESSION_ABSOLUTE_LIFETIME_HOURS` | `int` | `Field(default=0, ge=0, le=24 * 365)` |
+| `SESSION_IDLE_TIMEOUT_MINUTES` | `int` | `Field(default=0, ge=0, le=60 * 24 * 30)` |
 | `AUTH_REVOCATION_FAIL_OPEN` | `bool` | `False` |
 | `REGISTRATION_ENABLED` | `bool` | `False` |
 | `DEMO_MODE` | `bool` | `False` |

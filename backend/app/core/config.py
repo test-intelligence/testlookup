@@ -775,6 +775,15 @@ class Settings(BaseSettings):
     # the person signs in again; an SSO account goes back to its identity
     # provider, which is what ends the session of someone disabled there.
     SESSION_ABSOLUTE_LIFETIME_HOURS: int = Field(default=0, ge=0, le=24 * 365)
+    # Minutes a session may go unused before it ends. 0 (the default) keeps
+    # the earlier behaviour: an unused session can be resumed until its
+    # refresh token expires (JWT_REFRESH_TOKEN_EXPIRE_DAYS). With a value, a
+    # refresh presented later than that many minutes after the refresh token
+    # was issued is refused and the person signs in again. A session in use
+    # refreshes only when its access token runs out, so a value at or below
+    # JWT_ACCESS_TOKEN_EXPIRE_MINUTES is treated as that lifetime plus five
+    # minutes; otherwise it would sign out people who are working.
+    SESSION_IDLE_TIMEOUT_MINUTES: int = Field(default=0, ge=0, le=60 * 24 * 30)
     # Escape hatch for the fail-CLOSED token-revocation check. Default False:
     # when the revocation store (Redis) is unreachable, authenticated requests
     # get 503 rather than being honoured unchecked. Setting this True restores

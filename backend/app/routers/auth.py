@@ -31,6 +31,8 @@ from app.core.security import (
     JWTError,
     decode_token,
     get_password_hash,
+    refresh_token_issued_at,
+    session_has_been_idle_too_long,
     session_is_past_its_lifetime,
     session_started_at,
     verify_password,
@@ -1025,6 +1027,17 @@ async def refresh_tokens(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Your session has reached its maximum length. Sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # A session nobody used for SESSION_IDLE_TIMEOUT_MINUTES (off unless set)
+    # ends here too. The refresh token's issue time is the last time the
+    # session was used: it is replaced on every refresh.
+    if session_has_been_idle_too_long(refresh_token_issued_at(data)):
+        logger.info("Refresh rejected — session idle too long: user_id=%s", uid)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session ended because it was not used for a while. Sign in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
