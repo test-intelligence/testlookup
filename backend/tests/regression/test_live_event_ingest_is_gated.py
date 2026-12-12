@@ -3,8 +3,8 @@
 Re-audit findings M4 and M3 (and N9, raised by the batch 1 review).
 ``/api/v1/stream/*`` has had two admission gates since the scalable-ingestion
 work: a per-project rate limit and a Redis-memory backpressure check.
-``POST /ws/events`` had neither. Every step on that route writes to Redis --
-the run binding, the credential cache, the run's counters, the stream itself --
+``POST /ws/events`` had neither. Every step after authentication writes to Redis --
+the run binding, the run's counters, the stream itself --
 so one runaway producer could push Redis toward OOM for every project.
 
 It cannot simply reuse the batch limiter. That one counts BATCHES (200 a minute
@@ -150,8 +150,10 @@ def live(monkeypatch):
         "app.streams.live_run_state.RedisLiveRunState.record_test_event", _noop
     )
     monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=PROJECT),
+        "app.routers.live.get_live_event_api_key_context",
+        AsyncMock(
+            return_value=SimpleNamespace(project_id=PROJECT, api_key_name="ci")
+        ),
     )
     monkeypatch.setattr(
         "app.services.live_event_authz.resolve_run_project",

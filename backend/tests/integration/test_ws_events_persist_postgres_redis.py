@@ -16,6 +16,8 @@ migrated to head.
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import os
 import uuid
 from types import SimpleNamespace
@@ -72,25 +74,36 @@ async def infra(monkeypatch):
 
     monkeypatch.setattr(settings, "LIVE_EVENTS_REQUIRE_PROJECT_KEY", True)
 
-    from app.models.postgres import Project, RunDownstreamOutbox, TestRun
+    from app.models.postgres import ApiKey, Project, RunDownstreamOutbox, TestRun, User, UserRole
 
     project_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    key_id = uuid.uuid4()
+    raw_key = f"qai_test_only_{uuid.uuid4().hex}"
     async with sessions() as db:
         db.add(Project(
             id=project_id, name="n14", slug=f"n14-{project_id.hex}", is_active=True,
         ))
+        db.add(User(
+            id=user_id, email=f"{user_id.hex}@example.test", username=f"ws_{user_id.hex}",
+            full_name="Live stream integration", hashed_password="!unusable",
+            role=UserRole.ADMIN.value, is_active=True,
+        ))
+        await db.flush()
+        db.add(ApiKey(
+            id=key_id, user_id=user_id, project_id=project_id, is_active=True,
+            name="integration", key_hash=hashlib.sha256(raw_key.encode()).hexdigest(),
+            key_hint=raw_key[:8], scopes=["stream:write"],
+        ))
         await db.commit()
-    # The credential is someone else's test; here the key simply names the project.
-    monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=str(project_id)),
-    )
 
     yield SimpleNamespace(
         client=client,
         engine=engine,
         sessions=sessions,
         project=project_id,
+        key_id=key_id,
+        raw_key=raw_key,
         archived=archived,
     )
 
@@ -98,6 +111,7 @@ async def infra(monkeypatch):
         runs = select(TestRun.id).where(TestRun.project_id == project_id)
         await db.execute(delete(RunDownstreamOutbox).where(RunDownstreamOutbox.run_id.in_(runs)))
         await db.execute(delete(Project).where(Project.id == project_id))
+        await db.execute(delete(User).where(User.id == user_id))
         await db.commit()
     await client.aclose()
     await engine.dispose()
@@ -108,7 +122,7 @@ async def _post(infra, run_id: str, event: dict) -> dict:
 
     async with infra.sessions() as db:
         result = await ingest_live_event(
-            run_id=run_id, event=event, x_api_key="qai_key", x_webhook_secret=None, db=db,
+            run_id=run_id, event=event, x_api_key=infra.raw_key, x_webhook_secret=None, db=db,
         )
         await db.commit()  # what get_db does when the request ends
     return result
@@ -171,10 +185,33 @@ async def test_a_ws_events_run_is_persisted_like_an_sdk_run(infra):
     )
 
 
-async def test_after_its_first_event_a_result_costs_no_database_round_trip(infra):
-    """The per-event database load the credential cache exists to avoid."""
+async def test_concurrent_warm_results_release_connections_before_audit(infra, monkeypatch):
+    from app.db import mongo
+    from app.models.postgres import ApiKey
+
     slug = _slug()
     await _post(infra, slug, {"type": "run_start", "build_number": "1"})
+
+    async with infra.sessions() as db:
+        key = await db.get(ApiKey, infra.key_id)
+        assert key is not None
+        last_used_at = key.last_used_at
+    assert last_used_at is not None
+
+    # More requests than pool slots must all reach Mongo while writes wait.
+    concurrent_results = 6
+    ready_to_archive = asyncio.Barrier(concurrent_results)
+    collection = mongo.get_mongo_db()["live_execution_events"]
+
+    async def _archive(doc):
+        await ready_to_archive.wait()
+        assert infra.engine.pool.checkedout() == 0
+        await collection.insert_one(doc)
+
+    monkeypatch.setattr(
+        mongo, "get_mongo_db",
+        lambda: {"live_execution_events": SimpleNamespace(insert_one=_archive)},
+    )
 
     seen: list[str] = []
 
@@ -183,11 +220,23 @@ async def test_after_its_first_event_a_result_costs_no_database_round_trip(infra
 
     sa_event.listen(infra.engine.sync_engine, "before_cursor_execute", _before)
     try:
-        await _post(infra, slug, {"type": "test_result", "test_name": "t", "status": "PASSED"})
+        async with asyncio.timeout(15), asyncio.TaskGroup() as group:
+            for result in range(concurrent_results):
+                group.create_task(_post(infra, slug, {
+                    "type": "test_result", "test_name": f"test_{result}", "status": "PASSED",
+                }))
     finally:
         sa_event.remove(infra.engine.sync_engine, "before_cursor_execute", _before)
 
-    assert seen == [], f"one live result ran {len(seen)} SQL statements: {seen[:3]}"
+    async with infra.sessions() as db:
+        key = await db.get(ApiKey, infra.key_id)
+        assert key is not None and key.last_used_at == last_used_at
+
+    # The key/project and owner are read for every result. Warm ingestion
+    # needs no other SQL and repeated usage updates would contend on one row.
+    assert len(seen) == 2 * concurrent_results, seen
+    assert all(statement.startswith("SELECT") for statement in seen), seen
+    assert len(infra.archived) == concurrent_results + 1
 
 
 async def test_another_projects_key_cannot_append_to_the_run(infra, monkeypatch):
@@ -195,8 +244,12 @@ async def test_another_projects_key_cannot_append_to_the_run(infra, monkeypatch)
     await _post(infra, slug, {"type": "run_start", "build_number": "1"})
 
     monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=str(uuid.uuid4())),
+        "app.routers.live.get_live_event_api_key_context",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                project_id=str(uuid.uuid4()), api_key_name="other-project"
+            )
+        ),
     )
     with pytest.raises(HTTPException) as exc:
         await _post(infra, slug, {"type": "test_result", "test_name": "t", "status": "PASSED"})
@@ -232,7 +285,7 @@ async def _post_whose_commit_fails(infra, run_id: str, event: dict) -> None:
         db.commit = _fail
         with pytest.raises(RuntimeError, match="the commit failed"):
             await ingest_live_event(
-                run_id=run_id, event=event, x_api_key="qai_key", x_webhook_secret=None, db=db,
+                run_id=run_id, event=event, x_api_key=infra.raw_key, x_webhook_secret=None, db=db,
             )
         await db.rollback()
 

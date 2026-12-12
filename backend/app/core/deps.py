@@ -4,12 +4,12 @@ import hmac
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, Sequence
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_context
@@ -41,7 +41,7 @@ from app.core.permissions import (
     rank_index,
     user_roles,
 )
-from app.models.postgres import ApiKey, ProjectMember, User, UserRole
+from app.models.postgres import ApiKey, Project, ProjectMember, User, UserRole
 
 logger = logging.getLogger(__name__)
 
@@ -1074,15 +1074,30 @@ class StreamingApiKeyContext:
 
 
 _STREAM_WRITE_SCOPE = STREAM_WRITE_SCOPE
+_LIVE_EVENT_KEY_USAGE_INTERVAL = timedelta(minutes=1)
 
 
 async def get_streaming_api_key_context(
     db: AsyncSession = Depends(get_db),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ) -> StreamingApiKeyContext:
+    return await _authenticate_streaming_api_key(db, x_api_key)
+
+
+async def get_live_event_api_key_context(
+    db: AsyncSession, x_api_key: str,
+) -> StreamingApiKeyContext:
+    """Finish live-event authentication before downstream I/O uses the request session."""
+    async with db.begin():
+        return await _authenticate_streaming_api_key(db, x_api_key, throttle_usage=True)
+
+
+async def _authenticate_streaming_api_key(
+    db: AsyncSession, x_api_key: Optional[str], *, throttle_usage: bool = False,
+) -> StreamingApiKeyContext:
     """Authenticate the streaming ingest endpoint using an API key only.
 
-    Enforces three rules beyond the standard ``_validate_api_key`` checks:
+    Enforces four rules beyond the standard ``_validate_api_key`` checks:
       1. JWT auth is **not** accepted — streaming is API-key only so the same
          key can be safely embedded in CI configuration.
       2. The API key must be project-scoped — the server derives ``project_id``
@@ -1090,6 +1105,7 @@ async def get_streaming_api_key_context(
       3. The API key must declare the ``stream:write`` scope. Legacy keys with
          an empty/null scopes list are treated as full-access (backwards
          compatible with keys minted before scope enforcement landed).
+      4. A project-scoped key is usable only while its project is active.
     """
     if not x_api_key:
         raise HTTPException(
@@ -1098,8 +1114,21 @@ async def get_streaming_api_key_context(
         )
 
     key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
+    # Keep user-scoped keys visible so they receive the established, explicit
+    # project-binding refusal below. A scoped key is authentication for live
+    # writes only while its project is active; filtering here makes archival
+    # part of the same check as key expiry, owner state, and scope.
+    active_projects = select(Project.id).where(Project.is_active.is_(True))
     api_key = (
-        await db.execute(select(ApiKey).where(ApiKey.key_hash == key_hash))
+        await db.execute(
+            select(ApiKey).where(
+                ApiKey.key_hash == key_hash,
+                or_(
+                    ApiKey.project_id.is_(None),
+                    ApiKey.project_id.in_(active_projects),
+                ),
+            )
+        )
     ).scalar_one_or_none()
     if not api_key:
         _count_auth_failure("invalid_token")
@@ -1135,8 +1164,24 @@ async def get_streaming_api_key_context(
         await _refuse_unusable_agent_key(db, user, api_key)
         bind_agent_scope(user, await load_agent_scope(db, user, api_key.project_id))
 
-    # See _validate_api_key: touch the timestamp but let get_db own the commit.
-    api_key.last_used_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if throttle_usage:
+        # A burst from a single runner needs fresh authorization on each
+        # event, but only one usage timestamp per interval. The UPDATE
+        # repeats the cutoff so concurrent requests cannot overwrite it.
+        cutoff = now - _LIVE_EVENT_KEY_USAGE_INTERVAL
+        if api_key.last_used_at is None or api_key.last_used_at <= cutoff:
+            await db.execute(
+                update(ApiKey)
+                .where(
+                    ApiKey.id == api_key.id,
+                    or_(ApiKey.last_used_at.is_(None), ApiKey.last_used_at <= cutoff),
+                )
+                .values(last_used_at=now)
+            )
+    else:
+        # The SDK batch endpoint lets get_db own the commit.
+        api_key.last_used_at = now
 
     # Record the credential kind only. Deliberately NOT _bind_api_key_project:
     # this path has never bound the project onto the user object (it returns

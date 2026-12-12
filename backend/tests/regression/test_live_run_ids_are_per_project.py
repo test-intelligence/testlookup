@@ -22,7 +22,6 @@ in-memory Redis; only the transport after authorisation is stubbed.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -94,13 +93,8 @@ def wired(monkeypatch):
         "app.streams.live_run_state.RedisLiveRunState.record_test_event",
         "app.services.ingestion_backpressure.enforce_redis_memory_backpressure",
         "app.services.ingestion_rate_limit.enforce_live_event_rate_limit",
-        "app.services.live_event_authz.remember_streaming_project",
     ):
         monkeypatch.setattr(target, _noop)
-    monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=None),
-    )
 
     # Each fake key is bound to one project, as a real project key is.
     keys = {"fake-key-a": PROJECT_A, "fake-key-b": PROJECT_B}
@@ -108,7 +102,7 @@ def wired(monkeypatch):
     async def _key_context(*, db, x_api_key):
         return SimpleNamespace(project_id=keys[x_api_key], api_key_name="ci")
 
-    monkeypatch.setattr("app.routers.live.get_streaming_api_key_context", _key_context)
+    monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", _key_context)
     monkeypatch.setattr(settings, "LIVE_EVENTS_REQUIRE_PROJECT_KEY", False)
     monkeypatch.setattr(settings, "WEBHOOK_SECRET", FAKE_SHARED_SECRET)
     return SimpleNamespace(redis=redis, admitted=admitted, legacy_published=legacy_published)

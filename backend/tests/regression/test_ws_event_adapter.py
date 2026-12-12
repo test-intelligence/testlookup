@@ -287,8 +287,8 @@ async def test_run_start_never_takes_the_cached_session(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_session_is_named_after_its_key_even_when_the_credential_was_cached(monkeypatch):
-    """A cached credential carries no name, so it is looked up for the session."""
+async def test_a_session_is_named_after_its_key_when_the_caller_omits_the_name(monkeypatch):
+    """A caller without resolved key metadata still gets a named session."""
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 

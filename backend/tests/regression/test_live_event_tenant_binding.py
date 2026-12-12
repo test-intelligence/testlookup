@@ -89,21 +89,6 @@ def wired(monkeypatch):
         "app.services.live_event_authz.resolve_run_project", _resolve
     )
 
-    key_cache: dict[str, str] = {}
-
-    async def _cached_project(api_key):
-        return key_cache.get(api_key)
-
-    async def _remember_key(api_key, project_id):
-        key_cache[api_key] = project_id
-
-    monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project", _cached_project
-    )
-    monkeypatch.setattr(
-        "app.services.live_event_authz.remember_streaming_project", _remember_key
-    )
-
     # Since re-audit H6 the handler counts results into the live-run state
     # itself (it used to count nothing). These tests are about WHO may write,
     # not about counting, so stub the state rather than let it reach Redis.
@@ -146,7 +131,6 @@ def wired(monkeypatch):
         published=published,
         archived=archived,
         remembered=remembered,
-        key_cache=key_cache,
     )
 
 
@@ -240,7 +224,7 @@ async def test_an_api_key_cannot_name_another_project(wired, monkeypatch):
     The body is not trusted: the project comes from the credential.
     """
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_A)),
     )
 
@@ -285,7 +269,7 @@ async def test_a_later_event_cannot_cross_into_another_projects_run(
     )
 
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_B)),
     )
     with pytest.raises(HTTPException) as exc:
@@ -299,7 +283,7 @@ async def test_a_later_event_cannot_cross_into_another_projects_run(
 async def test_the_owning_project_may_continue_its_own_run(wired, monkeypatch):
     """The binding must not block the legitimate producer."""
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_A)),
     )
     await _call(
@@ -315,7 +299,7 @@ async def test_the_owning_project_may_continue_its_own_run(wired, monkeypatch):
 async def test_an_unbound_run_is_not_blocked(wired, monkeypatch):
     """No binding means "cannot verify", which must not break existing runs."""
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_A)),
     )
     result = await _call(x_api_key="ka")
@@ -436,7 +420,7 @@ async def test_a_second_project_opening_the_same_run_id_is_told_immediately(
 async def test_reopening_your_own_run_is_not_a_conflict(wired, monkeypatch):
     """A retried run_start must stay idempotent."""
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_A)),
     )
     start = {"type": "run_start", "project_id": PROJECT_A, "build_number": "1"}
@@ -462,7 +446,7 @@ async def test_a_binding_that_cannot_be_written_refuses_the_run(wired, monkeypat
 
     monkeypatch.setattr("app.services.live_event_authz.remember_run_project", _boom)
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_A)),
     )
 
@@ -516,18 +500,13 @@ def test_a_generated_secret_is_never_mistaken_for_a_placeholder(monkeypatch):
     assert settings.critical_security_failures() == []
 
 
-# ── The credential check cannot run per event against Postgres ───────────
-#
-# get_streaming_api_key_context costs two SELECTs and a last_used_at UPDATE.
-# /stream/events/batch amortises that over a whole batch; this endpoint is one
-# event per call, and once a project-scoped key became the default credential
-# every live event would have paid it against three connections per worker.
+# ── Mutable credential state is checked on every event ──────────────
 
 
 @pytest.mark.asyncio
-async def test_the_credential_is_verified_once_not_once_per_event(wired, monkeypatch):
+async def test_the_credential_is_verified_once_per_event(wired, monkeypatch):
     checks = AsyncMock(return_value=_key_ctx(PROJECT_A))
-    monkeypatch.setattr("app.routers.live.get_streaming_api_key_context", checks)
+    monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", checks)
 
     await _call(
         x_api_key="ka",
@@ -537,18 +516,14 @@ async def test_the_credential_is_verified_once_not_once_per_event(wired, monkeyp
         await _call(x_api_key="ka")
 
     assert len(wired.published) == 6
-    assert checks.await_count == 1, (
-        "the full credential check ran " + str(checks.await_count) + " times for "
-        "6 events — two SELECTs and an UPDATE each, against PG_POOL_SIZE=2 "
-        "plus PG_MAX_OVERFLOW=1"
-    )
+    assert checks.await_count == 6
 
 
 @pytest.mark.asyncio
 async def test_an_unknown_credential_still_gets_the_full_check(wired, monkeypatch):
     """A miss must degrade to the real check, never to a bypass."""
     checks = AsyncMock(return_value=_key_ctx(PROJECT_A))
-    monkeypatch.setattr("app.routers.live.get_streaming_api_key_context", checks)
+    monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", checks)
 
     await _call(x_api_key="key-one")
     await _call(x_api_key="key-two")
@@ -557,46 +532,23 @@ async def test_an_unknown_credential_still_gets_the_full_check(wired, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_a_cache_miss_still_runs_the_full_check(wired, monkeypatch):
-    """A miss must reach the real credential check, not bypass it.
-
-    The outage path itself (Redis raising) is covered against a fake Redis
-    in test_live_event_authz_redis.py — this stub returns None, which is an
-    ordinary miss, and the earlier name claimed more than it exercised.
-    """
-
-    async def _broken(_api_key):
-        return None
-
-    monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project", _broken
+async def test_a_previously_valid_key_is_rechecked_before_the_next_event(
+    wired, monkeypatch
+):
+    checks = AsyncMock(
+        side_effect=[
+            _key_ctx(PROJECT_A),
+            HTTPException(401, detail="API key has expired"),
+        ]
     )
-    rejects = AsyncMock(side_effect=HTTPException(401, detail="Invalid API key"))
-    monkeypatch.setattr("app.routers.live.get_streaming_api_key_context", rejects)
+    monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", checks)
 
+    await _call(x_api_key="same-key")
     with pytest.raises(HTTPException) as exc:
-        await _call(x_api_key="revoked")
+        await _call(x_api_key="same-key")
     assert exc.value.status_code == 401
-    assert wired.published == []
-
-
-def test_the_cache_never_stores_the_credential_itself():
-    from app.services.live_event_authz import streaming_key_cache_key
-
-    secret = "qai_super_secret_value"
-    key = streaming_key_cache_key(secret)
-    assert secret not in key, "the raw API key is used as a Redis key name"
-    assert key.startswith("testlookup:live:key-project:")
-
-
-def test_the_cached_credential_expires_quickly():
-    """It is also the revocation lag, so it has to stay short."""
-    from app.services.live_event_authz import STREAMING_KEY_TTL_SECONDS
-
-    assert 0 < STREAMING_KEY_TTL_SECONDS <= 60, (
-        "a cache hit skips the active flag, the expiry, the scope and the "
-        "owner's account state, so this is how long a revoked key keeps working"
-    )
+    assert checks.await_count == 2
+    assert len(wired.published) == 1
 
 
 # ── Every example file this repo ships, walked from disk ─────────────────
@@ -697,7 +649,7 @@ async def test_an_api_key_producer_need_not_send_a_project_id(wired, monkeypatch
     project-scoped key the default credential made that the only path.
     """
     monkeypatch.setattr(
-        "app.routers.live.get_streaming_api_key_context",
+        "app.routers.live.get_live_event_api_key_context",
         AsyncMock(return_value=_key_ctx(PROJECT_A)),
     )
 
@@ -722,29 +674,3 @@ async def test_the_legacy_path_must_still_name_its_project(wired):
             event={"type": "run_start", "build_number": "1"},
         )
     assert exc.value.status_code == 400
-
-
-@pytest.mark.asyncio
-async def test_an_empty_cached_project_is_not_treated_as_resolved(wired, monkeypatch):
-    """A falsy cache entry must reach the real check, not stand in for it."""
-
-    async def _empty(_api_key):
-        return ""
-
-    monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project", _empty
-    )
-    checks = AsyncMock(return_value=_key_ctx(PROJECT_A))
-    monkeypatch.setattr("app.routers.live.get_streaming_api_key_context", checks)
-
-    await _call(
-        x_api_key="ka",
-        event={"type": "run_start", "build_number": "1"},
-    )
-
-    assert checks.await_count == 1, (
-        "an empty cache entry satisfied the resolution test, so the credential "
-        "was never actually verified"
-    )
-    _run_id, published = wired.published[0]
-    assert published["project_id"] == PROJECT_A

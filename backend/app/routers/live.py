@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.deps import (
     get_accessible_project_ids,
-    get_streaming_api_key_context,
+    get_live_event_api_key_context,
 )
 from app.core import session_tokens
 from app.core.session_tokens import SessionTokenRefused, authenticate_access_token
@@ -952,9 +952,9 @@ async def ingest_live_event(
 ):
     """
     Receive a live test execution event from a test runner.
-    This endpoint is a thin producer — it enqueues the event to Redis Streams
-    and returns 202 immediately (~1ms). The actual processing happens
-    asynchronously in the LiveEventStreamConsumer background task.
+    After authenticating the event, this endpoint enqueues it to Redis Streams
+    and returns 202. The actual processing happens asynchronously in the
+    LiveEventStreamConsumer background task.
 
     Supported event types:
       - run_start:    {type, project_id, build_number, total_tests}
@@ -982,9 +982,7 @@ async def ingest_live_event(
     from app.db.mongo import Collections, get_mongo_db
     from app.services.live_event_authz import (
         RunProjectBindingUnavailable,
-        cached_streaming_project,
         remember_run_project,
-        remember_streaming_project,
         resolve_run_project,
     )
     from app.services.ingestion_sanitization import (
@@ -1001,8 +999,8 @@ async def ingest_live_event(
         raise HTTPException(400, detail=str(exc)) from exc
 
     # Re-audit M3: shed load before touching Redis at all. Every other step on
-    # this route writes to Redis (the run binding, the credential cache, the
-    # run's counters, the stream itself), and this was the one ingest path
+    # this route writes to Redis (the run binding, the run's counters, the
+    # stream itself), and this was the one ingest path
     # with no backpressure gate, so it kept admitting events while Redis
     # approached OOM.
     from app.services.ingestion_backpressure import enforce_redis_memory_backpressure
@@ -1011,27 +1009,18 @@ async def ingest_live_event(
 
     # ── Authenticate, and derive the tenant rather than trusting the body ──
     bound_project_id: Optional[str] = None
-    # Names the auto-created live session (re-audit N14): the key's own name
-    # when the full check ran. A credential-cache hit does not carry it, so it
-    # stays None and the adapter looks it up if the event creates a session.
+    # Names the auto-created live session (re-audit N14): the key's own name.
     api_key_name: Optional[str] = None
     if x_api_key:
         # Project-scoped, stream:write, hashed at rest. The project comes from
         # the key, so a caller cannot address another tenant at all.
         #
-        # This endpoint is one event per call, so the full check (two SELECTs
-        # plus a last_used_at UPDATE) cannot run per event against a pool of
-        # three connections per worker. Verify properly on a miss, then cache
-        # the ANSWER for a few seconds; a miss degrades to the full check, so
-        # Redis being unavailable slows this path down, it does not open it.
-        bound_project_id = await cached_streaming_project(x_api_key)
-        if not bound_project_id:
-            stream_ctx = await get_streaming_api_key_context(
-                db=db, x_api_key=x_api_key
-            )
-            bound_project_id = str(stream_ctx.project_id)
-            api_key_name = getattr(stream_ctx, "api_key_name", None) or api_key_name
-            await remember_streaming_project(x_api_key, bound_project_id)
+        # Mutable authorization state must be checked for every event. A cached
+        # project mapping is tenant metadata, not proof that the key, its owner,
+        # an agent sponsor, or the project is still allowed to write.
+        stream_ctx = await get_live_event_api_key_context(db=db, x_api_key=x_api_key)
+        bound_project_id = str(stream_ctx.project_id)
+        api_key_name = getattr(stream_ctx, "api_key_name", None) or api_key_name
     elif x_webhook_secret:
         if settings.LIVE_EVENTS_REQUIRE_PROJECT_KEY:
             raise HTTPException(

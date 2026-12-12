@@ -1,9 +1,9 @@
 """Run-to-project binding for the single-event live ingestion endpoint.
 
-``POST /ws/events/{run_id}`` is a thin producer: it must stay in the low
-milliseconds, so it cannot afford a relational lookup per event. But it also
-must not let a caller authorised for one project write events onto another
-project's run (re-audit finding H1).
+``POST /ws/events/{run_id}`` authenticates every event against Postgres, but
+its run-ownership check remains a hot-path Redis lookup. It must not let a
+caller authorised for one project write events onto another project's run
+(re-audit finding H1).
 
 The binding is established once, on ``run_start``, and checked with a single
 Redis GET on every later event for that run. Establishing it is the only moment
@@ -21,7 +21,6 @@ nothing in the response to say so.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
 from typing import Optional
 
@@ -32,81 +31,19 @@ logger = logging.getLogger("services.live_event_authz")
 RUN_PROJECT_TTL_SECONDS = 25 * 60 * 60
 
 
-#: How long a verified streaming credential's project stays cached.
-#:
-#: Deliberately short. A cache hit skips the whole of
-#: ``get_streaming_api_key_context`` — active flag, expiry, scope, and the
-#: owner's account state — so this is also the worst-case lag between revoking
-#: a key and the API refusing it. Thirty seconds buys back the two SELECTs and
-#: the last_used_at UPDATE that would otherwise run on EVERY live event.
-STREAMING_KEY_TTL_SECONDS = 30
-
-
-#: Prefix for cached credential->project entries. Shared with
-#: ``forget_streaming_key_hash`` so revocation and lookup cannot drift apart.
+#: Prefix for credential->project entries written by releases that cached a
+#: tenant mapping as authentication. Current ingestion never reads or writes
+#: these entries; lifecycle hooks keep deleting them during rolling upgrades.
 STREAMING_KEY_PREFIX = "testlookup:live:key-project:"
 
 
-def streaming_key_cache_key(api_key: str) -> str:
-    """Namespace a credential by digest — never store the key itself.
-
-    The digest is deliberately the same one ``ApiKey.key_hash`` stores, so a
-    revocation holding only the hash can invalidate this entry.
-    """
-    digest = hashlib.sha256(api_key.encode()).hexdigest()
-    return f"{STREAMING_KEY_PREFIX}{digest}"
-
-
-async def cached_streaming_project(api_key: str) -> Optional[str]:
-    """Project last verified for ``api_key``, or None to check properly.
-
-    None always means "ask the database", so a cache miss, a cold Redis and a
-    Redis outage all degrade to the full check rather than to a bypass.
-    """
-    if not api_key:
-        return None
-    try:
-        from app.db.redis_client import get_redis
-
-        value = await get_redis().get(streaming_key_cache_key(api_key))
-    except Exception as exc:  # noqa: BLE001 — a cache miss is never fatal
-        logger.warning("live_key_cache_lookup_failed error=%r", exc)
-        return None
-    if isinstance(value, (bytes, bytearray)):
-        value = value.decode("utf-8", "replace")
-    # An EMPTY entry is not an answer. Returning "" would be a project id the
-    # caller never proved, and the handler's "did we resolve one?" test would
-    # see a non-None value and skip the real credential check -- the same
-    # falsy-versus-None confusion as the defects this batch is correcting.
-    if not value:
-        return None
-    return str(value)
-
-
-async def remember_streaming_project(api_key: str, project_id: str) -> None:
-    """Cache a credential that the full check has just accepted."""
-    if not api_key or not project_id:
-        return
-    try:
-        from app.db.redis_client import get_redis
-
-        await get_redis().set(
-            streaming_key_cache_key(api_key),
-            str(project_id),
-            ex=STREAMING_KEY_TTL_SECONDS,
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("live_key_cache_store_failed error=%r", exc)
-
-
 async def forget_streaming_key_hash(key_hash: str) -> None:
-    """Drop a cached credential immediately, by its stored digest.
+    """Drop a legacy cached credential immediately, by its stored digest.
 
     ``ApiKey.key_hash`` is ``sha256(raw_key)`` — the same digest
-    ``streaming_key_cache_key`` builds from — so revocation can invalidate the
-    entry without ever seeing the key again. Without this the documented 30
-    second lag is not a worst case but a floor: a revoked key keeps working for
-    the full TTL no matter how urgent the revocation was.
+    older releases used in this cache key — so revocation can remove an entry
+    without ever seeing the raw key. This is rolling-upgrade cleanup only;
+    current ingestion always verifies mutable authorization against Postgres.
     """
     if not key_hash:
         return

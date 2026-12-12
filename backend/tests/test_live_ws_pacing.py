@@ -12,6 +12,7 @@ import asyncio
 import json
 import time
 import uuid
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -419,7 +420,10 @@ async def test_ws_events_run_complete_publishes_the_staged_persist_after_after_c
     monkeypatch.setattr("app.services.cache_service.bump_analytics_epoch", AsyncMock())
     monkeypatch.setattr("app.services.ingestion_backpressure.enforce_redis_memory_backpressure", _noop)
     monkeypatch.setattr("app.services.ingestion_rate_limit.enforce_live_event_rate_limit", _noop)
-    monkeypatch.setattr("app.services.live_event_authz.cached_streaming_project", AsyncMock(return_value=project))
+    monkeypatch.setattr(
+        "app.routers.live.get_live_event_api_key_context",
+        AsyncMock(return_value=SimpleNamespace(project_id=project, api_key_name="ci")),
+    )
     monkeypatch.setattr("app.services.live_event_authz.resolve_run_project", AsyncMock(return_value=project))
     monkeypatch.setattr("app.db.mongo.get_mongo_db", lambda: {Collections.LIVE_EXECUTION_EVENTS: _Coll()})
     monkeypatch.setattr(settings, "LIVE_EVENTS_REQUIRE_PROJECT_KEY", True)
