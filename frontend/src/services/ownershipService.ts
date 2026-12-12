@@ -38,7 +38,7 @@ export interface TeamChannel {
   project_id: string;
   team_name: string;
   channel_type: 'email' | 'slack' | 'teams';
-  target: string;
+  target: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string | null;
@@ -167,7 +167,7 @@ export async function listTeamChannels(projectId: string): Promise<TeamChannel[]
 
 export async function upsertTeamChannel(projectId: string, teamName: string, payload: {
   channel_type: 'email' | 'slack' | 'teams';
-  target: string;
+  target?: string;
   is_active?: boolean;
 }): Promise<TeamChannel> {
   const { data } = await api.put<TeamChannel>(

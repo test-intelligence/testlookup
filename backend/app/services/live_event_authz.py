@@ -31,10 +31,11 @@ logger = logging.getLogger("services.live_event_authz")
 RUN_PROJECT_TTL_SECONDS = 25 * 60 * 60
 
 
-#: Prefix for credential->project entries written by releases that cached a
-#: tenant mapping as authentication. Current ingestion never reads or writes
-#: these entries; lifecycle hooks keep deleting them during rolling upgrades.
-STREAMING_KEY_PREFIX = "testlookup:live:key-project:"
+#: Credential cache namespaces from older releases. New ingestion checks
+#: authorization in PostgreSQL on every event. Revocation still clears
+#: both namespaces while older workers may be serving requests.
+STREAMING_KEY_PREFIX = "testlookup:live:key-project:human:"
+_LEGACY_STREAMING_KEY_PREFIX = "testlookup:live:key-project:"
 
 
 async def forget_streaming_key_hash(key_hash: str) -> None:
@@ -50,7 +51,9 @@ async def forget_streaming_key_hash(key_hash: str) -> None:
     try:
         from app.db.redis_client import get_redis
 
-        await get_redis().delete(f"{STREAMING_KEY_PREFIX}{key_hash}")
+        redis = get_redis()
+        await redis.delete(f"{STREAMING_KEY_PREFIX}{key_hash}")
+        await redis.delete(f"{_LEGACY_STREAMING_KEY_PREFIX}{key_hash}")
     except Exception as exc:  # noqa: BLE001 — revocation already succeeded
         logger.warning("live_key_cache_invalidate_failed error=%r", exc)
 

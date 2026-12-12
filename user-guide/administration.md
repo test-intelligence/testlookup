@@ -558,6 +558,20 @@ Restore stops the app containers, replaces the PostgreSQL, MongoDB and object-st
 make restore FILE=backups/<name>.tar.gz FORCE=1 CONFIRM=yes   # non-interactive override
 ```
 
+### After a restore: undo what the archive brought back
+
+A restore puts access back to the way it was when the backup was taken. Every security change made since then is undone, and nothing tells you which ones. Before you let people back in:
+
+1. **Sign everyone out.** Set a new `JWT_SECRET_KEY` and restart the backend and workers. Sessions that were ended after the backup, and sessions of accounts that were deactivated after it, would otherwise keep working, because the list of revoked sessions is kept in Valkey, which is not in the archive and is flushed by `make restore`.
+2. **Revoke API keys again.** A key revoked after the backup is active again. Compare **Settings → API keys** with your own record of revocations (tickets, the audit export) and revoke those keys again.
+3. **Deactivate accounts again.** People who left, or were deactivated, after the backup have working accounts again. With SCIM, run a provisioning cycle from your identity provider; otherwise deactivate them in **Settings → Users**.
+4. **Re-apply membership and role changes.** A person removed from a project, or moved to a lower role, after the backup has the old access back.
+5. **Re-enter credentials you rotated.** Integration tokens, webhook secrets and passwords changed after the backup are back at their old stored values. A rotated integration token will fail until you enter the new one; a password reset after the backup has to be repeated.
+6. **Repeat erasures.** With `ERASURE_LEDGER_DIR` set, accounts erased after the backup are locked out for you and listed; erase each again. Without it, repeat every erasure completed since the backup from your own records. See [compliance](compliance.md), "After restoring a backup".
+7. **Expect retention to catch up.** Data that retention had already removed is back until the next hourly maintenance run removes it again.
+
+Keep a record of security changes outside the instance (the audit export on a schedule is enough), so that this list can be worked through from evidence.
+
 ### Upgrade — `make preflight` then `make upgrade`
 
 ```bash

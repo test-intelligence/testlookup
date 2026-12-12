@@ -64,7 +64,7 @@ function channel(team: string, overrides: Partial<TeamChannel> = {}): TeamChanne
     project_id: 'proj-1',
     team_name: team,
     channel_type: 'slack',
-    target: `https://hooks.slack.com/services/${team}`,
+    target: null,
     is_active: true,
     created_at: '2026-10-01T00:00:00Z',
     updated_at: null,
@@ -112,8 +112,8 @@ describe('TeamChannelsPage', () => {
     expect(row('Identity')).toHaveTextContent('Routed to its channel')
     expect(row('Legacy')).toHaveTextContent('Paused')
     expect(row('Payments')).toHaveTextContent('Not routed')
-    // Stored values fill the row; only a team with a channel can remove it.
-    expect(within(row('Identity')).getByLabelText('Webhook URL or email for Identity')).toHaveValue('https://hooks.slack.com/services/Identity')
+    // Saved webhook fields stay blank; only a team with a channel can remove it.
+    expect(within(row('Identity')).getByLabelText('Webhook URL or email for Identity')).toHaveValue('')
     expect(within(row('Legacy')).getByLabelText('Channel type for Legacy')).toHaveValue('teams')
     expect(within(row('Identity')).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
     expect(within(row('Payments')).queryByRole('button', { name: 'Remove' })).toBeNull()
@@ -136,6 +136,25 @@ describe('TeamChannelsPage', () => {
   it('refuses an empty target without a request', () => {
     renderPage()
     fireEvent.click(within(row('Payments')).getByRole('button', { name: 'Save' }))
+    expect(service.upsertTeamChannel).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Enter a webhook URL or email address')
+  })
+
+  it('keeps a saved webhook and its paused state when the replacement is blank', async () => {
+    renderPage()
+    const field = within(row('Legacy')).getByLabelText('Webhook URL or email for Legacy')
+    expect(field).toHaveValue('')
+    expect(field).toHaveAttribute('placeholder', expect.stringContaining('Saved webhook'))
+    fireEvent.click(within(row('Legacy')).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(service.upsertTeamChannel).toHaveBeenCalledWith('proj-1', 'Legacy', {
+      channel_type: 'teams', is_active: false,
+    }))
+  })
+
+  it('requires a new target when switching a saved webhook to email', () => {
+    renderPage()
+    fireEvent.change(within(row('Identity')).getByLabelText('Channel type for Identity'), { target: { value: 'email' } })
+    fireEvent.click(within(row('Identity')).getByRole('button', { name: 'Save' }))
     expect(service.upsertTeamChannel).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalledWith('Enter a webhook URL or email address')
   })

@@ -133,6 +133,39 @@ async def test_audit_csv_quotes_rows_and_neutralizes_formulas(monkeypatch):
     assert rows[1][2] == "'" + actor_name
 
 
+@pytest.mark.parametrize(("actor_name", "expected"), [
+    ("Ordinary User", "Ordinary User"),
+    ("Ordinary User;=1+1", "Ordinary User;'=1+1"),
+    ("Ordinary User\t+1+1", "Ordinary User\t'+1+1"),
+    ("Ordinary User\r-A1", "Ordinary User\r'-A1"),
+    ("Ordinary User\n@SUM(A1:A2)", "Ordinary User\n'@SUM(A1:A2)"),
+])
+@pytest.mark.asyncio
+async def test_audit_csv_neutralizes_every_formula_segment(monkeypatch, actor_name, expected):
+    from app.services import audit_dashboard_service as service
+
+    async def fake_query(*_args, **_kwargs):
+        return {
+            "items": [
+                {
+                    "source": "access",
+                    "action": "role_changed",
+                    "actor_name": actor_name,
+                    "project_id": "project-1",
+                    "created_at": "2026-08-31T00:00:00Z",
+                }
+            ]
+        }
+
+    monkeypatch.setattr(service, "query_unified_audit", fake_query)
+    payload = await service.export_audit_csv(db=object())
+    rows = list(csv.reader(io.StringIO(payload, newline="")))
+
+    assert len(rows) == 2
+    assert len(rows[1]) == len(service.EXPORT_COLUMNS)
+    assert rows[1][2] == expected
+
+
 class TestAuditCategories:
     def test_all_categories_defined(self):
         from app.services.audit_dashboard_service import AUDIT_CATEGORIES

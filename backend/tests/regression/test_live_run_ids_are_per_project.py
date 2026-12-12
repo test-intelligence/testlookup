@@ -100,7 +100,7 @@ def wired(monkeypatch):
     keys = {"fake-key-a": PROJECT_A, "fake-key-b": PROJECT_B}
 
     async def _key_context(*, db, x_api_key):
-        return SimpleNamespace(project_id=keys[x_api_key], api_key_name="ci")
+        return SimpleNamespace(project_id=keys[x_api_key], api_key_name="ci", user=SimpleNamespace(principal_type="human"))
 
     monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", _key_context)
     monkeypatch.setattr(settings, "LIVE_EVENTS_REQUIRE_PROJECT_KEY", False)

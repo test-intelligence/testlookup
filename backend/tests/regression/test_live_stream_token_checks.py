@@ -409,7 +409,7 @@ _HTTP_PATH_CALLS = {
     # Enterprise roles E01: get_current_user refuses a session token naming an AI agent, and
     # get_current_active_user records the request mode for an agent's permission checks. A live-stream session
     # token is minted from an API key on the streaming path, which refuses an unusable agent key itself
-    # (deps.get_streaming_api_key_context -> _refuse_unusable_agent_key); an agent also never passes
+    # (deps.get_streaming_api_key_context -> _bind_usable_agent_scope); an agent also never passes
     # ensure_ingest_role (its rank is VIEWER), and revoking its keys revokes the sessions they opened.
     "is_agent": "n/a: no agent holds a session token; the streaming path refuses an unusable agent key",
     "bind_agent_request_mode": "n/a: request-mode bookkeeping for an agent's permission checks",

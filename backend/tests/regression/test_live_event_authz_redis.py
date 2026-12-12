@@ -65,6 +65,10 @@ class FakeRedis:
             return None
         return value.encode() if self.binary else value
 
+    async def delete(self, key):
+        self.calls.append(("delete", key))
+        return int(self.store.pop(key, None) is not None)
+
 
 @pytest.fixture
 def redis(monkeypatch):
@@ -75,6 +79,18 @@ def redis(monkeypatch):
 
 def _set_calls(fake):
     return [c for c in fake.calls if c[0] == "set"]
+
+
+@pytest.mark.asyncio
+async def test_revocation_evicts_both_previous_credential_cache_formats(redis):
+    legacy = "testlookup:live:key-project:digest"
+    human = "testlookup:live:key-project:human:digest"
+    another = "testlookup:live:key-project:human:another-digest"
+    redis.store.update({legacy: PROJECT_A, human: PROJECT_A, another: PROJECT_B})
+
+    await authz.forget_streaming_key_hash("digest")
+
+    assert redis.store == {another: PROJECT_B}
 
 
 # ── remember_run_project: the SET NX that decides the tenant ────────────

@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import NotificationLog, NotificationPreference, Project, User
@@ -168,6 +168,28 @@ async def delete_preference(db: AsyncSession, pref_id: uuid.UUID, current_user: 
     await db.delete(pref)
 
 
+async def _visible_history(db: AsyncSession, current_user: User):
+    """Restrict inbox reads and read-state changes to the credential's current access."""
+    from app.core.deps import get_accessible_project_ids
+    from app.services.activity.live_vocab import ERASURE_REQUEST_DECLINED_EVENT, IN_APP_CHANNEL
+
+    owned = NotificationLog.user_id == current_user.id
+    projects = await get_accessible_project_ids(db, current_user)
+    if projects is None:
+        return owned
+    visible = NotificationLog.project_id.in_(projects)
+    if _bound_project(current_user) is not None:
+        return and_(owned, visible)
+    # A declined erasure request is personal. Other NULL project IDs may
+    # belong to old project notifications whose FK was cleared on deletion.
+    personal = and_(
+        NotificationLog.project_id.is_(None),
+        NotificationLog.channel == IN_APP_CHANNEL,
+        NotificationLog.event_type == ERASURE_REQUEST_DECLINED_EVENT,
+    )
+    return and_(owned, or_(visible, personal))
+
+
 async def list_notification_history(
     db: AsyncSession,
     current_user: User,
@@ -176,7 +198,7 @@ async def list_notification_history(
 ):
     query = (
         select(NotificationLog)
-        .where(NotificationLog.user_id == current_user.id)
+        .where(await _visible_history(db, current_user))
         .order_by(NotificationLog.created_at.desc())
         .limit(limit)
     )
@@ -188,7 +210,7 @@ async def list_notification_history(
 async def unread_notification_count(db: AsyncSession, current_user: User) -> int:
     result = await db.execute(
         select(func.count(NotificationLog.id)).where(
-            NotificationLog.user_id == current_user.id,
+            await _visible_history(db, current_user),
             NotificationLog.is_read.is_(False),
         )
     )
@@ -200,7 +222,7 @@ async def mark_notification_read(db: AsyncSession, log_id: uuid.UUID, current_us
         update(NotificationLog)
         .where(
             NotificationLog.id == log_id,
-            NotificationLog.user_id == current_user.id,
+            await _visible_history(db, current_user),
         )
         .values(is_read=True)
     )
@@ -210,7 +232,7 @@ async def mark_all_notifications_read(db: AsyncSession, current_user: User) -> N
     await db.execute(
         update(NotificationLog)
         .where(
-            NotificationLog.user_id == current_user.id,
+            await _visible_history(db, current_user),
             NotificationLog.is_read.is_(False),
         )
         .values(is_read=True)

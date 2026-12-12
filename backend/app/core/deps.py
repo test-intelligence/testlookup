@@ -26,7 +26,6 @@ from app.core.agent_principals import (
     bind_agent_scope,
     is_agent,
     load_agent_scope,
-    sponsor_is_usable,
 )
 from app.core.permissions import (
     LADDER,
@@ -840,13 +839,8 @@ class ApiKeyContext:
     project_id: uuid.UUID | None  # None for user-scoped keys
 
 
-async def _refuse_unusable_agent_key(db: AsyncSession, user: User, api_key: ApiKey) -> None:
-    """401 (one generic message) unless an AI agent's key may be used right now (E01-S03).
-
-    The feature is on (``agent_principals``, the kill switch), the agent has not
-    expired, its sponsor is active, and the key is what agent keys always are:
-    bound to a project, scoped, expiring.
-    """
+async def _bind_usable_agent_scope(db: AsyncSession, user: User, api_key: ApiKey) -> None:
+    """Bind current grants only while the agent and its sponsor can read the key's project."""
     from app.services import feature_flags
 
     usable = (
@@ -855,14 +849,15 @@ async def _refuse_unusable_agent_key(db: AsyncSession, user: User, api_key: ApiK
         and api_key.expires_at is not None
         and not agent_has_expired(user)
     )
-    if usable:
-        sponsor = await db.get(User, user.sponsor_user_id) if user.sponsor_user_id else None
-        usable = sponsor_is_usable(sponsor)
-    if usable:
-        usable = await feature_flags.is_enabled(AGENT_PRINCIPALS_FLAG, db=db, project_id=api_key.project_id)
-    if not usable:
-        _count_auth_failure("invalid_token")
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=AGENT_CREDENTIAL_REFUSED)
+    if usable and await feature_flags.is_enabled(AGENT_PRINCIPALS_FLAG, db=db, project_id=api_key.project_id):
+        scope = await load_agent_scope(db, user, api_key.project_id)
+        # Legacy project-read routes check the agent's own membership. Its sponsor
+        # can lose theirs independently, so enforce their common read grant here.
+        if granted(scope.read, Permission.PROJECT_READ):
+            bind_agent_scope(user, scope)
+            return
+    _count_auth_failure("invalid_token")
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=AGENT_CREDENTIAL_REFUSED)
 
 
 async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
@@ -890,8 +885,7 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
         _count_auth_failure("inactive_user")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key owner account is inactive")
     if is_agent(user):
-        await _refuse_unusable_agent_key(db, user, api_key)
-        bind_agent_scope(user, await load_agent_scope(db, user, api_key.project_id))
+        await _bind_usable_agent_scope(db, user, api_key)
 
     # Touch last_used_at on the injected session WITHOUT committing here —
     # the auth dependency does not own this transaction. The request's get_db
@@ -1160,8 +1154,10 @@ async def _authenticate_streaming_api_key(
             detail="API key owner account is inactive",
         )
     if is_agent(user):
-        await _refuse_unusable_agent_key(db, user, api_key)
-        bind_agent_scope(user, await load_agent_scope(db, user, api_key.project_id))
+        await _bind_usable_agent_scope(db, user, api_key)
+        grants = agent_project_grants(user, api_key.project_id, is_write=True)
+        if not granted(grants, Permission.RUN_INGEST):
+            raise _permission_refusal(Permission.RUN_INGEST, in_project=True)
 
     now = datetime.now(timezone.utc)
     if throttle_usage:

@@ -520,6 +520,20 @@ async def test_the_credential_is_verified_once_per_event(wired, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_an_agent_credential_is_rechecked_for_each_event(wired, monkeypatch):
+    ctx = _key_ctx(PROJECT_A)
+    ctx.user.principal_type = "agent"
+    checks = AsyncMock(side_effect=[ctx, HTTPException(403, detail="Permission revoked")])
+    monkeypatch.setattr("app.routers.live.get_live_event_api_key_context", checks)
+
+    await _call(x_api_key="ka", event={"type": "run_start", "project_id": PROJECT_A, "build_number": "1"})
+    with pytest.raises(HTTPException) as denied:
+        await _call(x_api_key="ka")
+    assert denied.value.status_code == 403
+    assert checks.await_count == 2 and len(wired.published) == 1
+
+
+@pytest.mark.asyncio
 async def test_an_unknown_credential_still_gets_the_full_check(wired, monkeypatch):
     """A miss must degrade to the real check, never to a bypass."""
     checks = AsyncMock(return_value=_key_ctx(PROJECT_A))
