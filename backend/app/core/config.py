@@ -535,6 +535,18 @@ class Settings(BaseSettings):
     CHROMA_HOST: str = "localhost"
     CHROMA_PORT: int = 8001
     CHROMA_COLLECTION: str = "testlookup_embeddings"
+    # The link to ChromaDB carried no TLS and no credential: whoever could
+    # reach the port could read and change every stored embedding and the text
+    # kept beside it. All three are off or empty by default (the bundled
+    # ChromaDB listens in plain HTTP on the stack's private network).
+    #   CHROMA_SSL         connect with https
+    #   CHROMA_AUTH_TOKEN  sent as "Authorization: Bearer <token>" (ChromaDB's
+    #                      token authentication); environment only
+    #   CHROMA_CA_BUNDLE   path of a CA file to verify the server with, for a
+    #                      private certificate authority
+    CHROMA_SSL: bool = False
+    CHROMA_AUTH_TOKEN: str = ""
+    CHROMA_CA_BUNDLE: str = ""
     KNOWLEDGE_RETRIEVAL_TIMEOUT_SECONDS: int = Field(default=30, ge=1)
     # Where a locally-available ONNX embedding model lives. ChromaDB's default
     # embedder is NOT bundled — on first use it fetches 79 MB from AWS S3, which
@@ -1245,7 +1257,8 @@ class Settings(BaseSettings):
 
     @property
     def chroma_host_url(self) -> str:
-        return f"http://{self.CHROMA_HOST}:{self.CHROMA_PORT}"
+        scheme = "https" if self.CHROMA_SSL else "http"
+        return f"{scheme}://{self.CHROMA_HOST}:{self.CHROMA_PORT}"
 
     @property
     def public_base_url(self) -> str:
