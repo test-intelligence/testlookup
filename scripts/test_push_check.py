@@ -602,12 +602,11 @@ class TestDocsOnlyPushesSkipTheGate:
         ("frontend/README.md", False),
         ("backend/app/x.py", False),
     ])
-    def test_github_glob_semantics(self, path, ignored):
+    def test_github_glob_semantics(self, monkeypatch, path, ignored):
         # fnmatch lets '*' cross '/', which would skip the gate for nested
         # markdown CI still tests.
-        rules = push_check._ci_paths_ignore()[0]
-        hit = any(push_check._github_glob(p).match(path) for p in rules)
-        assert hit is ignored, path
+        self._diff(monkeypatch, [path])
+        assert push_check.docs_only_change()[0] is ignored, path
 
     def test_a_tracker_edit_is_docs_only(self, monkeypatch):
         self._diff(monkeypatch, ["LIVE_APP_BUG_TRACKER.md", "qa/x/y.md"])

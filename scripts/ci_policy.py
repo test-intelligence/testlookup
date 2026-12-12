@@ -202,7 +202,7 @@ def _git(repo: Path, *args: str) -> tuple[int, str]:
         proc = subprocess.run(
             ["git", *args], cwd=str(repo),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", errors="replace",
+            text=True, encoding="utf-8", errors="replace", check=False,
         )
     except OSError:
         return 1, ""

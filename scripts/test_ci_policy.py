@@ -147,7 +147,7 @@ def _git(repo: Path, *args: str) -> str:
     proc = subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
          "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
-        cwd=str(repo), capture_output=True, text=True,
+        cwd=str(repo), capture_output=True, text=True, check=False,
     )
     assert proc.returncode == 0, f"git {' '.join(args)}: {proc.stderr}"
     return proc.stdout
@@ -604,7 +604,7 @@ class _Condition:
         if self._peek("("):
             self._take()
             assert self._take() == ("op", ")"), f"{token}() takes no argument here"
-            return self.functions[token]()
+            return self.functions[token]
         return self.context[token]
 
 
@@ -653,10 +653,10 @@ def _simulate(event: str, ref: str, full: str, *, changes: str = "success",
         succeeded = not cancelled_before_start and all(results[a] == "success" for a in ancestors)
         expression = _expression(job)
         functions = {
-            "always": lambda: True,
-            "cancelled": lambda: cancelled_before_start,
-            "success": lambda: succeeded,
-            "failure": lambda: any(results[a] == "failure" for a in ancestors),
+            "always": True,
+            "cancelled": cancelled_before_start,
+            "success": succeeded,
+            "failure": any(results[a] == "failure" for a in ancestors),
         }
         context = {
             "github.event_name": event,

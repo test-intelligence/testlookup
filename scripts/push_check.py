@@ -902,10 +902,6 @@ def _ci_paths_ignore() -> list[list[str]]:
     return ci_policy.paths_ignore_lists(text)
 
 
-# GitHub Actions path-filter semantics (``*`` stops at ``/``), not fnmatch's.
-_github_glob = ci_policy.github_glob
-
-
 def docs_only_change() -> tuple[bool, list[str]]:
     """Does this branch change only files CI runs no test job for?
 
