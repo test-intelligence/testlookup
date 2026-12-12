@@ -54,6 +54,6 @@ output "kubeconfig_command" {
 }
 
 output "public_subnet_cidrs" {
-  description = "CIDR blocks of the public subnets, where the ALB lives. Use them as the ipBlock source of allow-frontend, allow-backend and allow-mcp in the aws-eks overlay in place of 0.0.0.0/0."
+  description = "CIDR blocks of the public subnets where the ALB lives. Pass the comma-separated values to deploy-k8s.sh --alb-subnet-cidrs so its temporary AWS render admits only these sources."
   value       = module.network.public_subnet_cidrs
 }

@@ -46,14 +46,15 @@ module "eks" {
   private_subnet_ids = module.network.private_subnet_ids
   public_subnet_ids  = module.network.public_subnet_ids
 
-  node_instance_types    = var.node_instance_types
-  node_desired_size      = var.node_desired_size
-  node_min_size          = var.node_min_size
-  node_max_size          = var.node_max_size
-  endpoint_public_access = var.endpoint_public_access
-  public_access_cidrs    = var.public_access_cidrs
-  enable_network_policy  = var.enable_network_policy
-  require_imdsv2         = var.require_imdsv2
+  node_instance_types     = var.node_instance_types
+  node_desired_size       = var.node_desired_size
+  node_min_size           = var.node_min_size
+  node_max_size           = var.node_max_size
+  endpoint_public_access  = var.endpoint_public_access
+  public_access_cidrs     = var.public_access_cidrs
+  enable_network_policy   = var.enable_network_policy
+  network_policy_required = var.environment == "prod"
+  require_imdsv2          = var.require_imdsv2
 
   tags = local.tags
 }

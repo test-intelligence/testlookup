@@ -64,7 +64,8 @@ export TF_STATE_BUCKET=testlookup-tfstate-<acct-id> TF_LOCK_TABLE=testlookup-tfl
 aws eks update-kubeconfig --region us-east-1 --name testlookup-dev
 # (sync Secrets Manager → testlookup-secrets, set ECR image refs + ACM ARN, then)
 # deploy-k8s.sh runs the database migration Job before applying the overlay
-scripts/deploy-k8s.sh --cloud=aws --registry=<account>.dkr.ecr.<region>.amazonaws.com --image-tag=<tag>
+ALB_SUBNET_CIDRS="$(terraform -chdir=infra/aws/terraform output -json public_subnet_cidrs | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)))')"
+scripts/deploy-k8s.sh --cloud=aws --alb-subnet-cidrs="$ALB_SUBNET_CIDRS" --registry=<account>.dkr.ecr.<region>.amazonaws.com --image-tag=<tag>
 ```
 
 ## Guard rails

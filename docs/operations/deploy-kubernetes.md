@@ -124,11 +124,12 @@ scripts/deploy-k8s.sh --cloud=self-hosted --registry=registry.example.com --imag
 | `--image-tag=<tag>` | Image tag for all three images (default: the overlay's `v0.1.0`) |
 | `--registry=<url>` | Registry prefix, producing `<url>/testlookup/<image>` |
 | `--release-manifest=<path>` | Deploy exactly the digests in a materialized release manifest ([deploy from CI](deploy-cloud.md#deploy-from-ci)) |
+| `--alb-subnet-cidrs=<cidrs>` | Required for `aws` and `aws-eks`: comma-separated actual ALB subnet CIDRs in explicit notation. AWS IPv4 subnets must be /16 through /28; IPv6 subnets must be /44 through /64 in /4 increments. Missing, malformed, duplicate and unrestricted values are rejected before cluster mutation |
 | `--namespace=<ns>` | Target namespace (default `testlookup`; keep it equal to the overlay's namespace) |
 | `--dry-run` | Print the rendered manifests and exit |
 | `--skip-secrets-check` | Do not stop when `testlookup-secrets` is missing (not recommended) |
 
-What it does: checks the kubectl context, creates the namespace if needed, refuses to continue when `testlookup-secrets` is missing (and prints a `kubectl create secret` template), rewrites images in a temporary copy of `k8s/` when you pass `--registry`, `--image-tag` or `--release-manifest` (this needs the standalone `kustomize` binary), runs the migration Job, applies the overlay, waits for the backend, MCP and frontend rollouts, verifies every deployment's image against the release manifest when one is given, and creates the first admin user. The admin password is generated at first install and printed once; set `ADMIN_USERNAME`, `ADMIN_EMAIL` or `ADMIN_PASSWORD` in the environment to choose your own.
+What it does: for AWS, validates the required ALB subnet CIDRs before contacting the cluster and adds them to only the frontend, backend and MCP policy ports in a temporary overlay; checks the kubectl context; creates the namespace if needed; refuses to continue when `testlookup-secrets` is missing (and prints a `kubectl create secret` template); rewrites images in a temporary copy of `k8s/` when you pass `--registry`, `--image-tag` or `--release-manifest` (this needs the standalone `kustomize` binary); runs the migration Job; applies the overlay; waits for the backend, MCP and frontend rollouts; verifies every deployment's image against the release manifest when one is given; and creates the first admin user. Other cloud overlays do not use the AWS CIDR option. The admin password is generated at first install and printed once; set `ADMIN_USERNAME`, `ADMIN_EMAIL` or `ADMIN_PASSWORD` in the environment to choose your own.
 
 ### Migrations: `scripts/run-k8s-migrations.sh`
 
@@ -144,9 +145,11 @@ Runs `alembic upgrade head` as one Kubernetes Job (`backoffLimit: 0`, kept for 7
 
 | Platform | Switch |
 |---|---|
-| AWS EKS | The VPC CNI addon setting `enableNetworkPolicy: "true"` (VPC CNI v1.14 or later). The Terraform in `infra/aws/` has the switch `enable_network_policy`; it is off by default, so set it to `true` once the policies admit your load balancer (see [AWS EKS](deploy-cloud.md#aws-eks)). On a cluster you built another way: `aws eks update-addon --cluster-name <name> --addon-name vpc-cni --configuration-values '{"enableNetworkPolicy":"true"}'` |
+| AWS EKS | The VPC CNI addon setting `enableNetworkPolicy: "true"` (VPC CNI v1.14 or later). The Terraform in `infra/aws/` defaults `enable_network_policy` to `true` and rejects `false` for production; prepare existing clusters as described in [AWS EKS](deploy-cloud.md#aws-eks). On a cluster you built another way: `aws eks update-addon --cluster-name <name> --addon-name vpc-cni --configuration-values '{"enableNetworkPolicy":"true"}'` |
 | Azure AKS | Create the cluster with a network policy engine: `az aks create ... --network-policy azure` (or `calico`, or `cilium` with `--network-dataplane cilium`) |
 | Google GKE | Dataplane V2 (`gcloud container clusters create ... --enable-dataplane-v2`; Autopilot clusters always have it), or on a Standard cluster without it `--enable-network-policy` |
+
+The bundled EKS Terraform leaves VPC CNI startup in its default `standard` mode: a new pod initially has allow-all networking until the policy agent installs its rules. VPC CNI `strict` mode instead starts a new pod default-deny and requires policies for every startup dependency, including CoreDNS. Enabling NetworkPolicy here does not implicitly enable strict mode; prepare and validate those dependency rules before selecting it separately.
 
 Any cluster can instead run Calico or Cilium as the policy engine. To check a running cluster, start a throwaway pod in another namespace and try a connection the policies must refuse, for example `kubectl -n default run np-check --rm -it --restart=Never --image=busybox:1.36 -- wget -T 5 -qO- http://testlookup-chromadb.testlookup:8001/api/v2/heartbeat`: it must time out. `scripts/deploy-k8s.sh` does not run this check for you.
 
@@ -165,7 +168,7 @@ components:
 
 Its `allow-data-stores` policy admits the backend and the workers to each store on that store's port (5432, 27017, 6379, 9000), and beat to Redis only. The migration Job carries the backend's label, so it reaches PostgreSQL too. Without the component, `default-deny-all` leaves the stores unreachable. An in-namespace ChromaDB is covered by the base `allow-chromadb`, which admits only the backend and the workers on port 8000.
 
-If your ingress controller runs in a namespace with another name (Traefik in `kube-system`, for example) or sends traffic straight to pod IPs (AWS ALB `target-type: ip`, GKE container-native load balancing), add a matching `from` rule to `allow-frontend` and `allow-backend` in your overlay. The `aws-eks` and `gcp-gke` overlays already do this for MCP.
+If your ingress controller runs in a namespace with another name (Traefik in `kube-system`, for example) or sends traffic straight to pod IPs (AWS ALB `target-type: ip`, GKE container-native load balancing), add a matching `from` rule to `allow-frontend` and `allow-backend` in your overlay. For AWS, use `deploy-k8s.sh --alb-subnet-cidrs=...`; it adds the validated sources to frontend, backend and MCP without widening model or datastore policies. The GKE overlay carries its provider ranges for MCP.
 
 ## Monitoring: PodMonitor and PrometheusRule
 

@@ -140,52 +140,12 @@ patches:
     target:
       kind: PersistentVolumeClaim
 
-  # ALB target-type ip reaches pod IPs directly. The ALB security group is the
-  # network perimeter; bearer verification remains mandatory at the MCP pod.
-  - patch: |-
-      - op: add
-        path: /spec/ingress/0/from/-
-        value:
-          ipBlock:
-            cidr: 0.0.0.0/0
-    target:
-      kind: NetworkPolicy
-      name: allow-mcp
-
-  # The same for the frontend (8080) and the backend API (8000): with
-  # target-type ip the ALB sends straight to those pods too. Without these two
-  # rules, turning NetworkPolicy enforcement on (Terraform
-  # enable_network_policy, the VPC CNI's enableNetworkPolicy) made
-  # default-deny-all refuse the load balancer and the application stopped
-  # answering, which is why enforcement was left off (security review
-  # 2026-11-20, TL-05). The rule opens only the port each policy already
-  # names; the data stores, workers and model services stay closed to
-  # everything but the pods the base policies list.
-  #
-  # 0.0.0.0/0 because the ALB's addresses are your VPC's public subnets, which
-  # this file cannot know. Narrow it in your copy: replace the CIDR in all
-  # three rules with those subnets (Terraform output public_subnet_cidrs, or
-  # the subnets tagged kubernetes.io/role/elb). Pods get VPC addresses from
-  # the private subnets, so that also stops other workloads in the cluster
-  # from skipping the load balancer.
-  - patch: |-
-      - op: add
-        path: /spec/ingress/0/from/-
-        value:
-          ipBlock:
-            cidr: 0.0.0.0/0
-    target:
-      kind: NetworkPolicy
-      name: allow-frontend
-  - patch: |-
-      - op: add
-        path: /spec/ingress/0/from/-
-        value:
-          ipBlock:
-            cidr: 0.0.0.0/0
-    target:
-      kind: NetworkPolicy
-      name: allow-backend
+  # ALB target-type ip reaches frontend, backend and MCP pod IPs directly.
+  # This checked-in overlay intentionally admits no address range: a plain
+  # kustomize build is valid and fail-closed. scripts/deploy-k8s.sh requires
+  # --alb-subnet-cidrs for both AWS aliases and injects those validated CIDRs
+  # into a temporary copy, on only ports 8080, 8000 and 8002. The model and
+  # datastore policies are never widened (security review 2026-11-20, TL-05).
 
 images:
   # Replace ACCOUNT/REGION below with your ECR registry path before applying.

@@ -43,6 +43,13 @@ resource "aws_eks_cluster" "this" {
   tags = var.tags
 
   depends_on = [aws_iam_role_policy_attachment.cluster_policy]
+
+  lifecycle {
+    precondition {
+      condition     = !var.network_policy_required || var.enable_network_policy
+      error_message = "enable_network_policy must be true when network_policy_required is true; production clusters cannot disable NetworkPolicy enforcement."
+    }
+  }
 }
 
 ###############################################################################
@@ -173,9 +180,12 @@ locals {
   # Every policy in k8s/base/networkpolicy.yaml depends on this, default-deny
   # included. It needs VPC CNI v1.14 or later.
   #
-  # Opt-in (var.enable_network_policy, default false): once it is on,
-  # default-deny-all really applies, and a load balancer that sends straight to
-  # pod IPs is refused until allow-frontend and allow-backend admit it.
+  # Secure by default (var.enable_network_policy, default true): once it is on,
+  # default-deny-all really applies. The supported deploy path injects validated
+  # ALB subnet rules; the checked-in aws-eks overlay itself remains fail-closed.
+  # Non-production upgrades can explicitly disable it while preparing those rules,
+  # but the cluster precondition refuses that override when policy is required.
+  # This setting leaves VPC CNI startup in standard mode; it does not select strict.
   addon_configuration_values = var.enable_network_policy ? {
     "vpc-cni" = jsonencode({ enableNetworkPolicy = "true" })
   } : {}
