@@ -1630,9 +1630,17 @@ jobs:
                   mcp_ingress = next(doc for doc in documents if doc.get("kind") == "Ingress" and doc["metadata"]["name"] == "testlookup-mcp-ingress")
                   assert mcp_ingress["spec"]["ingressClassName"] == "alb"
                   assert mcp_ingress["metadata"]["annotations"]["alb.ingress.kubernetes.io/load-balancer-attributes"] == "idle_timeout.timeout_seconds=3600"
-                  policy = next(doc for doc in documents if doc.get("kind") == "NetworkPolicy" and doc["metadata"]["name"] == "allow-mcp")
-                  cidrs = {peer["ipBlock"]["cidr"] for peer in policy["spec"]["ingress"][0]["from"] if "ipBlock" in peer}
-                  assert "0.0.0.0/0" in cidrs
+                  # The AWS deploy script adds validated ALB subnet rules to a temporary overlay.
+                  policies = {
+                      doc["metadata"]["name"]: doc
+                      for doc in documents if doc.get("kind") == "NetworkPolicy"
+                  }
+                  for name in ("allow-frontend", "allow-backend", "allow-mcp"):
+                      assert not any(
+                          "ipBlock" in peer
+                          for rule in policies[name]["spec"]["ingress"]
+                          for peer in rule.get("from", [])
+                      ), (path, name, "raw EKS overlay admits an address range")
               if path.name == "overlays-gcp-gke.yaml":
                   assert all(doc.get("spec", {}).get("ingressClassName") != "nginx" for doc in documents if doc.get("kind") == "Ingress")
                   mcp_service = next(doc for doc in documents if doc.get("kind") == "Service" and doc["metadata"]["name"] == "testlookup-mcp")
