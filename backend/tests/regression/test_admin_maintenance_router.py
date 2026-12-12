@@ -130,7 +130,7 @@ async def test_dispatch_failure_returns_503_not_silent_success():
     ],
 )
 async def test_a_trigger_writes_who_started_which_task(handler, task, arguments, parameters):
-    import app.routers.admin_maintenance as routes
+    from app.routers import admin_maintenance as routes
 
     admin, session = _admin(), _Session()
     with patch(f"app.worker.tasks.{task}") as queued:
@@ -147,7 +147,7 @@ async def test_a_trigger_writes_who_started_which_task(handler, task, arguments,
 def test_the_comparison_trigger_records_itself_too():
     import inspect
 
-    import app.routers.admin_maintenance as routes
+    from app.routers import admin_maintenance as routes
 
     source = inspect.getsource(routes.trigger_suite_membership_parity)
     assert "_record_trigger(db, current_user, parity_vocab.TASK_NAME, result.id)" in source
