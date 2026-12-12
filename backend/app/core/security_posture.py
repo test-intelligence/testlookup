@@ -79,6 +79,18 @@ def _redis_link(settings: Any) -> Check:
     )
 
 
+def _chroma_link(settings: Any) -> Check:
+    host = (getattr(settings, "CHROMA_HOST", "") or "").lower()
+    if getattr(settings, "CHROMA_SSL", False) or host in _THIS_MACHINE:
+        return Check("datastore.chroma_tls", PASS, "The ChromaDB link is encrypted or stays on this machine.")
+    return Check(
+        "datastore.chroma_tls", WARN,
+        "The ChromaDB link is plaintext; it carries embeddings and the failure text stored beside them.",
+        "Set CHROMA_SSL=true (with CHROMA_AUTH_TOKEN and, for a private CA, CHROMA_CA_BUNDLE), "
+        "or keep the link on a network only the stack can reach.",
+    )
+
+
 def _previous_keys(settings: Any) -> list[Check]:
     """A "previous" key that equals the current one rotates nothing.
 
@@ -175,6 +187,7 @@ def evaluate(settings: Any) -> list[Check]:
     checks.extend(_previous_keys(settings))
     checks.append(_database_link(settings))
     checks.append(_redis_link(settings))
+    checks.append(_chroma_link(settings))
 
     optional = (
         ("session.absolute_lifetime", settings.SESSION_ABSOLUTE_LIFETIME_HOURS > 0,

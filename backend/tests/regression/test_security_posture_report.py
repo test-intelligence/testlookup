@@ -25,6 +25,8 @@ def _settings(**changes):
         SMTP_TLS=True,
         DATABASE_URL="postgresql+asyncpg://app@db.internal.example/tl?ssl=require",
         REDIS_URL="rediss://cache.internal.example:6380/0",
+        CHROMA_HOST="vectors.internal.example",
+        CHROMA_SSL=True,
         SESSION_ABSOLUTE_LIFETIME_HOURS=12,
         SESSION_IDLE_TIMEOUT_MINUTES=120,
         API_KEY_REQUIRE_SCOPES=True,
