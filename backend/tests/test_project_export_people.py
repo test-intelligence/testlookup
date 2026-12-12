@@ -124,8 +124,13 @@ def test_a_catalog_only_export_stays_schema_1_byte_for_byte_and_carries_no_email
     archive = _zip(storage)
     assert not any(name.startswith("directory/") and name != "directory/users.jsonl" for name in archive.namelist())
     text = _everything(archive)
-    assert "email" not in text and not any(address in text for address in EMAILS.values())
+    assert not any(address in text for address in EMAILS.values())
     manifest = json.loads(archive.read("manifest.json"))
+    # Only these two table names may mention email, once each in the exclusion list.
+    for reason, table in (("per_user_state", "email_report_preferences"), ("access_grant", "email_report_role_policies")):
+        assert manifest["excluded"][reason].count(table) == 1
+        text = text.replace(json.dumps(table), "", 1)
+    assert "email" not in text.lower()
     assert manifest["schema_version"] == 1 and manifest["directory"] == {"users": 2}
     assert set(manifest["entities"]) == set(CATALOG_TABLES)
     assert {"test_case_comments", "test_case_reviews"} <= set(manifest["excluded"]["per_user_state"])

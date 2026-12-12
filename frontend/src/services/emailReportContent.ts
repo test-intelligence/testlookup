@@ -27,15 +27,17 @@ export interface ReportRole {
   supported_sections: ReportSection[]
 }
 
-const path = (projectId: string, name: 'content' | 'roles') =>
-  `/api/v1/notifications/projects/${encodeURIComponent(projectId)}/email-report-${name}`
+const contentPath = (projectId: string) =>
+  `/api/v1/notifications/projects/${encodeURIComponent(projectId)}/email-report-content`
+const rolesPath = (projectId: string) =>
+  `/api/v1/notifications/projects/${encodeURIComponent(projectId)}/email-report-roles`
 const inlineFeedback = { suppressToast: true }
 
 export const emailReportContent = {
-  personal: (projectId: string) => getData<PersonalReportContent>(path(projectId, 'content'), inlineFeedback),
+  personal: (projectId: string) => getData<PersonalReportContent>(contentPath(projectId), inlineFeedback),
   savePersonal: (projectId: string, sections: ReportSection[] | null) =>
-    putData<PersonalReportContent>(path(projectId, 'content'), { sections }, inlineFeedback),
-  roles: (projectId: string) => getData<{ roles: ReportRole[] }>(path(projectId, 'roles'), inlineFeedback),
+    putData<PersonalReportContent>(contentPath(projectId), { sections }, inlineFeedback),
+  roles: (projectId: string) => getData<{ roles: ReportRole[] }>(rolesPath(projectId), inlineFeedback),
   saveRole: (projectId: string, role: string, sections: ReportSection[]) =>
-    putData<{ roles: ReportRole[] }>(path(projectId, 'roles'), { role, allowed_sections: sections }, inlineFeedback),
+    putData<{ roles: ReportRole[] }>(rolesPath(projectId), { role, allowed_sections: sections }, inlineFeedback),
 }

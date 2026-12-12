@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.models.schemas import IngestPayload, LiveSessionCreate
 from app.services.notification import email_templates
@@ -176,7 +177,8 @@ def test_the_mail_prints_no_ci_link_for_a_stored_value_that_is_not_http(value):
 
 def test_the_mail_prints_an_https_ci_link():
     html = rr.render_run_report_html(_report(_HTTPS))
-    assert f'<a href="{_HTTPS}"' in html
+    anchor = BeautifulSoup(html, "html.parser").find("a", string="CI job")
+    assert anchor is not None and anchor.get("href") == _HTTPS
     assert f"CI job: {_HTTPS}" in rr.render_run_report_text(_report(_HTTPS))
 
 
