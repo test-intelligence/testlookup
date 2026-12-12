@@ -3,8 +3,8 @@ Outbound webhooks API — Tier 2 item 6.
 
 Customer-managed webhook subscriptions. QA_LEAD+ manages the
 subscriptions. Any project member can read the list and one subscription
-so dev dashboards can show current status, but below QA_LEAD (instance
-role) ``target_url`` is reduced to scheme and host followed by ``/...``:
+so dev dashboards can show current status. Unless the caller can manage
+the project's subscriptions, ``target_url`` is reduced to scheme and host followed by ``/...``:
 for Slack, Teams and Discord style receivers the URL is the credential.
 The delivery history carries event payloads and the start of the
 receiver's response, so it needs QA_LEAD like the write routes. The
@@ -32,12 +32,11 @@ import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.permissions import rank_index
 from app.core.deps import (
-    _normalize_user_role,
     get_accessible_project_ids,
     get_current_active_user,
     get_db,
+    holds_role_for_project_write,
     require_role,
     resolve_project_scope,
 )
@@ -58,15 +57,6 @@ logger = structlog.get_logger("routers.webhooks_outbound")
 
 
 # ── Who sees the full target URL ───────────────────────────────────────────
-
-
-def _sees_full_target_url(user: User) -> bool:
-    """QA_LEAD and above by instance role: the roles that manage subscriptions."""
-    try:
-        idx = rank_index(_normalize_user_role(user.role))
-    except ValueError:
-        return False
-    return idx >= rank_index(UserRole.QA_LEAD)
 
 
 def _mask_target_url(target_url: str) -> str:
@@ -90,22 +80,17 @@ def _mask_target_url(target_url: str) -> str:
     return f"{parts.scheme}://{host}/..."
 
 
-def _subscription_response(row, current_user: User) -> WebhookSubscriptionRead:
+def _subscription_response(row, *, can_manage: bool) -> WebhookSubscriptionRead:
     """The read model for one subscription, with the URL masked below QA_LEAD.
 
-    The one place the masking rule lives; the list and detail routes both
-    answer through it. ``last_error`` is masked the same way because a
-    delivery error can quote the URL that was called.
+    Both read routes use this projection. Only managers receive raw delivery
+    errors, because a provider may quote credential-bearing request details.
     """
     read = WebhookSubscriptionRead.model_validate(row)
-    if _sees_full_target_url(current_user):
+    if can_manage:
         return read
-    full = read.target_url
-    masked = _mask_target_url(full)
-    last_error = read.last_error
-    if last_error and full:
-        last_error = last_error.replace(full, masked)
-    return read.model_copy(update={"target_url": masked, "last_error": last_error})
+    # Provider errors can quote a partial URL or an older, rotated target.
+    return read.model_copy(update={"target_url": _mask_target_url(read.target_url), "last_error": None})
 
 
 # ── Event catalog ──────────────────────────────────────────────────────────
@@ -138,7 +123,11 @@ async def list_webhook_subscriptions(
     else:
         accessible = await get_accessible_project_ids(db, current_user)
         rows = await svc.list_subscriptions(db, project_ids=accessible)
-    return [_subscription_response(row, current_user) for row in rows]
+    can_manage = {
+        pid: await holds_role_for_project_write(db, current_user, pid, UserRole.QA_LEAD)
+        for pid in {row.project_id for row in rows}
+    }
+    return [_subscription_response(row, can_manage=can_manage[row.project_id]) for row in rows]
 
 
 @router.post(
@@ -193,7 +182,8 @@ async def get_webhook_subscription(
     current_user: User = Depends(get_current_active_user),
 ):
     row = await _load_and_scope(db, current_user, subscription_id)
-    return _subscription_response(row, current_user)
+    can_manage = await holds_role_for_project_write(db, current_user, row.project_id, UserRole.QA_LEAD)
+    return _subscription_response(row, can_manage=can_manage)
 
 
 @router.patch("/{subscription_id}", response_model=WebhookSubscriptionRead)
@@ -293,7 +283,9 @@ async def list_webhook_deliveries(
 ):
     """Delivery history for one subscription. QA_LEAD+: each row carries the
     event payload and the start of the receiver's response."""
-    await _load_and_scope(db, current_user, subscription_id)
+    row = await _load_and_scope(db, current_user, subscription_id)
+    if not await holds_role_for_project_write(db, current_user, row.project_id, UserRole.QA_LEAD):
+        raise HTTPException(status_code=403, detail="Managing this project's webhooks requires QA_LEAD.")
     return await svc.list_deliveries(db, subscription_id, limit=limit)
 
 

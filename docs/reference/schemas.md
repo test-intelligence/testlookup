@@ -51290,8 +51290,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "type": "string"
     },
     "target": {
-      "title": "Target",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Email address for email channels. Webhook URLs are write-only.",
+      "title": "Target"
     },
     "team_name": {
       "title": "Team Name",
@@ -51341,15 +51349,22 @@ These are the full generated JSON Schema definitions, including required fields,
       "type": "boolean"
     },
     "target": {
-      "maxLength": 2000,
-      "minLength": 1,
-      "title": "Target",
-      "type": "string"
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Webhook URL or email address. Omit to keep an existing webhook of the same type.",
+      "title": "Target"
     }
   },
   "required": [
-    "channel_type",
-    "target"
+    "channel_type"
   ],
   "title": "TeamChannelUpsert",
   "type": "object"

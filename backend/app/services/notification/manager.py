@@ -27,13 +27,23 @@ from app.models.postgres import (
     UserRole,
 )
 from app.services import notification_webhook_secret as webhook_secret
+from app.services.webhook_diagnostics import paused_notification_body
 from app.services.notification import email_service, report_content, slack_service, teams_service
 
 logger = logging.getLogger(__name__)
 
 
-def _recipient_may_see_project(project_id: uuid.UUID):
-    """SQL: the preference's owner may read ``project_id`` right now (QA-R3-1).
+def active_digest_subscription():
+    """Eligibility of a subscription joined to its owner, including workspace-wide authority."""
+    return and_(
+        DigestSubscription.is_active.is_(True),
+        DigestSubscription.is_paused.is_(False),
+        or_(DigestSubscription.project_id.is_not(None), User.role == UserRole.ADMIN.value),
+    )
+
+
+def recipient_may_see_project(project_id: uuid.UUID):
+    """SQL predicate for a recipient joined as ``User`` who may read the project.
 
     A project's notifications carry its run results and failure text, so they
     go only to someone who could read them in the app: an active account that
@@ -42,15 +52,13 @@ def _recipient_may_see_project(project_id: uuid.UUID):
     the preference is written, because membership changes: a member who
     leaves keeps the row, and an "all projects" (``project_id IS NULL``) row
     matches every project, including ones its owner was never in.
-
-    Needs ``User`` joined on ``NotificationPreference.user_id``.
     """
     return and_(
         User.is_active.is_(True),
         or_(
             User.role == UserRole.ADMIN.value,
             exists().where(
-                ProjectMember.user_id == NotificationPreference.user_id,
+                ProjectMember.user_id == User.id,
                 ProjectMember.project_id == project_id,
             ),
         ),
@@ -63,7 +71,7 @@ async def _rows_whose_recipient_may_see_project(
 ) -> set[uuid.UUID]:
     """The ids of ``(row_id, user_id, project_id)`` whose user may read the project now.
 
-    The relay's copy of :func:`_recipient_may_see_project`, for rows staged
+    The relay's copy of :func:`recipient_may_see_project`, for rows staged
     earlier: same rule (active, and ADMIN or a member), one query per claim.
     """
     if not candidates:
@@ -164,8 +172,7 @@ async def _digest_rows_still_deliverable(
                 .join(User, User.id == DigestSubscription.user_id)
                 .where(
                     DigestSubscription.id.in_(set(wanted.values())),
-                    DigestSubscription.is_active.is_(True),
-                    DigestSubscription.is_paused.is_(False),
+                    active_digest_subscription(),
                 )
             )
         ).all()
@@ -562,7 +569,7 @@ async def _stage_scoped_preference_deliveries(
                 NotificationPreference.project_id == project_id,
                 NotificationPreference.project_id.is_(None),
             ),
-            _recipient_may_see_project(project_id),
+            recipient_may_see_project(project_id),
         )
     )
     plans = _build_notification_plans(
@@ -640,7 +647,7 @@ async def _load_and_notify(
                     NotificationPreference.project_id == project_id,
                     NotificationPreference.project_id.is_(None),
                 ),
-                _recipient_may_see_project(project_id),
+                recipient_may_see_project(project_id),
             )
         )
         rows = prefs_result.all()
@@ -1141,16 +1148,17 @@ async def relay_pending_notification_deliveries(
         delivery_content: dict[
             uuid.UUID, tuple[str, str, dict[str, Any], Any]
         ] = {}
-        review_gated_rows = [
-            row
-            for row in rows
-            if isinstance(row.delivery_metadata, dict)
-            and isinstance(
+        for row in rows:
+            if row.event_type == NotificationEventType.WEBHOOK_CIRCUIT_OPENED.value:
+                # Previously queued mail can contain a receiver's response. Use
+                # the same safe body for delivery and the sent-history snapshot.
+                delivery_content[row.id] = (
+                    row.title, paused_notification_body(row.body), dict(row.delivery_metadata or {}), None,
+                )
+            elif isinstance(row.delivery_metadata, dict) and isinstance(
                 row.delivery_metadata.get(_REVIEW_GATE_METADATA_KEY), dict
-            )
-        ]
-        for row in review_gated_rows:
-            delivery_content[row.id] = await _refresh_review_gated_delivery(db, row)
+            ):
+                delivery_content[row.id] = await _refresh_review_gated_delivery(db, row)
         needs_email = any(
             (
                 preferences_by_row.get(row.id, (None, None))[0] is not None

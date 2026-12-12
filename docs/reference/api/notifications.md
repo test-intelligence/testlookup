@@ -10,7 +10,7 @@ List History
 
 
 
-Source: [backend/app/routers/notifications.py:158](../../../backend/app/routers/notifications.py#L158).
+Source: [backend/app/routers/notifications.py:159](../../../backend/app/routers/notifications.py#L159).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -107,7 +107,7 @@ Mark All Read
 
 
 
-Source: [backend/app/routers/notifications.py:194](../../../backend/app/routers/notifications.py#L194).
+Source: [backend/app/routers/notifications.py:199](../../../backend/app/routers/notifications.py#L199).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -171,7 +171,7 @@ Unread Count
 
 
 
-Source: [backend/app/routers/notifications.py:176](../../../backend/app/routers/notifications.py#L176).
+Source: [backend/app/routers/notifications.py:181](../../../backend/app/routers/notifications.py#L181).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -248,7 +248,7 @@ Mark Read
 
 
 
-Source: [backend/app/routers/notifications.py:184](../../../backend/app/routers/notifications.py#L184).
+Source: [backend/app/routers/notifications.py:189](../../../backend/app/routers/notifications.py#L189).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -322,7 +322,7 @@ List Preferences
 
 
 
-Source: [backend/app/routers/notifications.py:79](../../../backend/app/routers/notifications.py#L79).
+Source: [backend/app/routers/notifications.py:80](../../../backend/app/routers/notifications.py#L80).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -397,7 +397,7 @@ Upsert Preference
 
 
 
-Source: [backend/app/routers/notifications.py:117](../../../backend/app/routers/notifications.py#L117).
+Source: [backend/app/routers/notifications.py:118](../../../backend/app/routers/notifications.py#L118).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -478,7 +478,7 @@ Delete Preference
 
 
 
-Source: [backend/app/routers/notifications.py:145](../../../backend/app/routers/notifications.py#L145).
+Source: [backend/app/routers/notifications.py:146](../../../backend/app/routers/notifications.py#L146).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -552,7 +552,7 @@ Update Preference
 
 
 
-Source: [backend/app/routers/notifications.py:131](../../../backend/app/routers/notifications.py#L131).
+Source: [backend/app/routers/notifications.py:132](../../../backend/app/routers/notifications.py#L132).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -643,7 +643,7 @@ Get Email Report Content
 
 Available topics and personal selection for reports delivered to the signed-in user.
 
-Source: [backend/app/routers/notifications.py:210](../../../backend/app/routers/notifications.py#L210).
+Source: [backend/app/routers/notifications.py:215](../../../backend/app/routers/notifications.py#L215).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -724,7 +724,7 @@ Update Email Report Content
 
 
 
-Source: [backend/app/routers/notifications.py:218](../../../backend/app/routers/notifications.py#L218).
+Source: [backend/app/routers/notifications.py:223](../../../backend/app/routers/notifications.py#L223).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -821,7 +821,7 @@ Get Email Report Roles
 
 Project role policies with each role's supported email topics.
 
-Source: [backend/app/routers/notifications.py:246](../../../backend/app/routers/notifications.py#L246).
+Source: [backend/app/routers/notifications.py:251](../../../backend/app/routers/notifications.py#L251).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_project_role.<locals>._check`.
 
@@ -902,7 +902,7 @@ Update Email Report Role
 
 
 
-Source: [backend/app/routers/notifications.py:256](../../../backend/app/routers/notifications.py#L256).
+Source: [backend/app/routers/notifications.py:261](../../../backend/app/routers/notifications.py#L261).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_project_role.<locals>._check`.
 
@@ -1000,7 +1000,7 @@ Get Transition Policy
 The project's transition-notification policy. A missing row means
 the new-project defaults apply (transitions ON, per-run spam OFF).
 
-Source: [backend/app/routers/notifications.py:280](../../../backend/app/routers/notifications.py#L280).
+Source: [backend/app/routers/notifications.py:285](../../../backend/app/routers/notifications.py#L285).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1086,7 +1086,7 @@ W09 NTF-02: records ``notification_policy.updated`` (outcome mode, the same
 transaction as the upsert) when a field changed or the PUT created the
 project's row; a PUT that changes nothing on an existing row records nothing.
 
-Source: [backend/app/routers/notifications.py:318](../../../backend/app/routers/notifications.py#L318).
+Source: [backend/app/routers/notifications.py:323](../../../backend/app/routers/notifications.py#L323).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1177,7 +1177,7 @@ Send Test
 
 
 
-Source: [backend/app/routers/notifications.py:445](../../../backend/app/routers/notifications.py#L445).
+Source: [backend/app/routers/notifications.py:450](../../../backend/app/routers/notifications.py#L450).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

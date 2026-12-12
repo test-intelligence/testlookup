@@ -29,6 +29,7 @@ from fastapi import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.agent_principals import is_agent
 from app.core.deps import (
     get_accessible_project_ids,
     get_streaming_api_key_context,
@@ -1031,7 +1032,10 @@ async def ingest_live_event(
             )
             bound_project_id = str(stream_ctx.project_id)
             api_key_name = getattr(stream_ctx, "api_key_name", None) or api_key_name
-            await remember_streaming_project(x_api_key, bound_project_id)
+            # An agent's delegated grants and its sponsor's permissions must
+            # both be current for each event.
+            if not is_agent(stream_ctx.user):
+                await remember_streaming_project(x_api_key, bound_project_id)
     elif x_webhook_secret:
         if settings.LIVE_EVENTS_REQUIRE_PROJECT_KEY:
             raise HTTPException(

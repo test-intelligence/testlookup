@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.activity.events import entity_href
 from app.services.csv_safe import neutralise_csv_value
 from app.services.subject_rights_vocab import ERASED_DISPLAY
+from app.services.webhook_diagnostics import public_activity_context
 
 logger = structlog.get_logger("services.activity.query")
 
@@ -303,7 +304,7 @@ def serialize(row: Any, *, actor_erased: bool = False) -> dict:
             else None
         ),
         "summary": row.summary,
-        "context": row.context,
+        "context": public_activity_context(row.event_type, row.context),
         "has_diff": row.diff is not None,
         "source": (
             {"table": row.source_table, "id": str(row.source_id) if row.source_id else None}

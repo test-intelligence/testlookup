@@ -17,7 +17,7 @@ from app.db.postgres import get_db
 from app.models.email_report_content import (
     EmailReportContentResponse, EmailReportContentUpdate, EmailReportRolesResponse, EmailReportRoleUpdate,
 )
-from app.models.postgres import Project, User, UserRole
+from app.models.postgres import NotificationEventType, Project, User, UserRole
 from app.models.schemas import (
     TRANSITION_EVENT_VALUES,
     NotificationLogResponse,
@@ -28,6 +28,7 @@ from app.models.schemas import (
     TestNotificationRequest,
 )
 from app.services import notification_webhook_secret as webhook_secret
+from app.services.webhook_diagnostics import paused_notification_body
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.notification import gate_notifications, report_content
 from app.services.notification.manager import send_test_notification
@@ -167,7 +168,11 @@ async def list_history(
     # notification may open (``gate_notifications.APP_PATH_RE``), else None.
     return [
         NotificationLogResponse.model_validate(row).model_copy(
-            update={"link": gate_notifications.app_link(getattr(row, "delivery_metadata", None))}
+            update={
+                "link": gate_notifications.app_link(getattr(row, "delivery_metadata", None)),
+                "body": paused_notification_body(row.body)
+                if row.event_type == NotificationEventType.WEBHOOK_CIRCUIT_OPENED.value else row.body,
+            }
         )
         for row in rows
     ]
