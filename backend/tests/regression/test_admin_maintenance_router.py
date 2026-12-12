@@ -28,7 +28,17 @@ import pytest
 
 
 def _admin():
-    return SimpleNamespace(id=uuid.uuid4(), role="ADMIN")
+    return SimpleNamespace(id=uuid.uuid4(), role="ADMIN", username="root")
+
+
+class _Session:
+    """Stands in for the request's session: keeps what the handler added to it."""
+
+    def __init__(self):
+        self.added = []
+
+    def add(self, row):
+        self.added.append(row)
 
 
 @pytest.mark.asyncio
@@ -39,7 +49,7 @@ async def test_trigger_placeholder_backfill_queues_celery_task():
     with patch("app.worker.tasks.backfill_placeholder_test_cases") as task:
         task.apply_async = MagicMock(return_value=fake_task)
         result = await trigger_placeholder_backfill(
-            max_runs_per_project=500, current_user=_admin(),
+            max_runs_per_project=500, db=_Session(), current_user=_admin(),
         )
 
     assert result["queued"] is True
@@ -58,7 +68,7 @@ async def test_trigger_unassigned_failures_backfill_queues_celery_task():
     with patch("app.worker.tasks.backfill_unassigned_failures") as task:
         task.apply_async = MagicMock(return_value=fake_task)
         result = await trigger_unassigned_failures_backfill(
-            max_runs_per_project=200, current_user=_admin(),
+            max_runs_per_project=200, db=_Session(), current_user=_admin(),
         )
 
     assert result["queued"] is True
@@ -73,7 +83,7 @@ async def test_trigger_drain_active_live_sessions_queues_celery_task():
     fake_task = SimpleNamespace(id="celery-task-3")
     with patch("app.worker.tasks.drain_active_live_sessions") as task:
         task.apply_async = MagicMock(return_value=fake_task)
-        result = await trigger_drain_active_sessions(current_user=_admin())
+        result = await trigger_drain_active_sessions(db=_Session(), current_user=_admin())
 
     assert result["queued"] is True
     assert result["task_id"] == "celery-task-3"
@@ -88,12 +98,56 @@ async def test_dispatch_failure_returns_503_not_silent_success():
     from app.routers.admin_maintenance import trigger_placeholder_backfill
     from fastapi import HTTPException
 
+    session = _Session()
     with patch("app.worker.tasks.backfill_placeholder_test_cases") as task:
         task.apply_async = MagicMock(side_effect=Exception("broker down"))
         with pytest.raises(HTTPException) as exc:
             await trigger_placeholder_backfill(
-                max_runs_per_project=500, current_user=_admin(),
+                max_runs_per_project=500, db=session, current_user=_admin(),
             )
+    assert session.added == [], "a task that was never queued leaves no audit row"
     assert exc.value.status_code == 503
     assert "broker down" not in exc.value.detail
     assert "task queue is unavailable" in exc.value.detail
+
+
+# -- Each trigger leaves a durable audit row ---------------------------------
+#
+# The triggers wrote only a log line, and logs rotate. They start work that
+# walks every project and writes to it, so who started which task, and with
+# which arguments, is now also an access-audit row.
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("handler", "task", "arguments", "parameters"),
+    [
+        ("trigger_placeholder_backfill", "backfill_placeholder_test_cases",
+         {"max_runs_per_project": 25}, {"max_runs_per_project": 25}),
+        ("trigger_unassigned_failures_backfill", "backfill_unassigned_failures",
+         {"max_runs_per_project": 7}, {"max_runs_per_project": 7}),
+        ("trigger_drain_active_sessions", "drain_active_live_sessions", {}, {}),
+    ],
+)
+async def test_a_trigger_writes_who_started_which_task(handler, task, arguments, parameters):
+    import app.routers.admin_maintenance as routes
+
+    admin, session = _admin(), _Session()
+    with patch(f"app.worker.tasks.{task}") as queued:
+        queued.apply_async = MagicMock(return_value=SimpleNamespace(id="celery-task-9"))
+        await getattr(routes, handler)(db=session, current_user=admin, **arguments)
+
+    (row,) = session.added
+    assert row.action == routes.MAINTENANCE_TRIGGER_AUDIT_KEY == "admin.maintenance_trigger"
+    assert row.actor_user_id == admin.id and row.actor_name == "root"
+    assert row.project_id is None and row.target_user_id is None
+    assert row.after_value == {"task_name": task, "task_id": "celery-task-9", **parameters}
+
+
+def test_the_comparison_trigger_records_itself_too():
+    import inspect
+
+    import app.routers.admin_maintenance as routes
+
+    source = inspect.getsource(routes.trigger_suite_membership_parity)
+    assert "_record_trigger(db, current_user, parity_vocab.TASK_NAME, result.id)" in source
