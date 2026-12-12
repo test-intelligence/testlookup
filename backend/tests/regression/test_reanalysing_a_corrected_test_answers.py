@@ -91,7 +91,8 @@ async def test_re_analysing_a_corrected_test_answers_with_what_was_stored(monkey
 
 
 @pytest.mark.asyncio
-async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch):
+@pytest.mark.parametrize("accepted", [False, True], ids=["rejected", "accepted"])
+async def test_manual_reanalysis_only_returns_feedback_id_for_an_accepted_result(monkeypatch, accepted):
     from app.core.deps import AuthorizedTestCaseContext
     from app.models.schemas import AnalyzeRequest
     from app.routers import analyze as route
@@ -138,7 +139,7 @@ async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch)
         requires_human_review=False,
         routing_metadata={"analysis_mode": "rules"},
     )
-    unavailable = {
+    retry = {
         "root_cause_summary": "Analysis service was unavailable.",
         "failure_category": "UNKNOWN",
         "backend_error_found": False,
@@ -158,6 +159,15 @@ async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch)
             "fallback_reason": "model unavailable",
         },
     }
+    if accepted:
+        retry.update(
+            root_cause_summary="The checkout total changed after rounding.",
+            failure_category="PRODUCT_BUG",
+            confidence_score=90,
+            llm_model="available-model",
+            requires_human_review=False,
+            _routing={"mode_used": "rules"},
+        )
 
     monkeypatch.setattr(
         route, "resolve_authorized_test_case", AsyncMock(return_value=authorized)
@@ -171,7 +181,7 @@ async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch)
         route, "_manual_analysis_context", AsyncMock(return_value=(None, None, "llm"))
     )
     monkeypatch.setattr(
-        route, "_classify_for_manual_route", AsyncMock(return_value=unavailable)
+        route, "_classify_for_manual_route", AsyncMock(return_value=retry)
     )
     monkeypatch.setattr(route, "validate_confidence", lambda analysis: analysis)
     monkeypatch.setattr(route, "apply_human_category", AsyncMock())
@@ -179,6 +189,7 @@ async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch)
     monkeypatch.setattr(route, "withhold_ai_category", AsyncMock())
     staged = object()
     monkeypatch.setattr(route, "snapshot_from_analysis_dict", MagicMock(return_value=staged))
+    monkeypatch.setattr(route, "snapshot_from_orm", MagicMock(return_value=staged))
     monkeypatch.setattr(route, "stage_analysis_version", AsyncMock())
     monkeypatch.setattr(route, "get_mongo_db", MagicMock())
     monkeypatch.setattr(
@@ -203,12 +214,23 @@ async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch)
 
     locked_latest = db.execute.await_args_list[0].args[0]
     assert "FOR UPDATE" in str(locked_latest.compile(dialect=postgresql.dialect()))
-    assert existing.failure_category == "FLAKY"
-    assert existing.root_cause_summary.startswith("Intermittent failures")
     route.apply_human_category.assert_not_awaited()
-    route.mirror_release_category.assert_not_awaited()
     route.withhold_ai_category.assert_not_awaited()
-    route.snapshot_from_analysis_dict.assert_called_once()
     route.stage_analysis_version.assert_awaited_once()
-    assert answer.failure_category.value == "UNKNOWN"
+    assert answer.root_cause_summary == retry["root_cause_summary"]
     assert answer.is_flaky is False
+    if accepted:
+        assert existing.failure_category.value == "PRODUCT_BUG"
+        assert answer.failure_category.value == "PRODUCT_BUG"
+        assert answer.analysis_id == existing.id
+        route.mirror_release_category.assert_awaited_once_with(db, tc.id, "PRODUCT_BUG")
+        route.snapshot_from_orm.assert_called_once_with(existing)
+        route.snapshot_from_analysis_dict.assert_not_called()
+    else:
+        assert existing.failure_category == "FLAKY"
+        assert existing.root_cause_summary.startswith("Intermittent failures")
+        assert answer.failure_category.value == "UNKNOWN"
+        assert answer.analysis_id is None
+        route.mirror_release_category.assert_not_awaited()
+        route.snapshot_from_analysis_dict.assert_called_once()
+        route.snapshot_from_orm.assert_not_called()
