@@ -71,6 +71,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `WS_MAX_CONNECTIONS_PER_PROJECT` | `int` | `500` |
 | `WS_MAX_TOTAL_CONNECTIONS` | `int` | `5000` |
 | `WS_MAX_PENDING_CONNECTIONS` | `int` | `500` |
+| `WS_MAX_PENDING_PER_ADDRESS` | `int` | `Field(default=0, ge=0)` |
 | `WS_ENFORCE_ORIGIN` | `bool` | `False` |
 | `WS_BROADCAST_TIMEOUT` | `float` | `5.0` |
 | `INGEST_RATE_LIMIT_PER_MINUTE` | `int` | `200` |

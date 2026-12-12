@@ -106,3 +106,54 @@ async def test_with_the_origin_check_on_a_page_on_another_site_is_refused(monkey
 async def test_by_default_the_origin_is_not_checked(monkeypatch) -> None:
     monkeypatch.setattr(settings, "WS_ENFORCE_ORIGIN", False)
     assert await ConnectionManager().accept(PROJECT, _socket_from("https://other.example.test")) is True
+
+
+# ── one address cannot fill the sign-in queue ────────────────────────────────
+#
+# The pending limit is shared by everyone. One address opening sockets and not
+# signing in could fill it and keep every other person's live page out.
+
+
+def _socket_at(host: str | None) -> AsyncMock:
+    from types import SimpleNamespace
+
+    socket = AsyncMock()
+    socket.client = SimpleNamespace(host=host) if host is not None else None
+    return socket
+
+
+def test_there_is_no_per_address_limit_unless_one_is_set() -> None:
+    assert type(settings).model_fields["WS_MAX_PENDING_PER_ADDRESS"].default == 0
+
+
+@pytest.mark.asyncio
+async def test_with_no_limit_one_address_may_fill_the_queue(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "WS_MAX_PENDING_PER_ADDRESS", 0)
+    manager = ConnectionManager()
+    assert all([await manager.accept(PROJECT, _socket_at("203.0.113.9")) for _ in range(20)])
+
+
+@pytest.mark.asyncio
+async def test_one_address_is_held_to_its_share_and_others_still_connect(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "WS_MAX_PENDING_PER_ADDRESS", 2)
+    manager = ConnectionManager()
+    held = [_socket_at("203.0.113.9") for _ in range(2)]
+    assert [await manager.accept(PROJECT, ws) for ws in held] == [True, True]
+
+    refused = _socket_at("203.0.113.9")
+    assert await manager.accept(PROJECT, refused) is False
+    refused.accept.assert_not_awaited()
+    assert refused.close.await_args.kwargs["code"] == 1013
+
+    assert await manager.accept(PROJECT, _socket_at("198.51.100.4")) is True
+
+    # Signing in (or failing to) frees the place.
+    manager.settle(held[0])
+    assert await manager.accept(PROJECT, _socket_at("203.0.113.9")) is True
+
+
+@pytest.mark.asyncio
+async def test_a_socket_with_no_known_address_is_not_refused_for_it(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "WS_MAX_PENDING_PER_ADDRESS", 1)
+    manager = ConnectionManager()
+    assert all([await manager.accept(PROJECT, _socket_at(None)) for _ in range(3)])
