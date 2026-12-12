@@ -27,6 +27,7 @@ from typing import Optional
 
 import structlog
 
+from app.core import credential_context
 from app.core.credential_context import REQUEST_CREDENTIAL_CTX
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -90,6 +91,9 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         # No credential has been accepted yet: an audit row written before
         # authentication (a failed sign-in) records none.
         REQUEST_CREDENTIAL_CTX.set(None)
+        # Filled by the auth layer when it accepts a credential; read below for
+        # the access-log line. Ids only: no name and no e-mail address.
+        principal = credential_context.open_request()
         _client_token = REQUEST_CLIENT_CTX.set((
             request.client.host if request.client else None,
             request.headers.get("User-Agent"),
@@ -120,6 +124,9 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
                 status_code=response.status_code,
                 duration_ms=duration_ms,
                 client_ip=request.client.host if request.client else "unknown",
+                # Who asked: the account id, session or api_key, and the key's
+                # id. Absent on a request nobody authenticated.
+                **principal,
             )
 
         response.headers["X-Request-ID"] = request_id

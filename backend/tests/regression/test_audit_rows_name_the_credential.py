@@ -103,8 +103,9 @@ def test_each_way_of_authenticating_binds_its_credential():
     from app.core import deps
 
     source = inspect.getsource(deps)
-    assert source.count("credential_context.bind(credential_context.KIND_API_KEY, api_key.id)") == 2
-    assert source.count("credential_context.bind(credential_context.KIND_SESSION)") == 1
+    # Each also names the account, for the access-log line.
+    assert source.count("credential_context.bind(credential_context.KIND_API_KEY, api_key.id, user_id=user.id)") == 2
+    assert source.count("credential_context.bind(credential_context.KIND_SESSION, user_id=user.id)") == 1
 
 
 def test_a_request_starts_with_no_credential():

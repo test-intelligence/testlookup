@@ -26,9 +26,35 @@ REQUEST_CREDENTIAL_CTX: contextvars.ContextVar[Optional[tuple[str, Optional[uuid
 )
 
 
-def bind(kind: str, credential_id: Optional[uuid.UUID] = None) -> None:
-    """Record the credential that authenticated this request."""
+#: What the access log says about who made the request. The telemetry
+#: middleware puts an empty dict here before the request runs and reads it
+#: afterwards. A dict, not a value: the endpoint runs in a copy of the
+#: middleware's context, so a variable set there is not seen here, but an
+#: object both hold is.
+REQUEST_PRINCIPAL_CTX: contextvars.ContextVar[Optional[dict[str, str]]] = (
+    contextvars.ContextVar("request_principal", default=None)
+)
+
+
+def open_request() -> dict[str, str]:
+    """Start a request with nobody identified; returns the holder the auth layer fills."""
+    holder: dict[str, str] = {}
+    REQUEST_PRINCIPAL_CTX.set(holder)
+    return holder
+
+
+def bind(kind: str, credential_id: Optional[uuid.UUID] = None, user_id: object = None) -> None:
+    """Record the credential that authenticated this request, and whose it is."""
     REQUEST_CREDENTIAL_CTX.set((kind, credential_id))
+    holder = REQUEST_PRINCIPAL_CTX.get()
+    if holder is None:
+        return
+    holder.clear()
+    holder["credential_kind"] = kind
+    if credential_id is not None:
+        holder["credential_id"] = str(credential_id)
+    if user_id is not None:
+        holder["user_id"] = str(user_id)
 
 
 def current() -> Optional[tuple[str, Optional[uuid.UUID]]]:
