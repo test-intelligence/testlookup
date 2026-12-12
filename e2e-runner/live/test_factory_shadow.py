@@ -47,7 +47,11 @@ def project_keys(project, role_client):
             key = response.json()
 
             def revoke(key_id):
-                assert admin.delete("keys/" + key_id).status_code == 204
+                deleted = admin.delete("keys/" + key_id)
+                if deleted.status_code != 204:
+                    raise AssertionError(
+                        f"Disposable key cleanup HTTP {deleted.status_code}"
+                    )
 
             cleanup.callback(revoke, key["id"])
             keys.append(key["raw_key"])
