@@ -157,8 +157,8 @@ Behind a proxy, the client address used for these limits and written to audit ro
 
 ## PII redaction
 
-All data passes through `privacy_service` before:
-- **Persistence**: `sanitize_for_persistence()` before any DB write
+Uploaded and generated text passes through the redaction rules before:
+- **Persistence**: uploaded results through the ingestion sanitiser (`ingestion_sanitization.sanitize_test_result_payload`), other text through `sanitize_for_persistence()`
 - **Logging**: `redact_log_field()` / `redact_log_message()` in the structlog chain (`core/logging_config.py`). A log message gets credentials and e-mail addresses redacted, not the phone, card, SSN and IP patterns, which would eat byte counts, build numbers and host addresses
 - **LLM prompts**: `sanitize_for_llm()` before any LLM call
 - **Reports**: `sanitize_for_report()` before PDF/HTML rendering
@@ -166,9 +166,9 @@ All data passes through `privacy_service` before:
 A value redacted by its key name becomes `[REDACTED]`; text patterns use `[REDACTED_EMAIL]`, `[REDACTED_IP]`, `[REDACTED_PHONE]`, `[REDACTED_SSN]`, `[REDACTED_CC]`, `[REDACTED_JWT]` and `[REDACTED_AWS_KEY]`. Nested values are walked 10 levels deep (16 in stored evidence, 20 in project exports); anything deeper is replaced whole. A value is redacted by its key name when the name, however it is cased or separated (`clientSecret`, `client-secret`, `CLIENT_SECRET`), is a known secret or personal-data name or ends in a secret suffix such as `_token`, `_password`, `_secret` or `_api_key`; counters, flags and cursors that only contain such a word are kept. Text values also pass the pattern rules.
 
 **What is NOT redacted:**
-- Test names (considered non-PII)
+- Ordinary text in test names, step names, build labels and branch names. These are shown, searched and grouped on, so they get only the high-precision rules: provider token shapes, long random runs and credentials in a URL are removed, and e-mail addresses and other personal data in a name are kept
 - Error messages (may contain user data embedded by the test runner -- the redactor catches common patterns like emails, IPs, tokens, but cannot guarantee coverage of arbitrary application data)
-- Commit hashes and branch names
+- Commit hashes
 - Project and run metadata
 
 ## Secret storage
