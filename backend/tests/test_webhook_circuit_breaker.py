@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import operator
 import uuid
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -44,6 +45,7 @@ from app.core.config import settings
 from app.models.postgres import ProjectActivityEvent, WebhookSubscription
 from app.services import webhook_breaker
 from app.services import webhook_service as svc
+from app.services.webhook_diagnostics import REENABLE_HINT, paused_notification_body, public_failure_reason
 from tests.fakes.fake_integrations import FakeState, create_app
 
 RECEIVER = "https://hooks.fake.test"
@@ -286,15 +288,93 @@ async def test_the_tenth_terminal_failure_pauses_the_subscription_once(world):
         ("webhook.circuit_opened", str(world.sub.id), "release hook", "system"),
     ]
     assert world.activity[0].context["count"] == 10 and world.activity[0].context["threshold"] == 10
+    assert world.activity[0].context["error"] == "HTTP 400"
     assert world.activity[0].summary == "Webhook release hook paused after 10 consecutive failures"
     assert world.recipients() == ["kim@example.test", "lee@example.test"]  # editor + leads, once, active
     for note in world.notifications:
         assert (note["channel"], note["event_type"], note["run_id"]) == ("email", "webhook.circuit_opened", None)
         assert note["title"] == "Webhook release hook paused after 10 consecutive failures"
-        assert note["body"].endswith(webhook_breaker.REENABLE_HINT)
+        assert note["body"] == f"HTTP 400\n\n{REENABLE_HINT}"
     # Counted after the commit, once.
     assert world.counter.count == 1
     assert world.events[-1] == "inc" and world.events[-2] == "commit"
+
+
+@pytest.mark.parametrize("error,summary", [
+    ("HTTP 502: receiver returned a private diagnostic", "HTTP 502"),
+    ("ConnectError: private transport detail", "Webhook delivery failed."),
+    ("blocked unsafe target URL: private URL", "The outbound URL policy blocked the receiver."),
+    ("configured signing secret unavailable", "The configured signing secret is unavailable."),
+])
+def test_public_failure_reason_and_legacy_notification_body(error, summary):
+    assert public_failure_reason(error) == summary
+    body = paused_notification_body(f"{error}\n\n{REENABLE_HINT}")
+    assert body == f"{summary}\n\n{REENABLE_HINT}"
+    assert paused_notification_body(body) == body
+
+
+def test_historical_activity_error_can_be_untyped():
+    from app.services.webhook_diagnostics import public_activity_context
+
+    context = {"count": 3, "error": {"detail": "old diagnostic"}}
+    assert public_activity_context("webhook.circuit_opened", context) == {"count": 3, "error": "Webhook delivery failed."}
+
+
+@pytest.mark.asyncio
+async def test_historical_breaker_activity_and_notification_are_safe_on_read(world, monkeypatch):
+    from app.routers import notifications
+    from app.services.activity.live import encode_payload, sse_frame
+    from app.services.activity.query import serialize
+
+    world.sub.breaker_threshold = 1
+    await _fail(world)
+    event = world.activity[0]
+    legacy_error = "HTTP 503: private receiver message"
+    event.context = {**event.context, "error": legacy_error}
+    assert serialize(event)["context"]["error"] == "HTTP 503"
+    assert event.context["error"] == legacy_error
+    legacy_payload = {**serialize(event), "context": event.context}
+    frame = sse_frame("activity", encode_payload(legacy_payload), "10-2")
+    assert frame == f"event: activity\nid: 10-2\ndata: {encode_payload(serialize(event))}\n\n"
+
+    note = SimpleNamespace(
+        id=uuid.uuid4(), channel="email", event_type="webhook.circuit_opened", title=event.summary,
+        body=f"{legacy_error}\n\n{REENABLE_HINT}", status="sent", is_read=False,
+        sent_at=None, created_at=event.occurred_at, delivery_metadata={},
+    )
+    monkeypatch.setattr(notifications, "list_notification_history", AsyncMock(return_value=[note]))
+    history = await notifications.list_history(False, 1, None, None)
+    assert history[0].body == f"HTTP 503\n\n{REENABLE_HINT}"
+
+
+@pytest.mark.asyncio
+async def test_pending_legacy_breaker_mail_sends_and_records_only_safe_body(monkeypatch):
+    from app.services.notification import manager
+
+    row = SimpleNamespace(
+        id=uuid.uuid4(), project_id=uuid.uuid4(), run_id=None, preference_id=None,
+        delivery_key="paused-mail", delivery_attempts=1, delivery_token=uuid.uuid4(),
+        event_type="webhook.circuit_opened", title="Webhook paused",
+        body=f"HTTP 503: private receiver response\n\n{REENABLE_HINT}",
+        delivery_metadata={manager._EXPLICIT_ROUTE_METADATA_KEY: {"channel_type": "email", "target": "a@example.test"}},
+    )
+    db = AsyncMock()
+    db.execute.return_value = SimpleNamespace(rowcount=1)
+
+    @asynccontextmanager
+    async def session():
+        yield db
+
+    send = AsyncMock()
+    monkeypatch.setattr(manager, "AsyncSessionLocal", session)
+    monkeypatch.setattr(manager, "claim_pending_notification_deliveries", AsyncMock(return_value=[row]))
+    monkeypatch.setattr(manager.email_service, "_get_smtp_cfg", AsyncMock(return_value={"enabled": True}))
+    monkeypatch.setattr(manager.email_service, "send_notification", send)
+    assert (await manager.relay_pending_notification_deliveries())["sent"] == 1
+    safe_body = f"HTTP 503\n\n{REENABLE_HINT}"
+    assert send.await_args.kwargs["body"] == safe_body
+    values = db.execute.await_args.args[0].compile().params
+    assert safe_body in values.values() and row.body not in values.values()
 
 
 @pytest.mark.asyncio

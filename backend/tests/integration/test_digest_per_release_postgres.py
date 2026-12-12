@@ -204,6 +204,19 @@ async def test_a_per_release_digest_binds_a_release_of_its_project_only(world):
     assert row["scope_label"] == f"2026.10-{world.tag}"
 
 
+async def test_membership_removed_before_the_run_prevents_digest_staging(world, monkeypatch):
+    from app.models.postgres import ProjectMember
+
+    created = await _subscribe(world, world.R1)
+    assert created.status_code == 201
+    async with world.sessions.begin() as db:
+        await db.execute(delete(ProjectMember).where(
+            ProjectMember.user_id == world.member, ProjectMember.project_id == world.P,
+        ))
+    await _run_the_loop(world, monkeypatch, world.run_primary)
+    assert await _digest_rows(world, world.run_primary, created.json()["id"]) == []
+
+
 async def test_the_digest_follows_primary_and_secondary_links_and_nothing_else(world, monkeypatch):
     created = await _subscribe(world, world.R1)
     assert created.status_code == 201, created.text

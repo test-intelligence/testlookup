@@ -23,7 +23,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -32,7 +32,7 @@ pytest.importorskip("sqlalchemy")
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.core.deps import get_current_active_user, get_db  # noqa: E402
+from app.core.deps import ApiKeyGrant, _bind_api_key_grant, get_current_active_user, get_db  # noqa: E402
 from app.models.postgres import UserRole  # noqa: E402
 from app.routers import webhooks_outbound as router_module  # noqa: E402
 
@@ -96,13 +96,18 @@ def _delivery_row() -> SimpleNamespace:
 class _Client:
     """The router mounted alone, signed in as one role, with the service stubbed."""
 
-    def __init__(self, role: UserRole):
+    def __init__(self, role: UserRole, *, scopes=None, project_role=UserRole.QA_LEAD):
         self.user = SimpleNamespace(id=uuid.uuid4(), role=role.value, is_active=True)
+        if scopes is not None:
+            _bind_api_key_grant(self.user, ApiKeyGrant(uuid.uuid4(), scopes, None))
+        db = AsyncMock()
+        db.execute.return_value = Mock()
+        db.execute.return_value.scalar_one_or_none.return_value = project_role.value
         self.list_deliveries = AsyncMock(return_value=[_delivery_row()])
         app = FastAPI()
         app.include_router(router_module.router)
         app.dependency_overrides[get_current_active_user] = lambda: self.user
-        app.dependency_overrides[get_db] = lambda: AsyncMock()
+        app.dependency_overrides[get_db] = lambda: db
         self._patches = [
             patch.object(router_module, "resolve_project_scope", AsyncMock(return_value=_PROJECT_ID)),
             patch.object(router_module, "get_accessible_project_ids", AsyncMock(return_value={_PROJECT_ID})),
@@ -158,6 +163,28 @@ def test_lead_and_admin_receive_the_stored_url(role, path):
     assert _FULL_URL in row["last_error"]
 
 
+@pytest.mark.parametrize("path", [
+    f"/api/v1/webhooks?project_id={_PROJECT_ID}", "/api/v1/webhooks", f"/api/v1/webhooks/{_SUBSCRIPTION_ID}",
+])
+@pytest.mark.parametrize("role, scopes, project_role, expected", [
+    (UserRole.ADMIN, ("project:read",), UserRole.ADMIN, _MASKED_URL),
+    (UserRole.QA_LEAD, ("stream:write",), UserRole.QA_LEAD, _MASKED_URL),
+    (UserRole.QA_LEAD, ("project:admin",), UserRole.VIEWER, _MASKED_URL),
+    (UserRole.QA_LEAD, ("project:admin",), UserRole.QA_LEAD, _FULL_URL),
+    (UserRole.QA_LEAD, (), UserRole.QA_LEAD, _FULL_URL),
+])
+def test_visibility_uses_presented_key_and_effective_project_role(path, role, scopes, project_role, expected):
+    with _Client(role, scopes=scopes, project_role=project_role) as client:
+        response = client.http.get(path)
+    assert response.status_code == 200
+    body = response.json()
+    row = body[0] if isinstance(body, list) else body
+    assert row["target_url"] == expected
+    if expected == _MASKED_URL:
+        assert _PATH_TOKEN not in response.text
+        assert row["last_error"] is None
+
+
 @pytest.mark.parametrize("stored, shown", [
     ("https://hooks.example.test/services/a/b?token=c", "https://hooks.example.test/..."),
     ("http://receiver.example.test:8443/hook/abc", "http://receiver.example.test:8443/..."),
@@ -187,6 +214,13 @@ def test_below_lead_is_refused_the_delivery_history(role):
         assert response.status_code == 403
         assert "delivery-payload-marker" not in response.text
         assert "receiver-response-marker" not in response.text
+        client.list_deliveries.assert_not_awaited()
+
+
+def test_project_viewer_cannot_get_credentials_from_delivery_history():
+    with _Client(UserRole.QA_LEAD, project_role=UserRole.VIEWER) as client:
+        response = client.http.get(f"/api/v1/webhooks/{_SUBSCRIPTION_ID}/deliveries")
+        assert response.status_code == 403
         client.list_deliveries.assert_not_awaited()
 
 
