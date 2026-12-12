@@ -529,10 +529,10 @@ async def analyze_test_case(
     )
     return AnalysisResponse(
         test_case_id=tc.id,
-        # ``ai_row`` is bound on both branches above (updated or created) and
-        # committed, so its id is populated — this is what lets the UI reach
-        # POST /api/v1/feedback/{analysis_id}.
-        analysis_id=getattr(ai_row, "id", None),
+        # Feedback must target the result shown in this response. A rejected
+        # retry returns the attempted result while leaving the previous row
+        # available through the analysis lookup.
+        analysis_id=getattr(ai_row, "id", None) if accepted else None,
         **reported,
         role_actions=_build_role_actions(analysis),
         confidence_why=_build_confidence_why(analysis),
