@@ -181,6 +181,11 @@ identical, and `scripts/push_check.py` documents how it handles each:
    [GOVERNANCE.md](GOVERNANCE.md) for how decisions are made.
 6. **Squash before merge** if your PR history has fixup commits.
 
+**What you will see in CI.** Most pull requests run every job. One that changes
+only root-level Markdown or `CHANGELOG.md` shows the test jobs as skipped. That
+is expected and does not block the merge: the Docs, secret scan and DCO checks
+still run, and **CI — Policy result** confirms that the skip was deliberate.
+
 ### PRs likely to land quickly
 
 - Bug fixes with a failing test that the change makes pass
