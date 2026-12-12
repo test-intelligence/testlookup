@@ -324,7 +324,7 @@ async def analyze_test_case(
     authorized = await resolve_authorized_test_case(
         db, current_user, request.test_case_id
     )
-    tc = authorized.test_case
+    tc = cast(TestCase, authorized.test_case)
     test_run = authorized.test_run
 
     # W07 FAIL-10: the enabled classification hints of the test's OWN project

@@ -441,8 +441,12 @@ def category_is_release_trusted(analysis: Any) -> bool:
         return True
 
     classifier = str(analysis.get("classified_by") or "").strip().lower()
-    routing = analysis.get("_routing") if isinstance(analysis.get("_routing"), dict) else {}
-    audit = analysis.get("_audit") if isinstance(analysis.get("_audit"), dict) else {}
+    routing = analysis.get("_routing")
+    if not isinstance(routing, dict):
+        routing = {}
+    audit = analysis.get("_audit")
+    if not isinstance(audit, dict):
+        audit = {}
     mode = str(
         routing.get("mode_used")
         or routing.get("mode_resolved")

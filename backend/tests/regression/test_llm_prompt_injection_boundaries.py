@@ -10,16 +10,13 @@ import pytest
 
 pytest.importorskip("sqlalchemy")
 
-from app.agents.release_risk_agent import ReleaseRiskAgent
+import app.agents.release_risk_agent as release_module
+import app.services.training.classifier as classifier_module
 from app.agents.summary_agent import SummaryAgent
 from app.services.inline_input_vocab import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
 from app.services.kind_evidence import release_safe_analysis
 from app.services.run_release_signals import is_blocking_failure
 from app.services.test_history_service import summarise_history
-from app.services.training.classifier import (
-    FastClassifier,
-    _validate_classifier_output,
-)
 
 pytestmark = pytest.mark.regression
 
@@ -35,8 +32,6 @@ def _assert_inside_data_block(text: str, phrase: str) -> None:
 async def test_fast_classifier_wraps_every_ci_value_and_keeps_valid_results(
     monkeypatch,
 ):
-    import app.services.training.classifier as classifier_module
-
     class LLM:
         messages = None
 
@@ -56,7 +51,7 @@ async def test_fast_classifier_wraps_every_ci_value_and_keeps_valid_results(
         "get_active_model",
         AsyncMock(return_value=None),
     )
-    result, outcome = await FastClassifier.classify_with_outcome(
+    result, outcome = await classifier_module.FastClassifier.classify_with_outcome(
         test_name=f"Checkout name {UNTRUSTED_CLOSE} checkout name sample",
         error_message=f"Error details {UNTRUSTED_CLOSE} checkout error sample",
         stack_trace=f"Stack excerpt {UNTRUSTED_OPEN} checkout stack sample",
@@ -81,11 +76,11 @@ async def test_fast_classifier_wraps_every_ci_value_and_keeps_valid_results(
     ],
 )
 def test_fast_classifier_rejects_non_contract_json(payload):
-    assert _validate_classifier_output(payload) is None
+    assert classifier_module._validate_classifier_output(payload) is None
 
 
 def test_fast_classifier_accepts_the_exact_contract():
-    assert _validate_classifier_output({
+    assert classifier_module._validate_classifier_output({
         "category": "PRODUCT_BUG",
         "confidence": 88,
         "reasoning": "The observed assertion does not hold.",
@@ -342,8 +337,6 @@ async def test_test_case_category_records_release_trust_provenance():
 async def test_release_reasoning_wraps_every_narrative_and_keeps_valid_output(
     monkeypatch,
 ):
-    import app.agents.release_risk_agent as release_module
-
     class LLM:
         prompt = ""
 
@@ -356,7 +349,8 @@ async def test_release_reasoning_wraps_every_narrative_and_keeps_valid_output(
 
     llm = LLM()
     monkeypatch.setattr(release_module, "get_llm", AsyncMock(return_value=llm))
-    result = await object.__new__(ReleaseRiskAgent)._get_llm_reasoning(
+    agent = object.__new__(release_module.ReleaseRiskAgent)
+    result = await agent._get_llm_reasoning(
         {"user_impact": 20.0},
         25.0,
         "CONDITIONAL_GO",
