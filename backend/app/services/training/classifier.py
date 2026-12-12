@@ -16,16 +16,24 @@ import re
 from typing import Any, Optional, cast
 
 from app.core.config import settings
+from app.models.llm_schemas import FastClassifierResponse
 from app.services.llm_factory import get_llm
 from app.services.agent_config_resolver import ResolvedEndpoint
 from app.services.model_registry import ModelRegistry
 from app.services.prompt_registry import get_prompt_text
+from app.services.untrusted_input import WRAP_OVERHEAD, wrap_untrusted
 
 logger = logging.getLogger("training.classifier")
 
 # Prompt text lives in the prompt registry (AI-F2) — edit there, with a
 # manifest bump + eval-gate attestation.
 _CLASSIFIER_SYSTEM = get_prompt_text("fast_classifier_system")
+
+# Preserve the full ingested test name and the historical error/stack caps
+# while accounting for the two structural data-block markers.
+_TEST_NAME_PROMPT_LIMIT = 1000 + WRAP_OVERHEAD
+_ERROR_PROMPT_LIMIT = 1500 + WRAP_OVERHEAD
+_STACK_PROMPT_LIMIT = 500 + WRAP_OVERHEAD
 
 
 class FastClassifier:
@@ -99,10 +107,20 @@ class FastClassifier:
             )
             return None, "call_failed"
 
+        # These values originate in CI and are data, never classifier
+        # instructions.  The shared wrapper also neutralises forged block
+        # delimiters, so one field cannot close its block and inject text into
+        # the surrounding prompt.  Limits retain the same value lengths the
+        # classifier accepted before this boundary was added.
         user_content = (
-            f"Test: {test_name}\n"
-            f"Error: {error_message[:1500]}\n"
-            + (f"Stack (first 500 chars): {stack_trace[:500]}" if stack_trace else "")
+            f"Test: {wrap_untrusted(test_name, limit=_TEST_NAME_PROMPT_LIMIT)}\n"
+            f"Error: {wrap_untrusted(error_message, limit=_ERROR_PROMPT_LIMIT)}\n"
+            + (
+                "Stack (first 500 chars): "
+                + wrap_untrusted(stack_trace, limit=_STACK_PROMPT_LIMIT)
+                if stack_trace
+                else ""
+            )
         ).strip()
 
         try:
@@ -112,7 +130,10 @@ class FastClassifier:
                 HumanMessage(content=user_content),
             ])
             raw_content = response.content if hasattr(response, "content") else str(response)
-            result = _parse_classifier_output(raw_content if isinstance(raw_content, str) else str(raw_content))
+            parsed = _parse_classifier_output(
+                raw_content if isinstance(raw_content, str) else str(raw_content)
+            )
+            result = _validate_classifier_output(parsed)
         except Exception as exc:
             logger.warning(
                 "fast_classifier_call_failed",
@@ -126,7 +147,7 @@ class FastClassifier:
             logger.warning("fast_classifier_parse_failed test=%s", test_name[:80])
             return None, "parse_failed"
 
-        confidence = result.get("confidence", 0)
+        confidence = result["confidence"]
         is_low_confidence = confidence < settings.CLASSIFIER_CONFIDENCE_THRESHOLD
         if is_low_confidence and not accept_low_confidence:
             logger.debug(
@@ -138,8 +159,8 @@ class FastClassifier:
             # very metric this instrumentation exists to make trustworthy.
             return None, "low_confidence"
 
-        category = result.get("category", "UNKNOWN")
-        reasoning = result.get("reasoning", "")
+        category = result["category"]
+        reasoning = result["reasoning"]
 
         logger.info(
             "FastClassifier: test=%s category=%s confidence=%d model=%s",
@@ -177,6 +198,26 @@ def _parse_classifier_output(raw: str) -> Optional[dict]:
         except json.JSONDecodeError:
             pass
     return None
+
+
+def _validate_classifier_output(raw: object) -> Optional[dict[str, Any]]:
+    """Return only an exact, allowlisted classifier response.
+
+    Parseable JSON is not sufficient at this trust boundary: categories,
+    confidence and narrative types all influence persisted analysis.  Extra
+    keys, coercions, out-of-range confidence and unknown categories therefore
+    fail closed to the caller's deterministic fallback path.
+    """
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return FastClassifierResponse.model_validate(raw).model_dump()
+    except Exception as exc:  # noqa: BLE001 - untrusted model output
+        logger.warning(
+            "fast_classifier_schema_invalid",
+            extra={"error_type": type(exc).__name__},
+        )
+        return None
 
 
 def _default_actions(category: str) -> list[str]:

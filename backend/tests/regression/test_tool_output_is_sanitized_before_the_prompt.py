@@ -29,6 +29,7 @@ from langchain_core.tools import tool
 
 from app.services import agent
 from app.services.input_sanitizer import MAX_FREE_TEXT
+from app.services.inline_input_vocab import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
 from app.tools import chat_read_tools
 
 pytestmark = pytest.mark.regression
@@ -66,6 +67,7 @@ async def test_an_async_tools_output_is_sanitized():
         "is not on the triage agent's tool path"
     )
     assert "[REDACTED]" in out
+    assert out.startswith(UNTRUSTED_OPEN) and out.endswith(UNTRUSTED_CLOSE)
 
 
 def test_a_sync_tools_output_is_sanitized():

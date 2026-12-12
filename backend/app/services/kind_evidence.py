@@ -388,6 +388,151 @@ def assemble_kind_evidence(
 # ── Consumers' helpers ───────────────────────────────────────────────────────
 
 
+_RELEASE_TRUSTED_CLASSIFIERS = frozenset({
+    "human_correction",
+    "project_hint",
+    "rules_engine",
+    "pattern_heuristic",
+    "ml_classifier",
+    "rules",
+    "ml",
+})
+_RELEASE_TRUSTED_MODES = frozenset({"human_corrected", "hint", "rules", "ml"})
+_RELEASE_CORROBORATING_CHECKS = frozenset({
+    CHECK_INFRA_SHAPE,
+    CHECK_HISTORY_PATTERN,
+    CHECK_STATUS_SIGNAL,
+})
+_RELEASE_FLAKY_HISTORY_LABELS = frozenset({
+    "intermittent_flaky",
+    "environmental_flaky",
+    "low_volatility_flaky",
+})
+
+
+def _ordered_history_confirms_flaky(history: Any) -> bool:
+    """Whether server-loaded ordered history supports a release flake exemption."""
+    if not isinstance(history, dict):
+        return False
+    label = str(history.get("intermittency_label") or "").strip().lower()
+    if label not in _RELEASE_FLAKY_HISTORY_LABELS:
+        # Counts alone preserve compatibility for general history consumers,
+        # but cannot establish the ordered intermittency release boundary.
+        return False
+    from app.services.flaky_signals import history_is_flaky
+
+    return history_is_flaky(history)
+
+
+def category_is_release_trusted(analysis: Any) -> bool:
+    """Whether a category may influence an automated release decision.
+
+    Deterministic engines and human/project rules are authoritative at this
+    boundary.  An LLM category needs an independent server-computed supporting
+    check, or a human correction; the classifier's own confidence and repeated
+    model analyses are deliberately not corroboration.
+    """
+    if not isinstance(analysis, dict):
+        return False
+    category = _category_of(analysis.get("failure_category")) or "UNKNOWN"
+    if category == "UNKNOWN":
+        return True  # already the conservative, non-exempting category
+    if analysis.get("human_corrected"):
+        return True
+
+    classifier = str(analysis.get("classified_by") or "").strip().lower()
+    routing = analysis.get("_routing") if isinstance(analysis.get("_routing"), dict) else {}
+    audit = analysis.get("_audit") if isinstance(analysis.get("_audit"), dict) else {}
+    mode = str(
+        routing.get("mode_used")
+        or routing.get("mode_resolved")
+        or audit.get("analysis_mode")
+        or ""
+    ).strip().lower()
+    if classifier in _RELEASE_TRUSTED_CLASSIFIERS or mode in _RELEASE_TRUSTED_MODES:
+        return True
+
+    evidence = audit.get("kind_evidence")
+    if not isinstance(evidence, dict):
+        evidence = analysis.get("kind_evidence")
+    if not isinstance(evidence, dict):
+        return False
+    if evidence.get("pinned_by_human_correction") is True:
+        return True
+    if evidence.get("kind") != failure_kind(category, analysis.get("status")):
+        return False
+    return any(
+        isinstance(row, dict)
+        and row.get("check") in _RELEASE_CORROBORATING_CHECKS
+        and row.get("verdict") == VERDICT_SUPPORTS
+        for row in (evidence.get("checks") or [])
+    )
+
+
+def release_safe_analysis(
+    analysis: Any,
+    *,
+    history: Optional[dict] = None,
+) -> dict[str, Any]:
+    """Copy an analysis with uncorroborated model release signals withheld.
+
+    The original model suggestion remains available for review.  Release
+    consumers receive a category only after deterministic corroboration or
+    human review.  Flakiness is independently re-derived from the ordered,
+    server-loaded run history; a model flag is never release evidence.
+    """
+    if not isinstance(analysis, dict):
+        return {
+            "failure_category": "UNKNOWN",
+            "is_flaky": False,
+            "confidence_score": 0,
+            "requires_human_review": True,
+            "_release_category_withheld": True,
+        }
+    safe = dict(analysis)
+    history_confirms_flaky = _ordered_history_confirms_flaky(history)
+    category = _category_of(analysis.get("failure_category"))
+    human_corrected = bool(analysis.get("human_corrected"))
+    # A correction is server-authored human input, not a model claim. Preserve
+    # its explicit FLAKY/non-FLAKY verdict; automated flags require history.
+    safe["is_flaky"] = (
+        category == "FLAKY" if human_corrected else history_confirms_flaky
+    )
+    if category in {"", "UNKNOWN"}:
+        # UNKNOWN is trusted only because it is the conservative category. Do
+        # not let contradictory model flags smuggle a flaky exemption or
+        # category confidence through that special case.
+        safe.update({
+            "failure_category": "UNKNOWN",
+            "confidence_score": 0,
+        })
+        return safe
+    if (
+        category == "FLAKY"
+        and not human_corrected
+        and not history_confirms_flaky
+    ):
+        # An automated FLAKY label is only a reviewable suggestion until the
+        # same ordered server history used for ``is_flaky`` confirms it. This
+        # also rejects count-only and regression-shaped history.
+        safe.update({
+            "failure_category": "UNKNOWN",
+            "confidence_score": 0,
+            "requires_human_review": True,
+            "_release_category_withheld": True,
+        })
+        return safe
+    if category_is_release_trusted(analysis):
+        return safe
+    safe.update({
+        "failure_category": "UNKNOWN",
+        "confidence_score": 0,
+        "requires_human_review": True,
+        "_release_category_withheld": True,
+    })
+    return safe
+
+
 def kind_confidence_of(analysis: Any) -> Optional[int]:
     """Per-failure kind confidence for gate/display consumers.
 

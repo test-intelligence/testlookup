@@ -14,11 +14,28 @@ Usage:
 from __future__ import annotations
 
 import structlog
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 logger = structlog.get_logger("models.llm_schemas")
+
+
+class FastClassifierResponse(BaseModel):
+    """Exact response accepted from the tool-free fast classifier."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    category: Literal[
+        "PRODUCT_BUG",
+        "INFRASTRUCTURE",
+        "TEST_DATA",
+        "AUTOMATION_DEFECT",
+        "FLAKY",
+        "UNKNOWN",
+    ]
+    confidence: int = Field(ge=0, le=100)
+    reasoning: str = Field(min_length=1, max_length=2000)
 
 
 # ── Summary Agent Layer Schemas ──────────────────────────────────────────────
@@ -38,6 +55,8 @@ def _release_signal_or_none(v: Any) -> str | None:
 
 class IncidentView(BaseModel):
     """Layer 2: Structured incident view from summary agent."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     what_failed: str = ""
     likely_cause: str = ""
     scope: str = ""
@@ -69,6 +88,8 @@ class IncidentView(BaseModel):
 
 class EvidencePack(BaseModel):
     """Layer 3: Evidence pack from summary agent."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     top_stack_traces: list[str] = Field(default_factory=list)
     log_anomalies: list[str] = Field(default_factory=list)
     flaky_test_ids: list[str] = Field(default_factory=list)
@@ -84,6 +105,8 @@ class EvidencePack(BaseModel):
 
 class ActionPlan(BaseModel):
     """Layer 4: Action plan from summary agent."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     immediate_mitigation: str = ""
     fix_recommendations: list[str] = Field(default_factory=list)
     validation_steps: list[str] = Field(default_factory=list)
@@ -102,8 +125,17 @@ class ActionPlan(BaseModel):
 
 class RootCauseAnalysis(BaseModel):
     """Structured output from the ReAct root-cause triage agent."""
-    root_cause_summary: str = ""
-    failure_category: str = "UNKNOWN"
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    root_cause_summary: str = Field(default="", max_length=4000)
+    failure_category: Literal[
+        "PRODUCT_BUG",
+        "INFRASTRUCTURE",
+        "TEST_DATA",
+        "AUTOMATION_DEFECT",
+        "FLAKY",
+        "UNKNOWN",
+    ] = "UNKNOWN"
     backend_error_found: bool = False
     pod_issue_found: bool = False
     is_flaky: bool = False
@@ -112,26 +144,14 @@ class RootCauseAnalysis(BaseModel):
     role_actions: dict[str, str] = Field(default_factory=dict)
     evidence_references: list[dict[str, Any]] = Field(default_factory=list)
 
-    @field_validator("failure_category", mode="before")
-    @classmethod
-    def normalize_failure_category(cls, v: Any) -> str:
-        allowed = {
-            "PRODUCT_BUG",
-            "INFRASTRUCTURE",
-            "TEST_DATA",
-            "AUTOMATION_DEFECT",
-            "FLAKY",
-            "UNKNOWN",
-        }
-        val = str(v or "UNKNOWN").strip().upper().replace(" ", "_")
-        return val if val in allowed else "UNKNOWN"
-
     @field_validator("recommended_actions", mode="before")
     @classmethod
-    def normalize_actions(cls, v: Any) -> list[str]:
+    def normalize_actions(cls, v: Any) -> Any:
         if not isinstance(v, list):
-            return []
-        return [str(item).strip() for item in v if str(item).strip()][:10]
+            return v
+        if any(not isinstance(item, str) for item in v):
+            return v
+        return [item.strip() for item in v if item.strip()][:10]
 
 
 # ── Executive Panel Schemas ────────────────────────────────────────────────
@@ -207,6 +227,8 @@ class ClusterClassification(BaseModel):
 
 class ReleaseReasoning(BaseModel):
     """LLM reasoning output from release risk agent."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     reasoning: str = ""
     blocking_issues: list[str] = Field(default_factory=list)
     conditions_for_go: list[str] = Field(default_factory=list)

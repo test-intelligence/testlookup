@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
 
 @pytest.mark.asyncio
@@ -87,3 +88,127 @@ async def test_re_analysing_a_corrected_test_answers_with_what_was_stored(monkey
     ) == (
         stored.backend_error_found, stored.pod_issue_found, stored.evidence_references,
     ) == (False, False, [])
+
+
+@pytest.mark.asyncio
+async def test_failed_manual_reanalysis_preserves_the_accepted_rows(monkeypatch):
+    from app.core.deps import AuthorizedTestCaseContext
+    from app.models.schemas import AnalyzeRequest
+    from app.routers import analyze as route
+    from app.services import classification_hint_service
+
+    tc = SimpleNamespace(
+        id=uuid.uuid4(),
+        test_name="charges a saved card",
+        suite_name="checkout",
+        error_message="AssertionError: total differed",
+        stack_trace=None,
+        duration_ms=10,
+        severity="P1",
+        test_fingerprint="fp-saved-card-retry",
+        class_name=None,
+    )
+    run = SimpleNamespace(
+        end_time=None,
+        start_time=None,
+        ocp_pod_name=None,
+        ocp_namespace=None,
+    )
+    authorized = AuthorizedTestCaseContext(
+        test_case=tc,
+        test_run=run,
+        run_id=uuid.uuid4(),
+        project_id=uuid.uuid4(),
+    )
+    existing = SimpleNamespace(
+        id=uuid.uuid4(),
+        test_case_id=tc.id,
+        root_cause_summary="Intermittent failures were confirmed from run history.",
+        failure_category="FLAKY",
+        backend_error_found=False,
+        pod_issue_found=False,
+        is_flaky=True,
+        confidence_score=82,
+        recommended_actions=["Stabilize the fixture."],
+        evidence_references=[],
+        tools_used=[],
+        role_actions={},
+        llm_provider="ollama",
+        llm_model="available-model",
+        requires_human_review=False,
+        routing_metadata={"analysis_mode": "rules"},
+    )
+    unavailable = {
+        "root_cause_summary": "Analysis service was unavailable.",
+        "failure_category": "UNKNOWN",
+        "backend_error_found": False,
+        "pod_issue_found": False,
+        "is_flaky": True,
+        "confidence_score": 0,
+        "recommended_actions": ["Review the failure manually."],
+        "evidence_references": [],
+        "tools_used": [],
+        "role_actions": {},
+        "llm_provider": "ollama",
+        "llm_model": "unavailable-model",
+        "requires_human_review": True,
+        "_routing": {
+            "mode_used": None,
+            "fallback_from": "llm",
+            "fallback_reason": "model unavailable",
+        },
+    }
+
+    monkeypatch.setattr(
+        route, "resolve_authorized_test_case", AsyncMock(return_value=authorized)
+    )
+    monkeypatch.setattr(
+        classification_hint_service,
+        "load_enabled_hints",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        route, "_manual_analysis_context", AsyncMock(return_value=(None, None, "llm"))
+    )
+    monkeypatch.setattr(
+        route, "_classify_for_manual_route", AsyncMock(return_value=unavailable)
+    )
+    monkeypatch.setattr(route, "validate_confidence", lambda analysis: analysis)
+    monkeypatch.setattr(route, "apply_human_category", AsyncMock())
+    monkeypatch.setattr(route, "mirror_release_category", AsyncMock())
+    monkeypatch.setattr(route, "withhold_ai_category", AsyncMock())
+    staged = object()
+    monkeypatch.setattr(route, "snapshot_from_analysis_dict", MagicMock(return_value=staged))
+    monkeypatch.setattr(route, "stage_analysis_version", AsyncMock())
+    monkeypatch.setattr(route, "get_mongo_db", MagicMock())
+    monkeypatch.setattr(
+        route,
+        "_build_confidence_gate",
+        AsyncMock(return_value=(None, False, "not_evaluated")),
+    )
+    from app.services import cache_service
+
+    monkeypatch.setattr(cache_service, "bump_analytics_epoch", AsyncMock())
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = existing
+    db = MagicMock()
+    db.execute = AsyncMock(return_value=result)
+    db.commit = AsyncMock()
+
+    answer = await route.analyze_test_case(
+        AnalyzeRequest(test_case_id=tc.id),
+        db=db,
+        current_user=SimpleNamespace(id=uuid.uuid4()),
+    )
+
+    locked_latest = db.execute.await_args_list[0].args[0]
+    assert "FOR UPDATE" in str(locked_latest.compile(dialect=postgresql.dialect()))
+    assert existing.failure_category == "FLAKY"
+    assert existing.root_cause_summary.startswith("Intermittent failures")
+    route.apply_human_category.assert_not_awaited()
+    route.mirror_release_category.assert_not_awaited()
+    route.withhold_ai_category.assert_not_awaited()
+    route.snapshot_from_analysis_dict.assert_called_once()
+    route.stage_analysis_version.assert_awaited_once()
+    assert answer.failure_category.value == "UNKNOWN"
+    assert answer.is_flaky is False

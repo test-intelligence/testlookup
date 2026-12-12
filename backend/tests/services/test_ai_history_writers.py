@@ -107,7 +107,12 @@ async def test_the_pipeline_upsert_stages_one_version_per_written_test_before_it
     })
     (snapshots, kwargs), = calls
     assert [str(s.test_case_id) for s in snapshots] == [good]
-    assert snapshots[0].routing_metadata == {"analysis_mode": "rules", "eval_manifest_checksum": "sum"}
+    assert snapshots[0].routing_metadata == {
+        "analysis_mode": "rules",
+        "eval_manifest_checksum": "sum",
+        "release_category_status": "trusted",
+        "release_flakiness_status": "history_derived",
+    }
     assert kwargs["trigger"] == "pipeline"
     assert kwargs["pipeline_run_id"] == uuid.UUID("11111111-1111-4111-8111-111111111111")
     assert kwargs["mongo"] is not None
