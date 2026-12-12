@@ -52,7 +52,9 @@ Usage
     python scripts/push_check.py --full     # run even for a docs-only change
 
 A change whose every file is ignored by CI's ``paths-ignore`` (root ``*.md``,
-``CHANGELOG.md``, ``qa/**``) skips the checks, because CI skips them too.
+``CHANGELOG.md``, ``qa/**``) skips the checks, because CI skips its jobs for
+that change too (scripts/ci_policy.py makes the same decision for a pull
+request, from the same list).
 
 Install the hook so it runs on every push:
 
@@ -77,6 +79,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# The docs-only rule lives in ci_policy.py, next to this file, so that the
+# hook and CI's ``changes`` job cannot disagree about it.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_policy  # noqa: E402
+
 # A Windows console defaults to cp1252 and raises UnicodeEncodeError on any
 # non-ASCII byte. That crash lands while PRINTING A FAILURE REPORT, replacing
 # the reason with a traceback. Prefer UTF-8, and fall back to replacement
@@ -99,6 +106,7 @@ GATE_SELF_TESTS = (
     "test_ci_security.py",
     "test_clean_scratch.py",
     "test_push_check.py",
+    "test_ci_policy.py",
 )
 
 _NO_LOCAL_CHROMADB = (
@@ -274,7 +282,7 @@ def build_checks() -> list[Check]:
         Check("repo: secret scan (gitleaks)", [], REPO, "repo", fn=check_gitleaks),
         # CI's "Self-test the quality-gate script" step, which this gate did not
         # run: UX redesign P2's DEVELOPER_GUIDE guard count passed here and failed
-        # CI (test_quality_gate.py pins the guide to the registry). The same five
+        # CI (test_quality_gate.py pins the guide to the registry). The same six
         # files CI runs, from scripts/ as CI does (test_push_check.py holds the
         # list to ci.yml's).
         Check(
@@ -884,64 +892,27 @@ def _ci_paths_ignore() -> list[list[str]]:
     """Every ``paths-ignore`` list in ci.yml, read from the file itself.
 
     Read, not restated: a copy here would drift from CI's, and the gate would
-    then skip a change CI tests (or test one CI skips). Parsed by hand so the
-    hook needs nothing beyond the standard library.
+    then skip a change CI tests (or test one CI skips). The parser is
+    ci_policy's, the one CI's ``changes`` job uses.
     """
     try:
-        lines = CI_WORKFLOW.read_text(encoding="utf-8").splitlines()
+        text = CI_WORKFLOW.read_text(encoding="utf-8")
     except OSError:
         return []
-    lists: list[list[str]] = []
-    i = 0
-    while i < len(lines):
-        if lines[i].strip() == "paths-ignore:":
-            items: list[str] = []
-            i += 1
-            while i < len(lines):
-                m = re.match(r"^\s+-\s+['\"]?([^'\"#]+?)['\"]?\s*(#.*)?$", lines[i])
-                if not m:
-                    break
-                items.append(m.group(1).strip())
-                i += 1
-            if items:
-                lists.append(items)
-            continue
-        i += 1
-    return lists
-
-
-def _github_glob(pattern: str) -> re.Pattern[str]:
-    """GitHub Actions path-filter semantics, NOT fnmatch's.
-
-    In a workflow filter ``*`` stops at ``/`` and only ``**`` crosses it, so
-    CI's ``'*.md'`` ignores README.md at the root but still runs for
-    architecture/DATABASE_SCHEMA.md. ``fnmatch`` lets ``*`` cross ``/``, which
-    would have skipped the gate for changes CI goes on to test.
-    """
-    out, i = [], 0
-    while i < len(pattern):
-        if pattern.startswith("**", i):
-            out.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            out.append("[^/]*")
-            i += 1
-        elif pattern[i] == "?":
-            out.append("[^/]")
-            i += 1
-        else:
-            out.append(re.escape(pattern[i]))
-            i += 1
-    return re.compile("^" + "".join(out) + "$")
+    return ci_policy.paths_ignore_lists(text)
 
 
 def docs_only_change() -> tuple[bool, list[str]]:
-    """Does this branch change only files CI's test workflow ignores?
+    """Does this branch change only files CI runs no test job for?
 
     Compared against ``origin/main``, because CI's tests run on the pull
-    request and a PR's change set is its diff from the base. A file must be
-    ignored by EVERY ``paths-ignore`` list (push and pull_request), since CI
-    skipping one event but not the other still runs the tests.
+    request and a PR's change set is its diff from the base. The decision is
+    ``ci_policy.classify_paths``, the function CI's ``changes`` job calls, so
+    a file must be ignored by EVERY ``paths-ignore`` list and match a pattern
+    that ci_policy knows as documentation or a QA record.
+
+    ``--no-renames`` lists a renamed file under both its old and its new name:
+    moving ``backend/app/x.py`` to ``x.md`` is not a documentation change.
 
     Fails safe in both directions that matter: if the rules cannot be read, or
     nothing differs from main, this says "not docs-only" and the full gate runs.
@@ -950,18 +921,13 @@ def docs_only_change() -> tuple[bool, list[str]]:
     if not rule_sets:
         return False, []
     _git_stdout("fetch", "-q", "origin", "main")
-    code, out = _git_stdout("diff", "--name-only", "-z", "origin/main...HEAD")
+    code, out = _git_stdout("diff", "--no-renames", "--name-only", "-z", "origin/main...HEAD")
     if code != 0:
         return False, []
     changed = sorted(p for p in out.split("\0") if p)
     if not changed:
         return False, []
-    compiled = [[_github_glob(p) for p in rules] for rules in rule_sets]
-    for path in changed:
-        for rules in compiled:
-            if not any(r.match(path) for r in rules):
-                return False, changed
-    return True, changed
+    return not ci_policy.classify_paths(changed, rule_sets).full, changed
 
 
 def _dirty_tracked_files() -> set[str]:
@@ -1049,8 +1015,8 @@ def _main() -> int:
             print(f"  [{c.group}] {c.name}{tag}")
         return 0
 
-    # Documentation merges without running tests (standing rule), and CI's
-    # paths-ignore already skips its test workflow for exactly these files.
+    # Documentation merges without running tests (standing rule), and CI
+    # already skips its test jobs for exactly these files.
     # Without this the hook ran the full ~18-minute gate on a one-line tracker
     # edit, and the only way through was SKIP_PUSH_CHECK -- a bypass that, used
     # routinely, stops meaning anything.
@@ -1058,7 +1024,7 @@ def _main() -> int:
         docs_only, changed = docs_only_change()
         if docs_only:
             print(f"{Colour.OK}Docs-only change{Colour.OFF} "
-                  f"({len(changed)} file(s), all ignored by CI's paths-ignore) "
+                  f"({len(changed)} file(s), all documentation or QA records to CI) "
                   f"-- skipping the checks, as CI will.")
             for p in changed[:10]:
                 print(f"  {Colour.DIM}{p}{Colour.OFF}")

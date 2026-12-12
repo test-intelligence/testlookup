@@ -147,10 +147,15 @@ make install-hooks
 That points `core.hooksPath` at the tracked `.githooks/`.
 
 **Docs-only pushes skip the checks automatically**, because CI skips its test
-workflow for them too. "Docs-only" is read straight from the `paths-ignore`
-lists in `.github/workflows/ci.yml`, with GitHub's glob rules: `*.md` means
+jobs for them too. "Docs-only" is read straight from the `paths-ignore`
+list in `.github/workflows/ci.yml`, with GitHub's glob rules: `*.md` means
 root-level markdown only, so an edit to `architecture/*.md` still runs
 everything, as it does in CI. Pass `--full` to run the checks anyway.
+
+On a docs-only pull request CI still starts: it classifies the change, skips
+its test jobs and reports the required checks, so the pull request can merge.
+[Which jobs a pull request runs](docs/operations/testing.md#which-jobs-a-pull-request-runs)
+has the rules.
 
 **Where local and CI legitimately differ.** Three checks cannot be made
 identical, and `scripts/push_check.py` documents how it handles each:
