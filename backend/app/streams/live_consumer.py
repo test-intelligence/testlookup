@@ -13,7 +13,7 @@ Fault-tolerance mechanisms:
 
 Architecture:
   POST /ws/events/{run_id}
-       │  (thin producer, 202 in ~1ms)
+       │  (authenticated producer, 202 after admission)
        ▼
   Redis Stream: testlookup:stream:live_events
        │

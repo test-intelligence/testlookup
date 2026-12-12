@@ -1,10 +1,9 @@
 """``live_event_authz`` against a Redis that behaves like Redis.
 
-The handler tests in ``test_live_event_tenant_binding.py`` monkeypatch all four
-of this module's functions, so they assert the behaviour of their own stubs.
-That left 51 of 67 statements in this file unexecuted — the ``SET NX``, the
-``if won`` early return, the ``GET``, the bytes decode, the ``except``/``raise``
-and the whole credential cache — while 24 tests passed.
+The handler tests in ``test_live_event_tenant_binding.py`` monkeypatch the
+run-binding functions, so they assert the behaviour of their own stubs. That
+left the ``SET NX``, the ``if won`` early return, the ``GET``, the bytes decode,
+and the ``except``/``raise`` paths unexecuted while the handler tests passed.
 
 That is the same shape as the defect this batch is about: the H2 tests all
 asserted file *content*, so a wrong value passed every one of them. Here the
@@ -17,21 +16,15 @@ patch ``app.db.redis_client.get_redis`` rather than a module attribute.
 """
 from __future__ import annotations
 
-import hashlib
-
 import pytest
 
 from app.services import live_event_authz as authz
 from app.services.live_event_authz import (
     RUN_PROJECT_TTL_SECONDS,
-    STREAMING_KEY_TTL_SECONDS,
     RunProjectBindingUnavailable,
-    cached_streaming_project,
     remember_run_project,
-    remember_streaming_project,
     resolve_run_project,
     run_project_key,
-    streaming_key_cache_key,
 )
 
 PROJECT_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -72,6 +65,10 @@ class FakeRedis:
             return None
         return value.encode() if self.binary else value
 
+    async def delete(self, key):
+        self.calls.append(("delete", key))
+        return int(self.store.pop(key, None) is not None)
+
 
 @pytest.fixture
 def redis(monkeypatch):
@@ -82,6 +79,18 @@ def redis(monkeypatch):
 
 def _set_calls(fake):
     return [c for c in fake.calls if c[0] == "set"]
+
+
+@pytest.mark.asyncio
+async def test_revocation_evicts_both_previous_credential_cache_formats(redis):
+    legacy = "testlookup:live:key-project:digest"
+    human = "testlookup:live:key-project:human:digest"
+    another = "testlookup:live:key-project:human:another-digest"
+    redis.store.update({legacy: PROJECT_A, human: PROJECT_A, another: PROJECT_B})
+
+    await authz.forget_streaming_key_hash("digest")
+
+    assert redis.store == {another: PROJECT_B}
 
 
 # ── remember_run_project: the SET NX that decides the tenant ────────────
@@ -261,72 +270,3 @@ async def test_a_redis_failure_while_reading_does_not_break_ingestion(monkeypatc
     fake = FakeRedis(raise_on=("get",))
     monkeypatch.setattr("app.db.redis_client.get_redis", lambda: fake)
     assert await resolve_run_project(RUN) is None
-
-
-# ── the credential cache ────────────────────────────────────────────────
-
-
-@pytest.mark.asyncio
-async def test_a_verified_credential_is_cached_under_its_digest(redis):
-    await remember_streaming_project("qai_secret_key", PROJECT_A)
-
-    _op, key, value, ex, _nx = _set_calls(redis)[0]
-    assert key == streaming_key_cache_key("qai_secret_key")
-    assert value == PROJECT_A
-    assert ex == STREAMING_KEY_TTL_SECONDS, (
-        "the cache entry has no expiry, so the documented 30-second revocation "
-        "lag is permanent instead"
-    )
-    assert "qai_secret_key" not in key
-
-
-def test_the_cache_key_is_a_digest_of_the_credential():
-    digest = hashlib.sha256(b"qai_secret_key").hexdigest()
-    assert streaming_key_cache_key("qai_secret_key").endswith(digest)
-
-
-def test_two_credentials_do_not_share_a_cache_slot():
-    assert streaming_key_cache_key("key-one") != streaming_key_cache_key("key-two")
-
-
-@pytest.mark.asyncio
-async def test_a_cached_credential_is_returned(redis):
-    await remember_streaming_project("k", PROJECT_A)
-    assert await cached_streaming_project("k") == PROJECT_A
-
-
-@pytest.mark.asyncio
-async def test_a_cached_credential_is_decoded(monkeypatch):
-    fake = FakeRedis(binary=True)
-    monkeypatch.setattr("app.db.redis_client.get_redis", lambda: fake)
-    await remember_streaming_project("k", PROJECT_A)
-    assert await cached_streaming_project("k") == PROJECT_A
-
-
-@pytest.mark.asyncio
-async def test_an_uncached_credential_returns_none_so_the_full_check_runs(redis):
-    assert await cached_streaming_project("never-seen") is None
-
-
-@pytest.mark.asyncio
-async def test_a_redis_outage_forces_the_full_check_rather_than_a_bypass(monkeypatch):
-    """The property that makes this cache safe to have at all."""
-    fake = FakeRedis(raise_on=("get",))
-    monkeypatch.setattr("app.db.redis_client.get_redis", lambda: fake)
-    assert await cached_streaming_project("k") is None
-
-
-@pytest.mark.asyncio
-async def test_a_failed_cache_write_is_not_fatal(monkeypatch):
-    """Failing to cache costs latency; it must not cost the request."""
-    fake = FakeRedis(raise_on=("set",))
-    monkeypatch.setattr("app.db.redis_client.get_redis", lambda: fake)
-    await remember_streaming_project("k", PROJECT_A)  # must not raise
-
-
-@pytest.mark.asyncio
-async def test_an_empty_credential_is_never_cached(redis):
-    await remember_streaming_project("", PROJECT_A)
-    await remember_streaming_project("k", "")
-    assert _set_calls(redis) == []
-    assert await cached_streaming_project("") is None

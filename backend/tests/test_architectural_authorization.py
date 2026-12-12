@@ -527,7 +527,8 @@ _SCOPE_EVIDENCE: tuple[str, ...] = (
     # project name any project. Re-audit N20 added both to handlers that also
     # call ``resolve_project_scope``, and either alone kept the route green
     # once that call was deleted.
-    "get_streaming_api_key_context", "StreamingApiKeyContext",
+    "get_streaming_api_key_context", "get_live_event_api_key_context",
+    "StreamingApiKeyContext",
     "get_api_key_context",
     # ownership filter — scoping to the caller's own rows
     "current_user.id", "current_user.username",

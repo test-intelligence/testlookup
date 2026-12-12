@@ -77,7 +77,7 @@ def get_password_hash(password: str) -> str:
 
 
 def hash_token(raw: str) -> str:
-    """SHA-256 hex digest — used for share-link tokens and refresh-token jtis."""
+    """Indexed lookup digest for server-generated tokens, including API keys and refresh JTIs."""
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
