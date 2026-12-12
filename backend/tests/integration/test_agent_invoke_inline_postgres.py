@@ -22,7 +22,6 @@ Redis; Mongo is not expected). Requires ``TESTLOOKUP_POSTGRES_TEST_DSN`` at head
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import random
 import string
@@ -43,23 +42,6 @@ _RNG = random.Random(2310)
 GHP = "ghp_" + "".join(_RNG.choice(string.ascii_letters + string.digits) for _ in range(36))
 AKIA = "AKIA" + "".join(_RNG.choice(string.ascii_uppercase + string.digits) for _ in range(16))
 INLINE_NOTE = "Checkout run sample annotation"
-LAYER_RESPONSES = {
-    "summary_executive": "Checkout failed. A card lookup returned null. Re-run checkout after the fix.",
-    "summary_incident_view": json.dumps({
-        "what_failed": "Checkout with a saved card failed.",
-        "likely_cause": "A null card lookup.",
-        "criticality": "HIGH",
-        "release_impact": None,
-    }),
-    "summary_evidence_pack": json.dumps({
-        "top_stack_traces": [], "log_anomalies": [], "data_sources_used": ["inline_input"],
-    }),
-    "summary_action_plan": json.dumps({
-        "immediate_mitigation": "Retry with a fresh card.",
-        "fix_recommendations": ["Guard the lookup."],
-        "validation_steps": ["Re-run checkout."],
-    }),
-}
 
 
 def _dsn() -> str:
@@ -97,33 +79,14 @@ def _resolved_summary_config():
 
 def _scripted_model(monkeypatch) -> list[str]:
     """The REAL BudgetedLLM around a scripted model that records every prompt it receives."""
-    from langchain_core.language_models import FakeListChatModel
-    from langchain_core.messages import AIMessage
-
     from app.agents import summary_agent as summary_module
     from app.core.config import settings
     from app.services import llm_circuit_breaker, llm_cost_reservation as cost
     from app.services.llm_cost_reservation import Reservation
     from app.services.llm_factory import BudgetedLLM
-    from app.services.prompt_registry import get_prompt_text
+    from tests.summary_model_fixture import scripted_summary_model
 
     prompts: list[str] = []
-    system = get_prompt_text("summary_system")
-    context_placeholder = "TEST_CONTEXT_PLACEHOLDER"
-    responses = []
-    for prompt_id, response in LAYER_RESPONSES.items():
-        template = get_prompt_text(prompt_id).format(system=system, context=context_placeholder)
-        before, _, after = template.partition(context_placeholder)
-        responses.append((before, after, response))
-
-    class Recording(FakeListChatModel):
-        async def ainvoke(self, input, config=None, **kwargs):  # noqa: A002 -- LangChain's name
-            assert isinstance(input, str)
-            prompts.append(input)
-            for before, after, response in responses:
-                if input.startswith(before) and input.endswith(after):
-                    return AIMessage(content=response)
-            raise AssertionError("Unrecognized summary layer prompt")
 
     async def _none(*_a, **_k):
         return None
@@ -132,7 +95,7 @@ def _scripted_model(monkeypatch) -> list[str]:
         return Reservation(key="k", project_id="p", estimated_usd=0.01, ttl_seconds=60)
 
     async def get_llm(*_a, **_k):
-        return BudgetedLLM(Recording(responses=[]), provider="openrouter", model="scripted")
+        return BudgetedLLM(scripted_summary_model(prompts=prompts), provider="openrouter", model="scripted")
 
     def no_mongo():
         raise AssertionError("an inline summary must not touch run_summaries")
@@ -271,6 +234,7 @@ async def test_an_inline_invocation_leaves_the_anchor_runs_review_gate_and_mail_
     from app.services import review_gate_setting
     from app.services.report_distribution_policy import decide_run_distribution
     from app.services.review_envelope import report_review_states, review_envelope_for_run
+    from tests.summary_model_fixture import DEFAULT_LAYER_RESPONSES
 
     prompts = _scripted_model(monkeypatch)
 
@@ -294,7 +258,7 @@ async def test_an_inline_invocation_leaves_the_anchor_runs_review_gate_and_mail_
     # 2. The pipeline, the way the worker runs it, on the real graph and the real wrapper.
     state = await _run_like_the_worker(world, invocation_id)
     assert "summary" in state.get("completed_stages", []), state.get("errors")
-    assert len(prompts) == len(LAYER_RESPONSES), "each summary layer completed without repair"
+    assert len(prompts) == len(DEFAULT_LAYER_RESPONSES), "each summary layer completed without repair"
     first_digest = _digest(prompts)
     assert any(INLINE_NOTE in prompt for prompt in prompts)
     async with world.sessions() as db:

@@ -1168,6 +1168,7 @@ jobs:
           tests/integration/test_migration_0246_postgres.py
           tests/integration/test_review_gate_postgres.py
           tests/integration/test_agent_invoke_inline_postgres.py
+          tests/integration/test_analysis_retry_projection_postgres.py
           tests/integration/test_prometheus_integration_postgres.py
           tests/integration/test_project_export_postgres.py
           tests/integration/test_project_import_postgres.py

@@ -389,15 +389,21 @@ def test_wrap_limits_equal_the_downstream_literals_read_from_source() -> None:
 # Who may touch the stored inline input at all: its declaration, the route that writes it and
 # answers it back (redacted) on the invocation detail, and the one seeding module.
 _INPUT_PAYLOAD_READERS = {"models/postgres.py", "routers/agent_invoke.py", "services/inline_invocation.py"}
-# Who may call the wrapping helpers (besides their own module): the seed only.
-_WRAPPERS = {"wrap_untrusted", "excerpt_slices"}
+# Excerpt slicing stays in the inline seeding path. The prompt builders can
+# wrap their own input without gaining access to persisted invocation payloads.
+_SEED_WRAPPER_CALLERS = {"services/inline_invocation.py", "services/untrusted_input.py"}
 _WRAPPER_CALLERS = {
-    "services/inline_invocation.py", "services/untrusted_input.py",
-    "tools/fetch_rest_payload.py",  # W23d P-4: captured REST bodies reach the ReAct prompt only wrapped
-    # Security audit 2026-11-18: the Fixer's patch prompt carries the test name and the
-    # diagnosis, both from uploaded reports, and they reach the model only wrapped.
-    "agents/fixer/pipeline.py",
+    "excerpt_slices": _SEED_WRAPPER_CALLERS,
+    "wrap_untrusted": _SEED_WRAPPER_CALLERS | {
+        "tools/fetch_rest_payload.py",
+        "agents/fixer/pipeline.py",
+        "agents/release_risk_agent.py",
+        "agents/summary_agent.py",
+        "services/agent.py",
+        "services/training/classifier.py",
+    },
 }
+_WRAPPERS = set(_WRAPPER_CALLERS)
 # Who may build or load the seed: the module itself and the workflow's run / resume seam.
 _SEED_FUNCTIONS = {"seed_state", "frozen_inline_seed", "frozen_inline_payload"}
 _SEED_CALLERS = {"services/inline_invocation.py", "agents/workflow.py"}
@@ -443,7 +449,7 @@ def test_only_the_seeding_module_puts_inline_text_into_graph_state() -> None:
                 offenders.append(f"{rel}: reads input_payload")
             if isinstance(node, ast.Call):
                 called = _called_name(node)
-                if called in _WRAPPERS and rel not in _WRAPPER_CALLERS:
+                if called in _WRAPPER_CALLERS and rel not in _WRAPPER_CALLERS[called]:
                     offenders.append(f"{rel}: calls {called}")
                 if called in _SEED_FUNCTIONS and rel not in _SEED_CALLERS:
                     offenders.append(f"{rel}: calls {called}")
