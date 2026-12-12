@@ -155,5 +155,5 @@ async def authenticate_access_token(token: str, db: AsyncSession) -> tuple[User,
     expires_at = float(exp_raw) if isinstance(exp_raw, (int, float)) else 0.0
     # As the HTTP dependencies do: an audit row written while this stream is
     # served (the live-view audit) records that a session made the request.
-    credential_context.bind(credential_context.KIND_SESSION)
+    credential_context.bind(credential_context.KIND_SESSION, user_id=found.id)
     return found, expires_at

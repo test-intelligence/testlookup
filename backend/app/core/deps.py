@@ -825,7 +825,7 @@ async def get_current_user(
         _count_auth_failure("invalid_token")
         raise credentials_exception
 
-    credential_context.bind(credential_context.KIND_SESSION)
+    credential_context.bind(credential_context.KIND_SESSION, user_id=user.id)
     return _bind_api_key_grant(
         _bind_credential_kind(_bind_api_key_project(user, None), CREDENTIAL_KIND_JWT), None
     )
@@ -900,7 +900,7 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
     # handler's own work instead of prematurely ending its transaction.
     api_key.last_used_at = datetime.now(timezone.utc)
 
-    credential_context.bind(credential_context.KIND_API_KEY, api_key.id)
+    credential_context.bind(credential_context.KIND_API_KEY, api_key.id, user_id=user.id)
     bound = _bind_credential_kind(
         _bind_api_key_project(user, api_key.project_id), CREDENTIAL_KIND_API_KEY
     )
@@ -1143,7 +1143,7 @@ async def get_streaming_api_key_context(
     # project_id on the context instead), and binding it here would silently
     # change how the project-scoped guards treat a streaming request.
     _bind_credential_kind(user, CREDENTIAL_KIND_API_KEY)
-    credential_context.bind(credential_context.KIND_API_KEY, api_key.id)
+    credential_context.bind(credential_context.KIND_API_KEY, api_key.id, user_id=user.id)
 
     return StreamingApiKeyContext(
         user=user,
