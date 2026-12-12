@@ -395,6 +395,10 @@ async def train_classifier() -> dict[str, Any]:
             # minimum sample floor). Consumers: routing decision records,
             # /api/v1/ai-eval/label-health, AI settings honesty caveat.
             "label_composition": composition,
+            # Which projects the gathered samples came from (ids and counts
+            # only). The pseudo-label cap may drop some samples afterwards, so
+            # a count is an upper bound; a project absent here contributed nothing.
+            "contributing_projects": dict(sorted(_LAST_GATHER_BY_PROJECT.items())),
             "feature_names": FEATURE_NAMES,
             "feature_importance": importances,
             "category_labels": CATEGORY_LABELS,
@@ -451,6 +455,13 @@ async def train_classifier() -> dict[str, Any]:
         }
 
 
+#: Samples per project in the most recent gather, keyed by project id. Read by
+#: ``train_model`` straight after ``_gather_training_data`` for the metadata
+#: file, so an administrator can see which projects a model was trained on
+#: (and that a project that opted out is not among them).
+_LAST_GATHER_BY_PROJECT: Counter[str] = Counter()
+
+
 async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
     """Gather labeled feature vectors from DB with full history and run context.
 
@@ -476,6 +487,7 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
     from app.services.ml.feature_extractor import extract_features
     from app.services.ml.label_provenance import LLM_PSEUDO
 
+    _LAST_GATHER_BY_PROJECT.clear()
     samples: list[dict] = []
     labels: list[str] = []
     provenances: list[str] = []
@@ -507,7 +519,8 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
                     tr.pass_rate AS run_pass_rate,
                     tr.total_tests,
                     tr.failed_tests AS run_failed_tests,
-                    tr.start_time AS run_started_at
+                    tr.start_time AS run_started_at,
+                    tr.project_id AS project_id
                 FROM ai_feedback fb
                 JOIN ai_analysis ai ON ai.id = fb.analysis_id
                 JOIN test_cases tc ON tc.id = fb.test_case_id
@@ -538,7 +551,8 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
                     tr.pass_rate AS run_pass_rate,
                     tr.total_tests,
                     tr.failed_tests AS run_failed_tests,
-                    tr.start_time AS run_started_at
+                    tr.start_time AS run_started_at,
+                    tr.project_id AS project_id
                 FROM ai_analysis ai
                 JOIN test_cases tc ON tc.id = ai.test_case_id
                 JOIN test_runs tr ON tr.id = tc.test_run_id
@@ -624,6 +638,7 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
                     continue
                 human_tc_ids.add(str(row.tc_id))
                 samples.append(_features_for(row))
+                _LAST_GATHER_BY_PROJECT[str(getattr(row, "project_id", None))] += 1
                 labels.append(label)
                 provenances.append(
                     provenance_for_feedback_source(row.feedback_source)
@@ -637,6 +652,7 @@ async def _gather_training_data() -> tuple[list[dict], list[str], list[str]]:
                     continue
                 samples.append(_features_for(row))
                 labels.append(row.failure_category)
+                _LAST_GATHER_BY_PROJECT[str(getattr(row, "project_id", None))] += 1
                 provenances.append(LLM_PSEUDO)
 
     except Exception as exc:

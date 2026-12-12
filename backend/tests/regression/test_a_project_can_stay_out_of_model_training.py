@@ -139,3 +139,83 @@ def test_every_export_query_that_reads_failure_text_is_scoped():
 def test_the_flaky_model_reads_no_decision_from_an_excluded_project():
     source = inspect.getsource(flaky_confidence._gather_flaky_training_data)
     assert "training_allows_project(FlakyQuarantineRequest.project_id)" in source
+
+
+# ── the metadata names the projects a model's samples came from ──────────────
+
+import json  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+
+class _Rows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchall(self):
+        return self._rows
+
+
+class _GatherSession:
+    """Answers the human-label, pseudo-label and history queries, in that order."""
+
+    def __init__(self, human, pseudo):
+        self._answers = [_Rows(human), _Rows(pseudo), _Rows([])]
+        self.statements: list[str] = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def execute(self, statement, *_args, **_kwargs):
+        self.statements.append(str(statement))
+        return self._answers.pop(0)
+
+
+def _sample_row(project, **extra):
+    return SimpleNamespace(
+        tc_id=uuid.uuid4(), error_message="TimeoutError: waited 30s", duration_ms=1200, severity="normal",
+        failure_category="INFRASTRUCTURE", run_pass_rate=90.0, total_tests=10, run_failed_tests=1,
+        run_started_at=datetime(2026, 12, 1, tzinfo=timezone.utc), project_id=project, **extra,
+    )
+
+
+async def test_the_gather_counts_samples_per_project(monkeypatch):
+    alpha, beta = uuid.uuid4(), uuid.uuid4()
+    human = [_sample_row(alpha, rating="correct", corrected_category=None, feedback_source="manual"),
+             _sample_row(alpha, rating="correct", corrected_category=None, feedback_source="manual")]
+    pseudo = [_sample_row(beta, confidence_score=95)]
+    session = _GatherSession(human, pseudo)
+    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", lambda: session)
+    trainer._LAST_GATHER_BY_PROJECT["stale"] = 7
+
+    samples, labels, _provenances = await trainer._gather_training_data()
+
+    assert len(samples) == 3 and labels == ["INFRASTRUCTURE"] * 3
+    assert dict(trainer._LAST_GATHER_BY_PROJECT) == {str(alpha): 2, str(beta): 1}
+    assert all("tr.project_id AS project_id" in statement for statement in session.statements[:2])
+
+
+async def test_the_model_metadata_lists_the_contributing_projects(monkeypatch, tmp_path):
+    pytest.importorskip("sklearn")
+    pytest.importorskip("joblib")
+    from app.core.config import settings
+    from tests.test_ml_label_integrity import _separable_pool
+
+    samples, labels, provenances = _separable_pool(n_human=300, n_pseudo=0)
+
+    async def gather():
+        trainer._LAST_GATHER_BY_PROJECT.clear()
+        trainer._LAST_GATHER_BY_PROJECT.update({"project-b": 100, "project-a": 200})
+        return samples, labels, provenances
+
+    monkeypatch.setattr(trainer, "_gather_training_data", gather)
+    monkeypatch.setattr(settings, "ML_MODEL_DIR", str(tmp_path))
+
+    result = await trainer.train_classifier()
+
+    assert result["status"] == "trained", result
+    meta = json.loads((tmp_path / "training_metadata.json").read_text())
+    assert meta["contributing_projects"] == {"project-a": 200, "project-b": 100}
