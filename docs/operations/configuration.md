@@ -493,6 +493,7 @@ Setup steps for each integration are in [Integrations](integrations.md). Values 
 | `METRICS_ENABLED` | bool | `true` | Exposes Prometheus metrics at `/metrics` on the API. Worker metrics are separate (see `PROMETHEUS_MULTIPROC_DIR` below). |
 | `LOG_LEVEL` | str | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
 | `LOG_FORMAT` | `json` \| `text` | `json` | Structured JSON for log shippers; `text` for reading in a terminal. In `text`, control characters in a message are written escaped (`\n`), so one log call is always one line. Logs can name people (proxy query strings; application lines written before the release that added personal-data erasure): see [Scrubbing a person from your log store](../../user-guide/compliance.md#scrubbing-a-person-from-your-log-store). |
+| `ACCESS_LOG_CLIENT_IP` | `full` \| `truncated` \| `off` | `full` | What the access-log line (`http_request`) says about where a request came from. `truncated` logs the network only (IPv4 with the last octet zeroed, IPv6 cut to its /48); `off` logs no address. The account id on the same line is unaffected, and so are audit rows that record an address. |
 
 ## Retention
 

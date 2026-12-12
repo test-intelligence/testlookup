@@ -1213,6 +1213,17 @@ class Settings(BaseSettings):
     # ── Logging ───────────────────────────────────────────────
     LOG_LEVEL: str = "INFO"
     LOG_FORMAT: Literal["json", "text"] = "json"
+    # What the access-log line (``http_request``) says about where a request
+    # came from. An address identifies a person or a household, and the log
+    # is usually kept longer and read by more people than the application's
+    # own data.
+    #   full       the client address, as before
+    #   truncated  the network only: an IPv4 address with its last octet
+    #              zeroed (/24), an IPv6 address cut to its /48
+    #   off        no address
+    # The account id on the same line is unaffected. Audit rows that record
+    # an address (sign-ins, identity events) are a separate record.
+    ACCESS_LOG_CLIENT_IP: Literal["full", "truncated", "off"] = "full"
 
     model_config = SettingsConfigDict(
         env_file=".env",
