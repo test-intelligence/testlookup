@@ -36,7 +36,7 @@ from typing import Any, Mapping, Optional, Sequence
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.postgres import Release
+from app.models.postgres import Release, TestRun
 from app.services import release_defect_service as defect_svc
 from app.services import release_gate_decision_service as decisions
 from app.services import release_gate_reasons
@@ -201,6 +201,50 @@ async def compare_to_baseline(
     }
 
 
+async def gate_staleness(
+    db: AsyncSession, release_id: uuid.UUID | str, decided_run_ids: Any,
+) -> dict[str, Any]:
+    """Whether the release's runs still are the ones the stored verdict was decided on.
+
+    A stored verdict is not recomputed when it is read, so a GO decided on
+    Monday still reads GO after Tuesday's failing run is linked to the
+    release. Nothing said that the verdict no longer covered the release.
+
+    ``stale`` is true when a run has been linked since (``runs_added_since``)
+    or a run the verdict counted is no longer linked (``runs_removed_since``,
+    which includes deleted runs). It is ``None`` when that cannot be told: the
+    verdict was decided on a truncated set of runs, or it recorded none. A run
+    whose results changed in place is not detected.
+    """
+    unknown: dict[str, Any] = {"stale": None, "runs_added_since": None, "runs_removed_since": None}
+    if not isinstance(decided_run_ids, list) or not decided_run_ids:
+        return unknown
+    decided = {str(run_id) for run_id in decided_run_ids}
+    if len(decided) >= rollup_svc.MAX_RUNS:
+        return unknown
+    try:
+        rid = release_id if isinstance(release_id, uuid.UUID) else uuid.UUID(str(release_id))
+    except (TypeError, ValueError):
+        return unknown
+    # The same scope the rollup reads: the release's primary runs, in the
+    # release's own project.
+    project = select(Release.project_id).where(Release.id == rid).scalar_subquery()
+    linked = {
+        str(run_id)
+        for run_id in (
+            await db.execute(
+                select(TestRun.id)
+                .where(TestRun.primary_release_id == rid, TestRun.project_id == project)
+                .limit(rollup_svc.MAX_RUNS + 1)
+            )
+        ).scalars().all()
+    }
+    if len(linked) > rollup_svc.MAX_RUNS:
+        return unknown
+    added, removed = len(linked - decided), len(decided - linked)
+    return {"stale": bool(added or removed), "runs_added_since": added, "runs_removed_since": removed}
+
+
 async def current_gate(
     db: AsyncSession,
     release_id: uuid.UUID | str,
@@ -256,6 +300,8 @@ async def current_gate(
         # it a reader cannot tell whether the numbers describe now or the moment
         # the gate ran.
         "from_snapshot": True,
+        # Whether the release's runs are still the ones this verdict covers.
+        **(await gate_staleness(db, release_id, decision.run_ids)),
     }
 
 
