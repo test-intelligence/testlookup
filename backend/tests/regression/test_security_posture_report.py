@@ -36,6 +36,9 @@ def _settings(**changes):
         QUARANTINE_APPROVER_MUST_DIFFER=True,
         KNOWLEDGE_URL_ALLOWLIST_REQUIRED=True,
         ERASURE_LEDGER_DIR="/var/lib/testlookup/erasure-ledger",
+        COMPLIANCE_TRUSTED_KEY_IDS="k-2026-a",
+        SSO_ENABLED=True,
+        SSO_ADMIN_FALLBACK_ENABLED=False,
         validate_production_secrets=lambda: [],
     )
     values.update(changes)
@@ -70,6 +73,8 @@ def test_a_hardened_instance_passes_everything():
         ({"QUARANTINE_APPROVER_MUST_DIFFER": False}, "governance.second_approver", "note"),
         ({"KNOWLEDGE_URL_ALLOWLIST_REQUIRED": False}, "knowledge.url_allowlist", "note"),
         ({"ERASURE_LEDGER_DIR": ""}, "privacy.erasure_ledger", "note"),
+        ({"COMPLIANCE_TRUSTED_KEY_IDS": " "}, "compliance.trusted_key_ids", "note"),
+        ({"SSO_ADMIN_FALLBACK_ENABLED": True}, "sso.admin_password_fallback", "note"),
     ],
 )
 def test_each_weaker_setting_is_reported_at_its_level(change, check_id, level):
@@ -153,3 +158,13 @@ async def test_the_route_is_for_administrators_and_returns_the_report():
     path = next(r for r in route.router.routes if r.path.endswith("/security-posture"))
     guards = [d.call.__qualname__ for d in path.dependant.dependencies]
     assert any("require_role" in g for g in guards), guards
+
+
+def test_the_password_fallback_is_not_reported_while_single_sign_on_is_off():
+    local_only = _settings(SSO_ENABLED=False, SSO_ADMIN_FALLBACK_ENABLED=True)
+    assert _level(local_only, "sso.admin_password_fallback") == "pass"
+
+
+def test_the_two_notes_refuse_nothing_under_the_strict_baseline():
+    weak = _settings(SECURITY_BASELINE="strict", COMPLIANCE_TRUSTED_KEY_IDS="", SSO_ADMIN_FALLBACK_ENABLED=True)
+    assert posture.strict_refusals(weak) == []
