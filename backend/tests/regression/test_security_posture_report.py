@@ -26,6 +26,7 @@ def _settings(**changes):
         DATABASE_URL="postgresql+asyncpg://app@db.internal.example/tl?ssl=require",
         REDIS_URL="rediss://cache.internal.example:6380/0",
         SESSION_ABSOLUTE_LIFETIME_HOURS=12,
+        SESSION_IDLE_TIMEOUT_MINUTES=120,
         API_KEY_REQUIRE_SCOPES=True,
         API_KEY_MAX_LIFETIME_DAYS=90,
         GOVERNANCE_REQUIRES_INTERACTIVE_SESSION=True,
