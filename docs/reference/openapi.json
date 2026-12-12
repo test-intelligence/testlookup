@@ -9634,6 +9634,11 @@
             "minLength": 8,
             "title": "New Password",
             "type": "string"
+          },
+          "revoke_api_keys": {
+            "default": false,
+            "title": "Revoke Api Keys",
+            "type": "boolean"
           }
         },
         "required": [
@@ -65751,7 +65756,7 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "description": "Server-side logout — revokes the caller's access-token jti until its\nnatural expiry and revokes all live refresh tokens for the user so the\nsession cannot be re-minted via /auth/refresh. Interactive sessions only:\nan API key gets 403.\n\n``?all=true`` is \"sign out everywhere\": it also writes the per-user cutoff,\nso every access token already issued to the user stops working at once.\nPlain logout leaves the user's other access tokens to expire on their own\n(they cannot be refreshed).",
+        "description": "Server-side logout — revokes the caller's access-token jti until its\nnatural expiry and revokes all live refresh tokens for the user so the\nsession cannot be re-minted via /auth/refresh. Interactive sessions only:\nan API key gets 403.\n\n``?all=true`` is \"sign out everywhere\": it also writes the per-user cutoff,\nso every access token already issued to the user stops working at once.\nPlain logout leaves the user's other access tokens to expire on their own\n(they cannot be refreshed).\n\n``?all=true&revoke_api_keys=true`` also revokes the user's API keys. A\nsession and a key are separate credentials: signing out everywhere leaves\nkeys working unless this is asked for.",
         "operationId": "logout_api_v1_auth_logout_post",
         "parameters": [
           {
@@ -65763,6 +65768,18 @@
               "default": false,
               "description": "Sign out everywhere: also end every other access token of this user, on every device. Without it only the access token that made the call ends.",
               "title": "All",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "With all=true: also revoke every API key this user holds, and the keys those keys minted. Ignored without all=true.",
+            "in": "query",
+            "name": "revoke_api_keys",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "With all=true: also revoke every API key this user holds, and the keys those keys minted. Ignored without all=true.",
+              "title": "Revoke Api Keys",
               "type": "boolean"
             }
           },
