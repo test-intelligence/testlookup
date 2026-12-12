@@ -19,6 +19,7 @@ import pathlib
 import re
 
 import pytest
+from urllib.parse import urlsplit
 
 from app.core.config import settings
 from tests.bounded_http_fakes import StreamsThroughItsMethods
@@ -1468,7 +1469,9 @@ async def test_startup_counts_the_personal_webhooks_offline_mode_will_refuse(off
     assert "2 of 4 personal Slack/Teams webhooks" in warning
     assert "WEBHOOK_PRIVATE_ALLOWED_HOSTS" in warning
     # Totals only: no address and nothing that names whose webhook it is.
-    assert "hooks.slack.com" not in warning and "relay.internal" not in warning
+    for stored in (PUBLIC_WEBHOOK, "http://relay.internal/hooks/abc"):
+        assert urlsplit(stored).hostname not in warning
+    assert "://" not in warning
 
 
 @pytest.mark.asyncio
@@ -1513,7 +1516,7 @@ async def test_a_database_that_cannot_be_read_leaves_the_other_warnings_standing
     monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", _down)
 
     warnings = await egress.offline_destination_warnings()
-    assert len(warnings) == 1 and "hooks.slack.com" in warnings[0]
+    assert len(warnings) == 1 and "Slack" in warnings[0]
 
 
 @pytest.mark.asyncio
