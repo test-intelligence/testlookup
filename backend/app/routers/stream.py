@@ -13,11 +13,13 @@ import json
 import re
 import time
 import uuid
+from time import monotonic
 from typing import Annotated, AsyncGenerator, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
@@ -29,6 +31,11 @@ from app.core.deps import (
     get_current_active_user,
     get_streaming_api_key_context,
     resolve_project_scope,
+)
+from app.core.session_tokens import (
+    REASON_REVOCATION_UNAVAILABLE,
+    SessionTokenRefused,
+    authenticate_access_token,
 )
 from app.db.postgres import get_db
 from app.models.postgres import LiveSession, TestRun, User
@@ -55,34 +62,34 @@ from app.services.activity.live import StreamSlots  # noqa: E402
 SSE_REVALIDATE_SECONDS = 120.0
 
 
-async def _stream_still_allowed(token: str, project_uuid: uuid.UUID) -> bool:
-    """Whether the token that opened a live stream may still read the project.
+_SSE_RETRY_SECONDS = 5
 
-    The same checks as at the start of the stream: the token (signature,
-    revocation, the account's state) and membership of the project. When the
-    server cannot check (503) the stream stays open and is checked again at
-    the next interval, so an outage does not end every viewer's stream.
-    """
-    from app.core.session_tokens import SessionTokenRefused, authenticate_access_token
+
+async def _authorize_sse_viewer(token: str, project_uuid: uuid.UUID) -> tuple[User, float]:
+    """Verify a viewer using a short-lived session for both admission and rechecks."""
     from app.db.postgres import AsyncSessionLocal
     from app.models.postgres import ProjectMember, UserRole
 
-    async with AsyncSessionLocal() as db:
-        try:
-            user, _expires = await authenticate_access_token(token, db)
-        except SessionTokenRefused as refused:
-            return refused.status_code == 503
-        if user.role == UserRole.ADMIN or str(user.role) == UserRole.ADMIN.value:
-            return True
-        member = (
-            await db.execute(
-                select(ProjectMember.id).where(
-                    ProjectMember.user_id == user.id,
-                    ProjectMember.project_id == project_uuid,
-                )
-            )
-        ).scalar_one_or_none()
-        return member is not None
+    try:
+        async with AsyncSessionLocal() as db:
+            user, expires = await authenticate_access_token(token, db)
+            if user.role != UserRole.ADMIN and str(user.role) != UserRole.ADMIN.value:
+                member = (await db.execute(
+                    select(ProjectMember.id).where(
+                        ProjectMember.user_id == user.id,
+                        ProjectMember.project_id == project_uuid,
+                    )
+                )).scalar_one_or_none()
+                if member is None:
+                    raise SessionTokenRefused(
+                        "project_access_revoked", 403, "You do not have access to this project"
+                    )
+    except SQLAlchemyError:
+        raise SessionTokenRefused(
+            REASON_REVOCATION_UNAVAILABLE, 503, "Cannot verify project access right now"
+        ) from None
+    return user, expires
+
 
 #: Open live SSE streams, per person and for the process. Its own instance: the
 #: activity stream counts separately. A slot that is never released (a client
@@ -443,37 +450,20 @@ async def sse_stream(
     # The token is checked by the same helper the live WebSocket uses, which
     # applies what get_current_user applies to a header JWT: access tokens
     # only, not revoked, account active and not on a temporary password.
-    import uuid as _uuid
-
-    from sqlalchemy import select as _select
-
-    from app.core.session_tokens import SessionTokenRefused, authenticate_access_token
-    from app.db.postgres import AsyncSessionLocal
-    from app.models.postgres import ProjectMember, UserRole
+    try:
+        project_uuid = uuid.UUID(project_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid project ID") from None
 
     try:
-        project_uuid = _uuid.UUID(project_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid project ID")
-
-    async with AsyncSessionLocal() as _db:
-        try:
-            user, token_expires_at = await authenticate_access_token(token, _db)
-        except SessionTokenRefused as refused:
-            raise HTTPException(
-                status_code=refused.status_code,
-                detail=refused.detail,
-                headers={"Retry-After": "5"} if refused.status_code == 503 else None,
-            ) from None
-        if user.role != UserRole.ADMIN and str(user.role) != UserRole.ADMIN.value:
-            member = (await _db.execute(
-                _select(ProjectMember.id).where(
-                    ProjectMember.user_id == user.id,
-                    ProjectMember.project_id == project_uuid,
-                )
-            )).scalar_one_or_none()
-            if member is None:
-                raise HTTPException(status_code=403, detail="You do not have access to this project")
+        user, token_expires_at = await _authorize_sse_viewer(token, project_uuid)
+    except SessionTokenRefused as refused:
+        raise HTTPException(
+            status_code=refused.status_code,
+            detail=refused.detail,
+            headers={"Retry-After": str(_SSE_RETRY_SECONDS)} if refused.status_code == 503 else None,
+        ) from None
+    next_check_at = monotonic() + SSE_REVALIDATE_SECONDS
 
     last_event_id = request.headers.get("last-event-id")
     if last_event_id and re.fullmatch(r"\d+-\d+", last_event_id) is None:
@@ -532,36 +522,45 @@ async def sse_stream(
 
     async def generate() -> AsyncGenerator[str, None]:
         try:
-            for event in bootstrap:
-                sequence_id = event.get("sequence_id")
-                yield f"id: {sequence_id}\ndata: {json.dumps(event)}\n\n"
-
-            checked_at = _now()
-            while True:
-                if await request.is_disconnected():
-                    break
-                # The token was valid when the stream opened. It may have been
-                # revoked, the account deactivated or the member removed since.
-                if _now() - checked_at >= SSE_REVALIDATE_SECONDS:
-                    checked_at = _now()
-                    if not await _stream_still_allowed(token, project_uuid):
-                        yield "data: " + json.dumps({"type": "access_revoked"}) + "\n\n"
-                        break
-                # The stream must not outlive the token that opened it. The
-                # client reconnects with a fresh access token.
+            recheck_at = next_check_at
+            initial_events = iter(bootstrap)
+            event = next(initial_events, None)
+            heartbeat = False
+            while not await request.is_disconnected():
                 remaining = token_expires_at - _now()
                 if remaining <= 0:
                     yield "data: " + json.dumps({"type": "token_expired"}) + "\n\n"
                     break
-                try:
-                    msg = await asyncio.wait_for(
-                        queue.get(), timeout=min(_SSE_HEARTBEAT_SECONDS, remaining)
-                    )
-                    sequence_id = msg.get("sequence_id")
+                until_recheck = recheck_at - monotonic()
+                if until_recheck <= 0:
+                    try:
+                        await _authorize_sse_viewer(token, project_uuid)
+                    except SessionTokenRefused as refused:
+                        if refused.status_code == 503:
+                            signal = {"type": "authorization_unavailable", "retry_after_seconds": _SSE_RETRY_SECONDS}
+                        else:
+                            signal = {"type": "access_revoked"}
+                        yield "data: " + json.dumps(signal) + "\n\n"
+                        break
+                    recheck_at = monotonic() + SSE_REVALIDATE_SECONDS
+                    continue  # Check expiry again before sending the pending frame.
+
+                if event is not None:
+                    sequence_id = event.get("sequence_id")
                     id_line = f"id: {sequence_id}\n" if sequence_id else ""
-                    yield id_line + "data: " + json.dumps(msg) + "\n\n"
-                except asyncio.TimeoutError:
+                    yield id_line + "data: " + json.dumps(event) + "\n\n"
+                    event = next(initial_events, None)
+                    continue
+                if heartbeat:
                     yield ": heartbeat\n\n"
+                    heartbeat = False
+                    continue
+
+                wait = min(_SSE_HEARTBEAT_SECONDS, remaining, until_recheck)
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=wait)
+                except asyncio.TimeoutError:
+                    heartbeat = wait == _SSE_HEARTBEAT_SECONDS
         finally:
             SSE_SLOTS.release(stream_user_id)
             _sse_subscribers.get(project_id, set()).discard(queue)

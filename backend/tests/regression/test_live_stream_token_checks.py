@@ -102,12 +102,12 @@ def revocation(monkeypatch):
     """The revocation store, answering "not revoked" unless a test says otherwise."""
     state = SimpleNamespace(revoked_jti=False, before_cutoff=False, unavailable=False)
 
-    async def _is_jti_revoked(_jti):
+    async def _is_jti_revoked(_jti, *, require_available=False):
         if state.unavailable:
             raise token_revocation.RevocationUnavailable("store down", store="database")
         return state.revoked_jti
 
-    async def _is_token_before_cutoff(_uid, _iat):
+    async def _is_token_before_cutoff(_uid, _iat, *, require_available=False):
         if state.unavailable:
             raise token_revocation.RevocationUnavailable("store down", store="database")
         return state.before_cutoff
@@ -308,6 +308,40 @@ async def test_an_open_sse_stream_ends_when_its_token_expires(revocation, sse_ba
     assert PROJECT_ID not in stream_router._sse_subscribers
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unavailable", [True, False])
+async def test_due_sse_recheck_stops_delivery_and_emits_the_right_signal(
+    revocation, sse_backends, monkeypatch, unavailable,
+):
+    account = _account()
+    _use_db(monkeypatch, _FakeDb(account))
+    monkeypatch.setattr(stream_router, "monotonic", lambda: 0.0)
+    response = await stream_router.sse_stream(
+        PROJECT_ID, _FakeRequest(), create_access_token(account.id)
+    )
+    body = response.body_iterator
+    try:
+        await body.__anext__()
+        await stream_router.push_to_sse(PROJECT_ID, {"type": "test_result"})
+        revocation.unavailable = unavailable
+        revocation.revoked_jti = not unavailable
+        monkeypatch.setattr(
+            stream_router, "monotonic", lambda: stream_router.SSE_REVALIDATE_SECONDS
+        )
+
+        last = await body.__anext__()
+        signal = json.loads(last.split("data: ", 1)[1])
+        if unavailable:
+            assert signal == {"type": "authorization_unavailable", "retry_after_seconds": 5}
+        else:
+            assert signal == {"type": "access_revoked"}
+        with pytest.raises(StopAsyncIteration):
+            await body.__anext__()
+    finally:
+        await body.aclose()
+    assert PROJECT_ID not in stream_router._sse_subscribers
+
+
 # ── the WebSocket seam ───────────────────────────────────────────────────────
 
 
@@ -466,5 +500,6 @@ def test_a_new_check_in_the_http_dependencies_must_be_considered_for_streams():
 
 
 def test_both_stream_entry_points_use_the_helper():
-    assert "authenticate_access_token" in _called_names(stream_router.sse_stream)
+    assert "_authorize_sse_viewer" in _called_names(stream_router.sse_stream)
+    assert "authenticate_access_token" in _called_names(stream_router._authorize_sse_viewer)
     assert "authenticate_access_token" in _called_names(live_router._validate_token_and_membership)

@@ -119,7 +119,7 @@ Two more production-only behaviours:
 | `QUARANTINE_APPROVER_MUST_DIFFER` | bool | `false` | The person who approves a quarantine must not be the one who proposed it. |
 | `ALLOW_INSECURE_DEV_SECRETS` | bool | `false` | Development only. With `APP_ENV=development` (the default when unset) the API refuses to start while `JWT_SECRET_KEY` is the placeholder from the source; `true` starts anyway. Never set it on a machine others can reach. |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | int | `7` | Refresh-token lifetime. |
-| `AUTH_REVOCATION_FAIL_OPEN` | bool | `false` | Token revocation is checked in Valkey/Redis. Default: when that store is unreachable, authenticated requests get 503 instead of being accepted unchecked. `true` restores fail-open (a revoked token may keep working during an outage) and logs an ERROR on every use. Environment only; there is no UI toggle. |
+| `AUTH_REVOCATION_FAIL_OPEN` | bool | `false` | Token revocation is checked in Valkey/Redis. Default: when that store is unreachable, authenticated requests get 503 instead of being accepted unchecked. `true` restores fail-open (a revoked token may keep working during an outage) and logs an ERROR on every use. Live WebSocket and SSE viewer authorization always fails closed. Environment only; there is no UI toggle. |
 | `MFA_ISSUER_NAME` | str | `TestLookup` | Issuer label shown in authenticator apps. |
 | `MFA_CHALLENGE_TTL_SECONDS` | int | `300` | Lifetime of the short-lived token issued between "password accepted" and "second factor accepted". Keep it small. |
 | `MFA_RECOVERY_CODE_COUNT` | int | `10` | Single-use recovery codes minted when a user enables MFA. |

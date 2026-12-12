@@ -166,7 +166,13 @@ def _count(reason: str) -> None:
         pass
 
 
-def _unavailable(operation: str, exc: Optional[Exception] = None, *, store: str) -> bool:
+def _unavailable(
+    operation: str,
+    exc: Optional[Exception] = None,
+    *,
+    store: str,
+    require_available: bool = False,
+) -> bool:
     """Handle an unreachable revocation store on the READ path.
 
     Returns ``False`` (fail open) only under the explicit environment
@@ -183,7 +189,7 @@ def _unavailable(operation: str, exc: Optional[Exception] = None, *, store: str)
         remedy = "Restore Redis."
     else:
         remedy = "Check PostgreSQL (the durable auth_token_revocations table)."
-    if settings.AUTH_REVOCATION_FAIL_OPEN:
+    if settings.AUTH_REVOCATION_FAIL_OPEN and not require_available:
         logger.error(
             "token_revocation_failed_open",
             operation=operation,
@@ -203,8 +209,7 @@ def _unavailable(operation: str, exc: Optional[Exception] = None, *, store: str)
         pool_exhausted=pool_exhausted,
         error=str(exc) if exc else "revocation store unreachable",
         detail=(
-            f"Revocation status cannot be verified; rejecting with 503. {remedy} "
-            "Or set AUTH_REVOCATION_FAIL_OPEN=true to accept unenforced revocation."
+            f"Revocation status cannot be verified; rejecting with 503. {remedy}"
         ),
     )
     raise RevocationUnavailable(
@@ -267,7 +272,7 @@ async def revoke_jti(jti: str, ttl_seconds: int) -> None:
         logger.error("token_revocation_write_failed", operation="revoke_jti", error=str(exc))
 
 
-async def is_jti_revoked(jti: str) -> bool:
+async def is_jti_revoked(jti: str, *, require_available: bool = False) -> bool:
     """Return True iff the jti is currently on the denylist.
 
     Raises ``RevocationUnavailable`` when the store cannot be consulted —
@@ -281,7 +286,9 @@ async def is_jti_revoked(jti: str) -> bool:
             return True
         redis = await _redis()
         if redis is None:
-            return _unavailable("is_jti_revoked", store="cache") if _durable_required() else False
+            if _durable_required() or require_available:
+                return _unavailable("is_jti_revoked", store="cache", require_available=require_available)
+            return False
         legacy = (await redis.get(_JTI_KEY.format(jti=jti))) is not None
         if legacy:
             # Bounded migration: import a legacy marker while its natural TTL remains.
@@ -293,15 +300,15 @@ async def is_jti_revoked(jti: str) -> bool:
         logger.error("durable_revocation_unavailable", operation="is_jti_revoked", error=str(exc))
         if _durable_required():
             # The block also reads the legacy Redis marker: name the store that failed.
-            return _unavailable("is_jti_revoked", exc, store=_store_of(exc))
+            return _unavailable("is_jti_revoked", exc, store=_store_of(exc), require_available=require_available)
     redis = await _redis()
     if redis is None:
-        return _unavailable("is_jti_revoked", store="cache")
+        return _unavailable("is_jti_revoked", store="cache", require_available=require_available)
     try:
         val = await redis.get(_JTI_KEY.format(jti=jti))
         return val is not None
     except Exception as exc:  # noqa: BLE001
-        return _unavailable("is_jti_revoked", exc, store="cache")
+        return _unavailable("is_jti_revoked", exc, store="cache", require_available=require_available)
 
 
 async def revoke_all_user_tokens(user_id: uuid.UUID, db=None) -> None:
@@ -365,7 +372,7 @@ async def revoke_all_user_tokens(user_id: uuid.UUID, db=None) -> None:
         )
 
 
-async def is_token_before_cutoff(user_id: uuid.UUID, token_iat: Optional[float]) -> bool:
+async def is_token_before_cutoff(user_id: uuid.UUID, token_iat: Optional[float], *, require_available: bool = False) -> bool:
     """
     Return True iff the user has a revocation cutoff and ``token_iat`` is not
     later than it (i.e., the token cannot be proved to postdate the cutoff).
@@ -385,6 +392,8 @@ async def is_token_before_cutoff(user_id: uuid.UUID, token_iat: Optional[float])
         # During the bounded migration window, honor legacy Redis markers too.
         redis = await _redis()
         if redis is None:
+            if require_available:
+                return _unavailable("is_token_before_cutoff", store="cache", require_available=True)
             return False
         legacy = await redis.get(_USER_CUTOFF_KEY.format(user_id=str(user_id)))
         if legacy is None:
@@ -400,11 +409,11 @@ async def is_token_before_cutoff(user_id: uuid.UUID, token_iat: Optional[float])
         logger.error("durable_revocation_unavailable", operation="is_token_before_cutoff", error=str(exc))
         if _durable_required():
             # The block also reads the legacy Redis marker: name the store that failed.
-            return _unavailable("is_token_before_cutoff", exc, store=_store_of(exc))
+            return _unavailable("is_token_before_cutoff", exc, store=_store_of(exc), require_available=require_available)
     # Redis fallback is used only while an older installation is migrating.
     redis = await _redis()
     if redis is None:
-        return _unavailable("is_token_before_cutoff", store="cache")
+        return _unavailable("is_token_before_cutoff", store="cache", require_available=require_available)
     try:
         cutoff_str = await redis.get(_USER_CUTOFF_KEY.format(user_id=str(user_id)))
         if cutoff_str is None:
@@ -419,4 +428,4 @@ async def is_token_before_cutoff(user_id: uuid.UUID, token_iat: Optional[float])
             return True  # legacy token, any cutoff invalidates it
         return token_iat <= cutoff
     except Exception as exc:  # noqa: BLE001
-        return _unavailable("is_token_before_cutoff", exc, store="cache")
+        return _unavailable("is_token_before_cutoff", exc, store="cache", require_available=require_available)

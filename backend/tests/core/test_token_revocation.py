@@ -283,6 +283,17 @@ async def test_env_escape_hatch_restores_fail_open_and_says_so(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_required_revocation_checks_fail_closed_even_with_http_override(monkeypatch):
+    monkeypatch.setattr(token_revocation.settings, "AUTH_REVOCATION_FAIL_OPEN", True)
+    monkeypatch.setattr(token_revocation, "_redis", _no_redis)
+
+    with pytest.raises(token_revocation.RevocationUnavailable):
+        await token_revocation.is_jti_revoked("abc", require_available=True)
+    with pytest.raises(token_revocation.RevocationUnavailable):
+        await token_revocation.is_token_before_cutoff(uuid.uuid4(), 12345, require_available=True)
+
+
+@pytest.mark.asyncio
 async def test_empty_jti_never_hits_the_store(monkeypatch):
     """No jti claim = nothing to look up; that is not an outage."""
     monkeypatch.setattr(token_revocation.settings, "AUTH_REVOCATION_FAIL_OPEN", False)
