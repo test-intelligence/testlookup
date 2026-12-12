@@ -18,6 +18,14 @@ Example test result files in four of the formats TestLookup ingests. Use them to
 
 TestLookup also ingests TestNG XML, Robot Framework `output.xml`, NUnit 3 XML, Visual Studio TRX, xUnit.net v2 XML, pytest-json-report, Cucumber JSON and a zip archive of result files (for example an Allure results directory). There are no samples for those formats here; the upload API detects every format from the file content. Cypress and Playwright parsing are behind the `cypress_ingest` and `playwright_ingest` feature flags, which are on by default (see [docs/operations/feature-flags.md](../docs/operations/feature-flags.md)).
 
+## Email report samples
+
+Open the [role comparison](email-reports/index.html) to see the email each of the nine human roles receives for the same fictional Checkout Web run. Select two roles to compare their subjects, recipients and HTML layouts. Each role also has a plain-text copy and a multipart `.eml` file you can open in a mail client. The samples use the default role settings and a run marked as having reviewed AI analysis.
+
+Choose **Multi-project summary** for the same recipients' seven-day summary of Checkout Web and Orders API. The [mixed-role sample](email-reports/consolidated/mixed-roles.html) shows what one person receives with QA Lead access in Checkout Web and Viewer access in Orders API.
+
+To regenerate the emails, run `PYTHONPATH=backend python samples/email-reports/generate.py` from the repository root with the backend dependencies installed. The generator captures every message locally and packages both comparisons and the mixed-role example in `samples/email-reports.zip`.
+
 ## Uploading manually
 
 ```bash

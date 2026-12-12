@@ -103,17 +103,105 @@ _HEADER_ICONS = {
     "flaky_test_detected": "🌊",
 }
 
+# This is the short alert sent when a recipient selects a limited set of
+# topics. A detailed report can speak for itself when it rendered successfully.
+GENERIC_RUN_BODY = "A test run notification is available."
+
 
 def _safe_dashboard_url(value: object) -> str:
-    """Return an escaped absolute HTTP(S) URL or a non-link sentinel."""
+    """Return an absolute HTTP(S) URL or a non-link sentinel. Escape it at the HTML sink."""
     candidate = str(value or "").strip()
     try:
         parsed = urlsplit(candidate)
     except ValueError:
         return "#"
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname or parsed.username is not None:
         return "#"
-    return escape(candidate, quote=True)
+    return candidate
+
+
+def _rich_report_intro(body: str, report: dict) -> str:
+    if body == GENERIC_RUN_BODY or report.get("replaces_event_summary"):
+        return ""
+    return body
+
+
+def _additional_dashboard_url(metadata: dict) -> str | None:
+    """Preserve event-specific destinations alongside the report's own run link."""
+    url = _safe_dashboard_url(metadata.get("dashboard_url"))
+    run_link = (metadata["run_report"].get("links") or {}).get("run")
+    return url if url != "#" and url != run_link else None
+
+
+def _rich_report_html(title: str, body: str, event_type: str, metadata: dict, report_html: str) -> str:
+    theme = "" if metadata.get("neutral_theme") else event_type
+    accent = {
+        "run_failed": "#a63838", "run_passed": "#09685f", "high_failure_rate": "#8a4b12",
+        "quality_gate_failed": "#a63838",
+    }.get(theme, "#426375")
+    headline = title.removeprefix(_HEADER_ICONS.get(theme, "") + " ").strip() or title
+    project = str(metadata.get("project_name") or "")
+    context = (
+        f'<p style="margin:8px 0 0;font-size:16px;color:#405568;">{escape(project)}</p>'
+        if project and not headline.endswith(" — " + project) else ""
+    )
+    intro = _rich_report_intro(body, metadata["run_report"])
+    if event_type == "ai_analysis_complete" and metadata.get("executive_panel"):
+        # The executive panel is also used by digests and has its own dark palette.
+        intro_html = (
+            '<div style="margin:0 0 20px;padding:16px;background-color:#1e293b;color:#f1f5f9;">'
+            + _build_executive_panel_section(metadata) + "</div>"
+        )
+    elif intro:
+        intro_html = (
+            '<p style="margin:0 0 18px;color:#344c60;font-size:15px;line-height:1.55;">'
+            + "<br>".join(escape(intro).splitlines()) + "</p>"
+        )
+    else:
+        intro_html = ""
+    verdict = _release_verdict_text(metadata)
+    verdict_html = f'<p data-release-verdict style="margin:0 0 16px;">{escape(verdict)}</p>' if verdict else ""
+    dashboard_url = _additional_dashboard_url(metadata)
+    dashboard_html = (
+        '<p style="margin:24px 0 0;">'
+        f'<a href="{escape(dashboard_url, quote=True)}" style="color:#09685f;font-weight:700;">View in Dashboard</a></p>'
+        if dashboard_url else ""
+    )
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light"><title>{escape(headline)}</title>
+  <style>
+    @media only screen and (max-width:520px) {{
+      .report-wrap {{ padding:0 !important; }}
+      .report-pad {{ padding-left:16px !important;padding-right:16px !important; }}
+      .report-title {{ font-size:28px !important; }}
+    }}
+  </style>
+</head>
+<body style="margin:0;background-color:#edf2f3;color:#182b40;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#edf2f3;">
+    <tr><td class="report-wrap" align="center" style="padding:24px 8px;">
+      <!--[if mso]><table role="presentation" align="center" width="680" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+      <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:680px;table-layout:fixed;background-color:#ffffff;border:1px solid #cfdbdd;border-top:4px solid {accent};">
+        <tr><td class="report-pad" style="padding:24px 28px 18px;text-align:left;overflow-wrap:anywhere;word-wrap:break-word;">
+          <p style="margin:0 0 16px;color:#09685f;font-size:13px;font-weight:700;line-height:1.4;">TestLookup <span style="color:#526777;font-weight:400;">&nbsp;/&nbsp; Run report</span></p>
+          <h1 class="report-title" style="margin:0;color:#182b40;font-family:Georgia,'Times New Roman',serif;font-size:34px;line-height:1.16;">{escape(headline)}</h1>{context}
+        </td></tr>
+        <tr><td class="report-pad" style="padding:4px 28px 26px;color:#182b40;text-align:left;font-size:15px;line-height:1.5;overflow-wrap:anywhere;word-wrap:break-word;">
+          {intro_html}{verdict_html}{report_html}{dashboard_html}
+        </td></tr>
+        <tr><td class="report-pad" style="padding:16px 28px;border-top:1px solid #d6e1e2;background-color:#f6f8f8;color:#475d6b;font-size:12px;line-height:1.55;text-align:left;">
+          <strong style="color:#304859;">TestLookup</strong> &middot; Generated {now}<br>
+          You receive this report through your project notification settings.
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body></html>"""
 
 
 def _build_html(
@@ -122,9 +210,13 @@ def _build_html(
     event_type: str,
     metadata: dict,
 ) -> str:
-    colour = _STATUS_COLOURS.get(event_type, "#3b82f6")
-    icon = _HEADER_ICONS.get(event_type, "🔔")
-    dashboard_url = _safe_dashboard_url(metadata.get("dashboard_url"))
+    report_html = _run_report_section(metadata, event_type, html=True)
+    if report_html:
+        return _rich_report_html(title, body, event_type, metadata, report_html)
+    theme = "" if metadata.get("neutral_theme") else event_type
+    colour = _STATUS_COLOURS.get(theme, "#3b82f6")
+    icon = _HEADER_ICONS.get(theme, "🔔")
+    dashboard_url = escape(_safe_dashboard_url(metadata.get("dashboard_url")), quote=True)
     build_number = escape(str(metadata.get("build_number", "")))
     project_name = escape(str(metadata.get("project_name", "")))
     pass_rate = metadata.get("pass_rate")
@@ -152,6 +244,13 @@ def _build_html(
           <td style="padding:4px 8px;color:#94a3b8;font-size:13px;">Failed</td>
           <td style="padding:4px 8px;color:#ef4444;font-size:13px;font-weight:600;">{failed_tests}</td>
         </tr>"""
+    if metadata.get("broken_tests") is not None:
+        broken_tests = escape(str(metadata["broken_tests"]))
+        stats_rows += f"""
+        <tr>
+          <td style="padding:4px 8px;color:#94a3b8;font-size:13px;">Broken</td>
+          <td style="padding:4px 8px;color:#f1f5f9;font-size:13px;font-weight:600;">{broken_tests}</td>
+        </tr>"""
     if build_number:
         stats_rows += f"""
         <tr>
@@ -160,7 +259,6 @@ def _build_html(
         </tr>"""
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    run_report_html = _run_report_section(metadata, event_type, html=True)
     # W11 GATE-08b: a per-release digest delivery names its release's verdict
     # (from the delivery's metadata; the body is the review gate's).
     verdict_line = _release_verdict_text(metadata)
@@ -180,7 +278,7 @@ def _build_html(
         <!-- Header -->
         <tr>
           <td style="background:{colour};padding:20px 28px;">
-            <p style="margin:0;font-size:22px;font-weight:700;color:#fff;">{icon} {safe_title}</p>
+            <p style="margin:0;font-size:22px;font-weight:700;color:#fff;">{'' if str(title).startswith(icon + ' ') else icon + ' '}{safe_title}</p>
             {f'<p style="margin:6px 0 0;font-size:13px;color:rgba(255,255,255,0.8);">{project_name}</p>' if project_name else ''}
           </td>
         </tr>
@@ -188,8 +286,7 @@ def _build_html(
         <tr>
           <td style="padding:24px 28px;">
             {_build_executive_panel_section(metadata) if event_type == "ai_analysis_complete" and metadata.get("executive_panel") else f'<p style="margin:0 0 20px;font-size:15px;color:#cbd5e1;line-height:1.6;">{safe_body}</p>'}{verdict_html}
-            {f'<table cellpadding="0" cellspacing="0" style="width:100%;background:#0f172a;border-radius:8px;margin-bottom:20px;">{stats_rows}</table>' if stats_rows and not metadata.get("executive_panel") and not run_report_html else ''}
-            {run_report_html}
+            {f'<table cellpadding="0" cellspacing="0" style="width:100%;background:#0f172a;border-radius:8px;margin-bottom:20px;">{stats_rows}</table>' if stats_rows and not metadata.get("executive_panel") else ''}
             {f'<a href="{dashboard_url}" style="display:inline-block;padding:10px 20px;background:{colour};color:#fff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">View in Dashboard →</a>' if dashboard_url != "#" else ''}
           </td>
         </tr>
@@ -253,6 +350,13 @@ def _release_verdict_text(metadata: dict) -> str | None:
 
 
 def _build_plain(title: str, body: str, metadata: dict, event_type: str = "") -> str:
+    report_text = _run_report_section(metadata, event_type, html=False)
+    if report_text:
+        intro = _rich_report_intro(body, metadata["run_report"])
+        dashboard_url = _additional_dashboard_url(metadata)
+        parts = [title, intro, _release_verdict_text(metadata), report_text.strip(),
+                 f"View: {dashboard_url}" if dashboard_url else None, "--\nTestLookup notification service"]
+        return "\n\n".join(part for part in parts if part)
     lines = [title, "=" * len(title), "", body, ""]
     verdict_line = _release_verdict_text(metadata)
     if verdict_line:
@@ -265,9 +369,8 @@ def _build_plain(title: str, body: str, metadata: dict, event_type: str = "") ->
         lines.append(f"Pass rate: {metadata['pass_rate']:.1f}%")
     if metadata.get("failed_tests"):
         lines.append(f"Failed tests: {metadata['failed_tests']}")
-    report_text = _run_report_section(metadata, event_type, html=False)
-    if report_text:
-        lines.append(report_text)
+    if metadata.get("broken_tests") is not None:
+        lines.append(f"Broken tests: {metadata['broken_tests']}")
     if metadata.get("dashboard_url") and metadata["dashboard_url"] != "#":
         lines.append(f"\nView: {metadata['dashboard_url']}")
     lines.append("\n--\nTestLookup notification service")

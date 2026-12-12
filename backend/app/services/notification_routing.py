@@ -322,12 +322,16 @@ async def send_to_team_channel(
             )
         elif channel.channel_type == "email":
             from app.services.notification import email_service
+
+            cfg = await email_service.get_smtp_config()
+            if not cfg.get("enabled"):
+                return "failed", "SMTP is not configured — no email was sent"
             await email_service.send_notification(
                 to=channel.target,
-                title=title,
-                body=body,
-                event_type=event_type_value,
-                metadata=metadata,
+                smtp_cfg=cfg,
+                title="TestLookup team notification",
+                body="A team report is available in TestLookup.",
+                event_type="team_report",
             )
         else:
             return "failed", f"Unsupported channel_type '{channel.channel_type}'"

@@ -1202,6 +1202,8 @@ jobs:
           tests/integration/test_runs_inbox_multi_scope_postgres.py
           tests/integration/test_summary_report_suite_scope_postgres.py
           tests/integration/test_run_email_report_postgres.py
+          tests/integration/test_run_email_delivery_postgres.py
+          tests/integration/test_email_report_content_postgres.py
           tests/integration/test_jira_fake_contract_postgres.py
           tests/integration/test_case_latest_execution_postgres.py
           tests/integration/test_manual_upload_default_postgres.py
@@ -1235,6 +1237,8 @@ jobs:
           tests/integration/test_source_roots_postgres.py
           tests/integration/test_migration_0217_0218_postgres.py
           tests/integration/test_trends_report_postgres.py
+          tests/integration/test_consolidated_report_delivery_postgres.py
+          tests/integration/test_consolidated_aggregation_postgres.py
           tests/integration/test_trend_summary_postgres.py
           tests/integration/test_timeline_notes_postgres.py
           tests/integration/test_chart_data_facets_postgres.py

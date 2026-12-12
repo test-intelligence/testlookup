@@ -1257,6 +1257,11 @@ async def test_notification_relay_retries_provider_failure_with_stable_identity(
     from app.models.postgres import NotificationChannel, NotificationEventType
     from app.services.notification import manager
 
+    async def sections(_db, pairs):
+        return {pair: frozenset({"project", "run", "results", "suites", "failures", "release", "ai", "trends"}) for pair in pairs}
+
+    monkeypatch.setattr(manager.report_content, "recipient_sections_batch", sections)
+
     delivery_key = hashlib.sha256(b"stable-notification").hexdigest()
     pref = SimpleNamespace(
         id=uuid.uuid4(),
@@ -1331,6 +1336,11 @@ async def test_notification_retry_rechecks_review_before_sending_accepted_narrat
 ):
     from app.models.postgres import NotificationChannel, NotificationEventType
     from app.services.notification import manager
+
+    async def sections(_db, pairs):
+        return {pair: frozenset({"project", "run", "results", "suites", "failures", "release", "ai", "trends"}) for pair in pairs}
+
+    monkeypatch.setattr(manager.report_content, "recipient_sections_batch", sections)
 
     pref = SimpleNamespace(
         id=uuid.uuid4(),
@@ -1448,6 +1458,11 @@ async def test_explicit_digest_delivery_retries_then_updates_subscription_once(
     from app.models.postgres import NotificationChannel, NotificationEventType
     from app.services.notification import manager
 
+    async def sections(_db, pairs):
+        return {pair: frozenset({"project", "run", "results", "suites", "failures", "release", "ai", "trends"}) for pair in pairs}
+
+    monkeypatch.setattr(manager.report_content, "recipient_sections_batch", sections)
+
     subscription_id = uuid.uuid4()
     delivery_key = hashlib.sha256(b"stable-ai-digest").hexdigest()
     row = SimpleNamespace(
@@ -1480,7 +1495,7 @@ async def test_explicit_digest_delivery_retries_then_updates_subscription_once(
     for db in claim_dbs:
         db.commit = AsyncMock()
         subscription = MagicMock()
-        subscription.all.return_value = [(subscription_id, owner_id)]
+        subscription.all.return_value = [(subscription_id, owner_id, "current@corp.test")]
         account = MagicMock()
         account.all.return_value = [(owner_id, True, "QA_ENGINEER")]
         membership = MagicMock()
@@ -1525,6 +1540,7 @@ async def test_explicit_digest_delivery_retries_then_updates_subscription_once(
         delivery_key,
         delivery_key,
     ]
+    assert send.await_args_list[1].kwargs["to"] == "current@corp.test"
     assert manager._EXPLICIT_ROUTE_METADATA_KEY not in send.await_args_list[1].kwargs[
         "metadata"
     ]

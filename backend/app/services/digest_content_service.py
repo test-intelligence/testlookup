@@ -866,7 +866,7 @@ def zero_change_line(digest: dict) -> str:
     return f"{line} — {', '.join(details)}." if details else f"{line}."
 
 
-def investigator_delta_line(delta: dict) -> str | None:
+def investigator_delta_line(delta: dict, *, include_builds: bool = True) -> str | None:
     """The ONE AI-labeled Investigator line for a delta window (AI-7).
 
     ``None`` when the window has no completed investigations — zero-
@@ -884,7 +884,8 @@ def investigator_delta_line(delta: dict) -> str | None:
         )
         build = item.get("run_build")
         build_str = f"#{build}" if build else "a run"
-        parts.append(f"{build_str} → {cause} ({int(item.get('confidence') or 0)}%)")
+        label = f"{build_str} → {cause}" if include_builds else cause
+        parts.append(f"{label} ({int(item.get('confidence') or 0)}%)")
     tops = f" — {', '.join(parts)}" if parts else ""
     plural = "s" if completed != 1 else ""
     return (
@@ -1014,16 +1015,21 @@ def append_digest_html_note(html: str, note: str) -> str:
     return html + snippet
 
 
-def render_digest_html(digest: dict) -> str:
+def render_digest_html(digest: dict, *, sections: frozenset[str] | None = None) -> str:
     """Render a digest dict as a standalone HTML email body."""
     import html as _html
+
+    from app.models.email_report_content import SECTIONS
+
+    allowed = frozenset(SECTIONS) if sections is None else sections
 
     def _e(text: str, max_len: int = 300) -> str:
         s = _html.escape(str(text or ""))
         return s[:max_len] + "..." if len(s) > max_len else s
 
     project_name = digest.get("project_name") or "All Projects"
-    period = digest.get("period", "weekly").title()
+    project_line = f"{_e(project_name)} · " if "project" in allowed else ""
+    period = _e(digest.get("period", "weekly").title())
     avg_pr = digest.get("avg_pass_rate")
     trend = digest.get("pass_rate_trend")
     is_retro = digest.get("schedule_type") == "WEEKLY_RETRO"
@@ -1031,6 +1037,12 @@ def render_digest_html(digest: dict) -> str:
     # W09 NTF-04: what a saved view filtered (or that it is gone). Every line
     # is user text (view, release and suite names) and goes through _e().
     scope_lines = digest_scope_lines(digest)
+    if not allowed:
+        scope_lines = []
+    elif scope_lines and not {"project", "suites", "release"}.issubset(allowed):
+        scoped = (digest.get("scope") or {}).get("source") == "saved_view"
+        scope_lines = ["This digest uses a saved view." if scoped else
+                       "The saved view is unavailable. This digest covers the whole project."]
     scope_html = (
         "<div data-digest-scope style=\"background:#F5F3FF;border-left:4px solid #7C3AED;"
         "padding:8px 12px;margin-bottom:12px;border-radius:4px;font-size:12px;color:#374151\">"
@@ -1042,7 +1054,7 @@ def render_digest_html(digest: dict) -> str:
     )
     # W11 GATE-08b: the release verdict, the first line after the scope (and
     # after the zero-change one-liner). The release name is user text: _e().
-    verdict_lines = _release_verdict_lines(digest)
+    verdict_lines = _release_verdict_lines(digest) if "release" in allowed else []
     verdict_html = (
         "<p data-digest-release-verdict style=\"font-size:13px;color:#1F2937;margin:0 0 12px\">"
         f"{_e(verdict_lines[0], 2000)}</p>"
@@ -1051,32 +1063,37 @@ def render_digest_html(digest: dict) -> str:
     )
 
     # US-7.4: a zero-change window renders as a single line, nothing else.
-    if digest.get("is_zero_change"):
+    if not allowed or digest.get("is_zero_change"):
+        summary = "Your scheduled quality digest is ready."
+        if "results" in allowed:
+            summary = zero_change_line(digest)
+        elif "trends" in allowed:
+            summary = "No changes since the last digest."
         return f"""<!DOCTYPE html>
 <html><head><meta charset="UTF-8"></head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:600px;margin:0 auto;padding:16px;color:#1F2937">
     <h2 style="color:#1E40AF;margin-bottom:4px">TestLookup — {period} Digest</h2>
-    <p style="color:#6B7280;font-size:13px;margin-top:0">{_e(project_name)} · {_e(digest.get('generated_at', ''))}</p>
-    {scope_html}<p style="font-size:14px;color:#1F2937">✅ {_e(zero_change_line(digest))}</p>{verdict_html}
+    <p style="color:#6B7280;font-size:13px;margin-top:0">{project_line}{_e(digest.get('generated_at', ''))}</p>
+    {scope_html}<p style="font-size:14px;color:#1F2937">{_e(summary)}</p>{verdict_html}
     <div style="margin-top:20px;padding-top:10px;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF">
         You received this digest because you subscribed in TestLookup.
         Manage your subscriptions in Settings &gt; Digests.
     </div>
 </body></html>"""
 
-    sections = []
+    blocks = []
 
     # US-7.4: delta-first block — what changed since the previous digest.
     delta = digest.get("delta")
     if delta:
         new_failures = int(delta.get("new_failures") or 0)
-        top = delta.get("new_failures_top") or []
+        top = (delta.get("new_failures_top") or []) if "failures" in allowed else []
         top_html = ""
         if top:
             items = "".join(f"<li style='margin-bottom:2px'>{_e(t)}</li>" for t in top)
             top_html = f"<ul style='font-size:12px;margin:6px 0 0 0'>{items}</ul>"
         debt = delta.get("quarantine_debt") or {}
-        gate = delta.get("gate_change")
+        gate = delta.get("gate_change") if {"ai", "release"}.issubset(allowed) else None
         gate_html = (
             f"<div style='font-size:12px;color:#B45309;margin-top:6px'>Gate verdict changed: "
             f"<strong>{_e(gate.get('from'))}</strong> → <strong>{_e(gate.get('to'))}</strong></div>"
@@ -1084,25 +1101,27 @@ def render_digest_html(digest: dict) -> str:
         )
         # AI-7: one Investigator line, only when the window had completed
         # investigations (zero-investigation windows add nothing).
-        investigator_line = investigator_delta_line(delta)
+        investigator_line = investigator_delta_line(delta, include_builds="run" in allowed) if "ai" in allowed else None
         investigator_html = (
             f"<div style='font-size:12px;color:#6D28D9;margin-top:6px'>"
             f"{_e(investigator_line, 500)}</div>"
             if investigator_line else ""
         )
-        sections.append(f"""
-        <div style="background:#F8FAFC;border-left:4px solid #0EA5E9;padding:12px 16px;margin-bottom:16px;border-radius:4px">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#0C4A6E;font-weight:600;margin-bottom:6px">Since last digest</div>
-            <div style="display:flex;gap:16px;font-size:12px;color:#374151;flex-wrap:wrap">
-                <span><strong style="color:#DC2626">{new_failures}</strong> new failure{'s' if new_failures != 1 else ''}</span>
-                <span><strong style="color:#D97706">{int(delta.get('newly_flaky') or 0)}</strong> newly flaky</span>
-                <span><strong style="color:#059669">{int(delta.get('recovered') or 0)}</strong> fixed</span>
-            </div>
-            {top_html}
-            <div style="font-size:12px;color:#374151;margin-top:6px">
+        delta_counts = f"""
+            <div style="font-size:12px;color:#374151">
+                <strong>{new_failures}</strong> new failure{'s' if new_failures != 1 else ''} ·
+                <strong>{int(delta.get('newly_flaky') or 0)}</strong> newly flaky ·
+                <strong>{int(delta.get('recovered') or 0)}</strong> fixed
+            </div>""" if "results" in allowed else ""
+        debt_html = f"""<div style="font-size:12px;color:#374151;margin-top:6px">
                 Quarantine debt: <strong>{int(debt.get('active') or 0)}</strong> active
                 ({int(debt.get('stale') or 0)} stale, {int(debt.get('ready_to_promote') or 0)} ready to promote)
-            </div>
+            </div>""" if "failures" in allowed else ""
+        if any((delta_counts, top_html, debt_html, gate_html, investigator_html)):
+            blocks.append(f"""
+        <div style="background:#F8FAFC;border-left:4px solid #0EA5E9;padding:12px 16px;margin-bottom:16px;border-radius:4px">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#0C4A6E;font-weight:600;margin-bottom:6px">Since last digest</div>
+            {delta_counts}{top_html}{debt_html}
             {gate_html}
             {investigator_html}
         </div>""")
@@ -1110,23 +1129,25 @@ def render_digest_html(digest: dict) -> str:
     # Tier 2 item 12 — retro header block prepends the AI-written
     # narrative + weekly recovery counters. Rendered only when the
     # digest was produced by ``retro_digest_service``.
-    if is_retro:
+    if is_retro and ({"ai", "results"} & allowed):
         narrative = _e(digest.get("retro_narrative") or "", max_len=2000)
         released_flaky = int(digest.get("released_flaky") or 0)
         new_regressions_retro = int(digest.get("new_regressions") or 0)
-        sections.append(f"""
-        <div style="background:#EFF6FF;border-left:4px solid #2563EB;padding:12px 16px;margin-bottom:16px;border-radius:4px">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#1E3A8A;font-weight:600;margin-bottom:6px">Week in review</div>
-            <p style="font-size:13px;color:#1F2937;margin:0">{narrative}</p>
-            <div style="display:flex;gap:16px;margin-top:10px;font-size:12px;color:#374151">
+        counts_html = f"""<div style="display:flex;gap:16px;margin-top:10px;font-size:12px;color:#374151">
                 <span><strong style="color:#059669">{released_flaky}</strong> flaky tests recovered</span>
                 <span><strong style="color:#DC2626">{new_regressions_retro}</strong> new regressions vs. last week</span>
-            </div>
+            </div>""" if "results" in allowed else ""
+        narrative_html = f'<p style="font-size:13px;color:#1F2937;margin:0">{narrative}</p>' if "ai" in allowed else ""
+        blocks.append(f"""
+        <div style="background:#EFF6FF;border-left:4px solid #2563EB;padding:12px 16px;margin-bottom:16px;border-radius:4px">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#1E3A8A;font-weight:600;margin-bottom:6px">Week in review</div>
+            {narrative_html}
+            {counts_html}
         </div>""")
 
     # Header metrics
     trend_str = ""
-    if trend is not None:
+    if trend is not None and "trends" in allowed:
         sign = "+" if trend >= 0 else ""
         color = "#059669" if trend >= 0 else "#DC2626"
         trend_str = f' <span style="color:{color}">({sign}{trend:.1f}%)</span>'
@@ -1142,51 +1163,55 @@ def render_digest_html(digest: dict) -> str:
             <div style="font-size:20px;font-weight:bold;color:#4338CA">≈ {hours_saved:g} h</div>
             <div style="font-size:11px;color:#6B7280">Eng-hours saved (30d)</div>
         </div>"""
-        if hours_saved is not None else ""
+        if hours_saved is not None and "trends" in allowed else ""
     )
 
-    sections.append(f"""
+    if "results" in allowed:
+        blocks.append(f"""
     <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap">
         <div style="background:#F0FDF4;border-radius:8px;padding:12px 16px;text-align:center;min-width:100px">
             <div style="font-size:24px;font-weight:bold;color:#059669">{avg_pr_display}{trend_str if avg_pr else ''}</div>
             <div style="font-size:11px;color:#6B7280">Avg Pass Rate</div>
         </div>
         <div style="background:#F8FAFC;border-radius:8px;padding:12px 16px;text-align:center;min-width:80px">
-            <div style="font-size:20px;font-weight:bold">{digest.get('total_runs', 0)}</div>
+            <div style="font-size:20px;font-weight:bold">{int(digest.get('total_runs') or 0)}</div>
             <div style="font-size:11px;color:#6B7280">Runs</div>
         </div>
         <div style="background:#FEF2F2;border-radius:8px;padding:12px 16px;text-align:center;min-width:80px">
-            <div style="font-size:20px;font-weight:bold;color:#DC2626">{digest.get('new_regressions', 0)}</div>
+            <div style="font-size:20px;font-weight:bold;color:#DC2626">{int(digest.get('new_regressions') or 0)}</div>
             <div style="font-size:11px;color:#6B7280">Regressions</div>
         </div>
         <div style="background:#FFFBEB;border-radius:8px;padding:12px 16px;text-align:center;min-width:80px">
-            <div style="font-size:20px;font-weight:bold;color:#D97706">{digest.get('flaky_test_count', 0)}</div>
+            <div style="font-size:20px;font-weight:bold;color:#D97706">{int(digest.get('flaky_test_count') or 0)}</div>
             <div style="font-size:11px;color:#6B7280">Flaky Tests</div>
         </div>{value_tile}
     </div>""")
 
+    elif "trends" in allowed and trend is not None:
+        blocks.append(f"<p>Pass rate change {trend_str}</p>{value_tile}")
+
     # Action items
     actions = digest.get("action_items", [])
-    if actions:
+    if actions and {"results", "release", "trends", "failures", "ai"}.issubset(allowed):
         items = "".join(f"<li style='margin-bottom:4px'>{_e(a)}</li>" for a in actions)
-        sections.append(f"<h3 style='color:#1E40AF;font-size:14px'>Action Items</h3><ul style='font-size:13px'>{items}</ul>")
+        blocks.append(f"<h3 style='color:#1E40AF;font-size:14px'>Action Items</h3><ul style='font-size:13px'>{items}</ul>")
 
     # Top blockers
     blockers = digest.get("top_blockers", [])
-    if blockers:
+    if blockers and {"release", "failures", "ai"}.issubset(allowed):
         items = "".join(f"<li style='color:#DC2626;margin-bottom:4px'>{_e(b)}</li>" for b in blockers)
-        sections.append(f"<h3 style='color:#1E40AF;font-size:14px'>Top Blockers</h3><ul style='font-size:13px'>{items}</ul>")
+        blocks.append(f"<h3 style='color:#1E40AF;font-size:14px'>Top Blockers</h3><ul style='font-size:13px'>{items}</ul>")
 
     # Top clusters
     clusters = digest.get("top_clusters", [])
-    if clusters:
+    if clusters and {"failures", "ai"}.issubset(allowed):
         rows = "".join(
             f"<tr><td style='padding:4px 8px;font-size:12px'>{_e(c.get('label', ''))}</td>"
-            f"<td style='padding:4px 8px;text-align:center;font-size:12px'>{c.get('size', 0)}</td>"
+            f"<td style='padding:4px 8px;text-align:center;font-size:12px'>{int(c.get('size') or 0)}</td>"
             f"<td style='padding:4px 8px;font-size:12px'>{_e(c.get('criticality', ''))}</td></tr>"
             for c in clusters
         )
-        sections.append(f"""
+        blocks.append(f"""
         <h3 style='color:#1E40AF;font-size:14px'>Top Failure Clusters</h3>
         <table style='border-collapse:collapse;width:100%'>
             <thead><tr style='background:#1E3A5F;color:white'>
@@ -1207,18 +1232,20 @@ def render_digest_html(digest: dict) -> str:
         f"{_e(t.get('text'), 4000)}</pre>"
         for t in review_teams if t.get("text")
     )
-    if review_blocks:
-        sections.append(
+    if review_blocks and {"failures", "suites"}.issubset(allowed):
+        blocks.append(
             "<h3 style='color:#1E40AF;font-size:14px'>Weekly flaky-debt review</h3>"
             + review_blocks
         )
 
-    body = "\n".join(sections)
+    body = "\n".join(blocks)
+    if not (body or project_line or scope_html or verdict_html):
+        body = "<p>No selected sections have data for this period.</p>"
     return f"""<!DOCTYPE html>
 <html><head><meta charset="UTF-8"></head>
 <body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:600px;margin:0 auto;padding:16px;color:#1F2937">
     <h2 style="color:#1E40AF;margin-bottom:4px">TestLookup — {period} Digest</h2>
-    <p style="color:#6B7280;font-size:13px;margin-top:0">{_e(project_name)} · {_e(digest.get('generated_at', ''))}</p>
+    <p style="color:#6B7280;font-size:13px;margin-top:0">{project_line}{_e(digest.get('generated_at', ''))}</p>
     {scope_html}{verdict_html}{body}
     <div style="margin-top:20px;padding-top:10px;border-top:1px solid #E5E7EB;font-size:11px;color:#9CA3AF">
         You received this digest because you subscribed in TestLookup.

@@ -37,6 +37,10 @@ Security fixes in this release change what some roles may do and what some API
 calls answer. The release's migration step applies schema changes through
 `0265`, including SSO, test case, telemetry and upload receipt changes.
 
+### Upgrade email report workers before the API
+
+Apply migration `0279`, then deploy workers before the API and frontend. The new API queues recurring-failure reminders with an owner account ID. Updated workers can also process older jobs. Existing subscriptions inherit the project's role defaults. Shared destinations receive a neutral notice, and full analysis attachments require an eligible whole-project digest. See [email report settings and rollout](docs/product/email-report-content.md).
+
 ### Upgrade ingestion workers before enabling uploads on the new API
 
 Apply `0265` and upgrade every worker that consumes the ingestion queue before

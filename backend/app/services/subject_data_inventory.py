@@ -123,6 +123,8 @@ _A: tuple[Location, ...] = (
     _row("notification_preferences", "user_id", export_as="full", category="notification_preferences",
          erase="delete", label="Notification preferences",
          where="slack_webhook_url / teams_webhook_url export as \"[REDACTED]\" when set"),
+    _row("email_report_preferences", "user_id", export_as="full", category="notification_preferences",
+         erase="delete", label="Email report content selections"),
     _row("notification_logs", "user_id", export_as="metadata", category="notifications", erase="delete",
          label="Their notifications (inbox)",
          columns=("channel", "event_type", "title", "body", "status", "is_read", "sent_at", "created_at", "project_id"),

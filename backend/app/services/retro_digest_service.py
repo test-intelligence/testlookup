@@ -128,9 +128,10 @@ async def _compose_narrative(
     small and the narrative stays grounded. We don't ask for creativity
     here — the goal is a skimmable human sentence for busy QA leads.
     """
+    rate = digest.get("avg_pass_rate")
+    rate_text = f"{rate:g}%" if rate is not None else "unavailable"
     numbers = {
-        "pass_rate_pct": digest.get("pass_rate"),
-        "runs_total": digest.get("runs_total"),
+        "runs_total": digest.get("total_runs", 0),
         "released_flaky": released_flaky,
         "new_regressions": new_regressions,
         "top_clusters": len(digest.get("top_clusters") or []),
@@ -139,11 +140,11 @@ async def _compose_narrative(
     from app.core.config import settings
     if settings.AI_OFFLINE_MODE:
         return (
-            f"**{project_name}** — week in review: "
-            f"{numbers['runs_total']} runs · pass rate {numbers['pass_rate_pct']}%. "
+            f"{project_name} — week in review: "
+            f"{numbers['runs_total']} runs · pass rate {rate_text}. "
             f"{numbers['new_regressions']} new regression(s) vs. last week. "
             f"{numbers['released_flaky']} previously-quarantined test(s) recovered. "
-            f"{numbers['top_clusters']} active failure cluster(s) still open."
+            f"{numbers['top_clusters']} highlighted failure cluster(s)."
         )
 
     prompt = (
@@ -151,10 +152,10 @@ async def _compose_narrative(
         "week for an engineering manager. Numbers you must stick to:\n\n"
         f"- Project: {project_name}\n"
         f"- Total runs: {numbers['runs_total']}\n"
-        f"- Pass rate: {numbers['pass_rate_pct']}%\n"
+        f"- Pass rate: {rate_text}\n"
         f"- New regressions vs. last week: {numbers['new_regressions']}\n"
         f"- Flaky tests recovered from quarantine: {numbers['released_flaky']}\n"
-        f"- Active failure clusters: {numbers['top_clusters']}\n\n"
+        f"- Highlighted failure clusters: {numbers['top_clusters']}\n\n"
         "Be concrete. No marketing language. No bullet points."
     )
 
@@ -168,7 +169,7 @@ async def _compose_narrative(
         logger.warning("retro narrative LLM failed: %s", exc)
         return (
             f"Week in review: {numbers['runs_total']} runs, "
-            f"{numbers['pass_rate_pct']}% pass rate, "
+            f"{rate_text} pass rate, "
             f"{numbers['new_regressions']} new regressions, "
             f"{numbers['released_flaky']} recovered flaky tests."
         )

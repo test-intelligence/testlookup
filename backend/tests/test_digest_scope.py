@@ -597,6 +597,8 @@ def _dispatch(monkeypatch, *, schedule, saved_view_id, saved_view_name, view_ans
 
     monkeypatch.setattr(dcs, "generate_digest", _generate)
     monkeypatch.setattr(manager, "digest_owner_block_reason", AsyncMock(return_value=None))
+    from app.models.email_report_content import SECTIONS
+    monkeypatch.setattr("app.services.notification.report_content.recipient_sections", AsyncMock(return_value=frozenset(SECTIONS)))
     monkeypatch.setattr(email_service, "get_smtp_config", AsyncMock(return_value={"enabled": True}))
     monkeypatch.setattr(email_service, "send_html_email_with_attachments", _send)
     monkeypatch.setattr(tasks, "_run_async", asyncio.run)

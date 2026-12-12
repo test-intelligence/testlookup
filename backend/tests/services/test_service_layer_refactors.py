@@ -681,7 +681,7 @@ def test_report_service_build_html_report_summarizes_totals():
 
 
 @pytest.mark.asyncio
-async def test_report_service_send_trends_email_sends_one_message_through_the_saved_relay(monkeypatch):
+async def test_report_service_send_trends_email_sends_a_personal_message_through_the_saved_relay(monkeypatch):
     """W08 TRND-01: the trends email is ONE message to every recipient, sent by
     email_service.send_html_email through the relay it is given (the one saved
     in Settings), not the environment's stdlib smtplib path."""
@@ -699,12 +699,12 @@ async def test_report_service_send_trends_email_sends_one_message_through_the_sa
     monkeypatch.setattr(email_service.aiosmtplib, "send", fake_send)
     cfg = {"enabled": True, "host": "relay.lan", "port": 25, "tls": False, "from_address": "qa@lan"}
     await report_service.send_trends_email(
-        cfg, ["a@corp.example", "b@corp.example"], "Trends report — Phoenix — last 14 days", "<p>r</p>",
+        cfg, "a@corp.example", "Trends report — Phoenix — last 14 days", "<p>r</p>",
     )
 
     [(message, kwargs)] = sent
     assert kwargs["hostname"] == "relay.lan" and kwargs["port"] == 25
-    assert message["To"] == "a@corp.example, b@corp.example"
+    assert message["To"] == "a@corp.example"
     assert message["Subject"] == "Trends report — Phoenix — last 14 days"
     assert message["From"] == "qa@lan"
 

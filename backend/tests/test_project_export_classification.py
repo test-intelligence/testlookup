@@ -542,7 +542,8 @@ def test_8_pinned_counts():
     # Enterprise roles E01 (deliberate): + agent_permission_grants under EXCLUDED, access_grant like api_keys (78 → 79)
     # Audit sealing (deliberate): + audit_checkpoints, audit_prunings, audit_stream_cursors under
     # NOT_PROJECT_SCOPED (28 → 31)
-    assert counts == (58, 79, 31), (
+    # Email report selections and role policies stay with the source project.
+    assert counts == (58, 81, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

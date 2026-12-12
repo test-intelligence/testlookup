@@ -456,8 +456,8 @@ async def test_the_relay_rechecks_a_staged_digests_subscriber(world, monkeypatch
 
     await world.manager.relay_pending_notification_deliveries()
 
-    assert member_target in delivered
-    assert ex_target not in delivered
+    assert (await _user(world, world.member_b)).email in delivered
+    assert member_target not in delivered and ex_target not in delivered
     Log = world.models.NotificationLog
     async with world.sessions() as db:
         ex_error = (await db.execute(

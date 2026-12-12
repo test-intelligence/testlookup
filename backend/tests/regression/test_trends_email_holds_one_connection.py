@@ -127,7 +127,7 @@ def world(monkeypatch):
         return AnalyticsScope(project_id=PROJECT, allowed_project_ids=None, release_ids=(),
                               suite_names=(), days=14)
 
-    async def build(db, scope):
+    async def build(db, scope, **_kwargs):
         await _query(db)  # the page's reads
         from app.services.trend_summary_service import summarize, utc_today
 
@@ -135,6 +135,11 @@ def world(monkeypatch):
                 "trend": [], "suites": [], "summary": summarize([], [], days=14, today=utc_today()),
                 "pass_rate_delta_pp": None, "meta": None}
 
+    async def sections(db, pairs):
+        await _query(db)
+        return {pair: frozenset({"results"}) for pair in pairs}
+
+    monkeypatch.setattr(reports_router.report_content, "recipient_sections_batch", sections)
     async def record(db, **kwargs):
         await _query(db)  # the ledger row: the request session reopens after the send
 

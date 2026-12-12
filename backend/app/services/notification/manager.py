@@ -27,7 +27,7 @@ from app.models.postgres import (
     UserRole,
 )
 from app.services import notification_webhook_secret as webhook_secret
-from app.services.notification import email_service, slack_service, teams_service
+from app.services.notification import email_service, report_content, slack_service, teams_service
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +133,7 @@ async def _digest_rows_still_deliverable(
     db,
     rows: list,
     explicit_routes: dict,
-) -> set[uuid.UUID]:
+) -> dict[uuid.UUID, tuple[uuid.UUID, str]]:
     """The ids of staged digest rows that may still be sent (re-audit N33).
 
     An event-driven digest is staged under the run's project with a snapshot
@@ -155,12 +155,14 @@ async def _digest_rows_still_deliverable(
         except ValueError:
             continue
     if not wanted:
-        return set()
+        return {}
     subscriptions = {
-        sub_id: user_id
-        for sub_id, user_id in (
+        sub_id: (user_id, email)
+        for sub_id, user_id, email in (
             await db.execute(
-                select(DigestSubscription.id, DigestSubscription.user_id).where(
+                select(DigestSubscription.id, DigestSubscription.user_id, User.email)
+                .join(User, User.id == DigestSubscription.user_id)
+                .where(
                     DigestSubscription.id.in_(set(wanted.values())),
                     DigestSubscription.is_active.is_(True),
                     DigestSubscription.is_paused.is_(False),
@@ -169,14 +171,15 @@ async def _digest_rows_still_deliverable(
         ).all()
     }
     by_id = {row.id: row for row in rows}
-    return await _rows_whose_recipient_may_see_project(
+    allowed = await _rows_whose_recipient_may_see_project(
         db,
         [
-            (row_id, subscriptions[sub_id], by_id[row_id].project_id)
+            (row_id, subscriptions[sub_id][0], by_id[row_id].project_id)
             for row_id, sub_id in wanted.items()
             if sub_id in subscriptions
         ],
     )
+    return {row_id: subscriptions[wanted[row_id]] for row_id in allowed}
 
 
 _MAX_DURABLE_DELIVERY_ATTEMPTS = 8
@@ -302,10 +305,7 @@ def _run_message(
     """Return (title, body) for a run-level event."""
     if event == NotificationEventType.RUN_PASSED:
         title = f"✅ Build #{build_number} passed — {project_name}"
-        body = (
-            f"All {total_tests} tests passed with a 100% pass rate. "
-            f"Great work — no failures detected in this run."
-        )
+        body = f"No failures were reported among {total_tests} tests."
     elif event == NotificationEventType.HIGH_FAILURE_RATE:
         title = f"⚠️ High failure rate — {project_name} build #{build_number}"
         body = (
@@ -652,40 +652,58 @@ async def _load_and_notify(
         if not plans:
             return
 
-        # Resolve the DB-backed SMTP config exactly ONCE, before the
-        # fan-out, and only if at least one plan targets the email channel.
-        # Doing this inside the gather (one AsyncSessionLocal per concurrent
-        # email coroutine) is what triggered BUG-002: the freshly opened
-        # sessions raced on the shared engine pool and asyncpg raised
-        # "another operation is in progress". Resolving up front means no DB
-        # work happens concurrently across the gathered coroutines.
-        smtp_cfg = None
-        if any(pref.channel == NotificationChannel.EMAIL for (pref, *_rest) in plans):
-            smtp_cfg = await email_service._get_smtp_cfg()
-
         global_webhooks = None
         if any(pref.channel in (NotificationChannel.SLACK, NotificationChannel.TEAMS) for (pref, *_rest) in plans):
             from app.services.integration_config_service import resolve_global_notification_webhooks
             global_webhooks = await resolve_global_notification_webhooks(db)
 
-        # Phase 2 — fan out all deliveries in parallel. A slow webhook no
-        # longer blocks the next recipient. No coroutine here touches a DB
-        # session, so they cannot race on a shared connection.
-        results = await asyncio.gather(
-            *(
-                _dispatch_to_channel(
-                    pref, user_email, title, body, event, metadata, smtp_cfg, global_webhooks,
-                    delivery_id=None,
+        recipients = {(pref.user_id, project_id) for pref, *_ in plans if pref.channel == NotificationChannel.EMAIL}
+        permitted = await report_content.recipient_sections_batch(db, recipients)
+        sections_by_preference = {
+            id(pref): _mailbox_sections(pref, email, permitted[(pref.user_id, project_id)])
+            for pref, email, *_ in plans
+            if pref.channel == NotificationChannel.EMAIL and (pref.user_id, project_id) in permitted
+        }
+        reports: dict[str, dict[str, Any]] = {}
+        decisions: list[tuple[Any, Any, Any]] = []
+        if run_id is not None and any(sections_by_preference.values()):
+            reports, decisions = await _build_run_reports(
+                db, [run_id], sections_by_run={run_id: set().union(*sections_by_preference.values())},
+            )
+        # Prepare the recipient's email before fan-out. A person can have both
+        # project and global preferences pointing to different destinations.
+        deliveries = []
+        for pref, email, event, title, body in plans:
+            mail_metadata = metadata
+            if pref.channel == NotificationChannel.EMAIL:
+                if id(pref) not in sections_by_preference:
+                    continue
+                title, body, mail_metadata = _run_email_content(
+                    project_id, reports.get(str(run_id)), sections_by_preference[id(pref)], event, title, body, metadata,
                 )
-                for (pref, user_email, event, title, body) in plans
-            ),
-            return_exceptions=False,
-        )
+            deliveries.append((pref, email, event, title, body, mail_metadata))
 
-        # Phase 3 — persist outcomes. Token fencing ensures a stale worker
-        # cannot overwrite the result of a later lease owner.
+    if not deliveries:
+        return
+    # The SMTP resolver borrows its own connection. Return the read session
+    # first so a pool of one can deliver, and no DB session crosses fan-out.
+    smtp_cfg = await email_service._get_smtp_cfg() if sections_by_preference else None
+    results = await asyncio.gather(*(
+        _dispatch_to_channel(pref, email, title, body, event, data, smtp_cfg, global_webhooks)
+        for pref, email, event, title, body, data in deliveries
+    ))
+
+    async with AsyncSessionLocal() as db:
+        if any("ai" in sections for sections in sections_by_preference.values()):
+            from app.services.report_distribution_policy import record_distribution
+
+            for decision, report_run_id, report_project_id in decisions:
+                if decision and str(report_project_id) == str(project_id):
+                    await record_distribution(
+                        db, decision, channel=_RUN_REPORT_CHANNEL, run_id=report_run_id, project_id=project_id,
+                    )
         now_sent = datetime.now(timezone.utc)
-        for (pref, _user_email, event, title, body), (status, error_detail) in zip(plans, results):
+        for (pref, _user_email, event, title, body, _data), (status, error_detail) in zip(deliveries, results):
             db.add(NotificationLog(
                 user_id=pref.user_id,
                 project_id=project_id,
@@ -914,7 +932,7 @@ _RUN_REPORT_CHANNEL = "email_run_report"
 
 
 async def _build_run_reports(
-    db: Any, rows: list[NotificationLog]
+    db: Any, run_ids: list[uuid.UUID], *, sections_by_run: dict[uuid.UUID, set[str]] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], list[tuple[Any, Any, Any]]]:
     """One full run report per run in this batch, for its emails.
 
@@ -927,16 +945,12 @@ async def _build_run_reports(
     whose audit rows the caller records after closing this session.
     """
     from app.core.config import settings  # noqa: PLC0415
+    from app.models.email_report_content import SECTIONS
     from app.services.notification.run_report import build_run_report  # noqa: PLC0415
 
     reports: dict[str, dict[str, Any]] = {}
     decisions: list[tuple[Any, Any, Any]] = []
-    run_ids: list[Any] = []
-    for row in rows:
-        run_id = getattr(row, "run_id", None)
-        if run_id is not None and str(run_id) not in {str(r) for r in run_ids}:
-            run_ids.append(run_id)
-    for run_id in run_ids[:_MAX_RUN_REPORTS_PER_BATCH]:
+    for run_id in list(dict.fromkeys(run_ids))[:_MAX_RUN_REPORTS_PER_BATCH]:
         try:
             # A SAVEPOINT per report: a failed read rolls back to it, without
             # aborting the relay's transaction or expiring the claimed rows
@@ -944,14 +958,119 @@ async def _build_run_reports(
             async with db.begin_nested():
                 report, decision = await build_run_report(
                     db, run_id, base_url=settings.public_base_url, channel=_RUN_REPORT_CHANNEL,
+                    sections=SECTIONS if sections_by_run is None else sections_by_run.get(run_id, set()),
                 )
         except Exception as exc:  # noqa: BLE001 -- the short email still goes
             logger.warning("run_report_build_failed run_id=%s error=%s", run_id, type(exc).__name__)
             continue
         if report is not None:
             reports[str(run_id)] = report
-            decisions.append((decision, run_id, report["project"]["id"]))
+            if decision is not None:
+                decisions.append((decision, run_id, report["project"]["id"]))
     return reports, decisions
+
+
+def _mailbox_sections(pref, email: str | None, sections: frozenset[str]) -> frozenset[str]:
+    """An override may name a mailing list. Only the account mailbox gets personal content."""
+    if not email or (pref.email_override and pref.email_override != email):
+        return frozenset()
+    return sections
+
+
+def _stock_run_email_summary(event: NotificationEventType, metrics: dict) -> str | None:
+    """Recognize the original per-run message in a queued or current snapshot."""
+    rate, total, failed = metrics.get("pass_rate"), metrics.get("total_tests"), metrics.get("failed_tests")
+    if isinstance(rate, (int, float)) and isinstance(total, int) and isinstance(failed, int):
+        return _run_message(event, "", "", rate, total, failed, "")[1]
+    return None
+
+
+def _run_email_content(
+    project_id: uuid.UUID | None, report: dict | None, sections: frozenset[str],
+    event: NotificationEventType, title: str, body: str, metadata: dict, *, ai_rechecked: bool = False,
+) -> tuple[str, str, dict]:
+    """Build every email surface from the same section selection.
+
+    Legacy event bodies and executive panels mix several sections in free text.
+    Only a complete selection may reuse them. A failed or capped detail read
+    still permits a short alert with the selected, structured envelope fields.
+    """
+    from app.models.email_report_content import SECTIONS
+    from app.services.notification.run_report import project_run_report
+
+    if project_id is None or (report is not None and report["project"]["id"] != str(project_id)):
+        sections = frozenset()
+    complete = sections.issuperset(SECTIONS)
+    run_result = event in {
+        NotificationEventType.RUN_PASSED, NotificationEventType.RUN_FAILED, NotificationEventType.HIGH_FAILURE_RATE,
+    }
+    replaces_summary = False
+    projected = {}
+    reuse_body = complete and (
+        event != NotificationEventType.AI_ANALYSIS_COMPLETE
+        or (ai_rechecked and (report is None or report.get("ai_allowed") is True))
+    )
+    if reuse_body:
+        if event == NotificationEventType.AI_ANALYSIS_COMPLETE and metadata.get("executive_panel"):
+            projected["executive_panel"] = metadata["executive_panel"]
+    else:
+        title = "TestLookup run notification"
+        body = email_service.GENERIC_RUN_BODY
+        if "results" in sections and run_result:
+            title = event.name.replace("_", " ").capitalize()
+        else:
+            # The normal email theme itself conveys the event outcome (icon and colour).
+            projected["neutral_theme"] = True
+    if "project" in sections and metadata.get("project_name"):
+        projected["project_name"] = metadata["project_name"]
+    if "results" in sections:
+        counts = (report or {}).get("counts")
+        if counts and {"total", "failed", "broken", "skipped", "pass_rate"}.issubset(counts):
+            projected["total_tests"] = counts["total"]
+            projected["failed_tests"] = counts["failed"]
+            projected["broken_tests"] = counts["broken"]
+            if counts["pass_rate"] is not None:
+                projected["pass_rate"] = counts["pass_rate"]
+            if run_result:
+                # A queued alert may have used a stale pass rate, or counted only
+                # FAILED when selecting a RUN_PASSED event for a broken run.
+                affected = counts["failed"] + counts["broken"]
+                unmeasured = counts["pass_rate"] is None
+                contradicts_outcome = (
+                    (event == NotificationEventType.RUN_PASSED and affected > 0)
+                    or (event == NotificationEventType.RUN_FAILED and affected == 0)
+                    or (event == NotificationEventType.HIGH_FAILURE_RATE and counts["pass_rate"] == 100)
+                )
+                if unmeasured or contradicts_outcome:
+                    title = "TestLookup run results"
+                    projected["neutral_theme"] = True
+                stock = body in (email_service.GENERIC_RUN_BODY, _stock_run_email_summary(event, metadata),
+                                 _stock_run_email_summary(event, projected))
+                if unmeasured or contradicts_outcome or stock:
+                    # The text survives a detail render failure in either MIME part.
+                    if unmeasured and counts.get("passed") == 0 and affected == 0:
+                        body = "No tests were evaluated."
+                    else:
+                        body = (f"The run recorded {counts['total']} tests, with {counts['failed']} failed, "
+                                f"{counts['broken']} broken and {counts['skipped']} skipped.")
+                    replaces_summary = True
+        else:
+            for key in ("total_tests", "failed_tests", "pass_rate"):
+                if metadata.get(key) is not None:
+                    projected[key] = metadata[key]
+    if "run" in sections:
+        for key in ("build_number", "dashboard_url"):
+            if metadata.get(key):
+                projected[key] = metadata[key]
+    if "release" in sections and metadata.get("release_verdict"):
+        # The per-release sentence names the release, verdict and blocking count.
+        projected["release_verdict"] = metadata["release_verdict"]
+    if report is not None and sections:
+        detail = project_run_report(report, sections)
+        if replaces_summary:
+            detail["replaces_event_summary"] = True
+        projected["run_report"] = detail
+    return title, body, projected
 
 
 async def relay_pending_notification_deliveries(
@@ -978,7 +1097,7 @@ async def relay_pending_notification_deliveries(
             preference_result = await db.execute(
                 select(NotificationPreference, User.email)
                 .join(User, NotificationPreference.user_id == User.id)
-                .where(NotificationPreference.id.in_(preference_ids))
+                .where(NotificationPreference.id.in_(preference_ids), NotificationPreference.enabled.is_(True))
             )
             preferences = {
                 pref.id: (pref, user_email)
@@ -1040,12 +1159,12 @@ async def relay_pending_notification_deliveries(
             )
             or (
                 isinstance(team_routes.get(row.id), dict)
-                and team_routes[row.id].get("channel_type")
+                and (team_routes.get(row.id) or {}).get("channel_type")
                 == NotificationChannel.EMAIL.value
             )
             or (
                 isinstance(explicit_routes.get(row.id), dict)
-                and explicit_routes[row.id].get("channel_type")
+                and (explicit_routes.get(row.id) or {}).get("channel_type")
                 == NotificationChannel.EMAIL.value
             )
             for row in rows
@@ -1066,8 +1185,40 @@ async def relay_pending_notification_deliveries(
 
         run_reports: dict[str, dict[str, Any]] = {}
         report_decisions: list[tuple[Any, Any, Any]] = []
-        if needs_email:
-            run_reports, report_decisions = await _build_run_reports(db, rows)
+        email_owners = {
+            row.id: (preferences_by_row[row.id][0].user_id, row.project_id)
+            for row in rows if row.id in preferences_by_row and row.project_id is not None
+            and preferences_by_row[row.id][0].channel == NotificationChannel.EMAIL
+        }
+        email_owners.update({
+            row.id: (digest_rows_allowed[row.id][0], row.project_id)
+            for row in rows if row.id in digest_rows_allowed and row.project_id is not None
+        })
+        permitted = await report_content.recipient_sections_batch(db, set(email_owners.values()))
+        email_sections = {}
+        for row_id, owner in email_owners.items():
+            if owner in permitted:
+                route = preferences_by_row.get(row_id)
+                email_sections[row_id] = (
+                    _mailbox_sections(*route, permitted[owner]) if route else permitted[owner]
+                )
+        sections_by_run: dict[uuid.UUID, set[str]] = {}
+        for row in rows:
+            run_id = getattr(row, "run_id", None)
+            selected = email_sections.get(row.id)
+            if run_id is not None and selected:
+                sections_by_run.setdefault(run_id, set()).update(selected)
+        if sections_by_run:
+            run_reports, report_decisions = await _build_run_reports(
+                db, list(sections_by_run), sections_by_run=sections_by_run,
+            )
+            ai_targets = {
+                (str(row.run_id), str(row.project_id)) for row in rows
+                if getattr(row, "run_id", None) is not None and "ai" in email_sections.get(row.id, ())
+            }
+            report_decisions = [
+                item for item in report_decisions if (str(item[1]), str(item[2])) in ai_targets
+            ]
 
     # After the relay's session is closed: the detached recorder opens its own.
     if report_decisions:
@@ -1081,14 +1232,9 @@ async def relay_pending_notification_deliveries(
                 run_id=report_run_id, project_id=report_project_id,
             )
 
-    def _with_run_report(row: NotificationLog, metadata: dict[str, Any]) -> dict[str, Any]:
-        """A copy carrying the run report, so it reaches the email and is never
-        written back onto the notification row."""
-        run_id = getattr(row, "run_id", None)
-        report = run_reports.get(str(run_id)) if run_id is not None else None
-        return {**metadata, "run_report": report} if report else metadata
-
     smtp_cfg = await email_service._get_smtp_cfg() if needs_email else None
+
+    sent_email_content: dict[uuid.UUID, tuple[str, str, dict]] = {}
 
     async def _dispatch_snapshotted_route(
         row: NotificationLog,
@@ -1110,15 +1256,27 @@ async def relay_pending_notification_deliveries(
             if channel == NotificationChannel.EMAIL:
                 if not (smtp_cfg or {}).get("enabled"):
                     return "failed", "SMTP is not configured — no email was sent"
+                if event != NotificationEventType.WEBHOOK_CIRCUIT_OPENED:
+                    title, body, metadata = _run_email_content(
+                        row.project_id, run_reports.get(str(getattr(row, "run_id", None))),
+                        email_sections.get(row.id, frozenset()), event, title, body, metadata,
+                        ai_rechecked=_decision is not None,
+                    )
+                if route.get("digest_subscription_id"):
+                    if row.id not in email_sections:
+                        return "failed", _DIGEST_NOT_DELIVERABLE
+                    # A changed account email invalidates the address snapshotted at staging.
+                    target = digest_rows_allowed[row.id][1]
                 await email_service.send_notification(
                     to=target,
                     title=title,
                     body=body,
                     event_type=event.value,
-                    metadata=_with_run_report(row, metadata),
+                    metadata=metadata,
                     smtp_cfg=smtp_cfg,
                     delivery_id=row.delivery_key,
                 )
+                sent_email_content[row.id] = (title, body, metadata)
             elif channel == NotificationChannel.SLACK:
                 # A team route's webhook was set per project by a QA lead, and
                 # an explicit route's target per subscription. Neither is the
@@ -1210,13 +1368,21 @@ async def relay_pending_notification_deliveries(
             (row.title, row.body, dict(row.delivery_metadata or {}), None),
         )
         metadata.pop(_REVIEW_GATE_METADATA_KEY, None)
+        if pref.channel == NotificationChannel.EMAIL:
+            if row.id not in email_sections:
+                return "failed", "Report recipient can no longer access this project"
+            title, body, metadata = _run_email_content(
+                row.project_id, run_reports.get(str(getattr(row, "run_id", None))), email_sections[row.id],
+                event, title, body, metadata, ai_rechecked=_decision is not None,
+            )
+            sent_email_content[row.id] = (title, body, metadata)
         return await _dispatch_to_channel(
             pref,
             user_email,
             title,
             body,
             event,
-            _with_run_report(row, metadata) if pref.channel == NotificationChannel.EMAIL else metadata,
+            metadata,
             smtp_cfg,
             global_webhooks,
             delivery_id=row.delivery_key,
@@ -1236,6 +1402,9 @@ async def relay_pending_notification_deliveries(
                     row.id,
                     (row.title, row.body, dict(row.delivery_metadata or {}), None),
                 )
+                if row.id in sent_email_content:
+                    sent_title, sent_body, content = sent_email_content[row.id]
+                    sent_metadata = {k: v for k, v in content.items() if k not in {"run_report", "neutral_theme"}}
                 sent_metadata.pop(_TEAM_ROUTE_METADATA_KEY, None)
                 sent_metadata.pop(_EXPLICIT_ROUTE_METADATA_KEY, None)
                 sent_metadata.pop(_REVIEW_GATE_METADATA_KEY, None)
@@ -1287,7 +1456,9 @@ async def relay_pending_notification_deliveries(
                     row.id,
                     (row.title, row.body, dict(row.delivery_metadata or {}), None),
                 )[3]
-                if distribution_decision is not None:
+                if distribution_decision is not None and (
+                    row.id not in sent_email_content or sent_email_content[row.id][1] == delivery_content[row.id][1]
+                ):
                     from app.services.report_distribution_policy import (  # noqa: PLC0415
                         record_distribution,
                     )
@@ -1312,7 +1483,7 @@ async def relay_pending_notification_deliveries(
                         )
             elif attempts >= _MAX_DURABLE_DELIVERY_ATTEMPTS:
                 failed += 1
-                if is_team_route:
+                if isinstance(team_route, dict):
                     await _stage_team_fallback(db, row, team_route)
             else:
                 retrying += 1

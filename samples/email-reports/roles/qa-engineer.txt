@@ -1,0 +1,91 @@
+🚨 Build #142 failed — Checkout Web
+
+RESULTS
+Pass rate: 90.0%
+27 of 30 evaluated tests passed. 32 tests in total.
+Passed: 27 — Met the test expectations
+Failed: 2 — Actual and expected results differed
+Broken: 1 — Encountered an execution error
+Skipped: 2 — Excluded from the pass rate
+
+REPORT FINDINGS
+- The pass rate fell by 6.7 percentage points from 96.7% in build #141. That build had 1 failed or broken test.
+- 2 of 3 failing tests are new since the previous build.
+- Payments had 1 failed test and 1 broken test.
+- December Checkout has 2 blockers and does not pass its release gate.
+
+RELEASE IMPACT
+Release December Checkout gate: NO GO (live preview including this run)
+Release pass rate 93.8% · 48 of 50 distinct tests evaluated across 3 runs
+2 blocking (2 failing in this run)
+1 quarantined failure set aside by the gate.
+0 open defects, 0 blocking.
+  - test_discount_applied_once (Checkout) is FAILED
+  - test_retry_preserves_payment (Payments) is FAILED
+
+AI SUMMARY
+AI-generated; reviewed and accepted by a person.
+Discount and payment retry regressions
+Signal: RED · risk 78/100
+Two new failures affect the amount charged or the number of authorizations.
+Dominant failure: Duplicate checkout operations
+Key takeaways
+  - The gateway timeout recurred and remains quarantined.
+Recommended actions
+  - Trace promotion application during cart recalculation.
+  - Verify that a retried payment reuses its first idempotency key.
+
+FAILING TESTS (3)
+By category: product bug 2, infrastructure 1
+- test_discount_applied_once [FAILED, NEW, product_bug] — Checkout · CartTotals · 1.2s · owner alex
+    Expected a $10.00 discount. The cart deducted $20.00.
+    AI root cause (92% confidence): The cart recalculation applies the same promotion twice.
+    https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9/tests/33089b48-2a8f-5fb6-9f8c-13166ec653a6
+- test_retry_preserves_payment [FAILED, NEW, product_bug] — Payments · PaymentRetry · 2.2s · owner morgan
+    Expected one authorization after retry. Found two.
+    AI root cause (87% confidence): The retry creates a fresh idempotency key for the same payment.
+    https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9/tests/fbe768ff-7471-559f-9e63-7418e0b1d5ae
+- test_gateway_callback [BROKEN, still failing, quarantined, flaky, infrastructure] — Payments · GatewayCallbacks · 15.0s · owner riley
+    The staging gateway callback timed out after 15 seconds.
+    AI root cause (76% confidence): The staging callback worker exhausted its connection pool.
+    https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9/tests/7e30c975-d937-5e13-b54f-581d01357676
+
+BY TEST SUITE
+- Payments: 12 total, 10 passed, 1 failed, 1 broken, 0 skipped
+- Checkout: 14 total, 12 passed, 1 failed, 0 broken, 1 skipped
+- Receipts: 6 total, 5 passed, 0 failed, 0 broken, 1 skipped
+
+RUN DETAILS
+Project: Checkout Web
+Project key: checkout-web
+Description: Web checkout for cart totals, payment authorization, and order receipts.
+Project status: Active
+Project start: 2026-09-01
+Project end: 2026-12-18
+Build: #142
+Run status: FAILED
+Test suite: Checkout
+Release: December Checkout (in_progress)
+Branch: main
+Commit: 8a3f71c92b04
+Environment: staging
+Ingested via: sdk
+Framework: playwright
+CI: github_actions · example/checkout-web · PR #317
+Triggered by: ci · checkout-ci
+Started: 2026-12-11 14:00 UTC
+Finished: 2026-12-11 14:06 UTC
+Duration: 6m 12s
+CI job: https://ci.example.test/checkout-web/runs/142
+
+REPORT LINKS
+Open the run: https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9
+Failed tests: https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9?status=FAILED
+Broken tests: https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9?status=BROKEN
+AI analysis: https://testlookup.example.test/runs/6d5a9e7a-c39c-5408-a23e-954d98865fa9?tab=analysis
+Release gate: https://testlookup.example.test/release-gate/6d5a9e7a-c39c-5408-a23e-954d98865fa9
+Release: https://testlookup.example.test/releases/78dc2aa0-fbbe-5fc1-a496-593401ab47ea
+Previous build #141: https://testlookup.example.test/runs/d60f8253-4962-5405-959b-0adc994a3f50
+
+--
+TestLookup notification service

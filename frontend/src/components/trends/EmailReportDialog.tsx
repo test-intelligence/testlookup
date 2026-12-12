@@ -273,6 +273,8 @@ export default function EmailReportDialog({
           )}
         </fieldset>
 
+        <p className="mt-3 text-xs text-[var(--color-text-muted)]">Each member receives their selected report sections. Addresses outside the project receive a delivery notice only.</p>
+
         <div className="mt-3 flex flex-col gap-1">
           <label htmlFor={`${id}-address`} className="text-xs font-semibold text-[var(--color-text-secondary)]">
             Add an address

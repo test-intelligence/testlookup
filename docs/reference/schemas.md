@@ -12177,6 +12177,98 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ConsolidatedProjectSelection
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "suites": {
+      "description": "Exact effective suite names within this project. An empty list selects all suites.",
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Suites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "title": "ConsolidatedProjectSelection",
+  "type": "object"
+}
+```
+
+## ConsolidatedReportRequest
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "days": {
+      "default": 7,
+      "maximum": 90.0,
+      "minimum": 1.0,
+      "title": "Days",
+      "type": "integer"
+    },
+    "projects": {
+      "items": {
+        "$ref": "#/components/schemas/ConsolidatedProjectSelection"
+      },
+      "maxItems": 10,
+      "minItems": 2,
+      "title": "Projects",
+      "type": "array"
+    }
+  },
+  "required": [
+    "projects"
+  ],
+  "title": "ConsolidatedReportRequest",
+  "type": "object"
+}
+```
+
+## ConsolidatedReportResponse
+
+```json
+{
+  "properties": {
+    "sent_to": {
+      "const": 1,
+      "default": 1,
+      "title": "Sent To",
+      "type": "integer"
+    },
+    "status": {
+      "const": "sent",
+      "default": "sent",
+      "title": "Status",
+      "type": "string"
+    },
+    "window_days": {
+      "title": "Window Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "window_days"
+  ],
+  "title": "ConsolidatedReportResponse",
+  "type": "object"
+}
+```
+
 ## CreateShareLinkRequest
 
 ```json
@@ -16278,6 +16370,225 @@ These are the full generated JSON Schema definitions, including required fields,
     "available"
   ],
   "title": "EmailAvailability",
+  "type": "object"
+}
+```
+
+## EmailReportContentResponse
+
+```json
+{
+  "properties": {
+    "available_sections": {
+      "items": {
+        "enum": [
+          "project",
+          "run",
+          "results",
+          "suites",
+          "failures",
+          "release",
+          "ai",
+          "trends"
+        ],
+        "type": "string"
+      },
+      "title": "Available Sections",
+      "type": "array"
+    },
+    "can_manage_roles": {
+      "title": "Can Manage Roles",
+      "type": "boolean"
+    },
+    "roles": {
+      "items": {
+        "$ref": "#/components/schemas/UserRole"
+      },
+      "title": "Roles",
+      "type": "array"
+    },
+    "selected_sections": {
+      "items": {
+        "enum": [
+          "project",
+          "run",
+          "results",
+          "suites",
+          "failures",
+          "release",
+          "ai",
+          "trends"
+        ],
+        "type": "string"
+      },
+      "title": "Selected Sections",
+      "type": "array"
+    },
+    "using_defaults": {
+      "title": "Using Defaults",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "roles",
+    "available_sections",
+    "selected_sections",
+    "using_defaults",
+    "can_manage_roles"
+  ],
+  "title": "EmailReportContentResponse",
+  "type": "object"
+}
+```
+
+## EmailReportContentUpdate
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "sections": {
+      "anyOf": [
+        {
+          "items": {
+            "enum": [
+              "project",
+              "run",
+              "results",
+              "suites",
+              "failures",
+              "release",
+              "ai",
+              "trends"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Selected sections, or null to follow the role defaults.",
+      "title": "Sections"
+    }
+  },
+  "required": [
+    "sections"
+  ],
+  "title": "EmailReportContentUpdate",
+  "type": "object"
+}
+```
+
+## EmailReportRoleResponse
+
+```json
+{
+  "properties": {
+    "allowed_sections": {
+      "items": {
+        "enum": [
+          "project",
+          "run",
+          "results",
+          "suites",
+          "failures",
+          "release",
+          "ai",
+          "trends"
+        ],
+        "type": "string"
+      },
+      "title": "Allowed Sections",
+      "type": "array"
+    },
+    "role": {
+      "$ref": "#/components/schemas/UserRole"
+    },
+    "supported_sections": {
+      "items": {
+        "enum": [
+          "project",
+          "run",
+          "results",
+          "suites",
+          "failures",
+          "release",
+          "ai",
+          "trends"
+        ],
+        "type": "string"
+      },
+      "title": "Supported Sections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "role",
+    "allowed_sections",
+    "supported_sections"
+  ],
+  "title": "EmailReportRoleResponse",
+  "type": "object"
+}
+```
+
+## EmailReportRoleUpdate
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "allowed_sections": {
+      "items": {
+        "enum": [
+          "project",
+          "run",
+          "results",
+          "suites",
+          "failures",
+          "release",
+          "ai",
+          "trends"
+        ],
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Allowed Sections",
+      "type": "array"
+    },
+    "role": {
+      "$ref": "#/components/schemas/UserRole"
+    }
+  },
+  "required": [
+    "role",
+    "allowed_sections"
+  ],
+  "title": "EmailReportRoleUpdate",
+  "type": "object"
+}
+```
+
+## EmailReportRolesResponse
+
+```json
+{
+  "properties": {
+    "roles": {
+      "items": {
+        "$ref": "#/components/schemas/EmailReportRoleResponse"
+      },
+      "title": "Roles",
+      "type": "array"
+    }
+  },
+  "required": [
+    "roles"
+  ],
+  "title": "EmailReportRolesResponse",
   "type": "object"
 }
 ```

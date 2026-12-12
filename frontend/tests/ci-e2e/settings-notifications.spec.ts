@@ -24,7 +24,7 @@ import { answerConfirm } from '../lib/inPage'
 import type { ApiHandlers } from '../lib/production-pages'
 import { respond } from '../lib/production-pages'
 import { MAIN, SHELL_BASE, expectInventory, networkQuiet, observed, openRollout, requestsTo } from '../lib/rollout'
-import { LAYOUT, PROJECT_ID } from '../visual/production/fixtures'
+import { LAYOUT, PROJECT_ID, PROJECTS, USER } from '../visual/production/fixtures'
 import { DEFAULT_TRANSITION_POLICY, TRANSITION_POLICY_PATH } from '../visual/production/fixtures-notify-flaky'
 
 const P = PROJECT_ID
@@ -302,4 +302,110 @@ test('/ownership no longer asks for team channels, and its one line opens Team c
   await expect(page).toHaveURL(/\/settings\/team-channels$/)
   await expect(ready(page)).toHaveText('Team channels')
   await expect(page.locator('[data-team-row]')).toHaveCount(2)
+})
+
+const reportContentPath = `/api/v1/notifications/projects/${P}/email-report-content`
+const reportRolesPath = `/api/v1/notifications/projects/${P}/email-report-roles`
+
+test('a member sends one email covering named suites in one project and all suites in another', async ({ page }) => {
+  const other = '22222222-2222-4222-8222-222222222222'
+  const attempts: unknown[] = []
+  const user = { ...USER, role: 'TESTER', email: 'member@example.test' }
+  const apiHandlers: ApiHandlers = [
+    ['/api/v1/projects', () => [...PROJECTS, { ...PROJECTS[0], id: other, name: 'Payments API' }]],
+    [/^\/api\/v1\/notifications\/projects\/[^/]+\/email-report-content$/, ({ path }) => ({
+      roles: ['TESTER'], available_sections: ['results', 'suites'], using_defaults: false, can_manage_roles: false,
+      selected_sections: path.includes(P) ? ['results', 'suites'] : ['results'],
+    })],
+    ['/api/v1/test-management/suites', ({ url }) => {
+      expect(url.searchParams.get('project_id')).toBe(P)
+      return [{ suite_name: 'Cart' }, { suite_name: 'Checkout UI' }]
+    }],
+    ['/api/v1/reports/email-consolidated', ({ route }) => {
+      attempts.push(route.request().postDataJSON())
+      return attempts.length === 1 ? respond(422, { code: 'report_scope_unavailable',
+        message: 'Your project email settings have changed. Review the suite selection.',
+        param: 'projects', allowed: null, request_id: 'consolidated-ui-test' })
+        : { status: 'sent', sent_to: 1, window_days: 30 }
+    }, 'POST'],
+    ...handlers(),
+  ]
+  const { api, errors } = await openRollout(page, '/settings/my-notifications', { handlers: apiHandlers, ready, user })
+  const card = page.getByRole('region', { name: 'Consolidated email report' })
+  await card.getByRole('button', { name: 'Consolidated email report' }).click()
+  const send = card.getByRole('button', { name: 'Send consolidated report' })
+  await card.getByLabel('Add project').selectOption(P)
+  await expect(send).toBeDisabled()
+  await card.getByLabel('Add project').selectOption(other)
+  await card.getByLabel('Report window').selectOption('30')
+  const checkout = card.getByRole('group', { name: 'Checkout', exact: true })
+  await checkout.getByLabel('Suite scope').selectOption('selected')
+  await expect(send).toBeDisabled()
+  await expect(checkout.locator('datalist option[value="Cart"]')).toHaveCount(1)
+  await checkout.getByLabel('Suite name 1').fill('Cart')
+  await checkout.getByRole('button', { name: 'Add suite' }).click()
+  await checkout.getByLabel('Suite name 2').fill('Checkout UI')
+  const payments = card.getByRole('group', { name: 'Payments API' })
+  await expect(payments.getByRole('option', { name: 'Selected suites' })).toBeDisabled()
+  await send.click()
+  await expect(card.getByRole('alert')).toHaveText('Your project email settings have changed. Review the suite selection.')
+  await send.click()
+  await expect(card.getByRole('status')).toHaveText('Report sent to member@example.test.')
+  const payload = { days: 30, projects: [{ project_id: P, suites: ['Cart', 'Checkout UI'] }, { project_id: other, suites: [] }] }
+  expect(attempts).toEqual([payload, payload])
+  expect(api.unhandled).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('a member chooses email report sections, reloads them, and restores role defaults', async ({ page }) => {
+  let selected: string[] | null = null
+  const available = ['project', 'results', 'trends']
+  const response = () => ({ roles: ['VIEWER'], available_sections: available, selected_sections: selected ?? available,
+    using_defaults: selected === null, can_manage_roles: false })
+  const apiHandlers: ApiHandlers = [...handlers(), [reportContentPath, response], [reportContentPath, ({ route }) => {
+    selected = route.request().postDataJSON().sections
+    return response()
+  }, 'PUT']]
+  const { api, errors } = await openRollout(page, '/settings/my-notifications', { handlers: apiHandlers, ready })
+  const card = page.getByRole('region', { name: 'My email report sections' })
+  await card.getByRole('button', { name: 'My email report sections' }).click()
+  await expect(card.getByText('Viewer · Using role defaults')).toBeVisible()
+  await expect(card.getByLabel('Failing tests and diagnostics')).toHaveCount(0)
+  await card.getByLabel('Project details').uncheck()
+  await card.getByRole('button', { name: 'Save sections' }).click()
+  await expect(card.getByText('Report settings saved.')).toBeVisible()
+  expect(selected).toEqual(['results', 'trends'])
+  await page.reload()
+  await card.getByRole('button', { name: 'My email report sections' }).click()
+  await expect(card.getByLabel('Project details')).not.toBeChecked()
+  await card.getByRole('button', { name: 'Use role defaults' }).click()
+  await expect(card.getByLabel('Project details')).toBeChecked()
+  expect(selected).toBeNull()
+  expect(api.unhandled).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('a lead configures one project role without changing another role', async ({ page }) => {
+  const roles = [
+    { role: 'VIEWER', supported_sections: ['project', 'results'], allowed_sections: ['project', 'results'] },
+    { role: 'TESTER', supported_sections: ['project', 'results', 'failures'], allowed_sections: ['project', 'results', 'failures'] },
+  ]
+  const apiHandlers: ApiHandlers = [...handlers(), [reportRolesPath, () => ({ roles })], [reportRolesPath, ({ route }) => {
+    const body = route.request().postDataJSON()
+    expect(body.role).toBe('TESTER')
+    roles[1].allowed_sections = body.allowed_sections
+    return { roles }
+  }, 'PUT']]
+  const { api, errors } = await openRollout(page, '/settings/notifications', { handlers: apiHandlers, ready })
+  const card = page.getByRole('region', { name: 'Email report sections by role' })
+  await card.getByRole('button', { name: 'Email report sections by role' }).click()
+  await card.getByLabel('Project role').selectOption('TESTER')
+  await card.getByLabel('Failing tests and diagnostics').uncheck()
+  await card.getByRole('button', { name: 'Save sections' }).click()
+  await expect(card.getByText('Report settings saved.')).toBeVisible()
+  await card.getByLabel('Project role').selectOption('VIEWER')
+  await expect(card.getByLabel('Test result totals')).toBeChecked()
+  expect(roles[1].allowed_sections).toEqual(['project', 'results'])
+  expect(api.unhandled).toEqual([])
+  expect(errors).toEqual([])
 })

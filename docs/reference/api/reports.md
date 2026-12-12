@@ -4,15 +4,110 @@
 
 Generated from tracked source by `scripts/generate_reference.py`. Do not edit by hand. What the checks cover is recorded in [verification](../../maintainers/verification.md).
 
+## POST `/api/v1/reports/email-consolidated`
+
+Email Consolidated Report
+
+Email one consolidated report to the caller's account mailbox using current per-project content selections.
+
+Source: [backend/app/routers/consolidated_reports.py:87](../../../backend/app/routers/consolidated_reports.py#L87).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+request: Request, body: ConsolidatedReportRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(403, detail='A project-bound key cannot request a multi-project report.')
+HTTPException(404, detail='One or more selected projects are unavailable.')
+HTTPException(409, detail='Your email address or report settings changed. Request the report again.')
+HTTPException(502, detail='The mail relay refused the report.')
+HTTPException(503, detail=reason)
+HTTPException(503, detail=str(exc))
+HTTPException(504, detail=RELAY_TIMEOUT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "email_consolidated_report_api_v1_reports_email_consolidated_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/ConsolidatedReportRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/ConsolidatedReportResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/reports/email-trends`
 
 Email Trends Report
 
 Email the Trends report of one project (the page's window, releases and
 suites) to project members and up to 5 typed addresses, through the relay
-saved in Settings › Notifications. One message for every recipient.
+saved in Settings › Notifications. Each recipient receives an individual
+message. Project members receive their selected sections. Unmatched
+addresses receive a neutral notification.
 
-Source: [backend/app/routers/reports.py:157](../../../backend/app/routers/reports.py#L157).
+Source: [backend/app/routers/reports.py:170](../../../backend/app/routers/reports.py#L170).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -104,7 +199,7 @@ Can the Trends report be emailed right now? The relay saved in Settings ›
 Notifications must be enabled, have a host, and pass the offline egress
 gate (the recipients are judged when sending). Reads nothing of a project.
 
-Source: [backend/app/routers/reports.py:234](../../../backend/app/routers/reports.py#L234).
+Source: [backend/app/routers/reports.py:264](../../../backend/app/routers/reports.py#L264).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -175,7 +270,7 @@ Export Evidence Bundle
 
 Generate and download a ZIP evidence bundle for the given run.
 
-Source: [backend/app/routers/reports.py:371](../../../backend/app/routers/reports.py#L371).
+Source: [backend/app/routers/reports.py:401](../../../backend/app/routers/reports.py#L401).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -273,7 +368,7 @@ E8.4: an AI report nobody has accepted is refused (409) once the review gate
 is enforced, unless the project allows drafts or a QA lead passes
 ``include_unreviewed``; either way it is watermarked and audited.
 
-Source: [backend/app/routers/reports.py:285](../../../backend/app/routers/reports.py#L285).
+Source: [backend/app/routers/reports.py:315](../../../backend/app/routers/reports.py#L315).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -391,7 +486,7 @@ Create Share Link Endpoint
 
 Create a time-limited, public share link for the run report (QA_LEAD).
 
-Source: [backend/app/routers/reports.py:445](../../../backend/app/routers/reports.py#L445).
+Source: [backend/app/routers/reports.py:475](../../../backend/app/routers/reports.py#L475).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -488,7 +583,7 @@ List Share Links Endpoint
 
 List all share links for a run.
 
-Source: [backend/app/routers/reports.py:546](../../../backend/app/routers/reports.py#L546).
+Source: [backend/app/routers/reports.py:576](../../../backend/app/routers/reports.py#L576).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -573,7 +668,7 @@ Revoke Share Link Endpoint
 
 Revoke a share link. Creator, project members, and admins can revoke.
 
-Source: [backend/app/routers/reports.py:573](../../../backend/app/routers/reports.py#L573).
+Source: [backend/app/routers/reports.py:603](../../../backend/app/routers/reports.py#L603).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_link_access.<locals>._check`.
 
@@ -638,7 +733,7 @@ Export Trends Report Pdf
 The Trends report as a PDF (any member): the page's KPIs, verdict, daily
 series and suite table for its window, releases and suites. Audited.
 
-Source: [backend/app/routers/reports.py:253](../../../backend/app/routers/reports.py#L253).
+Source: [backend/app/routers/reports.py:283](../../../backend/app/routers/reports.py#L283).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

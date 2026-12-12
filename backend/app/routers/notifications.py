@@ -4,15 +4,20 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
     get_current_active_user,
     require_project_access,
+    require_project_role,
     require_role,
 )
 from app.db.postgres import get_db
-from app.models.postgres import User, UserRole
+from app.models.email_report_content import (
+    EmailReportContentResponse, EmailReportContentUpdate, EmailReportRolesResponse, EmailReportRoleUpdate,
+)
+from app.models.postgres import Project, User, UserRole
 from app.models.schemas import (
     TRANSITION_EVENT_VALUES,
     NotificationLogResponse,
@@ -24,7 +29,7 @@ from app.models.schemas import (
 )
 from app.services import notification_webhook_secret as webhook_secret
 from app.services.activity.service import ActorRef, record as record_activity
-from app.services.notification import gate_notifications
+from app.services.notification import gate_notifications, report_content
 from app.services.notification.manager import send_test_notification
 from app.services.notification_service import (
     delete_preference as delete_notification_preference,
@@ -193,6 +198,72 @@ async def mark_all_read(
 ):
     await mark_all_notifications_read(db, current_user)
     await db.commit()
+
+
+async def _personal_report_settings(db: AsyncSession, user: User, project_id: uuid.UUID) -> report_content.ContentSettings:
+    settings = await report_content.personal_settings(db, user, project_id)
+    if settings is None:
+        raise HTTPException(status_code=403, detail="Email report settings require an active personal account with project access.")
+    return settings
+
+
+@router.get("/projects/{project_id}/email-report-content", response_model=EmailReportContentResponse)
+async def get_email_report_content(
+    project_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(require_project_access()),
+):
+    """Available topics and personal selection for reports delivered to the signed-in user."""
+    return (await _personal_report_settings(db, user, project_id)).response(user)
+
+
+@router.put("/projects/{project_id}/email-report-content", response_model=EmailReportContentResponse)
+async def update_email_report_content(
+    project_id: uuid.UUID, payload: EmailReportContentUpdate,
+    db: AsyncSession = Depends(get_db), user: User = Depends(require_project_access()),
+):
+    settings = await _personal_report_settings(db, user, project_id)
+    if payload.sections is not None and not settings.available.issuperset(payload.sections):
+        raise HTTPException(status_code=422, detail="The selection includes sections unavailable to your role in this project.")
+    await report_content.save_preference(db, user.id, project_id, payload.sections)
+    result = (await _personal_report_settings(db, user, project_id)).response(user)
+    await db.commit()
+    return result
+
+
+async def _require_existing_project(db: AsyncSession, project_id: uuid.UUID) -> None:
+    if (await db.scalar(select(Project.id).where(Project.id == project_id))) is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+
+@router.get("/projects/{project_id}/email-report-roles", response_model=EmailReportRolesResponse)
+async def get_email_report_roles(
+    project_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_project_access()), user: User = Depends(require_project_role(UserRole.QA_LEAD)),
+):
+    """Project role policies with each role's supported email topics."""
+    await _require_existing_project(db, project_id)
+    return await report_content.role_matrix(db, project_id)
+
+
+@router.put("/projects/{project_id}/email-report-roles", response_model=EmailReportRolesResponse)
+async def update_email_report_role(
+    project_id: uuid.UUID, payload: EmailReportRoleUpdate, db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_project_access()), user: User = Depends(require_project_role(UserRole.QA_LEAD)),
+):
+    await _require_existing_project(db, project_id)
+    supported = report_content.CEILINGS.get(payload.role)
+    if supported is None or not supported.issuperset(payload.allowed_sections):
+        raise HTTPException(status_code=422, detail="This role does not support the requested email report sections.")
+    changed = await report_content.save_role_policy(db, project_id, payload.role, payload.allowed_sections)
+    if changed:
+        await record_activity(
+            db, project_id=project_id, event_type="notification_policy.updated", actor=ActorRef.from_user(user),
+            entity_id=project_id, entity_label="Email report content",
+            context={"changed": f"email report sections for {payload.role.value}"},
+            changed_fields=["allowed_sections"], after={"allowed_sections": sorted(set(payload.allowed_sections))},
+        )
+    result = await report_content.role_matrix(db, project_id)
+    await db.commit()
+    return result
 
 
 # ── Per-project transition policy (PMF US-7.1) ────────────────────────────

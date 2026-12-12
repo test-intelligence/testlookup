@@ -31,8 +31,8 @@ async def test_compose_narrative_offline_mode_uses_template():
     guaranteed-deterministic output."""
     from app.core.config import settings
     digest = {
-        "pass_rate": 92.5,
-        "runs_total": 42,
+        "avg_pass_rate": 92.5,
+        "total_runs": 42,
         "top_clusters": [{"id": "a"}, {"id": "b"}],
     }
     with patch.object(settings, "AI_OFFLINE_MODE", True):
@@ -64,7 +64,7 @@ async def test_compose_narrative_online_mode_calls_llm():
     ):
         narrative = await svc._compose_narrative(
             project_name="Acme",
-            digest={"pass_rate": 92.5, "runs_total": 42, "top_clusters": []},
+            digest={"avg_pass_rate": 92.5, "total_runs": 42, "top_clusters": []},
             released_flaky=3,
             new_regressions=2,
         )
@@ -86,7 +86,7 @@ async def test_compose_narrative_falls_back_on_llm_error():
     ):
         narrative = await svc._compose_narrative(
             project_name="Acme",
-            digest={"pass_rate": 92.5, "runs_total": 42, "top_clusters": []},
+            digest={"avg_pass_rate": 92.5, "total_runs": 42, "top_clusters": []},
             released_flaky=3,
             new_regressions=2,
         )

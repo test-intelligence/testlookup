@@ -278,6 +278,10 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/notifications/preferences` | Upsert Preference | [Notifications](api/notifications.md) |
 | DELETE | `/api/v1/notifications/preferences/{pref_id}` | Delete Preference | [Notifications](api/notifications.md) |
 | PUT | `/api/v1/notifications/preferences/{pref_id}` | Update Preference | [Notifications](api/notifications.md) |
+| GET | `/api/v1/notifications/projects/{project_id}/email-report-content` | Get Email Report Content | [Notifications](api/notifications.md) |
+| PUT | `/api/v1/notifications/projects/{project_id}/email-report-content` | Update Email Report Content | [Notifications](api/notifications.md) |
+| GET | `/api/v1/notifications/projects/{project_id}/email-report-roles` | Get Email Report Roles | [Notifications](api/notifications.md) |
+| PUT | `/api/v1/notifications/projects/{project_id}/email-report-roles` | Update Email Report Role | [Notifications](api/notifications.md) |
 | GET | `/api/v1/notifications/projects/{project_id}/transition-policy` | Get Transition Policy | [Notifications](api/notifications.md) |
 | PUT | `/api/v1/notifications/projects/{project_id}/transition-policy` | Update Transition Policy | [Notifications](api/notifications.md) |
 | POST | `/api/v1/notifications/test` | Send Test | [Notifications](api/notifications.md) |
@@ -480,6 +484,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/releases/{release_id}/phases/{phase_id}/gate/evaluate` | Evaluate Release Phase Gate | [Releases](api/releases.md) |
 | POST | `/api/v1/releases/{release_id}/test-runs` | Link Test Run | [Releases](api/releases.md) |
 | DELETE | `/api/v1/releases/{release_id}/test-runs/{run_id}` | Unlink Test Run | [Releases](api/releases.md) |
+| POST | `/api/v1/reports/email-consolidated` | Email Consolidated Report | [Reports](api/reports.md) |
 | POST | `/api/v1/reports/email-trends` | Email Trends Report | [Reports](api/reports.md) |
 | GET | `/api/v1/reports/email-trends/availability` | Email Trends Availability | [Reports](api/reports.md) |
 | GET | `/api/v1/reports/runs/{run_id}/evidence-bundle` | Export Evidence Bundle | [Reports](api/reports.md) |
@@ -780,4 +785,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **771 HTTP operations**, **653 paths**, **94 domain pages**.
+Total: **776 HTTP operations**, **656 paths**, **94 domain pages**.
