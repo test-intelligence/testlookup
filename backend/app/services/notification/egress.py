@@ -330,6 +330,53 @@ async def _configured_destinations() -> list[tuple[str, str | None]]:
     return destinations
 
 
+#: Stored personal webhooks looked at per start-up. Each needs a name lookup,
+#: so the check is bounded; the message says when it stopped early.
+PERSONAL_WEBHOOK_CHECK_LIMIT = 500
+
+
+async def _refused_personal_webhooks() -> tuple[int, int, bool]:
+    """``(checked, refused, more)`` over the webhooks people saved on their own preferences.
+
+    These are judged when they are used, which is too late to tell anyone: the
+    person's notifications stop arriving and the only trace is a refused
+    delivery in the log. Counting them at start-up says so once, up front.
+    Nothing is logged about any one webhook, only the totals.
+    """
+    from sqlalchemy import or_, select
+
+    from app.db.postgres import AsyncSessionLocal
+    from app.models.postgres import NotificationPreference
+    from app.services import notification_webhook_secret
+
+    async with AsyncSessionLocal() as db:
+        rows = (
+            await db.execute(
+                select(NotificationPreference.slack_webhook_url, NotificationPreference.teams_webhook_url)
+                .where(or_(
+                    NotificationPreference.slack_webhook_url.is_not(None),
+                    NotificationPreference.teams_webhook_url.is_not(None),
+                ))
+                .limit(PERSONAL_WEBHOOK_CHECK_LIMIT + 1)
+            )
+        ).all()
+    more = len(rows) > PERSONAL_WEBHOOK_CHECK_LIMIT
+    checked = refused = 0
+    for slack, teams in rows[:PERSONAL_WEBHOOK_CHECK_LIMIT]:
+        for channel, stored in (("Slack", slack), ("Teams", teams)):
+            if not stored:
+                continue
+            checked += 1
+            try:
+                url = notification_webhook_secret.unseal(stored)
+                await assert_delivery_allowed_async(channel, url, deployment_wide=False)
+            except OfflineEgressBlocked:
+                refused += 1
+            except Exception:  # noqa: BLE001 -- a value that cannot be read will not be delivered either
+                refused += 1
+    return checked, refused, more
+
+
 async def offline_destination_warnings() -> list[str]:
     """One message per configured destination offline mode will refuse.
 
@@ -346,4 +393,16 @@ async def offline_destination_warnings() -> list[str]:
             await assert_delivery_allowed_async(channel, destination, deployment_wide=True)
         except OfflineEgressBlocked as exc:
             warnings.append(str(exc))
+    try:
+        checked, refused, more = await _refused_personal_webhooks()
+    except Exception:  # noqa: BLE001 -- the count is a courtesy; the deployment-wide warnings stand
+        return warnings
+    if refused:
+        scope = f"the first {checked}" if more else f"{checked}"
+        warnings.append(
+            f"AI_OFFLINE_MODE=true: {refused} of {scope} personal Slack/Teams webhooks saved in "
+            "notification preferences will be refused when used. A personal webhook is delivered "
+            "offline only to an on-box host named in WEBHOOK_PRIVATE_ALLOWED_HOSTS; list the host "
+            "there, or ask the owners to remove the webhook."
+        )
     return warnings
