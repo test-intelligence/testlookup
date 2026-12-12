@@ -49,12 +49,34 @@ router = APIRouter(
 )
 
 
+MAINTENANCE_TRIGGER_AUDIT_KEY = "admin.maintenance_trigger"
+
+
+async def _record_trigger(db: AsyncSession, actor: User, task_name: str, task_id: Any, **parameters: Any) -> None:
+    """Write who started a maintenance task to the durable audit trail.
+
+    The log line each trigger writes rotates away. These tasks walk every
+    project and write to them (placeholder rows, assignments, provisioned
+    leads), so who started one, when, and with which arguments is kept as an
+    audit row on the request's session, which commits before the response.
+    """
+    from app.services.access_audit_service import log_access_change  # noqa: PLC0415
+
+    await log_access_change(
+        db,
+        MAINTENANCE_TRIGGER_AUDIT_KEY,
+        actor,
+        after_value={"task_name": task_name, "task_id": str(task_id), **parameters},
+    )
+
+
 @router.post(
     "/backfill-placeholder-test-cases",
     dependencies=[Depends(require_instance_admin())],
 )
 async def trigger_placeholder_backfill(
     max_runs_per_project: int = 500,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """Fire ``worker.tasks.backfill_placeholder_test_cases`` immediately.
@@ -78,6 +100,10 @@ async def trigger_placeholder_backfill(
             "admin_triggered_placeholder_backfill",
             actor_user_id=str(current_user.id),
             task_id=result.id,
+            max_runs_per_project=max_runs_per_project,
+        )
+        await _record_trigger(
+            db, current_user, "backfill_placeholder_test_cases", result.id,
             max_runs_per_project=max_runs_per_project,
         )
         return {
@@ -110,6 +136,7 @@ async def trigger_placeholder_backfill(
 )
 async def trigger_unassigned_failures_backfill(
     max_runs_per_project: int = 200,
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """Fire ``worker.tasks.backfill_unassigned_failures`` immediately.
@@ -135,6 +162,10 @@ async def trigger_unassigned_failures_backfill(
             task_id=result.id,
             max_runs_per_project=max_runs_per_project,
         )
+        await _record_trigger(
+            db, current_user, "backfill_unassigned_failures", result.id,
+            max_runs_per_project=max_runs_per_project,
+        )
         return {
             "queued": True,
             "task_id": result.id,
@@ -158,6 +189,7 @@ async def trigger_unassigned_failures_backfill(
     dependencies=[Depends(require_instance_admin())],
 )
 async def trigger_drain_active_sessions(
+    db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
     """Fire ``worker.tasks.drain_active_live_sessions`` immediately.
@@ -174,6 +206,7 @@ async def trigger_drain_active_sessions(
             actor_user_id=str(current_user.id),
             task_id=result.id,
         )
+        await _record_trigger(db, current_user, "drain_active_live_sessions", result.id)
         return {
             "queued": True,
             "task_id": result.id,
@@ -607,6 +640,7 @@ async def trigger_suite_membership_parity(
         )
         raise HTTPException(status_code=503, detail=parity_vocab.DISPATCH_FAILED_SENTENCE) from None
     logger.info("admin_triggered_suite_parity", actor_user_id=str(current_user.id), task_id=result.id)
+    await _record_trigger(db, current_user, parity_vocab.TASK_NAME, result.id)
     return {"queued": True, "task_id": str(result.id), "task_name": parity_vocab.TASK_NAME}
 
 

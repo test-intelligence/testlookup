@@ -44,6 +44,7 @@ from app.core.deps import (
 )
 from app.db.postgres import get_db
 from app.models.postgres import (
+    AccessAuditLog,
     Base,
     FeatureFlag,
     Project,
@@ -117,6 +118,7 @@ async def factory(monkeypatch: pytest.MonkeyPatch) -> Any:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all, tables=[
             Project.__table__, User.__table__, table, FeatureFlag.__table__, SettingsAuditLog.__table__,
+            AccessAuditLog.__table__,
         ])
         await conn.execute(text("DROP INDEX IF EXISTS uq_smpr_one_running"))
         await conn.execute(text(
@@ -348,7 +350,15 @@ async def test_compare_now_queues_the_task_with_its_real_payload(factory: Any, w
     assert answer.status_code == 202, answer.text
     assert answer.json() == {"queued": True, "task_id": "celery-parity-id", "task_name": "run_suite_membership_parity"}
     assert dispatched == [{"trigger": "admin", "requested_by_id": str(world.admin.id)}]
-    assert _writes(factory.statements) == []                          # the worker claims the row, not the API
+    # The worker claims the run row, not the API. The API's one write is the audit row saying who asked.
+    from sqlalchemy import select
+
+    writes = _writes(factory.statements)
+    assert len(writes) == 1 and "access_audit_logs" in writes[0].lower()
+    async with factory() as db:
+        (row,) = (await db.execute(select(AccessAuditLog))).scalars().all()
+    assert row.action == "admin.maintenance_trigger" and row.actor_user_id == world.admin.id
+    assert row.after_value == {"task_name": "run_suite_membership_parity", "task_id": "celery-parity-id"}
 
 
 def test_the_dispatch_recorder_really_checks_the_signature(dispatched: list) -> None:

@@ -350,6 +350,24 @@ def _directory_scope_for(current_user: User):
     return or_(User.id == current_user.id, User.id.in_(colleagues))
 
 
+async def _projects_a_scoped_caller_may_read_about(db: AsyncSession, current_user: User, user_id: uuid.UUID):
+    """The caller's own projects when their directory view is scoped, else ``None``.
+
+    What one person's memberships and access history say is which projects
+    they are in and who changed that. With ``USER_DIRECTORY_SCOPE=projects``
+    a lead learns that only for the projects they are in themselves, and only
+    about a person they can see in the directory: anyone else reads as not
+    found, as on ``GET /users/{id}``.
+    """
+    scope = _directory_scope_for(current_user)
+    if scope is None:
+        return None
+    visible = (await db.execute(select(User.id).where(User.id == user_id, scope))).scalar_one_or_none()
+    if visible is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return select(ProjectMember.project_id).where(ProjectMember.user_id == current_user.id)
+
+
 @router.get("/invitations", response_model=list[InvitationSummary])
 async def list_invitations(
     db: AsyncSession = Depends(get_db),
@@ -964,10 +982,14 @@ async def get_user_memberships(
     Return all project memberships for a user in a single query.
     Replaces the N+1 pattern of fetching each project's members individually.
     """
+    filters = [ProjectMember.user_id == user_id, Project.is_active.is_(True)]
+    readable = await _projects_a_scoped_caller_may_read_about(db, current_user, user_id)
+    if readable is not None:
+        filters.append(ProjectMember.project_id.in_(readable))
     result = await db.execute(
         select(ProjectMember, Project)
         .join(Project, ProjectMember.project_id == Project.id)
-        .where(ProjectMember.user_id == user_id, Project.is_active.is_(True))
+        .where(*filters)
         .order_by(Project.name)
     )
     rows = result.all()
@@ -988,11 +1010,12 @@ async def get_user_access_audit(
     user_id: uuid.UUID,
     limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_role(UserRole.QA_LEAD)),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
     """Return access audit trail for a specific user."""
     from app.services.access_audit_service import get_access_audit_log
-    return await get_access_audit_log(db, target_user_id=user_id, limit=limit)
+    readable = await _projects_a_scoped_caller_may_read_about(db, current_user, user_id)
+    return await get_access_audit_log(db, target_user_id=user_id, limit=limit, within_projects=readable)
 
 
 # ── Project Members ───────────────────────────────────────────
