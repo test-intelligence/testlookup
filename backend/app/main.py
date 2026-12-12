@@ -162,6 +162,11 @@ async def lifespan(app: FastAPI):
         logger.warning("embedder_guard_install_failed", error_type=type(exc).__name__)
 
     # Validate production secrets — fail fast on misconfig (production AND staging)
+    if settings.USER_DIRECTORY_SCOPE == "instance":
+        logger.warning(
+            "legacy_user_directory_scope_ignored",
+            message="Remove USER_DIRECTORY_SCOPE=instance. Directory access is limited to active project membership for non-admins.",
+        )
     secret_warnings = settings.validate_production_secrets()
     for warning in secret_warnings:
         logger.warning("security_check_failed", message=warning)

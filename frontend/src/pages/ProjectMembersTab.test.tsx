@@ -230,11 +230,23 @@ describe('ProjectMembersTab in the page (W27b)', () => {
     fireEvent.click(trigger)
     const section = screen.getByRole('region', { name: 'Add Member to GoogleProject' })
     const topRow = trigger.parentElement as HTMLElement
+    expect(within(section).queryByText(/ask an administrator to add or invite/i)).not.toBeInTheDocument()
     expect(topRow.nextElementSibling).toBe(section)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('[aria-modal]')).toBeNull()
     fireEvent.click(within(section).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('region', { name: 'Add Member to GoogleProject' })).toBeNull()
+  })
+
+  it('explains who a QA lead can find and when to ask an administrator', async () => {
+    await renderAndPickProject({ isAdmin: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Member' }))
+
+    const section = screen.getByRole('region', { name: 'Add Member to GoogleProject' })
+    expect(within(section).getByRole('searchbox', { name: 'User' })).toHaveAccessibleDescription(
+      'Search people you share an active project with. Ask an administrator to add or invite anyone outside your projects.',
+    )
+    expect(within(section).getByText('No eligible users found.')).toBeInTheDocument()
   })
 
   it('ADM-03: Add Member searches the server, leaves members out, and says when more match than are shown', async () => {

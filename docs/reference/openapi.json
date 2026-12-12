@@ -66701,7 +66701,7 @@
     },
     "/api/v1/auth/users": {
       "get": {
-        "description": "Return active users for assignee dropdowns (bounded).\n\nOnly the people the caller works with: users in projects the credential\ncan access, and themselves. An unrestricted admin sees everyone; a\nproject-bound API key sees only members of its bound project.",
+        "description": "Return active users for assignee dropdowns (bounded).\n\nCallers see themselves and users in active projects their credential can\naccess. An unrestricted admin sees all active users. A project-bound API\nkey sees only active members of its bound project while that project is active.",
         "operationId": "list_users_api_v1_auth_users_get",
         "parameters": [
           {
@@ -110490,7 +110490,7 @@
     },
     "/api/v1/users": {
       "get": {
-        "description": "List all users (paginated). Requires QA_LEAD or higher.\n\nThe body stays a bare list (other callers read it); the number of users\nmatching the filters, across every page, is the ``X-Total-Count`` header.",
+        "description": "List users visible to the caller (paginated). Requires QA_LEAD or higher.\n\nThe body stays a bare list (other callers read it); the number of users\nmatching the filters, across every page, is the ``X-Total-Count`` header.\nAn instance administrator sees every person; other callers see themselves\nand people with whom they share an active project.",
         "operationId": "list_users_api_v1_users_get",
         "parameters": [
           {
@@ -111104,7 +111104,7 @@
     },
     "/api/v1/users/{user_id}": {
       "get": {
-        "description": "Get a specific user by ID.\n\nWith ``USER_DIRECTORY_SCOPE=projects`` a caller who is not an\nadministrator gets 404 for someone they share no project with, the same\nanswer as for an id that does not exist.",
+        "description": "Get a specific user by ID.\n\nA caller who is not an administrator gets 404 for someone they share no\nactive project with, the same answer as for an id that does not exist.",
         "operationId": "get_user_api_v1_users__user_id__get",
         "parameters": [
           {
@@ -111242,7 +111242,7 @@
     },
     "/api/v1/users/{user_id}/access-audit": {
       "get": {
-        "description": "Return access audit trail for a specific user.",
+        "description": "Return the access audit trail the caller may read for a specific user.",
         "operationId": "get_user_access_audit_api_v1_users__user_id__access_audit_get",
         "parameters": [
           {
@@ -111604,7 +111604,7 @@
     },
     "/api/v1/users/{user_id}/memberships": {
       "get": {
-        "description": "Return all project memberships for a user in a single query.\nReplaces the N+1 pattern of fetching each project's members individually.",
+        "description": "Return the active project memberships the caller may read for a user.\n\nAn instance administrator reads every active membership; other callers\nread only memberships in their own active projects.\nReplaces the N+1 pattern of fetching each project's members individually.",
         "operationId": "get_user_memberships_api_v1_users__user_id__memberships_get",
         "parameters": [
           {

@@ -615,11 +615,17 @@ function AddProjectMemberModal({ projectId, projectName, memberUserIds, isAdmin 
               id="member-user-search"
               type="search"
               placeholder="Search name, username or email"
+              aria-describedby={isAdmin ? undefined : 'member-user-scope'}
               value={search}
               maxLength={100}
               onChange={e => { setSearch(e.target.value); setUserId('') }}
               className="mb-2 w-full bg-[var(--color-bg-secondary)] border border-[var(--color-border-light)] rounded-lg px-3 py-2 text-sm text-[var(--color-text)] focus:outline-none focus:border-[var(--color-border)]"
             />
+            {!isAdmin && (
+              <p id="member-user-scope" className="mb-2 text-xs text-[var(--color-text-muted)]">
+                Search people you share an active project with. Ask an administrator to add or invite anyone outside your projects.
+              </p>
+            )}
             {usersError ? (
               <p className="flex items-center gap-2 text-xs text-[var(--status-broken)] py-2">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -631,7 +637,7 @@ function AddProjectMemberModal({ projectId, projectName, memberUserIds, isAdmin 
               </div>
             ) : nonMembers.length === 0 ? (
               <p className="text-xs text-[var(--color-text-muted)] py-2">
-                {query ? `No user outside this project matches “${query}”.` : 'All users are already members of this project.'}
+                {query ? `No eligible users match “${query}”.` : 'No eligible users found.'}
               </p>
             ) : (
               <select

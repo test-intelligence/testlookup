@@ -103,6 +103,22 @@ async def test_a_member_lists_their_co_members_and_no_one_else(session, world) -
     assert world["gone"].id not in listed  # inactive
 
 
+async def test_assignee_directory_excludes_colleagues_from_archived_projects(session, world) -> None:
+    from app.models.postgres import ProjectMember, UserRole
+
+    world["b"].is_active = False
+    session.add(
+        ProjectMember(
+            id=uuid.uuid4(), project_id=world["b"].id, user_id=world["eng"].id,
+            role=UserRole.QA_ENGINEER.value,
+        )
+    )
+    await session.flush()
+
+    assert await _listed(session, world["eng"]) == {world["lead"].id, world["eng"].id}
+    assert world["outsider"].id in await _listed(session, world["admin"])
+
+
 async def test_someone_on_no_project_lists_only_themselves(session, world) -> None:
     from app.models.postgres import User, UserRole
 
@@ -135,6 +151,13 @@ async def test_a_project_bound_admin_key_lists_only_its_projects_members(session
     caller = _api_key_user(world["admin"], world["a"].id)
 
     assert await _listed(session, caller) == {world["lead"].id, world["eng"].id}
+
+
+async def test_a_key_bound_to_an_archived_project_lists_no_assignees(session, world) -> None:
+    world["a"].is_active = False
+    await session.flush()
+
+    assert await _listed(session, _api_key_user(world["admin"], world["a"].id)) == set()
 
 
 async def test_a_project_bound_key_ignores_its_owners_other_memberships(session, world) -> None:
