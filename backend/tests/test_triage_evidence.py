@@ -157,6 +157,17 @@ async def test_current_and_newer_analysis_rows_are_not_prior_evidence(history):
 
 
 @pytest.mark.asyncio
+async def test_corroborated_category_remains_an_analysis_source(history):
+    run, failure = _failure()
+    failure.failure_category_source = "corroborated"
+
+    result = await load_triage_evidence(_ReadSession(history), failure, run)
+
+    assert result.current_category == "FLAKY"
+    assert result.classification_source == "analysis"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("legacy_source", [None, "unexpected"])
 async def test_legacy_classification_source_is_unknown(history, legacy_source):
     run, failure = _failure()

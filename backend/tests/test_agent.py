@@ -109,6 +109,8 @@ class TestAgentOutputSchema:
         from app.services.agent import _parse_agent_output
         result = _parse_agent_output(MOCK_AGENT_OUTPUT)
         assert isinstance(result, dict)
+        assert result["schema_validated"] is True
+        assert result["role_actions"] == {}
         assert "root_cause_summary" in result
         assert "failure_category" in result
         assert "confidence_score" in result

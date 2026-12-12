@@ -133,6 +133,9 @@ def test_a_failed_attempt_only_replaces_an_unknown_row():
     no_engine = {"root_cause_summary": "timed out"}
     assert analysis_agent._only_replace_unknown(no_engine, {"analysis_mode": None}) is not None
 
+    abstained = {"failure_category": "UNKNOWN", "root_cause_summary": "No conclusion."}
+    assert analysis_agent._only_replace_unknown(abstained, {"analysis_mode": "llm"}) is not None
+
 
 def test_a_real_answer_replaces_whatever_was_stored():
     answer = {"failure_category": "PRODUCT_BUG", "root_cause_summary": "Rounding."}

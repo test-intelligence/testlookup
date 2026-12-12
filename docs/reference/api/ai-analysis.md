@@ -12,7 +12,7 @@ Trigger the LangChain ReAct agent to investigate a failed test case.
 Returns a structured root-cause analysis with confidence scoring, role-aware
 recommended actions, and a 'confidence_why' breakdown showing the evidence basis.
 
-Source: [backend/app/routers/analyze.py:298](../../../backend/app/routers/analyze.py#L298).
+Source: [backend/app/routers/analyze.py:308](../../../backend/app/routers/analyze.py#L308).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -94,7 +94,7 @@ Fetch existing AI analysis for a test case (no re-run)
 Return the previously stored AI analysis for a test case without triggering
 a new LLM run.  Returns 404 if no analysis has been run yet.
 
-Source: [backend/app/routers/analyze.py:166](../../../backend/app/routers/analyze.py#L166).
+Source: [backend/app/routers/analyze.py:176](../../../backend/app/routers/analyze.py#L176).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -190,7 +190,7 @@ not FAILED or BROKEN. When the history cannot be read the response is
 still 200, with `history_status` `unavailable` and no sources. The
 response is sent with `Cache-Control: private, no-store`.
 
-Source: [backend/app/routers/analyze.py:264](../../../backend/app/routers/analyze.py#L264).
+Source: [backend/app/routers/analyze.py:274](../../../backend/app/routers/analyze.py#L274).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

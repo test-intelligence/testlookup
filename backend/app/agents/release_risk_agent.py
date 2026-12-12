@@ -53,13 +53,14 @@ from app.services.criticality_service import (
     compute_dimension_scores,
     score_to_recommendation,
 )
-from app.models.llm_schemas import ReleaseReasoning, validate_llm_output
+from app.models.llm_schemas import ReleaseReasoning, validate_llm_output_with_error
 from app.services.llm_factory import get_llm
 from app.services.llm_json_parser import parse_llm_json
 from app.services.pipeline_ai_scope import effective_llm_timeout
 from app.services.pipeline_lease import LeaseLost, verify_lease
 from app.services.prompt_registry import get_prompt_text
 from app.services.redaction_service import redact_text
+from app.services.untrusted_input import WRAP_OVERHEAD, wrap_untrusted
 
 logger = structlog.get_logger("agents.release_risk")
 
@@ -67,6 +68,9 @@ logger = structlog.get_logger("agents.release_risk")
 # Settings > AI timeout frozen into the pipeline (computed per run, not at import).
 _AGENT_ID = "agent.release_risk.v1"
 _LLM_REASONING_TIMEOUT_CAP = 90
+_RELEASE_SUMMARY_PROMPT_LIMIT = 4000 + WRAP_OVERHEAD
+_RELEASE_FAILURE_PROMPT_LIMIT = 120 + WRAP_OVERHEAD
+_RELEASE_CATEGORY_PROMPT_LIMIT = 64 + WRAP_OVERHEAD
 
 # Prompt text lives in the prompt registry (AI-F2) — edit there, with a
 # manifest bump + eval-gate attestation.
@@ -234,6 +238,7 @@ class ReleaseRiskAgent(BaseAgent):
 
     async def _evaluate(self, state: dict) -> dict:
         analyses = state.get("analyses", {})
+        release_analyses = self._release_safe_analyses(analyses)
         anomalies = state.get("anomalies", [])
         pass_rate = state.get("pass_rate", 0.0)
         is_regression = state.get("is_regression", False)
@@ -254,7 +259,7 @@ class ReleaseRiskAgent(BaseAgent):
 
         # ── Step 1: deterministic dimension scoring ───────────────────────────
         dim_scores = compute_dimension_scores(
-            analyses=analyses,
+            analyses=release_analyses,
             anomalies=anomalies,
             pass_rate=pass_rate,
             is_regression=is_regression,
@@ -270,15 +275,19 @@ class ReleaseRiskAgent(BaseAgent):
         # If no policy is configured, falls back to hardcoded thresholds.
         policy_result = None
         policy_context = {
-            "flaky_count": sum(1 for a in analyses.values() if a.get("is_flaky")),
+            "flaky_count": sum(
+                1 for a in release_analyses.values() if a.get("is_flaky")
+            ),
             "open_defects": open_defects,
             "open_defects_source": release_memory_context.get("source"),
             "regression_test_count": len(regression_tests),
             "blocking_failures": blocking_failures,
             "blocking_defects": blocking_defects,
             "open_defects_by_severity": dict(by_severity),
-            "failure_kind_counts": self._failure_kind_counts(analyses),
-            "failure_kind_confidences": self._failure_kind_confidences(analyses),
+            "failure_kind_counts": self._failure_kind_counts(release_analyses),
+            "failure_kind_confidences": self._failure_kind_confidences(
+                release_analyses
+            ),
         }
         await self._attach_duration_regressions(state, policy_context)
         try:
@@ -381,7 +390,11 @@ class ReleaseRiskAgent(BaseAgent):
             }
         else:
             llm_extras = await self._get_llm_reasoning(
-                dim_scores, composite, recommendation, executive_summary, analyses,
+                dim_scores,
+                composite,
+                recommendation,
+                executive_summary,
+                release_analyses,
                 timeout=effective_llm_timeout(
                     state, agent_id=_AGENT_ID, cap=_LLM_REASONING_TIMEOUT_CAP
                 ),
@@ -423,6 +436,25 @@ class ReleaseRiskAgent(BaseAgent):
                 )
 
         return result
+
+    @staticmethod
+    def _release_safe_analyses(analyses: object) -> dict[str, dict]:
+        """Release-facing copies with uncorroborated LLM categories withheld."""
+        from app.services.kind_evidence import release_safe_analysis
+
+        if not isinstance(analyses, dict):
+            return {}
+        return {
+            str(test_id): release_safe_analysis(
+                analysis,
+                history=(
+                    analysis.get("flakiness_data")
+                    if isinstance(analysis, dict)
+                    else None
+                ),
+            )
+            for test_id, analysis in analyses.items()
+        }
 
     @staticmethod
     async def _attach_duration_regressions(state: dict, policy_context: dict) -> None:
@@ -508,16 +540,30 @@ class ReleaseRiskAgent(BaseAgent):
             )
         failure_lines = []
         for tc_id, a in list(analyses.items())[:10]:
-            cat = a.get("failure_category", "UNKNOWN")
+            cat = wrap_untrusted(
+                str(a.get("failure_category") or "UNKNOWN"),
+                limit=_RELEASE_CATEGORY_PROMPT_LIMIT,
+            )
             conf = a.get("confidence_score", 0)
-            summary = a.get("root_cause_summary", "")[:120]
+            summary = wrap_untrusted(
+                str(a.get("root_cause_summary") or "")[:120],
+                limit=_RELEASE_FAILURE_PROMPT_LIMIT,
+            )
             failure_lines.append(f"- [{cat}] conf={conf}% {summary}")
+
+        safe_summary = (
+            wrap_untrusted(
+                str(executive_summary), limit=_RELEASE_SUMMARY_PROMPT_LIMIT
+            )
+            if executive_summary
+            else f"Composite risk: {composite:.1f}/100"
+        )
 
         prompt = redact_text(_REASONING_PROMPT.format(
             scores_json=json.dumps(dim_scores, indent=2),
             composite=composite,
             recommendation=recommendation,
-            summary=executive_summary or f"Composite risk: {composite:.1f}/100",
+            summary=safe_summary,
             failures="\n".join(failure_lines) if failure_lines else "No failures",
         ))
 
@@ -535,12 +581,18 @@ class ReleaseRiskAgent(BaseAgent):
                 expected_keys=["reasoning", "blocking_issues", "conditions_for_go"],
                 context="release_risk_reasoning",
             )
-            if not error:
-                validated = validate_llm_output(
+            if error:
+                logger.warning("LLM reasoning parse issue", reason=error)
+            else:
+                validated, validation_error = validate_llm_output_with_error(
                     ReleaseReasoning, parsed, context="release_risk_reasoning",
                 )
-                return {**validated, "reasoning_source": "llm"}
-            logger.warning("LLM reasoning parse issue", reason=error)
+                if validation_error is None:
+                    return {**validated, "reasoning_source": "llm"}
+                logger.warning(
+                    "LLM reasoning schema invalid",
+                    error_type="schema_validation",
+                )
         except asyncio.TimeoutError:
             logger.warning("LLM reasoning timed out", timeout=timeout)
         except Exception as exc:
@@ -580,6 +632,10 @@ class ReleaseRiskAgent(BaseAgent):
         clusters = state.get("failure_clusters", [])
         decision = decision or {}
         policy_evaluation = decision.get("policy_evaluation") or {}
+        policy_context = decision.get("policy_replay_context") or {}
+        release_analyses = ReleaseRiskAgent._release_safe_analyses(
+            state.get("analyses", {}) or {}
+        )
         return {
             "assembled_at": datetime.now(tz.utc).isoformat(),
             "score_model_version": SCORE_MODEL_VERSION,
@@ -603,16 +659,20 @@ class ReleaseRiskAgent(BaseAgent):
             "test_health_finding_count": len(state.get("test_health_findings", [])),
             # US-9.3 — frozen kind breakdown so the decision is reproducible
             # and the policy simulator can replay kind-aware policies.
-            "failure_kind_counts": ReleaseRiskAgent._failure_kind_counts(
-                state.get("analyses", {}) or {}
+            "failure_kind_counts": policy_context.get(
+                "failure_kind_counts"
+            ) or ReleaseRiskAgent._failure_kind_counts(
+                release_analyses
             ),
             # AI-4 — frozen per-failure kind confidences so the simulator can
             # replay policies that set a min_confidence_to_excuse floor.
-            "failure_kind_confidences": ReleaseRiskAgent._failure_kind_confidences(
-                state.get("analyses", {}) or {}
+            "failure_kind_confidences": policy_context.get(
+                "failure_kind_confidences"
+            ) or ReleaseRiskAgent._failure_kind_confidences(
+                release_analyses
             ),
             "dimension_scores": decision.get("dimension_scores") or {},
-            "policy_context": decision.get("policy_replay_context") or {},
+            "policy_context": policy_context,
             "policy_snapshot": policy_evaluation.get("policy_snapshot") or {},
             "policy_evaluator_version": policy_evaluation.get("evaluator_version"),
         }

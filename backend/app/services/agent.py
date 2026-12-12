@@ -30,6 +30,8 @@ from app.services.llm_factory import get_llm, llm_call_timeout
 from app.services.agent_config_resolver import ResolvedEndpoint
 from app.services.pipeline_event_log import emit_event as _emit_event
 from app.services.prompt_registry import get_prompt_text
+from app.services.inline_input_vocab import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
+from app.services.untrusted_input import WRAP_OVERHEAD, wrap_untrusted
 from app.services.workflow_step_context import tool_allowed
 from app.services.resilience import (
     compute_analysis_cache_key,
@@ -52,6 +54,12 @@ _REACT_TOOL_NAMES = (
     "recall_similar_failures",
 )
 
+_REACT_TEST_NAME_LIMIT = 500 + WRAP_OVERHEAD
+_REACT_SERVICE_LIMIT = 128 + WRAP_OVERHEAD
+_REACT_IDENTIFIER_LIMIT = 256 + WRAP_OVERHEAD
+_REACT_OBSERVATION_LIMIT = 8000 + WRAP_OVERHEAD
+_REACT_PREFETCH_LIMIT = 2000 + WRAP_OVERHEAD
+
 
 def _cache_authorized() -> bool:
     """A narrower tool grant must not reuse output created with broader tools."""
@@ -61,6 +69,19 @@ def _cache_authorized() -> bool:
 def _observation_text(value) -> str:
     """What the ReAct executor would have made of a tool's return value."""
     return value if isinstance(value, str) else str(value)
+
+
+def _wrapped_observation(value: object, *, limit: int = _REACT_OBSERVATION_LIMIT) -> str:
+    """A tool/telemetry value structurally marked as model-readable data."""
+    return wrap_untrusted(_observation_text(value), limit=limit)
+
+
+def _stored_observation(value: object) -> str:
+    """Remove only the structural markers this module added before storage."""
+    text = _observation_text(value)
+    if text.startswith(UNTRUSTED_OPEN) and text.endswith(UNTRUSTED_CLOSE):
+        return text[len(UNTRUSTED_OPEN):-len(UNTRUSTED_CLOSE)]
+    return text
 
 
 def _sanitizing_copy(tool):
@@ -84,13 +105,15 @@ def _sanitizing_copy(tool):
     if original_coroutine is not None:
         async def _coroutine(*args, **kwargs):
             raw = await original_coroutine(*args, **kwargs)
-            return sanitize_tool_output(_observation_text(raw))
+            return _wrapped_observation(sanitize_tool_output(_observation_text(raw)))
 
         update["coroutine"] = _coroutine
     original_func = getattr(tool, "func", None)
     if original_func is not None:
         def _func(*args, **kwargs):
-            return sanitize_tool_output(_observation_text(original_func(*args, **kwargs)))
+            return _wrapped_observation(
+                sanitize_tool_output(_observation_text(original_func(*args, **kwargs)))
+            )
 
         update["func"] = _func
     return tool.model_copy(update=update) if update else tool
@@ -165,7 +188,11 @@ def _single_input(tool):
 
             # The error can quote the input, which the model took from text
             # under test: it goes back into the prompt sanitized, like output.
-            return sanitize_tool_output(f"{tool.name} could not run with that input: {str(exc)[:200]}")
+            return _wrapped_observation(
+                sanitize_tool_output(
+                    f"{tool.name} could not run with that input: {str(exc)[:200]}"
+                )
+            )
 
     expected = (
         f"the {names[0]} value only" if len(names) == 1
@@ -425,6 +452,28 @@ async def run_triage_agent(
         + (f"Failure timestamp: {timestamp}. " if timestamp else "")
         + (f"Ran on OpenShift pod '{ocp_pod_name}' in namespace '{ocp_namespace}'." if ocp_pod_name else "")
     )
+    model_question = (
+        "Investigate why test "
+        + wrap_untrusted(test_name, limit=_REACT_TEST_NAME_LIMIT)
+        + f" (ID: {test_case_id}) failed. "
+        + (
+            "Backend service: "
+            + wrap_untrusted(service_name, limit=_REACT_SERVICE_LIMIT)
+            + ". "
+            if service_name
+            else ""
+        )
+        + (f"Failure timestamp: {timestamp}. " if timestamp else "")
+        + (
+            "Ran on OpenShift pod "
+            + wrap_untrusted(ocp_pod_name, limit=_REACT_IDENTIFIER_LIMIT)
+            + " in namespace "
+            + wrap_untrusted(ocp_namespace or "", limit=_REACT_IDENTIFIER_LIMIT)
+            + "."
+            if ocp_pod_name
+            else ""
+        )
+    )
 
     logger.info("Starting AI triage for test: %s (provider: %s)", test_name, settings.LLM_PROVIDER)
 
@@ -507,6 +556,18 @@ async def run_triage_agent(
                         for action, observation in server_steps
                     )
                 )
+                model_question = (
+                    model_question
+                    + "\n\nServer-side lookups already ran "
+                    "(do not call these tools again):\n"
+                    + "\n".join(
+                        f"- {action.tool}: "
+                        + _wrapped_observation(
+                            observation, limit=_REACT_PREFETCH_LIMIT
+                        )
+                        for action, observation in server_steps
+                    )
+                )
         with _tracer.start_as_current_span(
             "agent.react_triage",
             attributes={
@@ -521,7 +582,7 @@ async def run_triage_agent(
                 # failure with a recorded fallback reason, not an exception out
                 # of the triage call.
                 executor = _build_executor()
-                result = await executor.ainvoke({"input": user_question})
+                result = await executor.ainvoke({"input": model_question})
                 raw_output = result.get("output", "{}")
                 executor_steps = list(result.get("intermediate_steps", []) or [])
                 # The server-side lookups first: they ran before the model.
@@ -753,7 +814,9 @@ def _tool_observation_references(
             tool_name, _, _ = sanitize_reference_text(
                 str(getattr(action, "tool", "unknown")), limit=100
             )
-            excerpt, _, _ = sanitize_reference_text(str(observation), limit=500)
+            excerpt, _, _ = sanitize_reference_text(
+                _stored_observation(observation), limit=500
+            )
             normalized = excerpt.strip().lower()
             if not excerpt or any(marker in normalized for marker in (
                 " lookup denied:",
@@ -802,7 +865,9 @@ def _record_tool_spans(parent_span: Any, intermediate_steps: list) -> None:
             tool_input, _, _ = sanitize_reference_text(
                 str(getattr(action, "tool_input", "")), limit=300
             )
-            obs_preview, _, _ = sanitize_reference_text(str(observation), limit=300)
+            obs_preview, _, _ = sanitize_reference_text(
+                _stored_observation(observation), limit=300
+            )
 
             parent_span.add_event(
                 f"tool_call.{tool_name}",
@@ -810,7 +875,7 @@ def _record_tool_spans(parent_span: Any, intermediate_steps: list) -> None:
                     "tool.name": tool_name,
                     "tool.input_preview": tool_input,
                     "tool.output_preview": obs_preview,
-                    "tool.output_length": len(str(observation)),
+                    "tool.output_length": len(_stored_observation(observation)),
                     "tool.step_index": i,
                 },
             )
@@ -831,9 +896,9 @@ def _parse_agent_output(raw: str) -> dict:
         "is_flaky",
         "confidence_score",
         "recommended_actions",
-        "role_actions",
         "evidence_references",
     ]
+    # Leave omitted role actions to RootCauseAnalysis's dictionary default.
     parsed, error = parse_llm_json(
         raw,
         expected_keys=expected_keys,
@@ -852,9 +917,12 @@ def _parse_agent_output(raw: str) -> dict:
         parsed,
         context="react_triage_root_cause",
     )
-    validated["schema_validated"] = validation_error is None
     if validation_error:
+        validated = _fallback_analysis("Agent output failed schema validation")
         validated["schema_validation_error"] = validation_error
+        validated["schema_validated"] = False
+        return validated
+    validated["schema_validated"] = True
     return validated
 
 
@@ -924,7 +992,7 @@ async def _store_audit_trail(test_case_id: str, prompt: str, analysis: dict, ste
             action = step[0] if isinstance(step, (tuple, list)) else step
             observation = step[1] if isinstance(step, (tuple, list)) and len(step) > 1 else ""
             safe_observation, _, _ = sanitize_reference_text(
-                str(observation), limit=500
+                _stored_observation(observation), limit=500
             )
             safe_steps.append({
                 "tool": str(getattr(action, "tool", "unknown"))[:100],

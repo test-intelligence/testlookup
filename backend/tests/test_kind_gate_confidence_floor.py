@@ -255,9 +255,29 @@ class TestAgentKindConfidences:
                 "tc1": {
                     "failure_category": "INFRASTRUCTURE",
                     "confidence_score": 40,
+                    "classified_by": "rules_engine",
                     "_audit": {"kind_evidence": {"confidence": 82}},
                 },
             },
         }
         snapshot = await ReleaseRiskAgent._assemble_input_snapshot(state)
         assert snapshot["failure_kind_confidences"]["infrastructure"] == [82]
+
+    @pytest.mark.asyncio
+    async def test_snapshot_withholds_uncorroborated_automated_confidence(self):
+        from app.agents.release_risk_agent import ReleaseRiskAgent
+
+        state = {
+            "pipeline_run_id": "pr-1", "project_id": "p-1", "test_run_id": "r-1",
+            "analyses": {
+                "tc1": {
+                    "failure_category": "INFRASTRUCTURE",
+                    "confidence_score": 40,
+                    "classified_by": "fast_classifier",
+                    "_audit": {"kind_evidence": {"confidence": 82}},
+                },
+            },
+        }
+        snapshot = await ReleaseRiskAgent._assemble_input_snapshot(state)
+        assert snapshot["failure_kind_confidences"]["infrastructure"] == []
+        assert snapshot["failure_kind_confidences"]["unknown"] == [82]

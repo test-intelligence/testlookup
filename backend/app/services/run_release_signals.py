@@ -23,6 +23,7 @@ from sqlalchemy import func, select
 
 from app.models.postgres import Defect, FailureCategory, TestCase, TestStatus
 from app.services.defect_status import ACTIVE_STATUSES
+from app.services.failure_category_sync import SOURCE_CORROBORATED, SOURCE_HUMAN
 from app.services.release_defect_service import BLOCKING_SEVERITIES
 from app.services.release_rollup_service import _is_quarantined
 
@@ -34,6 +35,8 @@ NON_BLOCKING_CATEGORIES = frozenset(
 )
 
 _FAILED = (TestStatus.FAILED.value, TestStatus.BROKEN.value)
+_SOURCE_NOT_SUPPLIED = object()
+_RELEASE_TRUSTED_CATEGORY_SOURCES = frozenset({SOURCE_HUMAN, SOURCE_CORROBORATED})
 
 
 def _as_uuid(value: Any) -> uuid.UUID | None:
@@ -47,10 +50,20 @@ def _as_uuid(value: Any) -> uuid.UUID | None:
         return None
 
 
-def is_blocking_failure(category: Any, tags: Any) -> bool:
+def is_blocking_failure(
+    category: Any,
+    tags: Any,
+    category_source: Any = _SOURCE_NOT_SUPPLIED,
+) -> bool:
     """A failed test that holds the release: not quarantined, not flaky or infrastructure."""
     if _is_quarantined(tags):
         return False
+    if category_source is not _SOURCE_NOT_SUPPLIED:
+        source = str(category_source or "").strip().lower()
+        if source not in _RELEASE_TRUSTED_CATEGORY_SOURCES:
+            # Legacy and uncorroborated model labels cannot exempt a real
+            # failure from the release floor. UNKNOWN is blocking.
+            category = FailureCategory.UNKNOWN.value
     value = str(getattr(category, "value", category) or "").upper()
     return value not in NON_BLOCKING_CATEGORIES
 
@@ -69,13 +82,25 @@ async def load_run_release_signals(db, run_id: Any, project_id: Any) -> dict[str
     if run_uuid is not None:
         rows = (
             await db.execute(
-                select(TestCase.failure_category, TestCase.tags).where(
+                select(
+                    TestCase.failure_category,
+                    TestCase.tags,
+                    TestCase.failure_category_source,
+                ).where(
                     TestCase.test_run_id == run_uuid,
                     TestCase.status.in_(_FAILED),
                 )
             )
         ).all()
-        blocking_failures = sum(1 for row in rows if is_blocking_failure(row[0], row[1]))
+        blocking_failures = sum(
+            1
+            for row in rows
+            if is_blocking_failure(
+                row[0],
+                row[1],
+                row[2] if len(row) > 2 else _SOURCE_NOT_SUPPLIED,
+            )
+        )
 
     by_severity: dict[str, int] = {}
     if project_uuid is not None:

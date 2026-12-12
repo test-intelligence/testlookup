@@ -20,6 +20,7 @@ _VALID = {c.value for c in FailureCategory}
 
 SOURCE_HUMAN = "human"
 SOURCE_ANALYSIS = "analysis"
+SOURCE_CORROBORATED = "corroborated"
 
 
 def _category_value(category: Any) -> str | None:
@@ -28,6 +29,36 @@ def _category_value(category: Any) -> str | None:
         return None
     value = value.strip().upper()
     return value if value in _VALID else None
+
+
+def analysis_attempt_requires_unknown_target(
+    analysis: Any,
+    routing_metadata: Any = None,
+) -> bool:
+    """Whether an attempt may replace only an empty/UNKNOWN latest row.
+
+    Failed attempts and abstentions remain useful in immutable history, but
+    they must not replace an accepted answer or change its release projection.
+    """
+    if not isinstance(analysis, dict):
+        return True
+    category = _category_value(analysis.get("failure_category"))
+    if category in (None, FailureCategory.UNKNOWN.value) or analysis.get("error"):
+        return True
+    metadata = routing_metadata if isinstance(routing_metadata, dict) else {}
+    return "analysis_mode" in metadata and metadata["analysis_mode"] is None
+
+
+def analysis_attempt_can_replace(
+    existing_category: Any,
+    analysis: Any,
+    routing_metadata: Any = None,
+) -> bool:
+    """Apply the latest-row retry rule outside PostgreSQL upserts too."""
+    if not analysis_attempt_requires_unknown_target(analysis, routing_metadata):
+        return True
+    existing = _category_value(existing_category)
+    return existing in (None, FailureCategory.UNKNOWN.value)
 
 
 async def mirror_ai_category(db, test_case_id, category: Any) -> None:
@@ -53,6 +84,51 @@ async def mirror_ai_category(db, test_case_id, category: Any) -> None:
             ),
         )
         .values(failure_category=value, failure_category_source=SOURCE_ANALYSIS)
+    )
+
+
+async def mirror_release_category(db, test_case_id, category: Any) -> None:
+    """Mirror a category proven safe for automated release consumers.
+
+    The distinct source lets later read-time gates reject legacy or otherwise
+    uncorroborated analysis labels without weakening human labels.
+    """
+    value = _category_value(category)
+    if value is None or value == FailureCategory.UNKNOWN.value:
+        return
+    await db.execute(
+        update(TestCase)
+        .where(
+            TestCase.id == test_case_id,
+            or_(
+                TestCase.failure_category_source.is_(None),
+                TestCase.failure_category_source != SOURCE_HUMAN,
+            ),
+        )
+        .values(failure_category=value, failure_category_source=SOURCE_CORROBORATED)
+    )
+
+
+async def withhold_ai_category(db, test_case_id) -> None:
+    """Clear only an untrusted automated category awaiting corroboration.
+
+    A human projection remains authoritative. An accepted replacement clears
+    every automated projection, including an older corroborated exemption;
+    rejected retries never call this helper and therefore preserve it.
+    """
+    await db.execute(
+        update(TestCase)
+        .where(
+            TestCase.id == test_case_id,
+            or_(
+                TestCase.failure_category_source.is_(None),
+                TestCase.failure_category_source != SOURCE_HUMAN,
+            ),
+        )
+        .values(
+            failure_category=FailureCategory.UNKNOWN.value,
+            failure_category_source=SOURCE_ANALYSIS,
+        )
     )
 
 

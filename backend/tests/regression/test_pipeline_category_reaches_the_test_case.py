@@ -67,24 +67,82 @@ async def test_the_pipeline_upsert_writes_the_test_case_category_in_the_same_ses
 
     executed: list = []
     session = MagicMock()
-    session.execute = AsyncMock(side_effect=lambda stmt, *a, **k: executed.append(stmt))
+
+    async def execute(stmt, *_args, **_kwargs):
+        executed.append(stmt)
+        result = MagicMock()
+        result.first.return_value = (
+            (object(),)
+            if _sql(stmt)[0].startswith("INSERT INTO ai_analysis")
+            else None
+        )
+        return result
+
+    session.execute = AsyncMock(side_effect=execute)
     session.commit = AsyncMock()
     cm = MagicMock()
     cm.__aenter__ = AsyncMock(return_value=session)
     cm.__aexit__ = AsyncMock(return_value=False)
     tc_a, tc_b = str(uuid.uuid4()), str(uuid.uuid4())
     analyses = {
-        tc_a: {"root_cause_summary": "db refused", "failure_category": "INFRASTRUCTURE", "confidence_score": 90},
+        tc_a: {
+            "root_cause_summary": "db refused",
+            "failure_category": "INFRASTRUCTURE",
+            "confidence_score": 90,
+            "classified_by": "rules_engine",
+        },
         tc_b: {"root_cause_summary": "unclear", "failure_category": "UNKNOWN", "confidence_score": 20},
     }
     with patch.object(mod, "AsyncSessionLocal", return_value=cm), \
+            patch("app.services.ai_history_service.stage_analysis_versions", AsyncMock()), \
+            patch("app.db.mongo.get_mongo_db", MagicMock()), \
             patch("app.services.cache_service.bump_analytics_epoch", AsyncMock()):
         await mod.AnalysisAgent()._batch_upsert_analyses(analyses, project_id="p")
 
     updates = [_sql(s) for s in executed if _sql(s)[0].startswith("UPDATE test_cases")]
-    assert len(updates) == 1, "one UPDATE for the categorised test, none for UNKNOWN"
-    assert "INFRASTRUCTURE" in updates[0][1].values()
+    assert len(updates) == 2, "the current trusted result replaces any stale analysis label"
+    values = [value for _sql_text, params in updates for value in params.values()]
+    assert "INFRASTRUCTURE" in values and "UNKNOWN" in values
     session.commit.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_pipeline_retry_does_not_change_the_test_case_projection():
+    from app.agents import analysis_agent as mod
+
+    executed: list = []
+    session = MagicMock()
+
+    async def execute(stmt, *_args, **_kwargs):
+        executed.append(stmt)
+        result = MagicMock()
+        result.first.return_value = None
+        return result
+
+    session.execute = AsyncMock(side_effect=execute)
+    session.commit = AsyncMock()
+    cm = MagicMock()
+    cm.__aenter__ = AsyncMock(return_value=session)
+    cm.__aexit__ = AsyncMock(return_value=False)
+    test_case_id = str(uuid.uuid4())
+    retry = {
+        test_case_id: {
+            "root_cause_summary": "Analysis service was unavailable.",
+            "failure_category": "UNKNOWN",
+            "confidence_score": 0,
+            "error": "analysis unavailable",
+            "_audit": {"analysis_mode": None},
+        }
+    }
+
+    with patch.object(mod, "AsyncSessionLocal", return_value=cm), \
+            patch("app.services.ai_history_service.stage_analysis_versions", AsyncMock()), \
+            patch("app.db.mongo.get_mongo_db", MagicMock()), \
+            patch("app.services.cache_service.bump_analytics_epoch", AsyncMock()):
+        await mod.AnalysisAgent()._batch_upsert_analyses(retry, project_id="p")
+
+    assert any(_sql(stmt)[0].startswith("INSERT INTO ai_analysis") for stmt in executed)
+    assert not any(_sql(stmt)[0].startswith("UPDATE test_cases") for stmt in executed)
 
 
 @pytest.mark.asyncio

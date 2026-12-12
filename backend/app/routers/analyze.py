@@ -25,9 +25,19 @@ from app.models.schemas import (
 )
 from app.models.triage_evidence_schemas import TriageEvidenceResponse
 from app.services import analysis_router
-from app.services.ai_history_service import snapshot_from_orm, stage_analysis_version
+from app.services.ai_history_service import (
+    snapshot_from_analysis_dict,
+    snapshot_from_orm,
+    stage_analysis_version,
+)
 from app.services.confidence_validation import validate_confidence
-from app.services.failure_category_sync import apply_human_category, mirror_ai_category
+from app.services.failure_category_sync import (
+    analysis_attempt_can_replace,
+    apply_human_category,
+    mirror_release_category,
+    withhold_ai_category,
+)
+from app.services.kind_evidence import release_safe_analysis
 from app.services.triage_evidence_service import load_triage_evidence
 
 router = APIRouter(prefix="/api/v1", tags=["AI Analysis"])
@@ -314,7 +324,7 @@ async def analyze_test_case(
     authorized = await resolve_authorized_test_case(
         db, current_user, request.test_case_id
     )
-    tc = authorized.test_case
+    tc = cast(TestCase, authorized.test_case)
     test_run = authorized.test_run
 
     # W07 FAIL-10: the enabled classification hints of the test's OWN project
@@ -347,6 +357,15 @@ async def analyze_test_case(
     # from the pipeline and 95 here, and merely opening the finding cleared
     # its `requires_human_review` flag and moved it above the confidence gate.
     analysis = validate_confidence(analysis)
+    release_analysis = release_safe_analysis(analysis, history=history)
+    # Keep every persisted/read release-facing copy on the server's ordered
+    # history verdict. An absent history deliberately clears a model claim.
+    analysis["is_flaky"] = release_analysis["is_flaky"]
+    release_category_withheld = bool(
+        release_analysis.get("_release_category_withheld")
+    )
+    if release_category_withheld:
+        analysis["requires_human_review"] = True
 
     # Persist structured result to PostgreSQL
     category = analysis.get("failure_category", "UNKNOWN")
@@ -356,7 +375,9 @@ async def analyze_test_case(
         fc = FailureCategory.UNKNOWN
 
     existing = await db.execute(
-        select(AIAnalysis).where(AIAnalysis.test_case_id == tc.id)
+        select(AIAnalysis)
+        .where(AIAnalysis.test_case_id == tc.id)
+        .with_for_update()
     )
     ai_row = existing.scalar_one_or_none()
 
@@ -387,8 +408,24 @@ async def analyze_test_case(
         # ``analysis_mode`` is the key the pipeline writes for the engine that
         # ran; keep both spellings consistent for readers of either.
         routing_metadata["analysis_mode"] = routing.get("mode_used")
+    routing_metadata = routing_metadata or dict(
+        (ai_row.routing_metadata if ai_row else None) or {}
+    )
+    if release_category_withheld:
+        routing_metadata["release_category_status"] = (
+            "withheld_pending_corroboration"
+        )
+    else:
+        routing_metadata["release_category_status"] = "trusted"
+    routing_metadata["release_flakiness_status"] = "history_derived"
 
-    if ai_row:
+    accepted = ai_row is None or analysis_attempt_can_replace(
+        ai_row.failure_category,
+        analysis,
+        routing_metadata,
+    )
+
+    if ai_row and accepted:
         ai_row.root_cause_summary = analysis.get("root_cause_summary")
         ai_row.failure_category = fc
         ai_row.backend_error_found = analysis.get("backend_error_found", False)
@@ -402,9 +439,8 @@ async def analyze_test_case(
         ai_row.llm_provider = analysis.get("llm_provider")
         ai_row.llm_model = analysis.get("llm_model")
         ai_row.requires_human_review = analysis.get("requires_human_review", True)
-        if routing_metadata is not None:
-            ai_row.routing_metadata = routing_metadata
-    else:
+        ai_row.routing_metadata = routing_metadata
+    elif ai_row is None:
         ai_row = AIAnalysis(
             test_case_id=tc.id,
             root_cause_summary=analysis.get("root_cause_summary"),
@@ -425,18 +461,30 @@ async def analyze_test_case(
         db.add(ai_row)
 
     # Update the test case's category by provenance (D-85): a correction is a
-    # person's label; an engine answer replaces an earlier analysis's label
-    # but never a person's, and UNKNOWN is never written over a category.
-    if analysis.get("human_corrected"):
+    # person's label; a release-trusted engine answer replaces an earlier
+    # analysis label, while an uncorroborated answer clears only analysis-owned
+    # labels to conservative UNKNOWN and awaits review.
+    if accepted and analysis.get("human_corrected"):
         await apply_human_category(db, tc.id, fc)
-    else:
-        await mirror_ai_category(db, tc.id, fc)
+    elif accepted and (
+        release_category_withheld
+        or release_analysis.get("failure_category") == FailureCategory.UNKNOWN.value
+    ):
+        await withhold_ai_category(db, tc.id)
+    elif accepted:
+        await mirror_release_category(
+            db, tc.id, release_analysis.get("failure_category")
+        )
     # AIH-01: keep this answer as an immutable version (skipped when it is
     # identical to the latest one, e.g. merely re-opening the finding). Flush
     # only, in this transaction; a history error never fails the analysis.
     await stage_analysis_version(
         db,
-        snapshot_from_orm(ai_row),
+        (
+            snapshot_from_orm(ai_row)
+            if accepted
+            else snapshot_from_analysis_dict(tc.id, analysis, routing_metadata)
+        ),
         trigger="manual_analyze",
         actor_user_id=getattr(current_user, "id", None),
         mongo=get_mongo_db(),

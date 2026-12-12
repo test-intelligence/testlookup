@@ -50,12 +50,18 @@ from app.models.postgres import (
 from app.services.agent import run_triage_agent
 from app.services.artifact_store import store_artifact
 from app.services.category_normalizer import normalize_category_in_analysis
-from app.services.failure_category_sync import mirror_ai_category as _mirror_category_to_test_case
 from app.services.confidence_validation import (
     engine_label,
     stringify_value,
     validate_confidence,
 )
+from app.services.failure_category_sync import (
+    analysis_attempt_requires_unknown_target,
+    apply_human_category as _apply_human_category,
+    mirror_release_category as _mirror_category_to_test_case,
+    withhold_ai_category as _withhold_category_from_test_case,
+)
+from app.services.kind_evidence import release_safe_analysis
 from app.services.prompt_registry import prompt_versions_used as _prompt_versions_used
 from app.services.step_llm_budget import StepLLMBudget
 
@@ -178,13 +184,6 @@ def _effective_provider(state: dict) -> str:
     return str(_frozen_model_field(state, "provider", settings.LLM_PROVIDER) or "unknown").lower()
 
 
-def _is_failed_attempt(analysis: dict, routing_metadata: dict) -> bool:
-    """True for a stub no engine answered: an error, or an explicit null engine."""
-    if analysis.get("error"):
-        return True
-    return "analysis_mode" in routing_metadata and routing_metadata["analysis_mode"] is None
-
-
 def _only_replace_unknown(analysis: dict, routing_metadata: dict):
     """The ``ON CONFLICT`` condition for one upsert.
 
@@ -194,7 +193,7 @@ def _only_replace_unknown(analysis: dict, routing_metadata: dict):
     confidence 85 -> 0"), then reported a confident Go on top of them (D-84).
     The attempt still reaches the version history.
     """
-    if not _is_failed_attempt(analysis, routing_metadata):
+    if not analysis_attempt_requires_unknown_target(analysis, routing_metadata):
         return None
     category = AIAnalysis.__table__.c.failure_category
     return category.is_(None) | (category == AnalysisAgent.UNKNOWN_CATEGORY)
@@ -1077,9 +1076,10 @@ class AnalysisAgent(BaseAgent):
                         mode_resolved=mode,
                     )
 
-            # Attach flakiness data from historical enrichment for P2-6 validation
-            if "flakiness_data" in meta:
-                analysis["flakiness_data"] = meta["flakiness_data"]
+            # Attach only server-loaded ordered history for P2-6 and release
+            # consumers. The explicit empty value clears any model-supplied
+            # flag/data when no fingerprint history was available.
+            analysis["flakiness_data"] = meta.get("flakiness_data") or {}
 
             # Post-process: validate confidence and sanitize category
             tier_routing = analysis.get("_routing") or {}
@@ -1803,6 +1803,22 @@ class AnalysisAgent(BaseAgent):
                         # without hitting the Mongo event log.
                         routing_metadata = dict(analysis.get("_audit") or {})
                         routing_metadata["eval_manifest_checksum"] = eval_manifest_checksum
+                        release_analysis = release_safe_analysis(
+                            analysis,
+                            history=analysis.get("flakiness_data"),
+                        )
+                        # This field is release-facing in several readers that
+                        # consume the stored row directly. Persist only the
+                        # server-history verdict, never the model's flag.
+                        analysis["is_flaky"] = release_analysis["is_flaky"]
+                        if release_analysis.get("_release_category_withheld"):
+                            analysis["requires_human_review"] = True
+                            routing_metadata["release_category_status"] = (
+                                "withheld_pending_corroboration"
+                            )
+                        else:
+                            routing_metadata["release_category_status"] = "trusted"
+                        routing_metadata["release_flakiness_status"] = "history_derived"
                         stmt = pg_insert(AIAnalysis).values(
                             test_case_id=tc_id,
                             root_cause_summary=analysis.get("root_cause_summary"),
@@ -1842,11 +1858,28 @@ class AnalysisAgent(BaseAgent):
                                 "created_at": now,
                             },
                             where=_only_replace_unknown(analysis, routing_metadata),
+                        ).returning(AIAnalysis.test_case_id)
+                        write_result = await db.execute(stmt)
+                        accepted = (
+                            write_result is not None
+                            and write_result.first() is not None
                         )
-                        await db.execute(stmt)
-                        await _mirror_category_to_test_case(
-                            db, tc_id, analysis.get("failure_category"),
-                        )
+                        # PostgreSQL returns no row when ON CONFLICT's WHERE
+                        # rejects a failed/UNKNOWN retry. Project only an
+                        # accepted latest-row result in this transaction.
+                        if accepted and analysis.get("human_corrected"):
+                            await _apply_human_category(
+                                db, tc_id, release_analysis.get("failure_category")
+                            )
+                        elif accepted and (
+                            release_analysis.get("_release_category_withheld")
+                            or release_analysis.get("failure_category") == self.UNKNOWN_CATEGORY
+                        ):
+                            await _withhold_category_from_test_case(db, tc_id)
+                        elif accepted:
+                            await _mirror_category_to_test_case(
+                                db, tc_id, release_analysis.get("failure_category"),
+                            )
                         try:
                             snapshots.append(
                                 snapshot_from_analysis_dict(tc_id, analysis, routing_metadata)

@@ -80,23 +80,29 @@ def test_the_inline_data_line_says_the_failures_carry_no_release_signal():
 @pytest.mark.asyncio
 async def test_a_model_that_echoes_the_markers_reaches_no_reader(monkeypatch, llm_gates):  # noqa: F811
     """Through the REAL BudgetedLLM wrapper: every layer the scripted model answers echoes the markers."""
-    from langchain_core.language_models import FakeListChatModel
-
     from app.agents import summary_agent as summary_module
-    from app.agents.summary_agent import SummaryAgent
     from app.services.inline_invocation import STATE_INPUT_KEY, prepare, seed_state
     from app.services.llm_factory import BudgetedLLM
     from app.services.pipeline_budget_service import reset_pipeline_budget_context, set_pipeline_budget_context
+    from tests.summary_model_fixture import scripted_summary_model
 
-    echoing = json.dumps({
-        "what_failed": "The <<data>>checkout pays with a saved card<</data>> test in the <<data>>payments<</data>> suite.",
-        "likely_cause": "<<data>>A null card lookup.<</data>>", "criticality": "HIGH", "release_impact": "NO_GO",
-        "top_stack_traces": [], "log_anomalies": ["<<data>>GET /health 503<</data>>"],
-        "data_sources_used": ["inline_input"], "immediate_mitigation": "Retry the <<data>>checkout<</data>> step.",
-        "fix_recommendations": ["Guard the <<data>>card<</data>> lookup."],
-        "validation_steps": ["Re-run <<data>>payments<</data>>."], "evidence_ids": [],
-    })
-    wrapper = BudgetedLLM(FakeListChatModel(responses=[echoing]), provider="openrouter", model="scripted")
+    layers = {
+        "summary_executive": "The <<data>>checkout pays with a saved card<</data>> test failed.",
+        "summary_incident_view": json.dumps({
+            "what_failed": "The <<data>>checkout pays with a saved card<</data>> test failed.",
+            "likely_cause": "<<data>>A null card lookup.<</data>>", "criticality": "HIGH", "release_impact": None,
+        }),
+        "summary_evidence_pack": json.dumps({
+            "top_stack_traces": [], "log_anomalies": ["<<data>>GET /health 503<</data>>"],
+            "data_sources_used": ["inline_input"],
+        }),
+        "summary_action_plan": json.dumps({
+            "immediate_mitigation": "Retry the <<data>>checkout<</data>> step.",
+            "fix_recommendations": ["Guard the <<data>>card<</data>> lookup."],
+            "validation_steps": ["Re-run <<data>>payments<</data>>."],
+        }),
+    }
+    wrapper = BudgetedLLM(scripted_summary_model(layer_responses=layers), provider="openrouter", model="scripted")
 
     async def get_llm(*_a, **_k):
         return wrapper
@@ -112,7 +118,7 @@ async def test_a_model_that_echoes_the_markers_reaches_no_reader(monkeypatch, ll
         "anomalies": [], "anomaly_summary": None, "stage_errors": {}, "stage_quality": "normal",
         **seed_state(payload, build_number="1042", branch="main"), STATE_INPUT_KEY: sha,
     }
-    agent = SummaryAgent()
+    agent = summary_module.SummaryAgent()
     for hook in ("mark_stage_running", "mark_stage_done", "broadcast_progress", "log_decision"):
         monkeypatch.setattr(agent, hook, AsyncMock())
     monkeypatch.setattr(agent, "_routing_inputs", AsyncMock(return_value=(_resolved_summary_config(), 1.0, 10)))

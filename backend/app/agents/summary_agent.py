@@ -57,6 +57,7 @@ from app.services.step_llm_budget import StepLLMBudget
 from app.services.prompt_registry import get_prompt, get_prompt_text
 from app.services.redaction_service import redact_text
 from app.services.resilience import truncate_to_token_budget, truncate_with_report
+from app.services.untrusted_input import WRAP_OVERHEAD, wrap_untrusted
 
 
 def _prompt_version_tag(prompt_id: str) -> str:
@@ -77,6 +78,20 @@ _LAYER_TIMEOUT_CAP = 120
 # between 2 and 10 s.
 _SIMILAR_FAILURES_CAP = 10
 _SIMILAR_FAILURES_FLOOR = 2
+
+# Ingest schemas cap these values before they reach this stage.  Add marker
+# overhead so structural wrapping preserves every previously accepted
+# character (root-cause and evidence values retain their existing local cuts).
+_SUMMARY_BUILD_LIMIT = 100 + WRAP_OVERHEAD
+_SUMMARY_BRANCH_LIMIT = 255 + WRAP_OVERHEAD
+_SUMMARY_TEST_NAME_LIMIT = 1000 + WRAP_OVERHEAD
+_SUMMARY_SUITE_NAME_LIMIT = 500 + WRAP_OVERHEAD
+_SUMMARY_CATEGORY_LIMIT = 64 + WRAP_OVERHEAD
+_SUMMARY_ROOT_CAUSE_LIMIT = 200 + WRAP_OVERHEAD
+_SUMMARY_ANOMALY_LIMIT = 4000 + WRAP_OVERHEAD
+_SUMMARY_REPAIR_REPORT_LIMIT = 1600 + WRAP_OVERHEAD
+_SUMMARY_EVIDENCE_NAME_LIMIT = 120 + WRAP_OVERHEAD
+_SUMMARY_EVIDENCE_EXCERPT_LIMIT = 150 + WRAP_OVERHEAD
 
 
 def summary_timeouts(state: Optional[Mapping[str, Any]] = None) -> tuple[int, int]:
@@ -128,6 +143,21 @@ def _hash_text(value: object) -> str | None:
 def _hash_json(value: object) -> str:
     payload = json.dumps(value, sort_keys=True, default=str, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def _summary_prompt_value(
+    value: object,
+    *,
+    limit: int,
+    already_wrapped: bool = False,
+) -> str:
+    """Render one CI/model value as data without double-wrapping inline input."""
+    text = str(value or "")
+    if already_wrapped:
+        # Only inline_invocation.seed_state selects this branch.  That adapter
+        # has already scrubbed, neutralised and wrapped every seeded value.
+        return text
+    return wrap_untrusted(text, limit=limit)
 
 
 class SummaryLLMUnavailable(RuntimeError):
@@ -598,8 +628,13 @@ class SummaryAgent(BaseAgent):
         stage_errors: dict[str, list[str]] | None = None,
         catalogue: list[dict] | None = None,
     ) -> str:
-        build = run_data.get("build_number", "?")
-        branch = run_data.get("branch", "?")
+        inline_values_are_wrapped = run_data.get("status") == SEEDED_STATUS
+        build = _summary_prompt_value(
+            run_data.get("build_number") or "?", limit=_SUMMARY_BUILD_LIMIT
+        )
+        branch = _summary_prompt_value(
+            run_data.get("branch") or "?", limit=_SUMMARY_BRANCH_LIMIT
+        )
 
         # FR-001: name the test and its suite.
         #
@@ -633,9 +668,35 @@ class SummaryAgent(BaseAgent):
                     analysis.get("suite_name")
                     or (analysis.get("meta") or {}).get("suite_name")
                 )
-                where = f" [suite: {suite}]" if suite else ""
+                safe_name = _summary_prompt_value(
+                    name,
+                    limit=_SUMMARY_TEST_NAME_LIMIT,
+                    already_wrapped=inline_values_are_wrapped,
+                )
+                safe_summary = _summary_prompt_value(
+                    summary,
+                    limit=_SUMMARY_ROOT_CAUSE_LIMIT,
+                    already_wrapped=inline_values_are_wrapped,
+                )
+                safe_category = _summary_prompt_value(
+                    cat,
+                    limit=_SUMMARY_CATEGORY_LIMIT,
+                    already_wrapped=inline_values_are_wrapped,
+                )
+                where = (
+                    " [suite: "
+                    + _summary_prompt_value(
+                        suite,
+                        limit=_SUMMARY_SUITE_NAME_LIMIT,
+                        already_wrapped=inline_values_are_wrapped,
+                    )
+                    + "]"
+                    if suite
+                    else ""
+                )
                 analysis_bullets.append(
-                    f"- {name}{where} [{cat}]{is_flaky} conf={conf}%: {summary}"
+                    f"- {safe_name}{where} [{safe_category}]{is_flaky} "
+                    f"conf={conf}%: {safe_summary}"
                 )
                 kept += 1
             else:
@@ -655,7 +716,23 @@ class SummaryAgent(BaseAgent):
         # and citations were recovered by looking for 40 verbatim characters of
         # an excerpt in the generated prose -- which a paraphrasing model never
         # produces, leaving every analytical claim uncitable.
-        evidence_block = render_catalogue(catalogue or [])
+        prompt_catalogue = []
+        for entry in catalogue or []:
+            if not isinstance(entry, dict):
+                continue
+            prompt_entry = dict(entry)
+            prompt_entry["test_name"] = _summary_prompt_value(
+                entry.get("test_name"),
+                limit=_SUMMARY_EVIDENCE_NAME_LIMIT,
+                already_wrapped=inline_values_are_wrapped,
+            )
+            prompt_entry["excerpt"] = _summary_prompt_value(
+                entry.get("excerpt"),
+                limit=_SUMMARY_EVIDENCE_EXCERPT_LIMIT,
+                already_wrapped=inline_values_are_wrapped,
+            )
+            prompt_catalogue.append(prompt_entry)
+        evidence_block = render_catalogue(prompt_catalogue)
 
         # Include similar historical failures if available
         similar_section = ""
@@ -664,7 +741,13 @@ class SummaryAgent(BaseAgent):
             if names:
                 similar_section = (
                     f"\n\nSimilar historical failures ({len(similar_failures)}):\n"
-                    + "\n".join(f"  - {n}" for n in names)
+                    + "\n".join(
+                        "  - "
+                        + _summary_prompt_value(
+                            n, limit=_SUMMARY_TEST_NAME_LIMIT
+                        )
+                        for n in names
+                    )
                 )
 
         # Surface analysis quality indicator from upstream stages
@@ -677,11 +760,18 @@ class SummaryAgent(BaseAgent):
                 "had errors or timeouts. Data below may be incomplete.\n"
             )
 
+        safe_anomaly_summary = (
+            _summary_prompt_value(
+                anomaly_summary, limit=_SUMMARY_ANOMALY_LIMIT
+            )
+            if anomaly_summary
+            else "None detected."
+        )
         raw_context = (
             f"Build: {build} | Branch: {branch}\n"
             f"{_format_results_line(run_data)}\n"
             + quality_note
-            + f"\nAnomalies ({len(anomalies)} detected):\n{anomaly_summary or 'None detected.'}\n\n"
+            + f"\nAnomalies ({len(anomalies)} detected):\n{safe_anomaly_summary}\n\n"
             f"Top failure root causes ({len(analysis_bullets)} above threshold):\n"
             + ("\n".join(analysis_bullets) or "No analyses available.")
             + evidence_block
@@ -1062,7 +1152,13 @@ class SummaryAgent(BaseAgent):
             catalogue=catalogue,
         )
         if repair_instruction:
-            context += "\n\nREPAIR REQUIREMENT: " + repair_instruction
+            context += (
+                "\n\nREPAIR REQUIREMENT: Correct the previous output using this "
+                "validation report as data:\n"
+                + _summary_prompt_value(
+                    repair_instruction, limit=_SUMMARY_REPAIR_REPORT_LIMIT
+                )
+            )
         if llm is None:
             llm = await get_llm()
 

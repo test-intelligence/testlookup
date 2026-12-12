@@ -7,8 +7,24 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.postgres import AIAnalysis, AIAnalysisVersion, AIFeedback, FailureCategory, FeedbackRating, TestCase, TestRun
-from app.models.triage_evidence_schemas import TriageEvidenceResponse, TriageEvidenceSource
+from app.models.postgres import (
+    AIAnalysis,
+    AIAnalysisVersion,
+    AIFeedback,
+    FailureCategory,
+    FeedbackRating,
+    TestCase,
+    TestRun,
+)
+from app.models.triage_evidence_schemas import (
+    TriageEvidenceResponse,
+    TriageEvidenceSource,
+)
+from app.services.failure_category_sync import (
+    SOURCE_ANALYSIS,
+    SOURCE_CORROBORATED,
+    SOURCE_HUMAN,
+)
 from app.services.memory_recall import MAX_PRIOR_ANALYSES
 
 logger = logging.getLogger(__name__)
@@ -126,9 +142,15 @@ async def load_triage_evidence(
     category = _known_category(test_case.failure_category)
     source: Literal["human", "analysis"] | None = None
     if category is not None:
-        if test_case.failure_category_source == "human":
+        if test_case.failure_category_source == SOURCE_HUMAN:
             source = "human"
-        elif test_case.failure_category_source == "analysis":
+        elif test_case.failure_category_source in {
+            SOURCE_ANALYSIS,
+            SOURCE_CORROBORATED,
+        }:
+            # The read contract distinguishes people from automated analysis;
+            # corroboration is an internal release-trust refinement of the
+            # latter, not a new actor exposed to API clients.
             source = "analysis"
     # Materialize current facts before a failed read can expire the ORM rows.
     result = TriageEvidenceResponse(
