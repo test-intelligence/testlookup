@@ -113,6 +113,12 @@ def _origin_is_allowed(origin: str | None) -> bool:
     return origin.strip().rstrip("/").lower() in allowed
 
 
+def _client_address(websocket: WebSocket) -> Optional[str]:
+    """The address a socket connected from, or ``None`` when the server does not know it."""
+    client = getattr(websocket, "client", None)
+    return getattr(client, "host", None) or None
+
+
 class ConnectionManager:
     """Manages WebSocket connections per project channel with connection limits.
 
@@ -162,6 +168,15 @@ class ConnectionManager:
                 f"ws_rejected_pending_limit limit={settings.WS_MAX_PENDING_CONNECTIONS}"
             )
             return False
+
+        per_address = settings.WS_MAX_PENDING_PER_ADDRESS
+        if per_address > 0:
+            address = _client_address(websocket)
+            waiting = sum(1 for other in self._pending if _client_address(other) == address)
+            if address is not None and waiting >= per_address:
+                await websocket.close(code=1013, reason="Too many connections are signing in")
+                logger.warning(f"ws_rejected_pending_address_limit limit={per_address}")
+                return False
 
         total = self.active_connections
         if total >= settings.WS_MAX_TOTAL_CONNECTIONS:

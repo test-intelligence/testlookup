@@ -329,6 +329,12 @@ class Settings(BaseSettings):
     WS_MAX_TOTAL_CONNECTIONS: int = 5000
     # Sockets that were accepted and have not signed in yet (they have 5 seconds to).
     WS_MAX_PENDING_CONNECTIONS: int = 500
+    # Sockets one client address may have waiting to sign in at once. The
+    # total above is shared by everyone, so one address could fill it and
+    # keep every other person's live page from connecting. 0 = no per-address
+    # limit (the default). Behind a proxy the address is the proxy's unless
+    # TRUSTED_PROXY_IPS is set, so leave this at 0 there or set that first.
+    WS_MAX_PENDING_PER_ADDRESS: int = Field(default=0, ge=0)
     # true refuses a live-view WebSocket handshake whose Origin header is not
     # one of CORS_ORIGINS or PUBLIC_BASE_URL. A client that sends no Origin
     # (the SDK, a script) is unaffected. Off by default: a deployment reached
