@@ -16,7 +16,7 @@ import html
 import io
 from typing import Any
 
-from app.services.privacy_service import sanitize_for_report
+from app.services.privacy_service import sanitize_cell_for_report, sanitize_for_report
 from app.services.report_context import (
     FOOTER_INLINE_MAX,
     context_fields,
@@ -40,7 +40,7 @@ def _safe(value: Any, max_len: int = 300) -> str:
     # malformed token to ReportLab's Paragraph parser and 500-ing the PDF for
     # any value with ``<``/``>``/``&`` near the boundary. Truncating the raw
     # string keeps every escaped entity in the output well-formed.
-    s = sanitize_for_report(str(value or ""))
+    s = sanitize_cell_for_report(str(value or ""))
     if len(s) > max_len:
         s = s[: max_len - 1] + "…"
     return html.escape(s)
