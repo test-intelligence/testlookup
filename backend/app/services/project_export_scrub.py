@@ -42,7 +42,13 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from app.models.postgres import Base
 from app.services.http_exchange_redaction import URL_PARTS_RE, redact_url
 from app.services.http_exchange_redaction import _pair_pass as pair_pass
-from app.services.redaction_service import REDACTED, SENSITIVE_KEYS, is_log_secret_name, redact_text
+from app.services.redaction_service import (
+    REDACTED,
+    SENSITIVE_KEYS,
+    is_log_secret_name,
+    is_sensitive_key,
+    redact_text,
+)
 from app.services.secret_service import SECRET_FIELDS
 from app.services.token_shape_pass import token_pass
 
@@ -191,12 +197,15 @@ class _HasTable(Protocol):
 def is_secret_name(name: object) -> bool:
     """A column / JSON key named like a secret: ``SENSITIVE_KEYS``, the log rule (``is_log_secret_name``:
     exact names + the ``_token`` / ``_secret`` … suffixes) or a ``SECRET_FIELDS`` field name — on the name
-    lower-cased with ``-`` read as ``_`` and on its camelCase split (``apiKey`` → ``api_key``)."""
+    lower-cased with ``-`` read as ``_`` and on its camelCase split (``apiKey`` → ``api_key``).
+
+    Also every name the shared rule knows (``redaction_service.is_sensitive_key``), which adds ``pwd``,
+    ``dsn``, ``connection_string`` and ``password`` in other languages. Joined, never narrowed."""
     if not isinstance(name, str) or not name:
         return False
     plain = name.lower().replace("-", "_")
     snake = _CAMEL_BOUNDARY.sub("_", name).lower().replace("-", "_")
-    return any(
+    return is_sensitive_key(name) or any(
         candidate in SENSITIVE_KEYS or candidate in _SECRET_FIELD_NAMES or is_log_secret_name(candidate)
         for candidate in (plain, snake)
     )
