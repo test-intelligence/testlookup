@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
@@ -998,6 +999,7 @@ async def _live_buffer_rows(
         stream_key = LIVE_EVIDENCE_STREAM_KEY.format(run_id=str(run_id))
         list_key = LIVE_TESTCASES_KEY.format(run_id=str(run_id))
         events: list[dict] = []
+        pending: list[Mapping] = []
 
         # Prefer the durable per-run Stream.  Its committed prefix is trimmed
         # by the drainer, so these are precisely the events not yet visible in
@@ -1052,8 +1054,8 @@ async def _live_buffer_rows(
                     or len(event_ids) != event_count
                 ):
                     continue
-                events.extend(
-                    sanitize_test_result_payload(event)
+                pending.extend(
+                    event
                     for event in manifest
                     if isinstance(event, Mapping)
                     and event.get("event_type", "test_result") == "test_result"
@@ -1073,15 +1075,29 @@ async def _live_buffer_rows(
                 )
             except Exception:
                 continue
-            events.append(sanitize_test_result_payload(payload))
+            pending.append(payload)
+
+        # Redaction is CPU work over text a CI job chose. A run can hold tens
+        # of thousands of undrained events, so it runs on a worker thread and
+        # the event loop keeps serving other requests meanwhile.
+        if pending:
+            events = await asyncio.to_thread(
+                lambda: [sanitize_test_result_payload(event) for event in pending]
+            )
 
         if not events:
             raw_entries = await redis.lrange(list_key, 0, -1)
-            for raw in raw_entries:
-                try:
-                    events.append(sanitize_test_result_payload(_json.loads(raw)))
-                except Exception:
-                    continue
+
+            def _sanitized_legacy_entries() -> list[dict]:
+                kept: list[dict] = []
+                for raw in raw_entries:
+                    try:
+                        kept.append(sanitize_test_result_payload(_json.loads(raw)))
+                    except Exception:
+                        continue
+                return kept
+
+            events = await asyncio.to_thread(_sanitized_legacy_entries)
     except Exception:
         # Redis unavailable — fall back to the empty DB result rather than 500.
         return None
