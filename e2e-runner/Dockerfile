@@ -60,6 +60,7 @@ COPY e2e-runner ./e2e-runner
 COPY samples ./samples
 COPY client/*.py ./client/
 COPY scripts/release/release_manifest.py ./scripts/release/
+COPY scripts/release/factory_scenarios.py scripts/release/factory_shadow.py ./scripts/release/
 COPY frontend/playwright.release.config.ts ./frontend/
 COPY frontend/tests/release ./frontend/tests/release/
 # Source modules the release specs import (security-controls.spec.ts). Missing,

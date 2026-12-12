@@ -79,6 +79,7 @@ LIVE_CLIENT_JOURNEYS = {
     "test_generated_drafts_are_disposed_reviewed_and_activated": "TL-TCM-004",
     "test_project_memberships": "TL-ROLE-001",
     "test_jenkins_upload_receipt_replay": "TL-CLI-004",
+    "test_factory_shadow_advisory_receipt": "TL-CLI-006",
     "test_revoked_jenkins_writer_preserves_accepted_receipt": "TL-CLI-005",
     "test_jenkins_release_advisory_evidence": "TL-GATE-003",
     "test_jenkins_receipt_to_release_evidence": "TL-GATE-004",

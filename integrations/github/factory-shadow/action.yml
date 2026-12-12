@@ -1,0 +1,46 @@
+name: TestLookup factory shadow evidence
+description: Reconcile and record one advisory JUnit lane from a protected verifier.
+inputs:
+  candidate:
+    description: JSON candidate context emitted by the protected verifier controller.
+    required: true
+  approval:
+    description: Approved scenario metadata for the selected inventory.
+    required: true
+  inventory:
+    description: Approved scenario inventory JSON pinned by the approval.
+    required: true
+  manifest:
+    description: Release manifest obtained from the selected candidate build.
+    required: true
+  observed:
+    description: Backend digest and revision observed by the trusted deployment controller.
+    required: true
+  junit:
+    description: Protected verifier's JUnit report.
+    required: true
+outputs:
+  evidence:
+    description: Sanitized advisory result and candidate identifiers as compact JSON.
+    value: ${{ steps.publish.outputs.evidence }}
+runs:
+  using: composite
+  steps:
+    - id: publish
+      name: Verify and record one JUnit report
+      shell: bash
+      env:
+        CANDIDATE_FILE: ${{ inputs.candidate }}
+        APPROVAL_FILE: ${{ inputs.approval }}
+        INVENTORY_FILE: ${{ inputs.inventory }}
+        RELEASE_MANIFEST_FILE: ${{ inputs.manifest }}
+        OBSERVED_FILE: ${{ inputs.observed }}
+        JUNIT_FILE: ${{ inputs.junit }}
+      run: |
+        code=0
+        evidence="$(python "$GITHUB_ACTION_PATH/../../../scripts/release/factory_shadow.py" \
+          --candidate "$CANDIDATE_FILE" --approval "$APPROVAL_FILE" \
+          --inventory "$INVENTORY_FILE" --manifest "$RELEASE_MANIFEST_FILE" \
+          --observed "$OBSERVED_FILE" --junit "$JUNIT_FILE")" || code=$?
+        printf 'evidence=%s\n' "$evidence" >> "$GITHUB_OUTPUT"
+        exit "$code"

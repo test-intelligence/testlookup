@@ -112,6 +112,16 @@ def test_the_ignore_reading_matches_the_allow_list():
     assert not _in_build_context("frontend/node_modules/x/index.js")
 
 
+def test_shadow_publisher_and_its_release_imports_ship_in_the_runner():
+    sources = _copied_sources()
+    for module in ("factory_shadow", "factory_scenarios", "release_manifest"):
+        path = ROOT / "scripts" / "release" / f"{module}.py"
+        relative = path.relative_to(ROOT).as_posix()
+        assert path.is_file() and _covered(path, sources), relative
+        assert _in_build_context(relative), relative
+    assert not _in_build_context("scripts/release/tests/test_factory_shadow.py")
+
+
 def test_the_guard_sees_the_policy_module_import():
     """The import that broke the campaign is found, so the guard is not vacuous."""
     imported = {p.relative_to(ROOT).as_posix() for p in _imported_files()}
