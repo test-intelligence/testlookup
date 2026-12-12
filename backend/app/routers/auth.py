@@ -1369,9 +1369,9 @@ async def list_users(
 ):
     """Return active users for assignee dropdowns (bounded).
 
-    Only the people the caller works with: users in projects the credential
-    can access, and themselves. An unrestricted admin sees everyone; a
-    project-bound API key sees only members of its bound project.
+    Callers see themselves and users in active projects their credential can
+    access. An unrestricted admin sees all active users. A project-bound API
+    key sees only active members of its bound project while that project is active.
     """
     # It returned every active user to anyone signed in, emails included,
     # members of other tenants' projects too (the UX redesign's browser E2E
@@ -1379,10 +1379,12 @@ async def list_users(
     stmt = select(User).where(User.is_active == True)  # noqa: E712
     accessible_projects = await get_accessible_project_ids(db, current_user)
     if accessible_projects is not None:
-        from app.models.postgres import ProjectMember  # noqa: PLC0415
+        from app.models.postgres import Project, ProjectMember  # noqa: PLC0415
 
-        co_members = select(ProjectMember.user_id).where(
-            ProjectMember.project_id.in_(accessible_projects)
+        co_members = (
+            select(ProjectMember.user_id)
+            .join(Project, Project.id == ProjectMember.project_id)
+            .where(Project.id.in_(accessible_projects), Project.is_active.is_(True))
         )
         # The owner of a project key can be an instance admin without being a
         # member. Do not widen that credential's directory with the owner row.

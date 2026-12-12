@@ -14,7 +14,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_principals import PRINCIPAL_AGENT, is_agent
-from app.core.config import settings
 from app.core.deps import (
     _api_key_bound_project,
     get_current_active_user,
@@ -295,10 +294,12 @@ async def list_users(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
-    """List all users (paginated). Requires QA_LEAD or higher.
+    """List users visible to the caller (paginated). Requires QA_LEAD or higher.
 
     The body stays a bare list (other callers read it); the number of users
     matching the filters, across every page, is the ``X-Total-Count`` header.
+    An instance administrator sees every person; other callers see themselves
+    and people with whom they share an active project.
     """
     # AI agents are managed under Settings > AI agents (enterprise roles E01), not in the user directory.
     filters = [User.principal_type != PRINCIPAL_AGENT]
@@ -330,34 +331,34 @@ async def list_users(
 def _directory_scope_for(current_user: User):
     """The extra filter a caller's view of the user directory carries, or ``None``.
 
-    By default a QA lead sees every account on the instance: name, e-mail
-    address and role. With ``USER_DIRECTORY_SCOPE=projects`` a caller who is
-    not an instance administrator sees themselves and the people they share
-    at least one project with. Opt-in, because a lead on a scoped instance can
-    no longer find a colleague to add to a project; an administrator adds
-    them, or invites them.
+    A caller who is not an instance administrator sees themselves and the
+    people they share at least one active project with. Installation-wide
+    identity discovery is reserved for administrators. A lead who needs to
+    add someone outside that boundary asks an administrator to add or invite
+    them.
     """
-    if settings.USER_DIRECTORY_SCOPE != "projects":
-        return None
     # An administrator sees everyone, in a session or with their own key. A
     # key bound to one project is a pipeline's credential, whoever owns it:
     # it gets the scoped view.
     unbound = _api_key_bound_project(current_user) is None
     if unbound and getattr(current_user.role, "value", current_user.role) == UserRole.ADMIN.value:
         return None
-    mine = select(ProjectMember.project_id).where(ProjectMember.user_id == current_user.id)
+    mine = (
+        select(ProjectMember.project_id)
+        .join(Project, ProjectMember.project_id == Project.id)
+        .where(ProjectMember.user_id == current_user.id, Project.is_active.is_(True))
+    )
     colleagues = select(ProjectMember.user_id).where(ProjectMember.project_id.in_(mine))
     return or_(User.id == current_user.id, User.id.in_(colleagues))
 
 
-async def _projects_a_scoped_caller_may_read_about(db: AsyncSession, current_user: User, user_id: uuid.UUID):
-    """The caller's own projects when their directory view is scoped, else ``None``.
+async def _projects_a_caller_may_read_about(db: AsyncSession, current_user: User, user_id: uuid.UUID):
+    """The caller's active projects, or ``None`` for an instance administrator.
 
     What one person's memberships and access history say is which projects
-    they are in and who changed that. With ``USER_DIRECTORY_SCOPE=projects``
-    a lead learns that only for the projects they are in themselves, and only
-    about a person they can see in the directory: anyone else reads as not
-    found, as on ``GET /users/{id}``.
+    they are in and who changed that. A lead learns that only for active
+    projects they are in themselves, and only about a person they can see in
+    the directory: anyone else reads as not found, as on ``GET /users/{id}``.
     """
     scope = _directory_scope_for(current_user)
     if scope is None:
@@ -365,7 +366,11 @@ async def _projects_a_scoped_caller_may_read_about(db: AsyncSession, current_use
     visible = (await db.execute(select(User.id).where(User.id == user_id, scope))).scalar_one_or_none()
     if visible is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    return select(ProjectMember.project_id).where(ProjectMember.user_id == current_user.id)
+    return (
+        select(ProjectMember.project_id)
+        .join(Project, ProjectMember.project_id == Project.id)
+        .where(ProjectMember.user_id == current_user.id, Project.is_active.is_(True))
+    )
 
 
 @router.get("/invitations", response_model=list[InvitationSummary])
@@ -393,9 +398,8 @@ async def get_user(
 ):
     """Get a specific user by ID.
 
-    With ``USER_DIRECTORY_SCOPE=projects`` a caller who is not an
-    administrator gets 404 for someone they share no project with, the same
-    answer as for an id that does not exist.
+    A caller who is not an administrator gets 404 for someone they share no
+    active project with, the same answer as for an id that does not exist.
     """
     filters = [User.id == user_id]
     scope = _directory_scope_for(current_user)
@@ -979,11 +983,14 @@ async def get_user_memberships(
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
     """
-    Return all project memberships for a user in a single query.
+    Return the active project memberships the caller may read for a user.
+
+    An instance administrator reads every active membership; other callers
+    read only memberships in their own active projects.
     Replaces the N+1 pattern of fetching each project's members individually.
     """
     filters = [ProjectMember.user_id == user_id, Project.is_active.is_(True)]
-    readable = await _projects_a_scoped_caller_may_read_about(db, current_user, user_id)
+    readable = await _projects_a_caller_may_read_about(db, current_user, user_id)
     if readable is not None:
         filters.append(ProjectMember.project_id.in_(readable))
     result = await db.execute(
@@ -1012,9 +1019,9 @@ async def get_user_access_audit(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD)),
 ):
-    """Return access audit trail for a specific user."""
+    """Return the access audit trail the caller may read for a specific user."""
     from app.services.access_audit_service import get_access_audit_log
-    readable = await _projects_a_scoped_caller_may_read_about(db, current_user, user_id)
+    readable = await _projects_a_caller_may_read_about(db, current_user, user_id)
     return await get_access_audit_log(db, target_user_id=user_id, limit=limit, within_projects=readable)
 
 

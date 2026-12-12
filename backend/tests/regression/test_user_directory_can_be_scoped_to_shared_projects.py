@@ -1,9 +1,11 @@
-"""The user directory can be limited to people who share a project.
+"""The user directory is limited to people who share an active project.
 
 A QA lead could list every account on the instance: name, e-mail address and
 role. On an instance shared by teams that should not see each other, that is
-a directory of everyone. ``USER_DIRECTORY_SCOPE=projects`` (opt-in) limits a
-non-administrator to themselves and their project colleagues.
+a directory of everyone. A non-administrator is therefore limited to
+themselves and their active-project colleagues. The former
+``USER_DIRECTORY_SCOPE=instance`` value remains accepted for deployment
+compatibility but cannot widen that authorization boundary.
 """
 from __future__ import annotations
 
@@ -37,13 +39,17 @@ async def world():
             db.add(row)
             return row
 
-        people = {name: user(name) for name in ("ada", "bob", "cy", "dee")}
+        people = {name: user(name) for name in ("ada", "bob", "cy", "dee", "eve")}
         people["lead"] = user("lead", UserRole.QA_LEAD)
         people["admin"] = user("admin", UserRole.ADMIN)
         alpha, beta = (Project(id=uuid.uuid4(), name=n, slug=n) for n in ("alpha", "beta"))
-        db.add_all([alpha, beta])
+        archived = Project(id=uuid.uuid4(), name="archived", slug="archived", is_active=False)
+        db.add_all([alpha, beta, archived])
         await db.flush()
-        for name, project in (("lead", alpha), ("ada", alpha), ("bob", alpha), ("cy", beta), ("dee", beta)):
+        for name, project in (
+            ("lead", alpha), ("ada", alpha), ("bob", alpha), ("cy", beta), ("dee", beta),
+            ("lead", archived), ("eve", archived),
+        ):
             db.add(ProjectMember(id=uuid.uuid4(), user_id=people[name].id, project_id=project.id))
         await db.commit()
         yield db, people
@@ -57,16 +63,22 @@ async def _listed(db, caller) -> set[str]:
     return {row.username for row in rows}
 
 
-async def test_by_default_a_lead_sees_every_account(world, monkeypatch):
+async def test_legacy_instance_scope_cannot_widen_a_leads_directory(world, monkeypatch):
     db, people = world
     monkeypatch.setattr(settings, "USER_DIRECTORY_SCOPE", "instance")
-    assert await _listed(db, people["lead"]) == set(people)
+    assert await _listed(db, people["lead"]) == {"lead", "ada", "bob"}
 
 
 async def test_scoped_a_lead_sees_themselves_and_their_project_colleagues(world, monkeypatch):
     db, people = world
     monkeypatch.setattr(settings, "USER_DIRECTORY_SCOPE", "projects")
     assert await _listed(db, people["lead"]) == {"lead", "ada", "bob"}
+
+
+async def test_an_inactive_shared_project_does_not_expose_a_colleague(world, monkeypatch):
+    db, people = world
+    monkeypatch.setattr(settings, "USER_DIRECTORY_SCOPE", "projects")
+    assert "eve" not in await _listed(db, people["lead"])
 
 
 async def test_scoped_the_count_header_matches_what_is_listed(world, monkeypatch):
