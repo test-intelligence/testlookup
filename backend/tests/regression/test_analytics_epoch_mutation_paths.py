@@ -616,8 +616,10 @@ async def test_ws_events_route_bumps_when_it_closes_a_run(journal, monkeypatch, 
         "app.services.ingestion_rate_limit.enforce_live_event_rate_limit", _noop
     )
     monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=project),
+        "app.routers.live.get_live_event_api_key_context",
+        AsyncMock(
+            return_value=SimpleNamespace(project_id=project, api_key_name="ci")
+        ),
     )
     monkeypatch.setattr(
         "app.services.live_event_authz.resolve_run_project",

@@ -26,11 +26,10 @@ Two things differ from the SDK, because this endpoint is one event per call:
   Without one, ``run_start`` and ``run_complete`` use the admission's content
   identity -- each happens once per run -- and every other event gets a fresh
   id, because two executions of one test can send byte-identical results.
-* The session id is cached in Redis, per project and run. The full path costs
-  two SELECTs; paying that for every single event would bring back the
-  per-event database load the credential cache exists to avoid (see
-  ``live_event_authz``). Only ``run_start``, ``run_complete``, a run's first
-  event and a cache miss touch the database.
+* The session id is cached in Redis, per project and run. Credential state is
+  still verified for every request, but only ``run_start``, ``run_complete``,
+  a run's first event and a session-cache miss pay the adapter's additional
+  database work.
 
 The adapter only stages. The route commits and then calls :func:`after_commit`,
 which finalises a closed run in Redis and keeps the session cache -- the stream
@@ -174,13 +173,12 @@ async def _api_key_name(db: AsyncSession, api_key: Optional[str]) -> Optional[st
     """
     if not api_key:
         return None
-    import hashlib
-
     from sqlalchemy import select
 
+    from app.core.security import hash_token
     from app.models.postgres import ApiKey
 
-    digest = hashlib.sha256(api_key.encode()).hexdigest()
+    digest = hash_token(api_key)
     return (
         await db.execute(select(ApiKey.name).where(ApiKey.key_hash == digest))
     ).scalar_one_or_none()

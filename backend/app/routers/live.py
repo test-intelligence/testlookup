@@ -26,13 +26,13 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.agent_principals import is_agent
 from app.core.deps import (
     get_accessible_project_ids,
-    get_streaming_api_key_context,
+    get_live_event_api_key_context,
 )
 from app.core import session_tokens
 from app.core.session_tokens import SessionTokenRefused, authenticate_access_token
@@ -75,6 +75,9 @@ class WsSession:
     token: str = field(default="", repr=False)
     checked_at: float = 0.0
 
+    def seconds_until_recheck(self) -> float:
+        return WS_REVALIDATE_SECONDS - (time.monotonic() - self.checked_at)
+
 router = APIRouter(prefix="/ws", tags=["Live Reporting"])
 
 # The monotonic clock's tick (15.6 ms on Windows, ~1 ns on Linux). A flush timer is
@@ -88,11 +91,20 @@ class _PacedSocket:
     """One registered socket's pacer and its pending flush (W25e E-2, contract §1.2)."""
     project_id: str
     pacer: LiveFramePacer
+    session: Optional[WsSession] = None
     flush_handle: Optional[asyncio.TimerHandle] = None
     flush_task: Optional[asyncio.Task[None]] = None
     # True while a data frame is being sent: one send at a time per socket. A send slower
     # than the interval keeps folding into the pacer instead of stacking concurrent sends.
     sending: bool = False
+
+    def may_deliver(self) -> bool:
+        if self.session is None or not self.session.token:
+            return True
+        return self.session.seconds_until_recheck() > 0 and (
+            not self.session.token_exp
+            or time.time() <= self.session.token_exp + WS_TOKEN_GRACE_SECONDS
+        )
 
 # ── Connection manager ─────────────────────────────────────────────────────
 
@@ -228,7 +240,8 @@ class ConnectionManager:
             pass
 
     def register(
-        self, project_id: str, websocket: WebSocket, protocol: int = LIVE_PROTOCOL_LEGACY
+        self, project_id: str, websocket: WebSocket, protocol: int = LIVE_PROTOCOL_LEGACY,
+        *, session: Optional[WsSession] = None,
     ) -> None:
         """Register an already-accepted, authenticated socket in the broadcast channel.
 
@@ -240,7 +253,7 @@ class ConnectionManager:
         previous = self._paced.pop(websocket, None)
         if previous is not None:
             self._cancel_flush(previous)
-        self._paced[websocket] = _PacedSocket(project_id, LiveFramePacer(protocol))
+        self._paced[websocket] = _PacedSocket(project_id, LiveFramePacer(protocol), session)
         self._publish_active_total()
         logger.info(f"WS connect: project={project_id} total={len(self._channels[project_id])}")
 
@@ -278,12 +291,21 @@ class ConnectionManager:
             self._paced[websocket] = paced
         return paced
 
-    async def _send_payload(self, project_id: str, websocket: Any, payload: str) -> bool:
-        """One send with the per-send timeout; False when the socket is dead."""
+    async def _send_ready(
+        self, websocket: Any, paced: _PacedSocket,
+        offered: Optional[dict] = None, encoded: Optional[str] = None,
+    ) -> bool:
+        """Send an eligible frame, retaining the backlog while authorization is due."""
+        if self._paced.get(websocket) is not paced or not paced.may_deliver():
+            return True
+        frame = paced.pacer.take_frame()
+        if frame is None:
+            return True
+        payload = encoded if frame is offered and encoded is not None else json.dumps(frame)
+        project_id = paced.project_id
         try:
-            await asyncio.wait_for(
-                websocket.send_text(payload), timeout=settings.WS_BROADCAST_TIMEOUT
-            )
+            async with asyncio.timeout(settings.WS_BROADCAST_TIMEOUT):
+                await websocket.send_text(payload)
             return True
         except asyncio.TimeoutError:
             logger.debug(f"ws_broadcast_timeout project_id={project_id}")
@@ -310,7 +332,7 @@ class ConnectionManager:
 
     def _schedule_flush(self, websocket: Any, paced: _PacedSocket) -> None:
         """Arm the socket's flush timer for when its pacer can hand out the next frame."""
-        if paced.sending or paced.flush_handle is not None:
+        if paced.sending or paced.flush_handle is not None or not paced.may_deliver():
             return
         if paced.flush_task is not None and not paced.flush_task.done():
             return
@@ -320,6 +342,11 @@ class ConnectionManager:
         paced.flush_handle = asyncio.get_running_loop().call_later(
             delay + _CLOCK_TICK_SECONDS, self._start_flush, websocket, paced
         )
+
+    def resume_delivery(self, websocket: WebSocket) -> None:
+        paced = self._paced.get(websocket)
+        if paced is not None:
+            self._schedule_flush(websocket, paced)
 
     def _start_flush(self, websocket: Any, paced: _PacedSocket) -> None:
         paced.flush_handle = None
@@ -335,16 +362,14 @@ class ConnectionManager:
         if paced.sending:  # an inline send is in flight; its completion re-arms the timer
             paced.flush_task = None
             return
-        frame = paced.pacer.take_frame()
-        if frame is not None:
-            paced.sending = True
-            try:
-                sent = await self._send_payload(paced.project_id, websocket, json.dumps(frame))
-            finally:
-                paced.sending = False
-            if not sent:
-                await self._drop_dead(paced.project_id, websocket)
-                return
+        paced.sending = True
+        try:
+            sent = await self._send_ready(websocket, paced)
+        finally:
+            paced.sending = False
+        if not sent:
+            await self._drop_dead(paced.project_id, websocket)
+            return
         if self._paced.get(websocket) is paced:
             paced.flush_task = None
             self._schedule_flush(websocket, paced)
@@ -360,30 +385,28 @@ class ConnectionManager:
         if not channel:
             return
         payload = json.dumps(message)  # today's encoding: the inline frame's bytes are unchanged
-        sends: list[tuple[Any, _PacedSocket, str]] = []
+        sends: list[tuple[Any, _PacedSocket]] = []
         for ws in list(channel):
             paced = self._paced_for(project_id, ws)
             paced.pacer.offer(message)
-            if paced.sending:
-                continue  # the in-flight send re-arms the timer when it completes
-            frame = paced.pacer.take_frame()
-            if frame is None:
+            if paced.sending or not paced.may_deliver():
+                continue
+            if paced.pacer.due_in():
                 self._schedule_flush(ws, paced)
                 continue
-            data = payload if frame is message else json.dumps(frame)
             paced.sending = True  # before any await: a concurrent caller buffers
-            sends.append((ws, paced, data))
+            sends.append((ws, paced))
         if not sends:
             return
         try:
             results = await asyncio.gather(
-                *(self._send_payload(project_id, ws, data) for ws, _paced, data in sends),
+                *(self._send_ready(ws, paced, message, payload) for ws, paced in sends),
                 return_exceptions=True,
             )
         finally:
-            for _ws, paced, _data in sends:
+            for _ws, paced in sends:
                 paced.sending = False
-        for (ws, paced, _data), sent in zip(sends, results):
+        for (ws, paced), sent in zip(sends, results):
             if sent is True:
                 if self._paced.get(ws) is paced:
                     self._schedule_flush(ws, paced)  # anything folded during the send
@@ -403,13 +426,9 @@ class ConnectionManager:
             paced.pacer.offer(event)
         if paced.sending:
             return
-        frame = paced.pacer.take_frame()
-        if frame is None:
-            self._schedule_flush(websocket, paced)
-            return
         paced.sending = True
         try:
-            sent = await self._send_payload(project_id, websocket, json.dumps(frame))
+            sent = await self._send_ready(websocket, paced)
         finally:
             paced.sending = False
         if not sent:
@@ -467,17 +486,16 @@ async def _validate_token_and_membership(
     # get_current_user applies to a header JWT, including the revocation
     # denylist, the per-user cutoff and the temporary-password block. This
     # runs at the handshake and again on every ``refresh`` message.
-    async with AsyncSessionLocal() as db:
-        try:
+    try:
+        async with AsyncSessionLocal() as db:
             user, exp_epoch = await authenticate_access_token(token, db)
-        except SessionTokenRefused as refused:
-            return None, None, _WS_CLOSE_FOR_REFUSAL.get(
-                refused.reason, (4401, "Invalid token")
-            )
-
-        accessible = await get_accessible_project_ids(db, user)
-        if accessible is not None and project_uuid not in accessible:
-            return None, None, (4403, "Not a member of this project")
+            accessible = await get_accessible_project_ids(db, user)
+            if accessible is not None and project_uuid not in accessible:
+                return None, None, (4403, "Not a member of this project")
+    except SessionTokenRefused as refused:
+        return None, None, _WS_CLOSE_FOR_REFUSAL.get(refused.reason, (4401, "Invalid token"))
+    except SQLAlchemyError:
+        return None, None, _WS_CLOSE_FOR_REFUSAL[session_tokens.REASON_REVOCATION_UNAVAILABLE]
 
     return user, exp_epoch, None
 
@@ -549,7 +567,7 @@ async def _authenticate_ws(
         last_event_id=last_event_id,
         protocol=protocol,
         token=msg["token"],
-        checked_at=time.time(),
+        checked_at=time.monotonic(),
     )
 
 
@@ -557,21 +575,19 @@ async def _recheck_open_socket(session: WsSession, project_id: str) -> Optional[
     """Check an open socket's token and project access again.
 
     ``None`` when the socket may stay open, else the ``(code, reason)`` to
-    close it with. Runs at most once per ``WS_REVALIDATE_SECONDS``. When the
-    server cannot check (the revocation store is unreachable, code 1013) the
-    socket stays open and the check is tried again at the next interval: an
-    outage must not disconnect every viewer.
+    close it with. Runs at most once per ``WS_REVALIDATE_SECONDS``. Every
+    refusal fails closed, including code 1013 when the server cannot verify
+    revocation state; an unverified socket must not receive project data.
     """
-    if not session.token or time.time() - session.checked_at < WS_REVALIDATE_SECONDS:
+    if not session.token or session.seconds_until_recheck() > 0:
         return None
-    session.checked_at = time.time()
     try:
         project_uuid = _uuid.UUID(project_id)
     except ValueError:
         return 4400, "Invalid project_id"
     _user, _exp, refusal = await _validate_token_and_membership(session.token, project_uuid)
-    if refusal is None or refusal[0] == 1013:
-        return None
+    if refusal is None:
+        session.checked_at = time.monotonic()
     return refusal
 
 
@@ -822,7 +838,7 @@ async def live_updates(websocket: WebSocket, project_id: str):
                         "sessions": project_sessions,
                         "sequence_id": high_water,
                     })
-                manager.register(project_id, websocket, protocol=session.protocol)
+                manager.register(project_id, websocket, protocol=session.protocol, session=session)
                 await manager.send_replay(project_id, websocket, replay)
 
         # Keep connection alive with ping/pong + periodic token-expiry checks.
@@ -830,6 +846,7 @@ async def live_updates(websocket: WebSocket, project_id: str):
             # Expiry check runs on every iteration (cheap — just clock math).
             if session.token_exp and time.time() > session.token_exp + WS_TOKEN_GRACE_SECONDS:
                 close_reason_for_audit = "token_expired"
+                manager.disconnect(project_id, websocket)
                 await websocket.close(code=4401, reason="Token expired — reconnect")
                 break
 
@@ -838,11 +855,14 @@ async def live_updates(websocket: WebSocket, project_id: str):
             no_longer_allowed = await _recheck_open_socket(session, project_id)
             if no_longer_allowed is not None:
                 close_reason_for_audit = f"revalidation_failed:{no_longer_allowed[1]}"
+                manager.disconnect(project_id, websocket)
                 await websocket.close(code=no_longer_allowed[0], reason=no_longer_allowed[1])
                 break
+            manager.resume_delivery(websocket)
 
             try:
-                data = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+                timeout = min(30.0, session.seconds_until_recheck()) if session.token else 30.0
+                data = await asyncio.wait_for(websocket.receive_text(), timeout=max(0.0, timeout))
                 try:
                     msg = json.loads(data)
                 except json.JSONDecodeError:
@@ -859,23 +879,26 @@ async def live_updates(websocket: WebSocket, project_id: str):
                         close_reason_for_audit = "invalid_project_on_refresh"
                         await websocket.close(code=4400, reason="Invalid project_id")
                         break
+                    session.checked_at = float("-inf")
                     user, exp_epoch, err = await _validate_token_and_membership(
                         msg["token"], proj_uuid
                     )
                     if err is not None or user is None or exp_epoch is None:
                         code, reason = err if err is not None else (4401, "Refresh failed")
                         close_reason_for_audit = f"refresh_failed:{reason}"
+                        manager.disconnect(project_id, websocket)
                         await websocket.close(code=code, reason=reason)
                         break
                     session.user_id = user.id
                     session.user_name = user.username
                     session.token_exp = exp_epoch
                     session.token = msg["token"]
-                    session.checked_at = time.time()
+                    session.checked_at = time.monotonic()
+                    manager.resume_delivery(websocket)
                     await websocket.send_json({"type": "refreshed", "exp": exp_epoch})
             except asyncio.TimeoutError:
-                # Server-side heartbeat (and the next loop iteration re-checks expiry).
-                await websocket.send_json({"type": "ping"})
+                if not session.token or session.seconds_until_recheck() > 0:
+                    await websocket.send_json({"type": "ping"})
 
     except WebSocketDisconnect:
         pass  # close_reason_for_audit stays "client_disconnect"
@@ -953,9 +976,9 @@ async def ingest_live_event(
 ):
     """
     Receive a live test execution event from a test runner.
-    This endpoint is a thin producer — it enqueues the event to Redis Streams
-    and returns 202 immediately (~1ms). The actual processing happens
-    asynchronously in the LiveEventStreamConsumer background task.
+    After authenticating the event, this endpoint enqueues it to Redis Streams
+    and returns 202. The actual processing happens asynchronously in the
+    LiveEventStreamConsumer background task.
 
     Supported event types:
       - run_start:    {type, project_id, build_number, total_tests}
@@ -983,9 +1006,7 @@ async def ingest_live_event(
     from app.db.mongo import Collections, get_mongo_db
     from app.services.live_event_authz import (
         RunProjectBindingUnavailable,
-        cached_streaming_project,
         remember_run_project,
-        remember_streaming_project,
         resolve_run_project,
     )
     from app.services.ingestion_sanitization import (
@@ -1002,8 +1023,8 @@ async def ingest_live_event(
         raise HTTPException(400, detail=str(exc)) from exc
 
     # Re-audit M3: shed load before touching Redis at all. Every other step on
-    # this route writes to Redis (the run binding, the credential cache, the
-    # run's counters, the stream itself), and this was the one ingest path
+    # this route writes to Redis (the run binding, the run's counters, the
+    # stream itself), and this was the one ingest path
     # with no backpressure gate, so it kept admitting events while Redis
     # approached OOM.
     from app.services.ingestion_backpressure import enforce_redis_memory_backpressure
@@ -1012,30 +1033,18 @@ async def ingest_live_event(
 
     # ── Authenticate, and derive the tenant rather than trusting the body ──
     bound_project_id: Optional[str] = None
-    # Names the auto-created live session (re-audit N14): the key's own name
-    # when the full check ran. A credential-cache hit does not carry it, so it
-    # stays None and the adapter looks it up if the event creates a session.
+    # Names the auto-created live session (re-audit N14): the key's own name.
     api_key_name: Optional[str] = None
     if x_api_key:
         # Project-scoped, stream:write, hashed at rest. The project comes from
         # the key, so a caller cannot address another tenant at all.
         #
-        # This endpoint is one event per call, so the full check (two SELECTs
-        # plus a last_used_at UPDATE) cannot run per event against a pool of
-        # three connections per worker. Verify properly on a miss, then cache
-        # the ANSWER for a few seconds; a miss degrades to the full check, so
-        # Redis being unavailable slows this path down, it does not open it.
-        bound_project_id = await cached_streaming_project(x_api_key)
-        if not bound_project_id:
-            stream_ctx = await get_streaming_api_key_context(
-                db=db, x_api_key=x_api_key
-            )
-            bound_project_id = str(stream_ctx.project_id)
-            api_key_name = getattr(stream_ctx, "api_key_name", None) or api_key_name
-            # An agent's delegated grants and its sponsor's permissions must
-            # both be current for each event.
-            if not is_agent(stream_ctx.user):
-                await remember_streaming_project(x_api_key, bound_project_id)
+        # Mutable authorization state must be checked for every event. A cached
+        # project mapping is tenant metadata, not proof that the key, its owner,
+        # an agent sponsor, or the project is still allowed to write.
+        stream_ctx = await get_live_event_api_key_context(db=db, x_api_key=x_api_key)
+        bound_project_id = str(stream_ctx.project_id)
+        api_key_name = getattr(stream_ctx, "api_key_name", None) or api_key_name
     elif x_webhook_secret:
         if settings.LIVE_EVENTS_REQUIRE_PROJECT_KEY:
             raise HTTPException(

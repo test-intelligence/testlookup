@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 42 case IDs across them: 24 P0 and 18 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 77 cases: 59 P0 and 18 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 43 case IDs across them: 24 P0 and 19 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 78 cases: 59 P0 and 19 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 

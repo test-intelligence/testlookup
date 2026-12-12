@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 
 pytest.importorskip("asyncpg")
 
@@ -46,6 +47,7 @@ def _env(monkeypatch):
     # tests set up. Unreachable = the Redis-only behaviour they were written
     # for; the durable path has its own tests (test_durable_token_revocation).
     monkeypatch.setattr(token_revocation, "_durable_execute", _durable_unreachable)
+    monkeypatch.setattr(token_revocation.settings, "APP_ENV", "development")
     monkeypatch.setattr(token_revocation.settings, "AUTH_REVOCATION_FAIL_OPEN", False)
     monkeypatch.setattr(deps, "decode_token", lambda _t: dict(_PAYLOAD))
     redis = _HealthyRedis()
@@ -133,13 +135,27 @@ async def test_streaming_context_reports_api_key_without_binding_the_project():
     """Streaming is API-key only; it must report the kind but keep its project
     binding on the context, not on the user (unchanged behaviour)."""
     project_id = uuid.uuid4()
-    ctx = await deps.get_streaming_api_key_context(
-        db=_fake_db(_api_key(project_id, scopes=["stream:write"]), _user()),
-        x_api_key="raw-key",
-    )
+    db = _fake_db(_api_key(project_id, scopes=["stream:write"]), _user())
+    ctx = await deps.get_streaming_api_key_context(db=db, x_api_key="raw-key")
     assert ctx.project_id == project_id
     assert deps.credential_kind(ctx.user) == deps.CREDENTIAL_KIND_API_KEY
     assert deps._api_key_bound_project(ctx.user) is None
+    key_query = str(db.execute.await_args_list[0].args[0])
+    assert "projects.is_active IS true" in key_query
+
+
+@pytest.mark.asyncio
+async def test_streaming_context_filters_out_an_archived_project_key():
+    db = _fake_db(None)
+
+    with pytest.raises(HTTPException) as exc:
+        await deps.get_streaming_api_key_context(db=db, x_api_key="raw-key")
+
+    assert exc.value.status_code == 401
+    assert exc.value.detail == "Invalid API key"
+    key_query = str(db.execute.await_args_list[0].args[0])
+    assert "api_keys.project_id IS NULL OR api_keys.project_id IN" in key_query
+    assert "projects.is_active IS true" in key_query
 
 
 def test_unauthenticated_user_object_reports_none():

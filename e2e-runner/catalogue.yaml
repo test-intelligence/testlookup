@@ -328,6 +328,19 @@
     "oracle": "Each advertised native format has its own required result. The waited receipt resolves to the owned project and build with exact leaf names and statuses."
   },
   {
+    "id": "TL-CLI-006",
+    "title": "Factory shadow verification preserves advisory failure and replays one durable receipt",
+    "journey": "J02",
+    "priority": "P1",
+    "role": "QA_LEAD",
+    "area": "ingestion",
+    "layer": "CLI + API",
+    "use_case": "UC-002",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "A mismatched synthetic deployment proof prevents upload. Protected JUnit failure stays advisory with matching persisted cases, exact replay returns the same run and task, and changed report bytes conflict."
+  },
+  {
     "id": "TL-CLI-004",
     "title": "Jenkins-context CLI upload keeps producer failure separate from receipt replay",
     "journey": "J02",

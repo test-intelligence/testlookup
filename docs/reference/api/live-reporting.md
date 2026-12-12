@@ -9,9 +9,9 @@ Generated from tracked source by `scripts/generate_reference.py`. Do not edit by
 Ingest Live Event
 
 Receive a live test execution event from a test runner.
-This endpoint is a thin producer — it enqueues the event to Redis Streams
-and returns 202 immediately (~1ms). The actual processing happens
-asynchronously in the LiveEventStreamConsumer background task.
+After authenticating the event, this endpoint enqueues it to Redis Streams
+and returns 202. The actual processing happens asynchronously in the
+LiveEventStreamConsumer background task.
 
 Supported event types:
   - run_start:    {type, project_id, build_number, total_tests}
@@ -36,7 +36,7 @@ key server-side and a caller cannot name someone else's. Legacy: the shared
 it could previously inject fabricated results into ANY project. Set
 ``LIVE_EVENTS_REQUIRE_PROJECT_KEY=true`` to refuse it outright.
 
-Source: [backend/app/routers/live.py:946](../../../backend/app/routers/live.py#L946).
+Source: [backend/app/routers/live.py:969](../../../backend/app/routers/live.py#L969).
 
 Dependency chain: `get_db`.
 

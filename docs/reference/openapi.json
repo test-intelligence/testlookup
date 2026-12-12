@@ -66972,7 +66972,7 @@
     },
     "/api/v1/auth/users": {
       "get": {
-        "description": "Return active users for assignee dropdowns (bounded).\n\nOnly the people the caller works with: users in projects the credential\ncan access, and themselves. An unrestricted admin sees everyone; a\nproject-bound API key sees only members of its bound project.",
+        "description": "Return active users for assignee dropdowns (bounded).\n\nCallers see themselves and users in active projects their credential can\naccess. An unrestricted admin sees all active users. A project-bound API\nkey sees only active members of its bound project while that project is active.",
         "operationId": "list_users_api_v1_auth_users_get",
         "parameters": [
           {
@@ -111100,7 +111100,7 @@
     },
     "/api/v1/users": {
       "get": {
-        "description": "List all users (paginated). Requires QA_LEAD or higher.\n\nThe body stays a bare list (other callers read it); the number of users\nmatching the filters, across every page, is the ``X-Total-Count`` header.",
+        "description": "List users visible to the caller (paginated). Requires QA_LEAD or higher.\n\nThe body stays a bare list (other callers read it); the number of users\nmatching the filters, across every page, is the ``X-Total-Count`` header.\nAn instance administrator sees every person; other callers see themselves\nand people with whom they share an active project.",
         "operationId": "list_users_api_v1_users_get",
         "parameters": [
           {
@@ -111714,7 +111714,7 @@
     },
     "/api/v1/users/{user_id}": {
       "get": {
-        "description": "Get a specific user by ID.\n\nWith ``USER_DIRECTORY_SCOPE=projects`` a caller who is not an\nadministrator gets 404 for someone they share no project with, the same\nanswer as for an id that does not exist.",
+        "description": "Get a specific user by ID.\n\nA caller who is not an administrator gets 404 for someone they share no\nactive project with, the same answer as for an id that does not exist.",
         "operationId": "get_user_api_v1_users__user_id__get",
         "parameters": [
           {
@@ -111852,7 +111852,7 @@
     },
     "/api/v1/users/{user_id}/access-audit": {
       "get": {
-        "description": "Return access audit trail for a specific user.",
+        "description": "Return the access audit trail the caller may read for a specific user.",
         "operationId": "get_user_access_audit_api_v1_users__user_id__access_audit_get",
         "parameters": [
           {
@@ -112214,7 +112214,7 @@
     },
     "/api/v1/users/{user_id}/memberships": {
       "get": {
-        "description": "Return all project memberships for a user in a single query.\nReplaces the N+1 pattern of fetching each project's members individually.",
+        "description": "Return the active project memberships the caller may read for a user.\n\nAn instance administrator reads every active membership; other callers\nread only memberships in their own active projects.\nReplaces the N+1 pattern of fetching each project's members individually.",
         "operationId": "get_user_memberships_api_v1_users__user_id__memberships_get",
         "parameters": [
           {
@@ -113816,7 +113816,7 @@
     },
     "/ws/events/{run_id}": {
       "post": {
-        "description": "Receive a live test execution event from a test runner.\nThis endpoint is a thin producer — it enqueues the event to Redis Streams\nand returns 202 immediately (~1ms). The actual processing happens\nasynchronously in the LiveEventStreamConsumer background task.\n\nSupported event types:\n  - run_start:    {type, project_id, build_number, total_tests}\n  - test_result:  {type, test_name, status, duration_ms, error_message, test_case_id?}\n  - run_complete: {type}\n\nAny event may carry an ``event_id`` (1-200 printable characters, unique\nwithin its run): a POST retried with the same one is counted once. Without\none, ``run_start`` and ``run_complete`` are recognised by their content, and\nevery ``test_result`` is a new result.\n\nWith a project key the run is saved like an SDK run (re-audit N14). Its run\nid can be used again once the run completes: a ``run_start`` begins a new\nrun under it, and any other event for the finished run is refused with 409.\n``test_case_id``, and a ``test_result``'s ``total_tests``, are honoured only\non the legacy path: the SDK stream's events carry neither.\n\nAuthentication (re-audit H1). Preferred: a project-scoped ``X-API-Key``\ncarrying the ``stream:write`` scope — the project is then derived from the\nkey server-side and a caller cannot name someone else's. Legacy: the shared\n``X-Webhook-Secret``, which authenticates a caller but names no tenant, so\nit could previously inject fabricated results into ANY project. Set\n``LIVE_EVENTS_REQUIRE_PROJECT_KEY=true`` to refuse it outright.",
+        "description": "Receive a live test execution event from a test runner.\nAfter authenticating the event, this endpoint enqueues it to Redis Streams\nand returns 202. The actual processing happens asynchronously in the\nLiveEventStreamConsumer background task.\n\nSupported event types:\n  - run_start:    {type, project_id, build_number, total_tests}\n  - test_result:  {type, test_name, status, duration_ms, error_message, test_case_id?}\n  - run_complete: {type}\n\nAny event may carry an ``event_id`` (1-200 printable characters, unique\nwithin its run): a POST retried with the same one is counted once. Without\none, ``run_start`` and ``run_complete`` are recognised by their content, and\nevery ``test_result`` is a new result.\n\nWith a project key the run is saved like an SDK run (re-audit N14). Its run\nid can be used again once the run completes: a ``run_start`` begins a new\nrun under it, and any other event for the finished run is refused with 409.\n``test_case_id``, and a ``test_result``'s ``total_tests``, are honoured only\non the legacy path: the SDK stream's events carry neither.\n\nAuthentication (re-audit H1). Preferred: a project-scoped ``X-API-Key``\ncarrying the ``stream:write`` scope — the project is then derived from the\nkey server-side and a caller cannot name someone else's. Legacy: the shared\n``X-Webhook-Secret``, which authenticates a caller but names no tenant, so\nit could previously inject fabricated results into ANY project. Set\n``LIVE_EVENTS_REQUIRE_PROJECT_KEY=true`` to refuse it outright.",
         "operationId": "ingest_live_event_ws_events__run_id__post",
         "parameters": [
           {

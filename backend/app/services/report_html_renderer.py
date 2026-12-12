@@ -21,8 +21,8 @@ _REC_COLORS = {
 
 def _e(text: Any, max_len: int = 500) -> str:
     """HTML-escape, redact PII, and truncate."""
-    from app.services.privacy_service import sanitize_for_report
-    s = html.escape(sanitize_for_report(str(text or "")))
+    from app.services.privacy_service import sanitize_cell_for_report
+    s = html.escape(sanitize_cell_for_report(str(text or "")))
     return s[:max_len] + "..." if len(s) > max_len else s
 
 

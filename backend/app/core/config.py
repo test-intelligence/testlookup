@@ -1141,12 +1141,12 @@ class Settings(BaseSettings):
     # signed-in person; an API key is refused. Off by default, because some
     # teams drive these from CI.
     GOVERNANCE_REQUIRES_INTERACTIVE_SESSION: bool = False
-    # Who a QA lead sees in the user directory (GET /api/v1/users and
-    # /users/{id}). "instance" (the default): every account. "projects": only
-    # people they share a project with, and themselves; an administrator
-    # still sees everyone. With "projects" a lead can no longer look up a
-    # colleague to add to a project: an administrator adds or invites them.
-    USER_DIRECTORY_SCOPE: Literal["instance", "projects"] = "instance"
+    # Deprecated compatibility input. The user directory is always limited to
+    # shared active projects for a non-admin; an administrator still sees the
+    # whole instance. Both old values remain accepted so an existing
+    # USER_DIRECTORY_SCOPE=instance deployment still starts, but that value no
+    # longer widens a QA lead's authorization boundary.
+    USER_DIRECTORY_SCOPE: Literal["instance", "projects"] = "projects"
     # The shortest password that may be SET (sign-up, invitation, change,
     # reset). 8 is the floor; a lower value is treated as 8. Existing
     # passwords are not checked against it: people meet it the next time they

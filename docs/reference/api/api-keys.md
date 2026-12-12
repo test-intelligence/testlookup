@@ -14,7 +14,7 @@ ADMIN can filter by project_id to see all keys bound to a project.
 A caller authenticated with a project-bound key sees only keys bound to
 that project, and naming another project is a 403 (re-audit N20).
 
-Source: [backend/app/routers/api_keys.py:339](../../../backend/app/routers/api_keys.py#L339).
+Source: [backend/app/routers/api_keys.py:335](../../../backend/app/routers/api_keys.py#L335).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -141,7 +141,7 @@ project-administration routes a project-bound key may use (run deletion,
 project reset, retention and deletion jobs, member removal, release/phase
 deletion, compliance packs, release-gate policies).
 
-Source: [backend/app/routers/api_keys.py:70](../../../backend/app/routers/api_keys.py#L70).
+Source: [backend/app/routers/api_keys.py:66](../../../backend/app/routers/api_keys.py#L66).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -256,7 +256,7 @@ to that project; ``require_api_key_owner`` refuses the rest (re-audit N20).
 Every revocation is written to the identity trail naming the actor and the
 key's owner, so "who killed this key" has an answer when they differ.
 
-Source: [backend/app/routers/api_keys.py:379](../../../backend/app/routers/api_keys.py#L379).
+Source: [backend/app/routers/api_keys.py:375](../../../backend/app/routers/api_keys.py#L375).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_api_key_owner.<locals>._check`, `require_role.<locals>._check`.
 

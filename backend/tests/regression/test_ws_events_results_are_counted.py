@@ -313,8 +313,10 @@ async def test_a_project_key_event_is_handed_over_and_not_counted_here(live, mon
 
     monkeypatch.setattr("app.services.ws_event_ingest.ingest_one", _admit)
     monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=PROJECT),
+        "app.routers.live.get_live_event_api_key_context",
+        AsyncMock(
+            return_value=SimpleNamespace(project_id=PROJECT, api_key_name="ci")
+        ),
     )
     monkeypatch.setattr(settings, "LIVE_EVENTS_REQUIRE_PROJECT_KEY", True)
 
@@ -383,8 +385,10 @@ def _staged_close(monkeypatch, order: list[str]) -> None:
     monkeypatch.setattr("app.services.ws_event_ingest.ingest_one", _admit)
     monkeypatch.setattr("app.services.ws_event_ingest.after_commit", _after)
     monkeypatch.setattr(
-        "app.services.live_event_authz.cached_streaming_project",
-        AsyncMock(return_value=PROJECT),
+        "app.routers.live.get_live_event_api_key_context",
+        AsyncMock(
+            return_value=SimpleNamespace(project_id=PROJECT, api_key_name="ci")
+        ),
     )
     monkeypatch.setattr(settings, "LIVE_EVENTS_REQUIRE_PROJECT_KEY", True)
 

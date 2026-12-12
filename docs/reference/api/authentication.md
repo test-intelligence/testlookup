@@ -14,7 +14,7 @@ A wrong current password counts toward the same account lockout as a failed
 sign-in, and a locked account answers 429 whatever was typed. Without that,
 a stolen access token could be used to guess the password with no limit.
 
-Source: [backend/app/routers/auth.py:1397](../../../backend/app/routers/auth.py#L1397).
+Source: [backend/app/routers/auth.py:1399](../../../backend/app/routers/auth.py#L1399).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
@@ -1913,9 +1913,9 @@ List Users
 
 Return active users for assignee dropdowns (bounded).
 
-Only the people the caller works with: users in projects the credential
-can access, and themselves. An unrestricted admin sees everyone; a
-project-bound API key sees only members of its bound project.
+Callers see themselves and users in active projects their credential can
+access. An unrestricted admin sees all active users. A project-bound API
+key sees only active members of its bound project while that project is active.
 
 Source: [backend/app/routers/auth.py:1364](../../../backend/app/routers/auth.py#L1364).
 
