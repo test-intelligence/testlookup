@@ -1,7 +1,6 @@
 """API Key management — generate, list, revoke scoped PATs."""
 from __future__ import annotations
 
-import hashlib
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -22,6 +21,7 @@ from app.core.deps import (
     require_role,
     takes_scoped_key_writes,
 )
+from app.core.security import hash_token as _hash_key
 from app.db.postgres import get_db
 from app.models.postgres import ApiKey, Project, User, UserRole
 from app.models.schemas import ApiKeyCreate, ApiKeyCreatedResponse, ApiKeyResponse
@@ -30,10 +30,6 @@ from app.services.activity.service import ActorRef, record as record_activity
 from app.services.live_event_authz import forget_streaming_key_hash
 
 router = APIRouter(prefix="/api/v1/keys", tags=["API Keys"])
-
-
-def _hash_key(raw_key: str) -> str:
-    return hashlib.sha256(raw_key.encode()).hexdigest()
 
 
 def _normalize_scopes(scopes: list[str] | tuple[str, ...] | str | None) -> list[str]:

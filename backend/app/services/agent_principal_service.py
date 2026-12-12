@@ -13,7 +13,6 @@ and after.
 """
 from __future__ import annotations
 
-import hashlib
 import re
 import secrets
 import uuid
@@ -35,7 +34,7 @@ from app.core.agent_principals import (
     sponsor_is_usable,
 )
 from app.core.permissions import AGENT_FORBIDDEN, Permission
-from app.core.security import get_password_hash
+from app.core.security import get_password_hash, hash_token
 from app.models.postgres import (
     AgentPermissionGrant,
     ApiKey,
@@ -445,7 +444,7 @@ async def mint_agent_key(
         user_id=agent.id,
         project_id=project_id,
         name=name.strip(),
-        key_hash=hashlib.sha256(raw_key.encode()).hexdigest(),
+        key_hash=hash_token(raw_key),
         key_hint=raw_key[:8] + "...",
         scopes=wanted,
         expires_at=expires_at,

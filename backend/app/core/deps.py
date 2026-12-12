@@ -1,5 +1,4 @@
 """Dependencies for FastAPI (authentication, authorisation, webhook security)."""
-import hashlib
 import hmac
 import logging
 import uuid
@@ -15,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import credential_context
 from app.core.config import settings
 from app.core.request_path import routed_path
-from app.core.security import ExpiredSignatureError, JWTError, decode_token
+from app.core.security import ExpiredSignatureError, JWTError, decode_token, hash_token
 from app.db.postgres import get_db
 from app.core.agent_principals import (
     AGENT_CREDENTIAL_REFUSED,
@@ -868,7 +867,7 @@ async def _refuse_unusable_agent_key(db: AsyncSession, user: User, api_key: ApiK
 
 async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
     """Validate an API key from the X-API-Key header and return context."""
-    key_hash = hashlib.sha256(raw_key.encode()).hexdigest()
+    key_hash = hash_token(raw_key)
     result = await db.execute(
         select(ApiKey).where(ApiKey.key_hash == key_hash)
     )
@@ -1113,7 +1112,7 @@ async def _authenticate_streaming_api_key(
             detail="Streaming requires an X-API-Key header",
         )
 
-    key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
+    key_hash = hash_token(x_api_key)
     # Keep user-scoped keys visible so they receive the established, explicit
     # project-binding refusal below. A scoped key is authentication for live
     # writes only while its project is active; filtering here makes archival

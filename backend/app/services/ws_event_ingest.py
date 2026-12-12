@@ -173,13 +173,12 @@ async def _api_key_name(db: AsyncSession, api_key: Optional[str]) -> Optional[st
     """
     if not api_key:
         return None
-    import hashlib
-
     from sqlalchemy import select
 
+    from app.core.security import hash_token
     from app.models.postgres import ApiKey
 
-    digest = hashlib.sha256(api_key.encode()).hexdigest()
+    digest = hash_token(api_key)
     return (
         await db.execute(select(ApiKey.name).where(ApiKey.key_hash == digest))
     ).scalar_one_or_none()
