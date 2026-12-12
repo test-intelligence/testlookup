@@ -18,6 +18,8 @@ scripts/**
 !scripts/release
 scripts/release/**
 !scripts/release/release_manifest.py
+!scripts/release/factory_scenarios.py
+!scripts/release/factory_shadow.py
 !scripts/requirements-build.txt
 !e2e-runner
 !e2e-runner/**
