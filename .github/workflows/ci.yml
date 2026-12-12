@@ -1,9 +1,27 @@
 name: TestLookup — CI/CD
 
 on:
-  # Documentation-only changes skip this workflow entirely — nothing in the ~17
-  # jobs below can be affected by prose. Markdown is still validated: docs.yml
-  # runs the Mermaid parser over every tracked markdown file.
+  # A change that touches only documentation or QA records needs none of the
+  # ~17 jobs below — nothing in them can be affected by prose. Markdown is
+  # still validated: docs.yml runs the Mermaid parser over every tracked
+  # markdown file.
+  #
+  # The two events reach that in different ways (TL-O06):
+  #
+  #   push          ``paths-ignore`` keeps the workflow from starting at all.
+  #   pull_request  NO path filter. A workflow that a path filter skips
+  #                 reports nothing, so the checks the ``main`` ruleset
+  #                 requires stayed "expected" and a documentation-only pull
+  #                 request could never merge. The workflow now always
+  #                 starts; the ``changes`` job classifies the changed paths
+  #                 and every other job is skipped when they are all
+  #                 documentation or QA records. A skipped job reports, and
+  #                 that satisfies a required check.
+  #
+  # The ``paths-ignore`` list under ``push`` is the single definition of
+  # "documentation or QA records". scripts/ci_policy.py reads it for the
+  # ``changes`` job (from the base revision, so a pull request cannot widen
+  # the rule that judges it) and scripts/push_check.py reads it before a push.
   #
   # Deliberately NOT ``**/*.md``. That glob would also swallow
   # ``docs/reference/**``, whose markdown is GENERATED from Python source
@@ -11,13 +29,10 @@ on:
   # job's reference step. A hand-edit there must still face the drift
   # check, so those paths keep triggering the full run.
   #
-  # The list is spelled out twice rather than shared through a YAML anchor:
-  # GitHub Actions does not reliably expand anchors, and a parse failure here
-  # takes down every job.
-  #
   # Keep the two trigger blocks below free of comments. scripts/test_quality_gate.py
   # matches them literally to simulate a dispatch-only CI, and a comment inside
-  # them breaks that check — which is how this very edit was caught.
+  # them breaks that check — which is how the edit that added ``paths-ignore``
+  # was caught.
   push:
     branches: [main, develop]
     paths-ignore:
@@ -26,10 +41,6 @@ on:
       - '*.md'
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'qa/**'
-      - 'CHANGELOG.md'
-      - '*.md'
   # Manual escape hatch. On 2026-08-06 GitHub silently dispatched NO workflow
   # runs for PR #456 — Actions enabled, no queue, other branches running
   # normally, correct triggers, and neither reopening the PR nor pushing a new
@@ -71,11 +82,94 @@ env:
 
 jobs:
   # ─────────────────────────────────────────────────────────────
+  # POLICY: which jobs does this change need, and did they pass? (TL-O06)
+  # ─────────────────────────────────────────────────────────────
+  # ``changes`` runs first, on every event, with no condition of its own. It
+  # writes ``full=true`` unless the run is a pull request whose every changed
+  # path is documentation or a QA record; anything it cannot judge is
+  # ``full=true`` (scripts/ci_policy.py).
+  #
+  # Every job a pull request runs carries
+  #
+  #     needs: [changes]
+  #     if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
+  #
+  # ``!cancelled()`` rather than the implicit ``success()``: if ``changes``
+  # itself fails, its output is empty, which is not 'false', and the jobs
+  # RUN. With the implicit condition they would be skipped, a skipped job
+  # satisfies a required check, and a broken classifier would wave every pull
+  # request through untested.
+  changes:
+    name: CI — Change classification
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.classify.outputs.scope }}
+      full: ${{ steps.classify.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # For a pull request this is the merge commit and its two parents.
+          # The first parent is the base the change is judged against, and
+          # the rule list is read from it.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify the changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 scripts/ci_policy.py classify --event "$EVENT_NAME" \
+            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+
+  # The one check that says what the run as a whole decided. It always runs,
+  # also after a failure or a cancellation, and passes only when the
+  # classifier succeeded and every job the ``main`` ruleset requires from this
+  # workflow ended the way the classification allows: ``success`` when the
+  # change needs the jobs, ``success`` or ``skipped`` when it is documentation
+  # or QA records only. A failed, cancelled or missing job fails it.
+  #
+  # Why it exists next to the per-job checks: a job that never started
+  # because the run was cancelled during ``changes`` is reported as skipped,
+  # exactly like a job skipped on purpose, and a ruleset that requires the
+  # jobs one by one cannot tell the two apart. This job can. Once
+  # "CI — Policy result" is a required check in the ``main`` ruleset
+  # (docs/operations/testing.md), that gap is closed. Keep ``needs`` in
+  # step with REQUIRED_JOBS in scripts/ci_policy.py; scripts/test_ci_policy.py
+  # fails if they differ.
+  ci-result:
+    name: CI — Policy result
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      [
+        changes,
+        quality-gate,
+        backend-test,
+        postgres-integration,
+        frontend-test,
+        security-deps,
+      ]
+    if: ${{ always() }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Reconcile the required jobs with the classification
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci_policy.py verdict --summary "$GITHUB_STEP_SUMMARY"
+
+  # ─────────────────────────────────────────────────────────────
   # JOB 0: Guard against floating image tags in k8s manifests
   # ─────────────────────────────────────────────────────────────
   k8s-image-pin-check:
     name: K8s — Forbid :latest image tags
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fail on :latest image tags in k8s/**
@@ -122,6 +216,8 @@ jobs:
   image-manifest-drift:
     name: Images — Manifest drift (compose / k8s / air-gap)
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -172,6 +268,8 @@ jobs:
   quality-gate:
     name: Quality Gates — Cross-cutting invariants
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -203,7 +301,7 @@ jobs:
         # can't accidentally turn the gate into a no-op.
         run: |
           cd scripts
-          python -m pytest test_quality_gate.py test_mypy_ratchet.py test_ci_security.py test_clean_scratch.py test_push_check.py -v
+          python -m pytest test_quality_gate.py test_mypy_ratchet.py test_ci_security.py test_clean_scratch.py test_push_check.py test_ci_policy.py -v
 
       - name: Test the technical backlog build loop
         run: python -m pytest scripts/technical-build-loop/test_build_loop.py -v
@@ -211,6 +309,8 @@ jobs:
   release-runner-test:
     name: Release runner — controllers and native producer oracles
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -275,6 +375,8 @@ jobs:
   mermaid-check:
     name: Docs — Mermaid diagrams
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -315,6 +417,8 @@ jobs:
   docs-diagram-render:
     name: Docs — Diagrams draw and fit
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
 
     defaults:
       run:
@@ -361,6 +465,8 @@ jobs:
   e2e-hermetic:
     name: Frontend — Hermetic journeys (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     timeout-minutes: 60
     strategy:
       matrix:
@@ -410,6 +516,8 @@ jobs:
   visual-regression:
     name: Frontend — Chart visual regression (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     timeout-minutes: 60
     strategy:
       matrix:
@@ -452,6 +560,8 @@ jobs:
   backend-test:
     name: Backend — Test & Lint
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
 
     # Service images come from Google's mirror of Docker Hub (mirror.gcr.io, the
     # mirror the buildx steps already use). ECR Public replaced Docker Hub on
@@ -760,6 +870,8 @@ jobs:
   postgres-integration:
     name: Backend — PostgreSQL/Mongo integration and rollback
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     timeout-minutes: 90
 
     # Mirror, not Docker Hub: see backend-test's services.
@@ -1405,6 +1517,8 @@ jobs:
   frontend-test:
     name: Frontend — Test & Lint
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
 
     defaults:
       run:
@@ -1472,6 +1586,8 @@ jobs:
   mcp-test:
     name: MCP Server — Lint & Validate
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
 
     defaults:
       run:
@@ -1652,6 +1768,8 @@ jobs:
   sdk-cli-test:
     name: SDK & CLI — Test
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     # The Python SDK (client/) and CLI (cli/) have their own test suites that
     # NOTHING ran until now: backend/pytest.ini sets `testpaths = tests` and the
     # backend job runs pytest from ./backend, so client/tests and cli/tests were
@@ -1719,6 +1837,8 @@ jobs:
   java-sdk-test:
     name: Java SDK — Test
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     # The Java client had 29 passing unit tests and NOTHING ran them — the
     # sdk-cli-test job above covers only the Python SDK and CLI. That gap let a
     # real defect ship: `login()` used HttpClient.newHttpClient(), which
@@ -1756,6 +1876,8 @@ jobs:
   go-sdk-test:
     name: Go SDK — Test
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     # client/go shipped a test file that nothing ran. The Java SDK had the same
     # gap (see java-sdk-test) and it let a real defect reach a release, so the
     # rule here is the same: a regression test nobody executes is decoration.
@@ -1784,6 +1906,8 @@ jobs:
   js-sdk-test:
     name: JS SDK — Type-check & Build
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     # client/js has NO test files, so this job does not claim to test it — it
     # type-checks and builds. That is still worth running: the package ships
     # `dist/` compiled from `src/`, so a type error or a broken build reaches
@@ -1837,6 +1961,8 @@ jobs:
   security-deps:
     name: Security — Dependency scan (Trivy fs)
     runs-on: ubuntu-latest
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' }}
     # ~2 min: Trivy install 5 s, DB from cache (one ~1 min download a day),
     # scan ~1 min.
     timeout-minutes: 15
@@ -1884,9 +2010,10 @@ jobs:
   security-images:
     name: Security — Image scan (Trivy, ${{ matrix.name }})
     runs-on: ubuntu-latest
+    needs: [changes]
     # Pull requests (and manual runs) only: pushes to main build and publish
     # through build-images, and release.yml scans the promoted digests.
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: ${{ !cancelled() && needs.changes.outputs.full != 'false' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
     # Skipped in ~20 s unless the PR changes what goes INTO an image (its
     # Dockerfile, dependency manifests, the staged SDKs, this workflow or the
     # acceptance file). When it runs: build with the gha cache 1-3 min

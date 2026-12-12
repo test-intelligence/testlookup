@@ -74,4 +74,23 @@ the same results.
 
 [CI workflow](../../.github/workflows/ci.yml) runs multiple jobs including quality ratchets, image pin/drift checks, package tests/builds and docs validation. Release and deployment workflows have separate credentials, image/provenance and environment requirements. Some expensive queue/large-ingestion proofs are manually selectable workflow inputs; their existence does not imply they run on every commit.
 
+### Which jobs a pull request runs
+
+The CI workflow starts for every pull request to `main`. Its first job, **CI — Change classification**, lists the paths the pull request changes and compares them with the `paths-ignore` list under `push` in the workflow: root-level `*.md`, `CHANGELOG.md` and `qa/**`. `*` does not cross `/`, so Markdown under `docs/`, `user-guide/` or a component folder is not on the list.
+
+| Changed paths | Scope | Jobs that run |
+|---|---|---|
+| Only root-level Markdown or `CHANGELOG.md` | `docs-only` | The two policy jobs; every other CI job is skipped |
+| Only files under `qa/` | `qa-only` | The two policy jobs; every other CI job is skipped |
+| Only paths from the two rows above | `docs-and-qa-only` | The two policy jobs; every other CI job is skipped |
+| Anything else, or a change the classifier cannot judge | `full` | Every job |
+
+The Docs, secret scan and DCO workflows are separate and run as before. A renamed file counts under both its old and its new path. The list is read from the base branch, so a pull request cannot widen the rule that judges it. A classifier that fails skips nothing: the jobs run and the policy result fails.
+
+The last job, **CI — Policy result**, passes when the classifier succeeded and each job the `main` ruleset requires from this workflow ended as the scope allows: `success` for `full`, `success` or `skipped` for the other scopes. A failed, cancelled or missing job fails it. Both jobs are `scripts/ci_policy.py`, and `scripts/test_ci_policy.py` runs the trigger matrix against the workflow file.
+
+A skipped job satisfies a required check, which is what lets a documentation-only pull request merge. It also means a run cancelled during classification leaves the required jobs skipped although nothing was decided. Requiring **CI — Policy result** closes that case, and it is a repository setting that only an owner can change: in Settings, Rules, Rulesets, open the `main` ruleset and add `CI — Policy result` to the required status checks with GitHub Actions as its source. Keep the existing checks. Add it after the check has reported on a pull request, because a required check that nothing reports blocks every merge. An open pull request whose last CI run is older than this job shows the check as expected until it gets a new run.
+
+A push to `main` or `develop` is filtered by `paths-ignore` before the workflow starts, and a manual run executes every job.
+
 For a release, identify the exact source SHA, images/digests, migration head, selected deployment topology, worker queue proof and full representative ingest → persist → analysis → review → report journey. Archive evidence with timestamps and environment, and state mock/offline vs live provider clearly. Evidence recorded for an earlier SHA is not proof for a new one.

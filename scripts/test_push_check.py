@@ -572,8 +572,9 @@ class TestStaleReferencesAreCaught:
 
 
 class TestDocsOnlyPushesSkipTheGate:
-    """Docs merge without tests (standing rule), and CI's paths-ignore already
-    skips its test workflow for them. The gate must skip EXACTLY when CI does:
+    """Docs merge without tests (standing rule), and CI skips its test jobs for
+    them (ci_policy.py decides, from ci.yml's paths-ignore). The gate must skip
+    EXACTLY when CI does:
     skipping more lets an untested change through; skipping less makes the
     bypass variable routine, and a routine bypass protects nothing."""
 
@@ -619,6 +620,29 @@ class TestDocsOnlyPushesSkipTheGate:
     def test_nested_markdown_is_not_docs_only(self, monkeypatch):
         self._diff(monkeypatch, ["architecture/DATABASE_SCHEMA.md"])
         assert push_check.docs_only_change()[0] is False
+
+    def test_a_rename_is_judged_under_both_names(self, monkeypatch):
+        # With rename detection git lists only the new name, and moving
+        # backend/app/x.py to x.md would read as a documentation change.
+        calls = []
+
+        def fake_git(*args):
+            calls.append(args)
+            return 0, "" if args[:1] == ("fetch",) else "x.md\0backend/app/x.py\0"
+        monkeypatch.setattr(push_check, "_git_stdout", fake_git)
+        assert push_check.docs_only_change()[0] is False
+        diff = next(c for c in calls if c[:1] == ("diff",))
+        assert "--no-renames" in diff
+
+    def test_the_decision_is_cis(self, monkeypatch):
+        # One function decides for the hook and for CI's ``changes`` job.
+        seen = []
+        real = push_check.ci_policy.classify_paths
+        monkeypatch.setattr(push_check.ci_policy, "classify_paths",
+                            lambda changed, rules: seen.append(changed) or real(changed, rules))
+        self._diff(monkeypatch, ["README.md"])
+        assert push_check.docs_only_change()[0] is True
+        assert seen == [["README.md"]]
 
     def test_an_empty_diff_runs_the_gate(self, monkeypatch):
         # Nothing to judge is not "only docs"; fail toward running.
@@ -741,7 +765,7 @@ class TestTheCheckListMatchesCI:
 
 class TestTheGateRunsCIsScriptSelfTests:
     """UX redesign P2's DEVELOPER_GUIDE guard count passed this gate and failed
-    CI: CI's "Self-test the quality-gate script" step runs five script test
+    CI: CI's "Self-test the quality-gate script" step runs six script test
     files, and this gate ran none of them (P6)."""
 
     def test_the_gate_runs_the_files_ci_runs(self):

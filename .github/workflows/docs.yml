@@ -1,6 +1,7 @@
 name: TestLookup — Docs
 
-# ci.yml skips documentation-only changes (see its ``paths-ignore``). That would
+# ci.yml runs none of its test jobs for a documentation-only change
+# (``paths-ignore`` on a push, its ``changes`` job on a pull request). That would
 # otherwise leave markdown with NO validation at all, which is backwards: the
 # Mermaid validator reads ``git ls-files -- '*.md' '*.markdown'``, so a prose PR
 # is exactly the change it exists to check.
