@@ -119,6 +119,9 @@ FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916
 WORKDIR /app
 
 # procps provides `pgrep`, used by the Celery beat liveness probe (k8s/base/worker-deployments.yaml)
+# No libpq here: the application reaches PostgreSQL through asyncpg, which
+# speaks the wire protocol itself, so the runtime needs neither the client
+# library nor its development headers.
 # apt-get upgrade takes Debian's security fixes for packages the base image
 # already carries; installing alone never upgrades them (see mcp/Dockerfile and
 # scripts/test_ci_security.py::test_the_debian_runtime_images_take_security_updates).
@@ -130,7 +133,6 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
-    libpq-dev \
     procps \
     && rm -rf /var/lib/apt/lists/*
 
