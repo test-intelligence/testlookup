@@ -180,6 +180,18 @@ def test_search_shows_every_fetched_row_the_real_count_and_the_filter_notes(mcp_
     assert "branch: is not applied to defects" in text
 
 
+def test_global_search_hits_global_search_route(mcp_request):
+    seen = []
+
+    def backend(request):
+        seen.append((request.method, request.url.path, request.url.params.get("q")))
+        return httpx.Response(200, json={"items": [], "total": 0, "entity_counts": {}})
+
+    mcp_request(backend, "global_search", {"query": "checkout"})
+
+    assert seen == [("GET", "/api/v1/search/global", "checkout")]
+
+
 # ── O-06: a share link carries the server's URL and caveat ───────────────────
 
 
