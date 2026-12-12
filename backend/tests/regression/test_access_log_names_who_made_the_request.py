@@ -10,6 +10,7 @@ Now the line carries ``user_id``, ``credential_kind`` and, for an API key,
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi import Depends, FastAPI
@@ -104,11 +105,7 @@ def test_binding_outside_a_request_changes_nothing():
 
 
 def test_every_place_that_accepts_a_credential_passes_the_account():
-    from pathlib import Path
-
-    import app.core as core
-
-    root = Path(core.__file__).parent
+    root = Path(credential_context.__file__).parent
     calls = [line.strip() for name in ("deps.py", "session_tokens.py")
              for line in (root / name).read_text().splitlines() if "credential_context.bind(" in line]
     assert len(calls) == 4 and all("user_id=" in call for call in calls), calls
