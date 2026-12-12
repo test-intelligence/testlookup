@@ -337,3 +337,4 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `SECURITY_BASELINE` | `Literal['off', 'strict']` | `'off'` |
 | `LOG_LEVEL` | `str` | `'INFO'` |
 | `LOG_FORMAT` | `Literal['json', 'text']` | `'json'` |
+| `ACCESS_LOG_CLIENT_IP` | `Literal['full', 'truncated', 'off']` | `'full'` |

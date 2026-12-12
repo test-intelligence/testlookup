@@ -20,6 +20,7 @@ The ``REQUEST_ID_CTX`` context variable is available for non-structlog code
 request's correlation ID.
 """
 import contextvars
+import ipaddress
 import re
 import time
 import uuid
@@ -28,6 +29,7 @@ from typing import Optional
 import structlog
 
 from app.core import credential_context
+from app.core.config import settings
 from app.core.credential_context import REQUEST_CREDENTIAL_CTX
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -61,6 +63,30 @@ def accepted_request_id(value: str | None) -> str:
     if value and _REQUEST_ID_RE.fullmatch(value):
         return value
     return str(uuid.uuid4())
+
+
+def logged_client_address(host: Optional[str]) -> dict[str, str]:
+    """The ``client_ip`` field of the access-log line, per ``ACCESS_LOG_CLIENT_IP``.
+
+    ``truncated`` keeps the network and drops the host: enough to see that
+    requests come from one office or one provider, not enough to name a
+    device. A value that is not an address is not passed through in that
+    mode, because it cannot be shortened.
+    """
+    mode = settings.ACCESS_LOG_CLIENT_IP
+    if mode == "off":
+        return {}
+    if not host:
+        return {"client_ip": "unknown"}
+    if mode != "truncated":
+        return {"client_ip": host}
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return {"client_ip": "unknown"}
+    prefix = 24 if address.version == 4 else 48
+    network = ipaddress.ip_network(f"{address}/{prefix}", strict=False)
+    return {"client_ip": str(network.network_address)}
 
 
 # Paths that generate too much noise if logged on every request
@@ -123,7 +149,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
                 "http_request",
                 status_code=response.status_code,
                 duration_ms=duration_ms,
-                client_ip=request.client.host if request.client else "unknown",
+                **logged_client_address(request.client.host if request.client else None),
                 # Who asked: the account id, session or api_key, and the key's
                 # id. Absent on a request nobody authenticated.
                 **principal,
