@@ -103,6 +103,21 @@ def evaluate_server_connection_budget(
     }
 
 
+async def runtime_role_is_superuser() -> bool:
+    """Whether the role the application connects as is a PostgreSQL superuser.
+
+    A superuser bypasses every permission check and row-level policy, can
+    read any file the server can and can run programs on the database host,
+    so one SQL injection anywhere becomes control of the database server.
+    The application needs none of that at run time.
+    """
+    async with get_engine().connect() as connection:
+        value = (
+            await connection.execute(text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user"))
+        ).scalar_one_or_none()
+    return bool(value)
+
+
 async def verify_server_connection_budget() -> dict[str, int]:
     """Fail production startup when the real PostgreSQL capacity is too small.
 

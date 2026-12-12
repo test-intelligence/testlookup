@@ -42,7 +42,7 @@ from app.core.analytics_errors import (
     validation_exception_handler,
 )
 from app.db.mongo import close_mongo, ensure_indexes as ensure_mongo_indexes
-from app.db.postgres import close_db, verify_server_connection_budget
+from app.db.postgres import close_db, runtime_role_is_superuser, verify_server_connection_budget
 from app.db.redis_client import close_redis
 
 # ── Structured logging ────────────────────────────────────────
@@ -197,6 +197,15 @@ async def lifespan(app: FastAPI):
     if settings.APP_ENV == "production":
         capacity = await verify_server_connection_budget()
         logger.info("PostgreSQL fleet connection budget verified", **capacity)
+        try:
+            if await runtime_role_is_superuser():
+                logger.warning(
+                    "postgres_runtime_role_is_superuser",
+                    detail="The application connects to PostgreSQL as a superuser. Give it a role "
+                    "without SUPERUSER: see docs/operations/configuration.md (DATABASE_URL).",
+                )
+        except Exception as exc:  # noqa: BLE001 - a warning must never stop the start
+            logger.info("postgres_runtime_role_not_checked", error_type=type(exc).__name__)
 
     # Ensure MongoDB indexes exist — centralized spec lives in app/db/mongo.py
     # so new collections/lookups only need to be registered in one place.
