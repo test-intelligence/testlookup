@@ -79,6 +79,33 @@ def _redis_link(settings: Any) -> Check:
     )
 
 
+def _previous_keys(settings: Any) -> list[Check]:
+    """A "previous" key that equals the current one rotates nothing.
+
+    The previous key exists so that what the old key signed or sealed still
+    verifies while a rotation is in progress. Set to the same value as the
+    current key (a copy-paste during a rotation), the rotation did not
+    happen: everything is still under the old key, and nothing says so.
+    """
+    checks: list[Check] = []
+    for name in ("APP_SECRET_KEY", "JWT_SECRET_KEY"):
+        current = (getattr(settings, name, None) or "").strip()
+        previous = (getattr(settings, f"{name}_PREVIOUS", None) or "").strip()
+        if not previous:
+            continue
+        check_id = f"secrets.{name.lower()}_previous"
+        if previous == current:
+            checks.append(Check(
+                check_id, WARN,
+                f"{name}_PREVIOUS has the same value as {name}: the key was not rotated.",
+                f"Set {name} to a new value and keep the old one in {name}_PREVIOUS, "
+                f"or clear {name}_PREVIOUS if no rotation is in progress.",
+            ))
+        else:
+            checks.append(Check(check_id, PASS, f"{name}_PREVIOUS differs from {name}."))
+    return checks
+
+
 def _switch(
     check_id: str, on: bool, *, safe_when: bool, good: str, bad: str, fix: str,
     level: str = WARN, strict: bool = False,
@@ -145,6 +172,7 @@ def evaluate(settings: Any) -> list[Check]:
         bad="SMTP_TLS is off: reset links and notifications travel to the relay unencrypted.",
         fix="Set SMTP_TLS=true.",
     ))
+    checks.extend(_previous_keys(settings))
     checks.append(_database_link(settings))
     checks.append(_redis_link(settings))
 
