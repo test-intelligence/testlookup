@@ -1259,6 +1259,25 @@ async def end_my_session(
     return None
 
 
+async def _stage_key_revocation(db: AsyncSession, user: User) -> list:
+    """Revoke every API key ``user`` holds (see ``api_keys.stage_revocation_of_every_key``)."""
+    from app.routers.api_keys import stage_revocation_of_every_key  # noqa: PLC0415
+
+    return await stage_revocation_of_every_key(db, user)
+
+
+async def _forget_revoked_keys(revoked: list) -> None:
+    """After the commit: drop what is cached about the revoked keys. Best effort."""
+    if not revoked:
+        return
+    from app.routers.api_keys import forget_revoked_keys  # noqa: PLC0415
+
+    try:
+        await forget_revoked_keys(revoked)
+    except Exception as exc:  # noqa: BLE001 - the keys are already revoked in the database
+        logger.warning("Revoked API keys could not be dropped from the cache: %s", type(exc).__name__)
+
+
 @router.post("/logout", status_code=204)
 async def logout(
     everywhere: bool = Query(
@@ -1267,6 +1286,13 @@ async def logout(
         description=(
             "Sign out everywhere: also end every other access token of this user, "
             "on every device. Without it only the access token that made the call ends."
+        ),
+    ),
+    revoke_api_keys: bool = Query(
+        False,
+        description=(
+            "With all=true: also revoke every API key this user holds, and the keys "
+            "those keys minted. Ignored without all=true."
         ),
     ),
     current_user: User = Depends(require_interactive_session),
@@ -1283,6 +1309,10 @@ async def logout(
     so every access token already issued to the user stops working at once.
     Plain logout leaves the user's other access tokens to expire on their own
     (they cannot be refreshed).
+
+    ``?all=true&revoke_api_keys=true`` also revokes the user's API keys. A
+    session and a key are separate credentials: signing out everywhere leaves
+    keys working unless this is asked for.
     """
     if everywhere:
         # Same order as a password change: take the user row lock so a sign-in
@@ -1297,8 +1327,13 @@ async def logout(
                 status_code=503,
                 detail="Token revocation store unavailable; you were not signed out. Try again.",
             ) from exc
-        _record_identity_event(db, IdentityEventType.LOGOUT_ALL, current_user.id, None)
+        revoked_keys = await _stage_key_revocation(db, current_user) if revoke_api_keys else []
+        _record_identity_event(
+            db, IdentityEventType.LOGOUT_ALL, current_user.id, None,
+            detail={"api_keys_revoked": len(revoked_keys)} if revoke_api_keys else None,
+        )
         await db.commit()
+        await _forget_revoked_keys(revoked_keys)
         logger.info("User logged out everywhere: user_id=%s", current_user.id)
         return None
 
@@ -1404,9 +1439,14 @@ async def change_password(
     except RevocationUnavailable as exc:
         await db.rollback()
         raise HTTPException(status_code=503, detail="Token revocation store unavailable; password change was not applied") from exc
-    _record_identity_event(db, IdentityEventType.PASSWORD_CHANGED, current_user.id, request, detail={"first_time": False})
+    revoked_keys = await _stage_key_revocation(db, current_user) if payload.revoke_api_keys else []
+    detail: dict = {"first_time": False}
+    if payload.revoke_api_keys:
+        detail["api_keys_revoked"] = len(revoked_keys)
+    _record_identity_event(db, IdentityEventType.PASSWORD_CHANGED, current_user.id, request, detail=detail)
     owner_email = current_user.email
     await db.commit()
+    await _forget_revoked_keys(revoked_keys)
     security_notice.schedule(background_tasks, owner_email, "password_changed")
     logger.info("Password changed: user_id=%s", current_user.id)
     return None

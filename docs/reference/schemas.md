@@ -10262,6 +10262,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "minLength": 8,
       "title": "New Password",
       "type": "string"
+    },
+    "revoke_api_keys": {
+      "default": false,
+      "title": "Revoke Api Keys",
+      "type": "boolean"
     }
   },
   "required": [

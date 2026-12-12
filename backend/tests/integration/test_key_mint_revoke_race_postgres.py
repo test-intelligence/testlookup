@@ -228,4 +228,7 @@ def test_the_routes_use_the_helpers():
     create = _call_lines(api_keys_router.create_api_key)
     assert "_lock_active_minting_parent" in create
     assert min(create["_lock_active_minting_parent"]) < min(create["ApiKey"])
-    assert "_revoke_subtree" in _call_lines(api_keys_router.revoke_api_key)
+    # The route revokes through the helper it shares with "revoke every key of this
+    # person", and that helper runs the cascade.
+    assert "_stage_revocation" in _call_lines(api_keys_router.revoke_api_key)
+    assert "_revoke_subtree" in _call_lines(api_keys_router._stage_revocation)

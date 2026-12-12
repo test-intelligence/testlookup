@@ -14,7 +14,7 @@ A wrong current password counts toward the same account lockout as a failed
 sign-in, and a locked account answers 429 whatever was typed. Without that,
 a stolen access token could be used to guess the password with no limit.
 
-Source: [backend/app/routers/auth.py:1362](../../../backend/app/routers/auth.py#L1362).
+Source: [backend/app/routers/auth.py:1397](../../../backend/app/routers/auth.py#L1397).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
@@ -565,14 +565,18 @@ so every access token already issued to the user stops working at once.
 Plain logout leaves the user's other access tokens to expire on their own
 (they cannot be refreshed).
 
-Source: [backend/app/routers/auth.py:1262](../../../backend/app/routers/auth.py#L1262).
+``?all=true&revoke_api_keys=true`` also revokes the user's API keys. A
+session and a key are separate credentials: signing out everywhere leaves
+keys working unless this is asked for.
+
+Source: [backend/app/routers/auth.py:1281](../../../backend/app/routers/auth.py#L1281).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_interactive_session`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-everywhere: bool=Query(False, alias='all', description='Sign out everywhere: also end every other access token of this user, on every device. Without it only the access token that made the call ends.'), current_user: User=Depends(require_interactive_session), token: str=Depends(oauth2_scheme), db: AsyncSession=Depends(get_db)
+everywhere: bool=Query(False, alias='all', description='Sign out everywhere: also end every other access token of this user, on every device. Without it only the access token that made the call ends.'), revoke_api_keys: bool=Query(False, description='With all=true: also revoke every API key this user holds, and the keys those keys minted. Ignored without all=true.'), current_user: User=Depends(require_interactive_session), token: str=Depends(oauth2_scheme), db: AsyncSession=Depends(get_db)
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -599,6 +603,18 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "default": false,
         "description": "Sign out everywhere: also end every other access token of this user, on every device. Without it only the access token that made the call ends.",
         "title": "All",
+        "type": "boolean"
+      }
+    },
+    {
+      "description": "With all=true: also revoke every API key this user holds, and the keys those keys minted. Ignored without all=true.",
+      "in": "query",
+      "name": "revoke_api_keys",
+      "required": false,
+      "schema": {
+        "default": false,
+        "description": "With all=true: also revoke every API key this user holds, and the keys those keys minted. Ignored without all=true.",
+        "title": "Revoke Api Keys",
         "type": "boolean"
       }
     },
@@ -1901,7 +1917,7 @@ Only the people the caller works with: users in projects the credential
 can access, and themselves. An unrestricted admin sees everyone; a
 project-bound API key sees only members of its bound project.
 
-Source: [backend/app/routers/auth.py:1329](../../../backend/app/routers/auth.py#L1329).
+Source: [backend/app/routers/auth.py:1364](../../../backend/app/routers/auth.py#L1364).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
