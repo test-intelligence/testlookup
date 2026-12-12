@@ -10,7 +10,7 @@ List Active Sessions
 
 
 
-Source: [backend/app/routers/stream.py:326](../../../backend/app/routers/stream.py#L326).
+Source: [backend/app/routers/stream.py:333](../../../backend/app/routers/stream.py#L333).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -139,7 +139,7 @@ Ingest Event Batch
 
 
 
-Source: [backend/app/routers/stream.py:200](../../../backend/app/routers/stream.py#L200).
+Source: [backend/app/routers/stream.py:207](../../../backend/app/routers/stream.py#L207).
 
 Dependency chain: .
 
@@ -216,7 +216,7 @@ session's project, and the body ``run_id`` must be the session's own. The
 exchanges were already cut and redacted by the model; the store redacts
 them again (idempotent) and never fails the request on a Mongo error.
 
-Source: [backend/app/routers/stream.py:268](../../../backend/app/routers/stream.py#L268).
+Source: [backend/app/routers/stream.py:275](../../../backend/app/routers/stream.py#L275).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -309,7 +309,7 @@ can derive ``project_id`` itself) and carry the ``stream:write`` scope.
 The first call for a given ``run_id`` auto-creates a live session;
 subsequent calls reuse it.
 
-Source: [backend/app/routers/stream.py:223](../../../backend/app/routers/stream.py#L223).
+Source: [backend/app/routers/stream.py:230](../../../backend/app/routers/stream.py#L230).
 
 Dependency chain: `get_db`, `get_streaming_api_key_context`.
 
@@ -385,7 +385,7 @@ Create Session
 
 
 
-Source: [backend/app/routers/stream.py:104](../../../backend/app/routers/stream.py#L104).
+Source: [backend/app/routers/stream.py:111](../../../backend/app/routers/stream.py#L111).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -472,7 +472,7 @@ Close Session
 
 
 
-Source: [backend/app/routers/stream.py:158](../../../backend/app/routers/stream.py#L158).
+Source: [backend/app/routers/stream.py:165](../../../backend/app/routers/stream.py#L165).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -545,7 +545,7 @@ Get Session
 
 
 
-Source: [backend/app/routers/stream.py:142](../../../backend/app/routers/stream.py#L142).
+Source: [backend/app/routers/stream.py:149](../../../backend/app/routers/stream.py#L149).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_db`.
 
@@ -631,7 +631,7 @@ Sse Stream
 
 
 
-Source: [backend/app/routers/stream.py:431](../../../backend/app/routers/stream.py#L431).
+Source: [backend/app/routers/stream.py:438](../../../backend/app/routers/stream.py#L438).
 
 Dependency chain: `sse_bearer_token`.
 
@@ -646,9 +646,8 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=400, detail='Invalid Last-Event-ID')
 HTTPException(status_code=400, detail='Invalid project ID')
-HTTPException(status_code=403, detail='You do not have access to this project')
 HTTPException(status_code=429 if refusal == 'too_many_streams' else 503, detail='Too many live streams are open' if refusal == 'too_many_streams' else 'The server is busy', headers={'Retry-After': '5'})
-HTTPException(status_code=refused.status_code, detail=refused.detail, headers={'Retry-After': '5'} if refused.status_code == 503 else None)
+HTTPException(status_code=refused.status_code, detail=refused.detail, headers={'Retry-After': str(_SSE_RETRY_SECONDS)} if refused.status_code == 503 else None)
 ```
 
 ### Declared wire contract

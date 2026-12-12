@@ -15,7 +15,7 @@ JWT:
 2. a usable ``sub`` claim;
 3. the jti denylist (logout) and the per-user cutoff (password change, admin
    reset). When the revocation store cannot answer, the token is refused as
-   "cannot verify right now" (fail closed), exactly like the HTTP path's 503;
+   "cannot verify right now" (fail closed), even when HTTP revocation fail-open is enabled;
 4. the user exists and is active;
 5. the account is not on a temporary password.
 
@@ -119,14 +119,15 @@ async def authenticate_access_token(token: str, db: AsyncSession) -> tuple[User,
         raise _refused() from None
 
     # Revocation. Fail closed when the store is unreachable: "we cannot check
-    # whether this token was revoked" is not "it was not revoked".
+    # whether this token was revoked" is not "it was not revoked". Live viewer
+    # authorization does not use the shared HTTP fail-open override.
     jti = payload.get("jti")
     iat = payload.get("iat")
     iat_value: Optional[float] = float(iat) if isinstance(iat, (int, float)) else None
     try:
-        if jti and await token_revocation.is_jti_revoked(str(jti)):
+        if jti and await token_revocation.is_jti_revoked(str(jti), require_available=True):
             raise _refused(REASON_REVOKED_TOKEN)
-        if await token_revocation.is_token_before_cutoff(uid, iat_value):
+        if await token_revocation.is_token_before_cutoff(uid, iat_value, require_available=True):
             raise _refused(REASON_REVOKED_TOKEN)
     except token_revocation.RevocationUnavailable as exc:
         raise SessionTokenRefused(

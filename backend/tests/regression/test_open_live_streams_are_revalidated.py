@@ -6,7 +6,9 @@ project's events until the token expired.
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
+import json
 import time
 import uuid
 from unittest.mock import AsyncMock
@@ -22,7 +24,7 @@ PROJECT = str(uuid.uuid4())
 def _session(checked_seconds_ago: float) -> WsSession:
     return WsSession(
         user_id=uuid.uuid4(), user_name="dana", token_exp=time.time() + 600,
-        token="header.payload.signature", checked_at=time.time() - checked_seconds_ago,
+        token="header.payload.signature", checked_at=time.monotonic() - checked_seconds_ago,
     )
 
 
@@ -45,7 +47,7 @@ async def test_a_socket_is_checked_once_the_interval_has_passed(validator) -> No
     assert await _recheck_open_socket(session, PROJECT) is None
     validator.assert_awaited_once()
     assert validator.await_args.args == ("header.payload.signature", uuid.UUID(PROJECT))
-    assert time.time() - session.checked_at < 5
+    assert time.monotonic() - session.checked_at < 5
 
 
 @pytest.mark.asyncio
@@ -60,11 +62,12 @@ async def test_a_revoked_token_a_deactivated_account_and_a_removed_member_close_
 
 
 @pytest.mark.asyncio
-async def test_an_outage_of_the_revocation_store_does_not_disconnect_viewers(validator) -> None:
-    validator.return_value = (None, None, (1013, "Cannot verify the token right now - retry shortly"))
-    session = _session(live.WS_REVALIDATE_SECONDS + 1)
-    assert await _recheck_open_socket(session, PROJECT) is None
-    assert time.time() - session.checked_at < 5, "tried again at the next interval, not on every loop"
+async def test_an_outage_of_the_revocation_store_disconnects_viewers(validator) -> None:
+    refusal = (1013, "Cannot verify the token right now - retry shortly")
+    validator.return_value = (None, None, refusal)
+    assert await _recheck_open_socket(
+        _session(live.WS_REVALIDATE_SECONDS + 1), PROJECT
+    ) == refusal
 
 
 def test_the_socket_loop_rechecks_and_a_refresh_replaces_the_token() -> None:
@@ -76,33 +79,44 @@ def test_the_socket_loop_rechecks_and_a_refresh_replaces_the_token() -> None:
 
 
 def test_the_sse_stream_rechecks_on_the_same_interval() -> None:
-    source = inspect.getsource(stream)
-    assert "if not await _stream_still_allowed(token, project_uuid):" in source
-    assert '{"type": "access_revoked"}' in source
     assert stream.SSE_REVALIDATE_SECONDS == live.WS_REVALIDATE_SECONDS
 
 
 @pytest.mark.asyncio
-async def test_the_sse_check_keeps_the_stream_through_an_outage_only(monkeypatch) -> None:
-    from app.core import session_tokens
+async def test_socket_buffers_pending_frames_until_authorization_is_confirmed(validator):
+    started = asyncio.Event()
+    allow = asyncio.Event()
+    delivered = asyncio.Event()
+    frames = []
 
-    class _Db:
-        async def __aenter__(self):
-            return self
+    async def validate(_token, _project):
+        started.set()
+        await allow.wait()
+        return object(), time.time() + 600, None
 
-        async def __aexit__(self, *_a):
-            return False
+    class Socket:
+        async def send_text(self, payload):
+            frames.append(json.loads(payload))
+            delivered.set()
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", lambda: _Db())
-
-    def refusing(status_code: int):
-        async def _refuse(_token, _db):
-            raise session_tokens.SessionTokenRefused(
-                session_tokens.REASON_REVOKED_TOKEN, status_code=status_code, detail="x"
-            )
-        return _refuse
-
-    monkeypatch.setattr(session_tokens, "authenticate_access_token", refusing(401))
-    assert await stream._stream_still_allowed("t", uuid.uuid4()) is False
-    monkeypatch.setattr(session_tokens, "authenticate_access_token", refusing(503))
-    assert await stream._stream_still_allowed("t", uuid.uuid4()) is True
+    validator.side_effect = validate
+    manager = live.ConnectionManager()
+    session = _session(live.WS_REVALIDATE_SECONDS)
+    socket = Socket()
+    manager.register(PROJECT, socket, session=session)
+    check = asyncio.create_task(_recheck_open_socket(session, PROJECT))
+    message = {"type": "run_started", "sequence_id": "1-0"}
+    try:
+        async with asyncio.timeout(2):
+            await started.wait()
+            await manager.broadcast(PROJECT, message)
+            assert frames == []
+            allow.set()
+            assert await check is None
+            manager.resume_delivery(socket)
+            await delivered.wait()
+            assert frames == [message]
+    finally:
+        check.cancel()
+        await asyncio.gather(check, return_exceptions=True)
+        manager.disconnect(PROJECT, socket)

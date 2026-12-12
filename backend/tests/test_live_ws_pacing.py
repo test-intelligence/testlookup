@@ -316,6 +316,37 @@ async def test_the_connected_frame_carries_the_protocol_and_the_frame_interval(m
     assert len(recorded) == 1
 
 
+async def test_viewer_is_unregistered_before_the_retryable_close(monkeypatch):
+    project_id = str(uuid.uuid4())
+    session = WsSession(
+        user_id=uuid.uuid4(),
+        user_name="viewer",
+        token_exp=time.time() + 600,
+        token="session-token",
+        checked_at=time.monotonic() - live.WS_REVALIDATE_SECONDS,
+    )
+    _drive_endpoint(monkeypatch, session)
+    monkeypatch.setattr("app.streams.live_fanout.latest_live_sequence", AsyncMock(return_value="0-0"))
+    monkeypatch.setattr("app.streams.live_run_state.RedisLiveRunState.get_all_active", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        live, "_validate_token_and_membership",
+        AsyncMock(return_value=(None, None, (1013, "Retry authorization"))),
+    )
+    socket = _EndpointSocket()
+    close_codes = []
+
+    async def close(code, reason):
+        close_codes.append(code)
+        await live.manager.broadcast(project_id, {"type": "run_started"})
+
+    monkeypatch.setattr(socket, "close", close)
+    await live.live_updates(socket, project_id)
+
+    assert close_codes == [1013]
+    assert socket.text_frames == []
+    assert project_id not in live.manager._channels
+
+
 async def test_the_bootstrap_replay_is_registered_with_the_protocol_and_paced(monkeypatch):
     monkeypatch.setattr(live_frames, "FRAME_INTERVAL_MS", INTERVAL_MS)
     project_id = str(uuid.uuid4())
@@ -335,9 +366,9 @@ async def test_the_bootstrap_replay_is_registered_with_the_protocol_and_paced(mo
     registered: list[int] = []
     real_register = live.manager.register
 
-    def _register(pid, websocket, protocol=LIVE_PROTOCOL_LEGACY):
+    def _register(pid, websocket, protocol=LIVE_PROTOCOL_LEGACY, *, session=None):
         registered.append(protocol)
-        real_register(pid, websocket, protocol=protocol)
+        real_register(pid, websocket, protocol=protocol, session=session)
 
     monkeypatch.setattr(live.manager, "register", _register)
     session = WsSession(
