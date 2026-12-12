@@ -627,6 +627,14 @@ class Settings(BaseSettings):
     # its budget page. Applies only where the ``llm_cost_budget`` feature is
     # on; a quota saved for a project replaces it. 0 = no default cap.
     LLM_DEFAULT_HARD_CAP_USD: float = Field(default=0.0, ge=0)
+    # Days operational records are kept; 0 = kept for the life of the install.
+    # The hourly retention task deletes older rows. A notification or webhook
+    # still waiting to be sent is never deleted. Invitations are counted from
+    # their expiry.
+    NOTIFICATION_LOG_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
+    WEBHOOK_DELIVERY_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
+    INVITATION_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
+    USAGE_EVENT_RETENTION_DAYS: int = Field(default=0, ge=0, le=3650)
     # Days a chat conversation is kept after its last message. 0 = kept until
     # its owner, or its project, is deleted. The hourly retention task deletes
     # conversations idle for longer, messages included.

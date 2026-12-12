@@ -146,6 +146,10 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `CHAT_MAX_TOOL_ROUNDS` | `int` | `4` |
 | `CHAT_HISTORY_MESSAGES` | `int` | `12` |
 | `LLM_DEFAULT_HARD_CAP_USD` | `float` | `Field(default=0.0, ge=0)` |
+| `NOTIFICATION_LOG_RETENTION_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
+| `WEBHOOK_DELIVERY_RETENTION_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
+| `INVITATION_RETENTION_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
+| `USAGE_EVENT_RETENTION_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `CHAT_RETENTION_DAYS` | `int` | `Field(default=0, ge=0, le=3650)` |
 | `CHAT_QUESTIONS_PER_USER_PER_HOUR` | `int` | `Field(default=120, ge=0)` |
 | `AI_GENERATIONS_PER_USER_PER_HOUR` | `int` | `Field(default=60, ge=0)` |
