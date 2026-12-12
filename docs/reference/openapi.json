@@ -90508,7 +90508,7 @@
     },
     "/api/v1/releases/{release_id}/gate": {
       "get": {
-        "description": "The standing verdict for this release, read from the stored snapshot.\n\nDeliberately does NOT recompute. Recomputing would restate a past verdict\nunder today's runs and today's policy, which is what the snapshot columns on\n``ReleaseGateDecision`` exist to prevent.\n\n404 when the release has never been evaluated — distinct from a verdict of\nNOT_EVALUATED, which means it WAS evaluated and there was not enough\nevidence to say. Collapsing those two into one response would lose the\ndifference between \"we have not looked\" and \"we looked and cannot say\".",
+        "description": "The standing verdict for this release, read from the stored snapshot.\n\nDeliberately does NOT recompute. Recomputing would restate a past verdict\nunder today's runs and today's policy, which is what the snapshot columns on\n``ReleaseGateDecision`` exist to prevent.\n\n``stale`` says whether the release's runs are still the ones the verdict\nwas decided on: true when a run was linked since (``runs_added_since``) or\na counted run is gone (``runs_removed_since``), null when that cannot be\ntold. Evaluate the gate again to get a verdict on the current runs.\n\n404 when the release has never been evaluated — distinct from a verdict of\nNOT_EVALUATED, which means it WAS evaluated and there was not enough\nevidence to say. Collapsing those two into one response would lose the\ndifference between \"we have not looked\" and \"we looked and cannot say\".",
         "operationId": "get_release_gate_api_v1_releases__release_id__gate_get",
         "parameters": [
           {

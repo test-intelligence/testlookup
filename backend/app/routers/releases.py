@@ -440,6 +440,11 @@ async def get_release_gate(
     under today's runs and today's policy, which is what the snapshot columns on
     ``ReleaseGateDecision`` exist to prevent.
 
+    ``stale`` says whether the release's runs are still the ones the verdict
+    was decided on: true when a run was linked since (``runs_added_since``) or
+    a counted run is gone (``runs_removed_since``), null when that cannot be
+    told. Evaluate the gate again to get a verdict on the current runs.
+
     404 when the release has never been evaluated — distinct from a verdict of
     NOT_EVALUATED, which means it WAS evaluated and there was not enough
     evidence to say. Collapsing those two into one response would lose the
