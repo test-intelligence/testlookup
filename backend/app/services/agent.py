@@ -896,9 +896,9 @@ def _parse_agent_output(raw: str) -> dict:
         "is_flaky",
         "confidence_score",
         "recommended_actions",
-        "role_actions",
         "evidence_references",
     ]
+    # Leave omitted role actions to RootCauseAnalysis's dictionary default.
     parsed, error = parse_llm_json(
         raw,
         expected_keys=expected_keys,

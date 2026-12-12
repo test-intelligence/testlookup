@@ -430,8 +430,12 @@ class TestAgentFailureKindCounts:
         state = {
             "pipeline_run_id": "pr-1", "project_id": "p-1", "test_run_id": "r-1",
             "analyses": {
-                "tc1": {"failure_category": "INFRASTRUCTURE"},
-                "tc2": {"failure_category": "PRODUCT_BUG"},
+                "tc1": {
+                    "failure_category": "INFRASTRUCTURE", "classified_by": "rules_engine",
+                },
+                "tc2": {
+                    "failure_category": "PRODUCT_BUG", "classified_by": "rules_engine",
+                },
             },
         }
         snapshot = await ReleaseRiskAgent._assemble_input_snapshot(state)

@@ -179,7 +179,7 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 
 ## access_audit_logs
 
-[backend/app/models/postgres.py:4954](../../backend/app/models/postgres.py#L4954)
+[backend/app/models/postgres.py:4955](../../backend/app/models/postgres.py#L4955)
 
 Append-only audit trail for user role and project membership changes.
 
@@ -226,7 +226,7 @@ Constraints and indexes:
 
 ## agent_action_dispatch_outbox
 
-[backend/app/models/postgres.py:6828](../../backend/app/models/postgres.py#L6828)
+[backend/app/models/postgres.py:6829](../../backend/app/models/postgres.py#L6829)
 
 Durable delivery intent for approved actions; never contains prompts.
 
@@ -258,7 +258,7 @@ Constraints and indexes:
 
 ## agent_action_ledger
 
-[backend/app/models/postgres.py:6369](../../backend/app/models/postgres.py#L6369)
+[backend/app/models/postgres.py:6370](../../backend/app/models/postgres.py#L6370)
 
 Append-only proposal/execution ledger for agent-originated actions.
 
@@ -309,7 +309,7 @@ Constraints and indexes:
 
 ## agent_child_dispatch_outbox
 
-[backend/app/models/postgres.py:2508](../../backend/app/models/postgres.py#L2508)
+[backend/app/models/postgres.py:2509](../../backend/app/models/postgres.py#L2509)
 
 Durable dispatch record for a planner-spawned Investigator child.
 
@@ -345,7 +345,7 @@ Constraints and indexes:
 
 ## agent_configs
 
-[backend/app/models/postgres.py:6615](../../backend/app/models/postgres.py#L6615)
+[backend/app/models/postgres.py:6616](../../backend/app/models/postgres.py#L6616)
 
 A project's configuration of one agent (architecture E4.1, section 4.2).
 
@@ -377,7 +377,7 @@ Constraints and indexes:
 
 ## agent_investigations
 
-[backend/app/models/postgres.py:2364](../../backend/app/models/postgres.py#L2364)
+[backend/app/models/postgres.py:2365](../../backend/app/models/postgres.py#L2365)
 
 One Investigator run against a test run (shadow mode).
 
@@ -446,7 +446,7 @@ Constraints and indexes:
 
 ## agent_invocations
 
-[backend/app/models/postgres.py:6535](../../backend/app/models/postgres.py#L6535)
+[backend/app/models/postgres.py:6536](../../backend/app/models/postgres.py#L6536)
 
 One call of a single agent through the public API (architecture E1.2).
 
@@ -491,7 +491,7 @@ Constraints and indexes:
 
 ## agent_memory_entries
 
-[backend/app/models/postgres.py:6314](../../backend/app/models/postgres.py#L6314)
+[backend/app/models/postgres.py:6315](../../backend/app/models/postgres.py#L6315)
 
 Unified memory linking a run/snapshot to related entities (clusters, defects,
 release decisions, ownership) for project-scoped historical recall.
@@ -566,7 +566,7 @@ Constraints and indexes:
 
 ## agent_pipeline_runs
 
-[backend/app/models/postgres.py:2678](../../backend/app/models/postgres.py#L2678)
+[backend/app/models/postgres.py:2679](../../backend/app/models/postgres.py#L2679)
 
 Tracks a single execution of the multi-agent pipeline for a test run.
 
@@ -618,7 +618,7 @@ stages: Mapped[list['AgentStageResult']] = relationship('AgentStageResult', back
 
 ## agent_runs
 
-[backend/app/models/postgres.py:2574](../../backend/app/models/postgres.py#L2574)
+[backend/app/models/postgres.py:2575](../../backend/app/models/postgres.py#L2575)
 
 Agent activity ledger: one row per agent
 execution — what ran, why, what it proposed, what it actually did
@@ -656,7 +656,7 @@ Constraints and indexes:
 
 ## agent_stage_results
 
-[backend/app/models/postgres.py:2782](../../backend/app/models/postgres.py#L2782)
+[backend/app/models/postgres.py:2783](../../backend/app/models/postgres.py#L2783)
 
 Per-stage result for an AgentPipelineRun.
 
@@ -719,7 +719,7 @@ pipeline_run: Mapped['AgentPipelineRun'] = relationship('AgentPipelineRun', back
 
 ## ai_analysis
 
-[backend/app/models/postgres.py:1615](../../backend/app/models/postgres.py#L1615)
+[backend/app/models/postgres.py:1616](../../backend/app/models/postgres.py#L1616)
 
 Stored AI triage results per test case: the LATEST answer (fast read).
 
@@ -762,7 +762,7 @@ test_case: Mapped['TestCase'] = relationship('TestCase', back_populates='ai_anal
 
 ## ai_analysis_versions
 
-[backend/app/models/postgres.py:1657](../../backend/app/models/postgres.py#L1657)
+[backend/app/models/postgres.py:1658](../../backend/app/models/postgres.py#L1658)
 
 One immutable version of a test result's AI analysis (AIH-01, migration 0205).
 
@@ -825,7 +825,7 @@ Constraints and indexes:
 
 ## ai_eval_baselines
 
-[backend/app/models/postgres.py:6031](../../backend/app/models/postgres.py#L6031)
+[backend/app/models/postgres.py:6032](../../backend/app/models/postgres.py#L6032)
 
 Baseline metrics per agent/task_type for comparison gating.
 
@@ -863,7 +863,7 @@ Constraints and indexes:
 
 ## ai_eval_datasets
 
-[backend/app/models/postgres.py:5905](../../backend/app/models/postgres.py#L5905)
+[backend/app/models/postgres.py:5906](../../backend/app/models/postgres.py#L5906)
 
 Labeled evaluation dataset for measuring AI quality over time.
 
@@ -888,7 +888,7 @@ Constraints and indexes:
 
 ## ai_eval_gate_runs
 
-[backend/app/models/postgres.py:6068](../../backend/app/models/postgres.py#L6068)
+[backend/app/models/postgres.py:6069](../../backend/app/models/postgres.py#L6069)
 
 Historical record of an agent-stack release gate decision.
 
@@ -924,7 +924,7 @@ Constraints and indexes:
 
 ## ai_eval_item_outputs
 
-[backend/app/models/postgres.py:5992](../../backend/app/models/postgres.py#L5992)
+[backend/app/models/postgres.py:5993](../../backend/app/models/postgres.py#L5993)
 
 One replayed item of a candidate evaluation run (W16 AGT-09, 0231).
 
@@ -959,7 +959,7 @@ Constraints and indexes:
 
 ## ai_eval_reviewer_quality
 
-[backend/app/models/postgres.py:6135](../../backend/app/models/postgres.py#L6135)
+[backend/app/models/postgres.py:6136](../../backend/app/models/postgres.py#L6136)
 
 A G3 reviewer-quality observation batch or scheduled 30-day rollup.
 
@@ -1004,7 +1004,7 @@ Constraints and indexes:
 
 ## ai_eval_runs
 
-[backend/app/models/postgres.py:5925](../../backend/app/models/postgres.py#L5925)
+[backend/app/models/postgres.py:5926](../../backend/app/models/postgres.py#L5926)
 
 Record of running an evaluation dataset against a model version.
 
@@ -1055,7 +1055,7 @@ Constraints and indexes:
 
 ## ai_eval_shadow_pairs
 
-[backend/app/models/postgres.py:6105](../../backend/app/models/postgres.py#L6105)
+[backend/app/models/postgres.py:6106](../../backend/app/models/postgres.py#L6106)
 
 A bounded live tier pair awaiting a human or golden-input label.
 
@@ -1090,7 +1090,7 @@ Constraints and indexes:
 
 ## ai_feedback
 
-[backend/app/models/postgres.py:2916](../../backend/app/models/postgres.py#L2916)
+[backend/app/models/postgres.py:2917](../../backend/app/models/postgres.py#L2917)
 
 Human feedback on AI triage results — the primary training signal.
 
@@ -1131,7 +1131,7 @@ Constraints and indexes:
 
 ## api_keys
 
-[backend/app/models/postgres.py:4682](../../backend/app/models/postgres.py#L4682)
+[backend/app/models/postgres.py:4683](../../backend/app/models/postgres.py#L4683)
 
 Scoped personal access token (PAT) for CI/CD and API access.
 
@@ -1167,7 +1167,7 @@ Constraints and indexes:
 
 ## app_settings
 
-[backend/app/models/postgres.py:4594](../../backend/app/models/postgres.py#L4594)
+[backend/app/models/postgres.py:4595](../../backend/app/models/postgres.py#L4595)
 
 Key-value store for application-level configuration (e.g. SMTP settings).
 
@@ -1188,7 +1188,7 @@ Constraints and indexes:
 
 ## audit_checkpoints
 
-[backend/app/models/postgres.py:8960](../../backend/app/models/postgres.py#L8960)
+[backend/app/models/postgres.py:8961](../../backend/app/models/postgres.py#L8961)
 
 A signed digest of one stretch of an audit table (migration 0274).
 
@@ -1221,7 +1221,7 @@ Constraints and indexes:
 
 ## audit_prunings
 
-[backend/app/models/postgres.py:8992](../../backend/app/models/postgres.py#L8992)
+[backend/app/models/postgres.py:8993](../../backend/app/models/postgres.py#L8993)
 
 What the retention purge removed from a sealed stretch (migration 0274).
 
@@ -1249,7 +1249,7 @@ Constraints and indexes:
 
 ## audit_stream_cursors
 
-[backend/app/models/postgres.py:9018](../../backend/app/models/postgres.py#L9018)
+[backend/app/models/postgres.py:9019](../../backend/app/models/postgres.py#L9019)
 
 How far each audit table has been sent to the collector (migration 0274).
 
@@ -1269,7 +1269,7 @@ Constraints and indexes:
 
 ## canonical_test_cases
 
-[backend/app/models/postgres.py:1323](../../backend/app/models/postgres.py#L1323)
+[backend/app/models/postgres.py:1324](../../backend/app/models/postgres.py#L1324)
 
 Project-scoped test case identity.
 
@@ -1335,7 +1335,7 @@ attachments: Mapped[list['TestAttachment']] = relationship('TestAttachment', bac
 
 ## chat_messages
 
-[backend/app/models/postgres.py:2892](../../backend/app/models/postgres.py#L2892)
+[backend/app/models/postgres.py:2893](../../backend/app/models/postgres.py#L2893)
 
 A single message in a ChatSession.
 
@@ -1362,7 +1362,7 @@ session: Mapped['ChatSession'] = relationship('ChatSession', back_populates='mes
 
 ## chat_sessions
 
-[backend/app/models/postgres.py:2867](../../backend/app/models/postgres.py#L2867)
+[backend/app/models/postgres.py:2868](../../backend/app/models/postgres.py#L2868)
 
 A conversation session between a user and the Conversation Agent.
 
@@ -1395,7 +1395,7 @@ messages: Mapped[list['ChatMessage']] = relationship('ChatMessage', back_populat
 
 ## classification_hints
 
-[backend/app/models/postgres.py:5566](../../backend/app/models/postgres.py#L5566)
+[backend/app/models/postgres.py:5567](../../backend/app/models/postgres.py#L5567)
 
 A QA lead's rule: "<field> contains <text> -> <category>" for one project.
 
@@ -1429,7 +1429,7 @@ Constraints and indexes:
 
 ## compliance_packs
 
-[backend/app/models/postgres.py:7675](../../backend/app/models/postgres.py#L7675)
+[backend/app/models/postgres.py:7676](../../backend/app/models/postgres.py#L7676)
 
 Generated compliance export pack (ZIP) for a release decision.
 
@@ -1463,7 +1463,7 @@ Constraints and indexes:
 
 ## compliance_signing_keys
 
-[backend/app/models/postgres.py:7752](../../backend/app/models/postgres.py#L7752)
+[backend/app/models/postgres.py:7753](../../backend/app/models/postgres.py#L7753)
 
 The deployment's Ed25519 compliance-pack signing keys (migration 0225, W11 REL-11, D14).
 
@@ -1493,7 +1493,7 @@ Constraints and indexes:
 
 ## coverage_snapshots
 
-[backend/app/models/postgres.py:1915](../../backend/app/models/postgres.py#L1915)
+[backend/app/models/postgres.py:1916](../../backend/app/models/postgres.py#L1916)
 
 One coverage snapshot a project a UTC day (W08 TRND-07, migration 0217).
 
@@ -1529,7 +1529,7 @@ Constraints and indexes:
 
 ## decision_report_eval_cycles
 
-[backend/app/models/postgres.py:6197](../../backend/app/models/postgres.py#L6197)
+[backend/app/models/postgres.py:6198](../../backend/app/models/postgres.py#L6198)
 
 Durable evidence for a report-level evaluation corpus cycle.
 
@@ -1581,7 +1581,7 @@ Constraints and indexes:
 
 ## decision_report_feedback
 
-[backend/app/models/postgres.py:2956](../../backend/app/models/postgres.py#L2956)
+[backend/app/models/postgres.py:2957](../../backend/app/models/postgres.py#L2957)
 
 Structured human feedback bound to one immutable DecisionReport version.
 
@@ -1621,7 +1621,7 @@ Constraints and indexes:
 
 ## decision_report_supersession_requests
 
-[backend/app/models/postgres.py:6259](../../backend/app/models/postgres.py#L6259)
+[backend/app/models/postgres.py:6260](../../backend/app/models/postgres.py#L6260)
 
 Durable, idempotent request to publish a child-enriched report version.
 
@@ -1660,7 +1660,7 @@ Constraints and indexes:
 
 ## deep_findings
 
-[backend/app/models/postgres.py:3098](../../backend/app/models/postgres.py#L3098)
+[backend/app/models/postgres.py:3099](../../backend/app/models/postgres.py#L3099)
 
 Deep investigation result per failure cluster.
 
@@ -1698,7 +1698,7 @@ Constraints and indexes:
 
 ## defect_candidates
 
-[backend/app/models/postgres.py:1886](../../backend/app/models/postgres.py#L1886)
+[backend/app/models/postgres.py:1887](../../backend/app/models/postgres.py#L1887)
 
 Staging area for defect candidates before promotion to full defects.
 
@@ -1734,7 +1734,7 @@ Constraints and indexes:
 
 ## defects
 
-[backend/app/models/postgres.py:1755](../../backend/app/models/postgres.py#L1755)
+[backend/app/models/postgres.py:1756](../../backend/app/models/postgres.py#L1756)
 
 Defect records linked to test cases or failure clusters.
 
@@ -1799,7 +1799,7 @@ approver: Mapped[Optional['User']] = relationship('User', foreign_keys=[approved
 
 ## deletion_jobs
 
-[backend/app/models/postgres.py:8054](../../backend/app/models/postgres.py#L8054)
+[backend/app/models/postgres.py:8055](../../backend/app/models/postgres.py#L8055)
 
 One record of a deletion actually happening (migration 0147, S2b).
 
@@ -1878,7 +1878,7 @@ Constraints and indexes:
 
 ## digest_subscriptions
 
-[backend/app/models/postgres.py:5852](../../backend/app/models/postgres.py#L5852)
+[backend/app/models/postgres.py:5853](../../backend/app/models/postgres.py#L5853)
 
 User subscription to a scheduled or event-driven report delivery.
 
@@ -1922,7 +1922,7 @@ Constraints and indexes:
 
 ## dismissed_duplicate_pairs
 
-[backend/app/models/postgres.py:3554](../../backend/app/models/postgres.py#L3554)
+[backend/app/models/postgres.py:3555](../../backend/app/models/postgres.py#L3555)
 
 Suppression record so a dismissed duplicate pair stays dismissed (Phase 4).
 
@@ -1953,7 +1953,7 @@ Constraints and indexes:
 
 ## drop_folder_builds
 
-[backend/app/models/postgres.py:8877](../../backend/app/models/postgres.py#L8877)
+[backend/app/models/postgres.py:8878](../../backend/app/models/postgres.py#L8878)
 
 One build folder ``<project>/runs/<build>/`` seen by the drop-folder watcher (W34 STRAT-13; migration 0254).
 
@@ -1990,7 +1990,7 @@ Constraints and indexes:
 
 ## duplicate_test_case_candidates
 
-[backend/app/models/postgres.py:3511](../../backend/app/models/postgres.py#L3511)
+[backend/app/models/postgres.py:3512](../../backend/app/models/postgres.py#L3512)
 
 One detected near-duplicate PAIR of authored ManagedTestCases (Phase 4).
 
@@ -2034,7 +2034,7 @@ Constraints and indexes:
 
 ## evidence_artifacts
 
-[backend/app/models/postgres.py:4735](../../backend/app/models/postgres.py#L4735)
+[backend/app/models/postgres.py:4736](../../backend/app/models/postgres.py#L4736)
 
 Tenant-bound immutable evidence captured from an executed tool.
 
@@ -2082,7 +2082,7 @@ Constraints and indexes:
 
 ## failure_attribution
 
-[backend/app/models/postgres.py:7082](../../backend/app/models/postgres.py#L7082)
+[backend/app/models/postgres.py:7083](../../backend/app/models/postgres.py#L7083)
 
 
 
@@ -2111,7 +2111,7 @@ Constraints and indexes:
 
 ## failure_clusters
 
-[backend/app/models/postgres.py:3022](../../backend/app/models/postgres.py#L3022)
+[backend/app/models/postgres.py:3023](../../backend/app/models/postgres.py#L3023)
 
 Semantic cluster of failures grouped by root-cause similarity.
 
@@ -2139,7 +2139,7 @@ Constraints and indexes:
 
 ## feature_flags
 
-[backend/app/models/postgres.py:6890](../../backend/app/models/postgres.py#L6890)
+[backend/app/models/postgres.py:6891](../../backend/app/models/postgres.py#L6891)
 
 Named capability toggle gated by project, role, and rollout percent.
 
@@ -2164,7 +2164,7 @@ Constraints and indexes:
 
 ## federated_identities
 
-[backend/app/models/postgres.py:5265](../../backend/app/models/postgres.py#L5265)
+[backend/app/models/postgres.py:5266](../../backend/app/models/postgres.py#L5266)
 
 Links an external IdP subject to a local User.
 
@@ -2191,7 +2191,7 @@ Constraints and indexes:
 
 ## fix_attempts
 
-[backend/app/models/postgres.py:2612](../../backend/app/models/postgres.py#L2612)
+[backend/app/models/postgres.py:2613](../../backend/app/models/postgres.py#L2613)
 
 One (fixer run, candidate test, attempt) of the Fixer.
 
@@ -2247,7 +2247,7 @@ Constraints and indexes:
 
 ## flaky_classifier_calibration
 
-[backend/app/models/postgres.py:7256](../../backend/app/models/postgres.py#L7256)
+[backend/app/models/postgres.py:7257](../../backend/app/models/postgres.py#L7257)
 
 
 
@@ -2272,7 +2272,7 @@ Constraints and indexes:
 
 ## flaky_coach_results
 
-[backend/app/models/postgres.py:5071](../../backend/app/models/postgres.py#L5071)
+[backend/app/models/postgres.py:5072](../../backend/app/models/postgres.py#L5072)
 
 Project-level flaky test coaching results with quarantine recommendations.
 
@@ -2308,7 +2308,7 @@ Constraints and indexes:
 
 ## flaky_detection_state
 
-[backend/app/models/postgres.py:7292](../../backend/app/models/postgres.py#L7292)
+[backend/app/models/postgres.py:7293](../../backend/app/models/postgres.py#L7293)
 
 
 
@@ -2338,7 +2338,7 @@ Constraints and indexes:
 
 ## flaky_quarantine_requests
 
-[backend/app/models/postgres.py:7795](../../backend/app/models/postgres.py#L7795)
+[backend/app/models/postgres.py:7796](../../backend/app/models/postgres.py#L7796)
 
 Workflow record for proposing, approving, and enforcing quarantine
 of a flaky test.
@@ -2402,7 +2402,7 @@ Constraints and indexes:
 
 ## flaky_score
 
-[backend/app/models/postgres.py:7222](../../backend/app/models/postgres.py#L7222)
+[backend/app/models/postgres.py:7223](../../backend/app/models/postgres.py#L7223)
 
 
 
@@ -2429,7 +2429,7 @@ Constraints and indexes:
 
 ## generation_batches
 
-[backend/app/models/postgres.py:3819](../../backend/app/models/postgres.py#L3819)
+[backend/app/models/postgres.py:3820](../../backend/app/models/postgres.py#L3820)
 
 One row per AI test-case generation request (grounded or raw).
 
@@ -2463,7 +2463,7 @@ Constraints and indexes:
 
 ## generation_case_sources
 
-[backend/app/models/postgres.py:3850](../../backend/app/models/postgres.py#L3850)
+[backend/app/models/postgres.py:3851](../../backend/app/models/postgres.py#L3851)
 
 Maps a generated ManagedTestCase to the KnowledgeChunks cited for it.
 
@@ -2496,7 +2496,7 @@ Constraints and indexes:
 
 ## github_integrations
 
-[backend/app/models/postgres.py:7527](../../backend/app/models/postgres.py#L7527)
+[backend/app/models/postgres.py:7528](../../backend/app/models/postgres.py#L7528)
 
 Per-project GitHub Checks API integration config.
 
@@ -2529,7 +2529,7 @@ Constraints and indexes:
 
 ## gitlab_integrations
 
-[backend/app/models/postgres.py:7592](../../backend/app/models/postgres.py#L7592)
+[backend/app/models/postgres.py:7593](../../backend/app/models/postgres.py#L7593)
 
 Per-project GitLab integration config (PMF Epic 3 US-3.1).
 
@@ -2566,7 +2566,7 @@ Constraints and indexes:
 
 ## identity_events
 
-[backend/app/models/postgres.py:5349](../../backend/app/models/postgres.py#L5349)
+[backend/app/models/postgres.py:5350](../../backend/app/models/postgres.py#L5350)
 
 Append-only audit trail for SSO, SCIM, and identity lifecycle events.
 
@@ -2618,7 +2618,7 @@ Constraints and indexes:
 
 ## insight_detector_states
 
-[backend/app/models/postgres.py:2068](../../backend/app/models/postgres.py#L2068)
+[backend/app/models/postgres.py:2069](../../backend/app/models/postgres.py#L2069)
 
 The last evaluation of each detector for each project (W23a FAIL-11, migration 0243).
 
@@ -2644,7 +2644,7 @@ Constraints and indexes:
 
 ## instance_retention_policy
 
-[backend/app/models/postgres.py:8637](../../backend/app/models/postgres.py#L8637)
+[backend/app/models/postgres.py:8638](../../backend/app/models/postgres.py#L8638)
 
 The instance-wide retention defaults (W22b ACT-06, migration 0242).
 
@@ -2685,7 +2685,7 @@ Constraints and indexes:
 
 ## integration_health_checks
 
-[backend/app/models/postgres.py:4881](../../backend/app/models/postgres.py#L4881)
+[backend/app/models/postgres.py:4882](../../backend/app/models/postgres.py#L4882)
 
 Integration health status: the latest snapshot per (provider, scope).
 
@@ -2710,7 +2710,7 @@ Constraints and indexes:
 
 ## integration_probe_results
 
-[backend/app/models/postgres.py:4900](../../backend/app/models/postgres.py#L4900)
+[backend/app/models/postgres.py:4901](../../backend/app/models/postgres.py#L4901)
 
 Historical record of each integration health probe (OPS-01).
 
@@ -2734,7 +2734,7 @@ Constraints and indexes:
 
 ## knowledge_chunks
 
-[backend/app/models/postgres.py:3789](../../backend/app/models/postgres.py#L3789)
+[backend/app/models/postgres.py:3790](../../backend/app/models/postgres.py#L3790)
 
 PostgreSQL metadata for each chunk stored in ChromaDB knowledge_chunks collection.
 
@@ -2765,7 +2765,7 @@ Constraints and indexes:
 
 ## knowledge_sources
 
-[backend/app/models/postgres.py:3728](../../backend/app/models/postgres.py#L3728)
+[backend/app/models/postgres.py:3729](../../backend/app/models/postgres.py#L3729)
 
 Registry of external knowledge sources attached to a project for RAG-grounded test generation.
 
@@ -2800,7 +2800,7 @@ Constraints and indexes:
 
 ## knowledge_sync_events
 
-[backend/app/models/postgres.py:3763](../../backend/app/models/postgres.py#L3763)
+[backend/app/models/postgres.py:3764](../../backend/app/models/postgres.py#L3764)
 
 Audit log for every sync attempt on a KnowledgeSource.
 
@@ -2904,7 +2904,7 @@ Constraints and indexes:
 
 ## live_sessions
 
-[backend/app/models/postgres.py:3897](../../backend/app/models/postgres.py#L3897)
+[backend/app/models/postgres.py:3898](../../backend/app/models/postgres.py#L3898)
 
 Tracks an active live test execution session from a client machine.
 
@@ -2951,7 +2951,7 @@ Constraints and indexes:
 
 ## managed_test_cases
 
-[backend/app/models/postgres.py:3229](../../backend/app/models/postgres.py#L3229)
+[backend/app/models/postgres.py:3230](../../backend/app/models/postgres.py#L3230)
 
 Manually authored or AI-generated test case with full lifecycle management.
 
@@ -3066,7 +3066,7 @@ Constraints and indexes:
 
 ## model_versions
 
-[backend/app/models/postgres.py:2985](../../backend/app/models/postgres.py#L2985)
+[backend/app/models/postgres.py:2986](../../backend/app/models/postgres.py#L2986)
 
 Registry of fine-tuned model versions per training track.
 
@@ -3099,7 +3099,7 @@ Constraints and indexes:
 
 ## nightly_job_observations
 
-[backend/app/models/postgres.py:6876](../../backend/app/models/postgres.py#L6876)
+[backend/app/models/postgres.py:6877](../../backend/app/models/postgres.py#L6877)
 
 Bounded operational state shared by the scheduled workers and API.
 
@@ -3119,7 +3119,7 @@ Constraints and indexes:
 
 ## notification_logs
 
-[backend/app/models/postgres.py:3165](../../backend/app/models/postgres.py#L3165)
+[backend/app/models/postgres.py:3166](../../backend/app/models/postgres.py#L3166)
 
 Audit trail for every dispatched notification.
 
@@ -3164,7 +3164,7 @@ Constraints and indexes:
 
 ## notification_preferences
 
-[backend/app/models/postgres.py:2222](../../backend/app/models/postgres.py#L2222)
+[backend/app/models/postgres.py:2223](../../backend/app/models/postgres.py#L2223)
 
 Per-user, per-channel notification configuration.
 
@@ -3192,7 +3192,7 @@ Constraints and indexes:
 
 ## notification_test_states
 
-[backend/app/models/postgres.py:2252](../../backend/app/models/postgres.py#L2252)
+[backend/app/models/postgres.py:2253](../../backend/app/models/postgres.py#L2253)
 
 Per-(project, test_fingerprint) rolling state for transition-based
 notifications (PMF US-7.1).
@@ -3228,7 +3228,7 @@ Constraints and indexes:
 
 ## notification_transition_policies
 
-[backend/app/models/postgres.py:2298](../../backend/app/models/postgres.py#L2298)
+[backend/app/models/postgres.py:2299](../../backend/app/models/postgres.py#L2299)
 
 Per-project policy for transition-based notifications (PMF US-7.1).
 
@@ -3257,7 +3257,7 @@ Constraints and indexes:
 
 ## password_reset_tokens
 
-[backend/app/models/postgres.py:5028](../../backend/app/models/postgres.py#L5028)
+[backend/app/models/postgres.py:5029](../../backend/app/models/postgres.py#L5029)
 
 A single-use password-reset link (W17b ADM-02, migration 0233). Hash only.
 
@@ -3285,7 +3285,7 @@ Constraints and indexes:
 
 ## perf_baselines
 
-[backend/app/models/postgres.py:7342](../../backend/app/models/postgres.py#L7342)
+[backend/app/models/postgres.py:7343](../../backend/app/models/postgres.py#L7343)
 
 Per-test running duration statistics.
 
@@ -3315,7 +3315,7 @@ Constraints and indexes:
 
 ## pipeline_event_outbox
 
-[backend/app/models/postgres.py:2748](../../backend/app/models/postgres.py#L2748)
+[backend/app/models/postgres.py:2749](../../backend/app/models/postgres.py#L2749)
 
 Project-scoped event intent awaiting idempotent Mongo materialization.
 
@@ -3357,7 +3357,7 @@ Constraints and indexes:
 
 ## product_usage_events
 
-[backend/app/models/postgres.py:4937](../../backend/app/models/postgres.py#L4937)
+[backend/app/models/postgres.py:4938](../../backend/app/models/postgres.py#L4938)
 
 Tracks product adoption events for analytics.
 
@@ -3381,7 +3381,7 @@ Constraints and indexes:
 
 ## project_activity_events
 
-[backend/app/models/postgres.py:8728](../../backend/app/models/postgres.py#L8728)
+[backend/app/models/postgres.py:8729](../../backend/app/models/postgres.py#L8729)
 
 Append-only, project-scoped product feed of everything that happens.
 
@@ -3459,7 +3459,7 @@ Constraints and indexes:
 
 ## project_data_jobs
 
-[backend/app/models/postgres.py:8179](../../backend/app/models/postgres.py#L8179)
+[backend/app/models/postgres.py:8180](../../backend/app/models/postgres.py#L8180)
 
 One project export or import (W24 ADM-05 phase 1: settings + catalog; migration 0247).
 
@@ -3518,7 +3518,7 @@ Constraints and indexes:
 
 ## project_insights
 
-[backend/app/models/postgres.py:1993](../../backend/app/models/postgres.py#L1993)
+[backend/app/models/postgres.py:1994](../../backend/app/models/postgres.py#L1994)
 
 One EPISODE of one detector firing on one subject (W23a FAIL-11, migration 0243).
 
@@ -3570,7 +3570,7 @@ Constraints and indexes:
 
 ## project_llm_quota
 
-[backend/app/models/postgres.py:6959](../../backend/app/models/postgres.py#L6959)
+[backend/app/models/postgres.py:6960](../../backend/app/models/postgres.py#L6960)
 
 Per-project LLM spend config used by the usage-based billing gate.
 
@@ -3598,7 +3598,7 @@ Constraints and indexes:
 
 ## project_llm_usage
 
-[backend/app/models/postgres.py:8688](../../backend/app/models/postgres.py#L8688)
+[backend/app/models/postgres.py:8689](../../backend/app/models/postgres.py#L8689)
 
 Running per-period LLM cost meter for a project.
 
@@ -3629,7 +3629,7 @@ Constraints and indexes:
 
 ## project_members
 
-[backend/app/models/postgres.py:4663](../../backend/app/models/postgres.py#L4663)
+[backend/app/models/postgres.py:4664](../../backend/app/models/postgres.py#L4664)
 
 Per-project role assignment for a user.
 
@@ -3652,7 +3652,7 @@ Constraints and indexes:
 
 ## project_retention_policies
 
-[backend/app/models/postgres.py:8536](../../backend/app/models/postgres.py#L8536)
+[backend/app/models/postgres.py:8537](../../backend/app/models/postgres.py#L8537)
 
 Per-project data retention policy (PMF US-11.4, migration 0113).
 
@@ -3731,7 +3731,7 @@ Constraints and indexes:
 
 ## project_workflow_defaults
 
-[backend/app/models/postgres.py:6742](../../backend/app/models/postgres.py#L6742)
+[backend/app/models/postgres.py:6743](../../backend/app/models/postgres.py#L6743)
 
 A project's default workflow for one base (W14 AGT-08, migration 0230).
 
@@ -3817,7 +3817,7 @@ canonical_test_cases: Mapped[list['CanonicalTestCase']] = relationship('Canonica
 
 ## quarantine_lifecycle_policies
 
-[backend/app/models/postgres.py:7931](../../backend/app/models/postgres.py#L7931)
+[backend/app/models/postgres.py:7932](../../backend/app/models/postgres.py#L7932)
 
 Per-project quarantine lifecycle configuration (PMF US-5.4/5.5/5.6).
 
@@ -3849,7 +3849,7 @@ Constraints and indexes:
 
 ## refresh_token_records
 
-[backend/app/models/postgres.py:5480](../../backend/app/models/postgres.py#L5480)
+[backend/app/models/postgres.py:5481](../../backend/app/models/postgres.py#L5481)
 
 Server-side record of issued refresh tokens for rotation and replay detection.
 
@@ -3885,7 +3885,7 @@ Constraints and indexes:
 
 ## release_attribution_rules
 
-[backend/app/models/postgres.py:4430](../../backend/app/models/postgres.py#L4430)
+[backend/app/models/postgres.py:4431](../../backend/app/models/postgres.py#L4431)
 
 Per-project rule mapping run metadata to a release (migration 0154).
 
@@ -3917,7 +3917,7 @@ Constraints and indexes:
 
 ## release_decisions
 
-[backend/app/models/postgres.py:3131](../../backend/app/models/postgres.py#L3131)
+[backend/app/models/postgres.py:3132](../../backend/app/models/postgres.py#L3132)
 
 Release gate decision produced by ReleaseRiskAgent.
 
@@ -3957,7 +3957,7 @@ Constraints and indexes:
 
 ## release_gate_decisions
 
-[backend/app/models/postgres.py:5674](../../backend/app/models/postgres.py#L5674)
+[backend/app/models/postgres.py:5675](../../backend/app/models/postgres.py#L5675)
 
 A go/no-go verdict for a RELEASE, not for a run (migration 0156).
 
@@ -4030,7 +4030,7 @@ Constraints and indexes:
 
 ## release_gate_policies
 
-[backend/app/models/postgres.py:5401](../../backend/app/models/postgres.py#L5401)
+[backend/app/models/postgres.py:5402](../../backend/app/models/postgres.py#L5402)
 
 Versioned release gate policy — per-project or system-wide default.
 
@@ -4064,7 +4064,7 @@ Constraints and indexes:
 
 ## release_outcomes
 
-[backend/app/models/postgres.py:4380](../../backend/app/models/postgres.py#L4380)
+[backend/app/models/postgres.py:4381](../../backend/app/models/postgres.py#L4381)
 
 A human-marked production incident or rollback for a release (E9.9).
 
@@ -4091,7 +4091,7 @@ Constraints and indexes:
 
 ## release_phases
 
-[backend/app/models/postgres.py:4476](../../backend/app/models/postgres.py#L4476)
+[backend/app/models/postgres.py:4477](../../backend/app/models/postgres.py#L4477)
 
 A phase / milestone within a Release lifecycle.
 
@@ -4127,7 +4127,7 @@ release: Mapped['Release'] = relationship('Release', back_populates='phases')
 
 ## release_test_run_links
 
-[backend/app/models/postgres.py:4511](../../backend/app/models/postgres.py#L4511)
+[backend/app/models/postgres.py:4512](../../backend/app/models/postgres.py#L4512)
 
 Links a test run to a release for metrics aggregation.
 
@@ -4163,7 +4163,7 @@ release: Mapped['Release'] = relationship('Release', back_populates='test_run_li
 
 ## releases
 
-[backend/app/models/postgres.py:4181](../../backend/app/models/postgres.py#L4181)
+[backend/app/models/postgres.py:4182](../../backend/app/models/postgres.py#L4182)
 
 A software release tracked through the QA lifecycle.
 
@@ -4220,7 +4220,7 @@ test_run_links: Mapped[list['ReleaseTestRunLink']] = relationship('ReleaseTestRu
 
 ## report_exports
 
-[backend/app/models/postgres.py:8485](../../backend/app/models/postgres.py#L8485)
+[backend/app/models/postgres.py:8486](../../backend/app/models/postgres.py#L8486)
 
 VIZ-607: one background export of a report (migration 0194).
 
@@ -4261,7 +4261,7 @@ Constraints and indexes:
 
 ## report_share_links
 
-[backend/app/models/postgres.py:5452](../../backend/app/models/postgres.py#L5452)
+[backend/app/models/postgres.py:5453](../../backend/app/models/postgres.py#L5453)
 
 Time-limited share token for run intelligence reports.
 
@@ -4297,7 +4297,7 @@ Constraints and indexes:
 
 ## requirement_coverage
 
-[backend/app/models/postgres.py:3878](../../backend/app/models/postgres.py#L3878)
+[backend/app/models/postgres.py:3879](../../backend/app/models/postgres.py#L3879)
 
 Tracks which requirements are covered/uncovered by a generation batch.
 
@@ -4323,7 +4323,7 @@ Constraints and indexes:
 
 ## retention_holds
 
-[backend/app/models/postgres.py:8399](../../backend/app/models/postgres.py#L8399)
+[backend/app/models/postgres.py:8400](../../backend/app/models/postgres.py#L8400)
 
 A retention hold on a project, a release, a run or a compliance pack (W22a ACT-05, migration 0239).
 
@@ -4379,7 +4379,7 @@ Constraints and indexes:
 
 ## review_requests
 
-[backend/app/models/postgres.py:6437](../../backend/app/models/postgres.py#L6437)
+[backend/app/models/postgres.py:6438](../../backend/app/models/postgres.py#L6438)
 
 One human review for one AI report-producing run (architecture section 8.1).
 
@@ -4439,7 +4439,7 @@ Constraints and indexes:
 
 ## run_baselines
 
-[backend/app/models/postgres.py:4803](../../backend/app/models/postgres.py#L4803)
+[backend/app/models/postgres.py:4804](../../backend/app/models/postgres.py#L4804)
 
 Records which baseline was selected for a run and why.
 
@@ -4468,7 +4468,7 @@ Constraints and indexes:
 
 ## run_cadence_windows
 
-[backend/app/models/postgres.py:2180](../../backend/app/models/postgres.py#L2180)
+[backend/app/models/postgres.py:2181](../../backend/app/models/postgres.py#L2181)
 
 What the cadence beat DECIDED for one expected window (W23a TRND-03, migration 0244).
 
@@ -4504,7 +4504,7 @@ Constraints and indexes:
 
 ## run_cadences
 
-[backend/app/models/postgres.py:2098](../../backend/app/models/postgres.py#L2098)
+[backend/app/models/postgres.py:2099](../../backend/app/models/postgres.py#L2099)
 
 One expected run cadence: "a run of <suite | any> arrives by <time>" (W23a TRND-03, migration 0244).
 
@@ -4557,7 +4557,7 @@ Constraints and indexes:
 
 ## run_commit_ranges
 
-[backend/app/models/postgres.py:3047](../../backend/app/models/postgres.py#L3047)
+[backend/app/models/postgres.py:3048](../../backend/app/models/postgres.py#L3048)
 
 Commit range associated with a run — Epic 8 US-8.1 (migration 0110).
 
@@ -4604,7 +4604,7 @@ Constraints and indexes:
 
 ## run_comparison_reports
 
-[backend/app/models/postgres.py:4847](../../backend/app/models/postgres.py#L4847)
+[backend/app/models/postgres.py:4848](../../backend/app/models/postgres.py#L4848)
 
 Cached AI report for a run or suite comparison.
 
@@ -4640,7 +4640,7 @@ Constraints and indexes:
 
 ## run_diffs
 
-[backend/app/models/postgres.py:4828](../../backend/app/models/postgres.py#L4828)
+[backend/app/models/postgres.py:4829](../../backend/app/models/postgres.py#L4829)
 
 Persisted diff payload for a run — avoids recomputation.
 
@@ -4708,7 +4708,7 @@ Constraints and indexes:
 
 ## run_intelligence_snapshots
 
-[backend/app/models/postgres.py:4716](../../backend/app/models/postgres.py#L4716)
+[backend/app/models/postgres.py:4717](../../backend/app/models/postgres.py#L4717)
 
 Cached run intelligence payload for fast page loads.
 
@@ -4734,7 +4734,7 @@ Constraints and indexes:
 
 ## run_tombstones
 
-[backend/app/models/postgres.py:8013](../../backend/app/models/postgres.py#L8013)
+[backend/app/models/postgres.py:8014](../../backend/app/models/postgres.py#L8014)
 
 A run that was deliberately deleted, and must not come back (0148, S2c).
 
@@ -4773,7 +4773,7 @@ Constraints and indexes:
 
 ## saved_views
 
-[backend/app/models/postgres.py:5617](../../backend/app/models/postgres.py#L5617)
+[backend/app/models/postgres.py:5618](../../backend/app/models/postgres.py#L5618)
 
 Persisted filter/scope configuration — personal or shared.
 
@@ -4806,7 +4806,7 @@ Constraints and indexes:
 
 ## scim_group_mappings
 
-[backend/app/models/postgres.py:5314](../../backend/app/models/postgres.py#L5314)
+[backend/app/models/postgres.py:5315](../../backend/app/models/postgres.py#L5315)
 
 W20 ADM-09: an administrator's grant — members of the group get ``project_role`` on the project.
 
@@ -4826,7 +4826,7 @@ Constraints and indexes:
 
 ## scim_group_members
 
-[backend/app/models/postgres.py:5306](../../backend/app/models/postgres.py#L5306)
+[backend/app/models/postgres.py:5307](../../backend/app/models/postgres.py#L5307)
 
 
 
@@ -4844,7 +4844,7 @@ Constraints and indexes:
 
 ## scim_groups
 
-[backend/app/models/postgres.py:5285](../../backend/app/models/postgres.py#L5285)
+[backend/app/models/postgres.py:5286](../../backend/app/models/postgres.py#L5286)
 
 W20 ADM-09: a group one SSO directory (or explicit instance authority) pushes over SCIM.
 
@@ -4865,7 +4865,7 @@ Constraints and indexes:
 
 ## scim_tokens
 
-[backend/app/models/postgres.py:5326](../../backend/app/models/postgres.py#L5326)
+[backend/app/models/postgres.py:5327](../../backend/app/models/postgres.py#L5327)
 
 Bearer token for SCIM 2.0 provisioning endpoints.
 
@@ -4892,7 +4892,7 @@ Constraints and indexes:
 
 ## search_query_events
 
-[backend/app/models/postgres.py:5644](../../backend/app/models/postgres.py#L5644)
+[backend/app/models/postgres.py:5645](../../backend/app/models/postgres.py#L5645)
 
 One search a person ran on the /search page (migration 0227, W12 SRCH-05). NO query text: q_hash is an
 HMAC-SHA256 keyed from APP_SECRET_KEY over the normalised query (search_usage_service.query_hash), so a
@@ -4926,7 +4926,7 @@ Constraints and indexes:
 
 ## secret_refs
 
-[backend/app/models/postgres.py:4574](../../backend/app/models/postgres.py#L4574)
+[backend/app/models/postgres.py:4575](../../backend/app/models/postgres.py#L4575)
 
 Stores sensitive values (API keys, tokens, passwords) separately from settings.
 
@@ -4990,7 +4990,7 @@ Constraints and indexes:
 
 ## service_ownership_rules
 
-[backend/app/models/postgres.py:5520](../../backend/app/models/postgres.py#L5520)
+[backend/app/models/postgres.py:5521](../../backend/app/models/postgres.py#L5521)
 
 Maps a matcher pattern (suite, component, package, path) to a team/service owner.
 
@@ -5019,7 +5019,7 @@ Constraints and indexes:
 
 ## settings_audit_log
 
-[backend/app/models/postgres.py:4611](../../backend/app/models/postgres.py#L4611)
+[backend/app/models/postgres.py:4612](../../backend/app/models/postgres.py#L4612)
 
 Append-only audit trail for settings and secret changes.
 
@@ -5065,7 +5065,7 @@ Constraints and indexes:
 
 ## sso_configurations
 
-[backend/app/models/postgres.py:5202](../../backend/app/models/postgres.py#L5202)
+[backend/app/models/postgres.py:5203](../../backend/app/models/postgres.py#L5203)
 
 Tenant/system-level SSO configuration for a SAML identity provider.
 
@@ -5106,7 +5106,7 @@ Constraints and indexes:
 
 ## subject_erasure_requests
 
-[backend/app/models/postgres.py:8346](../../backend/app/models/postgres.py#L8346)
+[backend/app/models/postgres.py:8347](../../backend/app/models/postgres.py#L8347)
 
 A person's request to have their account erased (W38: W31 F-1; migration 0256).
 
@@ -5145,7 +5145,7 @@ Constraints and indexes:
 
 ## subject_rights_jobs
 
-[backend/app/models/postgres.py:8270](../../backend/app/models/postgres.py#L8270)
+[backend/app/models/postgres.py:8271](../../backend/app/models/postgres.py#L8271)
 
 One personal-data export or erasure of ONE person (W31 STRAT-12; migration 0253).
 
@@ -5200,7 +5200,7 @@ Constraints and indexes:
 
 ## suite_executions
 
-[backend/app/models/postgres.py:1185](../../backend/app/models/postgres.py#L1185)
+[backend/app/models/postgres.py:1186](../../backend/app/models/postgres.py#L1186)
 
 How long one suite of one run took (EXEC-02, migration 0203).
 
@@ -5258,7 +5258,7 @@ Constraints and indexes:
 
 ## suite_membership_events
 
-[backend/app/models/postgres.py:4056](../../backend/app/models/postgres.py#L4056)
+[backend/app/models/postgres.py:4057](../../backend/app/models/postgres.py#L4057)
 
 Immutable audit log of suite membership changes detected during sync.
 
@@ -5286,7 +5286,7 @@ Constraints and indexes:
 
 ## suite_membership_parity_runs
 
-[backend/app/models/postgres.py:4077](../../backend/app/models/postgres.py#L4077)
+[backend/app/models/postgres.py:4078](../../backend/app/models/postgres.py#L4078)
 
 One comparison of the legacy suite memberships with the canonical model (W25a HYG-04; migration 0248).
 
@@ -5327,7 +5327,7 @@ Constraints and indexes:
 
 ## suite_memberships
 
-[backend/app/models/postgres.py:4026](../../backend/app/models/postgres.py#L4026)
+[backend/app/models/postgres.py:4027](../../backend/app/models/postgres.py#L4027)
 
 Tracks which test cases belong to which suite, linked to the run that confirmed membership.
 
@@ -5365,7 +5365,7 @@ Constraints and indexes:
 
 ## suite_run_reviews
 
-[backend/app/models/postgres.py:1146](../../backend/app/models/postgres.py#L1146)
+[backend/app/models/postgres.py:1147](../../backend/app/models/postgres.py#L1147)
 
 Human-in-the-loop overlay on AI analysis for a (run, suite) (migration 0076).
 
@@ -5400,7 +5400,7 @@ Constraints and indexes:
 
 ## systemic_cluster_epics
 
-[backend/app/models/postgres.py:7175](../../backend/app/models/postgres.py#L7175)
+[backend/app/models/postgres.py:7176](../../backend/app/models/postgres.py#L7176)
 
 A Jira epic a person filed for a recurring systemic cluster (W36 STRAT-03; migration 0255).
 
@@ -5432,7 +5432,7 @@ Constraints and indexes:
 
 ## systemic_flake_cluster
 
-[backend/app/models/postgres.py:7120](../../backend/app/models/postgres.py#L7120)
+[backend/app/models/postgres.py:7121](../../backend/app/models/postgres.py#L7121)
 
 
 
@@ -5459,7 +5459,7 @@ Constraints and indexes:
 
 ## systemic_flake_cluster_member
 
-[backend/app/models/postgres.py:7155](../../backend/app/models/postgres.py#L7155)
+[backend/app/models/postgres.py:7156](../../backend/app/models/postgres.py#L7156)
 
 
 
@@ -5479,7 +5479,7 @@ Constraints and indexes:
 
 ## team_notification_channels
 
-[backend/app/models/postgres.py:2328](../../backend/app/models/postgres.py#L2328)
+[backend/app/models/postgres.py:2329](../../backend/app/models/postgres.py#L2329)
 
 Per-(project, team) notification target for ownership-routed
 transition notifications (PMF US-7.3).
@@ -5512,7 +5512,7 @@ Constraints and indexes:
 
 ## tenant_onboarding_status
 
-[backend/app/models/postgres.py:4921](../../backend/app/models/postgres.py#L4921)
+[backend/app/models/postgres.py:4922](../../backend/app/models/postgres.py#L4922)
 
 Tracks onboarding wizard progress per project.
 
@@ -5535,7 +5535,7 @@ Constraints and indexes:
 
 ## test_attachments
 
-[backend/app/models/postgres.py:1550](../../backend/app/models/postgres.py#L1550)
+[backend/app/models/postgres.py:1551](../../backend/app/models/postgres.py#L1551)
 
 Index-only attachment metadata for the latest-run snapshot.
 
@@ -5573,7 +5573,7 @@ test_step: Mapped[Optional['TestStep']] = relationship('TestStep', back_populate
 
 ## test_case_audit_logs
 
-[backend/app/models/postgres.py:3962](../../backend/app/models/postgres.py#L3962)
+[backend/app/models/postgres.py:3963](../../backend/app/models/postgres.py#L3963)
 
 Append-only compliance audit trail for all test management actions.
 
@@ -5631,7 +5631,7 @@ Constraints and indexes:
 
 ## test_case_comments
 
-[backend/app/models/postgres.py:3447](../../backend/app/models/postgres.py#L3447)
+[backend/app/models/postgres.py:3448](../../backend/app/models/postgres.py#L3448)
 
 Threaded comment on a ManagedTestCase.
 
@@ -5658,7 +5658,7 @@ Constraints and indexes:
 
 ## test_case_history
 
-[backend/app/models/postgres.py:1587](../../backend/app/models/postgres.py#L1587)
+[backend/app/models/postgres.py:1588](../../backend/app/models/postgres.py#L1588)
 
 Denormalized history for fast timeline queries.
 
@@ -5691,7 +5691,7 @@ test_case: Mapped['TestCase'] = relationship('TestCase', back_populates='history
 
 ## test_case_requirement_links
 
-[backend/app/models/postgres.py:3468](../../backend/app/models/postgres.py#L3468)
+[backend/app/models/postgres.py:3469](../../backend/app/models/postgres.py#L3469)
 
 A requirement key a person typed on an authored test case (W13 TCL-06, migration 0229).
 
@@ -5729,7 +5729,7 @@ Constraints and indexes:
 
 ## test_case_reviews
 
-[backend/app/models/postgres.py:3411](../../backend/app/models/postgres.py#L3411)
+[backend/app/models/postgres.py:3412](../../backend/app/models/postgres.py#L3412)
 
 Review cycle for a ManagedTestCase.
 
@@ -5761,7 +5761,7 @@ Constraints and indexes:
 
 ## test_case_versions
 
-[backend/app/models/postgres.py:3359](../../backend/app/models/postgres.py#L3359)
+[backend/app/models/postgres.py:3360](../../backend/app/models/postgres.py#L3360)
 
 Immutable snapshot of a ManagedTestCase at each save.
 
@@ -5898,7 +5898,7 @@ canonical_test_case: Mapped[Optional['CanonicalTestCase']] = relationship('Canon
 
 ## test_execution_reviews
 
-[backend/app/models/postgres.py:1247](../../backend/app/models/postgres.py#L1247)
+[backend/app/models/postgres.py:1248](../../backend/app/models/postgres.py#L1248)
 
 Per-TestCase human review overlay for AI-flagged failures (migration 0081).
 
@@ -5946,7 +5946,7 @@ Constraints and indexes:
 
 ## test_health_recommendations
 
-[backend/app/models/postgres.py:5050](../../backend/app/models/postgres.py#L5050)
+[backend/app/models/postgres.py:5051](../../backend/app/models/postgres.py#L5051)
 
 Persisted test health findings per run from TestHealthAgent.
 
@@ -5974,7 +5974,7 @@ Constraints and indexes:
 
 ## test_plan_items
 
-[backend/app/models/postgres.py:3628](../../backend/app/models/postgres.py#L3628)
+[backend/app/models/postgres.py:3629](../../backend/app/models/postgres.py#L3629)
 
 A test case entry within a TestPlan.
 
@@ -6006,7 +6006,7 @@ Constraints and indexes:
 
 ## test_plans
 
-[backend/app/models/postgres.py:3585](../../backend/app/models/postgres.py#L3585)
+[backend/app/models/postgres.py:3586](../../backend/app/models/postgres.py#L3586)
 
 Named collection of test cases forming an executable test plan.
 
@@ -6130,7 +6130,7 @@ test_cases: Mapped[list['TestCase']] = relationship('TestCase', back_populates='
 
 ## test_step_runs
 
-[backend/app/models/postgres.py:1498](../../backend/app/models/postgres.py#L1498)
+[backend/app/models/postgres.py:1499](../../backend/app/models/postgres.py#L1499)
 
 Per-run, compact step-outcome history for cross-run step-flip analysis.
 
@@ -6175,7 +6175,7 @@ Constraints and indexes:
 
 ## test_steps
 
-[backend/app/models/postgres.py:1434](../../backend/app/models/postgres.py#L1434)
+[backend/app/models/postgres.py:1435](../../backend/app/models/postgres.py#L1435)
 
 One granular step in the LATEST-RUN-ONLY snapshot for a logical test.
 
@@ -6228,7 +6228,7 @@ attachments: Mapped[list['TestAttachment']] = relationship('TestAttachment', bac
 
 ## test_strategies
 
-[backend/app/models/postgres.py:3660](../../backend/app/models/postgres.py#L3660)
+[backend/app/models/postgres.py:3661](../../backend/app/models/postgres.py#L3661)
 
 AI-generated or manually authored test strategy document for a project.
 
@@ -6269,7 +6269,7 @@ Constraints and indexes:
 
 ## test_suite_owners
 
-[backend/app/models/postgres.py:1119](../../backend/app/models/postgres.py#L1119)
+[backend/app/models/postgres.py:1120](../../backend/app/models/postgres.py#L1120)
 
 Explicit owner for a (project, suite_name) pair (migration 0076).
 
@@ -6296,7 +6296,7 @@ Constraints and indexes:
 
 ## test_suites
 
-[backend/app/models/postgres.py:1084](../../backend/app/models/postgres.py#L1084)
+[backend/app/models/postgres.py:1085](../../backend/app/models/postgres.py#L1085)
 
 Project-scoped grouping of test cases.
 
@@ -6333,7 +6333,7 @@ canonical_test_cases: Mapped[list['CanonicalTestCase']] = relationship('Canonica
 
 ## timeline_notes
 
-[backend/app/models/postgres.py:1952](../../backend/app/models/postgres.py#L1952)
+[backend/app/models/postgres.py:1953](../../backend/app/models/postgres.py#L1953)
 
 A note pinned on a project's daily charts (W08 TRND-04, migration 0218).
 
@@ -6366,7 +6366,7 @@ Constraints and indexes:
 
 ## upload_dispatch_receipts
 
-[backend/app/models/postgres.py:8924](../../backend/app/models/postgres.py#L8924)
+[backend/app/models/postgres.py:8925](../../backend/app/models/postgres.py#L8925)
 
 Durable upload identity created before its object or broker publication.
 
@@ -6404,7 +6404,7 @@ Constraints and indexes:
 
 ## user_invitations
 
-[backend/app/models/postgres.py:4998](../../backend/app/models/postgres.py#L4998)
+[backend/app/models/postgres.py:4999](../../backend/app/models/postgres.py#L4999)
 
 Email invite token for onboarding new users.
 
@@ -6436,7 +6436,7 @@ Constraints and indexes:
 
 ## user_ui_dismissals
 
-[backend/app/models/postgres.py:5809](../../backend/app/models/postgres.py#L5809)
+[backend/app/models/postgres.py:5810](../../backend/app/models/postgres.py#L5810)
 
 A UI prompt this user has dismissed (migration 0145).
 
@@ -6513,7 +6513,7 @@ Constraints and indexes:
 
 ## value_metric_assumptions
 
-[backend/app/models/postgres.py:7972](../../backend/app/models/postgres.py#L7972)
+[backend/app/models/postgres.py:7973](../../backend/app/models/postgres.py#L7973)
 
 Per-project tunable assumptions for the engineer-hours-saved model
 (PMF US-12.1, migration 0112).
@@ -6546,7 +6546,7 @@ Constraints and indexes:
 
 ## webhook_deliveries
 
-[backend/app/models/postgres.py:7451](../../backend/app/models/postgres.py#L7451)
+[backend/app/models/postgres.py:7452](../../backend/app/models/postgres.py#L7452)
 
 Audit trail for every webhook delivery attempt.
 
@@ -6589,7 +6589,7 @@ Constraints and indexes:
 
 ## webhook_subscriptions
 
-[backend/app/models/postgres.py:7392](../../backend/app/models/postgres.py#L7392)
+[backend/app/models/postgres.py:7393](../../backend/app/models/postgres.py#L7393)
 
 Customer-managed outbound webhook subscription.
 
@@ -6626,7 +6626,7 @@ Constraints and indexes:
 
 ## workflow_definitions
 
-[backend/app/models/postgres.py:6648](../../backend/app/models/postgres.py#L6648)
+[backend/app/models/postgres.py:6649](../../backend/app/models/postgres.py#L6649)
 
 One immutable-on-publish version of a project workflow (E3.1).
 
@@ -6676,7 +6676,7 @@ Constraints and indexes:
 
 ## workflow_replay_corpus
 
-[backend/app/models/postgres.py:6780](../../backend/app/models/postgres.py#L6780)
+[backend/app/models/postgres.py:6781](../../backend/app/models/postgres.py#L6781)
 
 A project run output cached for deterministic workflow evaluation (E9.5).
 
