@@ -154,6 +154,51 @@ def session_is_past_its_lifetime(started: datetime, *, now: Optional[datetime] =
     return (now or datetime.now(timezone.utc)) - started > timedelta(hours=hours)
 
 
+#: Added to the access-token lifetime as the least idle time that can be enforced.
+IDLE_TIMEOUT_SLACK_MINUTES = 5
+
+
+def refresh_token_issued_at(claims: dict[Any, Any], *, now: Optional[datetime] = None) -> datetime:
+    """When the presented refresh token was issued, which is when the session was last used.
+
+    Read from ``iat``. A token issued before that claim was added has none:
+    its issue time is then worked out from its expiry and the refresh
+    lifetime. A claim that cannot be read counts as issued now, so a damaged
+    value never ends a session by itself; a time in the future is clamped.
+    """
+    now = now or datetime.now(timezone.utc)
+    raw = claims.get("iat")
+    try:
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            exp = claims.get("exp")
+            if isinstance(exp, bool) or not isinstance(exp, (int, float)):
+                return now
+            issued = datetime.fromtimestamp(exp, tz=timezone.utc) - timedelta(
+                days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS
+            )
+        else:
+            issued = datetime.fromtimestamp(raw, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return now
+    return min(issued, now)
+
+
+def idle_timeout_minutes() -> int:
+    """The idle time enforced, or 0 when ``SESSION_IDLE_TIMEOUT_MINUTES`` is off."""
+    configured = settings.SESSION_IDLE_TIMEOUT_MINUTES
+    if configured <= 0:
+        return 0
+    return max(configured, settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES + IDLE_TIMEOUT_SLACK_MINUTES)
+
+
+def session_has_been_idle_too_long(last_used: datetime, *, now: Optional[datetime] = None) -> bool:
+    """True when an idle timeout is set and the session was last used longer ago than it."""
+    minutes = idle_timeout_minutes()
+    if minutes <= 0:
+        return False
+    return (now or datetime.now(timezone.utc)) - last_used > timedelta(minutes=minutes)
+
+
 def create_refresh_token(
     subject: Any,
     jti: Optional[str] = None,
@@ -173,17 +218,21 @@ def create_refresh_token(
     assurance claim lets policy checks distinguish local-password sessions
     from sessions established by MFA or an identity provider.
     """
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    issued = datetime.now(timezone.utc)
+    expire = issued + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
     if jti is None:
         jti = secrets.token_urlsafe(24)
     payload = {
         "sub": str(subject),
         "exp": expire,
+        # When this token was issued: the last time the session was used
+        # (SESSION_IDLE_TIMEOUT_MINUTES is measured from it).
+        "iat": int(issued.timestamp()),
         "type": "refresh",
         "jti": jti,
         ISSUER_CLAIM: TOKEN_ISSUER,
         "auth_assurance": authentication_assurance.value,
-        SESSION_START_CLAIM: int((session_started_at or datetime.now(timezone.utc)).timestamp()),
+        SESSION_START_CLAIM: int((session_started_at or issued).timestamp()),
     }
     token = cast(str, jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM))
     return token, jti, expire
