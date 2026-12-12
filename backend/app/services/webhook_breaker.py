@@ -51,7 +51,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import ProjectMember, User, UserRole, WebhookSubscription
 from app.services.activity.service import ActorRef, record
-from app.services.webhook_diagnostics import REENABLE_HINT as REENABLE_HINT
 from app.services.webhook_diagnostics import paused_notification_body, public_failure_reason
 
 logger = structlog.get_logger("services.webhook_breaker")
