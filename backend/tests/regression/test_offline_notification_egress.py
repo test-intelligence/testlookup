@@ -1415,3 +1415,113 @@ def test_every_slack_and_teams_send_says_whose_webhook_it_is():
         "deployment's own (deployment_wide=False, or the flag preference_webhook "
         "returns): " + ", ".join(offenders)
     )
+
+
+# ── Start-up also counts the webhooks people saved for themselves ────────────
+#
+# A personal webhook is judged when it is used. Offline, that is too late to
+# tell anyone: the person's notifications stop and the only trace is a refused
+# delivery in the log.
+
+
+class _PreferenceRows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_exc):
+        return False
+
+    async def execute(self, _statement):
+        rows = self._rows
+        return type("Result", (), {"all": lambda self: rows})()
+
+
+def _stored_webhooks(monkeypatch, rows):
+    from app.services import notification_webhook_secret
+
+    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", lambda: _PreferenceRows(rows))
+    monkeypatch.setattr(notification_webhook_secret, "unseal", lambda stored: stored)
+
+
+async def _no_deployment_destinations():
+    return []
+
+
+@pytest.mark.asyncio
+async def test_startup_counts_the_personal_webhooks_offline_mode_will_refuse(offline, resolves, monkeypatch):
+    from app.services.notification import egress
+
+    resolves({"relay.internal": True})
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "relay.internal")
+    monkeypatch.setattr(egress, "_configured_destinations", _no_deployment_destinations)
+    _stored_webhooks(monkeypatch, [
+        (PUBLIC_WEBHOOK, None),                                  # a public host: refused
+        (None, "http://relay.internal/hooks/abc"),               # on-box and listed: delivered
+        ("http://relay.internal/hooks/def", PUBLIC_WEBHOOK),     # one of each
+    ])
+
+    assert await egress._refused_personal_webhooks() == (4, 2, False)
+    (warning,) = await egress.offline_destination_warnings()
+    assert "2 of 4 personal Slack/Teams webhooks" in warning
+    assert "WEBHOOK_PRIVATE_ALLOWED_HOSTS" in warning
+    # Totals only: no address and nothing that names whose webhook it is.
+    assert "hooks.slack.com" not in warning and "relay.internal" not in warning
+
+
+@pytest.mark.asyncio
+async def test_no_warning_when_every_personal_webhook_will_be_delivered(offline, resolves, monkeypatch):
+    from app.services.notification import egress
+
+    resolves({"relay.internal": True})
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "relay.internal")
+    monkeypatch.setattr(egress, "_configured_destinations", _no_deployment_destinations)
+    _stored_webhooks(monkeypatch, [("http://relay.internal/hooks/abc", None)])
+
+    assert await egress.offline_destination_warnings() == []
+
+
+@pytest.mark.asyncio
+async def test_the_count_is_bounded_and_says_so(offline, resolves, monkeypatch):
+    from app.services.notification import egress
+
+    resolves({})
+    monkeypatch.setattr(egress, "PERSONAL_WEBHOOK_CHECK_LIMIT", 2)
+    monkeypatch.setattr(egress, "_configured_destinations", _no_deployment_destinations)
+    _stored_webhooks(monkeypatch, [(PUBLIC_WEBHOOK, None)] * 3)
+
+    assert await egress._refused_personal_webhooks() == (2, 2, True)
+    (warning,) = await egress.offline_destination_warnings()
+    assert "2 of the first 2 personal" in warning
+
+
+@pytest.mark.asyncio
+async def test_a_database_that_cannot_be_read_leaves_the_other_warnings_standing(offline, resolves, monkeypatch):
+    from app.services.notification import egress
+
+    resolves({})
+
+    async def _configured():
+        return [("Slack", PUBLIC_WEBHOOK)]
+
+    def _down():
+        raise ConnectionError("no database")
+
+    monkeypatch.setattr(egress, "_configured_destinations", _configured)
+    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", _down)
+
+    warnings = await egress.offline_destination_warnings()
+    assert len(warnings) == 1 and "hooks.slack.com" in warnings[0]
+
+
+@pytest.mark.asyncio
+async def test_personal_webhooks_are_not_read_when_offline_mode_is_off(online, monkeypatch):
+    from app.services.notification import egress
+
+    async def _never():
+        raise AssertionError("personal webhooks were read with offline mode off")
+
+    monkeypatch.setattr(egress, "_refused_personal_webhooks", _never)
+    assert await egress.offline_destination_warnings() == []
