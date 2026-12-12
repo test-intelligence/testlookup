@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # exact hosts/origins; ``:*`` is supported for local ephemeral ports.
     mcp_allowed_hosts: str = "127.0.0.1:*,localhost:*,[::1]:*"
     mcp_allowed_origins: str = ""
+    # Read-only mode: every request that would change something in TestLookup
+    # is refused before it is sent, whichever tool makes it.
+    mcp_read_only: bool = False
+    # Comma-separated tool names that are not registered at all.
+    mcp_disabled_tools: str = ""
     otlp_logs_endpoint: str = ""
     otlp_traces_endpoint: str = ""
     otlp_metrics_endpoint: str = ""
@@ -67,6 +72,12 @@ class Settings(BaseSettings):
     def __init__(self, **values: Any) -> None:
         values.setdefault("_env_file", env_file())
         super().__init__(**values)
+
+
+def disabled_tools(configured: Settings | None = None) -> frozenset[str]:
+    """The tool names ``TESTLOOKUP_MCP_DISABLED_TOOLS`` lists."""
+    raw = (configured or settings).mcp_disabled_tools
+    return frozenset(name.strip() for name in raw.split(",") if name.strip())
 
 
 settings = Settings()
