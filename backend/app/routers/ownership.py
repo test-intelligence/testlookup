@@ -466,14 +466,19 @@ async def upsert_team_channel(
         select(TeamNotificationChannel).where(
             TeamNotificationChannel.project_id == project_id,
             TeamNotificationChannel.team_name == team,
-        )
+        ).with_for_update()
     )
     row = result.scalar_one_or_none()
+    if payload.target is None and (
+        row is None or row.channel_type != payload.channel_type or payload.channel_type == "email" or not row.target
+    ):
+        raise HTTPException(status_code=422, detail="Enter a target for a new channel or a change of channel type.")
     if row is None:
         row = TeamNotificationChannel(project_id=project_id, team_name=team)
         db.add(row)
     row.channel_type = payload.channel_type
-    row.target = payload.target
+    if payload.target is not None:
+        row.target = payload.target
     row.is_active = payload.is_active
     await db.flush()
     # The target (a webhook URL or address) is not copied into the ledger;

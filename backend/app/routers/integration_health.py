@@ -33,6 +33,7 @@ from app.models.postgres import (
     WebhookSubscription,
 )
 from app.models.schemas import IntegrationHealthRow
+from app.services.webhook_diagnostics import public_failure_reason
 
 logger = logging.getLogger("routers.integration_health")
 
@@ -191,7 +192,7 @@ async def _paused_webhook_rows(
             "status": "paused",
             "probed": True,
             "last_checked_at": _iso(sub.disabled_at),
-            "message": (sub.last_error or "")[:300] or None,
+            "message": public_failure_reason(sub.last_error),
             "consecutive_failures": sub.consecutive_failures or 0,
             "breaker_threshold": sub.breaker_threshold,
         })

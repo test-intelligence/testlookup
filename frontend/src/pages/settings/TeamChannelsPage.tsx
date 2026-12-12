@@ -81,7 +81,7 @@ export default function TeamChannelsPage() {
     return (
       channelEdits[team] ?? {
         channel_type: existing?.channel_type ?? 'slack',
-        target: existing?.target ?? '',
+        target: existing?.channel_type === 'email' ? existing.target ?? '' : '',
       }
     )
   }
@@ -89,14 +89,18 @@ export default function TeamChannelsPage() {
   const handleSaveChannel = async (team: string) => {
     if (!projectId) return
     const edit = editFor(team)
-    if (!edit.target.trim()) {
+    const existing = channels.find(c => c.team_name === team)
+    const keepWebhook = existing?.channel_type === edit.channel_type && edit.channel_type !== 'email'
+    const target = edit.target.trim()
+    if (!target && !keepWebhook) {
       toast.error('Enter a webhook URL or email address')
       return
     }
     try {
       await upsertTeamChannel(projectId, team, {
         channel_type: edit.channel_type,
-        target: edit.target.trim(),
+        ...(target ? { target } : {}),
+        ...(!target && existing ? { is_active: existing.is_active } : {}),
       })
       toast.success(`Channel saved for ${team}`)
       setChannelEdits(prev => {
@@ -204,7 +208,7 @@ export default function TeamChannelsPage() {
                           value={edit.channel_type}
                           onChange={e => setChannelEdits(prev => ({
                             ...prev,
-                            [team]: { ...edit, channel_type: e.target.value as ChannelType },
+                            [team]: { channel_type: e.target.value as ChannelType, target: '' },
                           }))}
                           className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] rounded px-2 py-1.5 text-xs"
                         >
@@ -219,7 +223,8 @@ export default function TeamChannelsPage() {
                             ...prev,
                             [team]: { ...edit, target: e.target.value },
                           }))}
-                          placeholder={edit.channel_type === 'email' ? 'team@example.com' : 'https://hooks…'}
+                          placeholder={edit.channel_type === 'email' ? 'team@example.com'
+                            : existing?.channel_type === edit.channel_type ? 'Saved webhook · enter URL to replace' : 'https://hooks…'}
                           className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] rounded px-3 py-1.5 text-xs font-mono"
                         />
                       </td>

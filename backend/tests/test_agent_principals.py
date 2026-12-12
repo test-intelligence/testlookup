@@ -21,7 +21,7 @@ import pytest
 
 pytest.importorskip("aiosqlite")
 
-from fastapi import Depends, FastAPI  # noqa: E402
+from fastapi import Depends, FastAPI, HTTPException  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from sqlalchemy import types as sqltypes  # noqa: E402
@@ -29,7 +29,7 @@ from sqlalchemy.dialects.sqlite import base as _sqlite_types  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from app.core.deps import require_permission, require_project_role  # noqa: E402
+from app.core.deps import get_streaming_api_key_context, require_permission, require_project_role  # noqa: E402
 from app.core.permissions import AGENT_FORBIDDEN, Permission  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.db.postgres import Base, get_db  # noqa: E402
@@ -315,6 +315,7 @@ async def test_patch_rechecks_the_sponsor_and_audits_before_and_after(client, db
 @pytest.mark.parametrize("scopes,expected", [
     ((), 422),                                  # always scoped
     (("project:admin",), 422),                  # never administers
+    (("stream:write",), 422),                   # no run.ingest grant
     (("project:read", "project:write"), 201),
 ])
 async def test_agent_key_scopes(client, world, scopes, expected):
@@ -407,6 +408,35 @@ async def test_an_agent_holds_its_grant_only_while_its_sponsor_does(client, prob
     perms = await client.get(f"/api/v1/me/permissions?project_id={pid}", headers=_key(raw))
     assert "analysis.trigger" not in perms.json()["write_permissions"]
     assert (await probe.post(f"/probe/{pid}/analyse", headers=_key(raw))).status_code == 403
+
+
+@pytest.mark.parametrize("change", ["agent_grant_removed", "sponsor_demoted"])
+async def test_streaming_requires_current_ingest_grants(client, db, world, change):
+    project = world["project"]
+    sponsor = world["sponsor"]
+    registered = await _register(client, world["admin"], sponsor, [project], ["run.ingest"])
+    agent_id = uuid.UUID(registered.json()["id"])
+    issued = await _mint(client, sponsor, agent_id, project, ("stream:write",))
+    assert issued.status_code == 201, issued.text
+    raw = issued.json()["raw_key"]
+    assert (await get_streaming_api_key_context(db=db, x_api_key=raw)).user.id == agent_id
+
+    if change == "agent_grant_removed":
+        grant = (await db.execute(select(AgentPermissionGrant).where(
+            AgentPermissionGrant.agent_user_id == agent_id, AgentPermissionGrant.project_id == project.id,
+            AgentPermissionGrant.permission == "run.ingest"))).scalar_one()
+        await db.delete(grant)
+    else:
+        member = (await db.execute(select(ProjectMember).where(
+            ProjectMember.user_id == sponsor.id, ProjectMember.project_id == project.id))).scalar_one()
+        member.role = UserRole.VIEWER.value
+    await db.commit()
+
+    with pytest.raises(HTTPException) as denied:
+        await get_streaming_api_key_context(db=db, x_api_key=raw)
+    assert denied.value.status_code == 403 and "run.ingest" in denied.value.detail
+    replacement = await _mint(client, sponsor, agent_id, project, ("stream:write",))
+    assert replacement.status_code == 422 and "run.ingest" in replacement.json()["detail"]
 
 
 async def test_an_agent_has_nothing_without_a_grant_and_nothing_in_another_project(client, probe, db, world):
@@ -512,12 +542,17 @@ async def test_an_agent_cannot_use_the_agent_routes_even_on_itself(client, world
         assert r.status_code == 403, (method, path, r.status_code, r.text)
 
 
-async def test_a_sponsor_cannot_key_a_project_they_have_left(client, db, world):
-    agent_id = (await _register(client, world["admin"], world["sponsor"], [world["project"]])).json()["id"]
+async def test_sponsor_removal_blocks_existing_and_new_agent_keys(client, db, world):
+    agent_id, raw = await _agent_with_key(client, world, permissions=(), scopes=("project:read",))
+    project_path = f"/api/v1/projects/{world['project'].id}"
+    assert (await client.get(project_path, headers=_key(raw))).status_code == 200
     member = (await db.execute(select(ProjectMember).where(
         ProjectMember.user_id == world["sponsor"].id, ProjectMember.project_id == world["project"].id))).scalar_one()
     await db.delete(member)
     await db.commit()
+    for path in (project_path, "/api/v1/runs", f"/api/v1/runs/{uuid.uuid4()}"):
+        response = await client.get(path, headers=_key(raw))
+        assert response.status_code == 401 and response.json()["detail"] == "Agent credential is not valid"
     r = await _mint(client, world["sponsor"], agent_id, world["project"], ("project:read",))
     assert r.status_code == 403 and "not a member" in r.json()["detail"]
 

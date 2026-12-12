@@ -32,6 +32,24 @@ EVENT_DRIVEN_SCHEDULES = ("PER_RUN", "PER_SUITE", "PER_RELEASE")
 DIGEST_RETRY_DELAY = timedelta(minutes=15)
 
 
+def _event_digest_recipients(project_id: uuid.UUID):
+    """Eligible owners of event subscriptions, checked before adding a summary to their inbox."""
+    from sqlalchemy import select
+
+    from app.models.postgres import DigestSubscription, User
+    from app.services.notification.manager import active_digest_subscription, recipient_may_see_project
+
+    return (
+        select(DigestSubscription, User.email)
+        .join(User, User.id == DigestSubscription.user_id)
+        .where(
+            DigestSubscription.schedule.in_(EVENT_DRIVEN_SCHEDULES),
+            active_digest_subscription(),
+            recipient_may_see_project(project_id),
+        )
+    )
+
+
 def digest_delivery_updates(
     *,
     status: str,
@@ -4039,18 +4057,8 @@ def dispatch_ai_summary_email(
         # global" since the column was added, and `scope_value` "suite name,
         # release id, etc." -- the schema anticipated this and the dispatcher
         # never used it.
-        from app.models.postgres import DigestSubscription, User as _User
-
         async with AsyncSessionLocal() as db:
-            per_run_result = await db.execute(
-                select(DigestSubscription, _User.email)
-                .join(_User, _User.id == DigestSubscription.user_id)
-                .where(
-                    DigestSubscription.schedule.in_(EVENT_DRIVEN_SCHEDULES),
-                    DigestSubscription.is_active == True,  # noqa: E712
-                    DigestSubscription.is_paused == False,  # noqa: E712
-                )
-            )
+            per_run_result = await db.execute(_event_digest_recipients(run.project_id))
             digest_deliveries = []
             # W09 NTF-03: the releases this run is linked to (a secondary link
             # included), read once, and only if a PER_RELEASE subscription of

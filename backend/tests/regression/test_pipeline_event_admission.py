@@ -1,5 +1,6 @@
 """Exercise SQL evidence admission without any network or user data."""
 
+import gc
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
@@ -16,6 +17,13 @@ pytestmark = pytest.mark.asyncio
 
 @pytest_asyncio.fixture
 async def outbox(monkeypatch):
+    # ``emit_event`` gives the store two seconds and reports anything slower as
+    # a storage failure. Database connections that earlier tests left behind
+    # are closed by the garbage collector whenever it next runs; when that
+    # landed inside an ``emit_event`` here, closing them used up the two
+    # seconds and the test failed although nothing was wrong with the store.
+    # Collect first, so the timed section starts with nothing left to finalize.
+    gc.collect()
     engine = create_async_engine("sqlite+aiosqlite://")
 
     @sa_event.listens_for(engine.sync_engine, "begin")

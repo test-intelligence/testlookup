@@ -180,7 +180,7 @@ async def test_scope_all_lists_the_leads_projects_only_and_never_reads_unprobed_
     assert gitlab.last_checked_at is None and gitlab.target == "gitlab.fake.test"
     assert (hook.status, hook.breaker_threshold, hook.consecutive_failures) == ("paused", 3, 3)
     assert hook.target == "hooks.fake.test:8443", "the target shows a host, never a user name or a path"
-    assert hook.message == "HTTP 500: receiver error"
+    assert hook.message == "HTTP 500"
     assert str(world.other) not in {r.scope_key for r in rows}
 
 
