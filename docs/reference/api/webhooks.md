@@ -14,7 +14,7 @@ matching WEBHOOK_SECRET.
 Only processes uploads of upload_complete.json sentinel files.
 Always returns 200 OK quickly to prevent MinIO retry loops.
 
-Source: [backend/app/routers/webhooks.py:60](../../../backend/app/routers/webhooks.py#L60).
+Source: [backend/app/routers/webhooks.py:115](../../../backend/app/routers/webhooks.py#L115).
 
 Dependency chain: `verify_webhook_secret`.
 

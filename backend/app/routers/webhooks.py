@@ -1,4 +1,5 @@
 """MinIO webhook handler — receives ObjectCreated events and queues ingestion."""
+import hashlib
 import logging
 from urllib.parse import unquote_plus
 
@@ -57,6 +58,60 @@ def _object_keys(event: MinIOWebhookEvent) -> list[str]:
     return keys
 
 
+#: How long a delivery is remembered. MinIO retries a failed delivery within
+#: seconds to minutes; a re-upload of the same build writes a new object
+#: version and so is not a replay.
+REPLAY_WINDOW_SECONDS = 600
+
+
+def _object_versions(event: MinIOWebhookEvent) -> dict[str, str]:
+    """``{decoded object key: what identifies this write of it}`` for the records that say.
+
+    An ObjectCreated record carries the object's ``eTag`` and a ``sequencer``
+    that orders the writes of one key. Together they name one write: a replay
+    of the notification repeats them, a new upload of the same key changes
+    them. A record with neither is left out, because nothing then tells a
+    replay from a new upload.
+    """
+    versions: dict[str, str] = {}
+    for record in event.Records or []:
+        s3 = record.get("s3") if isinstance(record, dict) else None
+        obj = s3.get("object") if isinstance(s3, dict) else None
+        if not isinstance(obj, dict):
+            continue
+        raw = obj.get("key")
+        etag, sequencer = obj.get("eTag"), obj.get("sequencer")
+        marks = [str(part) for part in (etag, sequencer) if isinstance(part, str) and part]
+        if isinstance(raw, str) and raw and marks:
+            versions[unquote_plus(raw)] = "|".join(marks)
+    return versions
+
+
+async def _first_delivery(key: str, version: str | None) -> bool:
+    """Whether this write of ``key`` has not been queued in the last few minutes.
+
+    The endpoint queued an ingestion for every delivery. MinIO delivers at
+    least once, and whoever holds the webhook secret could repeat a captured
+    notification, so one upload could be ingested many times over. A delivery
+    is remembered in Redis by a digest of the key and its version. If Redis
+    cannot be asked, the delivery is treated as new: ingesting twice is the
+    lesser failure than losing an upload.
+    """
+    if not version:
+        return True
+    try:
+        from app.db.redis_client import get_redis  # noqa: PLC0415
+
+        digest = hashlib.sha256(f"{key}\x00{version}".encode()).hexdigest()[:40]
+        claimed = await get_redis().set(
+            f"testlookup:minio:delivery:{digest}", "1", nx=True, ex=REPLAY_WINDOW_SECONDS,
+        )
+        return bool(claimed)
+    except Exception as exc:  # noqa: BLE001 - never lose an upload to the replay check
+        logger.warning("MinIO replay check unavailable: %s", type(exc).__name__)
+        return True
+
+
 @router.post("/minio", status_code=200, dependencies=[Depends(verify_webhook_secret)])
 async def minio_webhook(
     request: Request,
@@ -86,6 +141,7 @@ async def minio_webhook(
     if not keys:
         return {"status": "ignored", "reason": "not_our_bucket"}
 
+    versions = _object_versions(event)
     queued: list[dict] = []
     reason = "not_sentinel"
     for key in keys:
@@ -104,6 +160,11 @@ async def minio_webhook(
         if problem is not None:
             logger.warning("Refusing sentinel key %r: %s", key, problem)
             reason = "unexpected_key_format"
+            continue
+
+        if not await _first_delivery(key, versions.get(key)):
+            logger.info("Ignoring a repeated delivery for sentinel %s", key)
+            reason = "duplicate_delivery"
             continue
 
         logger.info("Sentinel file received: %s", key)
