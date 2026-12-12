@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,8 +42,14 @@ async def get_access_audit_log(
     target_user_id: Optional[uuid.UUID] = None,
     project_id: Optional[uuid.UUID] = None,
     limit: int = 50,
+    within_projects: Any = None,
 ) -> list[dict]:
-    """Retrieve recent access audit entries."""
+    """Retrieve recent access audit entries.
+
+    ``within_projects`` (a selectable of project ids) keeps only entries
+    about those projects. An entry about no project, such as an instance role
+    change, is then left out.
+    """
     stmt = (
         select(AccessAuditLog)
         .order_by(AccessAuditLog.created_at.desc())
@@ -53,6 +59,8 @@ async def get_access_audit_log(
         stmt = stmt.where(AccessAuditLog.target_user_id == target_user_id)
     if project_id:
         stmt = stmt.where(AccessAuditLog.project_id == project_id)
+    if within_projects is not None:
+        stmt = stmt.where(AccessAuditLog.project_id.in_(within_projects))
 
     result = await db.execute(stmt)
     return [
