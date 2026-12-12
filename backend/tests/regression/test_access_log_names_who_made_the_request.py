@@ -109,3 +109,52 @@ def test_every_place_that_accepts_a_credential_passes_the_account():
     calls = [line.strip() for name in ("deps.py", "session_tokens.py")
              for line in (root / name).read_text().splitlines() if "credential_context.bind(" in line]
     assert len(calls) == 4 and all("user_id=" in call for call in calls), calls
+
+
+# ── where the request came from can be shortened or left out ─────────────────
+
+
+def test_the_address_is_logged_in_full_by_default():
+    from app.core.config import settings
+
+    assert type(settings).model_fields["ACCESS_LOG_CLIENT_IP"].default == "full"
+    assert telemetry.logged_client_address("203.0.113.77") == {"client_ip": "203.0.113.77"}
+    assert telemetry.logged_client_address(None) == {"client_ip": "unknown"}
+
+
+@pytest.mark.parametrize(
+    ("host", "logged"),
+    [
+        ("203.0.113.77", "203.0.113.0"),
+        ("10.4.5.6", "10.4.5.0"),
+        ("2001:db8:abcd:1234:5678:9abc:def0:1", "2001:db8:abcd::"),
+        ("::1", "::"),
+        ("testclient", "unknown"),   # not an address: cannot be shortened, so it is not passed through
+        (None, "unknown"),
+    ],
+)
+def test_truncated_keeps_the_network_and_drops_the_host(monkeypatch, host, logged):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ACCESS_LOG_CLIENT_IP", "truncated")
+    assert telemetry.logged_client_address(host) == {"client_ip": logged}
+
+
+def test_off_leaves_the_address_out_of_the_line_and_keeps_the_account(served, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ACCESS_LOG_CLIENT_IP", "off")
+    client, log = served
+    assert client.get("/key").status_code == 200
+    line = _line(log)
+    assert "client_ip" not in line
+    assert line["user_id"] == str(USER) and {"status_code", "duration_ms"} <= set(line)
+
+
+def test_only_the_three_modes_are_accepted():
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    with pytest.raises(ValidationError):
+        Settings(ACCESS_LOG_CLIENT_IP="hashed")
