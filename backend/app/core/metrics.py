@@ -56,6 +56,18 @@ ingestion_duration_seconds = Histogram(
     buckets=[1, 5, 15, 30, 60, 120, 300],
 )
 
+# An upload may not set a tag only the server may write. ``quarantined`` is the
+# one that matters: it is what sets a failure aside from the release gate, so a
+# report that carries it is asking to exempt its own failures. The tag is
+# removed either way; this counts how often an upload tried.
+ingest_reserved_tags_stripped_total = Counter(
+    "testlookup_ingest_reserved_tags_stripped_total",
+    "Server-only tags removed from uploaded test results, by transport",
+    ["transport"],  # file | live
+)
+for _transport in ("file", "live"):
+    ingest_reserved_tags_stripped_total.labels(transport=_transport)
+
 # ── Manual report upload (MRU-15) ───────────────────────────────────────────────
 
 uploads_total = Counter(

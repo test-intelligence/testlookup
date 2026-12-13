@@ -27,6 +27,7 @@ from app.models.schemas import (
 )
 from app.services.analytics_scope import SuiteArg, suite_keys, suite_label_clause
 from app.services.ingestion_sanitization import (
+    record_stripped_server_only_tags,
     sanitize_test_result_payload,
     validate_live_identifier,
 )
@@ -1278,6 +1279,7 @@ async def _persist_event_batch(
     normalized_events: list[dict] = []
     for event in events:
         event_dict = event.model_dump() if hasattr(event, "model_dump") else dict(event)
+        record_stripped_server_only_tags(event_dict, "live")
         normalized_events.append(sanitize_test_result_payload(event_dict))
 
     redis = get_redis()
