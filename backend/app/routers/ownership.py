@@ -32,6 +32,10 @@ from app.models.schemas import (
     TeamChannelUpsert,
 )
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.notification.egress import (
+    WebhookEgressBlocked,
+    assert_user_webhook_configurable_async,
+)
 
 logger = logging.getLogger("routers.ownership")
 
@@ -469,10 +473,22 @@ async def upsert_team_channel(
         ).with_for_update()
     )
     row = result.scalar_one_or_none()
-    if payload.target is None and (
-        row is None or row.channel_type != payload.channel_type or payload.channel_type == "email" or not row.target
-    ):
-        raise HTTPException(status_code=422, detail="Enter a target for a new channel or a change of channel type.")
+    destination = payload.target
+    if destination is None:
+        if (
+            row is None or row.channel_type != payload.channel_type
+            or payload.channel_type == "email" or not row.target
+        ):
+            raise HTTPException(status_code=422, detail="Enter a target for a new channel or a change of channel type.")
+        if payload.is_active:
+            destination = row.target
+    if destination is not None and payload.channel_type in {"slack", "teams"}:
+        try:
+            await assert_user_webhook_configurable_async(
+                payload.channel_type.title(), destination
+            )
+        except WebhookEgressBlocked as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     if row is None:
         row = TeamNotificationChannel(project_id=project_id, team_name=team)
         db.add(row)

@@ -1,4 +1,4 @@
-"""Where a notification is allowed to be delivered under AI_OFFLINE_MODE.
+"""Where a notification is allowed to be delivered across the egress boundary.
 
 Re-audit finding H10. ``THREAT_MODEL.md`` states that an air-gapped deployment
 "will see zero application-level egress" when ``AI_OFFLINE_MODE=true``, and
@@ -18,8 +18,10 @@ called. That distinction matters in both directions here —
 * an SMTP relay at ``smtp.gmail.com`` is egress no matter that "email" sounds
   internal, and an operator who set it has left the box.
 
-So each sender asks whether *this* destination is on-box, and refuses only when
-it is not.
+So each sender asks whether *this* destination is on-box. Deployment-owned
+destinations follow that residency decision; lower-privilege personal and team
+webhooks additionally need an operator-approved exact origin before they may
+reach a private service.
 
 Refusing raises rather than returning quietly. ``manager.py`` renders the
 exception into the delivery's stored status, and that file already draws the
@@ -37,9 +39,9 @@ The exception covers only the deployment's own destinations: the global Slack
 and Teams webhooks and the SMTP relay, which an admin configures (second code
 review of H10). Slack and Teams put every workspace on the same few hosts, so
 naming ``hooks.slack.com`` admits every Slack workspace, not only the
-operator's. A webhook a user or a team lead typed in is therefore judged by
-residency alone; otherwise any user could point a personal webhook at a
-workspace of their own and receive failure text there.
+operator's. A webhook a user or team lead typed in therefore cannot use that
+host-wide exception; a private receiver must match the separate exact-origin
+list at save time and again immediately before delivery.
 """
 from __future__ import annotations
 
@@ -53,7 +55,11 @@ from app.services.llm_policy_service import host_is_local
 logger = logging.getLogger("services.notification.egress")
 
 
-class OfflineEgressBlocked(RuntimeError):
+class WebhookEgressBlocked(RuntimeError):
+    """Raised when a caller-controlled webhook is not safe to contact."""
+
+
+class OfflineEgressBlocked(WebhookEgressBlocked):
     """Raised when offline mode forbids delivering to this destination."""
 
 
@@ -68,10 +74,89 @@ def _host_of(destination: str) -> str | None:
     return text.rsplit(":", 1)[0] if text.count(":") == 1 else text
 
 
+def _webhook_origin(destination: str | None) -> tuple[str, str, int] | None:
+    """Return a credential-free HTTP(S) origin for a webhook destination."""
+    text = (destination or "").strip()
+    try:
+        parsed = urlparse(text)
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except (TypeError, ValueError):
+        return None
+    if (
+        scheme not in ("http", "https")
+        or not host
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or any(character.isspace() for character in text)
+    ):
+        return None
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    return scheme, host, port
+
+
+def _configured_private_webhook_origins() -> frozenset[tuple[str, str, int]]:
+    """Parse the operator's private webhook list as exact origins only."""
+    origins: set[tuple[str, str, int]] = set()
+    for entry in (settings.WEBHOOK_PRIVATE_ALLOWED_ORIGINS or "").split(","):
+        candidate = entry.strip()
+        if not candidate:
+            continue
+        try:
+            parsed = urlparse(candidate)
+        except (TypeError, ValueError):
+            continue
+        origin = _webhook_origin(candidate)
+        if (
+            origin is None
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+        ):
+            continue
+        origins.add(origin)
+    return frozenset(origins)
+
+
+def private_webhook_origin_listed(destination: str | None) -> bool:
+    """Whether the operator allowed this webhook's exact scheme, host and port."""
+    origin = _webhook_origin(destination)
+    return origin is not None and origin in _configured_private_webhook_origins()
+
+
+def _assert_user_webhook_configurable(channel: str, destination: str | None) -> tuple[str, bool]:
+    """Validate a user/team webhook and require approval when it is private."""
+    origin = _webhook_origin(destination)
+    if origin is None:
+        raise WebhookEgressBlocked(
+            f"The {channel} webhook must be an http or https URL without "
+            "userinfo, whitespace, or a fragment"
+        )
+    _scheme, host, _port = origin
+    local = host_is_local(host)
+    if local and not private_webhook_origin_listed(destination):
+        raise WebhookEgressBlocked(
+            f"The {channel} webhook origin is private and is not in "
+            "WEBHOOK_PRIVATE_ALLOWED_ORIGINS; an administrator must list its "
+            "exact scheme, host, and port"
+        )
+    return host, local
+
+
+async def assert_user_webhook_configurable_async(
+    channel: str, destination: str | None
+) -> None:
+    """Apply the private-origin rule before a personal or team webhook is saved."""
+    await asyncio.to_thread(_assert_user_webhook_configurable, channel, destination)
+
+
 def assert_delivery_allowed(
     channel: str, destination: str | None, *, deployment_wide: bool = False
 ) -> None:
-    """Refuse an off-box notification while ``AI_OFFLINE_MODE`` is set.
+    """Enforce exact private origins and the ``AI_OFFLINE_MODE`` ceiling.
 
     Fails CLOSED: a destination that cannot be resolved, or that resolves to
     even one routable address, is treated as remote. Under an offline ceiling
@@ -79,14 +164,26 @@ def assert_delivery_allowed(
 
     ``deployment_wide=True`` marks the deployment's own destination (a global
     webhook, the SMTP relay), the only kind ``OFFLINE_NOTIFICATION_ALLOWED_HOSTS``
-    can admit, and the only kind admitted on residency alone. Any other
-    destination (a webhook set per user or per team) must stay on-box AND be a
-    host the operator named in ``WEBHOOK_PRIVATE_ALLOWED_HOSTS``.
+    can admit, and the only kind admitted on residency alone. Any other webhook
+    destination must use a valid HTTP(S) URL and, when private, match an exact
+    origin the operator named in ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS``.
     """
+    webhook = channel.lower() in {"slack", "teams"}
+    host: str | None
+    local = False
+    if webhook and not deployment_wide:
+        try:
+            host, local = _assert_user_webhook_configurable(channel, destination)
+        except WebhookEgressBlocked as exc:
+            if settings.AI_OFFLINE_MODE:
+                raise OfflineEgressBlocked(str(exc)) from exc
+            raise
+    else:
+        host = _host_of(destination or "")
+
     if not settings.AI_OFFLINE_MODE:
         return
 
-    host = _host_of(destination or "")
     if not host:
         # Nothing to check means nothing to trust.
         raise OfflineEgressBlocked(
@@ -98,8 +195,8 @@ def assert_delivery_allowed(
     if listed and deployment_wide:
         return
 
-    if host_is_local(host):
-        if deployment_wide or private_webhook_host_listed(host):
+    if local or host_is_local(host):
+        if deployment_wide or private_webhook_origin_listed(destination):
             return
         # On-box is not the same as safe to reach. A webhook a user or a team
         # typed in is theirs to aim: admitted on residency alone, it let any
@@ -113,8 +210,9 @@ def assert_delivery_allowed(
         raise OfflineEgressBlocked(
             f"AI_OFFLINE_MODE=true and the {channel} destination '{host}' is a "
             "loopback or private address that is not in "
-            "WEBHOOK_PRIVATE_ALLOWED_HOSTS — a webhook set per user or per team "
-            "may reach a private host only when an administrator has listed it"
+            "WEBHOOK_PRIVATE_ALLOWED_ORIGINS — a webhook set per user or per team "
+            "may reach a private service only when an administrator has listed "
+            "its exact scheme, host, and port"
         )
 
     logger.warning(
@@ -247,38 +345,20 @@ def delivery_http_client(destination: str | None, *, deployment_wide: bool = Fal
 
     Only the operator's allow-listed deployment-wide host (e.g. a hosted Slack
     workspace in ``OFFLINE_NOTIFICATION_ALLOWED_HOSTS``) is off-box by design,
-    and keeps the public client. Online, the public client as before -- except
-    for a host the operator named in ``WEBHOOK_PRIVATE_ALLOWED_HOSTS`` (an
-    on-prem Slack-compatible server), which the public client would refuse.
+    and keeps the public client. Online, the public client is the default.
+    An exact origin in ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS`` uses the pinned
+    local-only client, which checks and pins its peer at connection time.
     """
-    from app.core.http_client import get_http_client, get_public_http_client
+    from app.core.http_client import get_public_http_client
+    from app.services.llm_egress import get_local_only_http_client
 
     host = _host_of(destination or "")
     if settings.AI_OFFLINE_MODE:
         if not (host and deployment_wide and _allow_listed(host)):
-            from app.services.llm_egress import get_local_only_http_client
-
             return get_local_only_http_client()
-    elif private_webhook_host_listed(host):
-        return get_http_client()
+    elif private_webhook_origin_listed(destination):
+        return get_local_only_http_client()
     return get_public_http_client()
-
-
-def private_webhook_host_listed(host: str | None) -> bool:
-    """Whether the operator named ``host`` in ``WEBHOOK_PRIVATE_ALLOWED_HOSTS``.
-
-    Exact match only (case and a trailing dot aside): no subdomain wildcard
-    and no address range, because any webhook -- a user's, a team's or the
-    deployment's -- may then reach the host on the private network.
-    """
-    wanted = (host or "").strip().lower().rstrip(".")
-    if not wanted:
-        return False
-    listed = {
-        entry.strip().lower().rstrip(".")
-        for entry in (settings.WEBHOOK_PRIVATE_ALLOWED_HOSTS or "").split(",")
-    }
-    return wanted in listed
 
 
 async def assert_delivery_allowed_async(
@@ -291,8 +371,6 @@ async def assert_delivery_allowed_async(
     re-resolve on the loop that also serves requests (code review of H10; the
     same class as N11).
     """
-    if not settings.AI_OFFLINE_MODE:
-        return
     await asyncio.to_thread(
         assert_delivery_allowed, channel, destination, deployment_wide=deployment_wide
     )
@@ -402,7 +480,7 @@ async def offline_destination_warnings() -> list[str]:
         warnings.append(
             f"AI_OFFLINE_MODE=true: {refused} of {scope} personal Slack/Teams webhooks saved in "
             "notification preferences will be refused when used. A personal webhook is delivered "
-            "offline only to an on-box host named in WEBHOOK_PRIVATE_ALLOWED_HOSTS; list the host "
-            "there, or ask the owners to remove the webhook."
+            "offline only to an on-box origin named in WEBHOOK_PRIVATE_ALLOWED_ORIGINS; list the "
+            "exact scheme, host, and port there, or ask the owners to remove the webhook."
         )
     return warnings

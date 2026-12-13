@@ -25,6 +25,7 @@ from app.core.config import settings
 from tests.bounded_http_fakes import StreamsThroughItsMethods
 from app.services.notification.egress import (
     OfflineEgressBlocked,
+    WebhookEgressBlocked,
     assert_delivery_allowed,
 )
 
@@ -88,34 +89,45 @@ def test_a_personal_webhook_cannot_reach_a_private_host_offline(offline, monkeyp
 
     A webhook a user typed in used to be admitted offline on residency alone, so
     any signed-in user could make the server POST to loopback and the private
-    network. It now needs the operator's WEBHOOK_PRIVATE_ALLOWED_HOSTS entry,
+    network. It now needs the operator's WEBHOOK_PRIVATE_ALLOWED_ORIGINS entry,
     as the online path always did.
     """
     from app.services.notification import egress
 
     monkeypatch.setattr(egress, "host_is_local", lambda _host: True)
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "")
     with pytest.raises(OfflineEgressBlocked) as exc:
         assert_delivery_allowed("Slack", webhook)
-    assert "WEBHOOK_PRIVATE_ALLOWED_HOSTS" in str(exc.value)
+    assert "WEBHOOK_PRIVATE_ALLOWED_ORIGINS" in str(exc.value)
     # the deployment's own webhook to the same host is still the operator's choice
     assert assert_delivery_allowed("Slack", webhook, deployment_wide=True) is None
 
 
 def test_a_personal_webhook_reaches_a_private_host_the_operator_listed(offline, resolves, monkeypatch):
     resolves({"mattermost.internal": True})
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "chat.internal, Mattermost.Internal.")
+    monkeypatch.setattr(
+        settings,
+        "WEBHOOK_PRIVATE_ALLOWED_ORIGINS",
+        "https://chat.internal, http://Mattermost.Internal.:80",
+    )
     assert assert_delivery_allowed("Slack", LAN_WEBHOOK) is None
-    # exact host only: a listed name does not admit its neighbours
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "internal")
+    # Exact origin only: the same host at another scheme or port is not admitted.
+    for destination in (
+        "https://mattermost.internal/hooks/abc",
+        "http://mattermost.internal:8080/hooks/abc",
+    ):
+        with pytest.raises(OfflineEgressBlocked):
+            assert_delivery_allowed("Slack", destination)
+    # A host-only entry is not an origin and grants nothing.
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "mattermost.internal")
     with pytest.raises(OfflineEgressBlocked):
         assert_delivery_allowed("Slack", LAN_WEBHOOK)
 
 
-def test_listing_a_private_host_does_not_admit_an_off_box_one(offline, resolves, monkeypatch):
-    """WEBHOOK_PRIVATE_ALLOWED_HOSTS never widens what may leave the box."""
+def test_listing_a_private_origin_does_not_admit_an_off_box_one(offline, resolves, monkeypatch):
+    """WEBHOOK_PRIVATE_ALLOWED_ORIGINS never widens what may leave the box."""
     resolves({})
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "hooks.slack.com")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "https://hooks.slack.com")
     with pytest.raises(OfflineEgressBlocked):
         assert_delivery_allowed("Slack", PUBLIC_WEBHOOK)
 
@@ -132,6 +144,18 @@ def test_an_unset_destination_is_refused_offline(offline, resolves):
 def test_nothing_is_blocked_when_offline_mode_is_off(online, resolves):
     resolves({})
     assert assert_delivery_allowed("Slack", PUBLIC_WEBHOOK) is None
+
+
+def test_online_private_webhooks_still_require_the_exact_origin(online, resolves, monkeypatch):
+    resolves({"mattermost.internal": True})
+    monkeypatch.setattr(
+        settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "http://mattermost.internal"
+    )
+    assert assert_delivery_allowed("Slack", LAN_WEBHOOK) is None
+    with pytest.raises(WebhookEgressBlocked):
+        assert_delivery_allowed(
+            "Slack", "http://mattermost.internal:8080/hooks/abc"
+        )
 
 
 def test_a_bare_smtp_host_is_understood(offline, resolves):
@@ -1456,7 +1480,7 @@ async def test_startup_counts_the_personal_webhooks_offline_mode_will_refuse(off
     from app.services.notification import egress
 
     resolves({"relay.internal": True})
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "relay.internal")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "http://relay.internal")
     monkeypatch.setattr(egress, "_configured_destinations", _no_deployment_destinations)
     _stored_webhooks(monkeypatch, [
         (PUBLIC_WEBHOOK, None),                                  # a public host: refused
@@ -1467,7 +1491,7 @@ async def test_startup_counts_the_personal_webhooks_offline_mode_will_refuse(off
     assert await egress._refused_personal_webhooks() == (4, 2, False)
     (warning,) = await egress.offline_destination_warnings()
     assert "2 of 4 personal Slack/Teams webhooks" in warning
-    assert "WEBHOOK_PRIVATE_ALLOWED_HOSTS" in warning
+    assert "WEBHOOK_PRIVATE_ALLOWED_ORIGINS" in warning
     # Totals only: no address and nothing that names whose webhook it is.
     for stored in (PUBLIC_WEBHOOK, "http://relay.internal/hooks/abc"):
         assert urlsplit(stored).hostname not in warning
@@ -1479,7 +1503,7 @@ async def test_no_warning_when_every_personal_webhook_will_be_delivered(offline,
     from app.services.notification import egress
 
     resolves({"relay.internal": True})
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "relay.internal")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "http://relay.internal")
     monkeypatch.setattr(egress, "_configured_destinations", _no_deployment_destinations)
     _stored_webhooks(monkeypatch, [("http://relay.internal/hooks/abc", None)])
 

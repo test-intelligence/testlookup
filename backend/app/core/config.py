@@ -592,17 +592,14 @@ class Settings(BaseSettings):
     # relay may deliver (its own MTA policy governs onward routing); an
     # off-box relay admitted by OFFLINE_NOTIFICATION_ALLOWED_HOSTS is refused.
     OFFLINE_EMAIL_ALLOWED_RECIPIENT_DOMAINS: str = ""
-    # Private-network hosts a Slack or Teams webhook may reach while online
-    # (comma-separated, EXACT host names, no wildcards). Online, webhooks go
-    # through the public-only client, which refuses private addresses (SSRF);
-    # a host named here -- an on-prem Slack-compatible server such as
-    # Mattermost, or a test double -- is reached through the shared client
-    # instead. Any webhook may then target it (user, team or global), so name
-    # a chat server only, never an internal API. Offline (AI_OFFLINE_MODE), a
-    # webhook set per user or per team may reach a private or loopback host
-    # ONLY when it is named here; the deployment's own webhooks need no entry.
-    # Empty: none.
-    WEBHOOK_PRIVATE_ALLOWED_HOSTS: str = ""
+    # Private-network origins a Slack or Teams webhook may reach (comma-separated
+    # absolute http(s) origins, including the port when non-default). The exact
+    # scheme + host + effective port is matched; paths, queries, userinfo and
+    # wildcards are not accepted in this operator-owned list. Online, webhooks
+    # otherwise use the public-only client. Offline, a webhook set per user or
+    # per team must resolve on-box and match one of these origins; deployment-wide
+    # webhooks remain the operator's direct choice. Empty: none.
+    WEBHOOK_PRIVATE_ALLOWED_ORIGINS: str = ""
     # Private-network or loopback hosts an OUTBOUND webhook subscription may
     # target (comma-separated, EXACT host names, case and a trailing dot aside,
     # no wildcard, no range). Online, subscriptions go through the public-only
@@ -610,7 +607,7 @@ class Settings(BaseSettings):
     # named here skips both and is reached through the shared client
     # (HTTP_CA_BUNDLE honoured). Any QA lead of any project may then point a
     # subscription at it: name a test receiver or a trusted internal endpoint
-    # only. Separate from WEBHOOK_PRIVATE_ALLOWED_HOSTS (chat servers) on
+    # only. Separate from WEBHOOK_PRIVATE_ALLOWED_ORIGINS (chat servers) on
     # purpose. Offline mode still refuses every delivery. Empty: none. (W10 INT-07)
     OUTBOUND_WEBHOOK_PRIVATE_ALLOWED_HOSTS: str = ""
     AGENT_MEMORY_RETENTION_DAYS: int = 365

@@ -218,7 +218,7 @@ async def test_an_offline_webhook_is_posted_through_the_pinned_client(monkeypatc
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", True)
     monkeypatch.setattr(settings, "OFFLINE_NOTIFICATION_ALLOWED_HOSTS", "")
     # A per-user webhook reaches a private host offline only when the operator listed it.
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "hooks.internal")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "http://hooks.internal")
     monkeypatch.setattr(egress, "host_is_local", lambda host: True)  # the gate saw on-box
     monkeypatch.setattr(llm_egress.socket, "getaddrinfo", _answers(PUBLIC))  # the connect sees public
     with pytest.raises(OffBoxTargetError):
@@ -240,6 +240,18 @@ def test_the_allow_listed_deployment_host_keeps_the_public_client(monkeypatch):
     assert isinstance(pinned._transport, LocalOnlyAsyncHTTPTransport)
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
     assert delivery_http_client(url) is get_public_http_client()
+
+
+@pytest.mark.parametrize("offline", [True, False])
+def test_approved_private_webhook_selects_a_pinned_transport(monkeypatch, offline):
+    from app.services.notification.egress import delivery_http_client
+
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", offline)
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "https://receiver.example.test")
+    client = delivery_http_client("https://receiver.example.test/webhook")
+
+    assert isinstance(client._transport, LocalOnlyAsyncHTTPTransport)
+    assert client.follow_redirects is False
 
 
 # ── N11: the residency lookup does not block the event loop ─────────────────

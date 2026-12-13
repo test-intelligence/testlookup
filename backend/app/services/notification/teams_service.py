@@ -157,8 +157,8 @@ async def send_notification(
     ``deployment_wide`` is True only for the deployment's own webhook, the
     global Teams setting an admin configures. Only that one may use
     ``OFFLINE_NOTIFICATION_ALLOWED_HOSTS``: every tenant's webhook lives under
-    webhook.office.com, so a user's or a team's webhook is judged by residency
-    alone (code review of H10).
+    webhook.office.com. A user's or team's private webhook instead needs an exact
+    ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS`` match (code review of H10).
     """
     from app.services.notification.egress import assert_delivery_allowed_async
 

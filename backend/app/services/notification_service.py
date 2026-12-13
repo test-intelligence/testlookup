@@ -16,6 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.postgres import NotificationLog, NotificationPreference, Project, User
 from app.models.schemas import NotificationPreferenceCreate
 from app.services import notification_webhook_secret as webhook_secret
+from app.services.notification.egress import (
+    WebhookEgressBlocked,
+    assert_user_webhook_configurable_async,
+)
 
 #: What a project-bound API key is told when it reaches for a preference
 #: outside its project, including an "all projects" (``project_id=None``) one.
@@ -96,6 +100,27 @@ async def list_preferences(db: AsyncSession, current_user: User):
     return result.scalars().all()
 
 
+async def _validate_webhook_destinations(
+    values: dict, pref: NotificationPreference | None = None
+) -> None:
+    """Reject unsafe personal webhook origins before changing persistent state."""
+    for channel, field in (
+        ("Slack", "slack_webhook_url"),
+        ("Teams", "teams_webhook_url"),
+    ):
+        destination = values[field]
+        # A disable with no replacement must work even after approval for
+        # the retained URL is removed. Any new URL still needs validation.
+        if destination is None and pref is not None and values["enabled"]:
+            destination = webhook_secret.unseal(getattr(pref, field))
+        if not destination:
+            continue
+        try:
+            await assert_user_webhook_configurable_async(channel, destination)
+        except WebhookEgressBlocked as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 async def upsert_preference(
     db: AsyncSession,
     payload: NotificationPreferenceCreate,
@@ -112,6 +137,7 @@ async def upsert_preference(
     pref = result.scalar_one_or_none()
 
     values = payload.model_dump()
+    await _validate_webhook_destinations(values, pref)
     if pref:
         pref.enabled = values["enabled"]
         pref.events = values["events"]
@@ -148,6 +174,7 @@ async def update_preference(
     # who has since lost access must not re-arm it with a new address.
     await authorize_preference_project(db, current_user, pref.project_id)
     values = payload.model_dump()
+    await _validate_webhook_destinations(values, pref)
     pref.enabled = values["enabled"]
     pref.events = values["events"]
     pref.failure_rate_threshold = values["failure_rate_threshold"]
