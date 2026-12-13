@@ -1132,7 +1132,8 @@ async def relay_pending_notification_deliveries(
             elif channel == NotificationChannel.SLACK:
                 # A team route's webhook was set per project by a QA lead, and
                 # an explicit route's target per subscription. Neither is the
-                # deployment's own, so the allow-list does not cover them.
+                # deployment's own, so only the exact private-origin list can
+                # authorize private delivery; the deployment-wide list cannot.
                 await slack_service.send_notification(
                     webhook_url=target,
                     title=title,

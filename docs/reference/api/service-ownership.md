@@ -13,7 +13,7 @@ Percentage of recent failing-test paths matched by a ``path`` rule.
 Bounded lookback (``days``, clamped 1-365) over a capped sample of recent
 FAILED/BROKEN test cases. ``coverage_pct`` is over the *locatable* failures.
 
-Source: [backend/app/routers/ownership.py:295](../../../backend/app/routers/ownership.py#L295).
+Source: [backend/app/routers/ownership.py:299](../../../backend/app/routers/ownership.py#L299).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -114,7 +114,7 @@ Two acquisition paths:
 Idempotent: replaces the project's prior CODEOWNERS-sourced rules only,
 leaving hand-authored rules untouched. This router owns the commit.
 
-Source: [backend/app/routers/ownership.py:224](../../../backend/app/routers/ownership.py#L224).
+Source: [backend/app/routers/ownership.py:228](../../../backend/app/routers/ownership.py#L228).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -213,7 +213,7 @@ Resolve Cluster Ownership Endpoint
 
 Resolve the probable owner for a specific failure cluster.
 
-Source: [backend/app/routers/ownership.py:528](../../../backend/app/routers/ownership.py#L528).
+Source: [backend/app/routers/ownership.py:544](../../../backend/app/routers/ownership.py#L544).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -309,7 +309,7 @@ List Ownership Rules
 
 List all ownership rules for a project.
 
-Source: [backend/app/routers/ownership.py:41](../../../backend/app/routers/ownership.py#L41).
+Source: [backend/app/routers/ownership.py:45](../../../backend/app/routers/ownership.py#L45).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -394,7 +394,7 @@ Create Ownership Rule
 
 Create a new ownership rule (QA_LEAD+).
 
-Source: [backend/app/routers/ownership.py:60](../../../backend/app/routers/ownership.py#L60).
+Source: [backend/app/routers/ownership.py:64](../../../backend/app/routers/ownership.py#L64).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -485,7 +485,7 @@ Bulk Import Rules
 
 Bulk import ownership rules (ADMIN only). Optionally replaces existing.
 
-Source: [backend/app/routers/ownership.py:159](../../../backend/app/routers/ownership.py#L159).
+Source: [backend/app/routers/ownership.py:163](../../../backend/app/routers/ownership.py#L163).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -580,7 +580,7 @@ Export Ownership Rules
 
 Export all ownership rules for a project (same as list, for import/export workflows).
 
-Source: [backend/app/routers/ownership.py:206](../../../backend/app/routers/ownership.py#L206).
+Source: [backend/app/routers/ownership.py:210](../../../backend/app/routers/ownership.py#L210).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -665,7 +665,7 @@ Delete Ownership Rule
 
 Delete an ownership rule (QA_LEAD+).
 
-Source: [backend/app/routers/ownership.py:131](../../../backend/app/routers/ownership.py#L131).
+Source: [backend/app/routers/ownership.py:135](../../../backend/app/routers/ownership.py#L135).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -755,7 +755,7 @@ Update Ownership Rule
 
 Update an ownership rule (QA_LEAD+).
 
-Source: [backend/app/routers/ownership.py:94](../../../backend/app/routers/ownership.py#L94).
+Source: [backend/app/routers/ownership.py:98](../../../backend/app/routers/ownership.py#L98).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -862,7 +862,7 @@ Get Source Roots
 
 The project's Java source roots, in priority order (any member).
 
-Source: [backend/app/routers/ownership.py:331](../../../backend/app/routers/ownership.py#L331).
+Source: [backend/app/routers/ownership.py:335](../../../backend/app/routers/ownership.py#L335).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -948,7 +948,7 @@ an empty list removes every root and restores the pre-FAIL-08 behaviour.
 A ``project.updated`` ledger row is staged only when the stored list
 actually changes, and this router owns the single commit.
 
-Source: [backend/app/routers/ownership.py:346](../../../backend/app/routers/ownership.py#L346).
+Source: [backend/app/routers/ownership.py:350](../../../backend/app/routers/ownership.py#L350).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1047,7 +1047,7 @@ What an EDITED list would locate over the project's recent failures
 (the coverage sample: newest 500 FAILED/BROKEN rows of 30 days). Writes
 nothing; the same 422 texts as the PUT.
 
-Source: [backend/app/routers/ownership.py:404](../../../backend/app/routers/ownership.py#L404).
+Source: [backend/app/routers/ownership.py:408](../../../backend/app/routers/ownership.py#L408).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1142,7 +1142,7 @@ Teams are the free-text ``team_name`` values used by the ownership
 rules; a mapping here makes transition notifications for tests owned
 by that team route directly to the team's channel.
 
-Source: [backend/app/routers/ownership.py:429](../../../backend/app/routers/ownership.py#L429).
+Source: [backend/app/routers/ownership.py:433](../../../backend/app/routers/ownership.py#L433).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -1228,7 +1228,7 @@ Delete Team Channel
 Remove a team's notification channel (QA_LEAD+). Transition events
 for that team's tests fall back to the project default channels.
 
-Source: [backend/app/routers/ownership.py:500](../../../backend/app/routers/ownership.py#L500).
+Source: [backend/app/routers/ownership.py:516](../../../backend/app/routers/ownership.py#L516).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1317,7 +1317,7 @@ Upsert Team Channel
 
 Create or replace the notification channel for one team (QA_LEAD+).
 
-Source: [backend/app/routers/ownership.py:449](../../../backend/app/routers/ownership.py#L449).
+Source: [backend/app/routers/ownership.py:453](../../../backend/app/routers/ownership.py#L453).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -1331,6 +1331,7 @@ Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=422, detail='Enter a target for a new channel or a change of channel type.')
+HTTPException(status_code=422, detail=str(exc))
 HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail='team_name must be 1-255 characters')
 ```
 

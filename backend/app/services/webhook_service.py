@@ -147,7 +147,7 @@ def _private_subscription_host_listed(url: str | None) -> bool:
 
     Exact host match only (case and a trailing dot aside): no wildcard, no
     address range -- any QA lead's subscription may then reach the host on the
-    private network. Separate from ``WEBHOOK_PRIVATE_ALLOWED_HOSTS`` (the chat
+    private network. Separate from ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS`` (the chat
     servers) on purpose. Pure string work: no DNS."""
     try:
         host = (urlsplit(url or "").hostname or "").strip().lower().rstrip(".")

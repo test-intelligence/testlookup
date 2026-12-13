@@ -301,10 +301,9 @@ _shared_local_loop: Any = None
 def get_local_only_http_client() -> httpx.AsyncClient:
     """A pooled, loop-aware client pinned to on-box peers.
 
-    For notification webhooks under AI_OFFLINE_MODE (re-audit N8): the
-    residency gate approved the destination because it resolved on-box, so
-    the connection must go to an on-box address too. Rotated when the owning
-    event loop changes, as ``http_client.get_public_http_client`` is.
+    For offline notifications and approved private webhooks online, the
+    connection must go to an on-box address. Rotated when the owning event
+    loop changes, as ``http_client.get_public_http_client`` is.
     """
     global _shared_local_client, _shared_local_loop
     try:

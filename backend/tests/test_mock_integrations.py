@@ -16,8 +16,8 @@ What these pin, beyond "a request was made":
 * Slack: every event's message is valid Block Kit, a long AI summary or a long
   title stays inside Slack's limits instead of the whole message being
   refused, and the delivery id reaches Slack.
-* ``WEBHOOK_PRIVATE_ALLOWED_HOSTS``: a private host is reachable only when the
-  operator names it, exactly.
+* ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS``: a private origin is reachable only when
+  the operator names its exact scheme, host and port.
 
 The defect-filing flows that need PostgreSQL (advisory lock, exactly-once
 ledger, status sync) are in
@@ -449,26 +449,32 @@ async def test_a_refused_webhook_raises_for_the_relay_to_record(fake, monkeypatc
     assert fake.state.slack_messages == []
 
 
-# ── WEBHOOK_PRIVATE_ALLOWED_HOSTS ───────────────────────────────────────────
+# ── WEBHOOK_PRIVATE_ALLOWED_ORIGINS ─────────────────────────────────────────
 
 
-def test_a_private_webhook_host_is_reachable_only_when_named_exactly(monkeypatch):
+def test_a_private_webhook_origin_is_reachable_only_when_named_exactly(monkeypatch):
     from app.core import http_client
     from app.core.config import settings
+    from app.services import llm_egress
     from app.services.notification import egress
 
-    shared, public = object(), object()
-    monkeypatch.setattr(http_client, "get_http_client", lambda: shared)
+    local, public = object(), object()
+    monkeypatch.setattr(llm_egress, "get_local_only_http_client", lambda: local)
     monkeypatch.setattr(http_client, "get_public_http_client", lambda: public)
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
 
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "")
     assert egress.delivery_http_client("https://chat.corp.internal/hooks/x") is public
 
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", " Chat.Corp.Internal. , other.internal")
-    assert egress.delivery_http_client("https://chat.corp.internal/hooks/x") is shared
-    assert egress.delivery_http_client("https://CHAT.corp.internal:8443/hooks/x") is shared
-    # Exact names only: no subdomains, no look-alikes, nothing else.
+    monkeypatch.setattr(
+        settings,
+        "WEBHOOK_PRIVATE_ALLOWED_ORIGINS",
+        " https://Chat.Corp.Internal.:443 , http://other.internal:8080",
+    )
+    assert egress.delivery_http_client("https://chat.corp.internal/hooks/x") is local
+    # Exact scheme, host and port only: no alternate service or neighbour.
+    assert egress.delivery_http_client("https://CHAT.corp.internal:8443/hooks/x") is public
+    assert egress.delivery_http_client("http://chat.corp.internal/hooks/x") is public
     assert egress.delivery_http_client("https://evil.chat.corp.internal/x") is public
     assert egress.delivery_http_client("https://chat.corp.internal.evil.test/x") is public
     assert egress.delivery_http_client("https://hooks.slack.com/services/x") is public
@@ -482,7 +488,7 @@ def test_the_private_allow_list_does_not_widen_offline_mode(monkeypatch):
     local = object()
     monkeypatch.setattr(llm_egress, "get_local_only_http_client", lambda: local)
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", True)
-    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_HOSTS", "chat.corp.internal")
+    monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "https://chat.corp.internal")
     assert egress.delivery_http_client("https://chat.corp.internal/hooks/x") is local
 
 

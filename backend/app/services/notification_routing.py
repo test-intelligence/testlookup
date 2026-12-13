@@ -298,8 +298,8 @@ async def send_to_team_channel(
     try:
         # A team channel's webhook is set per project by a QA lead on
         # Settings › Team channels, not by the operator, so it is never deployment-wide
-        # and OFFLINE_NOTIFICATION_ALLOWED_HOSTS does not cover it (code review
-        # of H10).
+        # and OFFLINE_NOTIFICATION_ALLOWED_HOSTS does not cover it. A private target
+        # still needs WEBHOOK_PRIVATE_ALLOWED_ORIGINS (code review of H10).
         if channel.channel_type == "slack":
             from app.services.notification import slack_service
             await slack_service.send_notification(

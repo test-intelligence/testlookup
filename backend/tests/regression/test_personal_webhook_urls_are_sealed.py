@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 
 from app.models.schemas import NotificationPreferenceCreate, NotificationPreferenceResponse
 from app.services import notification_service
@@ -96,6 +97,8 @@ def _db_returning(pref):
 @pytest.mark.asyncio
 async def test_a_new_preference_is_stored_sealed(monkeypatch):
     monkeypatch.setattr(notification_service, "authorize_preference_project", AsyncMock())
+    allowed = AsyncMock()
+    monkeypatch.setattr(notification_service, "assert_user_webhook_configurable_async", allowed)
     db = _db_returning(None)
 
     pref = await notification_service.upsert_preference(
@@ -104,6 +107,7 @@ async def test_a_new_preference_is_stored_sealed(monkeypatch):
 
     assert sealed.is_sealed(pref.slack_webhook_url) and sealed.unseal(pref.slack_webhook_url) == URL
     assert pref.teams_webhook_url is None
+    allowed.assert_awaited_once_with("Slack", URL)
 
 
 @pytest.mark.asyncio
@@ -111,13 +115,65 @@ async def test_an_edit_that_sends_no_url_keeps_the_saved_one(monkeypatch):
     existing = _row()
     monkeypatch.setattr(notification_service, "authorize_preference_project", AsyncMock())
     monkeypatch.setattr(notification_service, "get_preference_or_404", AsyncMock(return_value=existing))
+    allowed = AsyncMock()
+    monkeypatch.setattr(notification_service, "assert_user_webhook_configurable_async", allowed)
 
     await notification_service.update_preference(
-        MagicMock(), existing.id, _payload(enabled=False), SimpleNamespace(id=existing.user_id)
+        MagicMock(), existing.id, _payload(), SimpleNamespace(id=existing.user_id)
     )
 
+    assert sealed.unseal(existing.slack_webhook_url) == URL
+    allowed.assert_awaited_once_with("Slack", URL)
+
+
+@pytest.mark.asyncio
+async def test_an_unapproved_saved_webhook_can_be_disabled_but_not_reenabled(monkeypatch):
+    from app.services.notification.egress import WebhookEgressBlocked
+
+    existing = _row()
+    caller = SimpleNamespace(id=existing.user_id)
+    monkeypatch.setattr(notification_service, "authorize_preference_project", AsyncMock())
+    monkeypatch.setattr(notification_service, "get_preference_or_404", AsyncMock(return_value=existing))
+    validate = AsyncMock(side_effect=WebhookEgressBlocked("private origin is not approved"))
+    monkeypatch.setattr(notification_service, "assert_user_webhook_configurable_async", validate)
+
+    await notification_service.update_preference(
+        MagicMock(), existing.id, _payload(enabled=False), caller
+    )
     assert existing.enabled is False
     assert sealed.unseal(existing.slack_webhook_url) == URL
+    validate.assert_not_awaited()
+
+    with pytest.raises(HTTPException) as exc:
+        await notification_service.update_preference(
+            MagicMock(), existing.id, _payload(enabled=True), caller
+        )
+    assert exc.value.status_code == 422
+    assert existing.enabled is False
+    validate.assert_awaited_once_with("Slack", URL)
+
+
+@pytest.mark.asyncio
+async def test_an_unapproved_private_origin_is_not_saved(monkeypatch):
+    from app.services.notification.egress import WebhookEgressBlocked
+
+    monkeypatch.setattr(notification_service, "authorize_preference_project", AsyncMock())
+    monkeypatch.setattr(
+        notification_service,
+        "assert_user_webhook_configurable_async",
+        AsyncMock(side_effect=WebhookEgressBlocked("private origin is not approved")),
+    )
+    db = _db_returning(None)
+
+    with pytest.raises(HTTPException) as exc:
+        await notification_service.upsert_preference(
+            db,
+            _payload(slack_webhook_url="http://127.0.0.1:6379/internal"),
+            SimpleNamespace(id=uuid.uuid4()),
+        )
+
+    assert exc.value.status_code == 422
+    db.add.assert_not_called()
 
 
 @pytest.mark.asyncio
