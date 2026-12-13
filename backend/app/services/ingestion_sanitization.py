@@ -301,6 +301,30 @@ def strip_server_only_tags(tags: Any) -> Any:
     return [tag for tag in tags if not _is_server_only_tag(tag)]
 
 
+def count_server_only_tags(tags: Any) -> int:
+    """How many entries of ``tags`` are server-only markers; 0 for anything that is not a list or tuple."""
+    if not isinstance(tags, (list, tuple)):
+        return 0
+    return sum(1 for tag in tags if _is_server_only_tag(tag))
+
+
+def record_stripped_server_only_tags(payload: object, transport: str) -> int:
+    """Count the server-only tags an uploaded result carries, at the edge where it arrives.
+
+    Called once per result by the two places an upload enters (report ingestion
+    and the live stream), before :func:`sanitize_test_result_payload` removes
+    them. Not called by the read paths that run the same sanitiser again over
+    stored data, so one attempt is counted once. Returns the count.
+    """
+    tags = payload.get("tags") if isinstance(payload, Mapping) else None
+    found = count_server_only_tags(tags)
+    if found:
+        from app.core.metrics import ingest_reserved_tags_stripped_total  # noqa: PLC0415
+
+        ingest_reserved_tags_stripped_total.labels(transport=transport).inc(found)
+    return found
+
+
 def scrub_label_text(value: str, *, emails: bool = True) -> str:
     """A short uploaded label (a step name) without the credentials it may carry.
 
