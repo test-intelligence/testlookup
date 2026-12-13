@@ -504,6 +504,8 @@ EXCLUDED: Mapping[str, str] = {
     "chat_messages": "per_user_state",
     "saved_views": "per_user_state",
     "digest_subscriptions": "per_user_state",       # NOT copying it is what keeps the copy from mailing
+    "email_report_preferences": "per_user_state",
+    "email_report_role_policies": "access_grant",
     "notification_preferences": "per_user_state",   # also carries slack / teams webhook URLs
     # (W37 F-7: test_case_comments / test_case_reviews are OPTIONAL entities now — see OPTIONAL above)
     # this deployment's past

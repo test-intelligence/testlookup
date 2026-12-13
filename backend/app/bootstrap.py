@@ -42,6 +42,7 @@ from app.routers import (
     classification_hints,
     commit_attribution,
     compliance_packs,
+    consolidated_reports,
     deep_investigation,
     debug,
     decision_trail,
@@ -227,6 +228,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     release_readiness.router,
     releases.router,
     reports.router,
+    consolidated_reports.router,
     run_intelligence.router,
     # W03 (AIH-02/03/05/06): /runs/{run_id}/ai-history[/diff|/export|/{version_id}],
     # /runs/{run_id}/tests/{test_id}/ai-history, /runs/{run_id}/previous and

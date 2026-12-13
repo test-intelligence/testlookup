@@ -169,7 +169,7 @@ def _delta(dashboard: Any) -> Optional[float]:
         return None
 
 
-async def build_trends_report(db: AsyncSession, scope: AnalyticsScope) -> dict:
+async def build_trends_report(db: AsyncSession, scope: AnalyticsScope, *, include_project_details: bool = False) -> dict:
     """The trends report of ``scope``: the page's reads, its summary, its envelope."""
     from app.services import analytics_service, metrics_service  # noqa: PLC0415
     from app.services.analytics_meta import build_meta, utc_day_window_start  # noqa: PLC0415
@@ -190,7 +190,17 @@ async def build_trends_report(db: AsyncSession, scope: AnalyticsScope) -> dict:
         db, scope, pass_rate_basis=metrics_service.PASS_RATE_BASIS_EXECUTIONS,
         window_start=utc_day_window_start(days),
     )
+    project_details = {}
+    if include_project_details and scope.project_id:
+        from app.models.postgres import Project
+        from app.services.notification.report_project import project_email_facts
+
+        project = await db.get(Project, scope.project_id)
+        if project:
+            project_details = project_email_facts(project)
     return {
+        **({"project_details": project_details, "suite_count": (coverage.get("summary") or {}).get("suite_count")}
+           if include_project_details else {}),
         "project_name": _project_name(meta),
         "window_days": days,
         "generated_at": datetime.now(timezone.utc).isoformat(),

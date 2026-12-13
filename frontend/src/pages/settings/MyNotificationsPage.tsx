@@ -22,6 +22,8 @@ import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, Mail, MessageSquare, Users, CheckCircle, XCircle, Send, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
 import toast from 'react-hot-toast'
+import EmailReportContentCard from '@/components/notifications/EmailReportContentCard'
+import ConsolidatedEmailCard from '@/components/notifications/ConsolidatedEmailCard'
 import PageHeader from '@/components/ui/PageHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import DataUnavailable from '@/components/ui/DataUnavailable'
@@ -355,6 +357,9 @@ function ChannelCard({
                 }
                 className="input w-full text-sm"
               />
+              {channel === 'email' && (
+                <p className="mt-1 text-xs text-[var(--color-text-muted)]">Detailed reports go to your account email. Other addresses receive a delivery notice.</p>
+              )}
               {webhookSaved && (
                 <p className="text-xs text-[var(--color-text-muted)] mt-1" data-testid={`${channel}-webhook-saved`}>
                   {removeSavedWebhook
@@ -620,6 +625,8 @@ export default function MyNotificationsPage() {
           <HistoryPanel />
         </>
       )}
+      <EmailReportContentCard />
+      <ConsolidatedEmailCard />
     </div>
   )
 }

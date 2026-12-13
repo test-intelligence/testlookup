@@ -186,6 +186,7 @@ class NotificationEventType(str, PyEnum):
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
+        Index("ix_users_email_lower", text("lower(email)")),
         # W31 STRAT-12 (migration 0253): the read-side "Erased user" projection's lookup
         Index("ix_users_erased_at", "erased_at", postgresql_where=text("erased_at IS NOT NULL")),
         # Enterprise roles E01-S01 (migration 0267): "this sponsor's agents" and the FK's RESTRICT check.
@@ -2248,6 +2249,24 @@ class NotificationPreference(Base):
     teams_webhook_url: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+
+
+class EmailReportPreference(Base):
+    """Optional topic selection, independent of a recipient's delivery subscriptions."""
+    __tablename__ = "email_report_preferences"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    sections: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=False)
+
+
+class EmailReportRolePolicy(Base):
+    """A project's narrowing of the sections available to one role."""
+    __tablename__ = "email_report_role_policies"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(20), primary_key=True)
+    sections: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"), nullable=False)
 
 
 class NotificationTestState(Base):

@@ -51,7 +51,7 @@ class _FakeDB:
 def _pref(threshold: float):
     return SimpleNamespace(
         enabled=True, project_id=uuid.uuid4(), user_id=uuid.uuid4(),
-        channel=NotificationChannel.EMAIL,
+        channel=NotificationChannel.EMAIL, email_override=None,
         events=[NotificationEventType.HIGH_FAILURE_RATE.value,
                 NotificationEventType.RUN_FAILED.value],
         failure_rate_threshold=threshold,
@@ -61,7 +61,11 @@ def _pref(threshold: float):
 async def _dispatched_event(pass_rate: float, threshold: float):
     rows = [(_pref(threshold), "u@x.com")]
     sent = AsyncMock(return_value=("sent", None))
+
+    async def sections(_db, pairs):
+        return {pair: frozenset() for pair in pairs}
     with patch.object(mgr, "AsyncSessionLocal", lambda: _FakeDB(rows)), \
+         patch.object(mgr.report_content, "recipient_sections_batch", sections), \
          patch.object(mgr, "_dispatch_to_channel", sent), \
          patch.object(email_service, "_get_smtp_cfg", AsyncMock(return_value=None)):
         await mgr.dispatch_run_notifications(

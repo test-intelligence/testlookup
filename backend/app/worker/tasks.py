@@ -5648,7 +5648,7 @@ def dispatch_scheduled_digests(self):
 
         from app.db.postgres import AsyncSessionLocal
         from app.models.postgres import DigestSubscription, NotificationLog, User
-        from app.services.digest_content_service import generate_digest, render_digest_html
+        from app.services.digest_content_service import generate_digest
         from app.services.digest_delivery_observation import (
             digest_claim_observation,
             digest_final_observation,
@@ -5760,7 +5760,10 @@ def dispatch_scheduled_digests(self):
             scope = PROJECT_SCOPE
             try:
                 async with AsyncSessionLocal() as db:
-                    if is_retro:
+                    if channel == "email" and project_id is None:
+                        # A workspace subscription cannot select one project's disclosure policy.
+                        digest = {"period": period, "generated_at": now.isoformat()}
+                    elif is_retro:
                         # Tier 2 item 12 — route WEEKLY_RETRO through the
                         # retro-specific renderer. Falls back to the
                         # plain weekly digest when the feature flag is off
@@ -5805,6 +5808,10 @@ def dispatch_scheduled_digests(self):
                             sub_id, observation_token, phase="generated",
                         )
 
+                    if channel == "email" and project_id:
+                        from app.services import review_gate_setting
+
+                        await review_gate_setting.refresh_snapshot()
                     user_result = await db.execute(
                         select(User).where(User.id == user_id)
                     )
@@ -5853,6 +5860,15 @@ def dispatch_scheduled_digests(self):
                     )
 
                     block_reason = await digest_owner_block_reason(db, user, project_id)
+                    sections: frozenset[str] = frozenset()
+                    if channel == "email" and project_id and not block_reason and not skip_unchanged:
+                        from app.services.notification.report_content import recipient_sections
+
+                        selected = await recipient_sections(db, user, project_id)
+                        if selected is None:
+                            block_reason = "Digest owner is no longer eligible for project email"
+                        else:
+                            sections = selected
 
                     if block_reason:
                         status = "skipped"
@@ -5870,38 +5886,16 @@ def dispatch_scheduled_digests(self):
                         )
                     elif channel == "email":
                         try:
-                            from app.services.digest_content_service import (
-                                REPORT_BUILD_FAILED_NOTE,
-                                append_digest_html_note,
-                            )
+                            from app.services.notification.digest_email import compose_digest_email
                             from app.services.notification.email_service import (
                                 get_smtp_config,
                                 send_html_email_with_attachments,
                             )
 
-                            html_body = render_digest_html(digest)
-                            attachments = None
-                            if report_attachment:
-                                # US-7.5: attach the self-contained HTML
-                                # analysis report. NEVER blocks the digest —
-                                # a failed build (or a non-project-scoped
-                                # subscription) sends the digest with an
-                                # apologetic note instead.
-                                from app.services.analysis_report_service import (
-                                    build_digest_report_attachment,
-                                )
-                                attachment = await build_digest_report_attachment(
-                                    db, project_id, period,
-                                )
-                                if attachment is not None:
-                                    filename, report_html = attachment
-                                    attachments = [
-                                        (filename, report_html, "text/html"),
-                                    ]
-                                else:
-                                    html_body = append_digest_html_note(
-                                        html_body, REPORT_BUILD_FAILED_NOTE,
-                                    )
+                            html_body, text_body, attachments = await compose_digest_email(
+                                db, project_id, period, digest, sections, attach_report=report_attachment,
+                            )
+                            await release_read_connection(db)
                             smtp_cfg = await get_smtp_config()
                             smtp_error = digest_email_config_error(smtp_cfg)
                             if smtp_error:
@@ -5912,6 +5906,7 @@ def dispatch_scheduled_digests(self):
                                     to_email=user.email,
                                     subject=f"TestLookup — {period.title()} Quality Digest",
                                     html_body=html_body,
+                                    text_body=text_body,
                                     attachments=attachments,
                                     smtp_cfg=smtp_cfg,
                                 )
@@ -7116,17 +7111,19 @@ def notify_test_suite_owner(
     self,
     *,
     to_email: str,
-    owner_name: str,
     test_name: str,
-    suite_name: str | None,
     fail_count: int | None,
     days: int,
     project_id: str,
-    project_name: str | None,
-    latest_run_id: str | None,
-    latest_run_build: str | None,
-    is_fallback_owner: bool,
     triggered_by: str | None = None,
+    owner_id: str | None = None,
+    # Pre-0279 tasks carried these snapshots. Delivery reloads current data.
+    owner_name: str | None = None,
+    suite_name: str | None = None,
+    project_name: str | None = None,
+    latest_run_id: str | None = None,
+    latest_run_build: str | None = None,
+    is_fallback_owner: bool = False,
 ):
     """Dispatch the "test is failing repeatedly" notification email.
 
@@ -7151,51 +7148,22 @@ def notify_test_suite_owner(
             )
             return {"queued": False, "reason": "deduplicated"}
 
-        from app.core.config import settings
+        from app.db.postgres import AsyncSessionLocal
         from app.services.notification import email_service
+        from app.services.notification.suite_owner_email import prepare_suite_owner_email
 
-        fallback_note = " (assigned as the project default — no explicit suite owner)" if is_fallback_owner else ""
-        suite_clause = f" in suite \"{suite_name}\"" if suite_name else ""
-        run_clause = (
-            f"\nMost recent failing build: #{latest_run_build}" if latest_run_build else ""
-        )
-        triggered_clause = (
-            f"\nFlagged by: {triggered_by}" if triggered_by else ""
-        )
-        body = (
-            f"Hi {owner_name or 'there'},\n\n"
-            f"The test \"{test_name}\"{suite_clause} has been failing repeatedly "
-            f"over the last {days} day{'s' if days != 1 else ''}"
-            + (f" (failed {fail_count} time{'s' if fail_count != 1 else ''})" if fail_count else "")
-            + f".\n\nYou're receiving this because you're the test suite owner{fallback_note}.\n"
-            + run_clause + triggered_clause + "\n\n"
-            + "Open the Failures view in TestLookup to triage:\n"
-        )
-
-        dashboard_url = f"{settings.public_base_url}/failures?days={days}"
-        try:
-            await email_service.send_notification(
-                to=to_email,
-                title=f"⚠️ Recurring failure — {test_name}",
-                body=body,
-                event_type="test_owner_notification",
-                metadata={
-                    "project_name": project_name,
-                    "build_number": latest_run_build,
-                    "test_name": test_name,
-                    "suite_name": suite_name,
-                    "fail_count": fail_count,
-                    "window_days": days,
-                    "dashboard_url": dashboard_url,
-                },
+        async with AsyncSessionLocal() as db:
+            content = await prepare_suite_owner_email(
+                db, project_id=uuid.UUID(project_id), test_name=test_name, days=days, fail_count=fail_count,
+                owner_id=owner_id, to_email=to_email, triggered_by=triggered_by,
             )
-            return {"queued": True, "sent_to": to_email}
-        except Exception as exc:
-            logger.warning(
-                "[Task %s] notify_test_suite_owner email send failed for %s: %s",
-                self.request.id, to_email, exc,
-            )
-            raise
+        if content is None:
+            return {"queued": False, "reason": "The owner or their project access has changed."}
+        title, body, metadata = content
+        await email_service.send_notification(
+            to=to_email, title=title, body=body, metadata=metadata, event_type="test_owner_notification",
+        )
+        return {"queued": True, "sent_to": to_email}
 
     try:
         return _run_async(_run())

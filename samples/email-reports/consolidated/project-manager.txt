@@ -1,0 +1,21 @@
+Consolidated test report
+05 Dec 2026, 00:00 – 11 Dec 2026, 14:08 UTC
+
+Combined results
+Pass rate: 91.8%
+101 of 110 evaluated executions passed.
+116 total executions across 2 projects with result totals enabled.
+101 passed · 6 failed · 3 broken · 6 skipped
+Each test execution counts once. Passed, failed and broken executions form the pass-rate denominator.
+
+Report findings
+2 of 2 projects reported a failed or broken execution.
+Orders API accounted for 5 of 9 failed or broken executions.
+
+Checkout Web
+64 executions · Pass rate: 93.3%
+56 passed · 2 failed · 2 broken · 4 skipped
+
+Orders API
+52 executions · Pass rate: 90.0%
+45 passed · 4 failed · 1 broken · 2 skipped

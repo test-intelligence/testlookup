@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.models.schemas import IngestPayload, LiveSessionCreate
 from app.services.notification import email_templates
@@ -166,8 +167,8 @@ def _report(ci_run_url):
     }
 
 
-@pytest.mark.parametrize("value", ["javascript:alert(1)", "data:text/html,x", "//ci.example.com/x"])
-def test_the_mail_prints_no_ci_link_for_a_stored_value_that_is_not_http(value):
+@pytest.mark.parametrize("value", ["javascript:alert(1)", "data:text/html,x", "//ci.example.com/x", "https://[::1"])
+def test_the_mail_omits_invalid_stored_ci_links(value):
     html = rr.render_run_report_html(_report(value))
     text = rr.render_run_report_text(_report(value))
     assert html and "CI job" not in html and "javascript:" not in html and "data:text" not in html
@@ -176,7 +177,8 @@ def test_the_mail_prints_no_ci_link_for_a_stored_value_that_is_not_http(value):
 
 def test_the_mail_prints_an_https_ci_link():
     html = rr.render_run_report_html(_report(_HTTPS))
-    assert f'<a href="{_HTTPS}"' in html
+    anchor = BeautifulSoup(html, "html.parser").find("a", string="CI job")
+    assert anchor is not None and anchor.get("href") == _HTTPS
     assert f"CI job: {_HTTPS}" in rr.render_run_report_text(_report(_HTTPS))
 
 

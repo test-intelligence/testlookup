@@ -5,7 +5,7 @@
   ``summary`` equals ``trend_summary(scope)`` -- no third read;
 * the recipients: a member of another project, an unknown id, an inactive
   member and a service account are all the same 422; two active members get
-  ONE message through the stored relay and the ledger holds one
+  private messages through the stored relay and the ledger holds one
   ``report.emailed`` with the count and no address;
 * ``GET /api/v1/reports/trends/pdf``: a VIEWER member gets the PDF (named
   ``trends-<slug>-14d.pdf``, naming the release and the suite), ``days=91`` is
@@ -119,11 +119,10 @@ async def test_only_active_human_members_of_the_project_may_receive_it(world):
     }, headers=w.lead)
     assert sent.status_code == 200, sent.text
     assert sent.json()["sent_to"] == 2
-    [(message, kwargs)] = w.sent
-    assert kwargs["hostname"] == "relay.lan"
-    assert sorted(message["To"].split(", ")) == sorted(
-        [f"w06a-u{w.ana_id.hex[:8]}-{w.tag}@example.com", f"w06a-u{w.bob_id.hex[:8]}-{w.tag}@example.com"]
-    )
+    assert len(w.sent) == 2 and all(kwargs["hostname"] == "relay.lan" for _, kwargs in w.sent)
+    assert {message["To"] for message, _ in w.sent} == {
+        f"w06a-u{w.ana_id.hex[:8]}-{w.tag}@example.com", f"w06a-u{w.bob_id.hex[:8]}-{w.tag}@example.com"
+    }
     async with w.sessions() as db:
         rows = list((await db.execute(select(ProjectActivityEvent).where(
             ProjectActivityEvent.project_id == w.P, ProjectActivityEvent.event_type == "report.emailed",
@@ -132,6 +131,39 @@ async def test_only_active_human_members_of_the_project_may_receive_it(world):
     assert row.summary == "Report Trends, last 14 days was emailed to 2 recipients"
     assert row.context == {"count": 2, "window_days": 14} and row.actor_name == "Priya Nair"
     assert "@" not in repr((row.summary, row.context, row.diff, row.entity_label))
+
+
+async def test_saved_personal_and_role_settings_reach_the_delivered_mime(world):
+    """Drive both settings APIs and the report action, capturing the SMTP boundary."""
+    w = world
+    path = f"/api/v1/notifications/projects/{w.P}"
+    role = await w.client.put(f"{path}/email-report-roles", headers=w.lead,
+                              json={"role": "QA_ENGINEER", "allowed_sections": ["project", "suites", "results"]})
+    assert role.status_code == 200, role.text
+    personal = await w.client.put(f"{path}/email-report-content", headers=w.jwt(w.ana_id),
+                                  json={"sections": ["project", "suites"]})
+    assert personal.status_code == 200, personal.text
+
+    member = f"w06a-u{w.ana_id.hex[:8]}-{w.tag}@example.com"
+    viewer = f"w06a-u{w.viewer_id.hex[:8]}-{w.tag}@example.com"
+    shared = "shared@example.com"
+    sent = await w.client.post("/api/v1/reports/email-trends", headers=w.lead, json={
+        "project_id": str(w.P), "days": 14, "suite_name": [SUITE],
+        "recipient_user_ids": [str(w.viewer_id)], "recipient_emails": [member.upper(), shared],
+    })
+    assert sent.status_code == 200 and sent.json()["sent_to"] == 3, sent.text
+    messages = {m["To"]: m for m, _relay in w.sent}
+    assert set(messages) == {member, viewer, shared}
+    for address, message in messages.items():
+        assert message["Cc"] is None and message["Bcc"] is None
+        parts = [part.get_payload(decode=True).decode() for part in message.get_payload()]
+        assert len(parts) == 2
+        for body in parts:
+            assert (SUITE in body) == (address == member)
+            assert ("Key figures" in body) == (address == viewer)
+            assert ("w06a-p-" in body) == (address != shared)
+            assert "Daily Breakdown" not in body
+        assert ("w06a-p-" in message["Subject"]) == (address != shared)
 
 
 async def test_the_pdf_route_any_member_its_limits_and_its_audit_row(world):

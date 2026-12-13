@@ -138,6 +138,11 @@ async def test_concurrent_email_dispatch_does_not_share_a_db_session(monkeypatch
         for i in range(5)
     ]
 
+    async def sections(_db, pairs):
+        return {pair: frozenset({"results"}) for pair in pairs}
+
+    monkeypatch.setattr(manager.report_content, "recipient_sections_batch", sections)
+    monkeypatch.setattr(manager, "_build_run_reports", AsyncMock(return_value=({}, [])))
     guard = _SingleConnectionGuard()
     smtp_session_count = 0
 

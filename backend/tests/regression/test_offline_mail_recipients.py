@@ -111,7 +111,7 @@ async def test_the_trends_report_email_applies_the_rule(world):
 
     cfg = {"enabled": True, "host": HOSTED, "port": 587}
     with pytest.raises(OfflineEgressBlocked, match="OFFLINE_EMAIL_ALLOWED_RECIPIENT_DOMAINS"):
-        await report_service.send_trends_email(cfg, ["exec@gmail.com"], "s", "<p>b</p>")
+        await report_service.send_trends_email(cfg, "exec@gmail.com", "s", "<p>b</p>")
     assert world == []
 
 

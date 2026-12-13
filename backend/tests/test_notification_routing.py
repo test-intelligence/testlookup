@@ -254,13 +254,18 @@ async def test_send_to_team_channel_slack():
 async def test_send_to_team_channel_email():
     sent = AsyncMock()
     from app.services.notification import email_service
-    with patch.object(email_service, "send_notification", sent):
+    with patch.object(email_service, "send_notification", sent), patch.object(
+        email_service, "get_smtp_config", AsyncMock(return_value={"enabled": True}),
+    ):
         status, err = await routing.send_to_team_channel(
             _channel("Identity", "email", "team@x.com"),
             "title", "body", "test.newly_failing", {},
         )
     assert (status, err) == ("sent", None)
     assert sent.await_args.kwargs["to"] == "team@x.com"
+    assert sent.await_args.kwargs["title"] == "TestLookup team notification"
+    assert sent.await_args.kwargs["body"] == "A team report is available in TestLookup."
+    assert "metadata" not in sent.await_args.kwargs
 
 
 @pytest.mark.asyncio

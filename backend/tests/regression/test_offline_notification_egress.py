@@ -712,7 +712,7 @@ async def test_the_report_email_refuses_a_public_relay_offline(offline, resolves
     resolves({})
     with pytest.raises(OfflineEgressBlocked) as exc:
         await report_service.send_trends_email(
-            dict(_PUBLIC_RELAY), ["qa@example.com"], "Trends", "<p>x</p>"
+            dict(_PUBLIC_RELAY), "qa@example.com", "Trends", "<p>x</p>"
         )
     # The refusal names the relay host as a whole token (a regex, not a substring check).
     assert re.search(r"(?<![\w.-])smtp\.gmail\.com(?![\w-])", str(exc.value))
@@ -1324,7 +1324,7 @@ async def test_an_allow_listed_relay_still_takes_the_report_email(relay_allow_li
     from app.services import report_service
 
     await report_service.send_trends_email(
-        dict(_HOSTED_RELAY), ["qa@example.com"], "Trends", "<p>x</p>"
+        dict(_HOSTED_RELAY), "qa@example.com", "Trends", "<p>x</p>"
     )
     assert [call["hostname"] for call in smtp_sends] == ["smtp.sendgrid.net"]
 

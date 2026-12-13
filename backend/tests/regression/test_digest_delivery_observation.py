@@ -49,7 +49,7 @@ def _utc(value):
 async def world(monkeypatch, tmp_path):
     from app.db import postgres
     from app.services import digest_content_service, digest_scope_service
-    from app.services.notification import email_service, manager
+    from app.services.notification import email_service, manager, report_content
     from app.worker import tasks
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'digests.sqlite'}")
@@ -87,7 +87,7 @@ async def world(monkeypatch, tmp_path):
     generate = AsyncMock(return_value={"project_name": "Synthetic project", "is_zero_change": False})
     send = AsyncMock(return_value=None)
     monkeypatch.setattr(digest_content_service, "generate_digest", generate)
-    monkeypatch.setattr(digest_content_service, "render_digest_html", lambda _digest: "<p>Synthetic</p>")
+    monkeypatch.setattr(report_content, "recipient_sections", AsyncMock(return_value=frozenset({"project", "results"})))
     monkeypatch.setattr(digest_scope_service, "resolve_digest_scope", AsyncMock(return_value=digest_scope_service.PROJECT_SCOPE))
     monkeypatch.setattr(email_service, "get_smtp_config", AsyncMock(return_value={"enabled": True}))
     monkeypatch.setattr(email_service, "send_html_email_with_attachments", send)
@@ -406,3 +406,26 @@ async def test_retry_claim_preserves_original_slot_in_real_update(world):
     receipt = await world.read(identifier)
     assert _utc(receipt.pending_delivery_since_at) == original
     assert receipt.delivery_observation_token == token
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('selection,expected', [(None, 'skipped'), (frozenset(), 'sent')])
+async def test_email_worker_distinguishes_lost_access_from_empty_selection(world, monkeypatch, selection, expected):
+    from app.services import analysis_report_service
+    from app.services.notification import report_content
+
+    monkeypatch.setattr(report_content, 'recipient_sections', AsyncMock(return_value=selection))
+    build = AsyncMock()
+    monkeypatch.setattr(analysis_report_service, 'build_digest_report_attachment', build)
+    subscription = await world.create(report_attachment=True)
+    await world.dispatch()
+    assert (await world.read(subscription)).last_delivery_outcome == expected
+    build.assert_not_awaited()
+    if selection is None:
+        world.send.assert_not_awaited()
+    else:
+        mail = world.send.await_args.kwargs
+        assert mail['attachments'] is None
+        for part in (mail['text_body'], mail['html_body']):
+            assert 'Your scheduled quality digest is ready.' in part
+            assert 'Synthetic project' not in part

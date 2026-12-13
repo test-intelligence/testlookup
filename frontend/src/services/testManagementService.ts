@@ -242,7 +242,7 @@ export const testManagementService = {
     ),
 
   // Test Suites
-  listSuites: (projectId: string | null): Promise<Array<{
+  listSuites: (projectId: string | null, options?: { suppressToast?: boolean }): Promise<Array<{
     suite_name: string
     /** Tests that ran (each counted once, by its latest result): the pass-rate denominator. */
     test_count: number
@@ -272,7 +272,8 @@ export const testManagementService = {
     empty?: boolean
     suite_id?: string | null
   }>> =>
-    getData('/api/v1/test-management/suites', { params: projectId ? { project_id: projectId } : {} }),
+    getData('/api/v1/test-management/suites', { params: projectId ? { project_id: projectId } : {},
+      ...(options?.suppressToast ? { suppressToast: true } : {}) }),
 
   /**
    * Per-day trend for one suite over ``days`` days. Used by the

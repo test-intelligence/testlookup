@@ -54,16 +54,17 @@ async def seeded():
             duration_ms=4200, created_at=now - ago, start_time=now - ago,
         )
 
-    def case(rid, name, status, suite="Checkout", tags=None, cid=None, error=None, category=None):
+    def case(rid, name, status, suite="Checkout", tags=None, cid=None, error=None, category=None, source=None):
         return TestCase(
             id=cid or uuid.uuid4(), test_run_id=rid, test_fingerprint=f"{tag}-{name}"[:64],
             test_name=name, class_name="CheckoutTest", suite_name=suite, status=status,
-            error_message=error, failure_category=category, tags=tags, created_at=now,
+            error_message=error, failure_category=category, failure_category_source=source, tags=tags, created_at=now,
         )
 
     try:
         async with sessions.begin() as db:
-            db.add(Project(id=pid, name=f"mailrep-{tag}", slug=f"mailrep-{tag}", is_active=True))
+            db.add(Project(id=pid, name=f"mailrep-{tag}", slug=f"mailrep-{tag}", is_active=True,
+                           description="Checkout buyer journeys", start_date=now))
             await db.flush()
             db.add(Release(id=rel, project_id=pid, name=f"R-{tag}", status="in_progress"))
             await db.flush()
@@ -73,12 +74,13 @@ async def seeded():
             db.add_all([
                 case(prev_id, "test_a", "FAILED", error="boom earlier"),
                 case(prev_id, "test_b", "PASSED"),
-                case(run_id, "test_a", "FAILED", error="AssertionError: still broken", category="PRODUCT_BUG"),
+                case(run_id, "test_a", "FAILED", error="AssertionError: still broken", category="PRODUCT_BUG", source="human"),
                 case(run_id, "test_b", "FAILED", cid=b_id, error="TimeoutError: <b>element</b> not visible"),
                 case(run_id, "test_c", "PASSED", suite="Payments"),
                 case(run_id, "test_e", "PASSED", suite="Payments"),
                 case(run_id, "test_f", "PASSED", suite="Payments"),
-                case(run_id, "test_d", "BROKEN", suite="Payments", tags=["broken", "quarantined"]),
+                case(run_id, "test_d", "BROKEN", suite="Payments", tags=["broken", "quarantined"],
+                     category="FLAKY", source="analysis"),
             ])
             await db.flush()
             db.add(AIAnalysis(test_case_id=b_id, root_cause_summary="Checkout page renders slowly under load",
@@ -96,7 +98,8 @@ async def _build(seeded, *, allowed=True):
     from app.services.notification import run_report
 
     sessions, _pid, run_id, _tag = seeded
-    decision = SimpleNamespace(allowed=allowed, watermark=None, audit_action=None)
+    envelope = SimpleNamespace(ai_generated=True, state="accepted" if allowed else "pending_review")
+    decision = SimpleNamespace(allowed=allowed, watermark=None, audit_action=None, envelope=envelope)
     with patch("app.services.report_distribution_policy.decide_run_distribution", AsyncMock(return_value=decision)), \
             patch.object(run_report, "_ai_summary", AsyncMock(return_value=None)):
         async with sessions() as db:
@@ -120,11 +123,13 @@ async def test_the_report_carries_the_run_its_failures_and_the_previous_build(se
     assert by_name["test_d"]["quarantined"] is True
     assert by_name["test_b"]["ai_root_cause"] == "Checkout page renders slowly under load"
     assert by_name["test_b"]["category"] == "INFRASTRUCTURE"  # from the analysis when the case has none
+    assert "reviewed and accepted by a person" in report["ai_notice"]
     assert report["new_failures"] == 2                   # test_b, test_d
     assert {s["name"]: (s["total"], s["failed"], s["broken"]) for s in report["suites"]} == {
         "Checkout": (2, 2, 0), "Payments": (4, 0, 1),
     }
-    assert report["categories"] == {"PRODUCT_BUG": 1, "UNKNOWN": 2}
+    assert report["categories"] == {"PRODUCT_BUG": 1, "FLAKY": 1, "UNKNOWN": 1}
+    assert report["human_categories"] == {"PRODUCT_BUG": 1, "UNKNOWN": 2}
     assert by_name["test_a"]["link"] == f"https://tl.example.com/runs/{run_id}/tests/{by_name['test_a']['id']}"
 
 
@@ -139,12 +144,44 @@ async def test_the_release_section_names_the_blocking_tests_this_run_contributes
     assert all(" (Checkout) is FAILED" in r for r in release["blocking_reasons"]), release
 
 
+async def test_report_counts_cover_rows_beyond_both_email_display_limits(seeded, monkeypatch):
+    from app.services.notification import run_report
+
+    monkeypatch.setattr(run_report, "MAX_FAILURES", 1)
+    monkeypatch.setattr(run_report, "MAX_SUITES", 1)
+    report = await _build(seeded)
+    assert report["new_failures"] == 2 and report["failing_total"] == 3
+    assert len(report["failures"]) == len(report["suites"]) == 1
+    assert report["suite_total"] == 2 and report["suites"][0]["name"] == "Checkout"
+    assert report["project"]["description"] == "Checkout buyer journeys"
+    for renderer in (run_report.render_run_report_text, run_report.render_run_report_html):
+        output = renderer(run_report.project_run_report(report, {"project", "suites"}))
+        assert "Showing 1 of 2 suites" in output and "Checkout buyer journeys" in output
+        assert "AssertionError" not in output and "Tax" not in output
+
+
 async def test_a_refused_gate_withholds_every_ai_conclusion(seeded):
     from app.services.notification.run_report import render_run_report_html
 
     report = await _build(seeded, allowed=False)
     assert report["ai_allowed"] is False and report["ai_withheld"]
     assert not any(f.get("ai_root_cause") for f in report["failures"])
+    assert report["categories"] == {"PRODUCT_BUG": 1, "UNKNOWN": 2}
+    assert not next(f for f in report["failures"] if f["name"] == "test_d").get("category")
     html = render_run_report_html(report)
     assert "Checkout page renders slowly" not in html and "awaiting human review" in html
     assert "&lt;b&gt;element&lt;/b&gt;" in html  # error text is escaped
+
+
+async def test_summary_only_build_skips_detailed_and_remote_reads(seeded, monkeypatch):
+    from app.services.notification import run_report
+
+    sessions, _pid, run_id, _tag = seeded
+    for name in ("_suites", "_failures", "_release_impact", "_add_ai_content", "_previous_run"):
+        monkeypatch.setattr(run_report, name, AsyncMock(side_effect=AssertionError(f"unexpected {name} read")))
+    async with sessions() as db:
+        report, decision = await run_report.build_run_report(
+            db, run_id, base_url="https://tl.example.com", sections={"project", "results"},
+        )
+    assert decision is None and report["counts"]["total"] == 6
+    assert report["project"]["description"] == "Checkout buyer journeys"

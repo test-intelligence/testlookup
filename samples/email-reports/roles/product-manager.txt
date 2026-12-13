@@ -1,0 +1,36 @@
+Run failed
+
+RESULTS
+Pass rate: 90.0%
+27 of 30 evaluated tests passed. 32 tests in total.
+Passed: 27 — Met the test expectations
+Failed: 2 — Actual and expected results differed
+Broken: 1 — Encountered an execution error
+Skipped: 2 — Excluded from the pass rate
+
+REPORT FINDINGS
+- The pass rate fell by 6.7 percentage points from 96.7% in the previous build. That build had 1 failed or broken test.
+- December Checkout has 2 blockers and does not pass its release gate.
+
+RELEASE IMPACT
+Release December Checkout gate: NO GO (live preview including this run)
+Release pass rate 93.8% · 48 of 50 distinct tests evaluated across 3 runs
+2 blocking (2 failing in this run)
+1 quarantined failure set aside by the gate.
+0 open defects, 0 blocking.
+
+PROJECT DETAILS
+Project: Checkout Web
+Project key: checkout-web
+Description: Web checkout for cart totals, payment authorization, and order receipts.
+Project status: Active
+Project start: 2026-09-01
+Project end: 2026-12-18
+Release: December Checkout (in_progress)
+
+REPORT LINKS
+Release gate: https://testlookup.example.test/release-gate/6d5a9e7a-c39c-5408-a23e-954d98865fa9
+Release: https://testlookup.example.test/releases/78dc2aa0-fbbe-5fc1-a496-593401ab47ea
+
+--
+TestLookup notification service

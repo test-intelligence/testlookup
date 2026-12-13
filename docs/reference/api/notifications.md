@@ -10,7 +10,7 @@ List History
 
 
 
-Source: [backend/app/routers/notifications.py:154](../../../backend/app/routers/notifications.py#L154).
+Source: [backend/app/routers/notifications.py:159](../../../backend/app/routers/notifications.py#L159).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -107,7 +107,7 @@ Mark All Read
 
 
 
-Source: [backend/app/routers/notifications.py:194](../../../backend/app/routers/notifications.py#L194).
+Source: [backend/app/routers/notifications.py:199](../../../backend/app/routers/notifications.py#L199).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -171,7 +171,7 @@ Unread Count
 
 
 
-Source: [backend/app/routers/notifications.py:176](../../../backend/app/routers/notifications.py#L176).
+Source: [backend/app/routers/notifications.py:181](../../../backend/app/routers/notifications.py#L181).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -248,7 +248,7 @@ Mark Read
 
 
 
-Source: [backend/app/routers/notifications.py:184](../../../backend/app/routers/notifications.py#L184).
+Source: [backend/app/routers/notifications.py:189](../../../backend/app/routers/notifications.py#L189).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -322,7 +322,7 @@ List Preferences
 
 
 
-Source: [backend/app/routers/notifications.py:75](../../../backend/app/routers/notifications.py#L75).
+Source: [backend/app/routers/notifications.py:80](../../../backend/app/routers/notifications.py#L80).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -397,7 +397,7 @@ Upsert Preference
 
 
 
-Source: [backend/app/routers/notifications.py:113](../../../backend/app/routers/notifications.py#L113).
+Source: [backend/app/routers/notifications.py:118](../../../backend/app/routers/notifications.py#L118).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -478,7 +478,7 @@ Delete Preference
 
 
 
-Source: [backend/app/routers/notifications.py:141](../../../backend/app/routers/notifications.py#L141).
+Source: [backend/app/routers/notifications.py:146](../../../backend/app/routers/notifications.py#L146).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -552,7 +552,7 @@ Update Preference
 
 
 
-Source: [backend/app/routers/notifications.py:127](../../../backend/app/routers/notifications.py#L127).
+Source: [backend/app/routers/notifications.py:132](../../../backend/app/routers/notifications.py#L132).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -637,6 +637,362 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/notifications/projects/{project_id}/email-report-content`
+
+Get Email Report Content
+
+Available topics and personal selection for reports delivered to the signed-in user.
+
+Source: [backend/app/routers/notifications.py:215](../../../backend/app/routers/notifications.py#L215).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: uuid.UUID, db: AsyncSession=Depends(get_db), user: User=Depends(require_project_access())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_email_report_content_api_v1_notifications_projects__project_id__email_report_content_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/EmailReportContentResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## PUT `/api/v1/notifications/projects/{project_id}/email-report-content`
+
+Update Email Report Content
+
+
+
+Source: [backend/app/routers/notifications.py:223](../../../backend/app/routers/notifications.py#L223).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: uuid.UUID, payload: EmailReportContentUpdate, db: AsyncSession=Depends(get_db), user: User=Depends(require_project_access())
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail='The selection includes sections unavailable to your role in this project.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "update_email_report_content_api_v1_notifications_projects__project_id__email_report_content_put",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/EmailReportContentUpdate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/EmailReportContentResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/notifications/projects/{project_id}/email-report-roles`
+
+Get Email Report Roles
+
+Project role policies with each role's supported email topics.
+
+Source: [backend/app/routers/notifications.py:251](../../../backend/app/routers/notifications.py#L251).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_project_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: uuid.UUID, db: AsyncSession=Depends(get_db), _: User=Depends(require_project_access()), user: User=Depends(require_project_role(UserRole.QA_LEAD))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_email_report_roles_api_v1_notifications_projects__project_id__email_report_roles_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/EmailReportRolesResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## PUT `/api/v1/notifications/projects/{project_id}/email-report-roles`
+
+Update Email Report Role
+
+
+
+Source: [backend/app/routers/notifications.py:261](../../../backend/app/routers/notifications.py#L261).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_project_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: uuid.UUID, payload: EmailReportRoleUpdate, db: AsyncSession=Depends(get_db), _: User=Depends(require_project_access()), user: User=Depends(require_project_role(UserRole.QA_LEAD))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail='This role does not support the requested email report sections.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "update_email_report_role_api_v1_notifications_projects__project_id__email_report_roles_put",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/EmailReportRoleUpdate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/EmailReportRolesResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/notifications/projects/{project_id}/transition-policy`
 
 Get Transition Policy
@@ -644,7 +1000,7 @@ Get Transition Policy
 The project's transition-notification policy. A missing row means
 the new-project defaults apply (transitions ON, per-run spam OFF).
 
-Source: [backend/app/routers/notifications.py:205](../../../backend/app/routers/notifications.py#L205).
+Source: [backend/app/routers/notifications.py:285](../../../backend/app/routers/notifications.py#L285).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -730,7 +1086,7 @@ W09 NTF-02: records ``notification_policy.updated`` (outcome mode, the same
 transaction as the upsert) when a field changed or the PUT created the
 project's row; a PUT that changes nothing on an existing row records nothing.
 
-Source: [backend/app/routers/notifications.py:243](../../../backend/app/routers/notifications.py#L243).
+Source: [backend/app/routers/notifications.py:323](../../../backend/app/routers/notifications.py#L323).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -821,7 +1177,7 @@ Send Test
 
 
 
-Source: [backend/app/routers/notifications.py:370](../../../backend/app/routers/notifications.py#L370).
+Source: [backend/app/routers/notifications.py:450](../../../backend/app/routers/notifications.py#L450).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

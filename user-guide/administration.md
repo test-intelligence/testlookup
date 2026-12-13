@@ -595,3 +595,11 @@ make upgrade TAG=v0.2.0     # pull, migrate, restart in dependency order, health
 8. Set retention per project, and schedule `make backup` off-host.
 
 **Something isn't arriving?** Integration health → Audit dashboard → [Troubleshooting](troubleshooting.md#a-webhook-jira-issue-or-chat-notification-did-not-fire), in that order.
+
+## Email report sections
+
+Choose a project in the top bar. In **Settings → Email (SMTP) & channels → Email report sections by role**, a project QA lead or administrator can set which report sections each role receives. Members can narrow their own selection under **Settings → My notifications → My email report sections**. Selecting **Use role defaults** follows subsequent changes to that role. Detailed reports go to the member's account mailbox. Shared destinations and external addresses receive a notice.
+
+Members with access to several projects can open **Settings → My notifications → Consolidated email report** to send a summary to their account address. Choose the projects and reporting window. Each project includes all suites by default and offers individual suite selection when its email settings allow suite details. Combined results use the projects that allow result totals.
+
+The role matrix, supported reports, and attachment rules are in the [email report guide](../docs/product/email-report-content.md).

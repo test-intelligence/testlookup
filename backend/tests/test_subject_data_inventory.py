@@ -472,16 +472,17 @@ def test_7_pinned_counts():
     # of AI generations (kept, one hour) (192 -> 193, redis 14 -> 15, keep_record 14 -> 15)
     # Security review 2026-12, agent invocations (deliberate): + redis ai:invocations:{id}, a per-person
     # counter of new agent invocations (kept, one hour) (193 -> 194, redis 15 -> 16, keep_record 15 -> 16)
-    assert counts == (194, 130, 28, 8, 10, 16, 1, 1), (
+    # Personal email report selections add one exported and erasable user FK.
+    assert counts == (195, 131, 28, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (24, 111, 24, 16, 13, 6), erase
+            erase["no_personal_data"], erase["out_of_scope"]) == (25, 111, 24, 16, 13, 6), erase
     assert (erase["pseudonymise"], erase["reference"]) == (11, 100), erase  # E01: + 3 agent references (97 -> 100)
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (127, 67)   # + the Redis keys (none a table member)
+    assert (exported, len(locations) - exported) == (128, 67)   # + the Redis keys (none a table member)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────
@@ -501,8 +502,8 @@ def test_8_lookups_and_purity():
     deletes = inv.postgres_locations(erase="delete")
     assert deletes and all(location.store == "postgres" and location.erase == "delete" for location in deletes)
     exported = inv.postgres_locations(export=True)
-    # E01: + the three agent references (124 -> 127)
-    assert all(location.export_as != "none" for location in exported) and len(exported) == 127
+    # Includes the subject's email report preferences.
+    assert all(location.export_as != "none" for location in exported) and len(exported) == 128
     tree = ast.parse(INVENTORY_PY.read_text(encoding="utf-8"))
     modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     modules += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]

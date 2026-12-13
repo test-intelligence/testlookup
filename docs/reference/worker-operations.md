@@ -870,7 +870,7 @@ dispatch_scheduled_digests(self)
 
 ## dispatch_weekly_flaky_debt_reviews
 
-[backend/app/worker/tasks.py:6098](../../backend/app/worker/tasks.py#L6098)
+[backend/app/worker/tasks.py:6093](../../backend/app/worker/tasks.py#L6093)
 
 Weekly beat (Mondays 07:10 UTC): send each channel-mapped team its
 flaky-debt review draft through its team notification channel. Teams
@@ -890,7 +890,7 @@ dispatch_weekly_flaky_debt_reviews(self)
 
 ## close_stale_live_sessions
 
-[backend/app/worker/tasks.py:6134](../../backend/app/worker/tasks.py#L6134)
+[backend/app/worker/tasks.py:6129](../../backend/app/worker/tasks.py#L6129)
 
 Periodic safety net for live sessions whose clients forget to send a
 ``run_complete`` event.
@@ -916,7 +916,7 @@ close_stale_live_sessions(self, idle_minutes: int=15)
 
 ## reap_stuck_agent_pipelines
 
-[backend/app/worker/tasks.py:6264](../../backend/app/worker/tasks.py#L6264)
+[backend/app/worker/tasks.py:6259](../../backend/app/worker/tasks.py#L6259)
 
 Reclaim pipelines whose worker stopped renewing its lease (E7.3).
 
@@ -946,7 +946,7 @@ reap_stuck_agent_pipelines(self, stale_minutes: int=30)
 
 ## flag_orphan_test_suites
 
-[backend/app/worker/tasks.py:6425](../../backend/app/worker/tasks.py#L6425)
+[backend/app/worker/tasks.py:6420](../../backend/app/worker/tasks.py#L6420)
 
 Detect and structured-log orphan ``TestSuite`` rows for ops review.
 
@@ -976,7 +976,7 @@ flag_orphan_test_suites(self, min_age_minutes: int=60)
 
 ## reconcile_canonical_deletions
 
-[backend/app/worker/tasks.py:6524](../../backend/app/worker/tasks.py#L6524)
+[backend/app/worker/tasks.py:6519](../../backend/app/worker/tasks.py#L6519)
 
 Nightly safety net for canonical-deletion detection (Phase I follow-up).
 
@@ -1003,7 +1003,7 @@ reconcile_canonical_deletions(self)
 
 ## drain_active_live_sessions
 
-[backend/app/worker/tasks.py:6607](../../backend/app/worker/tasks.py#L6607)
+[backend/app/worker/tasks.py:6602](../../backend/app/worker/tasks.py#L6602)
 
 Phase 4.5 — drain every active live session's Redis event buffer
 into Postgres ``test_cases`` rows.
@@ -1025,7 +1025,7 @@ drain_active_live_sessions(self)
 
 ## backfill_placeholder_test_cases
 
-[backend/app/worker/tasks.py:6638](../../backend/app/worker/tasks.py#L6638)
+[backend/app/worker/tasks.py:6633](../../backend/app/worker/tasks.py#L6633)
 
 Retroactively synthesize placeholder TestCase rows.
 
@@ -1049,7 +1049,7 @@ backfill_placeholder_test_cases(self, max_runs_per_project: int=500)
 
 ## backfill_suite_executions
 
-[backend/app/worker/tasks.py:6694](../../backend/app/worker/tasks.py#L6694)
+[backend/app/worker/tasks.py:6689](../../backend/app/worker/tasks.py#L6689)
 
 EXEC-02: time every run that predates ``suite_executions`` -- one-shot, chunked, re-entrant.
 
@@ -1074,7 +1074,7 @@ backfill_suite_executions(self, chunk_size: int=500, max_chunks: int=40, time_bu
 
 ## backfill_ai_run_versions
 
-[backend/app/worker/tasks.py:6878](../../backend/app/worker/tasks.py#L6878)
+[backend/app/worker/tasks.py:6873](../../backend/app/worker/tasks.py#L6873)
 
 AIH-01: give every run analysed before AI history existed its first versions -- one-shot,
 chunked, re-entrant.
@@ -1100,7 +1100,7 @@ backfill_ai_run_versions(self, chunk_size: int=100, max_chunks: int=40, time_bud
 
 ## auto_recover_completed_live_runs
 
-[backend/app/worker/tasks.py:6915](../../backend/app/worker/tasks.py#L6915)
+[backend/app/worker/tasks.py:6910](../../backend/app/worker/tasks.py#L6910)
 
 Recover REAL per-test rows from ``TestRun.event_archive`` for
 completed live_stream runs whose ``test_cases`` table is empty.
@@ -1125,7 +1125,7 @@ auto_recover_completed_live_runs(self, lookback_hours: int=24, max_runs: int=100
 
 ## backfill_unassigned_failures
 
-[backend/app/worker/tasks.py:6986](../../backend/app/worker/tasks.py#L6986)
+[backend/app/worker/tasks.py:6981](../../backend/app/worker/tasks.py#L6981)
 
 Retroactively assign FAILED/BROKEN TestCases left unassigned.
 
@@ -1150,7 +1150,7 @@ backfill_unassigned_failures(self, max_runs_per_project: int=200)
 
 ## notify_test_suite_owner
 
-[backend/app/worker/tasks.py:7115](../../backend/app/worker/tasks.py#L7115)
+[backend/app/worker/tasks.py:7110](../../backend/app/worker/tasks.py#L7110)
 
 Dispatch the "test is failing repeatedly" notification email.
 
@@ -1160,12 +1160,12 @@ window so a double-click doesn't fan out two emails.
 
 ```python
 celery_app.task(name='app.worker.tasks.notify_test_suite_owner', bind=True, max_retries=3, queue='default')
-notify_test_suite_owner(self, *, to_email: str, owner_name: str, test_name: str, suite_name: str | None, fail_count: int | None, days: int, project_id: str, project_name: str | None, latest_run_id: str | None, latest_run_build: str | None, is_fallback_owner: bool, triggered_by: str | None=None)
+notify_test_suite_owner(self, *, to_email: str, test_name: str, fail_count: int | None, days: int, project_id: str, triggered_by: str | None=None, owner_id: str | None=None, owner_name: str | None=None, suite_name: str | None=None, project_name: str | None=None, latest_run_id: str | None=None, latest_run_build: str | None=None, is_fallback_owner: bool=False)
 ```
 
 ## run_duplicate_detection
 
-[backend/app/worker/tasks.py:7214](../../backend/app/worker/tasks.py#L7214)
+[backend/app/worker/tasks.py:7182](../../backend/app/worker/tasks.py#L7182)
 
 Phase 4 — tiered duplicate authored-test-case detection per project.
 
@@ -1194,7 +1194,7 @@ run_duplicate_detection(self, project_id: str | None=None, enable_semantic: bool
 
 ## persist_ai_eval_shadow_pair
 
-[backend/app/worker/tasks.py:7541](../../backend/app/worker/tasks.py#L7541)
+[backend/app/worker/tasks.py:7509](../../backend/app/worker/tasks.py#L7509)
 
 Persist one sampled live pair as a pending labelling candidate.
 
@@ -1205,7 +1205,7 @@ persist_ai_eval_shadow_pair(self, *, project_id: str, agent_id: str, sample_key:
 
 ## run_scheduled_agent_eval
 
-[backend/app/worker/tasks.py:7586](../../backend/app/worker/tasks.py#L7586)
+[backend/app/worker/tasks.py:7554](../../backend/app/worker/tasks.py#L7554)
 
 Evaluate the agent stack against the golden datasets, on a schedule (F-11).
 
@@ -1229,7 +1229,7 @@ run_scheduled_agent_eval(self, change_id: str | None=None)
 
 ## run_weekly_agent_quality_drift
 
-[backend/app/worker/tasks.py:7677](../../backend/app/worker/tasks.py#L7677)
+[backend/app/worker/tasks.py:7645](../../backend/app/worker/tasks.py#L7645)
 
 Run G5 and commit capability review pins once each Monday.
 
@@ -1240,7 +1240,7 @@ run_weekly_agent_quality_drift(self)
 
 ## run_candidate_evaluation
 
-[backend/app/worker/tasks.py:7771](../../backend/app/worker/tasks.py#L7771)
+[backend/app/worker/tasks.py:7739](../../backend/app/worker/tasks.py#L7739)
 
 Replay one queued candidate evaluation (W16 AGT-09 b).
 
@@ -1256,7 +1256,7 @@ run_candidate_evaluation(self, run_id: str)
 
 ## reconcile_stale_eval_runs
 
-[backend/app/worker/tasks.py:7811](../../backend/app/worker/tasks.py#L7811)
+[backend/app/worker/tasks.py:7779](../../backend/app/worker/tasks.py#L7779)
 
 Every 10 min: a replay silent for 15 min -> ``partial`` / ``worker_lost``;
 a ``queued`` one never delivered -> ``failed``. Never re-dispatched.
@@ -1268,7 +1268,7 @@ reconcile_stale_eval_runs(self)
 
 ## golden_match_shadow_pairs
 
-[backend/app/worker/tasks.py:7844](../../backend/app/worker/tasks.py#L7844)
+[backend/app/worker/tasks.py:7812](../../backend/app/worker/tasks.py#L7812)
 
 Nightly (03:50 UTC, after the 03:10 ML training): label pending
 ``root_cause:`` shadow pairs from the test case's OWN human feedback
@@ -1281,7 +1281,7 @@ golden_match_shadow_pairs(self)
 
 ## expire_unlabelled_shadow_pairs
 
-[backend/app/worker/tasks.py:7877](../../backend/app/worker/tasks.py#L7877)
+[backend/app/worker/tasks.py:7845](../../backend/app/worker/tasks.py#L7845)
 
 Nightly (02:50 UTC, after the 02:40 search-usage purge): delete PENDING
 shadow pairs older than 30 days, deployment-wide, in committed batches
@@ -1294,7 +1294,7 @@ expire_unlabelled_shadow_pairs(self)
 
 ## generate_report_export
 
-[backend/app/worker/tasks.py:7895](../../backend/app/worker/tasks.py#L7895)
+[backend/app/worker/tasks.py:7863](../../backend/app/worker/tasks.py#L7863)
 
 VIZ-607: render one background report export and store the file.
 
@@ -1312,7 +1312,7 @@ generate_report_export(export_id: str)
 
 ## sweep_report_exports
 
-[backend/app/worker/tasks.py:7911](../../backend/app/worker/tasks.py#L7911)
+[backend/app/worker/tasks.py:7879](../../backend/app/worker/tasks.py#L7879)
 
 VIZ-607: delete report export files and rows past their 7 days.
 
@@ -1325,7 +1325,7 @@ sweep_report_exports()
 
 ## run_retention_purges
 
-[backend/app/worker/tasks.py:7931](../../backend/app/worker/tasks.py#L7931)
+[backend/app/worker/tasks.py:7899](../../backend/app/worker/tasks.py#L7899)
 
 Hourly retention purge sweep (the ``:00`` beat), or a single-project
 execute-mode purge when enqueued from the router with ``project_id``.
@@ -1343,7 +1343,7 @@ run_retention_purges(self, project_id: str | None=None)
 
 ## calibrate_flaky_classifiers
 
-[backend/app/worker/tasks.py:8117](../../backend/app/worker/tasks.py#L8117)
+[backend/app/worker/tasks.py:8085](../../backend/app/worker/tasks.py#L8085)
 
 Measure how well the flaky classifier actually works, per project.
 
@@ -1362,7 +1362,7 @@ calibrate_flaky_classifiers(self, project_id: str | None=None)
 
 ## recompute_flaky_scores
 
-[backend/app/worker/tasks.py:8191](../../backend/app/worker/tasks.py#L8191)
+[backend/app/worker/tasks.py:8159](../../backend/app/worker/tasks.py#L8159)
 
 Recompute the continuous flakiness score per project (roadmap Phase 2).
 
@@ -1380,7 +1380,7 @@ recompute_flaky_scores(self, project_id: str | None=None)
 
 ## recompute_systemic_clusters
 
-[backend/app/worker/tasks.py:8256](../../backend/app/worker/tasks.py#L8256)
+[backend/app/worker/tasks.py:8224](../../backend/app/worker/tasks.py#L8224)
 
 Rebuild systemic co-failure clusters per project (roadmap Phase 3).
 
@@ -1397,7 +1397,7 @@ recompute_systemic_clusters(self, project_id: str | None=None)
 
 ## screen_new_test_fingerprints
 
-[backend/app/worker/tasks.py:8337](../../backend/app/worker/tasks.py#L8337)
+[backend/app/worker/tasks.py:8305](../../backend/app/worker/tasks.py#L8305)
 
 Tier 1 of roadmap Phase 6: screen the new and directly-modified.
 
@@ -1419,7 +1419,7 @@ screen_new_test_fingerprints(self, project_id: str | None=None)
 
 ## sweep_flaky_detection
 
-[backend/app/worker/tasks.py:8420](../../backend/app/worker/tasks.py#L8420)
+[backend/app/worker/tasks.py:8388](../../backend/app/worker/tasks.py#L8388)
 
 Tier 2 of roadmap Phase 6: the continuous whole-corpus pass.
 
@@ -1442,7 +1442,7 @@ sweep_flaky_detection(self, project_id: str | None=None)
 
 ## purge_reset_run_stores
 
-[backend/app/worker/tasks.py:8501](../../backend/app/worker/tasks.py#L8501)
+[backend/app/worker/tasks.py:8469](../../backend/app/worker/tasks.py#L8469)
 
 After a project reset: delete the runs' uploaded originals and search-index entries.
 
@@ -1459,7 +1459,7 @@ purge_reset_run_stores(self, project_id: str, run_ids: list[str], prefixes: list
 
 ## delete_run_everywhere
 
-[backend/app/worker/tasks.py:8543](../../backend/app/worker/tasks.py#L8543)
+[backend/app/worker/tasks.py:8511](../../backend/app/worker/tasks.py#L8511)
 
 Delete ONE run across all five stores. Irreversible.
 
@@ -1489,7 +1489,7 @@ delete_run_everywhere(self, run_id: str, job_id: str | None=None, reason: str=''
 
 ## sweep_deletion_exports
 
-[backend/app/worker/tasks.py:8842](../../backend/app/worker/tasks.py#L8842)
+[backend/app/worker/tasks.py:8810](../../backend/app/worker/tasks.py#L8810)
 
 The export janitor (W22b ACT-03 E-10, every 15 minutes): expire
 uncollected archives (their jobs end ``expired``, nothing deleted), fail
@@ -1503,7 +1503,7 @@ sweep_deletion_exports(self)
 
 ## execute_criteria_deletion_task
 
-[backend/app/worker/tasks.py:8860](../../backend/app/worker/tasks.py#L8860)
+[backend/app/worker/tasks.py:8828](../../backend/app/worker/tasks.py#L8828)
 
 Replay a frozen candidate set, one run at a time.
 
@@ -1525,7 +1525,7 @@ execute_criteria_deletion_task(self, job_id: str, project_id: str, requested_by_
 
 ## reconcile_active_releases
 
-[backend/app/worker/tasks.py:9160](../../backend/app/worker/tasks.py#L9160)
+[backend/app/worker/tasks.py:9128](../../backend/app/worker/tasks.py#L9128)
 
 Sweep for projects with no active release, repair them, and REPORT.
 
@@ -1553,7 +1553,7 @@ reconcile_active_releases(self)
 
 ## reconcile_primary_releases
 
-[backend/app/worker/tasks.py:9252](../../backend/app/worker/tasks.py#L9252)
+[backend/app/worker/tasks.py:9220](../../backend/app/worker/tasks.py#L9220)
 
 Repair drift between ``test_runs.primary_release_id`` and the link table.
 
@@ -1575,7 +1575,7 @@ reconcile_primary_releases(self)
 
 ## reconcile_release_sort_keys
 
-[backend/app/worker/tasks.py:9339](../../backend/app/worker/tasks.py#L9339)
+[backend/app/worker/tasks.py:9307](../../backend/app/worker/tasks.py#L9307)
 
 Fill in ``releases.sort_key`` for rows that have none.
 
@@ -1598,7 +1598,7 @@ reconcile_release_sort_keys(self)
 
 ## run_agent_invocation
 
-[backend/app/worker/tasks.py:9408](../../backend/app/worker/tasks.py#L9408)
+[backend/app/worker/tasks.py:9376](../../backend/app/worker/tasks.py#L9376)
 
 Run one agent invoked through ``POST /api/v1/agents/{agent_id}/invoke`` (E1.2).
 
@@ -1615,7 +1615,7 @@ run_agent_invocation(self, invocation_id: str)
 
 ## detect_cross_run_insights
 
-[backend/app/worker/tasks.py:9673](../../backend/app/worker/tasks.py#L9673)
+[backend/app/worker/tasks.py:9641](../../backend/app/worker/tasks.py#L9641)
 
 Scheduled task (beat, hourly at :40): the cross-run insights (W23a FAIL-11).
 
@@ -1632,7 +1632,7 @@ detect_cross_run_insights(self)
 
 ## check_run_cadences
 
-[backend/app/worker/tasks.py:9702](../../backend/app/worker/tasks.py#L9702)
+[backend/app/worker/tasks.py:9670](../../backend/app/worker/tasks.py#L9670)
 
 Scheduled task (beat, every 15 min at :07 / :22 / :37 / :52): the
 expected run cadences (W23a TRND-03).
@@ -1650,7 +1650,7 @@ check_run_cadences(self)
 
 ## export_project_data
 
-[backend/app/worker/tasks.py:9729](../../backend/app/worker/tasks.py#L9729)
+[backend/app/worker/tasks.py:9697](../../backend/app/worker/tasks.py#L9697)
 
 Build, sign, store and verify one project export (``project_data_jobs`` row ``job_id``).
 
@@ -1667,7 +1667,7 @@ export_project_data(job_id: str)
 
 ## import_project_data
 
-[backend/app/worker/tasks.py:9743](../../backend/app/worker/tasks.py#L9743)
+[backend/app/worker/tasks.py:9711](../../backend/app/worker/tasks.py#L9711)
 
 Import one uploaded export as a NEW project, in ONE transaction (``project_data_jobs`` row ``job_id``).
 Claim-guarded like the export; a failure rolls the whole project back and is recorded on the row.
@@ -1679,7 +1679,7 @@ import_project_data(job_id: str)
 
 ## sweep_project_data_jobs
 
-[backend/app/worker/tasks.py:9752](../../backend/app/worker/tasks.py#L9752)
+[backend/app/worker/tasks.py:9720](../../backend/app/worker/tasks.py#L9720)
 
 The project-data janitor (hourly at :35): expire exports past 72 hours (the ONLY expiry path),
 remove uploads and objects no job may keep, fail jobs a dead worker left ``running``, re-send jobs
@@ -1692,7 +1692,7 @@ sweep_project_data_jobs()
 
 ## run_suite_membership_parity
 
-[backend/app/worker/tasks.py:9776](../../backend/app/worker/tasks.py#L9776)
+[backend/app/worker/tasks.py:9744](../../backend/app/worker/tasks.py#L9744)
 
 Compare the legacy suite memberships with the canonical model (beat daily at 06:15 UTC, or "Compare now").
 
@@ -1710,7 +1710,7 @@ run_suite_membership_parity(self, trigger: str='beat', requested_by_id: str | No
 
 ## export_subject_data
 
-[backend/app/worker/tasks.py:9804](../../backend/app/worker/tasks.py#L9804)
+[backend/app/worker/tasks.py:9772](../../backend/app/worker/tasks.py#L9772)
 
 Build, sign, store and verify one person's data export (``subject_rights_jobs`` row ``job_id``).
 
@@ -1725,7 +1725,7 @@ export_subject_data(job_id: str)
 
 ## erase_subject_data
 
-[backend/app/worker/tasks.py:9816](../../backend/app/worker/tasks.py#L9816)
+[backend/app/worker/tasks.py:9784](../../backend/app/worker/tasks.py#L9784)
 
 Run the erasure phases after the lock-out (``subject_rights_jobs`` row ``job_id``): Postgres, objects,
 Redis, done — each committed on the job row, each idempotent. Claim-guarded; a phase that raises leaves the
@@ -1738,7 +1738,7 @@ erase_subject_data(job_id: str)
 
 ## sweep_subject_rights_jobs
 
-[backend/app/worker/tasks.py:9826](../../backend/app/worker/tasks.py#L9826)
+[backend/app/worker/tasks.py:9794](../../backend/app/worker/tasks.py#L9794)
 
 The subject-rights janitor (hourly at :50): expire exports past 72 hours (the ONLY expiry path), remove
 the objects of failed / expired exports, fail an export a dead worker left ``running``, re-send a queued
@@ -1751,7 +1751,7 @@ sweep_subject_rights_jobs()
 
 ## watch_drop_folders
 
-[backend/app/worker/tasks.py:9995](../../backend/app/worker/tasks.py#L9995)
+[backend/app/worker/tasks.py:9963](../../backend/app/worker/tasks.py#L9963)
 
 Scheduled task (beat, every minute): the drop-folder polling watcher (W34 STRAT-13).
 

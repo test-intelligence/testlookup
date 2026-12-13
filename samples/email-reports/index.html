@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Email report comparison · TestLookup</title>
+  <style>
+    :root { color-scheme: light; --ink: #172437; --muted: #4e6074; --rule: #c9d3de; --paper: #f2f5f7; --blue: #164f8d; --wash: #e9f1fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--paper); color: var(--ink); }
+    main { max-width: 1552px; padding: clamp(1rem, 3vw, 3rem); margin: auto; }
+    header { border-bottom: 1px solid var(--rule); padding-bottom: 1.2rem; }
+    h1 { margin: 0; font-size: clamp(1.85rem, 3vw, 2.8rem); line-height: 1.1; letter-spacing: -.048em; }
+    nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .9rem; }
+    nav a { padding: .3rem 0; font-weight: 600; }
+    nav a[aria-current="page"] { color: var(--ink); text-decoration: none; border-bottom: 2px solid #09685f; }
+    .context { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: .75rem 0 .4rem; }
+    .context span:not(:first-child) { border-left: 1px solid var(--rule); padding-left: 1rem; }
+    .note, .context span { color: var(--muted); }
+    .note { margin: 0; font-size: .9rem; }
+    a { color: var(--blue); text-underline-offset: .16em; }
+    a:hover { text-decoration-thickness: .13em; }
+    :focus-visible { outline: 3px solid #7d36bb; outline-offset: 3px; }
+    details { background: white; border: 1px solid var(--rule); border-radius: .6rem; margin: 1rem 0; overflow: clip; }
+    summary { display: list-item; cursor: pointer; padding: .85rem 1rem; color: var(--blue); font-weight: 650; }
+    summary:focus-visible { outline-offset: -3px; }
+    #diff-count { color: var(--muted); font-size: .86rem; font-weight: 450; margin-left: .55rem; }
+    .matrix { position: relative; overflow-x: auto; border-top: 1px solid var(--rule); }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .85rem; }
+    caption { text-align: left; color: var(--muted); padding: .6rem 1rem; }
+    th, td { line-height: 1.3; padding: .57rem .65rem; border-top: 1px solid #e0e6eb; text-align: center; }
+    thead th { font-weight: 600; }
+    th:first-child { text-align: left; min-width: 10.8rem; }
+    .matrix tbody th { position: sticky; left: 0; background: #fff; }
+    td { font-size: 1rem; }
+    td.in { color: #175b3b; }
+    td.out { color: #6c7682; }
+    .matrix tr.picked > * { background: var(--wash); }
+    .matrix th.different { border-bottom: 3px solid var(--blue); }
+    .cards { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .card { display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: .65rem; overflow: hidden; background: white; }
+    .head { min-height: 9.5rem; padding: 1rem 1.1rem .85rem; display: flex; flex-direction: column; gap: .65rem; }
+    .choose { display: flex; gap: .5rem 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .choose label { font-size: .85rem; font-weight: 650; }
+    select { font: inherit; font-weight: 650; color: var(--ink); background: #fff; border: 1px solid #9dacba; border-radius: .35rem; padding: .3rem .6rem; max-width: 100%; }
+    dl { margin: 0; display: grid; grid-template-columns: 3.4rem 1fr; gap: .2rem .35rem; font-size: .87rem; line-height: 1.35; }
+    dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+    .subject { font-weight: 650; }
+    .formats { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: auto; font-size: .85rem; font-weight: 550; }
+    .mail { height: clamp(31rem, 74vh, 54rem); width: 100%; border-top: 1px solid var(--rule); background: white; }
+    iframe { display: block; border: 0; width: 100%; height: 100%; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 840px) {
+      .cards { grid-template-columns: 1fr; } .head { min-height: 0; } .mail { height: min(65vh, 32rem); min-height: 20rem; }
+      .matrix th:first-child { min-width: 8rem; }
+    }
+    @media (max-width: 430px) {
+      .context { gap: .15rem .65rem; } .context span:not(:first-child) { border-left: none; padding: 0; }
+      #diff-count { display: block; margin-left: 1.1rem; } .choose { gap: .3rem; } .head { padding: .8rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Email report comparison</h1>
+      <nav aria-label="Report type"><a href="#run">Single run</a><a href="#consolidated">Multi-project summary</a></nav>
+      <p class="context"><strong id="project"></strong><span id="build"></span><span id="date"></span></p>
+      <p class="note" id="scenario"></p>
+      <p class="note" id="mixed-example" hidden>Compare a recipient who is QA Lead on Checkout Web and Viewer on Orders API.
+        <a href="consolidated/mixed-roles.html">Open mixed-role email</a> · <a href="consolidated/mixed-roles.txt">Plain text</a> · <a href="consolidated/mixed-roles.eml" download>Download .eml</a>
+      </p>
+    </header>
+
+    <noscript><p>Enable JavaScript to compare roles, or <a href="roles/viewer.html">open the Viewer email</a> and <a href="roles/qa-lead.html">open the QA Lead email</a> directly.</p></noscript>
+    <details id="comparison" hidden>
+      <summary>Compare report sections <span id="diff-count" aria-live="polite"></span></summary>
+      <div class="matrix" role="region" aria-label="Report sections by role" tabindex="0">
+        <table>
+          <caption>Selected roles are shaded. Underlined headings mark sections that differ between them. A check means the section is included.</caption>
+          <thead></thead><tbody></tbody>
+        </table>
+      </div>
+    </details>
+    <div class="cards"></div>
+    <template id="card">
+      <section class="card">
+        <div class="head">
+          <div class="choose"><label></label><select></select></div>
+          <dl><dt>To</dt><dd class="recipient"></dd><dt>Subject</dt><dd class="subject"></dd></dl>
+          <div class="formats"><a class="html" target="_blank" rel="noopener">Open HTML</a><a class="text" target="_blank" rel="noopener">Plain text</a><a class="eml" download>Download .eml</a></div>
+        </div>
+        <div class="mail"><iframe sandbox="" title="Email body"></iframe></div>
+      </section>
+    </template>
+  </main>
+  <script src="./report-data.js"></script>
+  <script>
+    function startComparison(data, consolidated) {
+      const { roles, sections } = data;
+      document.getElementById('project').textContent = data.project;
+      document.getElementById('build').textContent = consolidated ? data.windowLabel : 'Build ' + data.build;
+      document.getElementById('date').textContent = consolidated ? data.dates : 'Run started ' + data.runDate;
+      document.getElementById('scenario').textContent = consolidated
+        ? 'Each recipient has the selected role in both fictional projects. The window and suite population are the same for every comparison.'
+        : 'This fictional run uses one subscribed recipient per role and the default report settings. The Agent machine identity has no personal report.';
+      document.getElementById('mixed-example').hidden = !consolidated;
+      document.querySelectorAll('nav a').forEach(link => {
+        if (link.hash === (consolidated ? '#consolidated' : '#run')) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+      const byId = new Map(roles.map(role => [role.id, role]));
+      const keys = Object.keys(sections);
+      const table = document.querySelector('table');
+      table.tHead.replaceChildren();
+      table.tBodies[0].replaceChildren();
+      document.querySelector('.cards').replaceChildren();
+      const head = table.tHead.insertRow();
+      const addHeading = (row, scope, label) => {
+        const th = document.createElement('th');
+        th.scope = scope;
+        th.textContent = label;
+        row.append(th);
+        return th;
+      };
+      addHeading(head, 'col', 'Role');
+      const columns = keys.map(key => addHeading(head, 'col', sections[key]));
+      const rows = roles.map(role => {
+        const row = table.tBodies[0].insertRow();
+        addHeading(row, 'row', role.label);
+        for (const key of keys) {
+          const included = role.sections.includes(key);
+          const cell = row.insertCell();
+          cell.className = included ? 'in' : 'out';
+          const mark = document.createElement('span');
+          mark.setAttribute('aria-hidden', 'true');
+          mark.textContent = included ? '✓' : '—';
+          const label = document.createElement('span');
+          label.className = 'visually-hidden';
+          label.textContent = included ? 'Included' : 'Omitted';
+          cell.append(mark, label);
+        }
+        return row;
+      });
+      const selected = [];
+      function updateTable() {
+        if (selected.length < 2) return;
+        const [left, right] = selected;
+        const differences = keys.filter(key => left.sections.includes(key) !== right.sections.includes(key));
+        columns.forEach((th, i) => th.classList.toggle('different', differences.includes(keys[i])));
+        rows.forEach((row, i) => row.classList.toggle('picked', selected.includes(roles[i])));
+        document.getElementById('diff-count').textContent = differences.length
+          ? differences.length + ' of ' + keys.length + ' sections differ'
+          : 'Both roles receive the same sections';
+      }
+      function createCard(index, initialRole) {
+        const card = document.getElementById('card').content.firstElementChild.cloneNode(true);
+        const select = card.querySelector('select');
+        const label = card.querySelector('label');
+        select.id = 'role-' + index;
+        label.htmlFor = select.id;
+        label.textContent = index === 0 ? 'First recipient role' : 'Second recipient role';
+        roles.forEach(role => select.add(new Option(role.label, role.id)));
+        select.value = byId.has(initialRole) ? initialRole : roles[0].id;
+        const frame = card.querySelector('iframe');
+        const render = () => {
+          const role = byId.get(select.value);
+          selected[index] = role;
+          card.setAttribute('aria-label', role.label + ' sample email');
+          card.querySelector('.subject').textContent = role.subject;
+          card.querySelector('.recipient').textContent = role.recipient;
+          const base = (consolidated ? './consolidated/' : './roles/') + encodeURIComponent(role.id);
+          for (const [name, ext] of [['html', 'html'], ['text', 'txt'], ['eml', 'eml']]) {
+            const link = card.querySelector('.' + name);
+            link.href = base + '.' + ext;
+            link.setAttribute('aria-label', link.textContent + ' for ' + role.label);
+          }
+          frame.title = role.label + ' email body';
+          frame.src = base + '.html';
+          updateTable();
+        };
+        select.addEventListener('change', render);
+        document.querySelector('.cards').append(card);
+        render();
+      }
+      createCard(0, 'viewer');
+      createCard(1, 'qa-lead');
+      document.getElementById('comparison').hidden = false;
+    }
+    if (window.emailReportSample?.roles?.length) {
+      const show = () => {
+        const data = window.emailReportSample;
+        const consolidated = location.hash === '#consolidated' && Boolean(data.consolidated);
+        startComparison(consolidated ? data.consolidated : data, consolidated);
+      };
+      window.addEventListener('hashchange', show);
+      show();
+    } else {
+      const message = document.createElement('p');
+      message.textContent = 'The report data could not be loaded. Open this page from the email-reports folder with report-data.js beside it.';
+      document.querySelector('main').append(message);
+    }
+  </script>
+</body>
+</html>

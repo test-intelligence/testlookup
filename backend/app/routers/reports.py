@@ -4,13 +4,14 @@ import io
 import logging
 import re
 import uuid
+from collections import Counter
 from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.analytics_errors import analytics_error_contract
@@ -26,7 +27,7 @@ from app.models.postgres import AccessAuditLog, ProjectMember, ReportShareLink, 
 from app.services import report_service, trends_report_pdf, trends_report_service
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.analytics_scope import AnalyticsScope, ScopePolicy, analytics_scope, resolve_analytics_scope
-from app.services.notification import egress, email_service
+from app.services.notification import egress, email_service, report_content
 
 logger = logging.getLogger("routers.reports")
 
@@ -92,36 +93,48 @@ def _unprocessable(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
 
 
-async def _recipient_addresses(db: AsyncSession, project_id: uuid.UUID, body: EmailTrendsRequest) -> list[str]:
-    """Member emails, then typed addresses, then the legacy one: lower-cased,
-    de-duplicated, in that order. The member ids are resolved in ONE statement
-    on the request session; any id it does not return (unknown, another
-    project's, inactive, a service or synthetic account) is the same 422."""
+async def _recipient_sections(
+    db: AsyncSession, project_id: uuid.UUID, body: EmailTrendsRequest,
+) -> dict[str, frozenset[str]]:
+    """Resolve both typed mailboxes and selected members against the same project.
+
+    Lead-authorized external destinations can receive a neutral notification.
+    An address with multiple case-insensitive matches cannot identify a person.
+    """
     wanted = list(dict.fromkeys(body.recipient_user_ids))
-    member_emails: list[str] = []
-    if wanted:
-        rows = (await db.execute(
-            select(User.id, User.email)
-            .join(ProjectMember, ProjectMember.user_id == User.id)
-            .where(
-                ProjectMember.project_id == project_id,
-                User.id.in_(wanted),
-                User.is_active.is_(True),
-                User.is_service_account.isnot(True),
-                User.is_synthetic.isnot(True),
-            )
-        )).all()
-        found = {row.id: row.email for row in rows}
-        if any(uid not in found for uid in wanted):
-            raise _unprocessable(NOT_A_MEMBER)
-        member_emails = [found[uid] for uid in wanted]
-    typed = list(body.recipient_emails) + ([body.recipient_email] if body.recipient_email else [])
-    addresses = list(dict.fromkeys(str(a).strip().lower() for a in [*member_emails, *typed] if str(a).strip()))
-    if not addresses:
+    typed = [str(a).strip() for a in body.recipient_emails]
+    if body.recipient_email:
+        typed.append(str(body.recipient_email).strip())
+    if not (wanted or typed):
         raise _unprocessable(NO_RECIPIENT)
+    rows = (await db.execute(
+        select(User.id, User.email)
+        .join(ProjectMember, ProjectMember.user_id == User.id)
+        .where(
+            ProjectMember.project_id == project_id,
+            or_(User.id.in_(wanted), func.lower(User.email).in_([a.lower() for a in typed])),
+            User.is_active.is_(True),
+            User.is_service_account.isnot(True),
+            User.is_synthetic.isnot(True),
+        )
+    )).all()
+    found = {row.id: row.email for row in rows}
+    if any(uid not in found for uid in wanted):
+        raise _unprocessable(NOT_A_MEMBER)
+    # Case-insensitive lookup/dedup, but rich mail goes to the *stored*
+    # mailbox spelling. An SMTP server may distinguish local-part case.
+    addresses: dict[str, str] = {}
+    for address in [*(found[uid] for uid in wanted), *typed]:
+        addresses.setdefault(address.lower(), address)
     if len(addresses) > MAX_TRENDS_RECIPIENTS:
         raise _unprocessable(TOO_MANY_RECIPIENTS)
-    return addresses
+    permitted = await report_content.recipient_sections_batch(db, {(uid, project_id) for uid in found})
+    if any((uid, project_id) not in permitted for uid in wanted):
+        raise _unprocessable(NOT_A_MEMBER)
+    matches = Counter(email.lower() for email in found.values())
+    known = {email.lower(): (email, permitted[(uid, project_id)]) for uid, email in found.items()
+             if (uid, project_id) in permitted and matches[email.lower()] == 1}
+    return dict(known.get(key, (email, frozenset())) for key, email in addresses.items())
 
 
 async def _relay_status() -> tuple[Optional[dict], Optional[str], Optional[str]]:
@@ -166,7 +179,9 @@ async def email_trends_report(
 ):
     """Email the Trends report of one project (the page's window, releases and
     suites) to project members and up to 5 typed addresses, through the relay
-    saved in Settings › Notifications. One message for every recipient."""
+    saved in Settings › Notifications. Each recipient receives an individual
+    message. Project members receive their selected sections. Unmatched
+    addresses receive a neutral notification."""
     # The caller supplies BOTH the project and the destination addresses: the
     # project is verified before anything is read or built, so another tenant's
     # trends can never be mailed (TestEmailTrendsIsScoped orders this call).
@@ -181,11 +196,18 @@ async def email_trends_report(
     )
     if scope.project_id is None:  # pragma: no cover - the policy requires a project
         raise _unprocessable("Select a single project.")
-    addresses = await _recipient_addresses(db, scope.project_id, body)
-    payload = await trends_report_service.build_trends_report(db, scope)
+    recipients = await _recipient_sections(db, scope.project_id, body)
+    addresses = list(recipients)
+    payload = await trends_report_service.build_trends_report(db, scope, include_project_details=True)
     payload["chart_ids"] = list(body.chart_ids)
-    html = report_service.build_trends_email_html(payload)
-    subject = f"Trends report — {payload['project_name']} — last {scope.window_days} days"
+    versions = {
+        sections: (
+            report_service.trends_email_subject(payload, sections),
+            report_service.build_trends_email_html(payload, sections=sections),
+            report_service.build_trends_email_text(payload, sections=sections),
+        )
+        for sections in set(recipients.values())
+    }
 
     # Nothing below needs the database until the ledger row, and the relay may
     # take up to 20 s: hand the connection back first (get_smtp_config opens a
@@ -198,21 +220,26 @@ async def email_trends_report(
         await egress.assert_recipients_allowed_async(email_service.smtp_host(cfg), addresses)
     except egress.OfflineEgressBlocked as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+    delivered = 0
+    error = None
     try:
-        await report_service.send_trends_email(cfg, addresses, subject, html)
+        async with asyncio.timeout(report_service.SEND_TIMEOUT_S):
+            for address, sections in recipients.items():
+                subject, html, plain = versions[sections]
+                await report_service.send_trends_email(cfg, address, subject, html, text_body=plain)
+                delivered += 1
     except asyncio.TimeoutError:
-        # A timeout is not a failure: the relay may still deliver. No ledger
-        # row, no retry.
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=RELAY_TIMEOUT) from None
+        error = HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=RELAY_TIMEOUT)
     except egress.OfflineEgressBlocked as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
-    except Exception as exc:  # noqa: BLE001 -- the relay's text can carry its banner: name the type only
+        error = HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001 -- relay banners can contain addresses
         logger.warning("trends report email refused by the relay: %s", type(exc).__name__)
-        raise HTTPException(
+        error = HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"The mail relay refused the report ({type(exc).__name__}).",
-        ) from None
-
+        )
+    if error and not delivered:
+        raise error
     await record_activity(
         db,
         project_id=scope.project_id,
@@ -222,12 +249,15 @@ async def email_trends_report(
         entity_type="export",
         entity_label=f"Trends, last {scope.window_days} days",
         # The count, never an address: addresses are personal data.
-        context={"count": len(addresses), "window_days": scope.window_days},
+        context={"count": delivered, "window_days": scope.window_days},
     )
     await db.commit()
+    if error:
+        error.detail += f" The relay already accepted {delivered} of {len(addresses)} notifications."
+        raise error
     logger.info("trends report emailed: recipients=%d days=%d", len(addresses), scope.window_days)
     return EmailTrendsResponse(
-        status="sent", sent_to=len(addresses), recipient=addresses[0], window_days=scope.window_days,
+        status="sent", sent_to=len(addresses), recipient=addresses[0].lower(), window_days=scope.window_days,
     )
 
 

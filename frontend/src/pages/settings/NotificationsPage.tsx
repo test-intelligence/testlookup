@@ -24,6 +24,7 @@ import { CheckCircle, XCircle, Send, Server, Eye, EyeOff, AlertTriangle, Megapho
 import { describeLoadError } from '@/utils/loadError'
 import toast from 'react-hot-toast'
 import Field from '@/components/ui/Field'
+import EmailReportContentCard from '@/components/notifications/EmailReportContentCard'
 import PageHeader from '@/components/ui/PageHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { helpTopicParam } from '@/components/help/helpTopics'
@@ -589,6 +590,7 @@ export default function NotificationsPage() {
       <SharedChannelsCard />
 
       <TransitionPolicyCard />
+      <EmailReportContentCard manageRoles />
 
       <p className="text-xs text-[var(--color-text-muted)]">
         Your own channels and events are on{' '}

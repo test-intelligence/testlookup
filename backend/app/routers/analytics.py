@@ -842,7 +842,6 @@ async def notify_suite_owner(
             detail="You do not have access to this project",
         )
 
-    from app.models.postgres import Project
     from app.services.suite_review_service import resolve_test_to_suite_owner
 
     resolution = await resolve_test_to_suite_owner(
@@ -872,26 +871,15 @@ async def notify_suite_owner(
             ),
         )
 
-    project = (
-        await db.execute(select(Project).where(Project.id == payload.project_id))
-    ).scalar_one_or_none()
-
     from app.worker.tasks import notify_test_suite_owner as _task
 
     _task.delay(
+        owner_id=str(owner.id),
         to_email=owner.email,
-        owner_name=owner.full_name or owner.username,
         test_name=payload.test_name,
-        suite_name=resolution["suite_name"],
         fail_count=payload.fail_count,
         days=payload.days,
         project_id=str(payload.project_id),
-        project_name=project.name if project else None,
-        latest_run_id=(
-            str(resolution["latest_run_id"]) if resolution["latest_run_id"] else None
-        ),
-        latest_run_build=resolution["latest_run_build"],
-        is_fallback_owner=resolution["is_fallback"],
         triggered_by=current_user.full_name or current_user.username or current_user.email,
     )
 
