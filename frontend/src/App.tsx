@@ -389,7 +389,7 @@ export default function App() {
           {/* HON-09: an unknown path is "Page not found" inside the shell, with
               the URL as typed; `/audit` (linked, never routed) forwards to
               Activity. It used to redirect every unknown path to /overview. */}
-          <Route path="*" element={<UnmatchedPath />} />
+          <Route path="*" element={renderLazyRoute(UnmatchedPath)} />
         </Route>
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>

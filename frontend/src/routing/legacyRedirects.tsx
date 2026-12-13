@@ -4,8 +4,10 @@
  * old URL's query string and adds the tab the content now lives under.
  */
 import { Navigate, useLocation, useParams } from 'react-router-dom'
-import NotFoundPage from '@/pages/NotFoundPage'
+import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { withParams } from './withParams'
+
+const NotFoundPage = lazyWithRetry(() => import('@/pages/NotFoundPage'))
 
 function To({ pathname, extra = {} }: { pathname: string; extra?: Record<string, string> }) {
   const { search, hash } = useLocation()
