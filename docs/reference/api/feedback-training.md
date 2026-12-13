@@ -67,7 +67,7 @@ The counts are instance-wide (every project's feedback together, no
 per-project breakdown and no feedback text) and are visible to every
 signed-in user, whatever their role or project membership.
 
-Source: [backend/app/routers/feedback.py:497](../../../backend/app/routers/feedback.py#L497).
+Source: [backend/app/routers/feedback.py:494](../../../backend/app/routers/feedback.py#L494).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -258,7 +258,7 @@ Update Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:409](../../../backend/app/routers/feedback.py#L409).
+Source: [backend/app/routers/feedback.py:406](../../../backend/app/routers/feedback.py#L406).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -359,7 +359,7 @@ Bridges the Failure Analysis page (which identifies tests by
 ``test_fingerprint``) to the feedback endpoints (which key on
 ``analysis_id``). Returns 200 with null fields when no analysis exists.
 
-Source: [backend/app/routers/feedback.py:428](../../../backend/app/routers/feedback.py#L428).
+Source: [backend/app/routers/feedback.py:425](../../../backend/app/routers/feedback.py#L425).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -460,7 +460,7 @@ The row becomes a training label, so it needs QA_ENGINEER, the floor the
 correction-role rule in ``feedback_service`` sets for anything that plants
 a label (S-D-7: any member used to be able to write one).
 
-Source: [backend/app/routers/feedback.py:452](../../../backend/app/routers/feedback.py#L452).
+Source: [backend/app/routers/feedback.py:449](../../../backend/app/routers/feedback.py#L449).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -574,7 +574,7 @@ Submit Decision Report Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:372](../../../backend/app/routers/feedback.py#L372).
+Source: [backend/app/routers/feedback.py:369](../../../backend/app/routers/feedback.py#L369).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -686,7 +686,7 @@ Trigger Export
 
 Queue an export of every project's reviewed feedback as training data (ADMIN).
 
-Source: [backend/app/routers/feedback.py:518](../../../backend/app/routers/feedback.py#L518).
+Source: [backend/app/routers/feedback.py:515](../../../backend/app/routers/feedback.py#L515).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -763,7 +763,7 @@ Trigger Finetune
 
 Queue a fine-tune run for one track over the instance's training data (ADMIN).
 
-Source: [backend/app/routers/feedback.py:526](../../../backend/app/routers/feedback.py#L526).
+Source: [backend/app/routers/feedback.py:523](../../../backend/app/routers/feedback.py#L523).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -850,7 +850,7 @@ Promote Model
 
 
 
-Source: [backend/app/routers/feedback.py:535](../../../backend/app/routers/feedback.py#L535).
+Source: [backend/app/routers/feedback.py:532](../../../backend/app/routers/feedback.py#L532).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -941,7 +941,7 @@ The counts are instance-wide (every project's feedback together) and, with
 the rest of this answer, are visible to every signed-in user, whatever
 their role or project membership.
 
-Source: [backend/app/routers/feedback.py:546](../../../backend/app/routers/feedback.py#L546).
+Source: [backend/app/routers/feedback.py:543](../../../backend/app/routers/feedback.py#L543).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

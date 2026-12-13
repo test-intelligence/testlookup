@@ -186,6 +186,8 @@ REVIEWED_OPT_INS: dict[tuple[str, str], tuple[str, str]] = {
         "require_project_access", "path {project_id}"),
     ("app/routers/flaky_quarantine.py", "create_proposal"): (
         "resolve_project_scope", "called on the body project_id"),
+    ("app/routers/flaky_quarantine.py", "promote_ready_quarantines"): (
+        "resolve_project_scope", "body project_id, with all approved candidates bound to that project"),
     ("app/routers/flaky_quarantine.py", "approve_quarantine"): (
         "resolve_project_scope", "called on the request's own project"),
     ("app/routers/flaky_quarantine.py", "reject_quarantine"): (

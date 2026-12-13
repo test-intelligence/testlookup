@@ -1277,13 +1277,12 @@ async def release(
     return row
 
 
-async def promote_ready_batch(
+async def stage_promote_ready_batch(
     db: AsyncSession,
     *,
     project_id: uuid.UUID,
     request_ids: list[uuid.UUID],
-    actor: User,
-) -> list[FlakyQuarantineRequest]:
+) -> tuple[list[FlakyQuarantineRequest], dict[uuid.UUID, dict[str, Any]]]:
     """Release one approved ready batch in the approval guard's transaction."""
     from fastapi import HTTPException, status as _s
 
@@ -1330,9 +1329,18 @@ async def promote_ready_batch(
         row.reviewer_notes = note
         row.updated_at = now
 
-    # The approval's executed audit and every quarantine transition commit as
-    # one unit while all reviewed target rows remain locked.
-    await db.commit()
+    return rows, snapshots
+
+
+async def publish_promoted_batch(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    rows: list[FlakyQuarantineRequest],
+    snapshots: dict[uuid.UUID, dict[str, Any]],
+    actor: User,
+) -> None:
+    """Publish cache, audit, and notification updates after the batch commits."""
     for row in rows:
         await db.refresh(row)
 
@@ -1366,7 +1374,6 @@ async def promote_ready_batch(
             for row in rows
         ],
     )
-    return rows
 
 
 # ── Maintenance (celery beat) ──────────────────────────────────────────────

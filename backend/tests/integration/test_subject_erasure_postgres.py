@@ -106,6 +106,7 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "sso_configurations": {"provider_type": "OIDC", "oidc_issuer": "https://idp.example.org/filler",
                            "oidc_client_id": "filler-client"},
     "agent_action_ledger": {"request_sha256": _HEX64},
+    "mcp_write_approvals": {"argument_digest": _HEX64, "state_digest": _HEX64, "proposer_scope_digest": _HEX64},
     "decision_report_eval_cycles": {"corpus_sha256": _HEX64},
     "project_workflow_defaults": {"base": "offline", "workflow_id": "wf.filler"},
     "run_cadences": {"mode": "cron", "cron": "0 3 * * *"},

@@ -95,7 +95,7 @@ def _store(key: str, store: str, *, match: str, erase: str, label: str, reason: 
 
 _INVITATION_COLUMNS = ("role", "created_at", "used_at", "expires_at", "project_memberships")
 
-# ── A. Rows that exist only for the person — DELETE (15 FK columns + A4 + A17) ──────────────────────────────
+# ── A. Rows that exist only for the person — DELETE ─────────────────────────
 _A: tuple[Location, ...] = (
     _row("api_keys", "user_id", export_as="metadata", category="api_keys", erase="delete", label="API keys",
          columns=("name", "key_hint", "scopes", "project_id", "is_active", "expires_at", "last_used_at", "created_at"),
@@ -142,6 +142,10 @@ _A: tuple[Location, ...] = (
          where="chat_messages cascade with their session"),
     _row("password_reset_tokens", "user_id", export_as="none", category=None, erase="delete",
          label="Password-reset links", drop=("token_hash", "request_ip_hash")),
+    _row("mcp_write_approvals", "proposed_by_id", export_as="reference", category="references", erase="delete",
+         label="MCP writes they proposed"),
+    _row("mcp_write_approvals", "approved_by_id", export_as="reference", category="references", erase="delete",
+         label="MCP writes they approved"),
     _row("product_usage_events", "user_id", export_as="metadata", category="usage", erase="delete",
          label="Product usage events", columns=("event_name", "event_payload", "project_id", "created_at")),
     _row("user_invitations", "accepted_user_id", export_as="metadata", category="invitations", erase="delete",
@@ -687,6 +691,7 @@ WRITERS: dict[tuple[str, str], str] = {
     ("app/services/retention_hold_service.py", "attr:released_by_name"): "retention_holds.released_by_name",
     ("app/services/retention_instance_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/identity_retention_service.py", "SettingsAuditLog.actor_name"): _SET,
+    ("app/services/mcp_write_approval_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/settings_audit_service.py", "SettingsAuditLog.actor_name"): _SET,
     ("app/services/share_link_service.py", "ReportShareLink.created_by_name"): "report_share_links.created_by_name",
     ("app/services/test_management_audit_service.py", "TestCaseAuditLog.actor_name"): "test_case_audit_logs.actor_name",

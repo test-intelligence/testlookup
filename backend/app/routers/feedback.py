@@ -340,17 +340,14 @@ async def submit_feedback(
         Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
     ] = None,
 ):
-    approval_arguments = {
-        "analysis_id": str(analysis_id),
-        **body.model_dump(mode="json", exclude_none=True),
-    }
-    await enforce_execution_approval(
-        db,
-        approval_id=mcp_approval_id,
-        action="classification.correct",
-        arguments=approval_arguments,
-        user=current_user,
-    )
+    if mcp_approval_id is not None:
+        await enforce_execution_approval(
+            db,
+            approval_id=mcp_approval_id,
+            action="classification.correct",
+            arguments={"analysis_id": str(analysis_id), **body.model_dump(mode="json", exclude_none=True)},
+            user=current_user,
+        )
     result = await feedback_service.submit_feedback(db, analysis_id, body, current_user)
     await db.commit()
     # AFTER the commit. Evicting from inside the staged service lets a

@@ -494,6 +494,7 @@ EXCLUDED: Mapping[str, str] = {
     "decision_report_feedback": "ai_history",               # X-12: the same, for decision reports
     "workflow_replay_corpus": "ai_history",                 # X-13: eval replay corpus, GLOBAL unique key
     "report_share_links": "access_grant",                   # X-14: a token_hash granting anonymous read access
+    "mcp_write_approvals": "access_grant",                   # short-lived grants bound to the source instance and credential
     "run_comparison_reports": "derived",                    # X-15: a cached comparison, rebuilt on demand
     "defect_candidates": "external_tracker",                # X-16: promotion files a Jira ticket
     "defects": "external_tracker",                          # X-17: the SOURCE's Jira tickets; sync_jira_defect_statuses would call out

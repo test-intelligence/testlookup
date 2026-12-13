@@ -104,7 +104,8 @@ FORMER_RUN_HISTORY_EXCLUDED = {
     "live_sessions": "ingest_machinery", "agent_invocations": "ingest_machinery",
     "agent_investigations": "ai_history", "agent_memory_entries": "artefact_or_index", "ai_feedback": "ai_history",
     "decision_report_feedback": "ai_history", "workflow_replay_corpus": "ai_history",
-    "report_share_links": "access_grant", "run_comparison_reports": "derived", "defect_candidates": "external_tracker",
+    "report_share_links": "access_grant", "mcp_write_approvals": "access_grant",
+    "run_comparison_reports": "derived", "defect_candidates": "external_tracker",
     "defects": "external_tracker", "suite_membership_events": "derived", "run_tombstones": "audit_or_activity",
 }
 _HISTORY_EXCLUSION_REASONS = {
@@ -543,7 +544,8 @@ def test_8_pinned_counts():
     # Audit sealing (deliberate): + audit_checkpoints, audit_prunings, audit_stream_cursors under
     # NOT_PROJECT_SCOPED (28 → 31)
     # Email report selections and role policies stay with the source project.
-    assert counts == (58, 81, 31), (
+    # Single-use MCP approvals also stay with the source project.
+    assert counts == (58, 82, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

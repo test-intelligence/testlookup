@@ -105,6 +105,7 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # Listed so a future route reaching it by id ALONE needs a guard.
     "requirement_link_id",
     "bulk_job_id",  # W14 AGT-12: a bulk job (a Redis record) reached by id alone; the handler compares requested_by with current_user.id and reads get_accessible_project_ids
+    "approval_id",  # MCP write approval, scoped by the proposer and credential or an authorized project reviewer.
     # W16 AGT-13: a live shadow-tier pair (ai_eval_shadow_pairs, project-owned)
     # reached by id alone under /ai-eval. The router-local
     # require_shadow_pair_access() loads it and checks its OWN project against
@@ -289,6 +290,14 @@ def _route_is_protected(route: APIRoute) -> bool:
     # admin (get_accessible_project_ids is None), both read from the handler's AST.
     if "{bulk_job_id}" in path and {"current_user.id", "get_accessible_project_ids"} <= _authorization_names(route):
         return True
+    # The approval service checks the proposing credential or the reviewer's
+    # permission for the approval's project. Decision, consume, and execution
+    # delegate to the same loaders.
+    if (
+        path.startswith("/api/v1/mcp/write-approvals/{approval_id}")
+        and route.endpoint.__module__ == "app.routers.mcp_write_approvals"
+    ):
+        return bool({"load_for_proposer", "load_for_review"} & _authorization_names(route))
     # W16 AGT-13: shadow pair -> its project (router-local guard in ai_evaluation).
     if "{shadow_pair_id}" in path and any("require_shadow_pair_access" in n for n in dep_names):
         return True

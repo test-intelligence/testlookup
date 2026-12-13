@@ -151,6 +151,8 @@ def _table_defaults(now: datetime) -> dict[str, dict[str, Any]]:
         "sso_configurations": {"provider_type": "OIDC", "oidc_issuer": "https://idp.example.org",
                                "oidc_client_id": "zqxw-client"},
         "agent_action_ledger": {"request_sha256": "a" * 64},
+        "mcp_write_approvals": {"argument_digest": "a" * 64, "state_digest": "b" * 64,
+                                "proposer_scope_digest": "c" * 64},
         "decision_report_eval_cycles": {"corpus_sha256": "b" * 64},
         "run_cadences": {"mode": "weekly", "weekdays": 31, "expected_by": time(9, 0)},
         "suite_membership_parity_runs": {"status": "clean", "finished_at": now},

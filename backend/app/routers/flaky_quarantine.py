@@ -248,10 +248,18 @@ async def promote_ready_quarantines(
         arguments=arguments,
         user=current_user,
     )
-    rows = await svc.promote_ready_batch(
+    rows, snapshots = await svc.stage_promote_ready_batch(
         db,
         project_id=body.project_id,
         request_ids=[candidate.request_id for candidate in body.candidates],
+    )
+    # The execution audit and every transition commit under the same row locks.
+    await db.commit()
+    await svc.publish_promoted_batch(
+        db,
+        project_id=body.project_id,
+        rows=rows,
+        snapshots=snapshots,
         actor=current_user,
     )
     return {
