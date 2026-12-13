@@ -37,6 +37,10 @@ Security fixes in this release change what some roles may do and what some API
 calls answer. The release's migration step applies schema changes through
 `0265`, including SSO, test case, telemetry and upload receipt changes.
 
+### AWS reference Terraform: the buckets refuse plain HTTP
+
+If you provisioned with `infra/aws/terraform`, the next `terraform apply` adds a bucket policy to the telemetry and knowledge buckets that denies every request made without TLS. Review the plan: it should show two `aws_s3_bucket_policy` resources to add and nothing to change or destroy. A client that reads or writes those buckets over `http://` is refused afterwards; for the application that means `MINIO_USE_SSL=true`. If you had attached your own bucket policy to either bucket outside Terraform, the apply replaces it: merge your statements into the module first.
+
 ### Upgrade email report workers before the API
 
 Apply migration `0279`, then deploy workers before the API and frontend. The new API queues recurring-failure reminders with an owner account ID. Updated workers can also process older jobs. Existing subscriptions inherit the project's role defaults. Shared destinations receive a neutral notice, and full analysis attachments require an eligible whole-project digest. See [email report settings and rollout](docs/product/email-report-content.md).

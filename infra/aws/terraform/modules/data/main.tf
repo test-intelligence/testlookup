@@ -223,6 +223,45 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
   }
 }
 
+# Refuse any request to the buckets that does not use TLS. S3 answers plain
+# HTTP too; without this statement a client pointed at an http:// endpoint
+# would send test evidence and knowledge documents in the clear and S3 would
+# accept them. Deny-only: it grants nothing, so it does not count as a public
+# policy and no existing access changes for a client that already uses HTTPS.
+data "aws_iam_policy_document" "bucket_tls_only" {
+  for_each = aws_s3_bucket.this
+
+  statement {
+    sid     = "DenyRequestsWithoutTLS"
+    effect  = "Deny"
+    actions = ["s3:*"]
+    resources = [
+      each.value.arn,
+      "${each.value.arn}/*",
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "tls_only" {
+  for_each = aws_s3_bucket.this
+  bucket   = each.value.id
+  policy   = data.aws_iam_policy_document.bucket_tls_only[each.key].json
+
+  # S3 rejects two bucket-level configuration calls made at the same moment.
+  depends_on = [aws_s3_bucket_public_access_block.this]
+}
+
 ###############################################################################
 # Secrets Manager — assembled "testlookup-secrets" payload the app consumes.
 # Mirror these keys into the k8s `testlookup-secrets` Secret via External
