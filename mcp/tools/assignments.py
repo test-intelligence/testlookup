@@ -12,7 +12,10 @@ QA_ENGINEER project member (anyone else 422s).
 """
 from __future__ import annotations
 
+from typing import Optional
+
 import client as api  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -39,7 +42,11 @@ def register(mcp) -> None:  # noqa: ANN001
         return {"ok": True, "options": data}
 
     @mcp.tool()
-    async def assign_failure(test_case_id: str, new_assignee_user_id: str) -> dict:
+    async def assign_failure(
+        test_case_id: str,
+        new_assignee_user_id: str,
+        approval_id: Optional[str] = None,
+    ) -> dict:
         """
         SIDE EFFECT: reassigns a FAILED/BROKEN test case to a new owner —
         it moves off the current assignee's /my-failures inbox and onto
@@ -55,14 +62,29 @@ def register(mcp) -> None:  # noqa: ANN001
             test_case_id: The failed TestCase UUID to reassign.
             new_assignee_user_id: User UUID of the new owner (validate
                 via get_assignment_options first).
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         try:
-            item = await api.put(
-                api.path("/api/v1/me/assigned-failures/{test_case_id}/reassign", test_case_id=api.uuid_id(test_case_id)),
-                json_body={"new_assignee_user_id": new_assignee_user_id},
+            item = await write_approval.approved(
+                action="failure.assign",
+                arguments={
+                    "test_case_id": test_case_id,
+                    "new_assignee_user_id": new_assignee_user_id,
+                },
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.put(
+                    api.path(
+                        "/api/v1/me/assigned-failures/{test_case_id}/reassign",
+                        test_case_id=api.uuid_id(test_case_id),
+                    ),
+                    json_body={"new_assignee_user_id": new_assignee_user_id},
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return api.error_payload(exc)
+        if write_approval.is_handoff(item):
+            return item
         return {
             "ok": True,
             "action": "reassigned",

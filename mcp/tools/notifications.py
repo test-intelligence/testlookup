@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 # Mirrors backend TRANSITION_EVENT_VALUES (schemas.py); backend validates.
 TRANSITION_EVENTS = (
@@ -58,6 +59,7 @@ def register(mcp) -> None:  # noqa: ANN001
         per_run_events_enabled: bool = False,
         enabled_events: Optional[list[str]] = None,
         consecutive_failure_threshold: int = 2,
+        approval_id: Optional[str] = None,
     ) -> dict:
         """
         SIDE EFFECT: replaces the project's transition-notification policy.
@@ -83,6 +85,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 test.ready_to_unquarantine.
             consecutive_failure_threshold: Runs a test must fail in a row
                 before "newly failing" fires (1-20, default 2).
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         body: dict = {
             "transitions_enabled": transitions_enabled,
@@ -100,11 +103,25 @@ def register(mcp) -> None:  # noqa: ANN001
                     ),
                 }
             body["enabled_events"] = enabled_events
+        else:
+            # Show and bind the backend model's effective default explicitly.
+            body["enabled_events"] = list(TRANSITION_EVENTS)
         try:
-            data = await api.put(
-                api.path("/api/v1/notifications/projects/{project_id}/transition-policy", project_id=api.uuid_id(project_id)),
-                json_body=body,
+            data = await write_approval.approved(
+                action="notifications.transition_policy",
+                arguments={"project_id": project_id, **body},
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.put(
+                    api.path(
+                        "/api/v1/notifications/projects/{project_id}/transition-policy",
+                        project_id=api.uuid_id(project_id),
+                    ),
+                    json_body=body,
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return api.error_payload(exc)
+        if write_approval.is_handoff(data):
+            return data
         return {"ok": True, "action": "policy_updated", "policy": data}

@@ -11449,6 +11449,34 @@
         "title": "ConsolidatedReportResponse",
         "type": "object"
       },
+      "ConsumeIn": {
+        "properties": {
+          "action": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "receipt": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Receipt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "arguments",
+          "receipt"
+        ],
+        "title": "ConsumeIn",
+        "type": "object"
+      },
       "CreateShareLinkRequest": {
         "properties": {
           "expiry_days": {
@@ -11466,6 +11494,47 @@
           }
         },
         "title": "CreateShareLinkRequest",
+        "type": "object"
+      },
+      "DecisionIn": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 12,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "decision": {
+            "enum": [
+              "approved",
+              "rejected"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "recovery_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Code"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "DecisionIn",
         "type": "object"
       },
       "DecisionLogEntry": {
@@ -17106,6 +17175,31 @@
           "lower_ms"
         ],
         "title": "ExecutionHistogramBucket",
+        "type": "object"
+      },
+      "ExecutionIn": {
+        "properties": {
+          "backend_request_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend Request Id"
+          },
+          "succeeded": {
+            "title": "Succeeded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "succeeded"
+        ],
+        "title": "ExecutionIn",
         "type": "object"
       },
       "ExecutionMetricsResponse": {
@@ -34404,6 +34498,97 @@
           "model_name"
         ],
         "title": "PromoteModelRequest",
+        "type": "object"
+      },
+      "PromoteReadyCandidate": {
+        "properties": {
+          "consecutive_passes": {
+            "minimum": 0.0,
+            "title": "Consecutive Passes",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Status",
+            "type": "string"
+          },
+          "test_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Name"
+          }
+        },
+        "required": [
+          "request_id",
+          "fingerprint",
+          "status",
+          "consecutive_passes"
+        ],
+        "title": "PromoteReadyCandidate",
+        "type": "object"
+      },
+      "PromoteReadyRequest": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/PromoteReadyCandidate"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Candidates",
+            "type": "array"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "candidates"
+        ],
+        "title": "PromoteReadyRequest",
+        "type": "object"
+      },
+      "ProposalIn": {
+        "properties": {
+          "action": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Action",
+            "type": "string"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "arguments"
+        ],
+        "title": "ProposalIn",
         "type": "object"
       },
       "QuarantineDecisionRequest": {
@@ -58914,6 +59099,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -71182,6 +71384,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -74244,6 +74463,432 @@
         ]
       }
     },
+    "/api/v1/mcp/write-approvals": {
+      "post": {
+        "operationId": "propose_write_api_v1_mcp_write_approvals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Propose Write Api V1 Mcp Write Approvals Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Propose Write",
+        "tags": [
+          "MCP write approvals"
+        ]
+      }
+    },
+    "/api/v1/mcp/write-approvals/{approval_id}": {
+      "get": {
+        "operationId": "approval_status_api_v1_mcp_write_approvals__approval_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Approval Status Api V1 Mcp Write Approvals  Approval Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Approval Status",
+        "tags": [
+          "MCP write approvals"
+        ]
+      }
+    },
+    "/api/v1/mcp/write-approvals/{approval_id}/consume": {
+      "post": {
+        "operationId": "consume_write_api_v1_mcp_write_approvals__approval_id__consume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Consume Write Api V1 Mcp Write Approvals  Approval Id  Consume Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Consume Write",
+        "tags": [
+          "MCP write approvals"
+        ]
+      }
+    },
+    "/api/v1/mcp/write-approvals/{approval_id}/decision": {
+      "post": {
+        "operationId": "decide_write_api_v1_mcp_write_approvals__approval_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Decide Write Api V1 Mcp Write Approvals  Approval Id  Decision Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Decide Write",
+        "tags": [
+          "MCP write approvals"
+        ]
+      }
+    },
+    "/api/v1/mcp/write-approvals/{approval_id}/execution": {
+      "post": {
+        "operationId": "record_execution_api_v1_mcp_write_approvals__approval_id__execution_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Record Execution Api V1 Mcp Write Approvals  Approval Id  Execution Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Record Execution",
+        "tags": [
+          "MCP write approvals"
+        ]
+      }
+    },
+    "/api/v1/mcp/write-approvals/{approval_id}/review": {
+      "get": {
+        "operationId": "review_write_api_v1_mcp_write_approvals__approval_id__review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Review Write Api V1 Mcp Write Approvals  Approval Id  Review Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Review Write",
+        "tags": [
+          "MCP write approvals"
+        ]
+      }
+    },
     "/api/v1/me/assigned-failures": {
       "get": {
         "description": "Return the caller's FAILED/BROKEN TestCase rows, newest first.\n\nPagination notes:\n  * ``unresolved_total`` is the same-filter total without pagination so\n    the sidebar badge stays accurate while the user is on page 2.\n  * ``total`` is the paginated total (matches ``items`` count summed\n    across pages) — currently equal to ``unresolved_total`` because we\n    don't yet have a \"resolved\" concept; future-proofed by keeping both\n    fields distinct now.",
@@ -74556,6 +75201,23 @@
               "format": "uuid",
               "title": "Test Case Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {
@@ -76667,6 +77329,23 @@
               "format": "uuid",
               "title": "Project Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {
@@ -82440,6 +83119,23 @@
               "format": "uuid",
               "title": "Project Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {
@@ -88899,6 +89595,79 @@
         ]
       }
     },
+    "/api/v1/quarantine/promote-ready": {
+      "post": {
+        "description": "Atomically release one browser-approved batch of ready quarantines.",
+        "operationId": "promote_ready_quarantines_api_v1_quarantine_promote_ready_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Mcp-Write-Approval",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteReadyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Promote Ready Quarantines",
+        "tags": [
+          "Flaky Quarantine"
+        ]
+      }
+    },
     "/api/v1/quarantine/stats": {
       "get": {
         "description": "Return status counts for the UI header.",
@@ -89094,6 +89863,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -89168,6 +89954,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -89238,6 +90041,23 @@
               "format": "uuid",
               "title": "Request Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {
@@ -90956,6 +91776,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -91248,6 +92085,23 @@
               "description": "Append the verdict to the release's audit history. Pass false to preview without recording.",
               "title": "Record",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {
@@ -92570,6 +93424,23 @@
               "format": "uuid",
               "title": "Run Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
             }
           },
           {

@@ -24,6 +24,7 @@ from tools import agents  # noqa: E402
 
 PROJECT = str(uuid.uuid4())
 RUN = str(uuid.uuid4())
+APPROVAL_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 
 class _FakeMCP:
@@ -37,17 +38,23 @@ class _FakeMCP:
         return _register
 
 
-def _tools(monkeypatch, *, get=None, post=None):
+def _tools(monkeypatch, *, get=None, post=None, approved=False):
     import client
 
     calls = []
 
     async def _get(path, params=None):
         calls.append(("GET", path, None))
+        if approved and str(path) == f"/api/v1/mcp/write-approvals/{APPROVAL_ID}":
+            return {"approval_id": APPROVAL_ID, "status": "approved", "receipt": "r" * 64}
         return get
 
     async def _post(path, json_body=None, params=None, extra_headers=None):
         calls.append(("POST", path, {"json": json_body, "headers": extra_headers}))
+        if approved and str(path).endswith("/consume"):
+            return {"status": "consumed", "dispatch_authorized": True}
+        if approved and str(path).endswith("/execution"):
+            return {"status": "executed"}
         if isinstance(post, Exception):
             raise post
         return post
@@ -57,6 +64,10 @@ def _tools(monkeypatch, *, get=None, post=None):
     mcp = _FakeMCP()
     agents.register(mcp)
     return mcp.tools, calls
+
+
+def _invoke_call(calls):
+    return next(call for call in calls if call[0] == "POST" and str(call[1]).endswith("/invoke"))
 
 
 # -- rendering and validation ---------------------------------------------------------
@@ -127,11 +138,14 @@ def test_get_agent_refuses_a_malformed_id_without_calling_the_api(monkeypatch):
 
 
 def test_invoke_sends_the_callers_idempotency_key(monkeypatch):
-    tools, calls = _tools(monkeypatch, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress", "review": {"state": "pending_review"}})
-    out = asyncio.run(tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, idempotency_key="key-abcdefgh"))
-    method, path, sent = calls[0]
+    tools, calls = _tools(monkeypatch, approved=True, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress", "review": {"state": "pending_review"}})
+    out = asyncio.run(tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, idempotency_key="key-abcdefgh", approval_id=APPROVAL_ID))
+    method, path, sent = _invoke_call(calls)
     assert (method, path) == ("POST", "/api/v1/agents/agent.summary.v1/invoke")
-    assert sent["headers"] == {"Idempotency-Key": "key-abcdefgh"}
+    assert sent["headers"] == {
+        "X-MCP-Write-Approval": APPROVAL_ID,
+        "Idempotency-Key": "key-abcdefgh",
+    }
     assert sent["json"]["input"]["payload"] == {"test_run_id": RUN}
     assert out == {
         "ok": True, "invocation_id": "66666666-6666-4666-8666-666666666666", "status": "in_progress", "review_state": "pending_review",
@@ -140,7 +154,7 @@ def test_invoke_sends_the_callers_idempotency_key(monkeypatch):
 
 
 def test_invoke_forwards_config_overrides_to_the_rest_authority(monkeypatch):
-    tools, calls = _tools(monkeypatch, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress"})
+    tools, calls = _tools(monkeypatch, approved=True, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress"})
     override = {"model": {"tier": "deterministic"}}
     asyncio.run(
         tools["invoke_agent"](
@@ -148,15 +162,16 @@ def test_invoke_forwards_config_overrides_to_the_rest_authority(monkeypatch):
             PROJECT,
             RUN,
             config_overrides=override,
+            approval_id=APPROVAL_ID,
         )
     )
-    assert calls[0][2]["json"]["config_overrides"] == override
+    assert _invoke_call(calls)[2]["json"]["config_overrides"] == override
 
 
 def test_invoke_generates_a_key_and_returns_it_for_reuse(monkeypatch):
-    tools, calls = _tools(monkeypatch, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress"})
-    out = asyncio.run(tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN))
-    sent_key = calls[0][2]["headers"]["Idempotency-Key"]
+    tools, calls = _tools(monkeypatch, approved=True, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress"})
+    out = asyncio.run(tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, approval_id=APPROVAL_ID))
+    sent_key = _invoke_call(calls)[2]["headers"]["Idempotency-Key"]
     assert uuid.UUID(sent_key) and out["idempotency_key"] == sent_key
     assert out["review_state"] == "unknown", "no review block must not read as reviewed"
 
@@ -170,8 +185,8 @@ def test_invoke_refuses_bad_input_before_calling_the_api(monkeypatch):
 def test_invoke_turns_http_errors_into_a_structured_result(monkeypatch):
     request = httpx.Request("POST", "http://backend/api/v1/agents/agent.summary.v1/invoke")
     response = httpx.Response(409, json={"detail": "A request with this Idempotency-Key is still being handled"}, request=request)
-    tools, _ = _tools(monkeypatch, post=httpx.HTTPStatusError("conflict", request=request, response=response))
-    out = asyncio.run(tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, idempotency_key="key-abcdefgh"))
+    tools, _ = _tools(monkeypatch, approved=True, post=httpx.HTTPStatusError("conflict", request=request, response=response))
+    out = asyncio.run(tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, idempotency_key="key-abcdefgh", approval_id=APPROVAL_ID))
     assert out["ok"] is False and out["status_code"] == 409
     assert "still being handled" in out["detail"] and out["idempotency_key"] == "key-abcdefgh"
 
@@ -251,15 +266,19 @@ def test_an_oversize_payload_is_refused_without_calling_the_api(monkeypatch):
 
 
 def test_invoke_sends_the_payload_verbatim_with_the_same_idempotency_key(monkeypatch):
-    tools, calls = _tools(monkeypatch, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress"})
+    tools, calls = _tools(monkeypatch, approved=True, post={"id": "66666666-6666-4666-8666-666666666666", "status": "in_progress"})
     out = asyncio.run(
-        tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, payload=INLINE, idempotency_key="key-inline01")
+        tools["invoke_agent"]("agent.summary.v1", PROJECT, RUN, payload=INLINE, idempotency_key="key-inline01", approval_id=APPROVAL_ID)
     )
-    method, path, sent = calls[0]
+    method, path, sent = _invoke_call(calls)
     assert (method, path) == ("POST", "/api/v1/agents/agent.summary.v1/invoke")
     assert sent["json"]["inline_input"] == INLINE
     assert sent["json"]["input"]["payload"] == {"test_run_id": RUN}
-    assert sent["headers"] == {"Idempotency-Key": "key-inline01"} and out["idempotency_key"] == "key-inline01"
+    assert sent["headers"] == {
+        "X-MCP-Write-Approval": APPROVAL_ID,
+        "Idempotency-Key": "key-inline01",
+    }
+    assert out["idempotency_key"] == "key-inline01"
 
 
 def test_the_invocation_view_renders_the_redacted_stored_input():
@@ -302,7 +321,7 @@ def test_every_rest_request_field_has_an_mcp_parameter(monkeypatch):
     tools, _ = _tools(monkeypatch)
     params = list(inspect.signature(tools["invoke_agent"]).parameters)
     # Path / header / anchor parameters, and REST fields that are body plumbing or carried differently.
-    mcp_only = {"agent_id", "project_id", "test_run_id", "idempotency_key"}
+    mcp_only = {"agent_id", "project_id", "test_run_id", "idempotency_key", "approval_id"}
     renamed = {"payload": "inline_input"}
     mapped = {renamed.get(name, name) for name in params if name not in mcp_only}
     rest = set(_rest_request_fields())

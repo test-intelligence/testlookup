@@ -15,7 +15,7 @@ Not flag-gated, like the per-release list: generating a pack is what
 ``release_compliance_pack`` controls. A project-bound API key is confined
 to its project by ``get_accessible_project_ids``.
 
-Source: [backend/app/routers/compliance_packs.py:178](../../../backend/app/routers/compliance_packs.py#L178).
+Source: [backend/app/routers/compliance_packs.py:180](../../../backend/app/routers/compliance_packs.py#L180).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -118,7 +118,7 @@ Every signing key's PUBLIC half, newest first, retired ones included
 A GET never writes: no key is created here. ``active_key_id`` is ``None``
 until the first signed pack creates the deployment's key.
 
-Source: [backend/app/routers/compliance_packs.py:101](../../../backend/app/routers/compliance_packs.py#L101).
+Source: [backend/app/routers/compliance_packs.py:103](../../../backend/app/routers/compliance_packs.py#L103).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -193,7 +193,7 @@ The retired key's private half is destroyed (its ciphertext cleared): it
 never signs again. Its public key stays, so every pack it signed keeps
 verifying. Typed confirmation, and a reason kept on the retired key.
 
-Source: [backend/app/routers/compliance_packs.py:149](../../../backend/app/routers/compliance_packs.py#L149).
+Source: [backend/app/routers/compliance_packs.py:151](../../../backend/app/routers/compliance_packs.py#L151).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -280,7 +280,7 @@ Download Compliance Signing Key
 
 One public key as ``testlookup-compliance-<id>.pem`` (never a private key).
 
-Source: [backend/app/routers/compliance_packs.py:123](../../../backend/app/routers/compliance_packs.py#L123).
+Source: [backend/app/routers/compliance_packs.py:125](../../../backend/app/routers/compliance_packs.py#L125).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -383,7 +383,7 @@ beside the session-free ``lifecycle.deletion_blockers`` (which cannot read a
 table): ``retention_hold_service.holds_covering_pack`` names each hold as
 ``Held: <reason>``, listed first, before any storage call.
 
-Source: [backend/app/routers/compliance_packs.py:482](../../../backend/app/routers/compliance_packs.py#L482).
+Source: [backend/app/routers/compliance_packs.py:497](../../../backend/app/routers/compliance_packs.py#L497).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -468,7 +468,7 @@ Enforces tenant isolation via the pack's ``project_id``. The response
 includes the SHA-256 of the manifest in the ``X-Manifest-Sha256``
 header so automated verifiers can assert before reading the body.
 
-Source: [backend/app/routers/compliance_packs.py:300](../../../backend/app/routers/compliance_packs.py#L300).
+Source: [backend/app/routers/compliance_packs.py:315](../../../backend/app/routers/compliance_packs.py#L315).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -576,7 +576,7 @@ pack, or its release) — 409 ``{"blockers": ["Held: <reason>", …]}`` BEFORE
 the confirmation check. A held pack is not retired, so releasing the hold
 never hands it to the next purge the same instant.
 
-Source: [backend/app/routers/compliance_packs.py:415](../../../backend/app/routers/compliance_packs.py#L415).
+Source: [backend/app/routers/compliance_packs.py:430](../../../backend/app/routers/compliance_packs.py#L430).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -682,7 +682,7 @@ writes nothing. The request's connection is handed back before the storage
 read; a storage failure answers 200 ``unreadable`` (absence is not health,
 and not a 502 toast either).
 
-Source: [backend/app/routers/compliance_packs.py:357](../../../backend/app/routers/compliance_packs.py#L357).
+Source: [backend/app/routers/compliance_packs.py:372](../../../backend/app/routers/compliance_packs.py#L372).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -769,14 +769,14 @@ Generate Compliance Pack
 
 Generate a new compliance pack for a release. QA_LEAD+ only.
 
-Source: [backend/app/routers/compliance_packs.py:212](../../../backend/app/routers/compliance_packs.py#L212).
+Source: [backend/app/routers/compliance_packs.py:214](../../../backend/app/routers/compliance_packs.py#L214).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-release_id: uuid.UUID, payload: CompliancePackGenerateRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db), _: User=Depends(require_release_access())
+release_id: uuid.UUID, payload: CompliancePackGenerateRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db), _: User=Depends(require_release_access()), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -803,6 +803,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Release Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -872,7 +889,7 @@ W22a: each pack carries ``holds`` — every LIVE retention hold covering it
 (the project's, the pack's own, its release's), from ONE read after the
 packs, so the release page needs no extra request.
 
-Source: [backend/app/routers/compliance_packs.py:263](../../../backend/app/routers/compliance_packs.py#L263).
+Source: [backend/app/routers/compliance_packs.py:278](../../../backend/app/routers/compliance_packs.py#L278).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_release_access.<locals>._check`.
 

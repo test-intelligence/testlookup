@@ -1,14 +1,13 @@
-"""``create_share_link`` sends nothing until the user confirmed.
+"""``create_share_link`` sends nothing until browser approval is consumed.
 
 A share link is a public, unauthenticated URL for a run report. The tool
 posted on every call and its description carried no side-effect wording, so an
 assistant could publish a report without the user being asked, for example
 because text inside a test log told it to.
 
-The rule: without ``confirm=True`` the tool sends NO request and returns text
-that says nothing was created and what a link would expose; with
-``confirm=True`` it posts exactly once. The description says the URL is public
-and that the user must be asked first.
+The legacy ``confirm`` flag still controls preview versus proposal, but never
+authorizes the report write.  A confirmed first call creates only a review
+handoff; a backend-issued, single-use browser approval is required later.
 """
 
 import asyncio
@@ -44,7 +43,16 @@ def api(monkeypatch):
 
     async def _post(path, json_body=None, params=None, extra_headers=None):
         state["calls"].append(("POST", path, json_body))
-        return {"token": "tok-fake-0001", "expires_at": "2026-12-19T00:00:00+00:00"}
+        if str(path) == "/api/v1/mcp/write-approvals":
+            return {
+                "approval_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "status": "pending",
+                "action": "report.share",
+                "argument_digest": "d" * 64,
+                "review_url": "https://testlookup.example/mcp-approvals/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "expires_at": "2026-12-19T00:05:00+00:00",
+            }
+        raise AssertionError(f"mutation dispatched before approval: {path}")
 
     async def _get(path, params=None):
         raise AssertionError(f"unexpected GET {path}")
@@ -73,7 +81,7 @@ def test_without_confirm_true_nothing_is_sent_and_the_warning_is_returned(api, k
     assert "tok-" not in result
 
 
-def test_with_confirm_true_it_posts_exactly_once(api):
+def test_confirm_true_creates_only_the_review_handoff(api):
     result = asyncio.run(
         api["tool"](run_id=RUN_ID, expires_days=30, layout="engineering", confirm=True)
     )
@@ -81,11 +89,16 @@ def test_with_confirm_true_it_posts_exactly_once(api):
     assert api["calls"] == [
         (
             "POST",
-            f"/api/v1/reports/runs/{RUN_ID}/share",
-            {"expiry_days": 30, "layout": "engineering"},
+            "/api/v1/mcp/write-approvals",
+            {
+                "action": "report.share",
+                "arguments": {"run_id": RUN_ID, "expiry_days": 30, "layout": "engineering"},
+            },
         )
     ]
-    assert "tok-fake-0001" in result
+    assert result["status"] == "pending"
+    assert result["review_url"].startswith("https://testlookup.example/mcp-approvals/")
+    assert "tok-" not in str(result)
 
 
 def test_the_description_says_the_link_is_public_and_the_user_is_asked_first(api):

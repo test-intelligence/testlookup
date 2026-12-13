@@ -6438,6 +6438,68 @@ class AgentActionLedger(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class McpWriteApproval(Base):
+    """Short-lived human approval for one canonical MCP mutation.
+
+    While review is live, the row contains only the exact mutation arguments
+    needed by the review page and their digest. Arguments are cleared after
+    rejection, expiry observation, or execution; safe digests remain for
+    audit. It never stores a bearer token, API key or raw approval receipt.
+    Arguments remain only until the mutation transaction revalidates and
+    clears them; consumption and execution are row-locked one-way transitions,
+    so a receipt cannot dispatch twice even when two MCP calls race.
+    """
+
+    __tablename__ = "mcp_write_approvals"
+    __table_args__ = (
+        Index("ix_mcp_write_approval_project_created", "project_id", "created_at"),
+        Index("ix_mcp_write_approval_expiry", "status", "expires_at"),
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'consumed', 'executed', 'failed')",
+            name="ck_mcp_write_approval_status",
+        ),
+        CheckConstraint(
+            "argument_digest ~ '^[0-9a-f]{64}$' AND state_digest ~ '^[0-9a-f]{64}$' "
+            "AND proposer_scope_digest ~ '^[0-9a-f]{64}$' "
+            "AND (approved_scope_digest IS NULL OR approved_scope_digest ~ '^[0-9a-f]{64}$')",
+            name="ck_mcp_write_approval_digests",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(String(80), nullable=False)
+    arguments: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    argument_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    state_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposed_by_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    proposer_credential_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    proposer_credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
+    proposer_scope_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="pending", server_default="pending"
+    )
+    approved_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_scope_digest: Mapped[Optional[str]] = mapped_column(String(64))
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    executed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    backend_request_id: Mapped[Optional[str]] = mapped_column(String(128))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
 # ── Human review gate (migration 0175, architecture E8.1) ────────────────────
 REVIEW_KINDS: tuple[str, ...] = ("report", "eval_drift")
 REVIEW_SUBJECT_TYPES: tuple[str, ...] = (

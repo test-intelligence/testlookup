@@ -231,6 +231,25 @@ options are shown for comparison but are not imported as approval. This means
 MCP cannot complete unattended defect filing; direct TestLookup creation still
 works as before.
 
+Sensitive MCP writes use the same web-handoff principle. The first mutating
+call returns a TestLookup review URL and `approval_id` without dispatching the
+mutation. A person opens the URL in a different signed-in browser session,
+reviews the exact canonical action data, and enters a fresh code from an
+enrolled TestLookup MFA authenticator. An access token, another fresh JWT,
+client elicitation, an approval boolean, or a caller-supplied header is not
+approval. Accounts without MFA must enroll it before they can approve these
+actions; rejection does not consume a factor.
+
+Repeating the tool call with the same arguments and `approval_id` lets the
+backend consume a short-lived receipt bound to the MCP caller, credential
+scope, project, action, arguments and reviewed target state. The original
+mutation then revalidates and locks that state, consumes the decision, writes
+the mutation, and records execution in one backend transaction. The receipt
+is single-use; expired, changed, concurrent or replayed proposals dispatch
+nothing. Modern and legacy MCP clients receive the same structured browser
+handoff. The old `create_share_link(confirm=...)` flag remains a
+preview/propose compatibility switch and is not approval.
+
 ### AI root-cause analysis and test search
 
 | Tool | Parameters | Description |
@@ -268,7 +287,7 @@ works as before.
 |------|-----------|-------------|
 | `list_agents` | none | The agent catalog: permission, whether each agent is invocable on its own, sync-eligible, report-producing |
 | `get_agent` | `agent_id` | One catalog entry: input/output contracts, dependencies, how to invoke it |
-| `invoke_agent` | `agent_id`, `project_id`, `test_run_id`, `mode?`, `config_overrides?`, `idempotency_key?` | **Write (side effect).** Runs one invocable agent on a stored test run and spends the project's AI budget. Always sends an `Idempotency-Key` (yours, or a new one it returns), so a retry with the same key cannot run the agent twice |
+| `invoke_agent` | `agent_id`, `project_id`, `test_run_id`, `mode?`, `config_overrides?`, `idempotency_key?`, `approval_id?` | **Browser-approved write.** Runs one invocable agent on a stored test run and spends the project's AI budget. Always sends an `Idempotency-Key` (yours, or a new one it returns), so a retry with the same key cannot run the agent twice |
 | `get_agent_invocation` | `invocation_id` | Status, attempts, output, and `review_state` of an invocation |
 
 `INVOKABLE_AGENT_IDS` in `tools/agents.py` mirrors the backend registry; `backend/tests/test_mcp_agent_catalog_parity.py` fails when they drift.
@@ -293,9 +312,9 @@ works as before.
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `check_release_readiness` | `project_id`, `days?`, `release_id?`, `max_age_hours?` | Reads stored gate decisions for in-progress releases and the windowed project signal, or reads one release within its owning project. Each decision includes its state, verdict, timestamp and available decision and policy IDs. |
-| `get_release_gate` | `release`, `project?`, `evaluate?` | A release's gate verdict as data (verdict, pass rate, evidence, blockers, decided_at); `release` is an id or a name / version (an ambiguous name lists the candidates); `evaluate=true` records a fresh verdict (QA lead); never evaluated is `evaluated: false` |
+| `get_release_gate` | `release`, `project?`, `evaluate?`, `approval_id?` | A release's gate verdict as data (verdict, pass rate, evidence, blockers, decided_at); `evaluate=true` uses the browser-approval handoff before recording a fresh verdict (QA lead); never evaluated is `evaluated: false` |
 | `check_run_release_readiness` | `run_id` | Single-run GO/CONDITIONAL_GO/NO_GO with risk score and blocking issues |
-| `create_share_link` | `run_id`, `expires_days?`, `layout?`, `confirm?` | Public, time-limited share URL for a run report (QA_LEAD). Sends nothing until `confirm` is true |
+| `create_share_link` | `run_id`, `expires_days?`, `layout?`, `confirm?`, `approval_id?` | Public, time-limited share URL for a run report (QA_LEAD). `confirm` may create the review handoff; only browser approval authorizes the write |
 
 The tool keeps its name, existing inputs, Markdown content and structured `result` text. The additive `project_pulse` field contains the windowed signal. `release_decisions` contains a record for each scoped release. A stored GO or NO_GO has state `evaluated`. A stored NOT_EVALUATED also has state `evaluated` and means the evidence was insufficient. A release with no stored decision has state `unevaluated`. A failed read, mismatched scope or unknown decision time yields `unavailable`. A failed active-release listing sets `release_lookup` to `unavailable`, while a successful empty list has `release_lookup: available` and no decisions.
 
@@ -330,7 +349,7 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `list_compliance_packs` | `release_id` | Generated audit ZIPs with manifest SHA-256 |
-| `generate_compliance_pack` | `release_id`, `notes?`, `retention_days?` | Generate a tamper-evident audit ZIP: SHA-256 checksum chain, signed since W11 with the deployment's Ed25519 key (`signature.json`) (QA_LEAD+) |
+| `generate_compliance_pack` | `release_id`, `notes?`, `retention_days?`, `approval_id?` | Browser-approved generation of a tamper-evident audit ZIP: SHA-256 checksum chain, signed since W11 with the deployment's Ed25519 key (`signature.json`) (QA_LEAD+) |
 | `verify_compliance_pack` | `pack_id` | **Read-only** (a POST that writes nothing). Check a stored pack: every file against its manifest, the manifest against the digest recorded at generation, and the signature. Answers `verified`, `tampered` (naming each file that does not match) or `unreadable` (storage could not be read: not a verdict) |
 
 ### Flaky quarantine
@@ -339,11 +358,11 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 |------|-----------|-------------|
 | `list_quarantine_requests` | `project_id?`, `status?`, `live_only?`, `limit?` | Review queue with flip rates, across the projects you can read unless `project_id` is given; says "showing N of total" when the list is cut |
 | `get_quarantine_stats` | `project_id?` | Count per status |
-| `approve_quarantine` | `request_id`, `notes?`, `quarantine_duration_days?` | Approve and activate a quarantine |
-| `reject_quarantine` | `request_id`, `notes?` | Reject a proposal |
+| `approve_quarantine` | `request_id`, `notes?`, `quarantine_duration_days?`, `approval_id?` | Browser-approved activation of a quarantine |
+| `reject_quarantine` | `request_id`, `notes?`, `approval_id?` | Browser-approved rejection of a proposal |
 | `propose_quarantine` | `project_id`, `fingerprint`, `reason`, `test_name?`, `suite_name?`, `quarantine_duration_days?` | **Write.** File a PROPOSED request for QA Lead review; never quarantines directly (QA_LEAD+). `action` is `already_live` when the test already has a quarantine in force |
-| `release_quarantine` | `request_id`, `reason` | **Write.** End an active quarantine early; the test counts against gates again (QA_LEAD+) |
-| `promote_ready_quarantines` | `project_id`, `dry_run?` | **Write (bulk).** `dry_run=true` (the default) lists `ready_to_promote` entries; `dry_run=false` releases them, at most 10 per call, each reported (QA_LEAD+) |
+| `release_quarantine` | `request_id`, `reason`, `approval_id?` | **Browser-approved write.** End an active quarantine early; the test counts against gates again (QA_LEAD+) |
+| `promote_ready_quarantines` | `project_id`, `dry_run?`, `approval_id?` | **Browser-approved bulk write.** `dry_run=true` lists candidates; `dry_run=false` reviews the exact capped candidate set before releasing it (QA_LEAD+) |
 
 ### LLM cost budget
 
@@ -368,22 +387,22 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
-| `correct_classification` | `project_id`, `fingerprint`, `corrected_category`, `comment?`, `corrected_root_cause?` | **Write.** Override a wrong AI failure category; updates the analysis, evicts the cached verdict, and stores an `ai_feedback` training signal under the caller's identity |
-| `record_fix_outcome` | `project_id`, `fingerprint`, `outcome`, `reference?`, `comment?` | **Write.** Record a fix's fate (`fixed` / `not_fixed` / `reverted`) against the latest analysis; lands as a `human_indirect` training signal (source `fix_outcome`) |
+| `correct_classification` | `project_id`, `fingerprint`, `corrected_category`, `comment?`, `corrected_root_cause?`, `approval_id?` | **Browser-approved write.** Override a wrong AI failure category; updates the analysis, evicts the cached verdict, and stores an `ai_feedback` training signal under the caller's identity |
+| `record_fix_outcome` | `project_id`, `fingerprint`, `outcome`, `reference?`, `comment?`, `approval_id?` | **Browser-approved write.** Record a fix's fate (`fixed` / `not_fixed` / `reverted`) against the latest analysis |
 
 ### Failure assignment (write path)
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `get_assignment_options` | `test_case_id` | Valid assignees (resolved suite owner and QA_ENGINEER members) |
-| `assign_failure` | `test_case_id`, `new_assignee_user_id` | **Write.** Reassign a FAILED/BROKEN test case to a new owner's my-failures inbox (QA_LEAD/ADMIN on the project) |
+| `assign_failure` | `test_case_id`, `new_assignee_user_id`, `approval_id?` | **Browser-approved write.** Reassign a FAILED/BROKEN test case to a new owner's my-failures inbox (QA_LEAD/ADMIN on the project) |
 
 ### Notification policy
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `get_transition_policy` | `project_id` | Per-project transition-notification policy (which events fire) |
-| `set_transition_policy` | `project_id`, `transitions_enabled?`, `per_run_events_enabled?`, `enabled_events?`, `consecutive_failure_threshold?` | **Write.** Replace the whole policy; affects what every project member is notified about |
+| `set_transition_policy` | `project_id`, `transitions_enabled?`, `per_run_events_enabled?`, `enabled_events?`, `consecutive_failure_threshold?`, `approval_id?` | **Browser-approved write.** Replace the whole policy; affects what every project member is notified about |
 
 ## Resource reference (11 resources)
 

@@ -10,7 +10,7 @@ Jira Resolution Webhook
 
 
 
-Source: [backend/app/routers/feedback.py:270](../../../backend/app/routers/feedback.py#L270).
+Source: [backend/app/routers/feedback.py:272](../../../backend/app/routers/feedback.py#L272).
 
 Dependency chain: `get_db`.
 
@@ -67,7 +67,7 @@ The counts are instance-wide (every project's feedback together, no
 per-project breakdown and no feedback text) and are visible to every
 signed-in user, whatever their role or project membership.
 
-Source: [backend/app/routers/feedback.py:468](../../../backend/app/routers/feedback.py#L468).
+Source: [backend/app/routers/feedback.py:497](../../../backend/app/routers/feedback.py#L497).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -144,14 +144,14 @@ Submit Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:331](../../../backend/app/routers/feedback.py#L331).
+Source: [backend/app/routers/feedback.py:333](../../../backend/app/routers/feedback.py#L333).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-analysis_id: uuid.UUID, body: FeedbackRequest, db: AsyncSession=Depends(get_db), current_user=Depends(get_current_active_user)
+analysis_id: uuid.UUID, body: FeedbackRequest, db: AsyncSession=Depends(get_db), current_user=Depends(get_current_active_user), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 ### Declared wire contract
@@ -170,6 +170,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Analysis Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -241,7 +258,7 @@ Update Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:393](../../../backend/app/routers/feedback.py#L393).
+Source: [backend/app/routers/feedback.py:409](../../../backend/app/routers/feedback.py#L409).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -342,7 +359,7 @@ Bridges the Failure Analysis page (which identifies tests by
 ``test_fingerprint``) to the feedback endpoints (which key on
 ``analysis_id``). Returns 200 with null fields when no analysis exists.
 
-Source: [backend/app/routers/feedback.py:412](../../../backend/app/routers/feedback.py#L412).
+Source: [backend/app/routers/feedback.py:428](../../../backend/app/routers/feedback.py#L428).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -443,14 +460,14 @@ The row becomes a training label, so it needs QA_ENGINEER, the floor the
 correction-role rule in ``feedback_service`` sets for anything that plants
 a label (S-D-7: any member used to be able to write one).
 
-Source: [backend/app/routers/feedback.py:436](../../../backend/app/routers/feedback.py#L436).
+Source: [backend/app/routers/feedback.py:452](../../../backend/app/routers/feedback.py#L452).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID, body: FixOutcomeRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), _: User=Depends(require_project_access())
+project_id: uuid.UUID, body: FixOutcomeRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), _: User=Depends(require_project_access()), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 ### Declared wire contract
@@ -469,6 +486,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Project Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -540,7 +574,7 @@ Submit Decision Report Feedback
 
 
 
-Source: [backend/app/routers/feedback.py:356](../../../backend/app/routers/feedback.py#L356).
+Source: [backend/app/routers/feedback.py:372](../../../backend/app/routers/feedback.py#L372).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -652,7 +686,7 @@ Trigger Export
 
 Queue an export of every project's reviewed feedback as training data (ADMIN).
 
-Source: [backend/app/routers/feedback.py:489](../../../backend/app/routers/feedback.py#L489).
+Source: [backend/app/routers/feedback.py:518](../../../backend/app/routers/feedback.py#L518).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -729,7 +763,7 @@ Trigger Finetune
 
 Queue a fine-tune run for one track over the instance's training data (ADMIN).
 
-Source: [backend/app/routers/feedback.py:497](../../../backend/app/routers/feedback.py#L497).
+Source: [backend/app/routers/feedback.py:526](../../../backend/app/routers/feedback.py#L526).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -816,7 +850,7 @@ Promote Model
 
 
 
-Source: [backend/app/routers/feedback.py:506](../../../backend/app/routers/feedback.py#L506).
+Source: [backend/app/routers/feedback.py:535](../../../backend/app/routers/feedback.py#L535).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -907,7 +941,7 @@ The counts are instance-wide (every project's feedback together) and, with
 the rest of this answer, are visible to every signed-in user, whatever
 their role or project membership.
 
-Source: [backend/app/routers/feedback.py:517](../../../backend/app/routers/feedback.py#L517).
+Source: [backend/app/routers/feedback.py:546](../../../backend/app/routers/feedback.py#L546).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

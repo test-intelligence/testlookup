@@ -40,10 +40,10 @@ import asyncio
 import re
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Annotated, Optional
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,6 +73,8 @@ from app.models.schemas import (
 from app.services import compliance_pack_service as svc
 from app.services import compliance_pack_verify, compliance_signing
 from app.services import retention_hold_service
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 router = APIRouter(tags=["Compliance Pack"])
 logger = structlog.get_logger("routers.compliance_packs")
@@ -220,8 +222,21 @@ async def generate_compliance_pack(
     current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_release_access()),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Generate a new compliance pack for a release. QA_LEAD+ only."""
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="compliance.generate",
+        arguments={
+            "release_id": str(release_id),
+            **payload.model_dump(mode="json", exclude_none=True),
+        },
+        user=current_user,
+    )
     release = (
         await db.execute(select(Release).where(Release.id == release_id))
     ).scalar_one_or_none()

@@ -12,6 +12,7 @@ from typing import Optional
 
 import client as api  # type: ignore[import]
 import untrusted  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 
 def register(mcp) -> None:  # noqa: ANN001
@@ -47,7 +48,7 @@ def register(mcp) -> None:  # noqa: ANN001
             lines.append(f"- **Manifest SHA-256:** `{p.get('manifest_sha256', '')}`")
             lines.append(f"- **Retention expires:** {(p.get('retention_expires_at') or '')[:10]}")
             if p.get("notes"):
-                lines.append(f"- **Notes:** {p['notes']}")
+                lines.append(f"- **Notes:** {untrusted.inline(p['notes'])}")
             meta = p.get("metadata_snapshot") or {}
             if meta.get("recommendation"):
                 lines.append(
@@ -55,14 +56,15 @@ def register(mcp) -> None:  # noqa: ANN001
                     f"(risk {meta.get('risk_score', '?')})"
                 )
             lines.append("")
-        return "\n".join(lines)
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def generate_compliance_pack(
         release_id: str,
         notes: Optional[str] = None,
         retention_days: Optional[int] = None,
-    ) -> str:
+        approval_id: Optional[str] = None,
+    ) -> str | dict:
         """
         Generate a new release compliance export pack for a release.
 
@@ -87,6 +89,7 @@ def register(mcp) -> None:  # noqa: ANN001
             release_id: The release UUID to generate a pack for.
             notes: Optional human notes recorded on the pack row.
             retention_days: Override the default 7-year retention window.
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         body: dict = {}
         if notes is not None:
@@ -95,12 +98,24 @@ def register(mcp) -> None:  # noqa: ANN001
             body["retention_days"] = retention_days
 
         try:
-            pack = await api.post(
-                api.path("/api/v1/releases/{release_id}/compliance-pack", release_id=api.uuid_id(release_id)),
-                json_body=body,
+            pack = await write_approval.approved(
+                action="compliance.generate",
+                arguments={"release_id": release_id, **body},
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path(
+                        "/api/v1/releases/{release_id}/compliance-pack",
+                        release_id=api.uuid_id(release_id),
+                    ),
+                    json_body=body,
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return f"❌ Failed to generate compliance pack: {api.error_text(exc)}"
+
+        if write_approval.is_handoff(pack):
+            return pack
 
         if not pack:
             return "❌ No pack returned from the backend."

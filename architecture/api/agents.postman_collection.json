@@ -277,6 +277,11 @@
                 "description": "Client-generated key (UUID or ULID). The same key with the same request returns the invocation it created (200); with a different request, 422; while the first request is still being handled, 409. Scoped to your user, project, and agent route."
               },
               {
+                "key": "X-MCP-Write-Approval",
+                "value": "",
+                "disabled": true
+              },
+              {
                 "key": "X-API-Key",
                 "value": "{{api_key}}",
                 "disabled": true,

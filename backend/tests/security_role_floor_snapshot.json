@@ -252,6 +252,7 @@
  "POST /api/v1/projects/{project_id}/workflows/{workflow_id}/fork": {"project_role": "QA_LEAD"},
  "POST /api/v1/projects/{project_id}/workflows/{workflow_id}/publish": {"project_role": "QA_LEAD"},
  "POST /api/v1/quarantine": {"role": "QA_LEAD"},
+ "POST /api/v1/quarantine/promote-ready": {"role": "QA_LEAD"},
  "POST /api/v1/quarantine/{request_id}/approve": {"role": "QA_LEAD"},
  "POST /api/v1/quarantine/{request_id}/reject": {"role": "QA_LEAD"},
  "POST /api/v1/quarantine/{request_id}/release": {"role": "QA_LEAD"},

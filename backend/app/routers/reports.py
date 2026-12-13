@@ -5,9 +5,9 @@ import logging
 import re
 import uuid
 from collections import Counter
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
@@ -28,6 +28,8 @@ from app.services import report_service, trends_report_pdf, trends_report_servic
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.analytics_scope import AnalyticsScope, ScopePolicy, analytics_scope, resolve_analytics_scope
 from app.services.notification import egress, email_service, report_content
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 logger = logging.getLogger("routers.reports")
 
@@ -484,10 +486,21 @@ async def create_share_link_endpoint(
     # confines it to its own project's runs (it could create links before).
     _role: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
     current_user: User = Depends(require_run_access()),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Create a time-limited, public share link for the run report (QA_LEAD)."""
     from sqlalchemy import select
     from app.services.share_link_service import create_share_link
+
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="report.share",
+        arguments={"run_id": str(run_id), **body.model_dump(mode="json")},
+        user=current_user,
+    )
 
     # Resolve project_id
     run_result = await db.execute(select(TestRun.project_id).where(TestRun.id == run_id))

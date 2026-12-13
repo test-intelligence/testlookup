@@ -22,6 +22,7 @@ from typing_extensions import NotRequired, TypedDict
 import client as api  # type: ignore[import]
 import release_resolver  # type: ignore[import]
 import untrusted  # type: ignore[import]
+import write_approval  # type: ignore[import]
 from tools.metrics import (  # type: ignore[import]
     DEFAULT_WINDOW_DAYS,
     PENDING_TEXT,
@@ -191,7 +192,12 @@ async def _release_gate(project_id: str, release_id: str, max_age_hours: int | N
 def register(mcp) -> None:  # noqa: ANN001
 
     @mcp.tool()
-    async def get_release_gate(release: str, project: str | None = None, evaluate: bool = False) -> dict:
+    async def get_release_gate(
+        release: str,
+        project: str | None = None,
+        evaluate: bool = False,
+        approval_id: str | None = None,
+    ) -> dict:
         """
         A release's gate verdict (GO / NO_GO / NOT_EVALUATED; the release
         gate has no conditional verdict) as data: verdict, pass rate, evidence, blockers and when it was decided.
@@ -205,6 +211,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 their ids: never a guess.
             project: Optional project id or name, to narrow a release name.
             evaluate: Record a new verdict before answering (default False).
+            approval_id: Browser-approved handoff id returned by the first evaluation call.
 
         Returns ``{ok: true, release_id, evaluated: false}`` when the release
         has never been evaluated, so "not looked at" is never read as a verdict.
@@ -224,7 +231,20 @@ def register(mcp) -> None:  # noqa: ANN001
             return api.error_payload(exc)
         try:
             if evaluate:
-                gate = await api.post(api.path("/api/v1/releases/{release_id}/gate/evaluate", release_id=rid))
+                gate = await write_approval.approved(
+                    action="release.evaluate",
+                    arguments={"release_id": rid},
+                    approval_id=approval_id,
+                    dispatch=lambda approval_headers: api.post(
+                        api.path(
+                            "/api/v1/releases/{release_id}/gate/evaluate",
+                            release_id=rid,
+                        ),
+                        extra_headers=approval_headers,
+                    ),
+                )
+                if write_approval.is_handoff(gate):
+                    return gate
                 recorded = (gate or {}).get("recorded")
                 try:
                     # O-07: the evaluate answer has no decided_at and no display

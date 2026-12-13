@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Annotated, Any, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -47,6 +48,8 @@ from app.models.schemas import (
 )
 from app.core.analytics_errors import analytics_error_contract
 from app.services import flaky_quarantine_service as svc
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.analytics_meta import build_meta
 from app.services.analytics_scope import AnalyticsScope, ScopePolicy, analytics_scope
@@ -58,6 +61,19 @@ router = APIRouter(prefix="/api/v1/quarantine", tags=["Flaky Quarantine"])
 # ``GET /{request_id}`` would swallow literal sub-paths as UUIDs.
 manifest_router = APIRouter(prefix="/api/v1/projects", tags=["Flaky Quarantine"])
 logger = structlog.get_logger("routers.flaky_quarantine")
+
+
+class PromoteReadyCandidate(BaseModel):
+    request_id: uuid.UUID
+    test_name: Optional[str] = Field(default=None, max_length=500)
+    fingerprint: str = Field(min_length=1, max_length=64)
+    status: str = Field(min_length=1, max_length=30)
+    consecutive_passes: int = Field(ge=0)
+
+
+class PromoteReadyRequest(BaseModel):
+    project_id: uuid.UUID
+    candidates: list[PromoteReadyCandidate] = Field(min_length=1, max_length=10)
 
 
 # ── List / stats ────────────────────────────────────────────────────────────
@@ -215,6 +231,44 @@ async def get_quarantine_stats(
     )
 
 
+@router.post("/promote-ready")
+async def promote_ready_quarantines(
+    body: PromoteReadyRequest,
+    current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
+    db: AsyncSession = Depends(get_db),
+    mcp_approval_id: uuid.UUID = Header(..., alias=mcp_approvals.EXECUTION_HEADER),
+):
+    """Atomically release one browser-approved batch of ready quarantines."""
+    arguments = body.model_dump(mode="json")
+    await resolve_project_scope(db, current_user, str(body.project_id))
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="quarantine.promote",
+        arguments=arguments,
+        user=current_user,
+    )
+    rows = await svc.promote_ready_batch(
+        db,
+        project_id=body.project_id,
+        request_ids=[candidate.request_id for candidate in body.candidates],
+        actor=current_user,
+    )
+    return {
+        "released_count": len(rows),
+        "results": [
+            {
+                "request_id": str(row.id),
+                "test_name": row.test_name,
+                "fingerprint": row.test_fingerprint,
+                "status": row.status,
+                "released": True,
+            }
+            for row in rows
+        ],
+    }
+
+
 @router.get("/{request_id}", response_model=FlakyQuarantineRead)
 async def get_quarantine_request(
     request_id: uuid.UUID,
@@ -276,11 +330,26 @@ async def approve_quarantine(
     payload: QuarantineDecisionRequest,
     current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
     db: AsyncSession = Depends(get_db),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     row = await svc.get_request(db, request_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Quarantine request not found")
     await resolve_project_scope(db, current_user, str(row.project_id))
+    approval_arguments: dict[str, Any] = {"request_id": str(request_id)}
+    if payload.notes is not None:
+        approval_arguments["notes"] = payload.notes
+    if payload.quarantine_duration_days is not None:
+        approval_arguments["quarantine_duration_days"] = payload.quarantine_duration_days
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="quarantine.approve",
+        arguments=approval_arguments,
+        user=current_user,
+    )
     if settings.QUARANTINE_APPROVER_MUST_DIFFER and row.proposed_by_user_id == current_user.id:
         # Opt-in two-person rule: the proposer cannot approve their own proposal.
         raise HTTPException(
@@ -305,11 +374,24 @@ async def reject_quarantine(
     payload: QuarantineDecisionRequest,
     current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
     db: AsyncSession = Depends(get_db),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     row = await svc.get_request(db, request_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Quarantine request not found")
     await resolve_project_scope(db, current_user, str(row.project_id))
+    approval_arguments = {"request_id": str(request_id)}
+    if payload.notes is not None:
+        approval_arguments["notes"] = payload.notes
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="quarantine.reject",
+        arguments=approval_arguments,
+        user=current_user,
+    )
     return await svc.reject(db, request_id, current_user, notes=payload.notes)
 
 
@@ -544,9 +626,22 @@ async def release_quarantine(
     payload: QuarantineDecisionRequest,
     current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
     db: AsyncSession = Depends(get_db),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     row = await svc.get_request(db, request_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Quarantine request not found")
     await resolve_project_scope(db, current_user, str(row.project_id))
+    approval_arguments = {"request_id": str(request_id)}
+    if payload.notes is not None:
+        approval_arguments["reason"] = payload.notes
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="quarantine.release",
+        arguments=approval_arguments,
+        user=current_user,
+    )
     return await svc.release(db, request_id, current_user, notes=payload.notes)

@@ -77,12 +77,13 @@ def register(mcp) -> None:  # noqa: ANN001
             lines.append("\n### Workflow routing\n")
             for ev in workflow_events:
                 lines.append(
-                    f"- **{ev.get('decision_point', '?')}** → "
-                    f"`{ev.get('chosen', '?')}` — {ev.get('rationale') or ''}"
+                    f"- **{untrusted.short(ev.get('decision_point'), missing='?')}** → "
+                    f"**{untrusted.short(ev.get('chosen'), missing='?')}** — "
+                    f"{untrusted.inline(ev.get('rationale'), missing='')}"
                 )
                 alternatives = ev.get("alternatives") or []
                 if alternatives:
-                    lines.append(f"  - Rejected: {', '.join(alternatives)}")
+                    lines.append(f"  - Rejected: {', '.join(untrusted.short(alt) for alt in alternatives)}")
 
         # Per-stage decisions.
         stages = data.get("stages") or []
@@ -97,7 +98,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 duration = stage.get("duration_seconds")
                 dur_str = f" ({duration:.2f}s)" if duration is not None else ""
                 lines.append(
-                    f"#### {icon} {stage.get('stage_name', '?')}{dur_str}"
+                    f"#### {icon} {untrusted.short(stage.get('stage_name'), missing='?')}{dur_str}"
                 )
                 mode = stage.get("analysis_mode")
                 if mode:
@@ -114,14 +115,19 @@ def register(mcp) -> None:  # noqa: ANN001
                     lines.append(f"- **Mode:** {mode}")
                 if stage.get("fallback_used"):
                     lines.append(
-                        f"- ⚠️ **Fallback:** {stage.get('fallback_reason') or 'unspecified'}"
+                        f"- ⚠️ **Fallback:** "
+                        f"{untrusted.inline(stage.get('fallback_reason'), missing='unspecified')}"
                     )
                 if stage.get("skipped_reason"):
-                    lines.append(f"- **Skipped reason:** {stage['skipped_reason']}")
+                    lines.append(
+                        f"- **Skipped reason:** {untrusted.inline(stage['skipped_reason'])}"
+                    )
                 if stage.get("route_rationale"):
-                    lines.append(f"- **Rationale:** {stage['route_rationale']}")
+                    lines.append(
+                        f"- **Rationale:** {untrusted.inline(stage['route_rationale'])}"
+                    )
                 if stage.get("error_category"):
-                    lines.append(f"- **Error category:** {stage['error_category']}")
+                    lines.append(f"- **Error category:** {untrusted.short(stage['error_category'])}")
                 cost = stage.get("cost_usd")
                 if cost:
                     lines.append(f"- **Cost:** ${cost:.4f}")

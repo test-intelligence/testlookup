@@ -1277,6 +1277,98 @@ async def release(
     return row
 
 
+async def promote_ready_batch(
+    db: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    request_ids: list[uuid.UUID],
+    actor: User,
+) -> list[FlakyQuarantineRequest]:
+    """Release one approved ready batch in the approval guard's transaction."""
+    from fastapi import HTTPException, status as _s
+
+    if not request_ids or len(request_ids) != len(set(request_ids)):
+        raise HTTPException(status_code=_s.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid promotion batch")
+    locked = (
+        await db.execute(
+            select(FlakyQuarantineRequest)
+            .where(FlakyQuarantineRequest.id.in_(request_ids))
+            .order_by(FlakyQuarantineRequest.id)
+            .with_for_update()
+        )
+    ).scalars().all()
+    by_id = {row.id: row for row in locked}
+    if len(by_id) != len(request_ids):
+        raise HTTPException(status_code=_s.HTTP_409_CONFLICT, detail="A promotion target changed")
+
+    rows = [by_id[request_id] for request_id in request_ids]
+    active = {
+        FlakyQuarantineStatus.QUARANTINED.value,
+        FlakyQuarantineStatus.RECHECK_SCHEDULED.value,
+        FlakyQuarantineStatus.RE_QUARANTINED.value,
+    }
+    if any(
+        row.project_id != project_id
+        or row.status not in active
+        or not bool(row.ready_to_promote)
+        for row in rows
+    ):
+        raise HTTPException(
+            status_code=_s.HTTP_409_CONFLICT,
+            detail="A quarantine is no longer ready for promotion; review the batch again",
+        )
+
+    snapshots = {row.id: _snapshot(row) for row in rows}
+    now = datetime.now(timezone.utc)
+    note = (
+        "Promoted out of quarantine: reached the consecutive-pass threshold "
+        "(via MCP promote_ready_quarantines)."
+    )
+    for row in rows:
+        row.status = FlakyQuarantineStatus.RELEASED.value
+        row.ready_to_promote = False
+        row.reviewer_notes = note
+        row.updated_at = now
+
+    # The approval's executed audit and every quarantine transition commit as
+    # one unit while all reviewed target rows remain locked.
+    await db.commit()
+    for row in rows:
+        await db.refresh(row)
+
+    from app.services.cache_service import bump_analytics_epoch
+
+    await bump_analytics_epoch(project_id)
+    for row in rows:
+        await _audit(
+            db,
+            actor,
+            action="release",
+            request_id=row.id,
+            project_id=row.project_id,
+            before=snapshots[row.id],
+            after=_snapshot(row),
+        )
+
+    from app.models.postgres import NotificationEventType
+    from app.services.notification_transitions import dispatch_quarantine_transitions
+
+    await dispatch_quarantine_transitions(
+        project_id,
+        NotificationEventType.TEST_UNQUARANTINED,
+        [
+            {
+                "test_name": row.test_name,
+                "test_fingerprint": row.test_fingerprint,
+                "suite_name": row.suite_name,
+                "detail": "released by QA lead",
+            }
+            for row in rows
+        ],
+    )
+    return rows
+
+
 # ── Maintenance (celery beat) ──────────────────────────────────────────────
 
 

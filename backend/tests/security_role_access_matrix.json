@@ -252,6 +252,7 @@
  "POST /api/v1/projects/{project_id}/workflows/{workflow_id}/fork": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/projects/{project_id}/workflows/{workflow_id}/publish": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/quarantine": ["QA_LEAD", "ADMIN"],
+ "POST /api/v1/quarantine/promote-ready": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/quarantine/{request_id}/approve": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/quarantine/{request_id}/reject": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/quarantine/{request_id}/release": ["QA_LEAD", "ADMIN"],

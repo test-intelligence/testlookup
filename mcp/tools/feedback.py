@@ -30,6 +30,7 @@ from __future__ import annotations
 from typing import Optional
 
 import client as api  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 # Mirrors backend FailureCategory (String column; backend validates).
 FAILURE_CATEGORIES = (
@@ -108,6 +109,7 @@ def register(mcp) -> None:  # noqa: ANN001
         corrected_category: str,
         comment: Optional[str] = None,
         corrected_root_cause: Optional[str] = None,
+        approval_id: Optional[str] = None,
     ) -> dict:
         """
         SIDE EFFECT: overrides the AI's failure classification for a test
@@ -126,6 +128,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 INFRASTRUCTURE, TEST_DATA, AUTOMATION_DEFECT, FLAKY, UNKNOWN.
             comment: Optional explanation of why the AI was wrong.
             corrected_root_cause: Optional corrected root-cause summary.
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         try:
             body = _correction_body(corrected_category, comment, corrected_root_cause)
@@ -153,9 +156,28 @@ def register(mcp) -> None:  # noqa: ANN001
 
         previous_category = (found or {}).get("failure_category")
         try:
-            await api.post(api.path("/api/v1/feedback/{analysis_id}", analysis_id=api.uuid_id(analysis_id)), json_body=body)
+            result = await write_approval.approved(
+                action="classification.correct",
+                arguments={
+                    "project_id": project_id,
+                    "fingerprint": fingerprint,
+                    "analysis_id": analysis_id,
+                    **body,
+                },
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path(
+                        "/api/v1/feedback/{analysis_id}",
+                        analysis_id=api.uuid_id(analysis_id),
+                    ),
+                    json_body=body,
+                    extra_headers=approval_headers,
+                ),
+            )
         except Exception as exc:
             return api.error_payload(exc)
+        if write_approval.is_handoff(result):
+            return result
         return {
             "ok": True,
             "action": "classification_corrected",
@@ -176,6 +198,7 @@ def register(mcp) -> None:  # noqa: ANN001
         outcome: str,
         reference: Optional[str] = None,
         comment: Optional[str] = None,
+        approval_id: Optional[str] = None,
     ) -> dict:
         """
         SIDE EFFECT: record the outcome of a fix for a diagnosed test
@@ -206,6 +229,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 "org/repo#482", "abc1234").
             comment: Optional context (what the fix changed, how it was
                 verified).
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         try:
             body = _fix_outcome_body(fingerprint, outcome, reference, comment)
@@ -213,11 +237,23 @@ def register(mcp) -> None:  # noqa: ANN001
             return {"ok": False, "error": str(exc)}
 
         try:
-            data = await api.post(
-                api.path("/api/v1/projects/{project_id}/fix-outcomes", project_id=api.uuid_id(project_id)), json_body=body,
+            data = await write_approval.approved(
+                action="classification.outcome",
+                arguments={"project_id": project_id, **body},
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path(
+                        "/api/v1/projects/{project_id}/fix-outcomes",
+                        project_id=api.uuid_id(project_id),
+                    ),
+                    json_body=body,
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return api.error_payload(exc)
+        if write_approval.is_handoff(data):
+            return data
         data = data or {}
         return {
             "ok": True,

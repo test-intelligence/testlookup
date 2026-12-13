@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated, Any, Literal, Optional
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 from sqlalchemy import select
@@ -71,6 +71,8 @@ from app.services.release_phase_generator import (
     draft_phases,
     extract_prd_text,
 )
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 router = APIRouter(prefix="/api/v1/releases", tags=["Releases"])
 
@@ -876,6 +878,9 @@ async def evaluate_release_gate(
     # It has to be a Depends: the guard reads `request.path_params`, so calling
     # it by hand with a `release_id=` keyword raises TypeError on every request.
     _access: User = Depends(require_release_access()),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Evaluate the gate and, by default, record the verdict.
 
@@ -888,6 +893,20 @@ async def evaluate_release_gate(
     unit of work — a failure cannot leave a release with two current verdicts or
     none.
     """
+    if mcp_approval_id is not None and not record:
+        raise HTTPException(status_code=409, detail="An MCP approval can only dispatch a recorded evaluation")
+    # Every evaluator shares this lock, so a regular API evaluation cannot
+    # slip between an MCP approval's state recheck and verdict insertion.
+    await db.execute(
+        select(Release.id).where(Release.id == release_id).with_for_update()
+    )
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="release.evaluate",
+        arguments={"release_id": release_id},
+        user=current_user,
+    )
     result = await release_gate_service.evaluate_release(
         db, release_id, record=record, created_by_id=current_user.id
     )

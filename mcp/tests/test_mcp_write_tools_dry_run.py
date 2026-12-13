@@ -6,11 +6,11 @@ left every test green: an agent's "preview" call would release quarantines.
 Here each write tool is registered on a fake MCP and called, with
 ``client.get`` / ``client.post`` recording every request:
 
-* ``promote_ready_quarantines`` by default sends NO write; ``dry_run=False``
-  sends one release per ready row (exactly one for one row, at most 10);
+* ``promote_ready_quarantines`` by default sends NO write; after a simulated
+  consumed approval, ``dry_run=False`` sends one release per ready row;
 * every ``create_defect`` call is read-only; a non-preview request returns the
   normalized proposal and the trusted application review locator;
-* approve / reject / propose / release post once, to the right path, with the notes;
+* approved approve / reject / release calls post once to the right path;
 * ``create_project`` drops ``None`` fields;
 * a 403 reaches the agent as ``status_code`` + ``detail`` where the tool
   catches, and as a raised tool error where it does not.
@@ -63,6 +63,7 @@ def _http_error(status, detail):
 @pytest.fixture
 def api(monkeypatch):
     import client
+    import write_approval
     from tools import defects, projects, quarantine
 
     state = {
@@ -92,6 +93,14 @@ def api(monkeypatch):
             raise state["post_error"][path]
         if path == "/api/v1/projects":
             return {"id": "proj-new", "created_at": "2026-11-18T00:00:00Z", **json_body}
+        if path == "/api/v1/quarantine/promote-ready":
+            return {
+                "released_count": len(json_body["candidates"]),
+                "results": [
+                    {**candidate, "status": "RELEASED", "released": True}
+                    for candidate in json_body["candidates"]
+                ],
+            }
         if path.endswith("/defects/jira"):
             return {"defect_id": "def-1", "issue_key": "PAY-1", "deduplicated": False}
         request_id = path.split("/")[4] if path.count("/") >= 5 else "req-new"
@@ -105,6 +114,14 @@ def api(monkeypatch):
 
     monkeypatch.setattr(client, "get", _get)
     monkeypatch.setattr(client, "post", _post)
+
+    # These tests exercise the mutation bodies after the shared approval
+    # boundary.  The boundary's own proposal/consume/replay behavior is covered
+    # in test_mcp_write_approval_handoff.py.
+    async def _approved(*, dispatch, **_kwargs):
+        return await dispatch({"X-MCP-Write-Approval": "approved"})
+
+    monkeypatch.setattr(write_approval, "approved", _approved)
     mcp = _FakeMCP()
     for module in (quarantine, defects, projects):
         module.register(mcp)
@@ -149,8 +166,8 @@ def test_promote_with_dry_run_false_releases_one_ready_row_exactly_once(api):
     )
 
     writes = _writes(api)
-    assert [path for path, _ in writes] == ["/api/v1/quarantine/00000000-0000-4000-8000-000000000001/release"]
-    assert "Promoted out of quarantine" in writes[0][1]["notes"]
+    assert [path for path, _ in writes] == ["/api/v1/quarantine/promote-ready"]
+    assert writes[0][1]["candidates"][0]["request_id"].endswith("0001")
     assert result == {
         "ok": True,
         "dry_run": False,
@@ -175,26 +192,24 @@ def test_promote_with_dry_run_false_releases_at_most_ten(api):
     )
 
     paths = [path for path, _ in _writes(api)]
-    assert paths == [f"/api/v1/quarantine/00000000-0000-4000-8000-0000000000{i:02d}/release" for i in range(10)]
+    assert paths == ["/api/v1/quarantine/promote-ready"]
+    assert len(_writes(api)[0][1]["candidates"]) == 10
     assert result["released_count"] == 10
 
 
-def test_a_refused_release_is_reported_and_does_not_stop_the_batch(api):
+def test_a_refused_target_refuses_the_atomic_batch(api):
     api["rows"] = [_row(1), _row(2), _row(3)]
-    api["post_error"]["/api/v1/quarantine/00000000-0000-4000-8000-000000000002/release"] = _http_error(
-        409, "Request is not in an active state"
+    api["post_error"]["/api/v1/quarantine/promote-ready"] = _http_error(
+        409, "A quarantine is no longer ready for promotion"
     )
 
     result = _call(
         api, "promote_ready_quarantines", project_id=PROJECT_ID, dry_run=False
     )
 
-    assert len(_writes(api)) == 3
-    assert result["ok"] is False and result["released_count"] == 2
-    failed = [r for r in result["results"] if not r["released"]]
-    assert len(failed) == 1 and failed[0]["request_id"] == "00000000-0000-4000-8000-000000000002"
-    assert failed[0]["status_code"] == 409
-    assert failed[0]["detail"] == "Request is not in an active state"
+    assert len(_writes(api)) == 1
+    assert result["ok"] is False and result["status_code"] == 409
+    assert result["detail"] == "A quarantine is no longer ready for promotion"
 
 
 # ── create_defect ────────────────────────────────────────────────────────────

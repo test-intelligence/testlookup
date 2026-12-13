@@ -251,6 +251,12 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/knowledge-sources/{source_id}/freshness` | Get Freshness | [Knowledge Sources](api/knowledge-sources.md) |
 | POST | `/api/v1/knowledge-sources/{source_id}/sync` | Trigger Sync | [Knowledge Sources](api/knowledge-sources.md) |
 | GET | `/api/v1/knowledge-sources/{source_id}/sync-history` | Get Sync History | [Knowledge Sources](api/knowledge-sources.md) |
+| POST | `/api/v1/mcp/write-approvals` | Propose Write | [MCP write approvals](api/mcp-write-approvals.md) |
+| GET | `/api/v1/mcp/write-approvals/{approval_id}` | Approval Status | [MCP write approvals](api/mcp-write-approvals.md) |
+| POST | `/api/v1/mcp/write-approvals/{approval_id}/consume` | Consume Write | [MCP write approvals](api/mcp-write-approvals.md) |
+| POST | `/api/v1/mcp/write-approvals/{approval_id}/decision` | Decide Write | [MCP write approvals](api/mcp-write-approvals.md) |
+| POST | `/api/v1/mcp/write-approvals/{approval_id}/execution` | Record Execution | [MCP write approvals](api/mcp-write-approvals.md) |
+| GET | `/api/v1/mcp/write-approvals/{approval_id}/review` | Review Write | [MCP write approvals](api/mcp-write-approvals.md) |
 | GET | `/api/v1/me/assigned-failures` | List My Assigned Failures | [My Failures](api/my-failures.md) |
 | GET | `/api/v1/me/assigned-failures/count` | My Assigned Failures Count | [My Failures](api/my-failures.md) |
 | PUT | `/api/v1/me/assigned-failures/{test_case_id}/reassign` | Reassign Assigned Failure | [My Failures](api/my-failures.md) |
@@ -439,6 +445,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/projects/{project_id}/workflows/{workflow_id}/validate` | Validate Workflow | [Workflows](api/workflows.md) |
 | GET | `/api/v1/quarantine` | List Quarantine Requests | [Flaky Quarantine](api/flaky-quarantine.md) |
 | POST | `/api/v1/quarantine` | Create Proposal | [Flaky Quarantine](api/flaky-quarantine.md) |
+| POST | `/api/v1/quarantine/promote-ready` | Promote Ready Quarantines | [Flaky Quarantine](api/flaky-quarantine.md) |
 | GET | `/api/v1/quarantine/stats` | Get Quarantine Stats | [Flaky Quarantine](api/flaky-quarantine.md) |
 | GET | `/api/v1/quarantine/{request_id}` | Get Quarantine Request | [Flaky Quarantine](api/flaky-quarantine.md) |
 | POST | `/api/v1/quarantine/{request_id}/approve` | Approve Quarantine | [Flaky Quarantine](api/flaky-quarantine.md) |
@@ -785,4 +792,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **776 HTTP operations**, **656 paths**, **94 domain pages**.
+Total: **783 HTTP operations**, **663 paths**, **95 domain pages**.
