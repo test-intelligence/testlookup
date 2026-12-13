@@ -16,6 +16,8 @@ jobs:
       source_sha: ${{ steps.resolve.outputs.source_sha }}
       version: ${{ steps.resolve.outputs.version }}
     steps:
+      # This job fetches tags and main again below, so it keeps the checkout
+      # token. It holds no other credential and runs no build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -49,6 +51,8 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Download and validate the SHA-bound image manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -103,6 +107,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Download and validate the SHA-bound image manifest
         # Artifact name is verified-images-${{ needs.resolve-tag.outputs.source_sha }}.
         env:
