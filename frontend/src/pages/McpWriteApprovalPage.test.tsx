@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getReview = vi.hoisted(() => vi.fn())
@@ -23,9 +23,10 @@ const REVIEW = {
   arguments: { run_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', expiry_days: 7, layout: 'engineering' },
 }
 
-function renderPage() {
+function renderPage(nextApprovalId?: string) {
   return render(
     <MemoryRouter initialEntries={[`/mcp-approvals/${REVIEW.approval_id}`]}>
+      {nextApprovalId ? <Link to={`/mcp-approvals/${nextApprovalId}`}>Next proposal</Link> : null}
       <Routes><Route path="/mcp-approvals/:approvalId" element={<McpWriteApprovalPage />} /></Routes>
     </MemoryRouter>,
   )
@@ -60,5 +61,31 @@ describe('MCP write approval review', () => {
       REVIEW.approval_id, 'approved', '123456',
     ))
     expect(await screen.findByText('This proposal is approved and cannot be decided again.')).toBeInTheDocument()
+  })
+
+  it('clears the previous proposal and authenticator code when the URL changes', async () => {
+    const next = {
+      ...REVIEW,
+      approval_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      action_title: 'Evaluate release gate',
+      arguments: { release_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff' },
+    }
+    let finishLoading!: (review: typeof next) => void
+    getReview.mockResolvedValueOnce(REVIEW).mockReturnValueOnce(new Promise<typeof next>((resolve) => {
+      finishLoading = resolve
+    }))
+    renderPage(next.approval_id)
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Authenticator code' }), {
+      target: { value: '123456' },
+    })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Next proposal' }))
+    expect(screen.getByText('Loading MCP action review…')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: REVIEW.action_title })).not.toBeInTheDocument()
+
+    finishLoading(next)
+    expect(await screen.findByRole('heading', { name: next.action_title })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Authenticator code' })).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Approve this exact action' })).toBeDisabled()
   })
 })

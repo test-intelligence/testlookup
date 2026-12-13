@@ -10,14 +10,14 @@ Propose Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:90](../../../backend/app/routers/mcp_write_approvals.py#L90).
+Source: [backend/app/routers/mcp_write_approvals.py:93](../../../backend/app/routers/mcp_write_approvals.py#L93).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-body: ProposalIn, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+body: ProposalIn, db: AsyncSession=Depends(get_db), current_user: User=Depends(_require_approval_write_role)
 ```
 
 ### Declared wire contract
@@ -93,7 +93,7 @@ Approval Status
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:111](../../../backend/app/routers/mcp_write_approvals.py#L111).
+Source: [backend/app/routers/mcp_write_approvals.py:114](../../../backend/app/routers/mcp_write_approvals.py#L114).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -176,14 +176,14 @@ Consume Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:169](../../../backend/app/routers/mcp_write_approvals.py#L169).
+Source: [backend/app/routers/mcp_write_approvals.py:174](../../../backend/app/routers/mcp_write_approvals.py#L174).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-approval_id: uuid.UUID, body: ConsumeIn, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+approval_id: uuid.UUID, body: ConsumeIn, db: AsyncSession=Depends(get_db), current_user: User=Depends(_require_approval_write_role)
 ```
 
 ### Declared wire contract
@@ -269,14 +269,14 @@ Decide Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:141](../../../backend/app/routers/mcp_write_approvals.py#L141).
+Source: [backend/app/routers/mcp_write_approvals.py:145](../../../backend/app/routers/mcp_write_approvals.py#L145).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-approval_id: uuid.UUID, body: DecisionIn, request: Request, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+approval_id: uuid.UUID, body: DecisionIn, request: Request, db: AsyncSession=Depends(get_db), current_user: User=Depends(_require_approval_write_role)
 ```
 
 ### Declared wire contract
@@ -362,14 +362,14 @@ Record Execution
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:196](../../../backend/app/routers/mcp_write_approvals.py#L196).
+Source: [backend/app/routers/mcp_write_approvals.py:202](../../../backend/app/routers/mcp_write_approvals.py#L202).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-approval_id: uuid.UUID, body: ExecutionIn, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+approval_id: uuid.UUID, body: ExecutionIn, db: AsyncSession=Depends(get_db), current_user: User=Depends(_require_approval_write_role)
 ```
 
 ### Declared wire contract
@@ -455,7 +455,7 @@ Review Write
 
 
 
-Source: [backend/app/routers/mcp_write_approvals.py:128](../../../backend/app/routers/mcp_write_approvals.py#L128).
+Source: [backend/app/routers/mcp_write_approvals.py:131](../../../backend/app/routers/mcp_write_approvals.py#L131).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

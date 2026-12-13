@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
+import PageHeader from '@/components/ui/PageHeader'
 import {
   decideMcpWriteApproval,
   getMcpWriteApproval,
   type McpWriteApprovalReview,
 } from '@/services/mcpWriteApprovalService'
 import { extractErrorMessage } from '@/services/apiErrors'
+import { formatCompactDateTime } from '@/utils/formatters'
 
 function reviewError(caught: unknown): string {
   return extractErrorMessage(
@@ -17,21 +19,23 @@ function reviewError(caught: unknown): string {
 
 export default function McpWriteApprovalPage() {
   const { approvalId = '' } = useParams<{ approvalId: string }>()
+  return <ApprovalReview key={approvalId} approvalId={approvalId} />
+}
+
+function ApprovalReview({ approvalId }: { approvalId: string }) {
   const [review, setReview] = useState<McpWriteApprovalReview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [deciding, setDeciding] = useState(false)
   const [code, setCode] = useState('')
 
-  const load = useCallback(async () => {
-    try {
-      setError(null)
-      setReview(await getMcpWriteApproval(approvalId))
-    } catch (caught) {
-      setError(reviewError(caught))
-    }
+  useEffect(() => {
+    let active = true
+    void getMcpWriteApproval(approvalId).then(
+      (result) => { if (active) setReview(result) },
+      (caught: unknown) => { if (active) setError(reviewError(caught)) },
+    )
+    return () => { active = false }
   }, [approvalId])
-
-  useEffect(() => { void load() }, [load])
 
   const decide = async (decision: 'approved' | 'rejected') => {
     setDeciding(true)
@@ -51,7 +55,12 @@ export default function McpWriteApprovalPage() {
   }
 
   if (error && !review) {
-    return <main className="mx-auto max-w-3xl p-6"><h1 className="text-xl font-semibold">MCP action review</h1><p role="alert" className="mt-4 text-red-700">{error}</p></main>
+    return (
+      <main className="mx-auto max-w-3xl p-6">
+        <PageHeader compact title="MCP action review" />
+        <p role="alert" className="mt-4 text-[var(--ui-danger-ink)]">{error}</p>
+      </main>
+    )
   }
   if (!review) {
     return <main className="mx-auto max-w-3xl p-6" aria-busy="true">Loading MCP action review…</main>
@@ -60,12 +69,9 @@ export default function McpWriteApprovalPage() {
   const pending = review.status === 'pending'
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-6" data-mcp-write-approval="">
-      <header>
-        <p className="text-sm text-slate-500">Sensitive MCP action</p>
-        <h1 className="text-2xl font-semibold">{review.action_title}</h1>
-      </header>
+      <PageHeader compact title={review.action_title} subtitle="Sensitive MCP action" />
 
-      <section className="rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      <section className="rounded border border-[var(--ui-warning-bd)] bg-[var(--ui-warning-bg)] p-4 text-sm text-[var(--ui-warning-ink)]">
         Approve only if this exact action and every value below match what you intend. Approval requires MFA and a fresh authenticator code; another signed-in session alone is not sufficient. The MCP caller cannot edit or reuse the decision.
       </section>
 
@@ -73,18 +79,18 @@ export default function McpWriteApprovalPage() {
         <dt className="font-medium">Status</dt><dd>{review.status}</dd>
         <dt className="font-medium">Project</dt><dd className="font-mono">{review.project_id}</dd>
         <dt className="font-medium">Action code</dt><dd className="font-mono">{review.action}</dd>
-        <dt className="font-medium">Expires</dt><dd>{new Date(review.expires_at).toLocaleString()}</dd>
+        <dt className="font-medium">Expires</dt><dd>{formatCompactDateTime(review.expires_at)}</dd>
         <dt className="font-medium">Argument digest</dt><dd className="break-all font-mono">{review.argument_digest}</dd>
       </dl>
 
       <section>
         <h2 className="mb-2 text-lg font-semibold">Exact action data</h2>
-        <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-4 text-sm text-slate-50" data-approval-arguments="">
+        <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] bg-[var(--color-bg)] p-4 text-sm text-[var(--color-text)]" data-approval-arguments="">
           {JSON.stringify(review.arguments, null, 2)}
         </pre>
       </section>
 
-      {error ? <p role="alert" className="text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="text-[var(--ui-danger-ink)]">{error}</p> : null}
       {pending ? (
         <div className="space-y-3">
           <label className="block max-w-xs text-sm font-medium">
@@ -95,14 +101,14 @@ export default function McpWriteApprovalPage() {
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={12}
-              className="mt-1 block w-full rounded border border-slate-400 px-3 py-2 font-mono"
+              className="mt-1 block w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-[var(--color-text)]"
             />
           </label>
           <div className="flex gap-3">
-            <button type="button" disabled={deciding || !code.trim()} onClick={() => void decide('approved')} className="rounded bg-emerald-700 px-4 py-2 font-medium text-white disabled:opacity-50">
+            <button type="button" disabled={deciding || !code.trim()} onClick={() => void decide('approved')} className="btn-primary">
               Approve this exact action
             </button>
-            <button type="button" disabled={deciding} onClick={() => void decide('rejected')} className="rounded border border-slate-400 px-4 py-2 font-medium disabled:opacity-50">
+            <button type="button" disabled={deciding} onClick={() => void decide('rejected')} className="btn-secondary">
               Reject
             </button>
           </div>
