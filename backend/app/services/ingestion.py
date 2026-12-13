@@ -641,8 +641,10 @@ async def _upsert_test_case(
     # callers may safely reuse their normalized parser payload.
     from app.services.ingestion_sanitization import (  # noqa: PLC0415
         display_names,
+        record_stripped_server_only_tags,
         sanitize_test_result_payload,
     )
+    record_stripped_server_only_tags(case_data, "file")
     _safe_case = sanitize_test_result_payload(case_data)
     # What is stored and shown as the test's names; the fingerprint above was
     # made from the names as uploaded and stays the row's identity.

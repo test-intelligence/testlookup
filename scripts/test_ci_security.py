@@ -1842,3 +1842,59 @@ def test_credentialed_jobs_do_not_leave_the_checkout_token_on_disk() -> None:
             assert (step.get("with") or {}).get("persist-credentials") is False, (
                 f"{name}: a job that holds credentials checks out with persist-credentials: false"
             )
+
+
+#: Jobs that talk to the remote again with git after the checkout, by workflow file and job name. They keep the
+#: checkout token; every other checkout drops it.
+CHECKOUTS_THAT_KEEP_THE_TOKEN = {("release.yml", "resolve-tag")}
+
+
+def test_no_checkout_leaves_its_token_on_disk_unless_the_job_uses_git_again() -> None:
+    """Every checkout in every workflow sets ``persist-credentials: false``.
+
+    The rule above covered the two jobs that hold registry or cluster credentials. The checkout token was still
+    written to ``.git/config`` in every other job, where any later step, a test, or a dependency's install
+    script could read it. No job pushes to git, so none needs it there; the one job that fetches tags again
+    is named above with its reason.
+    """
+    seen, kept = 0, set()
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        for name, job in (_workflow(path).get("jobs") or {}).items():
+            for step in job.get("steps") or []:
+                if "actions/checkout@" not in str(step.get("uses")):
+                    continue
+                seen += 1
+                if (step.get("with") or {}).get("persist-credentials") is False:
+                    continue
+                kept.add((path.name, name))
+    assert seen >= 30, f"only {seen} checkouts found; the scan cannot have looked"
+    assert kept == CHECKOUTS_THAT_KEEP_THE_TOKEN, sorted(kept ^ CHECKOUTS_THAT_KEEP_THE_TOKEN)
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        text = path.read_text(encoding="utf-8")
+        assert "git push" not in text, f"{path.name} pushes with git: it needs the token, so name it above"
+
+
+def test_the_whole_history_is_scanned_on_a_schedule_with_the_same_gitleaks() -> None:
+    """``secret-scan.yml`` reads only what a change adds. The history scan is the one that looks back.
+
+    It must use the build ``secret-scan.yml`` verifies, the same rules, and fail on a finding. It prints a
+    count only: ``--redact`` and no ``--verbose``, because its log is public.
+    """
+    doc = _workflow(WORKFLOWS / "secret-scan-history.yml")
+    triggers = doc.get("on") or doc.get(True)
+    assert set(triggers) == {"schedule", "workflow_dispatch"} and triggers["schedule"][0]["cron"]
+    assert doc["permissions"] == {"contents": "read"}
+    steps = doc["jobs"]["gitleaks-history"]["steps"]
+    assert steps[0]["with"] == {"fetch-depth": 0, "persist-credentials": False}
+    reference = next(
+        s for s in _workflow(SECRET_SCAN)["jobs"]["gitleaks"]["steps"]
+        if "gitleaks" in s.get("name", "").lower() and "curl" in s.get("run", "")
+    )
+    install = next(s for s in steps if "curl" in s.get("run", ""))
+    assert install["env"] == reference["env"] and install["run"] == reference["run"]
+    scan = steps[-1]["run"]
+    assert "gitleaks git --config .gitleaks.toml --redact" in scan and "--exit-code 1" in scan
+    assert '--log-opts="--all"' in scan
+    assert "--verbose" not in scan and " -v " not in scan and "${{" not in scan
+    assert not steps[-1].get("continue-on-error")
+

@@ -112,6 +112,7 @@ jobs:
       # scripts in the bundle are the released ones.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || '' }}
 
       # The :vX.Y.Z alias is only ever created by release.yml, after its
