@@ -823,7 +823,14 @@ async def get_current_user(
         _count_auth_failure("invalid_token")
         raise credentials_exception
 
-    credential_context.bind(credential_context.KIND_SESSION, user_id=user.id)
+    # Bind approvals to the renewable sign-in session, not one short-lived
+    # access token.  Tokens from before session ids existed fall back to jti.
+    session_scope = payload.get("sid") or payload.get("jti")
+    credential_context.bind(
+        credential_context.KIND_SESSION,
+        user_id=user.id,
+        scope_identity=f"session:{session_scope}" if session_scope else None,
+    )
     return _bind_api_key_grant(
         _bind_credential_kind(_bind_api_key_project(user, None), CREDENTIAL_KIND_JWT), None
     )
@@ -893,7 +900,16 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
     # handler's own work instead of prematurely ending its transaction.
     api_key.last_used_at = datetime.now(timezone.utc)
 
-    credential_context.bind(credential_context.KIND_API_KEY, api_key.id, user_id=user.id)
+    scopes = _normalized_scopes(api_key.scopes)
+    project_scope = str(api_key.project_id) if api_key.project_id is not None else "user"
+    credential_context.bind(
+        credential_context.KIND_API_KEY,
+        api_key.id,
+        user_id=user.id,
+        scope_identity=(
+            f"api-key:{api_key.id}:{project_scope}:" + ",".join(sorted(scopes))
+        ),
+    )
     bound = _bind_credential_kind(
         _bind_api_key_project(user, api_key.project_id), CREDENTIAL_KIND_API_KEY
     )
@@ -901,7 +917,7 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
         bound,
         ApiKeyGrant(
             key_id=api_key.id,
-            scopes=_normalized_scopes(api_key.scopes),
+            scopes=scopes,
             expires_at=api_key.expires_at,
         ),
     )

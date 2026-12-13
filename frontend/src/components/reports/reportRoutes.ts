@@ -56,6 +56,7 @@ export const NOT_REPORT_ROUTES: Record<string, string> = {
     "one run's gate verdict (run-scoped); the story's list names only /release-gate — owner decision",
   '/quarantine': 'a work queue',
   '/reviews': 'a work queue',
+  '/mcp-approvals/:approvalId': 'review of a single proposed MCP write',
   '/test-management': 'test management',
   '/live': 'live execution: always "now", no window or release filter',
   '/my-failures': 'a personal inbox',

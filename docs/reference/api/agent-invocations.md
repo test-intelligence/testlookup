@@ -10,7 +10,7 @@ Get Invocation
 
 Poll one invocation: status, attempts, output and review state, read from its run.
 
-Source: [backend/app/routers/agent_invoke.py:731](../../../backend/app/routers/agent_invoke.py#L731).
+Source: [backend/app/routers/agent_invoke.py:733](../../../backend/app/routers/agent_invoke.py#L733).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`.
 
@@ -96,7 +96,7 @@ terminalises at its next stage boundary. Cancellation is sticky: an
 automatic retry never brings it back. Cancellation before the worker
 creates a run is stored on the invocation and rechecked under a row lock.
 
-Source: [backend/app/routers/agent_invoke.py:952](../../../backend/app/routers/agent_invoke.py#L952).
+Source: [backend/app/routers/agent_invoke.py:954](../../../backend/app/routers/agent_invoke.py#L954).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -184,7 +184,7 @@ Stream Invocation Events
 
 Progress of one invocation as server-sent events, until its run finishes.
 
-Source: [backend/app/routers/agent_invoke.py:762](../../../backend/app/routers/agent_invoke.py#L762).
+Source: [backend/app/routers/agent_invoke.py:764](../../../backend/app/routers/agent_invoke.py#L764).
 
 Dependency chain: `require_invocation_stream_ticket.<locals>._check`.
 
@@ -261,7 +261,7 @@ Issue Invocation Stream Ticket
 
 A single-use ticket for ``GET .../events`` (EventSource cannot send Authorization).
 
-Source: [backend/app/routers/agent_invoke.py:743](../../../backend/app/routers/agent_invoke.py#L743).
+Source: [backend/app/routers/agent_invoke.py:745](../../../backend/app/routers/agent_invoke.py#L745).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`.
 
@@ -360,7 +360,7 @@ configuration, and a rerun needs a new run -- which is a new invocation --
 so that is 409 with ``links.rerun`` too. An invocation whose run never
 started is dispatched again.
 
-Source: [backend/app/routers/agent_invoke.py:776](../../../backend/app/routers/agent_invoke.py#L776).
+Source: [backend/app/routers/agent_invoke.py:778](../../../backend/app/routers/agent_invoke.py#L778).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -473,14 +473,14 @@ the stored run in ``input.payload`` anchors it and must belong to
 bytes is 413; secrets are redacted before it is stored; the output is a
 draft kept out of the run's report, gates, notifications and digests.
 
-Source: [backend/app/routers/agent_invoke.py:1051](../../../backend/app/routers/agent_invoke.py#L1051).
+Source: [backend/app/routers/agent_invoke.py:1053](../../../backend/app/routers/agent_invoke.py#L1053).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-agent_id: str, body: AgentInvokeRequest, response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), idempotency_key: Annotated[Optional[str], Header(alias='Idempotency-Key', min_length=8, max_length=128, pattern='^[A-Za-z0-9._:-]+$', description='Client-generated key (UUID or ULID). The same key with the same request returns the invocation it created (200); with a different request, 422; while the first request is still being handled, 409. Scoped to your user, project, and agent route.')]=None
+agent_id: str, body: AgentInvokeRequest, response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), idempotency_key: Annotated[Optional[str], Header(alias='Idempotency-Key', min_length=8, max_length=128, pattern='^[A-Za-z0-9._:-]+$', description='Client-generated key (UUID or ULID). The same key with the same request returns the invocation it created (200); with a different request, 422; while the first request is still being handled, 409. Scoped to your user, project, and agent route.')]=None, mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -533,6 +533,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         ],
         "description": "Client-generated key (UUID or ULID). The same key with the same request returns the invocation it created (200); with a different request, 422; while the first request is still being handled, 409. Scoped to your user, project, and agent route.",
         "title": "Idempotency-Key"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {

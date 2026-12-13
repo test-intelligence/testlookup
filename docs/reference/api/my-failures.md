@@ -18,7 +18,7 @@ Pagination notes:
     don't yet have a "resolved" concept; future-proofed by keeping both
     fields distinct now.
 
-Source: [backend/app/routers/my_failures.py:130](../../../backend/app/routers/my_failures.py#L130).
+Source: [backend/app/routers/my_failures.py:132](../../../backend/app/routers/my_failures.py#L132).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -204,7 +204,7 @@ serves, but the sidebar polls independently of the page state, so a
 dedicated endpoint keeps the badge fresh without fetching 25 rows on
 every poll.
 
-Source: [backend/app/routers/my_failures.py:401](../../../backend/app/routers/my_failures.py#L401).
+Source: [backend/app/routers/my_failures.py:403](../../../backend/app/routers/my_failures.py#L403).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -373,14 +373,14 @@ Returns the updated ``MyFailureItem`` so the frontend can drop the
 new row into the (now-correct) owner's view without re-fetching the
 whole list. The caller's own list shrinks by one on the next poll.
 
-Source: [backend/app/routers/my_failures.py:526](../../../backend/app/routers/my_failures.py#L526).
+Source: [backend/app/routers/my_failures.py:528](../../../backend/app/routers/my_failures.py#L528).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-test_case_id: uuid.UUID, new_assignee_user_id: uuid.UUID=Body(..., embed=True), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+test_case_id: uuid.UUID, new_assignee_user_id: uuid.UUID=Body(..., embed=True), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -405,6 +405,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Test Case Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -479,7 +496,7 @@ Same authorisation contract as the PUT: caller must be QA_LEAD or
 ADMIN on the project. Returning 403 here (instead of an empty
 payload) keeps the UI honest about WHY the picker is unavailable.
 
-Source: [backend/app/routers/my_failures.py:503](../../../backend/app/routers/my_failures.py#L503).
+Source: [backend/app/routers/my_failures.py:505](../../../backend/app/routers/my_failures.py#L505).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -589,7 +606,7 @@ The row drops off ``GET /assigned-failures`` (and the count badge)
 on the next poll once status moves off PENDING_REVIEW — that's the
 primary mechanism for "resolving" an inbox item.
 
-Source: [backend/app/routers/my_failures.py:610](../../../backend/app/routers/my_failures.py#L610).
+Source: [backend/app/routers/my_failures.py:625](../../../backend/app/routers/my_failures.py#L625).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

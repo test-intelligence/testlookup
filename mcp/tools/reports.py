@@ -5,6 +5,7 @@ from __future__ import annotations
 import client as api  # type: ignore[import]
 import review_notice  # type: ignore[import]
 import untrusted  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 
 #: Returned by ``create_share_link`` when it is called without ``confirm=True``.
@@ -41,7 +42,7 @@ def register(mcp) -> None:  # noqa: ANN001
         if blocking:
             lines.append("\n**Blocking Issues:**")
             for issue in blocking:
-                lines.append(f"- {issue}")
+                lines.append(f"- {untrusted.inline(issue)}")
 
         conditions = data.get("conditions_for_go", [])
         if conditions:
@@ -55,7 +56,7 @@ def register(mcp) -> None:  # noqa: ANN001
         # E8.4: while the review gate is enforced an unreviewed AI decision reads
         # PENDING_REVIEW; the review state says why.
         lines.extend(review_notice.review_lines(data))
-        return "\n".join(lines)
+        return "\n".join(untrusted.with_notice(lines))
 
     @mcp.tool()
     async def create_share_link(
@@ -63,12 +64,14 @@ def register(mcp) -> None:  # noqa: ANN001
         expires_days: int = 7,
         layout: str = "executive",
         confirm: bool = False,
-    ) -> str:
+        approval_id: str | None = None,
+    ) -> str | dict:
         """
-        SIDE EFFECT (confirm=True): creates a PUBLIC, unauthenticated URL for a
+        SIDE EFFECT after browser approval: creates a PUBLIC, unauthenticated URL for a
         run report. Anyone who has the link can read the report, without
         signing in, until it expires (1 to 30 days) or is revoked. Needs the
-        QA_LEAD role.
+        QA_LEAD role. ``confirm`` preserves the old client's preview step but
+        is never accepted as approval.
 
         ALWAYS ask the user first, in your own words: which run, for how many
         days, and that the link works for anyone. Only call with confirm=True
@@ -82,17 +85,29 @@ def register(mcp) -> None:  # noqa: ANN001
             expires_days: Days until the link stops working (1-30, default 7).
             layout: "executive" or "engineering".
             confirm: True only after the user approved creating the public link.
+            approval_id: Browser-approved handoff id returned by the first confirmed call.
 
         Returns the token and expiry details.
         """
-        if confirm is not True:
+        if confirm is not True and not approval_id:
             return SHARE_LINK_NOT_CONFIRMED.format(
                 run_id=run_id, expires_days=expires_days, layout=layout
             )
-        data = await api.post(
-            api.path("/api/v1/reports/runs/{run_id}/share", run_id=api.uuid_id(run_id)),
-            json_body={"expiry_days": expires_days, "layout": layout},
+        data = await write_approval.approved(
+            action="report.share",
+            arguments={"run_id": run_id, "expiry_days": expires_days, "layout": layout},
+            approval_id=approval_id,
+            dispatch=lambda approval_headers: api.post(
+                api.path(
+                    "/api/v1/reports/runs/{run_id}/share",
+                    run_id=api.uuid_id(run_id),
+                ),
+                json_body={"expiry_days": expires_days, "layout": layout},
+                extra_headers=approval_headers,
+            ),
         )
+        if write_approval.is_handoff(data):
+            return data
         lines = [
             f"Share link created for run {run_id}.",
             f"**Token:** {data.get('token', '?')}",

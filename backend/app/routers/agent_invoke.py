@@ -97,6 +97,8 @@ from app.services.workflow_run_state import (
     normalize_status,
     public_status,
 )
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 router = APIRouter(prefix="/api/v1/agents", tags=["Agent Invocations"])
 # EventSource cannot attach the router-wide Bearer/API-key credential installed
@@ -1089,6 +1091,9 @@ async def invoke_agent(
             ),
         ),
     ] = None,
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Invoke one agent on a stored test run.
 
@@ -1132,6 +1137,25 @@ async def invoke_agent(
     await resolve_project_scope(db, current_user, str(project_id))
     if body.project_id != project_id:
         raise HTTPException(status_code=400, detail="project_id does not match the test run's project")
+    approval_arguments: dict[str, Any] = {
+        "agent_id": agent_id,
+        "project_id": str(body.project_id),
+        "test_run_id": str(test_run_id),
+        "mode": body.mode,
+    }
+    if body.config_overrides is not None:
+        approval_arguments["config_overrides"] = body.config_overrides.model_dump(
+            mode="json", exclude_unset=True
+        )
+    if body.inline_input is not None:
+        approval_arguments["payload"] = body.inline_input
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="agent.invoke",
+        arguments=approval_arguments,
+        user=current_user,
+    )
     # E4.2: the project's resolved agent config decides whether this agent may run.
     try:
         resolved = await resolve_for_project(

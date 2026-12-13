@@ -3403,8 +3403,11 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `audit_stream_cursors` | `AuditStreamCursor` | [Fields and constraints](../docs/reference/data-dictionary.md#audit_stream_cursors) |
 | `email_report_preferences` | `EmailReportPreference` | [Fields and constraints](../docs/reference/data-dictionary.md#email_report_preferences) |
 | `email_report_role_policies` | `EmailReportRolePolicy` | [Fields and constraints](../docs/reference/data-dictionary.md#email_report_role_policies) |
+| `mcp_write_approvals` | `McpWriteApproval` | [Fields and constraints](../docs/reference/data-dictionary.md#mcp_write_approvals) |
 
 Migration `0279` stores each member's selected email sections in `email_report_preferences`, keyed by `(project_id, user_id)`. The table also indexes `user_id`. Project role overrides live in `email_report_role_policies`, keyed by `(project_id, role)`. Both tables store their section lists in a required JSONB column named `sections`. Deleting a project removes its rows from both tables, and deleting a user removes their personal selections.
+
+Migration `0280` stores project-scoped, single-use MCP write approvals. Project exports and imports exclude these grants. Subject exports include references to approvals the subject proposed or approved, and erasure removes those grants. Transition audit records follow the settings audit retention policy.
 
 ## Cross-run insights and expected run cadences (migrations 0243 / 0244, W23a)
 

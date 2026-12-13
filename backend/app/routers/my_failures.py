@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Optional, cast
 
 import structlog
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,6 +63,8 @@ from app.services.failed_test_triage_service import (
     TriageError,
     update_triage_status,
 )
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 logger = structlog.get_logger(__name__)
 
@@ -529,6 +531,9 @@ async def reassign_assigned_failure(
     new_assignee_user_id: uuid.UUID = Body(..., embed=True),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Move a FAILED/BROKEN TestCase to a new owner.
 
@@ -544,6 +549,16 @@ async def reassign_assigned_failure(
     whole list. The caller's own list shrinks by one on the next poll.
     """
     try:
+        await enforce_execution_approval(
+            db,
+            approval_id=mcp_approval_id,
+            action="failure.assign",
+            arguments={
+                "test_case_id": str(test_case_id),
+                "new_assignee_user_id": str(new_assignee_user_id),
+            },
+            user=current_user,
+        )
         tc = await reassign_failure(
             db, test_case_id, new_assignee_user_id, current_user,
         )

@@ -1,9 +1,9 @@
 """Notification preference management and history endpoints."""
 import logging
 import uuid
-from typing import Any
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +44,8 @@ from app.services.notification_service import (
     update_preference as update_notification_preference,
     upsert_preference as upsert_notification_preference,
 )
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 logger = logging.getLogger(__name__)
 
@@ -330,6 +332,9 @@ async def update_transition_policy(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)),
     _: User = Depends(require_project_access()),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Create or replace the project's transition-notification policy.
     QA_LEAD+.
@@ -342,6 +347,20 @@ async def update_transition_policy(
         get_effective_policy,
         get_policy_row,
         upsert_policy,
+    )
+
+    # Every writer takes the same project lock, including the no-row-yet case,
+    # so an approved default snapshot cannot race a concurrent first upsert.
+    await db.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="notifications.transition_policy",
+        arguments={
+            "project_id": str(project_id),
+            **payload.model_dump(mode="json"),
+        },
+        user=current_user,
     )
 
     existing = await get_policy_row(db, project_id)

@@ -12269,6 +12269,39 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ConsumeIn
+
+```json
+{
+  "properties": {
+    "action": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Action",
+      "type": "string"
+    },
+    "arguments": {
+      "additionalProperties": true,
+      "title": "Arguments",
+      "type": "object"
+    },
+    "receipt": {
+      "maxLength": 64,
+      "minLength": 64,
+      "title": "Receipt",
+      "type": "string"
+    }
+  },
+  "required": [
+    "action",
+    "arguments",
+    "receipt"
+  ],
+  "title": "ConsumeIn",
+  "type": "object"
+}
+```
+
 ## CreateShareLinkRequest
 
 ```json
@@ -12289,6 +12322,52 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "CreateShareLinkRequest",
+  "type": "object"
+}
+```
+
+## DecisionIn
+
+```json
+{
+  "properties": {
+    "code": {
+      "anyOf": [
+        {
+          "maxLength": 12,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code"
+    },
+    "decision": {
+      "enum": [
+        "approved",
+        "rejected"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "recovery_code": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Recovery Code"
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "title": "DecisionIn",
   "type": "object"
 }
 ```
@@ -18339,6 +18418,36 @@ These are the full generated JSON Schema definitions, including required fields,
     "lower_ms"
   ],
   "title": "ExecutionHistogramBucket",
+  "type": "object"
+}
+```
+
+## ExecutionIn
+
+```json
+{
+  "properties": {
+    "backend_request_id": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Backend Request Id"
+    },
+    "succeeded": {
+      "title": "Succeeded",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "succeeded"
+  ],
+  "title": "ExecutionIn",
   "type": "object"
 }
 ```
@@ -36927,6 +37036,112 @@ These are the full generated JSON Schema definitions, including required fields,
     "model_name"
   ],
   "title": "PromoteModelRequest",
+  "type": "object"
+}
+```
+
+## PromoteReadyCandidate
+
+```json
+{
+  "properties": {
+    "consecutive_passes": {
+      "minimum": 0.0,
+      "title": "Consecutive Passes",
+      "type": "integer"
+    },
+    "fingerprint": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Fingerprint",
+      "type": "string"
+    },
+    "request_id": {
+      "format": "uuid",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "status": {
+      "maxLength": 30,
+      "minLength": 1,
+      "title": "Status",
+      "type": "string"
+    },
+    "test_name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Name"
+    }
+  },
+  "required": [
+    "request_id",
+    "fingerprint",
+    "status",
+    "consecutive_passes"
+  ],
+  "title": "PromoteReadyCandidate",
+  "type": "object"
+}
+```
+
+## PromoteReadyRequest
+
+```json
+{
+  "properties": {
+    "candidates": {
+      "items": {
+        "$ref": "#/components/schemas/PromoteReadyCandidate"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "candidates"
+  ],
+  "title": "PromoteReadyRequest",
+  "type": "object"
+}
+```
+
+## ProposalIn
+
+```json
+{
+  "properties": {
+    "action": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Action",
+      "type": "string"
+    },
+    "arguments": {
+      "additionalProperties": true,
+      "title": "Arguments",
+      "type": "object"
+    }
+  },
+  "required": [
+    "action",
+    "arguments"
+  ],
+  "title": "ProposalIn",
   "type": "object"
 }
 ```

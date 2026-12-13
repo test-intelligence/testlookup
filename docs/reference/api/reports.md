@@ -107,7 +107,7 @@ saved in Settings › Notifications. Each recipient receives an individual
 message. Project members receive their selected sections. Unmatched
 addresses receive a neutral notification.
 
-Source: [backend/app/routers/reports.py:170](../../../backend/app/routers/reports.py#L170).
+Source: [backend/app/routers/reports.py:172](../../../backend/app/routers/reports.py#L172).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -199,7 +199,7 @@ Can the Trends report be emailed right now? The relay saved in Settings ›
 Notifications must be enabled, have a host, and pass the offline egress
 gate (the recipients are judged when sending). Reads nothing of a project.
 
-Source: [backend/app/routers/reports.py:264](../../../backend/app/routers/reports.py#L264).
+Source: [backend/app/routers/reports.py:266](../../../backend/app/routers/reports.py#L266).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -270,7 +270,7 @@ Export Evidence Bundle
 
 Generate and download a ZIP evidence bundle for the given run.
 
-Source: [backend/app/routers/reports.py:401](../../../backend/app/routers/reports.py#L401).
+Source: [backend/app/routers/reports.py:403](../../../backend/app/routers/reports.py#L403).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -368,7 +368,7 @@ E8.4: an AI report nobody has accepted is refused (409) once the review gate
 is enforced, unless the project allows drafts or a QA lead passes
 ``include_unreviewed``; either way it is watermarked and audited.
 
-Source: [backend/app/routers/reports.py:315](../../../backend/app/routers/reports.py#L315).
+Source: [backend/app/routers/reports.py:317](../../../backend/app/routers/reports.py#L317).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -486,14 +486,14 @@ Create Share Link Endpoint
 
 Create a time-limited, public share link for the run report (QA_LEAD).
 
-Source: [backend/app/routers/reports.py:475](../../../backend/app/routers/reports.py#L475).
+Source: [backend/app/routers/reports.py:477](../../../backend/app/routers/reports.py#L477).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-run_id: uuid.UUID, body: CreateShareLinkRequest, db: AsyncSession=Depends(get_db), _role: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), current_user: User=Depends(require_run_access())
+run_id: uuid.UUID, body: CreateShareLinkRequest, db: AsyncSession=Depends(get_db), _role: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), current_user: User=Depends(require_run_access()), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -518,6 +518,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Run Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -583,7 +600,7 @@ List Share Links Endpoint
 
 List all share links for a run.
 
-Source: [backend/app/routers/reports.py:576](../../../backend/app/routers/reports.py#L576).
+Source: [backend/app/routers/reports.py:589](../../../backend/app/routers/reports.py#L589).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -668,7 +685,7 @@ Revoke Share Link Endpoint
 
 Revoke a share link. Creator, project members, and admins can revoke.
 
-Source: [backend/app/routers/reports.py:603](../../../backend/app/routers/reports.py#L603).
+Source: [backend/app/routers/reports.py:616](../../../backend/app/routers/reports.py#L616).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_link_access.<locals>._check`.
 
@@ -733,7 +750,7 @@ Export Trends Report Pdf
 The Trends report as a PDF (any member): the page's KPIs, verdict, daily
 series and suite table for its window, releases and suites. Audited.
 
-Source: [backend/app/routers/reports.py:283](../../../backend/app/routers/reports.py#L283).
+Source: [backend/app/routers/reports.py:285](../../../backend/app/routers/reports.py#L285).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

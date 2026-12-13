@@ -9,6 +9,7 @@ Now the line carries ``user_id``, ``credential_kind`` and, for an API key,
 """
 from __future__ import annotations
 
+import ast
 import uuid
 from pathlib import Path
 
@@ -106,9 +107,14 @@ def test_binding_outside_a_request_changes_nothing():
 
 def test_every_place_that_accepts_a_credential_passes_the_account():
     root = Path(credential_context.__file__).parent
-    calls = [line.strip() for name in ("deps.py", "session_tokens.py")
-             for line in (root / name).read_text().splitlines() if "credential_context.bind(" in line]
-    assert len(calls) == 4 and all("user_id=" in call for call in calls), calls
+    calls = [
+        call
+        for name in ("deps.py", "session_tokens.py")
+        for call in ast.walk(ast.parse((root / name).read_text(encoding="utf-8")))
+        if isinstance(call, ast.Call) and ast.unparse(call.func) == "credential_context.bind"
+    ]
+    assert len(calls) == 4
+    assert all(any(keyword.arg == "user_id" for keyword in call.keywords) for call in calls)
 
 
 # ── where the request came from can be shortened or left out ─────────────────

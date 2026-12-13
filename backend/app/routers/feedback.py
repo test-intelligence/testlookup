@@ -22,9 +22,9 @@ import math
 import time
 import uuid
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,6 +45,8 @@ from app.models.postgres import (
     UserRole
 )
 from app.services import feedback_service
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services import mcp_write_approval_service as mcp_approvals
 
 router = APIRouter(prefix="/api/v1", tags=["Feedback & Training"])
 # US-2.4 — fingerprint → analysis_id bridge for the Failure Analysis page's
@@ -334,7 +336,18 @@ async def submit_feedback(
     body: FeedbackRequest,
     db: AsyncSession = Depends(get_db),
     current_user=Depends(get_current_active_user),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
+    if mcp_approval_id is not None:
+        await enforce_execution_approval(
+            db,
+            approval_id=mcp_approval_id,
+            action="classification.correct",
+            arguments={"analysis_id": str(analysis_id), **body.model_dump(mode="json", exclude_none=True)},
+            user=current_user,
+        )
     result = await feedback_service.submit_feedback(db, analysis_id, body, current_user)
     await db.commit()
     # AFTER the commit. Evicting from inside the staged service lets a
@@ -440,6 +453,9 @@ async def record_fix_outcome(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
     _: User = Depends(require_project_access()),
+    mcp_approval_id: Annotated[
+        Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)
+    ] = None,
 ):
     """Record a fix outcome for a fingerprint.
 
@@ -452,6 +468,16 @@ async def record_fix_outcome(
     correction-role rule in ``feedback_service`` sets for anything that plants
     a label (S-D-7: any member used to be able to write one).
     """
+    await enforce_execution_approval(
+        db,
+        approval_id=mcp_approval_id,
+        action="classification.outcome",
+        arguments={
+            "project_id": str(project_id),
+            **body.model_dump(mode="json", exclude_none=True),
+        },
+        user=current_user,
+    )
     result = await feedback_service.record_fix_outcome(
         db,
         project_id,

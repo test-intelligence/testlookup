@@ -14,6 +14,7 @@ which reads as "the system".
 from __future__ import annotations
 
 import contextvars
+import hashlib
 import uuid
 from typing import Optional
 
@@ -23,6 +24,15 @@ KIND_API_KEY = "api_key"
 #: ``(kind, credential id)``; the id is the API key's id, and empty for a session.
 REQUEST_CREDENTIAL_CTX: contextvars.ContextVar[Optional[tuple[str, Optional[uuid.UUID]]]] = (
     contextvars.ContextVar("request_credential", default=None)
+)
+
+#: A stable, non-secret description of the credential scope for this request.
+#: Sessions use their refresh-token family (falling back to the access-token
+#: jti for old tokens); API keys use their id, project binding and scopes.  The
+#: raw value never enters an approval or audit row -- callers use
+#: :func:`scope_digest` instead.
+REQUEST_CREDENTIAL_SCOPE_CTX: contextvars.ContextVar[Optional[str]] = (
+    contextvars.ContextVar("request_credential_scope", default=None)
 )
 
 
@@ -43,9 +53,16 @@ def open_request() -> dict[str, str]:
     return holder
 
 
-def bind(kind: str, credential_id: Optional[uuid.UUID] = None, user_id: object = None) -> None:
+def bind(
+    kind: str,
+    credential_id: Optional[uuid.UUID] = None,
+    user_id: object = None,
+    *,
+    scope_identity: Optional[str] = None,
+) -> None:
     """Record the credential that authenticated this request, and whose it is."""
     REQUEST_CREDENTIAL_CTX.set((kind, credential_id))
+    REQUEST_CREDENTIAL_SCOPE_CTX.set(scope_identity)
     holder = REQUEST_PRINCIPAL_CTX.get()
     if holder is None:
         return
@@ -59,3 +76,16 @@ def bind(kind: str, credential_id: Optional[uuid.UUID] = None, user_id: object =
 
 def current() -> Optional[tuple[str, Optional[uuid.UUID]]]:
     return REQUEST_CREDENTIAL_CTX.get()
+
+
+def scope_digest() -> Optional[str]:
+    """SHA-256 of this request's credential scope, or ``None`` when unbound.
+
+    Approval records compare this digest instead of storing bearer-token,
+    session or API-key material.  A missing binding fails closed in the MCP
+    approval service.
+    """
+    identity = REQUEST_CREDENTIAL_SCOPE_CTX.get()
+    if not identity:
+        return None
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()

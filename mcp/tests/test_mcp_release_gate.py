@@ -1,8 +1,8 @@
 """W18 DEV-01: ``get_release_gate`` returns a release's gate verdict as data.
 
 A name resolves to the id first; never-evaluated is ``evaluated: false`` (not a
-verdict); ``evaluate=True`` POSTs the evaluate route; an HTTP error is the tools'
-``{ok: false}`` shape.
+verdict); an approved ``evaluate=True`` POSTs the evaluate route; an HTTP error
+is the tools' ``{ok: false}`` shape.
 """
 from __future__ import annotations
 
@@ -45,6 +45,8 @@ def _status_error(code, detail="This release has not been evaluated yet"):
 
 
 def _tool(monkeypatch, gate=GATE, missing=False):
+    import write_approval
+
     calls = []
 
     async def _get(path, params=None):
@@ -61,6 +63,11 @@ def _tool(monkeypatch, gate=GATE, missing=False):
 
     monkeypatch.setattr(client, "get", _get)
     monkeypatch.setattr(client, "post", _post)
+
+    async def _approved(*, dispatch, **_kwargs):
+        return await dispatch({"X-MCP-Write-Approval": "approved"})
+
+    monkeypatch.setattr(write_approval, "approved", _approved)
     mcp = _FakeMCP()
     release.register(mcp)
     return calls, mcp.tools["get_release_gate"]

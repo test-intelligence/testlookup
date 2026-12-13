@@ -1,6 +1,7 @@
 {
   "approve_quarantine": {
     "params": [
+      "approval_id",
       "notes",
       "quarantine_duration_days",
       "request_id"
@@ -11,6 +12,7 @@
   },
   "assign_failure": {
     "params": [
+      "approval_id",
       "new_assignee_user_id",
       "test_case_id"
     ],
@@ -58,6 +60,7 @@
   },
   "correct_classification": {
     "params": [
+      "approval_id",
       "comment",
       "corrected_category",
       "corrected_root_cause",
@@ -104,6 +107,7 @@
   },
   "create_share_link": {
     "params": [
+      "approval_id",
       "confirm",
       "expires_days",
       "layout",
@@ -126,6 +130,7 @@
   },
   "generate_compliance_pack": {
     "params": [
+      "approval_id",
       "notes",
       "release_id",
       "retention_days"
@@ -349,6 +354,7 @@
   },
   "get_release_gate": {
     "params": [
+      "approval_id",
       "evaluate",
       "project",
       "release"
@@ -456,6 +462,7 @@
   "invoke_agent": {
     "params": [
       "agent_id",
+      "approval_id",
       "config_overrides",
       "idempotency_key",
       "mode",
@@ -630,6 +637,7 @@
   },
   "promote_ready_quarantines": {
     "params": [
+      "approval_id",
       "dry_run",
       "project_id"
     ],
@@ -654,6 +662,7 @@
   },
   "record_fix_outcome": {
     "params": [
+      "approval_id",
       "comment",
       "fingerprint",
       "outcome",
@@ -676,6 +685,7 @@
   },
   "reject_quarantine": {
     "params": [
+      "approval_id",
       "notes",
       "request_id"
     ],
@@ -685,6 +695,7 @@
   },
   "release_quarantine": {
     "params": [
+      "approval_id",
       "reason",
       "request_id"
     ],
@@ -717,6 +728,7 @@
   },
   "set_transition_policy": {
     "params": [
+      "approval_id",
       "consecutive_failure_threshold",
       "enabled_events",
       "per_run_events_enabled",

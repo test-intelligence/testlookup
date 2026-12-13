@@ -113,6 +113,7 @@ const MyFailuresPage = lazy(() => import('@/pages/MyFailuresPage'))
 const SummaryReportPage = lazy(() => import('@/pages/SummaryReportPage'))
 const ChatPage = lazy(() => import('@/pages/ChatPage'))
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'))
+const McpWriteApprovalPage = lazy(() => import('@/pages/McpWriteApprovalPage'))
 
 // The chart gallery (`/__charts`) is the visual-regression harness's subject
 // and exists in DEVELOPMENT builds only. `import.meta.env.DEV` is a build-time
@@ -197,6 +198,8 @@ const appRoutes: AppRoute[] = [
   { path: 'live', component: LiveExecutionPage },
   { path: 'my-failures', component: MyFailuresPage },
   { path: 'reports/summary', component: SummaryReportPage },
+  // Locator-only handoff from MCP; no navigation item and no approval proof in the URL.
+  { path: 'mcp-approvals/:approvalId', component: McpWriteApprovalPage },
   // Profile is accessible to ALL authenticated roles
   { path: 'settings/profile', component: ProfilePage },
   // Personal notification preferences: every role (UX redesign P1).
@@ -386,7 +389,7 @@ export default function App() {
           {/* HON-09: an unknown path is "Page not found" inside the shell, with
               the URL as typed; `/audit` (linked, never routed) forwards to
               Activity. It used to redirect every unknown path to /overview. */}
-          <Route path="*" element={<UnmatchedPath />} />
+          <Route path="*" element={renderLazyRoute(UnmatchedPath)} />
         </Route>
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>

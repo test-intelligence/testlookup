@@ -68,6 +68,7 @@ from app.routers import (
     live,
     llm_cost_budget as llm_cost_budget_router,
     metrics,
+    mcp_write_approvals,
     mfa,
     ml_training,
     my_failures,
@@ -210,6 +211,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     run_observability.router,
     integrations.router,
     notifications.router,
+    mcp_write_approvals.router,
     app_settings.router,
     # W04 AIC-05: GET /settings/ai/ml/status, POST /settings/ai/ml/retrain. Right
     # after app_settings.router; both paths end in literals under the literal

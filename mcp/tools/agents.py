@@ -27,6 +27,7 @@ from typing import Any
 import client as api  # type: ignore[import]
 import review_notice  # type: ignore[import]
 import untrusted  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 #: Agents that can be invoked on their own. Mirrors the backend registry; see the module docstring.
 INVOKABLE_AGENT_IDS: frozenset[str] = frozenset({
@@ -158,6 +159,14 @@ def invoke_body(
     return body
 
 
+def _marked_json(value: Any) -> list[str]:
+    """A bounded JSON code block inside the untrusted-content delimiter."""
+    text = untrusted.neutralise(json.dumps(value, indent=2, default=str))
+    if len(text) > _MAX_OUTPUT_CHARS:
+        text = text[: _MAX_OUTPUT_CHARS - 1] + "…"
+    return [untrusted.OPEN, "```json", text, "```", untrusted.CLOSE]
+
+
 def render_invocation(data: Any) -> str:
     """An invocation's status, output and review state."""
     if not isinstance(data, dict):
@@ -176,23 +185,13 @@ def render_invocation(data: Any) -> str:
         lines.append(f"**Input:** inline (sha256 {str(data.get('input_sha256') or '?')[:12]})")
         stored = data.get("input")
         if isinstance(stored, dict):
-            # Uploaded text inside a fenced block: a backtick in it must not close the fence.
-            rendered_input = untrusted.neutralise(json.dumps(stored, indent=2, default=str))
-            if len(rendered_input) > _MAX_OUTPUT_CHARS:
-                rendered_input = rendered_input[: _MAX_OUTPUT_CHARS - 1] + "…"
-            lines += ["", "### Stored input (redacted)", "```json", rendered_input, "```"]
+            lines += ["", "### Stored input (redacted)", *_marked_json(stored)]
     snapshot = data.get("config_snapshot")
     if isinstance(snapshot, dict):
-        rendered_snapshot = json.dumps(snapshot, indent=2, default=str)
-        if len(rendered_snapshot) > _MAX_OUTPUT_CHARS:
-            rendered_snapshot = rendered_snapshot[: _MAX_OUTPUT_CHARS - 1] + "…"
-        lines += ["", "### Frozen configuration", "```json", rendered_snapshot, "```"]
+        lines += ["", "### Frozen configuration", *_marked_json(snapshot)]
     output = data.get("output")
     if output is not None:
-        text = untrusted.neutralise(json.dumps(output, indent=2, default=str))
-        if len(text) > _MAX_OUTPUT_CHARS:
-            text = text[: _MAX_OUTPUT_CHARS - 1] + "…"
-        lines += ["", "### Output", "```json", text, "```"]
+        lines += ["", "### Output", *_marked_json(output)]
     elif data.get("status") == "in_progress":
         lines.append("\nStill running: poll again with get_agent_invocation.")
     lines.extend(review_notice.review_lines(data))
@@ -232,6 +231,7 @@ def register(mcp) -> None:  # noqa: ANN001
         config_overrides: dict[str, Any] | None = None,
         payload: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
+        approval_id: str | None = None,
     ) -> dict:
         """
         SIDE EFFECT: run one agent on a stored test run. It spends the project's
@@ -270,6 +270,7 @@ def register(mcp) -> None:  # noqa: ANN001
             config_overrides: Optional backend-validated tighten-only override document.
             payload: Optional inline input (InlineSummaryInputV1 for agent.summary.v1; see get_agent).
             idempotency_key: Pass the key from an earlier call to retry it safely.
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         try:
             body = invoke_body(agent_id, project_id, test_run_id, mode, config_overrides, payload)
@@ -277,13 +278,30 @@ def register(mcp) -> None:  # noqa: ANN001
             return {"ok": False, "error": str(exc)}
         key = idempotency_key or str(uuid.uuid4())
         try:
-            data = await api.post(
-                api.path("/api/v1/agents/{agent_id}/invoke", agent_id=agent_id),
-                json_body=body,
-                extra_headers={"Idempotency-Key": key},
+            arguments: dict[str, Any] = {
+                "agent_id": agent_id,
+                "project_id": project_id,
+                "test_run_id": test_run_id,
+                "mode": mode,
+            }
+            if config_overrides is not None:
+                arguments["config_overrides"] = config_overrides
+            if payload is not None:
+                arguments["payload"] = payload
+            data = await write_approval.approved(
+                action="agent.invoke",
+                arguments=arguments,
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path("/api/v1/agents/{agent_id}/invoke", agent_id=agent_id),
+                    json_body=body,
+                    extra_headers={**approval_headers, "Idempotency-Key": key},
+                ),
             )
         except Exception as exc:
             return {**api.error_payload(exc), "idempotency_key": key}
+        if write_approval.is_handoff(data):
+            return {**data, "idempotency_key": key}
         data = data or {}
         return {
             "ok": True,

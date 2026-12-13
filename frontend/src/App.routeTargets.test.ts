@@ -170,7 +170,7 @@ describe('Playwright route targets resolve to declared routes', () => {
 describe('the in-shell catch-all (HON-09)', () => {
   it('renders the not-found page, not a redirect to /overview', () => {
     // Exactly one `path="*"` route renders UnmatchedPath (inside AppLayout).
-    expect(APP_SOURCE.match(/<Route path="\*" element=\{<UnmatchedPath \/>\} \/>/g)).toHaveLength(1)
+    expect(APP_SOURCE.match(/<Route path="\*" element=\{renderLazyRoute\(UnmatchedPath\)\} \/>/g)).toHaveLength(1)
     // The outer, out-of-shell catch-all may still redirect; the in-shell one
     // may not. Every unknown path is matched by `/*` (AppLayout) first, so a
     // second `*` → /overview inside it would be the old behaviour back.

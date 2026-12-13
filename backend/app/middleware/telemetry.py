@@ -30,7 +30,7 @@ import structlog
 
 from app.core import credential_context
 from app.core.config import settings
-from app.core.credential_context import REQUEST_CREDENTIAL_CTX
+from app.core.credential_context import REQUEST_CREDENTIAL_CTX, REQUEST_CREDENTIAL_SCOPE_CTX
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
@@ -117,6 +117,7 @@ class TelemetryMiddleware(BaseHTTPMiddleware):
         # No credential has been accepted yet: an audit row written before
         # authentication (a failed sign-in) records none.
         REQUEST_CREDENTIAL_CTX.set(None)
+        REQUEST_CREDENTIAL_SCOPE_CTX.set(None)
         # Filled by the auth layer when it accepts a credential; read below for
         # the access-log line. Ids only: no name and no e-mail address.
         principal = credential_context.open_request()

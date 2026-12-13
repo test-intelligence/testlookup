@@ -522,19 +522,27 @@ async def patch(path: ApiPath, json_body: Optional[dict] = None) -> Any:
     return resp.json()
 
 
-async def put(path: ApiPath, json_body: Optional[dict] = None) -> Any:
+async def put(
+    path: ApiPath,
+    json_body: Optional[dict] = None,
+    extra_headers: Optional[dict] = None,
+) -> Any:
     """PUT helper — used by config upserts (feature flags, quotas)."""
     _refuse_write_in_read_only("PUT", path)
     client = _get_client()
     path = _checked_path(client, path)
     headers, caller_scoped = await _auth_context()
-    resp = await client.put(path, json=json_body, headers=headers)
+    resp = await client.put(
+        path, json=json_body, headers=_with_extra_headers(headers, extra_headers)
+    )
 
     if resp.status_code == 401 and not caller_scoped and settings.username:
         global _stdio_access_token
         _stdio_access_token = None
         headers, _ = await _auth_context()
-        resp = await client.put(path, json=json_body, headers=headers)
+        resp = await client.put(
+            path, json=json_body, headers=_with_extra_headers(headers, extra_headers)
+        )
 
     _raise_for_status(resp)
     if resp.status_code == 204 or not resp.content:

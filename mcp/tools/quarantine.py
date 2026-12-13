@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 import client as api  # type: ignore[import]
 import untrusted  # type: ignore[import]
+import write_approval  # type: ignore[import]
 
 # Bulk-release safety cap for promote_ready_quarantines (US-14.1).
 PROMOTE_BATCH_CAP = 10
@@ -133,7 +134,8 @@ def register(mcp) -> None:  # noqa: ANN001
         request_id: str,
         notes: Optional[str] = None,
         quarantine_duration_days: Optional[int] = None,
-    ) -> str:
+        approval_id: Optional[str] = None,
+    ) -> str | dict:
         """
         Approve a flaky-test quarantine proposal. QA_LEAD+ required.
 
@@ -146,6 +148,7 @@ def register(mcp) -> None:  # noqa: ANN001
             request_id: The quarantine request UUID to approve.
             notes: Human justification recorded on the audit trail.
             quarantine_duration_days: Override the default 14-day window.
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         body: dict = {}
         if notes is not None:
@@ -153,12 +156,24 @@ def register(mcp) -> None:  # noqa: ANN001
         if quarantine_duration_days is not None:
             body["quarantine_duration_days"] = quarantine_duration_days
         try:
-            row = await api.post(
-                api.path("/api/v1/quarantine/{request_id}/approve", request_id=api.uuid_id(request_id)),
-                json_body=body,
+            arguments = {"request_id": request_id, **body}
+            row = await write_approval.approved(
+                action="quarantine.approve",
+                arguments=arguments,
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path(
+                        "/api/v1/quarantine/{request_id}/approve",
+                        request_id=api.uuid_id(request_id),
+                    ),
+                    json_body=body,
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return f"❌ Failed to approve: {api.error_text(exc)}"
+        if write_approval.is_handoff(row):
+            return row
         return (
             f"✅ Quarantine approved for {untrusted.inline(row.get('test_name'), limit=80, missing=request_id)}\n"
             f"- Status: **{row['status']}**\n"
@@ -170,7 +185,8 @@ def register(mcp) -> None:  # noqa: ANN001
     async def reject_quarantine(
         request_id: str,
         notes: Optional[str] = None,
-    ) -> str:
+        approval_id: Optional[str] = None,
+    ) -> str | dict:
         """
         Reject a flaky-test quarantine proposal. QA_LEAD+ required.
 
@@ -182,17 +198,30 @@ def register(mcp) -> None:  # noqa: ANN001
         Args:
             request_id: The quarantine request UUID to reject.
             notes: Reason for the rejection — lands in the audit trail.
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         body: dict = {}
         if notes is not None:
             body["notes"] = notes
         try:
-            row = await api.post(
-                api.path("/api/v1/quarantine/{request_id}/reject", request_id=api.uuid_id(request_id)),
-                json_body=body,
+            arguments = {"request_id": request_id, **body}
+            row = await write_approval.approved(
+                action="quarantine.reject",
+                arguments=arguments,
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path(
+                        "/api/v1/quarantine/{request_id}/reject",
+                        request_id=api.uuid_id(request_id),
+                    ),
+                    json_body=body,
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return f"❌ Failed to reject: {api.error_text(exc)}"
+        if write_approval.is_handoff(row):
+            return row
         return f"Quarantine rejected for {untrusted.inline(row.get('test_name'), limit=80, missing=request_id)}."
 
     # ── Write path (PMF US-14.1) ───────────────────────────────────────────
@@ -270,7 +299,9 @@ def register(mcp) -> None:  # noqa: ANN001
         }
 
     @mcp.tool()
-    async def release_quarantine(request_id: str, reason: str) -> dict:
+    async def release_quarantine(
+        request_id: str, reason: str, approval_id: Optional[str] = None,
+    ) -> dict:
         """
         SIDE EFFECT: ends an active quarantine early — the test returns to
         normal rotation and counts against release gates again immediately.
@@ -285,14 +316,26 @@ def register(mcp) -> None:  # noqa: ANN001
                 list_quarantine_requests or promote_ready_quarantines).
             reason: Why the quarantine is being released (e.g. "fix for
                 flaky wait merged in #123") — recorded as reviewer notes.
+            approval_id: Browser-approved handoff id returned by the first call.
         """
         try:
-            row = await api.post(
-                api.path("/api/v1/quarantine/{request_id}/release", request_id=api.uuid_id(request_id)),
-                json_body={"notes": reason},
+            row = await write_approval.approved(
+                action="quarantine.release",
+                arguments={"request_id": request_id, "reason": reason},
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path(
+                        "/api/v1/quarantine/{request_id}/release",
+                        request_id=api.uuid_id(request_id),
+                    ),
+                    json_body={"notes": reason},
+                    extra_headers=approval_headers,
+                ),
             )
         except Exception as exc:
             return api.error_payload(exc)
+        if write_approval.is_handoff(row):
+            return row
         return {
             "ok": True,
             "action": "released",
@@ -306,6 +349,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def promote_ready_quarantines(
         project_id: str,
         dry_run: bool = True,
+        approval_id: Optional[str] = None,
     ) -> dict:
         """
         Release quarantined tests that are ready to return to rotation.
@@ -316,14 +360,15 @@ def register(mcp) -> None:  # noqa: ANN001
 
         With dry_run=True (the default) this only LISTS the candidates —
         no side effects. Review the list with the user before re-running
-        with dry_run=False, which releases at most 10 per call (each
-        release is reported individually; failures don't stop the batch).
+        with dry_run=False, which atomically releases at most 10 per call.
+        If any reviewed target changes, the whole batch is refused for a new review.
         Requires QA_LEAD+; every release is audit-logged server-side.
 
         Args:
             project_id: Project UUID to scan.
             dry_run: True = report candidates only; False = release them
                 (capped at 10 per call).
+            approval_id: Browser-approved handoff id returned by the first non-dry-run call.
         """
         try:
             rows, live_total = await api.get_with_total(
@@ -368,28 +413,49 @@ def register(mcp) -> None:  # noqa: ANN001
                 ),
             }
 
-        results = []
-        for entry in listing:
-            try:
-                row = await api.post(
-                    api.path("/api/v1/quarantine/{request_id}/release", request_id=api.uuid_id(entry['request_id'])),
-                    json_body={
-                        "notes": (
-                            "Promoted out of quarantine: reached the "
-                            "consecutive-pass threshold (via MCP "
-                            "promote_ready_quarantines)."
-                        )
-                    },
-                )
-                results.append(
-                    {**entry, "released": True, "status": row.get("status")}
-                )
-            except Exception as exc:
-                results.append({**entry, "released": False, **api.error_payload(exc)})
+        if not listing:
+            return {
+                "ok": True,
+                "dry_run": False,
+                "results": [],
+                "count": 0,
+                "note": "No quarantines are currently ready to promote; nothing changed.",
+            }
+
+        approval_arguments = {
+            "project_id": project_id,
+            "candidates": [
+                {
+                    "request_id": entry["request_id"],
+                    "test_name": entry["test_name"],
+                    "fingerprint": entry["fingerprint"],
+                    "status": entry["status"],
+                    "consecutive_passes": entry["consecutive_passes"],
+                }
+                for entry in listing
+            ],
+        }
+        try:
+            promoted = await write_approval.approved(
+                action="quarantine.promote",
+                arguments=approval_arguments,
+                approval_id=approval_id,
+                dispatch=lambda approval_headers: api.post(
+                    api.path("/api/v1/quarantine/promote-ready"),
+                    json_body=approval_arguments,
+                    extra_headers=approval_headers,
+                ),
+            )
+        except Exception as exc:
+            return api.error_payload(exc)
+        if write_approval.is_handoff(promoted):
+            return promoted
+        promoted = promoted if isinstance(promoted, dict) else {}
+        results = promoted.get("results") if isinstance(promoted.get("results"), list) else []
         return {
-            "ok": all(r.get("released") for r in results) if results else True,
+            "ok": True,
             "dry_run": False,
-            "released_count": sum(1 for r in results if r.get("released")),
+            "released_count": len(results),
             "remaining_ready": max(0, total_ready - len(listing)),
             "results": results,
         }

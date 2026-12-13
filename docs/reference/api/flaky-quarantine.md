@@ -20,7 +20,7 @@ Sends a content-hash ``ETag`` and honours ``If-None-Match`` with 304 so
 CI can poll cheaply. Empty when the ``flaky_auto_quarantine`` feature
 flag is off (quarantine isn't enforced anywhere in that state).
 
-Source: [backend/app/routers/flaky_quarantine.py:346](../../../backend/app/routers/flaky_quarantine.py#L346).
+Source: [backend/app/routers/flaky_quarantine.py:436](../../../backend/app/routers/flaky_quarantine.py#L436).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -119,7 +119,7 @@ The project's quarantine lifecycle policy. A missing row means the
 code defaults apply (SLA 14d, no auto-defect, no auto-promote, promote
 after 20 passes, detection floor 20% over 10 runs).
 
-Source: [backend/app/routers/flaky_quarantine.py:435](../../../backend/app/routers/flaky_quarantine.py#L435).
+Source: [backend/app/routers/flaky_quarantine.py:525](../../../backend/app/routers/flaky_quarantine.py#L525).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -206,7 +206,7 @@ W09 FLK-02: records ``quarantine_policy.updated`` on this session
 project's row; a PUT that changes nothing on an existing row records
 nothing. ``before`` is the stored row, or the effective defaults.
 
-Source: [backend/app/routers/flaky_quarantine.py:474](../../../backend/app/routers/flaky_quarantine.py#L474).
+Source: [backend/app/routers/flaky_quarantine.py:564](../../../backend/app/routers/flaky_quarantine.py#L564).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -305,7 +305,7 @@ Non-admin callers see only projects they're members of. Admins see
 everything. The ``status_filter`` parameter accepts any value from
 ``FlakyQuarantineStatus``.
 
-Source: [backend/app/routers/flaky_quarantine.py:118](../../../backend/app/routers/flaky_quarantine.py#L118).
+Source: [backend/app/routers/flaky_quarantine.py:134](../../../backend/app/routers/flaky_quarantine.py#L134).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -439,7 +439,7 @@ Create Proposal
 
 Manually propose a test for quarantine. QA_LEAD+ only.
 
-Source: [backend/app/routers/flaky_quarantine.py:235](../../../backend/app/routers/flaky_quarantine.py#L235).
+Source: [backend/app/routers/flaky_quarantine.py:297](../../../backend/app/routers/flaky_quarantine.py#L297).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -520,13 +520,110 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/quarantine/promote-ready`
+
+Promote Ready Quarantines
+
+Atomically release one browser-approved batch of ready quarantines.
+
+Source: [backend/app/routers/flaky_quarantine.py:234](../../../backend/app/routers/flaky_quarantine.py#L234).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+body: PromoteReadyRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db), mcp_approval_id: uuid.UUID=Header(..., alias=mcp_approvals.EXECUTION_HEADER)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "promote_ready_quarantines_api_v1_quarantine_promote_ready_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "X-Mcp-Write-Approval",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/PromoteReadyRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+{'released_count': len(rows), 'results': [{'request_id': str(row.id), 'test_name': row.test_name, 'fingerprint': row.test_fingerprint, 'status': row.status, 'released': True} for row in rows]}
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
 ## GET `/api/v1/quarantine/stats`
 
 Get Quarantine Stats
 
 Return status counts for the UI header.
 
-Source: [backend/app/routers/flaky_quarantine.py:178](../../../backend/app/routers/flaky_quarantine.py#L178).
+Source: [backend/app/routers/flaky_quarantine.py:194](../../../backend/app/routers/flaky_quarantine.py#L194).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -657,7 +754,7 @@ Get Quarantine Request
 
 
 
-Source: [backend/app/routers/flaky_quarantine.py:218](../../../backend/app/routers/flaky_quarantine.py#L218).
+Source: [backend/app/routers/flaky_quarantine.py:280](../../../backend/app/routers/flaky_quarantine.py#L280).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -744,14 +841,14 @@ Approve Quarantine
 
 
 
-Source: [backend/app/routers/flaky_quarantine.py:273](../../../backend/app/routers/flaky_quarantine.py#L273).
+Source: [backend/app/routers/flaky_quarantine.py:335](../../../backend/app/routers/flaky_quarantine.py#L335).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `governance_by_a_person`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-request_id: uuid.UUID, payload: QuarantineDecisionRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db)
+request_id: uuid.UUID, payload: QuarantineDecisionRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -777,6 +874,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Request Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -842,14 +956,14 @@ Reject Quarantine
 
 
 
-Source: [backend/app/routers/flaky_quarantine.py:302](../../../backend/app/routers/flaky_quarantine.py#L302).
+Source: [backend/app/routers/flaky_quarantine.py:379](../../../backend/app/routers/flaky_quarantine.py#L379).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-request_id: uuid.UUID, payload: QuarantineDecisionRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db)
+request_id: uuid.UUID, payload: QuarantineDecisionRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -874,6 +988,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Request Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
@@ -939,14 +1070,14 @@ Release Quarantine
 
 
 
-Source: [backend/app/routers/flaky_quarantine.py:541](../../../backend/app/routers/flaky_quarantine.py#L541).
+Source: [backend/app/routers/flaky_quarantine.py:631](../../../backend/app/routers/flaky_quarantine.py#L631).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-request_id: uuid.UUID, payload: QuarantineDecisionRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db)
+request_id: uuid.UUID, payload: QuarantineDecisionRequest, current_user: User=Depends(require_role(UserRole.QA_LEAD, allow_project_key=True)), db: AsyncSession=Depends(get_db), mcp_approval_id: Annotated[Optional[uuid.UUID], Header(alias=mcp_approvals.EXECUTION_HEADER)]=None
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -971,6 +1102,23 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Request Id",
         "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-MCP-Write-Approval",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Mcp-Write-Approval"
       }
     },
     {
