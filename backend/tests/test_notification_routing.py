@@ -288,7 +288,10 @@ async def test_send_to_team_channel_never_raises():
             "title", "body", "test.newly_failing", {},
         )
     assert status == "failed"
-    assert "webhook down" in (err or "")
+    assert err == (
+        "teams delivery failed: exception_type=RuntimeError status_code=unavailable "
+        "origin=https://hooks.example"
+    )
 
 
 # ── Audit log write never breaks dispatch ───────────────────────────────────

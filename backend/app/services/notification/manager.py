@@ -29,6 +29,7 @@ from app.models.postgres import (
 from app.services import notification_webhook_secret as webhook_secret
 from app.services.webhook_diagnostics import paused_notification_body
 from app.services.notification import email_service, report_content, slack_service, teams_service
+from app.services.notification.egress import safe_outbound_failure
 
 logger = logging.getLogger(__name__)
 
@@ -403,6 +404,7 @@ async def _dispatch_to_channel(
     shared engine pool and asyncpg raises "another operation is in progress".
     The caller resolves the config once and threads it through here.
     """
+    destination: Optional[str] = None
     try:
         if pref.channel == NotificationChannel.EMAIL:
             to = pref.email_override or user_email
@@ -433,6 +435,7 @@ async def _dispatch_to_channel(
             )
             if not webhook_url:
                 return "failed", "No Slack webhook URL configured"
+            destination = webhook_url
             await slack_service.send_notification(
                 webhook_url=webhook_url,
                 title=title,
@@ -449,6 +452,7 @@ async def _dispatch_to_channel(
             )
             if not webhook_url:
                 return "failed", "No Teams webhook URL configured"
+            destination = webhook_url
             await teams_service.send_notification(
                 webhook_url=webhook_url,
                 title=title,
@@ -462,13 +466,16 @@ async def _dispatch_to_channel(
         return "sent", None
 
     except Exception as exc:  # noqa: BLE001
+        failure = safe_outbound_failure(pref.channel, destination, exc)
         logger.warning(
-            "Notification delivery failed channel=%s event=%s: %s",
-            pref.channel,
-            event_type.value,
-            exc,
+            "notification_delivery_failed channel=%s exception_type=%s "
+            "status_code=%s origin=%s",
+            failure.channel,
+            failure.exception_type,
+            failure.status_code,
+            failure.origin,
         )
-        return "failed", str(exc)
+        return "failed", failure.detail
 
 
 def _build_notification_plans(
@@ -1248,8 +1255,11 @@ async def relay_pending_notification_deliveries(
         row: NotificationLog,
         route: dict[str, Any],
     ) -> tuple[str, Optional[str]]:
+        channel_name = str(route.get("channel_type") or "unknown")
+        destination: Optional[str] = None
         try:
             channel = NotificationChannel(str(route.get("channel_type")))
+            channel_name = channel.value
             target = str(route.get("target") or "")
             if not target:
                 return "failed", "Notification delivery target is missing"
@@ -1290,6 +1300,7 @@ async def relay_pending_notification_deliveries(
                 # an explicit route's target per subscription. Neither is the
                 # deployment's own, so only the exact private-origin list can
                 # authorize private delivery; the deployment-wide list cannot.
+                destination = target
                 await slack_service.send_notification(
                     webhook_url=target,
                     title=title,
@@ -1300,6 +1311,7 @@ async def relay_pending_notification_deliveries(
                     deployment_wide=False,
                 )
             elif channel == NotificationChannel.TEAMS:
+                destination = target
                 await teams_service.send_notification(
                     webhook_url=target,
                     title=title,
@@ -1311,13 +1323,16 @@ async def relay_pending_notification_deliveries(
                 )
             return "sent", None
         except Exception as exc:  # noqa: BLE001
+            failure = safe_outbound_failure(channel_name, destination, exc)
             logger.warning(
-                "Snapshotted notification delivery failed route=%s event=%s: %s",
-                route.get("team_name"),
-                row.event_type,
-                exc,
+                "snapshotted_notification_delivery_failed channel=%s "
+                "exception_type=%s status_code=%s origin=%s",
+                failure.channel,
+                failure.exception_type,
+                failure.status_code,
+                failure.origin,
             )
-            return "failed", str(exc)
+            return "failed", failure.detail
 
     async def _stage_team_fallback(
         db,

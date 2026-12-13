@@ -221,10 +221,13 @@ async def test_an_offline_webhook_is_posted_through_the_pinned_client(monkeypatc
     monkeypatch.setattr(settings, "WEBHOOK_PRIVATE_ALLOWED_ORIGINS", "http://hooks.internal")
     monkeypatch.setattr(egress, "host_is_local", lambda host: True)  # the gate saw on-box
     monkeypatch.setattr(llm_egress.socket, "getaddrinfo", _answers(PUBLIC))  # the connect sees public
-    with pytest.raises(OffBoxTargetError):
+    with pytest.raises(egress.OutboundDeliveryError) as refused:
         await slack_service.send_notification(
             "http://hooks.internal/services/x", "t", "b", "test_failed",
         )
+    assert refused.value.failure.exception_type == OffBoxTargetError.__name__
+    assert refused.value.failure.origin == "http://hooks.internal"
+    assert "/services/x" not in str(refused.value)
 
 
 def test_the_allow_listed_deployment_host_keeps_the_public_client(monkeypatch):

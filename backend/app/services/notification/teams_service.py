@@ -152,7 +152,7 @@ async def send_notification(
 ) -> None:
     """
     POST an Adaptive Card to a Microsoft Teams incoming webhook URL.
-    Raises httpx.HTTPStatusError on non-2xx response.
+    Raises a credential-safe ``OutboundDeliveryError`` when delivery fails.
 
     ``deployment_wide`` is True only for the deployment's own webhook, the
     global Teams setting an admin configures. Only that one may use
@@ -171,24 +171,30 @@ async def send_notification(
     meta = metadata or {}
     payload = _build_adaptive_card(title, body, event_type, meta)
 
-    from app.services.notification.egress import delivery_http_client
-
-    # Offline, pinned to the on-box address the gate approved (re-audit N8).
-    client = delivery_http_client(webhook_url, deployment_wide=deployment_wide)
-    headers = {"X-TestLookup-Delivery": delivery_id} if delivery_id else None
-    from app.core.http_client import bounded_request
-
-    # The receiver is an address a user typed: keep an acknowledgement's worth
-    # of its answer and no more.
-    response = await bounded_request(
-        client,
-        "POST",
-        webhook_url,
-        json=payload,
-        headers=headers,
-        timeout=10.0,
-        follow_redirects=False,
+    from app.services.notification.egress import (
+        delivery_http_client,
+        outbound_delivery_error,
     )
-    response.raise_for_status()
+
+    try:
+        # Offline, pinned to the on-box address the gate approved (re-audit N8).
+        client = delivery_http_client(webhook_url, deployment_wide=deployment_wide)
+        headers = {"X-TestLookup-Delivery": delivery_id} if delivery_id else None
+        from app.core.http_client import bounded_request
+
+        # The receiver is an address a user typed: keep an acknowledgement's worth
+        # of its answer and no more.
+        response = await bounded_request(
+            client,
+            "POST",
+            webhook_url,
+            json=payload,
+            headers=headers,
+            timeout=10.0,
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+    except Exception as exc:  # noqa: BLE001 -- sanitize at the egress boundary
+        raise outbound_delivery_error("teams", webhook_url, exc) from None
 
     logger.info("Teams notification sent — event=%s", event_type)

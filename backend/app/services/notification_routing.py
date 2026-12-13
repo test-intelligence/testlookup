@@ -42,6 +42,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import TeamNotificationChannel
+from app.services.notification.egress import safe_outbound_failure
 
 logger = structlog.get_logger("services.notification_routing")
 
@@ -337,13 +338,16 @@ async def send_to_team_channel(
             return "failed", f"Unsupported channel_type '{channel.channel_type}'"
         return "sent", None
     except Exception as exc:  # noqa: BLE001 — fail open to default channels
+        destination = channel.target if channel.channel_type in {"slack", "teams"} else None
+        failure = safe_outbound_failure(channel.channel_type, destination, exc)
         logger.warning(
             "team_channel_delivery_failed",
-            team_name=channel.team_name,
-            channel_type=channel.channel_type,
-            error=str(exc),
+            channel=failure.channel,
+            exception_type=failure.exception_type,
+            status_code=failure.status_code,
+            origin=failure.origin,
         )
-        return "failed", str(exc)
+        return "failed", failure.detail
 
 
 async def record_team_delivery_logs(

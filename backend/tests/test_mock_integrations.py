@@ -436,16 +436,20 @@ async def test_an_empty_body_still_posts(fake, monkeypatch):
 @pytest.mark.parametrize("status, retry_after", [(404, None), (429, 30), (500, None)])
 async def test_a_refused_webhook_raises_for_the_relay_to_record(fake, monkeypatch, status, retry_after):
     from app.services.notification import slack_service
+    from app.services.notification.egress import OutboundDeliveryError
 
     _route_slack(monkeypatch, fake)
     if status == 404:
         fake.state.revoked_webhooks.add("/services/T000/B000/XXXX")
     else:
         fake.state.faults.append({"path": "/services/.*", "status": status, "retry_after": retry_after})
-    with pytest.raises(httpx.HTTPStatusError) as exc:
+    with pytest.raises(OutboundDeliveryError) as exc:
         await slack_service.send_notification(webhook_url=WEBHOOK, title="t", body="b",
                                               event_type="run_failed", metadata={})
-    assert exc.value.response.status_code == status
+    assert exc.value.failure.status_code == status
+    assert f"status_code={status}" in str(exc.value)
+    for bearer_part in ("/services/", "T000", "B000", "XXXX"):
+        assert bearer_part not in str(exc.value)
     assert fake.state.slack_messages == []
 
 

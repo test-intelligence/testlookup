@@ -489,10 +489,10 @@ async def send_test(
     if status_str == "failed":
         # S-D-5: the dispatcher's own sentences ("No Slack webhook URL
         # configured") are for the user; an exception's text (an SMTP reply, a
-        # socket errno, an internal host) is for the log only.
+        # socket errno, or a credential-bearing URL) is not logged again here.
         logger.warning(
-            "test_notification_failed channel=%s user_id=%s error=%s",
-            payload.channel, current_user.id, error,
+            "test_notification_failed channel=%s user_id=%s",
+            payload.channel, current_user.id,
         )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

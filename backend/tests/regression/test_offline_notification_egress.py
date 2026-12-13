@@ -141,6 +141,33 @@ def test_an_unset_destination_is_refused_offline(offline, resolves):
         assert_delivery_allowed("SMTP", "")
 
 
+@pytest.mark.parametrize("channel", ["Slack", "Teams"])
+def test_an_invalid_global_webhook_is_refused_without_exposing_it(
+    offline, monkeypatch, channel
+):
+    from app.services.notification import egress
+
+    invalid = "bearer-path-secret?credential=query-secret"
+    monkeypatch.setattr(
+        egress,
+        "host_is_local",
+        lambda _host: pytest.fail("invalid webhooks must be rejected before DNS"),
+    )
+    warnings = []
+    monkeypatch.setattr(egress.logger, "warning", lambda *args, **kwargs: warnings.append(args))
+
+    with pytest.raises(OfflineEgressBlocked) as exc:
+        assert_delivery_allowed(channel, invalid, deployment_wide=True)
+
+    assert str(exc.value) == (
+        f"The deployment-wide {channel} webhook setting is invalid; configure "
+        "an http or https URL without userinfo, whitespace, or a fragment"
+    )
+    assert warnings == []
+    assert "bearer-path-secret" not in str(exc.value)
+    assert "query-secret" not in str(exc.value)
+
+
 def test_nothing_is_blocked_when_offline_mode_is_off(online, resolves):
     resolves({})
     assert assert_delivery_allowed("Slack", PUBLIC_WEBHOOK) is None
@@ -998,6 +1025,35 @@ async def test_startup_names_every_destination_offline_mode_will_refuse(offline,
     assert len(warnings) == 2, warnings
     assert any("hooks.slack.com" in w for w in warnings)
     assert any("smtp.gmail.com" in w for w in warnings)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("channel", ["Slack", "Teams"])
+async def test_startup_reports_invalid_global_webhooks_without_collecting_raw_values(
+    offline, monkeypatch, channel
+):
+    from app.services.notification import egress
+
+    invalid = "bearer-path-secret?credential=query-secret"
+
+    async def _configured():
+        return [(channel, invalid)]
+
+    async def _no_personal_webhooks():
+        return 0, 0, False
+
+    monkeypatch.setattr(egress, "_configured_destinations", _configured)
+    monkeypatch.setattr(egress, "_refused_personal_webhooks", _no_personal_webhooks)
+    monkeypatch.setattr(
+        egress,
+        "host_is_local",
+        lambda _host: pytest.fail("invalid webhooks must be rejected before DNS"),
+    )
+
+    assert await egress.offline_destination_warnings() == [
+        f"The deployment-wide {channel} webhook setting is invalid; configure "
+        "an http or https URL without userinfo, whitespace, or a fragment"
+    ]
 
 
 @pytest.mark.asyncio

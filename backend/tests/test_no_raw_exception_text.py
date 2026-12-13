@@ -2,7 +2,7 @@
 
 Broker, SMTP, webhook and Jira errors carry hosts, ports, errno values and
 account names. These routes used to return ``str(exc)`` as the 4xx/5xx
-detail; they now answer with a plain sentence and keep the detail in the log.
+detail; they now answer with a plain sentence and log only safe diagnostics.
 Each test raises an error whose text is recognisable and asserts the response
 does NOT contain it.
 """
@@ -89,7 +89,7 @@ def test_an_offline_refusal_reads_plainly_without_the_setting_name():
 
 
 @pytest.mark.asyncio
-async def test_the_test_notification_route_does_not_echo_the_smtp_reply(monkeypatch):
+async def test_the_test_notification_route_does_not_echo_the_smtp_reply(monkeypatch, caplog):
     from app.routers import notifications as route
 
     raw = "(535, b'5.7.8 Username and Password not accepted. smtp.internal.corp')"
@@ -104,3 +104,4 @@ async def test_the_test_notification_route_does_not_echo_the_smtp_reply(monkeypa
 
     assert refused.value.status_code == 502
     assert "smtp.internal" not in refused.value.detail and "535" not in refused.value.detail
+    assert raw not in caplog.text

@@ -1104,8 +1104,11 @@ async def test_team_notification_provider_failure_retries_without_fallback(
     assert manager._TEAM_ROUTE_METADATA_KEY not in send.await_args.kwargs["metadata"]
     fallback.assert_not_awaited()
     statement = outcome_db.execute.await_args.args[0]
-    assert statement.compile().params["status"] == "pending"
-    assert statement.compile().params["error_detail"] == "provider timeout"
+    params = statement.compile().params
+    assert params["status"] == "pending"
+    assert params["error_detail"] == (
+        "slack delivery failed: exception_type=RuntimeError status_code=unavailable origin=https://hooks.slack.test"
+    )
 
 
 @pytest.mark.asyncio
