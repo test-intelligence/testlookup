@@ -6006,10 +6006,19 @@ def dispatch_scheduled_digests(self):
                                     )
                             except Exception as e:
                                 status = "failed"
-                                error_detail = str(e)
+                                from app.services.notification.egress import (  # noqa: PLC0415
+                                    safe_outbound_failure,
+                                )
+
+                                failure = safe_outbound_failure(channel, webhook_url, e)
+                                error_detail = failure.detail
                                 logger.warning(
-                                    "Digest %s delivery failed for sub %s: %s",
-                                    channel, sub_id, type(e).__name__,
+                                    "digest_notification_delivery_failed channel=%s "
+                                    "exception_type=%s status_code=%s origin=%s",
+                                    failure.channel,
+                                    failure.exception_type,
+                                    failure.status_code,
+                                    failure.origin,
                                 )
                     else:
                         status = "failed"

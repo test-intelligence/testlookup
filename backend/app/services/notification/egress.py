@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from app.core.config import settings
@@ -61,6 +62,92 @@ class WebhookEgressBlocked(RuntimeError):
 
 class OfflineEgressBlocked(WebhookEgressBlocked):
     """Raised when offline mode forbids delivering to this destination."""
+
+
+@dataclass(frozen=True)
+class SafeOutboundFailure:
+    """The non-secret fields an outbound delivery failure may expose."""
+
+    channel: str
+    exception_type: str
+    status_code: int | None
+    origin: str
+    detail: str
+
+
+class OutboundDeliveryError(RuntimeError):
+    """A transport failure whose text contains no credential-bearing URL."""
+
+    def __init__(self, failure: SafeOutboundFailure):
+        self.failure = failure
+        super().__init__(failure.detail)
+
+
+def sanitize_outbound_url(destination: str | None) -> str:
+    """Return only an HTTP(S) origin, never URL credentials or resource data.
+
+    Webhook paths and query strings are commonly bearer credentials.  This
+    formatter reconstructs the value from parsed scheme, hostname, and port,
+    so userinfo, path, parameters, query, and fragment cannot cross a logging
+    or persistence boundary.  Invalid values become a fixed placeholder
+    rather than falling back to the original text.
+    """
+    try:
+        parsed = urlparse((destination or "").strip())
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except (TypeError, ValueError):
+        return "[unavailable]"
+    if scheme not in ("http", "https") or not host:
+        return "[unavailable]"
+    authority = f"[{host}]" if ":" in host else host
+    default_port = 443 if scheme == "https" else 80
+    if port is not None and port != default_port:
+        authority = f"{authority}:{port}"
+    return f"{scheme}://{authority}"
+
+
+def safe_outbound_failure(
+    channel: object, destination: str | None, exc: BaseException
+) -> SafeOutboundFailure:
+    """Reduce an outbound exception to safe diagnostics and persisted detail."""
+    if isinstance(exc, OutboundDeliveryError):
+        return exc.failure
+
+    channel_name = str(getattr(channel, "value", channel) or "unknown").lower()
+    exception_type = type(exc).__name__
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    status_code = status if isinstance(status, int) and not isinstance(status, bool) else None
+    origin = sanitize_outbound_url(destination)
+
+    # These messages are authored locally and contain at most a parsed host;
+    # callers depend on them to explain offline-policy refusals.  Arbitrary
+    # transport exception text is never retained.
+    if isinstance(exc, WebhookEgressBlocked):
+        detail = str(exc)
+    else:
+        status_text = str(status_code) if status_code is not None else "unavailable"
+        detail = (
+            f"{channel_name} delivery failed: exception_type={exception_type} "
+            f"status_code={status_text} origin={origin}"
+        )
+    return SafeOutboundFailure(
+        channel=channel_name,
+        exception_type=exception_type,
+        status_code=status_code,
+        origin=origin,
+        detail=detail,
+    )
+
+
+def outbound_delivery_error(
+    channel: object, destination: str | None, exc: BaseException
+) -> OutboundDeliveryError:
+    """Wrap a raw transport exception before it leaves the sender boundary."""
+    if isinstance(exc, OutboundDeliveryError):
+        return exc
+    return OutboundDeliveryError(safe_outbound_failure(channel, destination, exc))
 
 
 def _host_of(destination: str) -> str | None:
@@ -146,6 +233,18 @@ def _assert_user_webhook_configurable(channel: str, destination: str | None) -> 
     return host, local
 
 
+def _deployment_webhook_host(channel: str, destination: str | None) -> str:
+    """Validate a global webhook without reflecting its configured value."""
+    origin = _webhook_origin(destination)
+    if origin is None:
+        raise WebhookEgressBlocked(
+            f"The deployment-wide {channel} webhook setting is invalid; configure "
+            "an http or https URL without userinfo, whitespace, or a fragment"
+        )
+    _scheme, host, _port = origin
+    return host
+
+
 async def assert_user_webhook_configurable_async(
     channel: str, destination: str | None
 ) -> None:
@@ -164,14 +263,21 @@ def assert_delivery_allowed(
 
     ``deployment_wide=True`` marks the deployment's own destination (a global
     webhook, the SMTP relay), the only kind ``OFFLINE_NOTIFICATION_ALLOWED_HOSTS``
-    can admit, and the only kind admitted on residency alone. Any other webhook
-    destination must use a valid HTTP(S) URL and, when private, match an exact
-    origin the operator named in ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS``.
+    can admit, and the only kind admitted on residency alone. Every webhook
+    destination must use a valid HTTP(S) URL; a personal or team webhook must
+    also match an exact private origin named in ``WEBHOOK_PRIVATE_ALLOWED_ORIGINS``.
     """
     webhook = channel.lower() in {"slack", "teams"}
     host: str | None
     local = False
-    if webhook and not deployment_wide:
+    if webhook and deployment_wide:
+        try:
+            host = _deployment_webhook_host(channel, destination)
+        except WebhookEgressBlocked as exc:
+            if settings.AI_OFFLINE_MODE:
+                raise OfflineEgressBlocked(str(exc)) from exc
+            raise
+    elif webhook:
         try:
             host, local = _assert_user_webhook_configurable(channel, destination)
         except WebhookEgressBlocked as exc:
