@@ -83,7 +83,7 @@ def _safe_url(value: Any) -> Optional[str]:
         if parsed.scheme in {"http", "https"} and parsed.hostname and parsed.username is None:
             return text
     except ValueError:
-        pass
+        return None
     return None
 
 
