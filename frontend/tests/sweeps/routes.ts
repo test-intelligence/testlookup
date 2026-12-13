@@ -13,7 +13,7 @@ export const ROUTE_TEMPLATES: readonly string[] = [
   'failures', 'trends', 'explore', 'defects', 'search', 'chat', 'agents', 'agents/run/:runId',
   'agents/workflows', 'deep-investigate', 'deep-investigate/:runId', 'release-gate', 'release-gate/:runId',
   'releases/attribution-rules',
-  'flaky', 'flaky-coach', 'quarantine', 'reviews', 'test-management', 'live', 'my-failures',
+  'flaky', 'flaky-coach', 'quarantine', 'reviews', 'mcp-approvals/:approvalId', 'test-management', 'live', 'my-failures',
   'reports/summary', 'settings/profile', 'settings/my-notifications', 'settings/my-api-keys', 'projects',
   'releases', 'releases/:releaseId', 'activity', 'users', 'settings', 'settings/notifications',
   'settings/team-channels', 'settings/ai', 'settings/review-gate', 'settings/integrations', 'settings/storage', 'settings/sso',
@@ -32,6 +32,7 @@ const PARAM_IDS: Record<string, string> = {
   canonicalId: 'canonical',
   releaseId: 'release',
   policyId: 'policy',
+  approvalId: 'approval',
   docId: '__unknown_doc__',
 }
 

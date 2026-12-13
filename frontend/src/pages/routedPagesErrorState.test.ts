@@ -84,6 +84,7 @@ const REVIEWED: Record<string, ErrorState> = {
   OwnershipEditorPage: 'own-error-ui',
   WorkflowEditorPage: 'data-unavailable',
   MyFailuresPage: 'own-error-ui',
+  McpWriteApprovalPage: 'data-unavailable',
   'settings/AIConfigPage': 'own-error-ui',
   // W23c AGT-10: "Could not load the review gate." + Retry.
   'settings/ReviewGatePage': 'own-error-ui',

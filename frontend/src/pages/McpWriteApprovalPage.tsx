@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import PageHeader from '@/components/ui/PageHeader'
 import {
   decideMcpWriteApproval,
@@ -10,11 +11,20 @@ import {
 import { extractErrorMessage } from '@/services/apiErrors'
 import { formatCompactDateTime } from '@/utils/formatters'
 
+type ReviewRequestError = { response?: { status?: number; data?: { detail?: unknown } } }
+
 function reviewError(caught: unknown): string {
   return extractErrorMessage(
-    (caught as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail,
+    (caught as ReviewRequestError | null)?.response?.data?.detail,
     'The MCP action review could not be loaded or updated.',
   )
+}
+
+function reviewLoadFailure(caught: unknown): unknown {
+  const response = (caught as ReviewRequestError | null)?.response
+  if (!response) return caught
+  // The approval API returns structured details, including instructions for using a separate session.
+  return { response: { status: response.status, data: { detail: extractErrorMessage(response.data?.detail, '') } } }
 }
 
 export default function McpWriteApprovalPage() {
@@ -24,6 +34,8 @@ export default function McpWriteApprovalPage() {
 
 function ApprovalReview({ approvalId }: { approvalId: string }) {
   const [review, setReview] = useState<McpWriteApprovalReview | null>(null)
+  const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [deciding, setDeciding] = useState(false)
   const [code, setCode] = useState('')
@@ -32,10 +44,10 @@ function ApprovalReview({ approvalId }: { approvalId: string }) {
     let active = true
     void getMcpWriteApproval(approvalId).then(
       (result) => { if (active) setReview(result) },
-      (caught: unknown) => { if (active) setError(reviewError(caught)) },
+      (caught: unknown) => { if (active) setLoadError({ cause: caught }) },
     )
     return () => { active = false }
-  }, [approvalId])
+  }, [approvalId, loadAttempt])
 
   const decide = async (decision: 'approved' | 'rejected') => {
     setDeciding(true)
@@ -54,11 +66,17 @@ function ApprovalReview({ approvalId }: { approvalId: string }) {
     }
   }
 
-  if (error && !review) {
+  if (loadError) {
     return (
       <main className="mx-auto max-w-3xl p-6">
         <PageHeader compact title="MCP action review" />
-        <p role="alert" className="mt-4 text-[var(--ui-danger-ink)]">{error}</p>
+        <DataUnavailable
+          error={reviewLoadFailure(loadError.cause)}
+          onRetry={() => {
+            setLoadError(null)
+            setLoadAttempt((attempt) => attempt + 1)
+          }}
+        />
       </main>
     )
   }

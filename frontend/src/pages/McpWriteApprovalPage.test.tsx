@@ -88,4 +88,31 @@ describe('MCP write approval review', () => {
     expect(screen.getByRole('textbox', { name: 'Authenticator code' })).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Approve this exact action' })).toBeDisabled()
   })
+
+  it('offers a retry when the proposal could not be loaded', async () => {
+    getReview.mockRejectedValueOnce({ response: { status: 503 } })
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 503')
+    expect(screen.queryByRole('button', { name: 'Approve this exact action' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('heading', { name: REVIEW.action_title })).toBeInTheDocument()
+    expect(getReview).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the separate-session instruction when the proposer opens the review', async () => {
+    getReview.mockRejectedValueOnce({
+      response: {
+        status: 403,
+        data: { detail: { message: 'Review this action in a different signed-in browser session.' } },
+      },
+    })
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Review this action in a different signed-in browser session.',
+    )
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+  })
 })
