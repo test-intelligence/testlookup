@@ -66,10 +66,21 @@ on:
 # A PR can receive several pushes while a full matrix is still running. Keep
 # only the newest commit for that PR; an older result is not mergeable once the
 # head changes, so canceling it avoids paying for duplicate runner minutes.
-# Pushes to main/develop use the ref as their group and remain uninterrupted so
-# an image publication or deployment cannot be cut off mid-rollout.
+#
+# A push gets a group of its own, named by its commit. With one group per
+# branch, GitHub kept one run going and one waiting, and cancelled every run in
+# between without starting it: after three merges in a row the middle commit
+# had no test result and no images, and release.yml refuses a commit without a
+# successful run here. Now every commit on main is tested and published. A
+# push run is never cancelled by another, so an image publication or a
+# deployment is still never cut off mid-rollout.
+#
+# Runs for different commits can reach the publish and deploy jobs in either
+# order. Images tagged with their commit are safe in any order. The `latest`
+# tag and the development cluster are written only by the commit that still
+# leads main (scripts/ci/leads_branch.sh), and deploy-dev runs one at a time.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Default to least-privilege — every job must opt in to any write scope it needs.
@@ -2282,6 +2293,25 @@ jobs:
         with:
           persist-credentials: false
 
+      # Every commit publishes images under its own sha. Only the commit that
+      # still leads main may move `latest`: with one run per commit, an older
+      # commit can finish after a newer one.
+      - name: Decide which tags this commit may write
+        id: image-tags
+        env:
+          IMAGE_ROOT: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}
+        run: |
+          set -euo pipefail
+          leads="$(scripts/ci/leads_branch.sh "$GITHUB_SHA" "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main)"
+          echo "This commit leads main: $leads"
+          for image in backend frontend mcp; do
+            tags="${IMAGE_ROOT}/${image}:${GITHUB_SHA}"
+            if [[ "$leads" == "true" ]]; then
+              tags="${tags},${IMAGE_ROOT}/${image}:latest"
+            fi
+            printf '%s=%s\n' "$image" "$tags" >> "$GITHUB_OUTPUT"
+          done
+
       - name: Resolve and validate manifest version
         id: manifest-version
         run: |
@@ -2392,7 +2422,7 @@ jobs:
           push: true
           sbom: true
           provenance: mode=max
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/backend:${{ github.sha }},${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/backend:latest
+          tags: ${{ steps.image-tags.outputs.backend }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: ${{ steps.meta.outputs.labels }}
@@ -2410,7 +2440,7 @@ jobs:
           push: true
           sbom: true
           provenance: mode=max
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/frontend:${{ github.sha }},${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/frontend:latest
+          tags: ${{ steps.image-tags.outputs.frontend }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: ${{ steps.meta.outputs.labels }}
@@ -2426,7 +2456,7 @@ jobs:
           push: true
           sbom: true
           provenance: mode=max
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/mcp:${{ github.sha }},${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}/mcp:latest
+          tags: ${{ steps.image-tags.outputs.mcp }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: ${{ steps.meta.outputs.labels }}
@@ -2508,6 +2538,11 @@ jobs:
     needs: [build-images]
     if: github.ref == 'refs/heads/main'
     environment: development
+    # One deployment at a time. A deployment that is running is never cut off;
+    # of those waiting, GitHub keeps the newest.
+    concurrency:
+      group: ci-deploy-dev
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: read
@@ -2539,6 +2574,17 @@ jobs:
             echo "   Skipping deploy. Add the secret to enable automatic deployments."
             echo "   See: https://docs.github.com/en/actions/security-guides/using-secrets-in-github-actions"
             echo "skip=true" >> $GITHUB_OUTPUT
+            echo "reason=no-kubeconfig" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          # Asked here, when the deployment is about to start, not when the
+          # images were built: a newer commit may have merged since, and a
+          # re-run of this job must not put an older commit back.
+          leads="$(scripts/ci/leads_branch.sh "$GITHUB_SHA" "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main)"
+          if [ "$leads" != "true" ]; then
+            echo "ℹ️  main has moved past $GITHUB_SHA. Its images are published; the newer commit deploys."
+            echo "skip=true" >> $GITHUB_OUTPUT
+            echo "reason=superseded" >> $GITHUB_OUTPUT
           else
             echo "skip=false" >> $GITHUB_OUTPUT
           fi
@@ -2640,7 +2686,7 @@ jobs:
           retention-days: 14
 
       - name: Deploy skipped — add KUBE_CONFIG_DEV to enable
-        if: steps.check-secret.outputs.skip == 'true'
+        if: steps.check-secret.outputs.skip == 'true' && steps.check-secret.outputs.reason == 'no-kubeconfig'
         run: |
           echo "ℹ️  Deploy skipped. Images were built and pushed successfully."
           echo "   To enable auto-deploy, add KUBE_CONFIG_DEV to the 'development' GitHub Environment."
