@@ -1011,9 +1011,14 @@ async def apply_override(
     reason: str,
     actor: Any,
     db: AsyncSession,
+    approval: Optional[dict[str, Any]] = None,
 ) -> Optional[ReleaseCouncilResponse]:
     """
     Override the release decision and persist an auditable before/after record.
+
+    ``approval`` is given when the override went through an approval request:
+    ``{"approval_request_id": ..., "approved_by": [...]}``, recorded on the
+    audit entry beside the requester, who stays the actor.
     """
     result = await db.execute(
         select(ReleaseDecision)
@@ -1078,6 +1083,9 @@ async def apply_override(
         "policy_id": str(policy.id) if policy else None,
         "policy_version": policy.version if policy else None,
     }
+    if approval:
+        audit_entry["approval_request_id"] = approval.get("approval_request_id")
+        audit_entry["approved_by"] = list(approval.get("approved_by") or [])
 
     # Append to audit trail
     existing_audit = list(decision.override_audit or [])

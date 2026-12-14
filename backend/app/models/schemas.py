@@ -7284,6 +7284,15 @@ class OverrideAuditEntry(BaseModel):
     # Policy context (ENT-02) — added fields have defaults for backward compat
     policy_id: Optional[str] = None
     policy_version: Optional[int] = None
+    # Set when the override went through an approval request: the request's id
+    # and the ids of the people who approved it. ``actor_id`` is who asked.
+    approval_request_id: Optional[str] = None
+    approved_by: Optional[List[str]] = None
+
+
+class ReleaseOverrideAnswer(BaseModel):
+    """An approver's answer to an override request."""
+    note: Optional[str] = Field(default=None, max_length=2000)
 
 
 class ReleaseCouncilResponse(BaseModel):

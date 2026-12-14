@@ -32203,6 +32203,31 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "After Recommendation",
       "type": "string"
     },
+    "approval_request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approval Request Id"
+    },
+    "approved_by": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approved By"
+    },
     "before_recommendation": {
       "title": "Before Recommendation",
       "type": "string"
@@ -39174,6 +39199,30 @@ These are the full generated JSON Schema definitions, including required fields,
     "reason"
   ],
   "title": "ReleaseOutcomeIn",
+  "type": "object"
+}
+```
+
+## ReleaseOverrideAnswer
+
+```json
+{
+  "description": "An approver's answer to an override request.",
+  "properties": {
+    "note": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Note"
+    }
+  },
+  "title": "ReleaseOverrideAnswer",
   "type": "object"
 }
 ```

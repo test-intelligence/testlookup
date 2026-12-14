@@ -464,6 +464,11 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/release-gate-policies/{policy_id}/publish` | Publish Policy | [Release Gate Policies](api/release-gate-policies.md) |
 | GET | `/api/v1/release-readiness/{run_id}` | Get Release Decision | [Release Readiness](api/release-readiness.md) |
 | POST | `/api/v1/release-readiness/{run_id}/override` | Override Release Decision | [Release Readiness](api/release-readiness.md) |
+| GET | `/api/v1/release-readiness/{run_id}/override-requests` | List Release Override Requests | [Release Readiness](api/release-readiness.md) |
+| POST | `/api/v1/release-readiness/{run_id}/override-requests` | Request Release Override | [Release Readiness](api/release-readiness.md) |
+| POST | `/api/v1/release-readiness/{run_id}/override-requests/{request_id}/approve` | Approve Release Override | [Release Readiness](api/release-readiness.md) |
+| POST | `/api/v1/release-readiness/{run_id}/override-requests/{request_id}/reject` | Reject Release Override | [Release Readiness](api/release-readiness.md) |
+| POST | `/api/v1/release-readiness/{run_id}/override-requests/{request_id}/withdraw` | Withdraw Release Override | [Release Readiness](api/release-readiness.md) |
 | GET | `/api/v1/releases` | List Releases | [Releases](api/releases.md) |
 | POST | `/api/v1/releases` | Create Release | [Releases](api/releases.md) |
 | GET | `/api/v1/releases/portfolio-trend` | Get Release Portfolio Trend | [Releases](api/releases.md) |
@@ -792,4 +797,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **783 HTTP operations**, **663 paths**, **95 domain pages**.
+Total: **788 HTTP operations**, **667 paths**, **95 domain pages**.
