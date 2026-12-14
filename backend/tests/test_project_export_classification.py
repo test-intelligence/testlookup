@@ -545,7 +545,7 @@ def test_8_pinned_counts():
     # NOT_PROJECT_SCOPED (28 → 31)
     # Email report selections and role policies stay with the source project.
     # Single-use MCP approvals also stay with the source project.
-    assert counts == (58, 82, 31), (
+    assert counts == (58, 84, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
