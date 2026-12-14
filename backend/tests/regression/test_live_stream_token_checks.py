@@ -474,6 +474,8 @@ _HTTP_PATH_CALLS = {
     "_is_write": "n/a: scoped API keys only; a stream is opened with a JWT",
     "_route_takes_scoped_key_writes": "n/a: scoped API keys only",
     "_refuse_scoped_key_without_write_scope": "n/a: scoped API keys only",
+    "_ai_scope_alone_allows_this_write": "n/a: scoped API keys only",
+    "_refuse_scoped_key_without_ai_scope": "n/a: scoped API keys only; a stream is not an AI route",
     "_bind_project_role_floor": "n/a: records the role a WRITE needs; a stream only reads",
 }
 

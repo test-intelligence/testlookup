@@ -31,6 +31,7 @@ import asyncio
 import hashlib
 import logging
 import re
+import socket
 import threading
 import time
 from collections import defaultdict
@@ -328,9 +329,16 @@ async def _prometheus_rows(budgets: list, window: str) -> Optional[dict[str, dic
     base = (settings.PROMETHEUS_URL or "").rstrip("/")
     if not base.startswith(("http://", "https://")):
         return None
+    refusal = await _prometheus_target_refusal(base)
+    if refusal is not None:
+        logger.warning("prometheus_observed_refused: %s", refusal)
+        return None
     out: dict[str, dict[str, Any]] = {}
     try:
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False, verify=http_verify()) as client:
+        # trust_env=False: a proxy named in the environment must not carry this request somewhere else.
+        async with httpx.AsyncClient(
+            timeout=5.0, follow_redirects=False, verify=http_verify(), trust_env=False,
+        ) as client:
             for b in budgets:
                 sel = f'handler="{b.http_handler}",method="{b.http_method.upper()}"'
                 row: dict[str, Any] = {}
@@ -343,6 +351,51 @@ async def _prometheus_rows(budgets: list, window: str) -> Optional[dict[str, dic
         logger.warning("prometheus_observed_failed: %s", type(exc).__name__)
         return None
     return out
+
+
+async def _prometheus_target_refusal(base: str) -> Optional[str]:
+    """Why ``PROMETHEUS_URL`` must not be queried, or None.
+
+    The address is the operator's, set in the environment, and is usually a
+    private one: a service name in the cluster, a sidecar on localhost. Those
+    are left alone. What no Prometheus has is a link-local address, which is
+    where a cloud's instance metadata lives, or credentials or a fragment in
+    its URL; a mistyped or substituted value of that kind is refused. A name
+    that does not resolve is not refused here: the request fails on its own.
+    """
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    from app.services.url_safety import _embedded_ipv4
+
+    try:
+        parts = urlsplit(base)
+        port = parts.port
+    except ValueError:
+        return "the address is not a valid URL"
+    if parts.username is not None or parts.password is not None:
+        return "the address carries credentials"
+    if parts.fragment:
+        return "the address carries a fragment"
+    host = parts.hostname
+    if not host:
+        return "the address has no host"
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            host, port or (443 if parts.scheme == "https" else 80), type=socket.SOCK_STREAM,
+        )
+    except OSError:
+        return None
+    for info in infos:
+        try:
+            address = ipaddress.ip_address(str(info[4][0]).split("%", 1)[0])
+        except ValueError:
+            return "the address resolves to something that is not an IP address"
+        embedded = _embedded_ipv4(address)
+        for candidate in (address,) if embedded is None else (address, embedded):
+            if candidate.is_link_local or candidate.is_multicast or candidate.is_unspecified:
+                return "the address resolves to a link-local, multicast or unspecified address"
+    return None
 
 
 async def _prom_scalar(client: Any, base: str, expr: str, scale: float = 1.0) -> Optional[float]:

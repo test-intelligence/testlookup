@@ -539,7 +539,7 @@ Ai Coverage Analysis
 
 
 
-Source: [backend/app/routers/test_management_ai.py:87](../../../backend/app/routers/test_management_ai.py#L87).
+Source: [backend/app/routers/test_management_ai.py:91](../../../backend/app/routers/test_management_ai.py#L91).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -620,7 +620,7 @@ Ai Generate Cases
 
 
 
-Source: [backend/app/routers/test_management_ai.py:37](../../../backend/app/routers/test_management_ai.py#L37).
+Source: [backend/app/routers/test_management_ai.py:38](../../../backend/app/routers/test_management_ai.py#L38).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -701,7 +701,7 @@ Ai Generate Cases Async
 
 
 
-Source: [backend/app/routers/test_management_ai.py:52](../../../backend/app/routers/test_management_ai.py#L52).
+Source: [backend/app/routers/test_management_ai.py:54](../../../backend/app/routers/test_management_ai.py#L54).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -782,7 +782,7 @@ Get Ai Task Status
 
 
 
-Source: [backend/app/routers/test_management_ai.py:64](../../../backend/app/routers/test_management_ai.py#L64).
+Source: [backend/app/routers/test_management_ai.py:67](../../../backend/app/routers/test_management_ai.py#L67).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1655,7 +1655,7 @@ Ai Review Case
 
 
 
-Source: [backend/app/routers/test_management_ai.py:75](../../../backend/app/routers/test_management_ai.py#L75).
+Source: [backend/app/routers/test_management_ai.py:78](../../../backend/app/routers/test_management_ai.py#L78).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3015,7 +3015,7 @@ List Plans
 
 
 
-Source: [backend/app/routers/test_management_plans.py:93](../../../backend/app/routers/test_management_plans.py#L93).
+Source: [backend/app/routers/test_management_plans.py:94](../../../backend/app/routers/test_management_plans.py#L94).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3148,7 +3148,7 @@ Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:125](../../../backend/app/routers/test_management_plans.py#L125).
+Source: [backend/app/routers/test_management_plans.py:126](../../../backend/app/routers/test_management_plans.py#L126).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3229,7 +3229,7 @@ Ai Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:236](../../../backend/app/routers/test_management_plans.py#L236).
+Source: [backend/app/routers/test_management_plans.py:237](../../../backend/app/routers/test_management_plans.py#L237).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3318,7 +3318,7 @@ Ai Create Plan Async
 
 
 
-Source: [backend/app/routers/test_management_plans.py:297](../../../backend/app/routers/test_management_plans.py#L297).
+Source: [backend/app/routers/test_management_plans.py:299](../../../backend/app/routers/test_management_plans.py#L299).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3407,7 +3407,7 @@ Get Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:137](../../../backend/app/routers/test_management_plans.py#L137).
+Source: [backend/app/routers/test_management_plans.py:138](../../../backend/app/routers/test_management_plans.py#L138).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -3488,7 +3488,7 @@ Update Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:147](../../../backend/app/routers/test_management_plans.py#L147).
+Source: [backend/app/routers/test_management_plans.py:148](../../../backend/app/routers/test_management_plans.py#L148).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -3765,7 +3765,7 @@ List Plan Items
 
 
 
-Source: [backend/app/routers/test_management_plans.py:161](../../../backend/app/routers/test_management_plans.py#L161).
+Source: [backend/app/routers/test_management_plans.py:162](../../../backend/app/routers/test_management_plans.py#L162).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -3850,7 +3850,7 @@ Add Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:187](../../../backend/app/routers/test_management_plans.py#L187).
+Source: [backend/app/routers/test_management_plans.py:188](../../../backend/app/routers/test_management_plans.py#L188).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -3941,7 +3941,7 @@ Remove Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:201](../../../backend/app/routers/test_management_plans.py#L201).
+Source: [backend/app/routers/test_management_plans.py:202](../../../backend/app/routers/test_management_plans.py#L202).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -4025,7 +4025,7 @@ Record Execution
 
 
 
-Source: [backend/app/routers/test_management_plans.py:213](../../../backend/app/routers/test_management_plans.py#L213).
+Source: [backend/app/routers/test_management_plans.py:214](../../../backend/app/routers/test_management_plans.py#L214).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -4126,7 +4126,7 @@ List Strategies
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:48](../../../backend/app/routers/test_management_strategies.py#L48).
+Source: [backend/app/routers/test_management_strategies.py:49](../../../backend/app/routers/test_management_strategies.py#L49).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4218,7 +4218,7 @@ Ai Generate Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:70](../../../backend/app/routers/test_management_strategies.py#L70).
+Source: [backend/app/routers/test_management_strategies.py:71](../../../backend/app/routers/test_management_strategies.py#L71).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4299,7 +4299,7 @@ Ai Generate Strategy Async
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:86](../../../backend/app/routers/test_management_strategies.py#L86).
+Source: [backend/app/routers/test_management_strategies.py:88](../../../backend/app/routers/test_management_strategies.py#L88).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4380,7 +4380,7 @@ Get Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:98](../../../backend/app/routers/test_management_strategies.py#L98).
+Source: [backend/app/routers/test_management_strategies.py:101](../../../backend/app/routers/test_management_strategies.py#L101).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4461,7 +4461,7 @@ Update Strategy
 
 
 
-Source: [backend/app/routers/test_management_strategies.py:114](../../../backend/app/routers/test_management_strategies.py#L114).
+Source: [backend/app/routers/test_management_strategies.py:117](../../../backend/app/routers/test_management_strategies.py#L117).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

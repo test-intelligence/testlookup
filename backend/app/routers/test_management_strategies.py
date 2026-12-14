@@ -13,6 +13,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.models.schemas import (
@@ -68,6 +69,7 @@ async def list_strategies(
 
 
 @router.post("/strategies/ai-generate", response_model=TestStrategyResponse)
+@uses_ai(AI_GENERATE)
 async def ai_generate_strategy(
     payload: AIGenerateStrategyRequest,
     db: AsyncSession = Depends(get_db),
@@ -84,6 +86,7 @@ async def ai_generate_strategy(
 
 
 @router.post("/strategies/ai-generate/async", response_model=AITaskEnqueueResponse)
+@uses_ai(AI_GENERATE)
 async def ai_generate_strategy_async(
     payload: AIGenerateStrategyRequest,
     db: AsyncSession = Depends(get_db),

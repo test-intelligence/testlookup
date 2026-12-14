@@ -11,6 +11,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.services.rag_retrieval_service import RagRetrievalUnavailable, RagSourceSelectionUnavailable
@@ -109,6 +110,7 @@ async def rag_retrieve(
     summary="Generate Draft test cases from the project's synced knowledge sources",
     dependencies=[Depends(require_role(UserRole.QA_ENGINEER))],
 )
+@uses_ai(AI_GENERATE)
 async def rag_generate(
     payload: RagGenerateRequest,
     db: AsyncSession = Depends(get_db),
