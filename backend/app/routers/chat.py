@@ -26,6 +26,7 @@ from app.core.deps import (
     get_current_active_user,
     require_session_access,
 )
+from app.core.deps import AI_ASK, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import ChatSession, User, UserRole
 from app.models.schemas import (
@@ -91,6 +92,7 @@ async def list_sessions(
 
 
 @router.post("/sessions", response_model=ChatSessionResponse, status_code=201)
+@uses_ai(AI_ASK)
 async def create_session(
     payload: ChatSessionCreate,
     db: AsyncSession = Depends(get_db),
@@ -137,6 +139,7 @@ async def get_messages(
 
 
 @router.post("/sessions/{session_id}/messages", response_model=SendMessageResponse)
+@uses_ai(AI_ASK)
 async def send_message(
     payload: SendMessageRequest,
     session: ChatSession = Depends(require_session_access()),
@@ -206,6 +209,7 @@ def _turn_error_status(code: str) -> int:
 
 # activity: none -- asks this user's own chat a question; the question and answer are stored in their private session and nothing in the project changes.
 @router.post("/sessions/{session_id}/messages/stream")
+@uses_ai(AI_ASK)
 async def stream_message(
     payload: StreamMessageRequest,
     request: Request,
