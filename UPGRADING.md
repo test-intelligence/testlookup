@@ -37,6 +37,12 @@ Security fixes in this release change what some roles may do and what some API
 calls answer. The release's migration step applies schema changes through
 `0265`, including SSO, test case, telemetry and upload receipt changes.
 
+### Accounts created by single sign-on or SCIM are marked as having no local password
+
+Migration `0281` adds `users.has_local_password` (default `true`) and sets it `false` for accounts whose identity events show they were created by single sign-on (`JIT_PROVISIONED`) or SCIM (`SCIM_USER_CREATED`) and have not changed or reset their password since. Those accounts can no longer start, disable or re-key local two-factor authentication: the routes answer 409 with an explanation instead of "Password is incorrect". Nothing else about how they sign in changes.
+
+An older account whose creation event has already been removed by identity-event retention keeps the default and behaves as before. If a person who signs in through your identity provider should use local two-factor authentication, have them set a password with the forgot-password link (where single sign-on is not enforced, or for administrators with `SSO_ADMIN_FALLBACK_ENABLED`); that marks the account as having one.
+
 ### AWS reference Terraform: the buckets refuse plain HTTP
 
 If you provisioned with `infra/aws/terraform`, the next `terraform apply` adds a bucket policy to the telemetry and knowledge buckets that denies every request made without TLS. Review the plan: it should show two `aws_s3_bucket_policy` resources to add and nothing to change or destroy. A client that reads or writes those buckets over `http://` is refused afterwards; for the application that means `MINIO_USE_SSL=true`. If you had attached your own bucket policy to either bucket outside Terraform, the apply replaces it: merge your statements into the module first.

@@ -228,6 +228,14 @@ class User(Base):
     )
     # True for self-registered users until they complete their first-time password reset
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    # False for an account whose stored password is a random value nobody knows
+    # (migration 0281): one created by single sign-on or SCIM that has never set
+    # a password of its own. Set true whenever a password is chosen (reset link,
+    # change password, first-time reset). The routes that ask for the password
+    # read it, so such a person is told why instead of "Password is incorrect".
+    has_local_password: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, server_default=text("true")
+    )
     # Avatar colour slug chosen by the user (e.g. "blue", "emerald"); null = default slate
     avatar_color: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     # ── MFA + account lockout (migration 0117) ───────────────────────────────

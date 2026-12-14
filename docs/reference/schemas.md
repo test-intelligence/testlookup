@@ -30624,6 +30624,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Enrolled At"
     },
+    "has_local_password": {
+      "default": true,
+      "title": "Has Local Password",
+      "type": "boolean"
+    },
     "recovery_codes_remaining": {
       "default": 0,
       "title": "Recovery Codes Remaining",

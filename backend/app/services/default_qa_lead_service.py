@@ -272,6 +272,7 @@ async def reset_default_qa_lead_password(
         raise DefaultQaLeadTurnedOff()
     chosen = new_password if new_password else _unguessable_password()
     user.hashed_password = get_password_hash(chosen)
+    user.has_local_password = bool(new_password)
     user.must_change_password = False
     # S-D-3: archive disabled the account; a restored project's QA lead comes
     # back through an admin's reset (the restore route says so). Without this
