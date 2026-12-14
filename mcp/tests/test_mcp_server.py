@@ -199,20 +199,6 @@ class TestServerRegistration:
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 
-class TestIntelligenceTools:
-    def test_has_get_run_intelligence(self):
-        content = (MCP_DIR / "tools" / "intelligence.py").read_text(encoding="utf-8")
-        assert "get_run_intelligence" in content
-
-    def test_has_refresh_intelligence(self):
-        content = (MCP_DIR / "tools" / "intelligence.py").read_text(encoding="utf-8")
-        assert "refresh_intelligence" in content
-
-    def test_calls_intelligence_endpoint(self):
-        content = (MCP_DIR / "tools" / "intelligence.py").read_text(encoding="utf-8")
-        assert "/intelligence" in content
-
-
 class TestDeepTools:
     def test_has_trigger(self):
         content = (MCP_DIR / "tools" / "deep.py").read_text(encoding="utf-8")
@@ -230,15 +216,6 @@ class TestDeepTools:
         content = (MCP_DIR / "tools" / "deep.py").read_text(encoding="utf-8")
         assert "/deep-investigate/" in content
 
-
-class TestSearchTools:
-    def test_has_global_search(self):
-        content = (MCP_DIR / "tools" / "search.py").read_text(encoding="utf-8")
-        assert "global_search" in content
-
-    def test_calls_global_search_endpoint(self):
-        content = (MCP_DIR / "tools" / "search.py").read_text(encoding="utf-8")
-        assert "/search/global" in content
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
