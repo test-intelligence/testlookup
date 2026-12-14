@@ -1135,6 +1135,7 @@ async def jit_provision_or_link(
                 additional_roles=resolve_additional_roles_from_groups(groups, config.role_mapping) or None,
                 is_active=True,
                 must_change_password=False,  # SSO users don't need password reset
+                has_local_password=False,
             )
             db.add(user)
             await db.flush()  # get the user.id

@@ -691,6 +691,10 @@ class MfaStatusResponse(BaseModel):
     required_by_policy: bool = False
     # True when the account is IdP-linked. It may also have a local factor.
     sso_managed: bool = False
+    # False when the account's password is a random value nobody knows (created by
+    # single sign-on or SCIM and never given one). The routes that ask for the
+    # password refuse such an account with a 409 that says so.
+    has_local_password: bool = True
     # True when the account is flagged as enrolled but the stored seed cannot
     # be read — MFA is broken, not off, and login is denied until it is fixed.
     secret_unreadable: bool = False

@@ -216,6 +216,27 @@ async def _issue_session(db: AsyncSession, user: User) -> TokenResponse:
     )
 
 
+#: What a person whose account has no password of its own is told where a
+#: route asks for the password. Their stored password is a random value set
+#: when single sign-on or SCIM created the account, so no entry can match.
+NO_LOCAL_PASSWORD_DETAIL = (
+    "This account signs in through your identity provider and has no password of its own, "
+    "so two-factor authentication is managed there. To use local two-factor authentication, "
+    "set a password first with the forgot-password link, if your organization allows it."
+)
+
+
+def _refuse_without_local_password(user: User) -> None:
+    """409 before the password is checked, for an account that has none to check.
+
+    Without this such a person saw "Password is incorrect" whatever they typed
+    and every try counted toward locking the account. Nothing is counted here:
+    no guess was made, because there is nothing to guess.
+    """
+    if getattr(user, "has_local_password", True) is False:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NO_LOCAL_PASSWORD_DETAIL)
+
+
 async def _lock_account_row(db: AsyncSession, user: User) -> None:
     """Take the user lock and re-read security state before changing it."""
     await db.execute(select(User.id).where(User.id == user.id).with_for_update())
@@ -323,6 +344,7 @@ async def start_enrollment(
         # password counts toward the account lockout.
         await _lock_account_row(db, user)
         _assert_not_locked(user)
+        _refuse_without_local_password(user)
         if not payload.password:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -567,6 +589,7 @@ async def disable_mfa(
             detail="MFA is not enabled for this account.",
         )
     _assert_not_locked(current_user)
+    _refuse_without_local_password(current_user)
     if not verify_password(payload.password, current_user.hashed_password):
         await _count_failed_attempt(db, current_user, request, reason="mfa_disable_password")
         raise HTTPException(
@@ -630,6 +653,7 @@ async def reissue_recovery_codes(
             detail="MFA is not enabled for this account.",
         )
     _assert_not_locked(current_user)
+    _refuse_without_local_password(current_user)
     if not verify_password(payload.password, current_user.hashed_password):
         await _count_failed_attempt(db, current_user, request, reason="mfa_recovery_codes_password")
         raise HTTPException(
@@ -678,5 +702,6 @@ async def mfa_status(
         recovery_codes_remaining=await mfa_service.count_unused_recovery_codes(db, current_user),
         required_by_policy=mfa_service.policy_requires_mfa(current_user, policy),
         sso_managed=sso_managed,
+        has_local_password=bool(getattr(current_user, "has_local_password", True)),
         secret_unreadable=unreadable,
     )
