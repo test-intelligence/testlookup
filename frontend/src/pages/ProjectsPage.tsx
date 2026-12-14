@@ -633,7 +633,7 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
               <input id="ep-exclude-from-training" type="checkbox" className="mr-2 align-middle" checked={excludeFromTraining}
                 onChange={e => setExcludeFromTraining(e.target.checked)} aria-describedby="ep-exclude-from-training-help" />
               <label htmlFor="ep-exclude-from-training" className="align-middle text-[var(--color-text)]">
-                Keep this project out of AI model training
+                Keep this project out of model training
               </label>
             </div>
             <p id="ep-exclude-from-training-help" className="text-xs text-[var(--color-text-faint)] mt-1">

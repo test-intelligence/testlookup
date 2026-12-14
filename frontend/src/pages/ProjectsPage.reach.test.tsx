@@ -119,7 +119,7 @@ describe('integration reach fields for a QA lead', () => {
 })
 
 describe("Edit Project's training opt-out", () => {
-  const LABEL = 'Keep this project out of AI model training'
+  const LABEL = 'Keep this project out of model training'
 
   it('reads unticked for a project without the field, and ticking it sends exactly that field', async () => {
     const section = await openEdit()
