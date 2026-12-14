@@ -1133,6 +1133,12 @@ class Settings(BaseSettings):
     # Refuse a new API key with an empty scope list (an empty list is full
     # access with the owner's role). Keys that already exist keep working.
     API_KEY_REQUIRE_SCOPES: bool = False
+    # A scoped API key needs the ``ai`` scope on the routes that send work to a
+    # language model (chat, generation, agent invocation). Off (the default):
+    # ``ai`` is only additive, it lets a key without a write scope ask
+    # questions, and a key with ``project:write`` uses those routes as before.
+    # A key with no scopes at all is a legacy full-access key either way.
+    API_KEY_AI_SCOPE_REQUIRED: bool = False
     # Governance decisions (overriding a release verdict, approving a
     # quarantine, publishing, deactivating or deleting a gate policy) need a
     # signed-in person; an API key is refused. Off by default, because some

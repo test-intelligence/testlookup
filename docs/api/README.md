@@ -32,6 +32,7 @@ Every project-scoped action must satisfy membership, role and key binding. Do no
 | `stream:write` | The streaming ingest endpoints (`/api/v1/stream/*`), which also require a project-bound key |
 | `project:write` | Write requests below the QA_LEAD level (runs, triage, suites, feedback) |
 | `project:admin` | QA_LEAD and ADMIN routes for the key's project; implies `project:write` |
+| `ai` | The routes that send work to a language model (chat, generation, agent invocation). Lets a key without `project:write` ask questions in chat; with `API_KEY_AI_SCOPE_REQUIRED=true` a scoped key needs it on all of them |
 
 A key with an empty scope list is a legacy full-access key. A key created with a scoped key can only receive a subset of that key's scopes and cannot outlive it; an unknown scope name is refused with 422. Instance-administration routes (`/api/v1/admin/*`) refuse project-bound keys.
 

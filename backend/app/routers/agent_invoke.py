@@ -54,6 +54,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
+from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import (
     AgentInvocation,
@@ -1071,6 +1072,7 @@ _KEY_REUSED = "Idempotency-Key was already used for a different request; send a 
         },
     },
 )
+@uses_ai(AI_GENERATE)
 async def invoke_agent(
     agent_id: str,
     body: AgentInvokeRequest,
