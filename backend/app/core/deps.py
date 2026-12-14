@@ -174,6 +174,19 @@ STREAM_WRITE_SCOPE = "stream:write"
 #: neither ``project:write`` nor ``project:admin``, so every write is refused.
 PROJECT_READ_SCOPE = "project:read"
 
+#: Lets a key use the routes that send a question or a generation request to a
+#: language model (chat, test-case and plan generation, agent invocation). On
+#: the routes that only ask a question it is enough on its own, so a read-only
+#: key can be allowed to ask without being allowed to write anything else.
+#: With ``API_KEY_AI_SCOPE_REQUIRED`` a scoped key needs it on all of them.
+AI_SCOPE = "ai"
+
+#: What a scoped key without :data:`AI_SCOPE` is told where it is required.
+AI_SCOPE_DETAIL = (
+    f"This API key's scopes do not include {AI_SCOPE!r}, which this endpoint "
+    "requires. Mint a key with that scope (or use a signed-in session)."
+)
+
 #: The complete server-side scope vocabulary (re-audit N31). ``POST
 #: /api/v1/keys`` refuses any other name with a 422, so every scope a key can
 #: be minted with is enforced somewhere:
@@ -190,12 +203,17 @@ PROJECT_READ_SCOPE = "project:read"
 #:   ``require_project_role`` at QA_LEAD and above (writes); implies
 #:   ``project:write``.
 #:
+#: * ``ai``: the routes marked :func:`uses_ai`. On a route that only asks a question it lets a
+#:   scoped key through without ``project:write``; with ``API_KEY_AI_SCOPE_REQUIRED`` a scoped key
+#:   needs it on every marked route.
+#:
 #: An EMPTY list is a legacy full-access key and passes every check above.
 API_KEY_SCOPES: dict[str, str] = {
     PROJECT_READ_SCOPE: "Read only: any write is refused (the usual scope of an AI agent's key)",
     STREAM_WRITE_SCOPE: "Stream test results (/api/v1/stream/*)",
     PROJECT_WRITE_SCOPE: "Write below the QA_LEAD role (runs, triage, suites, feedback, ...)",
     PROJECT_ADMIN_SCOPE: "Administer the key's project (QA_LEAD/ADMIN routes); implies project:write",
+    AI_SCOPE: "Ask questions and generate with AI (chat, generation, agent invocation)",
 }
 
 _API_KEY_GRANT_ATTR = "_testlookup_api_key_grant"
@@ -285,8 +303,55 @@ def _refuse_scoped_key_write(request: Request, user: User, *, admin: bool = Fals
         return
     if admin:
         _refuse_scoped_key_without_project_admin(user)
-    else:
+    elif not _ai_scope_alone_allows_this_write(request, user):
         _refuse_scoped_key_without_write_scope(user)
+
+
+_USES_AI_ATTR = "_testlookup_uses_ai"
+#: The two kinds of AI route. ``ask`` stores nothing but the conversation itself; ``generate`` can
+#: create or change project content, so it keeps needing a write scope.
+AI_ASK, AI_GENERATE = "ask", "generate"
+
+
+def uses_ai(kind: str) -> Callable[[Callable], Callable]:
+    """Mark a route handler that sends work to a language model.
+
+    ``kind`` is :data:`AI_ASK` or :data:`AI_GENERATE`. A scoped API key holding ``ai`` may use an
+    ``ask`` route without ``project:write``. A ``generate`` route needs ``project:write`` as before.
+    With ``API_KEY_AI_SCOPE_REQUIRED`` a scoped key needs ``ai`` on both. A JWT and a legacy key
+    with no scopes are not affected.
+    """
+    if kind not in (AI_ASK, AI_GENERATE):
+        raise ValueError(f"unknown AI route kind: {kind!r}")
+
+    def mark(endpoint: Callable) -> Callable:
+        setattr(endpoint, _USES_AI_ATTR, kind)
+        return endpoint
+
+    return mark
+
+
+def _route_ai_kind(request) -> str | None:
+    scope = getattr(request, "scope", None)
+    endpoint = scope.get("endpoint") if isinstance(scope, dict) else None
+    kind = getattr(endpoint, _USES_AI_ATTR, None)
+    return kind if kind in (AI_ASK, AI_GENERATE) else None
+
+
+def _ai_scope_alone_allows_this_write(request, user: User) -> bool:
+    """A scoped key holding ``ai`` on a route that only asks a question."""
+    grant = api_key_grant(user)
+    return grant is not None and AI_SCOPE in grant.scopes and _route_ai_kind(request) == AI_ASK
+
+
+def _refuse_scoped_key_without_ai_scope(request, user: User) -> None:
+    """403 on an AI route when ``API_KEY_AI_SCOPE_REQUIRED`` is on and a scoped key lacks ``ai``."""
+    if not settings.API_KEY_AI_SCOPE_REQUIRED or _route_ai_kind(request) is None:
+        return
+    grant = api_key_grant(user)
+    if grant is not None and grant.is_scoped and AI_SCOPE not in grant.scopes:
+        _count_auth_failure("insufficient_role")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=AI_SCOPE_DETAIL)
 
 
 _TAKES_SCOPED_KEY_WRITES_ATTR = "_testlookup_takes_scoped_key_writes"
@@ -1060,8 +1125,13 @@ async def get_current_active_user(
     refuse_until_password_changed(current_user, routed_path(request))
     if is_agent(current_user):
         bind_agent_request_mode(current_user, is_write=_is_write(request))
-    if _is_write(request) and not _route_takes_scoped_key_writes(request):
+    if (
+        _is_write(request)
+        and not _route_takes_scoped_key_writes(request)
+        and not _ai_scope_alone_allows_this_write(request, current_user)
+    ):
         _refuse_scoped_key_without_write_scope(current_user)
+    _refuse_scoped_key_without_ai_scope(request, current_user)
     # A write also needs the route's role in the project it names; the project
     # guards read this (see "The role a write needs in the project it names").
     _bind_project_role_floor(current_user, request)

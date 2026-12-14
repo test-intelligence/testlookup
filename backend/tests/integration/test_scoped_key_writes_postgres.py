@@ -367,8 +367,9 @@ async def test_every_enforced_scope_name_is_mintable(world, scopes):
     assert resp.json()["scopes"] == scopes
 
 
-async def test_the_vocabulary_is_the_four_enforced_scopes():
+async def test_the_vocabulary_is_the_five_enforced_scopes():
     from app.core.deps import API_KEY_SCOPES
 
     # E01 added project:read (an AI agent's usual key scope; it grants no write, see the cannot-write test).
-    assert list(API_KEY_SCOPES) == ["project:read", "stream:write", "project:write", "project:admin"]
+    # ``ai`` covers the routes that use a language model (tests/regression/test_api_keys_have_an_ai_scope.py).
+    assert list(API_KEY_SCOPES) == ["project:read", "stream:write", "project:write", "project:admin", "ai"]
