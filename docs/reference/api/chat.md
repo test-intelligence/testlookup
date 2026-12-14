@@ -10,7 +10,7 @@ Get Run Summaries
 
 
 
-Source: [backend/app/routers/chat.py:58](../../../backend/app/routers/chat.py#L58).
+Source: [backend/app/routers/chat.py:59](../../../backend/app/routers/chat.py#L59).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -116,7 +116,7 @@ List Sessions
 The caller's own conversations, newest first; ``project_id`` narrows
 them to one project (the chat page passes the active project).
 
-Source: [backend/app/routers/chat.py:82](../../../backend/app/routers/chat.py#L82).
+Source: [backend/app/routers/chat.py:83](../../../backend/app/routers/chat.py#L83).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -208,7 +208,7 @@ Create Session
 
 
 
-Source: [backend/app/routers/chat.py:93](../../../backend/app/routers/chat.py#L93).
+Source: [backend/app/routers/chat.py:94](../../../backend/app/routers/chat.py#L94).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -295,7 +295,7 @@ Delete Session
 
 
 
-Source: [backend/app/routers/chat.py:119](../../../backend/app/routers/chat.py#L119).
+Source: [backend/app/routers/chat.py:121](../../../backend/app/routers/chat.py#L121).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_session_access.<locals>._check`.
 
@@ -359,7 +359,7 @@ Get Messages
 
 
 
-Source: [backend/app/routers/chat.py:130](../../../backend/app/routers/chat.py#L130).
+Source: [backend/app/routers/chat.py:132](../../../backend/app/routers/chat.py#L132).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_session_access.<locals>._check`.
 
@@ -446,7 +446,7 @@ Send Message
 
 
 
-Source: [backend/app/routers/chat.py:139](../../../backend/app/routers/chat.py#L139).
+Source: [backend/app/routers/chat.py:141](../../../backend/app/routers/chat.py#L141).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_session_access.<locals>._check`.
 
@@ -541,7 +541,7 @@ assistant is looking up), ``delta`` (answer text as it is written), then
 ``retry: true`` answers the last unanswered or stopped question again.
 Closing the connection stops the answer; text already sent is kept.
 
-Source: [backend/app/routers/chat.py:208](../../../backend/app/routers/chat.py#L208).
+Source: [backend/app/routers/chat.py:211](../../../backend/app/routers/chat.py#L211).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_session_access.<locals>._check`.
 

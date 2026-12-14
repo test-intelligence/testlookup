@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_request_limit import refuse_past_the_generation_limit
 from app.core.deps import get_current_active_user, require_role
+from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import ManagedTestCase, TestPlanItem, User, UserRole
 from app.models.schemas import (
@@ -234,6 +235,7 @@ async def record_execution(
 
 
 @router.post("/plans/ai-create", response_model=TestPlanResponse, status_code=status.HTTP_201_CREATED)
+@uses_ai(AI_GENERATE)
 async def ai_create_plan(
     payload: AIOptimizePlanRequest,
     db: AsyncSession = Depends(get_db),
@@ -295,6 +297,7 @@ async def ai_create_plan(
 
 
 @router.post("/plans/ai-create/async", response_model=AITaskEnqueueResponse)
+@uses_ai(AI_GENERATE)
 async def ai_create_plan_async(
     payload: AIOptimizePlanRequest,
     db: AsyncSession = Depends(get_db),

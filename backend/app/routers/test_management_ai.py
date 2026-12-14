@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_request_limit import refuse_past_the_generation_limit
 from app.core.deps import get_current_active_user, require_role, resolve_project_scope
+from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.models.schemas import (
@@ -35,6 +36,7 @@ router = APIRouter()
 
 
 @router.post("/cases/ai-generate", response_model=AIGenerateTestCasesResponse)
+@uses_ai(AI_GENERATE)
 async def ai_generate_cases(
     payload: AIGenerateTestCasesRequest,
     db: AsyncSession = Depends(get_db),
@@ -50,6 +52,7 @@ async def ai_generate_cases(
 
 
 @router.post("/cases/ai-generate/async", response_model=AITaskEnqueueResponse)
+@uses_ai(AI_GENERATE)
 async def ai_generate_cases_async(
     payload: AIGenerateTestCasesRequest,
     db: AsyncSession = Depends(get_db),
@@ -73,6 +76,7 @@ async def get_ai_task_status(
 
 
 @router.post("/cases/{case_id}/ai-review", response_model=AIReviewTestCaseResponse)
+@uses_ai(AI_GENERATE)
 async def ai_review_case(
     case_id: uuid.UUID,
     db: AsyncSession = Depends(get_db),
@@ -85,6 +89,7 @@ async def ai_review_case(
 
 
 @router.post("/cases/ai-coverage", response_model=AICoverageAnalysisResponse)
+@uses_ai(AI_GENERATE)
 async def ai_coverage_analysis(
     payload: AICoverageAnalysisRequest,
     db: AsyncSession = Depends(get_db),
