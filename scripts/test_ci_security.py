@@ -1898,3 +1898,84 @@ def test_the_whole_history_is_scanned_on_a_schedule_with_the_same_gitleaks() -> 
     assert "--verbose" not in scan and " -v " not in scan and "${{" not in scan
     assert not steps[-1].get("continue-on-error")
 
+
+# ── One CI run per commit on main ────────────────────────────────────────────
+
+PER_COMMIT_GROUP = (
+    "${{ github.workflow }}-${{ github.event.pull_request.number "
+    "|| (github.event_name == 'push' && github.sha) || github.ref }}"
+)
+LEADS_BRANCH = ROOT / "scripts" / "ci" / "leads_branch.sh"
+
+
+def test_every_pushed_commit_gets_its_own_run() -> None:
+    """With one group per branch GitHub ran one push, kept one waiting and cancelled the rest unstarted.
+
+    A commit merged between two others then had no test result and no images, and ``release.yml`` refuses a
+    commit without a successful ``ci.yml`` run. ``secret-scan.yml`` needs the same group: ``ci.yml`` publishes a
+    commit only after the scan succeeded for that commit. Pull requests still cancel their older runs; a push
+    run is never cancelled by another.
+    """
+    for name in ("ci.yml", "secret-scan.yml"):
+        concurrency = _workflow(WORKFLOWS / name)["concurrency"]
+        assert concurrency["group"] == PER_COMMIT_GROUP, name
+        assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}", name
+
+
+def test_only_the_commit_that_leads_main_moves_what_can_move() -> None:
+    """Runs for different commits can reach publishing and deployment in either order.
+
+    An image tagged with its commit is safe in any order. ``latest`` and the development cluster are not, so
+    both ask ``leads_branch.sh`` first. The deployment asks when it is about to start, so a re-run cannot put
+    an older commit back, and only one deployment runs at a time.
+    """
+    jobs = _jobs()
+    build = jobs["build-images"]
+    steps = build["steps"]
+    decide = next(step for step in steps if step.get("id") == "image-tags")
+    assert 'scripts/ci/leads_branch.sh "$GITHUB_SHA"' in decide["run"] and "refs/heads/main" in decide["run"]
+    assert "${{" not in decide["run"], "pass values through env:, never into the script"
+    pushes = [step for step in steps if "docker/build-push-action@" in str(step.get("uses"))]
+    assert [step["with"]["tags"] for step in pushes] == [
+        "${{ steps.image-tags.outputs.backend }}",
+        "${{ steps.image-tags.outputs.frontend }}",
+        "${{ steps.image-tags.outputs.mcp }}",
+    ]
+    assert steps.index(decide) < steps.index(pushes[0])
+    assert "concurrency" not in build, "publishing is safe in any order and must not queue behind another commit"
+
+    deploy = jobs["deploy-dev"]
+    assert deploy["concurrency"] == {"group": "ci-deploy-dev", "cancel-in-progress": False}
+    gate = next(step for step in deploy["steps"] if step.get("id") == "check-secret")
+    assert 'scripts/ci/leads_branch.sh "$GITHUB_SHA"' in gate["run"] and "reason=superseded" in gate["run"]
+    gated = [step for step in deploy["steps"] if "steps.check-secret.outputs.skip != 'true'" in str(step.get("if"))]
+    assert {"Configure kubeconfig", "Migrate, then apply manifests"} <= {step.get("name") for step in gated}
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=cwd, check=True, capture_output=True, text=True,
+    ).stdout.strip()
+
+
+def test_leads_branch_tells_the_tip_from_an_older_commit_and_refuses_to_guess(tmp_path: Path) -> None:
+    remote, work = tmp_path / "remote.git", tmp_path / "work"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    subprocess.run(["git", "init", "-q", str(work)], check=True)
+    _git(work, "commit", "-q", "--allow-empty", "-m", "older")
+    older = _git(work, "rev-parse", "HEAD")
+    _git(work, "commit", "-q", "--allow-empty", "-m", "tip")
+    tip = _git(work, "rev-parse", "HEAD")
+    _git(work, "push", "-q", str(remote), "HEAD:refs/heads/main")
+    env = {**os.environ, "LEADS_BRANCH_ATTEMPTS": "2", "LEADS_BRANCH_PAUSE_SECONDS": "0"}
+
+    def ask(sha: str, url: str, ref: str = "refs/heads/main") -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(LEADS_BRANCH), sha, url, ref], capture_output=True, text=True, env=env)
+
+    assert (ask(tip, f"file://{remote}").returncode, ask(tip, f"file://{remote}").stdout.strip()) == (0, "true")
+    assert (ask(older, f"file://{remote}").returncode, ask(older, f"file://{remote}").stdout.strip()) == (0, "false")
+    for unreadable in (ask(tip, f"file://{tmp_path}/missing.git"), ask(tip, f"file://{remote}", "refs/heads/none")):
+        assert unreadable.returncode == 1 and unreadable.stdout.strip() == ""
+    assert ask("abc123", f"file://{remote}").returncode == 1
+

@@ -526,6 +526,9 @@ async def test_an_override_is_announced_after_the_route_commits(monkeypatch, wor
         "app.services.intelligence_snapshot_service.mark_stale", AsyncMock(return_value=None)
     )
     monkeypatch.setattr("app.worker.tasks._enqueue_snapshot_rebuild", lambda *a, **k: True)  # D-99: no broker here
+    # The route first reads how many approvals an override needs here (none: it applies at once). That
+    # lookup has its own tests; it is stubbed so the session below still proves nothing else is queried.
+    monkeypatch.setattr(route, "_required_approvals", AsyncMock(return_value=0))
 
     async def _unused(_statement):
         raise AssertionError("the route's own session runs no query here")

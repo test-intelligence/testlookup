@@ -368,6 +368,7 @@ async def reset_password(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=INVALID_LINK_DETAIL)
 
     user.hashed_password = get_password_hash(payload.new_password)
+    user.has_local_password = True
     user.must_change_password = False
     user.failed_login_attempts = 0
     user.locked_until = None
@@ -961,6 +962,7 @@ async def first_time_reset(
             detail="Passwords do not match",
         )
     current_user.hashed_password = get_password_hash(payload.new_password)
+    current_user.has_local_password = True
     current_user.must_change_password = False
     # Revoke every access token and refresh token issued before this
     # password change so the bootstrap token used to call this endpoint
@@ -1432,6 +1434,7 @@ async def change_password(
         )
     current_user.failed_login_attempts = 0
     current_user.hashed_password = get_password_hash(payload.new_password)
+    current_user.has_local_password = True
     # A password change is an explicit "revoke every existing session"
     # signal — wipe refresh tokens in Postgres and set the access-token
     # cutoff in Redis so every previously-issued JWT is rejected.

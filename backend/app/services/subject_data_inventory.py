@@ -286,6 +286,8 @@ _D_WORK: tuple[Location, ...] = (
     _ref("flaky_quarantine_requests", "proposed_by_user_id", "Quarantines they proposed"),
     _ref("flaky_quarantine_requests", "approved_by_user_id", "Quarantines they approved"),
     _ref("flaky_quarantine_requests", "rejected_by_user_id", "Quarantines they rejected"),
+    _ref("release_override_requests", "requested_by_user_id", "Release overrides they asked for"),
+    _ref("release_override_approvals", "approver_user_id", "Release override requests they answered"),
     _ref("knowledge_sources", "owner_id", "Knowledge sources they own", open_item=True),
     _ref("projects", "manager_user_id", "Projects they manage", open_item=True),
     _ref("projects", "default_qa_lead_user_id", "Projects where they are the default QA lead"),

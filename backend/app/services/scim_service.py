@@ -316,6 +316,7 @@ async def scim_create_user(
         role=role,
         is_active=active,
         must_change_password=False,
+        has_local_password=False,
     )
     db.add(user)
     await db.flush()

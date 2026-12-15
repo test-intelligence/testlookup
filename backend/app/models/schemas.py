@@ -691,6 +691,10 @@ class MfaStatusResponse(BaseModel):
     required_by_policy: bool = False
     # True when the account is IdP-linked. It may also have a local factor.
     sso_managed: bool = False
+    # False when the account's password is a random value nobody knows (created by
+    # single sign-on or SCIM and never given one). The routes that ask for the
+    # password refuse such an account with a 409 that says so.
+    has_local_password: bool = True
     # True when the account is flagged as enrolled but the stored seed cannot
     # be read — MFA is broken, not off, and login is denied until it is fixed.
     secret_unreadable: bool = False
@@ -7280,6 +7284,15 @@ class OverrideAuditEntry(BaseModel):
     # Policy context (ENT-02) — added fields have defaults for backward compat
     policy_id: Optional[str] = None
     policy_version: Optional[int] = None
+    # Set when the override went through an approval request: the request's id
+    # and the ids of the people who approved it. ``actor_id`` is who asked.
+    approval_request_id: Optional[str] = None
+    approved_by: Optional[List[str]] = None
+
+
+class ReleaseOverrideAnswer(BaseModel):
+    """An approver's answer to an override request."""
+    note: Optional[str] = Field(default=None, max_length=2000)
 
 
 class ReleaseCouncilResponse(BaseModel):

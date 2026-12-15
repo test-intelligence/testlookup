@@ -567,7 +567,7 @@ async def test_an_override_out_of_or_not_into_no_go_stages_nothing(monkeypatch, 
 def test_the_stage_precedes_the_commit_in_the_handler_source():
     from app.routers import release_readiness
 
-    src = inspect.getsource(release_readiness.override_release_decision)
+    src = inspect.getsource(release_readiness._apply_override_and_announce)
     assert src.index("gate_notifications.stage_override_no_go(") < src.index("await db.commit()")
 
 

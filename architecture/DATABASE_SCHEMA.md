@@ -2131,6 +2131,34 @@ _Constraints:_ Index(`ix_defect_cand_run`, `run_id`); Index(`ix_defect_cand_stat
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
+#### `release_override_requests`  <sub>(model `ReleaseOverrideRequest`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `ForeignKey` | FK | NN | `projects.id` |
+| `test_run_id` | `ForeignKey` | FK | NN | `test_runs.id` |
+| `from_recommendation` | `String(20)` |  |  |  |
+| `to_recommendation` | `String(20)` |  | NN |  |
+| `reason` | `Text` |  | NN |  |
+| `requested_by_user_id` | `ForeignKey` | FK |  | `users.id` |
+| `status` | `String(20)` |  | NN def |  |
+| `required_approvals` | `Integer` |  | NN |  |
+| `expires_at` | `DateTime` |  | NN |  |
+| `resolved_at` | `DateTime` |  |  |  |
+| `created_at` | `DateTime` |  | NN def |  |
+
+#### `release_override_approvals`  <sub>(model `ReleaseOverrideApproval`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `request_id` | `ForeignKey` | FK | NN IX | `release_override_requests.id` |
+| `approver_user_id` | `ForeignKey` | FK |  | `users.id` |
+| `decision` | `String(20)` |  | NN |  |
+| `note` | `Text` |  |  |  |
+| `created_at` | `DateTime` |  | NN def |  |
+
 #### `releases`  <sub>(model `Release`)</sub>
 
 | Column | Type | Key | Flags | References |
