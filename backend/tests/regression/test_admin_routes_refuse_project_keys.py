@@ -132,6 +132,10 @@ REVIEWED_OPT_INS: dict[tuple[str, str], tuple[str, str]] = {
         "get_accessible_project_ids", "the list is filtered to the accessible set"),
     ("app/routers/release_readiness.py", "override_release_decision"): (
         "require_run_access", "path {run_id} resolved to its project"),
+    ("app/routers/release_readiness.py", "request_release_override"): (
+        "require_run_access", "path {run_id} resolved to its project; the request is for that run only"),
+    ("app/routers/release_readiness.py", "withdraw_release_override"): (
+        "require_run_access", "path {run_id} resolved to its project; a request of another run reads as not found"),
     ("app/routers/reports.py", "create_share_link_endpoint"): (
         "require_run_access", "path {run_id} resolved to its project; the link is for that run only"),
     ("app/routers/releases.py", "create_release"): (

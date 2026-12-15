@@ -291,6 +291,11 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("release.decided", "release", "release", "Release {entity_label}: {recommendation}"),
     _spec("release.outcome_marked", "release", "release", "Release {entity_label} marked as {outcome}"),
     _spec("release.decision_overridden", "release", "release", "Release decision for {entity_label} overridden to {recommendation}", "attempt"),
+    # An override that needs other people's approval first (release_override_requests): asked for,
+    # answered by each approver, or withdrawn. The override itself is ``release.decision_overridden``.
+    _spec("release.override_requested", "release", "release", "Override of the release decision for {entity_label} to {recommendation} requested"),
+    _spec("release.override_request_answered", "release", "release", "Override request for {entity_label} {decision}"),
+    _spec("release.override_request_withdrawn", "release", "release", "Override request for {entity_label} withdrawn"),
     _spec("release.phase_advanced", "release", "release", "Release {entity_label} advanced to {phase}"),
     # W05 REL-10: emitted by ``release_service._enforce_phase_gate`` beside its
     # access-audit row, in the request's own transaction (outcome mode: no

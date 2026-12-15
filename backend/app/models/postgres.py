@@ -9121,6 +9121,75 @@ class AuditStreamCursor(Base):
     )
 
 
+
+class ReleaseOverrideRequest(Base):
+    """A request to override a run's release decision, waiting for other people to approve it.
+
+    Used only where approvals are required (``RELEASE_OVERRIDE_REQUIRED_APPROVALS``
+    or the gate policy's ``override_rules.required_approvals``). The decision
+    itself is untouched while a request is pending: the override is applied, by
+    the same code as an immediate one, when the last approval arrives.
+    """
+
+    __tablename__ = "release_override_requests"
+    __table_args__ = (
+        Index("ix_release_override_request_run", "test_run_id", "created_at"),
+        Index("ix_release_override_request_expiry", "status", "expires_at"),
+        # One open request per run: a second person approves the first, not a rival.
+        Index(
+            "uq_release_override_request_one_pending", "test_run_id", unique=True,
+            postgresql_where=text("status = 'pending'"), sqlite_where=text("status = 'pending'"),
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'applied', 'rejected', 'withdrawn', 'expired')",
+            name="ck_release_override_request_status",
+        ),
+        CheckConstraint(
+            "to_recommendation IN ('GO', 'NO_GO', 'CONDITIONAL_GO')",
+            name="ck_release_override_request_recommendation",
+        ),
+        CheckConstraint("required_approvals BETWEEN 1 AND 5", name="ck_release_override_request_required"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    test_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("test_runs.id", ondelete="CASCADE"), nullable=False)
+    from_recommendation: Mapped[Optional[str]] = mapped_column(String(20))
+    to_recommendation: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    # SET NULL keeps the request when the person's account is erased.
+    requested_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", server_default="pending")
+    # Fixed when the request is made, so a later policy change does not move the bar for it.
+    required_approvals: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ReleaseOverrideApproval(Base):
+    """One person's answer to a :class:`ReleaseOverrideRequest`. A person answers a request once."""
+
+    __tablename__ = "release_override_approvals"
+    __table_args__ = (
+        UniqueConstraint("request_id", "approver_user_id", name="uq_release_override_approval_once"),
+        CheckConstraint("decision IN ('approved', 'rejected')", name="ck_release_override_approval_decision"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    request_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("release_override_requests.id", ondelete="CASCADE"), nullable=False, index=True,
+    )
+    approver_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True,
+    )
+    decision: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 # Each new audit row records which credential made the request (see the module).
 from app.models import audit_credential as _audit_credential  # noqa: E402
 

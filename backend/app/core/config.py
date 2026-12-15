@@ -1166,6 +1166,17 @@ class Settings(BaseSettings):
     IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION: bool = False
     # The person who approves a quarantine must not be the one who proposed it.
     QUARANTINE_APPROVER_MUST_DIFFER: bool = False
+    # How many OTHER people must approve an override of a release decision
+    # before it takes effect. 0 (the default): an override applies at once, as
+    # before. 1 to 5: ``POST /release-readiness/{run_id}/override`` is refused
+    # and the override is requested, approved and applied through
+    # ``/override-requests``. A gate policy's ``override_rules`` may set
+    # ``required_approvals`` for its project, which takes precedence. An
+    # approver is a QA lead or administrator with access to the run, signed in,
+    # and not the person who asked.
+    RELEASE_OVERRIDE_REQUIRED_APPROVALS: int = Field(default=0, ge=0, le=5)
+    # How long a request for an override waits for its approvals before it expires.
+    RELEASE_OVERRIDE_REQUEST_TTL_HOURS: int = Field(default=72, ge=1, le=720)
     # Refuse URL knowledge sources while the domain allow-list is empty. By
     # default an empty list admits every public host.
     KNOWLEDGE_URL_ALLOWLIST_REQUIRED: bool = False

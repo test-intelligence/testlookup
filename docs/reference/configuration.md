@@ -329,6 +329,8 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `SECURITY_NOTICE_EMAILS` | `bool` | `True` |
 | `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | `bool` | `False` |
+| `RELEASE_OVERRIDE_REQUIRED_APPROVALS` | `int` | `Field(default=0, ge=0, le=5)` |
+| `RELEASE_OVERRIDE_REQUEST_TTL_HOURS` | `int` | `Field(default=72, ge=1, le=720)` |
 | `KNOWLEDGE_URL_ALLOWLIST_REQUIRED` | `bool` | `False` |
 | `METRICS_ENABLED` | `bool` | `True` |
 | `METRICS_TOKEN` | `str` | `''` |

@@ -26,7 +26,7 @@ class TestTheCatalogEntryHasAProducer:
     def test_the_override_handler_records_the_declared_event(self):
         from app.routers import release_readiness
 
-        src = inspect.getsource(release_readiness.override_release_decision)
+        src = inspect.getsource(release_readiness._apply_override_and_announce)
         assert "record_activity" in src, "the override still writes no activity"
         assert '"release.decision_overridden"' in src, (
             "the handler records some other event than the one the catalog declares"
@@ -48,7 +48,7 @@ class TestTheCatalogEntryHasAProducer:
         # context without that key renders a placeholder into the ledger.
         from app.routers import release_readiness
 
-        src = inspect.getsource(release_readiness.override_release_decision)
+        src = inspect.getsource(release_readiness._apply_override_and_announce)
         assert '"recommendation": council.recommendation' in src
 
     def test_it_is_staged_before_the_commit_not_after(self):
@@ -60,7 +60,7 @@ class TestTheCatalogEntryHasAProducer:
         """
         from app.routers import release_readiness
 
-        src = inspect.getsource(release_readiness.override_release_decision)
+        src = inspect.getsource(release_readiness._apply_override_and_announce)
         record_at = src.index("record_activity(")
         commit_at = src.index("await db.commit()")
         assert record_at < commit_at, (
@@ -73,7 +73,7 @@ class TestTheCatalogEntryHasAProducer:
         # this transaction; a ledger problem must not turn it into a 500.
         from app.routers import release_readiness
 
-        src = inspect.getsource(release_readiness.override_release_decision)
+        src = inspect.getsource(release_readiness._apply_override_and_announce)
         tail = src[src.index("record_activity("):]
         assert "except Exception" in tail
 
@@ -82,6 +82,6 @@ class TestTheBeforeAndAfterAreRecorded:
     def test_the_entry_names_what_changed(self):
         from app.routers import release_readiness
 
-        src = inspect.getsource(release_readiness.override_release_decision)
+        src = inspect.getsource(release_readiness._apply_override_and_announce)
         assert "before=" in src and "after=" in src
         assert "changed_fields=" in src

@@ -111,6 +111,8 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 | [release_gate_decisions](#release_gate_decisions) | ReleaseGateDecision | 19 |
 | [release_gate_policies](#release_gate_policies) | ReleaseGatePolicy | 13 |
 | [release_outcomes](#release_outcomes) | ReleaseOutcome | 7 |
+| [release_override_approvals](#release_override_approvals) | ReleaseOverrideApproval | 6 |
+| [release_override_requests](#release_override_requests) | ReleaseOverrideRequest | 12 |
 | [release_phases](#release_phases) | ReleasePhase | 15 |
 | [release_test_run_links](#release_test_run_links) | ReleaseTestRunLink | 9 |
 | [releases](#releases) | Release | 27 |
@@ -4175,6 +4177,69 @@ Constraints and indexes:
 - `PrimaryKeyConstraint` `unnamed`: `id`
 - Index `ix_release_outcomes_project_marked` (unique=False): `release_outcomes.project_id, release_outcomes.marked_at`; options `{}`
 - Index `ix_release_outcomes_release_marked` (unique=False): `release_outcomes.release_id, release_outcomes.marked_at`; options `{}`
+
+## release_override_approvals
+
+[backend/app/models/postgres.py:9172](../../backend/app/models/postgres.py#L9172)
+
+One person's answer to a :class:`ReleaseOverrideRequest`. A person answers a request once.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `UUID` | False | True | `application=uuid4` |  |
+| `request_id` | `UUID` | False | False | `—` | release_override_requests.id / CASCADE |
+| `approver_user_id` | `UUID` | True | False | `—` | users.id / SET NULL |
+| `decision` | `VARCHAR(20)` | False | False | `—` |  |
+| `note` | `TEXT` | True | False | `—` |  |
+| `created_at` | `DATETIME` | False | False | `server=now()` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `ck_release_override_approval_decision`: `decision IN ('approved', 'rejected')`
+- `ForeignKeyConstraint` `unnamed`: `approver_user_id`
+- `ForeignKeyConstraint` `unnamed`: `request_id`
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- `UniqueConstraint` `uq_release_override_approval_once`: `request_id, approver_user_id`
+- Index `ix_release_override_approvals_request_id` (unique=False): `release_override_approvals.request_id`; options `{}`
+
+## release_override_requests
+
+[backend/app/models/postgres.py:9125](../../backend/app/models/postgres.py#L9125)
+
+A request to override a run's release decision, waiting for other people to approve it.
+
+Used only where approvals are required (``RELEASE_OVERRIDE_REQUIRED_APPROVALS``
+or the gate policy's ``override_rules.required_approvals``). The decision
+itself is untouched while a request is pending: the override is applied, by
+the same code as an immediate one, when the last approval arrives.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `UUID` | False | True | `application=uuid4` |  |
+| `project_id` | `UUID` | False | False | `—` | projects.id / CASCADE |
+| `test_run_id` | `UUID` | False | False | `—` | test_runs.id / CASCADE |
+| `from_recommendation` | `VARCHAR(20)` | True | False | `—` |  |
+| `to_recommendation` | `VARCHAR(20)` | False | False | `—` |  |
+| `reason` | `TEXT` | False | False | `—` |  |
+| `requested_by_user_id` | `UUID` | True | False | `—` | users.id / SET NULL |
+| `status` | `VARCHAR(20)` | False | False | `server=pending; application=pending` |  |
+| `required_approvals` | `INTEGER` | False | False | `—` |  |
+| `expires_at` | `DATETIME` | False | False | `—` |  |
+| `resolved_at` | `DATETIME` | True | False | `—` |  |
+| `created_at` | `DATETIME` | False | False | `server=now()` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `ck_release_override_request_recommendation`: `to_recommendation IN ('GO', 'NO_GO', 'CONDITIONAL_GO')`
+- `CheckConstraint` `ck_release_override_request_required`: `required_approvals BETWEEN 1 AND 5`
+- `CheckConstraint` `ck_release_override_request_status`: `status IN ('pending', 'applied', 'rejected', 'withdrawn', 'expired')`
+- `ForeignKeyConstraint` `unnamed`: `project_id`
+- `ForeignKeyConstraint` `unnamed`: `requested_by_user_id`
+- `ForeignKeyConstraint` `unnamed`: `test_run_id`
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- Index `ix_release_override_request_expiry` (unique=False): `release_override_requests.status, release_override_requests.expires_at`; options `{}`
+- Index `ix_release_override_request_run` (unique=False): `release_override_requests.test_run_id, release_override_requests.created_at`; options `{}`
+- Index `uq_release_override_request_one_pending` (unique=True): `release_override_requests.test_run_id`; options `{"postgresql_where": "status = 'pending'", "sqlite_where": "status = 'pending'"}`
 
 ## release_phases
 

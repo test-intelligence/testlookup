@@ -8025,6 +8025,22 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
                     operational = None
                     _slog.warning("operational_retention_failed", error_type=type(exc).__name__)
+            expired_override_requests = None
+            if project_id is None:
+                from app.services import release_override_requests
+
+                try:
+                    from app.db.postgres import AsyncSessionLocal
+
+                    # A request for a release override that nobody finished approving in
+                    # time is closed, so a stale one cannot be approved weeks later. The
+                    # service stages; this task commits.
+                    async with AsyncSessionLocal() as override_db:
+                        expired_override_requests = await release_override_requests.expire_stale(override_db)
+                        await override_db.commit()
+                except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
+                    expired_override_requests = None
+                    _slog.warning("release_override_request_expiry_failed", error_type=type(exc).__name__)
             sealed_audit = None
             from app.core.config import settings as _seal_settings
 
@@ -8064,6 +8080,8 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 out["chat_conversations_deleted"] = idle_chat
             if operational:
                 out["operational_rows_deleted"] = operational
+            if expired_override_requests:
+                out["release_override_requests_expired"] = expired_override_requests
             if streamed_audit and streamed_audit.get("sent"):
                 out["audit_rows_streamed"] = sum(streamed_audit["sent"].values())
             if restored_accounts:

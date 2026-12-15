@@ -500,6 +500,8 @@ EXCLUDED: Mapping[str, str] = {
     "defects": "external_tracker",                          # X-17: the SOURCE's Jira tickets; sync_jira_defect_statuses would call out
     "suite_membership_events": "derived",                   # X-18: the membership event log, rebuilt by the next ingest
     "run_tombstones": "audit_or_activity",                  # X-19: records of THIS deployment's run deletions
+    "release_override_requests": "audit_or_activity",       # who asked to override a decision; tied to this instance's people
+    "release_override_approvals": "audit_or_activity",      # and who approved or rejected it
     # a person's own state
     "chat_sessions": "per_user_state",
     "chat_messages": "per_user_state",
