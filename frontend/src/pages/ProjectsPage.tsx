@@ -246,6 +246,7 @@ export default function ProjectsPage() {
               <div className="min-w-0">
                 <label htmlFor="np-ocp" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">OCP Namespace</label>
                 <input id="np-ocp" type="text" className="input text-sm" placeholder="e.g. qa-testing"
+                  disabled={!isAdmin} title={isAdmin ? undefined : 'Only an administrator can change this: it decides where this project may read logs and pods from.'}
                   value={form.ocp_namespace} onChange={e => { setForm(f => ({ ...f, ocp_namespace: e.target.value })); setNewErrors(x => withoutError(x, 'ocp_namespace')) }}
                   aria-describedby={describedBy(newErrors.ocp_namespace && 'np-ocp-error')} />
                 <FieldError id="np-ocp-error" field="ocp_namespace" message={newErrors.ocp_namespace} />
@@ -456,6 +457,8 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
   const [discardRawUploads, setDiscardRawUploads] = useState(project.discard_raw_uploads ?? false)
   // Store commit authors under a pseudonym (an older server sends nothing: off).
   const [pseudonymiseAuthors, setPseudonymiseAuthors] = useState(project.pseudonymise_commit_authors ?? false)
+  // Keep this project's failures out of the shared classification model's training (an older server sends nothing: off).
+  const [excludeFromTraining, setExcludeFromTraining] = useState(project.exclude_from_model_training ?? false)
   const [saving, setSaving] = useState(false)
   // W10 INT-03: the server's 422 sentence per field, shown under it.
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -488,6 +491,9 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
       if (discardRawUploads !== (project.discard_raw_uploads ?? false)) updates.discard_raw_uploads = discardRawUploads
       if (pseudonymiseAuthors !== (project.pseudonymise_commit_authors ?? false)) {
         updates.pseudonymise_commit_authors = pseudonymiseAuthors
+      }
+      if (excludeFromTraining !== (project.exclude_from_model_training ?? false)) {
+        updates.exclude_from_model_training = excludeFromTraining
       }
 
       if (Object.keys(updates).length === 0) {
@@ -622,6 +628,19 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
             </p>
           </div>
 
+          <div>
+            <div className="text-sm">
+              <input id="ep-exclude-from-training" type="checkbox" className="mr-2 align-middle" checked={excludeFromTraining}
+                onChange={e => setExcludeFromTraining(e.target.checked)} aria-describedby="ep-exclude-from-training-help" />
+              <label htmlFor="ep-exclude-from-training" className="align-middle text-[var(--color-text)]">
+                Keep this project out of model training
+              </label>
+            </div>
+            <p id="ep-exclude-from-training-help" className="text-xs text-[var(--color-text-faint)] mt-1">
+              When on, the next training run of the shared failure-classification model reads none of this project&apos;s failures. They are still classified, and a model already trained keeps what it learned until the next run.
+            </p>
+          </div>
+
           <div className="border-t border-[var(--color-border)] pt-4">
             <p className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider mb-3">Integrations</p>
             {/* W10 D22: no Jenkins Job Pattern (nothing read it; a stored value is kept). The other two say what
@@ -638,6 +657,7 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
               <div className="min-w-0">
                 <label htmlFor="ep-splunk" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">Splunk Index</label>
                 <input id="ep-splunk" type="text" className="input text-sm" value={splunkIndex}
+                  disabled={!isAdmin} title={isAdmin ? undefined : 'Only an administrator can change this: it decides where this project may read logs and pods from.'}
                   onChange={e => { setSplunkIndex(e.target.value); clearError('splunk_index') }} placeholder="main"
                   aria-describedby={describedBy('ep-splunk-help', errors.splunk_index && 'ep-splunk-error')}
                   aria-invalid={errors.splunk_index ? true : undefined} />
@@ -647,6 +667,7 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
               <div className="min-w-0">
                 <label htmlFor="ep-ocp" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">OCP Namespace</label>
                 <input id="ep-ocp" type="text" className="input text-sm" value={ocpNamespace}
+                  disabled={!isAdmin} title={isAdmin ? undefined : 'Only an administrator can change this: it decides where this project may read logs and pods from.'}
                   onChange={e => { setOcpNamespace(e.target.value); clearError('ocp_namespace') }} placeholder="qa-testing"
                   aria-describedby={describedBy('ep-ocp-help', errors.ocp_namespace && 'ep-ocp-error')}
                   aria-invalid={errors.ocp_namespace ? true : undefined} />

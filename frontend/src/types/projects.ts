@@ -46,6 +46,8 @@ export interface Project {
    * Default off; an older server sends nothing.
    */
   pseudonymise_commit_authors?: boolean
+  /** Keep this project's failures out of the shared classification model's training data. */
+  exclude_from_model_training?: boolean
 }
 
 export interface ProjectUpdate {
@@ -70,4 +72,6 @@ export interface ProjectUpdate {
   discard_raw_uploads?: boolean
   /** Sent only when it differs from the project's current value (QA_LEAD+, the existing PUT). */
   pseudonymise_commit_authors?: boolean
+  /** Keep this project's failures out of the shared classification model's training data. */
+  exclude_from_model_training?: boolean
 }

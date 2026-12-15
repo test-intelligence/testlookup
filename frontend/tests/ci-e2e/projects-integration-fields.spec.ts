@@ -2,6 +2,8 @@
  * W10 INT-03 + INT-03b on `/projects` › Edit Project, hermetic (`docs/deferred-scope-2026-10-13/work/W10-contract.md`
  * §2.3, §4.1), at 1280 and 1440:
  *
+ *  - the two inputs are an administrator's to change (the API refuses a lead's change): as QA LEAD they are disabled
+ *    and say why; the journeys that type in them run as ADMIN;
  *  - as QA LEAD Edit Project has no Jenkins Job Pattern (the stored value is kept by the API, D22) and both help lines
  *    under Splunk Index (`#ep-splunk-help`) and OCP Namespace (`#ep-ocp-help`), each input described by its line;
  *  - `main | delete` → Save → the world's 422 (`ProjectUpdate`'s SPL-safe validator) → SPLUNK_INDEX_SENTENCE under
@@ -21,6 +23,7 @@ import { assertHermetic, freezeClock, mockApi, seedSession, stillMotion, watchPa
 import { networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { NOW, OVERVIEW_ON, PROJECT_ID } from '../visual/production/fixtures'
 import {
+  ADMIN,
   BAD_SPLUNK_INDEX,
   EDITED_PROJECT,
   OCP_NAMESPACE_SENTENCE,
@@ -34,6 +37,7 @@ test.use({ timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
 const SPLUNK_HELP = "Used by AI log lookups for this project. Empty: the deployment's index."
 const OCP_HELP = "Used when a run names a pod but no namespace. Empty: the deployment's default namespace."
+const ADMIN_ONLY = 'Only an administrator can change this: it decides where this project may read logs and pods from.'
 const PUT_PATH = `/api/v1/projects/${EDITED_PROJECT.id}`
 const h1 = (p: Page) => p.getByRole('heading', { level: 1, name: 'Projects', exact: true })
 const projectCard = (page: Page): Locator => page.locator('.card').filter({ has: page.getByText(EDITED_PROJECT.name, { exact: true }) })
@@ -82,6 +86,10 @@ for (const width of [1280, 1440]) {
       await expect(form.locator('#ep-splunk-help')).toHaveText(SPLUNK_HELP)
       await expect(form.locator('#ep-ocp-help')).toHaveText(OCP_HELP)
       expect(await describedBy(index)).toEqual(['ep-splunk-help'])
+      // Where a project reads logs and pods from is an administrator's to change; a lead sees it and is told so.
+      await expect(index).toBeDisabled()
+      await expect(namespace).toBeDisabled()
+      await expect(index).toHaveAttribute('title', ADMIN_ONLY)
       expect(await describedBy(namespace)).toEqual(['ep-ocp-help'])
       await expectNoOverlay(page)
       await expectIntegrationColumnsFit(page, form, width, 'help lines')
@@ -92,7 +100,7 @@ for (const width of [1280, 1440]) {
 
     test(`an index the server refuses: its sentence under Splunk Index, no toast; then exactly the changed field — ${width}`, async ({ page }) => {
       const world = projectsIntegrationWorld()
-      const { api, errors } = await openRollout(page, '/projects', { handlers: world.handlers, ready: h1, user: QA_LEAD })
+      const { api, errors } = await openRollout(page, '/projects', { handlers: world.handlers, ready: h1, user: ADMIN })
       await expect(projectCard(page)).toBeVisible()
       await networkQuiet(page, api)
       const form = await openEdit(page)
@@ -137,7 +145,7 @@ for (const width of [1280, 1440]) {
 
     test(`a namespace that is not a DNS label: its sentence under OCP Namespace — ${width}`, async ({ page }) => {
       const world = projectsIntegrationWorld()
-      const { api, errors } = await openRollout(page, '/projects', { handlers: world.handlers, ready: h1, user: QA_LEAD })
+      const { api, errors } = await openRollout(page, '/projects', { handlers: world.handlers, ready: h1, user: ADMIN })
       await expect(projectCard(page)).toBeVisible()
       const form = await openEdit(page)
       await form.getByLabel('OCP Namespace', { exact: true }).fill('QA Testing')

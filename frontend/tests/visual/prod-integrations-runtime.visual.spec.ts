@@ -94,7 +94,8 @@ for (const theme of THEMES_WITH_PAPER) {
   // ── /projects › Edit Project (INT-03) ──
   test(`Edit Project after a refused Splunk index — ${theme}`, async ({ page }) => {
     const world = projectsIntegrationWorld()
-    const { api, errors } = await openRollout(page, '/projects', { theme, handlers: world.handlers, ready: h1('Projects'), user: QA_LEAD })
+    // As ADMIN: the Splunk index is an administrator's to change, so a lead's input is disabled.
+    const { api, errors } = await openRollout(page, '/projects', { theme, handlers: world.handlers, ready: h1('Projects'), user: ADMIN })
     const card = projectCard(page, EDITED_PROJECT.name)
     await card.hover()
     await card.getByRole('button', { name: 'Edit' }).click()
