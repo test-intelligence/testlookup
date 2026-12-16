@@ -1097,7 +1097,8 @@ jobs:
         # The image scans' builder: docker.io base images through mirror.gcr.io, never bare Docker Hub. A plain
         # `docker build` here pulled python:3.14-slim from Docker Hub anonymously and failed on 2026-12-16 with
         # "401 Unauthorized: incorrect username or password" twice in a row (PR #769). Restarting dockerd with a
-        # mirror would stop this job's service containers, so the proof builds with this builder and --load.
+        # mirror would stop this job's service containers, so the proof runs `docker buildx build --load` with this
+        # builder (`use` selects it; plain `docker build` would still use the default docker builder).
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
           buildkitd-config-inline: |
