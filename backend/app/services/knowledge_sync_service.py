@@ -137,21 +137,18 @@ def _record_failed_attempt(
     )
 
 
-async def fail_source_without_retry(db: AsyncSession, source_id: uuid.UUID, reason: str) -> None:
+def fail_waiting_source(source: KnowledgeSource, reason: str) -> None:
     """Mark a source FAILED when the retry it was left SYNCING for is not coming.
 
     Nothing else would: the attempt already ended, and only the reaper would
     release the source, ``KNOWLEDGE_SYNC_STUCK_MINUTES`` later. A source that
     is no longer SYNCING was settled by another sync and is left alone.
+
+    Stage-only -- the caller owns the commit.
     """
-    source = (
-        await db.execute(select(KnowledgeSource).where(KnowledgeSource.id == source_id))
-    ).scalar_one_or_none()
-    if source is None or source.sync_status != KnowledgeSyncStatus.SYNCING.value:
-        return
-    source.sync_status = KnowledgeSyncStatus.FAILED.value
-    source.sync_error = reason
-    await db.commit()
+    if source.sync_status == KnowledgeSyncStatus.SYNCING.value:
+        source.sync_status = KnowledgeSyncStatus.FAILED.value
+        source.sync_error = reason
 
 
 # ── Sync orchestration ────────────────────────────────────────────────────────
@@ -177,15 +174,10 @@ async def run_sync(
 
     # Offline-mode hard gate (above the KNOWLEDGE_RAG_ENABLED flag): a source
     # that fetches from a hosted/external system must not egress when
-    # AI_OFFLINE_MODE is on. Short-circuit BEFORE hitting the network — and
-    # without writing an event, so a re-sync beat tick doesn't spam skipped
-    # events every cycle in an air-gapped deployment.
+    # AI_OFFLINE_MODE is on. Short-circuit BEFORE mutating state or hitting the
+    # network — and without writing an event, so a re-sync beat tick doesn't
+    # spam skipped events every cycle in an air-gapped deployment.
     if settings.AI_OFFLINE_MODE and source.source_type in _EXTERNAL_FETCH_TYPES:
-        if source.sync_status == KnowledgeSyncStatus.SYNCING.value and source.sync_error:
-            # This is the retry an earlier, failed attempt left the source
-            # waiting for. It does not run, so the source is failed after all.
-            source.sync_status = KnowledgeSyncStatus.FAILED.value
-            await db.commit()
         logger.info(
             "knowledge sync skipped — offline mode",
             source_id=str(source.id),

@@ -92,6 +92,7 @@ class Worker:
         db = AsyncMock()
         db.add = MagicMock(side_effect=lambda row: self.events.append(row.status))
         db.execute = AsyncMock(return_value=found)
+        db.get = AsyncMock(return_value=self.source)
         db.commit = AsyncMock(side_effect=lambda: self.committed.append(self.source.sync_status))
         session = MagicMock()
         session.__aenter__ = AsyncMock(return_value=db)
@@ -316,6 +317,13 @@ def test_a_source_archived_while_its_retry_waits_is_not_indexed_again(worker):
     assert worker.read() == {
         "sync_status": "failed", "sync_error": "The source was archived before it was synced",
     }
+
+
+def test_a_source_another_sync_already_settled_is_left_alone(worker):
+    """A second sync finished first; the archived source's late retry must not call it failed."""
+    worker.source.sync_status, worker.source.is_archived = "synced", True
+    assert worker.attempt() == "skipped"
+    assert worker.read() == {"sync_status": "synced", "sync_error": None}
 
 
 @pytest.mark.asyncio

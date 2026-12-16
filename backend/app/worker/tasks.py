@@ -5110,7 +5110,7 @@ def sync_knowledge_source(self, source_id: str, trigger: str = "manual") -> dict
     async def _run():
         from app.db.postgres import AsyncSessionLocal
         from app.models.postgres import KnowledgeSource
-        from app.services.knowledge_sync_service import fail_source_without_retry, run_sync
+        from app.services.knowledge_sync_service import fail_waiting_source, run_sync
         import uuid as _uuid
 
         async with AsyncSessionLocal() as db:
@@ -5124,19 +5124,30 @@ def sync_knowledge_source(self, source_id: str, trigger: str = "manual") -> dict
             if source.is_archived:
                 # Archived while this sync, or a retry of it, was waiting. Its
                 # chunks were retired then and must not be indexed again.
-                await fail_source_without_retry(db, source.id, "The source was archived before it was synced")
+                fail_waiting_source(source, "The source was archived before it was synced")
+                await db.commit()
                 return {"status": "skipped", "reason": "archived"}
-            return await run_sync(
+            outcome = await run_sync(
                 db, source, trigger=trigger, retry_follows=self.request.retries < self.max_retries,
             )
+            if outcome.get("reason") == "offline_mode" and source.sync_error:
+                # This was the retry an earlier, failed attempt left the source
+                # waiting for, and it did not run.
+                fail_waiting_source(source, source.sync_error)
+                await db.commit()
+            return outcome
 
     async def _retry_was_not_queued():
         from app.db.postgres import AsyncSessionLocal
-        from app.services.knowledge_sync_service import fail_source_without_retry
+        from app.models.postgres import KnowledgeSource
+        from app.services.knowledge_sync_service import fail_waiting_source
         import uuid as _uuid
 
         async with AsyncSessionLocal() as db:
-            await fail_source_without_retry(db, _uuid.UUID(source_id), "Task queue unavailable")
+            source = await db.get(KnowledgeSource, _uuid.UUID(source_id))
+            if source is not None:
+                fail_waiting_source(source, "Task queue unavailable")
+                await db.commit()
 
     try:
         return cast(dict[str, Any], _run_async(_run()))
