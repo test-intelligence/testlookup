@@ -223,7 +223,7 @@ The outbound integrations (Jira, GitHub, GitLab, Slack, Microsoft Teams, webhook
 ### Security and administration
 
 - **Projects are the isolation boundary.** Access to runs, analyses and reports is scoped to project membership on the server.
-- **Roles:** five ranked roles (`VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`), job roles for release teams (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) and an `AGENT` role for AI agents, each a set of permissions.
+- **Roles:** five ranked roles (`VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`), job roles for release teams (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) and an `AGENT` role ([roles and permissions](user-guide/roles-and-permissions.md)) for AI agents, each a set of permissions.
 - **Authentication:** API keys, MFA, SAML and OpenID Connect single sign-on, and SCIM provisioning.
 - **Audit and data lifecycle:** an append-only audit log, retention periods per project, retention holds, and best-effort redaction of secrets in stored evidence.
 - **Verifiable releases:** CI signs every published image, and you can [verify a release](#verify-a-release) before you install it.
