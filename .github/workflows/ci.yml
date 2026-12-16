@@ -1729,7 +1729,14 @@ jobs:
       - name: Render and validate MCP deployment overlays
         shell: bash
         run: |
-          go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1
+          # Retried: a broken stream from proxy.golang.org (2026-12-16, PR #769: "stream error ... INTERNAL_ERROR"
+          # on golang.org/x/text) failed the job, and Go falls back to `direct` only on 404/410.
+          for attempt in 1 2 3; do
+            go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1 && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "go install failed (attempt $attempt); retrying in 15 s" >&2
+            sleep 15
+          done
           export PATH="$(go env GOPATH)/bin:$PATH"
           for overlay in base overlays/dev overlays/staging overlays/prod overlays/k3s overlays/openshift overlays/openshift-artifactory overlays/aws-eks overlays/gcp-gke overlays/azure-aks overlays/self-hosted; do
             safe_name="${overlay//\//-}"
