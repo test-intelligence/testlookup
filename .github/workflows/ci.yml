@@ -348,7 +348,7 @@ jobs:
           cache: maven
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
       # The release runner image's own hashed lock (pytest, PyYAML, httpx and
       # the rest of what e2e-runner/Dockerfile installs).
