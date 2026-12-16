@@ -1,9 +1,9 @@
-"""A failed sync attempt the worker retries is not the end of a journey's wait.
+"""A journey waits through the worker's retries, and takes ``failed`` as final.
 
 Release journey TL-TCM-004 failed once on the hosted disposable stack because
-one of its five knowledge sources read ``failed``. The journey stopped at the
-first ``synced`` or ``failed``. The worker writes ``failed`` after every failed
-attempt and retries most of them 30 seconds later, so that read was not final.
+one of its five knowledge sources read ``failed`` while the worker's retry of it
+was queued. A source now reads ``syncing`` until its last retry, with the reason
+of the failed attempt in ``sync_error``.
 """
 
 from pathlib import Path
@@ -13,16 +13,20 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from run import client_evidence, sync_evidence
-from source_sync import CATEGORIES, KINDS, PROPERTY, RETRY_SECONDS, RETRY_WAIT, category, settle
+from source_sync import CATEGORIES, KINDS, PROPERTY, RETRY_DELAYS, category, settle
 
 LIVE = Path(__file__).resolve().parent / "live"
 
 
-class Reads:
-    """A source read once a second: each entry is the status for that second."""
+NAME_SERVICE = "Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)"
+TIMEOUT = "Timeout fetching Jira issue QA-7"
 
-    def __init__(self, statuses, error="Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)"):
-        self.statuses, self.error, self.second, self.notes = list(statuses), error, 0, []
+
+class Reads:
+    """A source read once a second: each entry is ``(sync_status, sync_error)`` for that second."""
+
+    def __init__(self, reads):
+        self.reads, self.second, self.notes = list(reads), 0, []
 
     def clock(self):
         return self.second
@@ -31,54 +35,62 @@ class Reads:
         self.second += seconds
 
     def read(self):
-        status = self.statuses[min(self.second, len(self.statuses) - 1)]
-        return {"sync_status": status, "sync_error": self.error if status == "failed" else None}
+        status, error = self.reads[min(self.second, len(self.reads) - 1)]
+        return {"sync_status": status, "sync_error": error}
 
-    def settle(self, **limits):
+    def settle(self):
         return settle(
             self.read, "the REQ-11 source", note=lambda kind, word: self.notes.append((kind, word)),
-            clock=self.clock, sleep=self.sleep, **limits,
+            clock=self.clock, sleep=self.sleep,
         )
 
 
+RUNNING, SYNCED = ("syncing", None), ("synced", None)
+
+
 def test_a_source_the_worker_retries_is_synced_and_recorded_as_retried():
-    # Failed after two seconds; the worker's retry starts RETRY_SECONDS later.
-    source = Reads(["syncing"] * 2 + ["failed"] * RETRY_SECONDS + ["syncing"] * 2 + ["synced"])
+    source = Reads([RUNNING] * 2 + [("syncing", NAME_SERVICE)] * RETRY_DELAYS[0] + [RUNNING] * 2 + [SYNCED])
     assert source.settle()["sync_status"] == "synced"
     assert source.notes == [("retried", "fetch_name_resolution")]
-    assert source.second == 2 + RETRY_SECONDS + 2
+    assert source.second == 2 + RETRY_DELAYS[0] + 2
 
 
 def test_a_source_that_synced_first_time_records_nothing():
-    source = Reads(["pending", "syncing", "synced"])
+    source = Reads([("pending", None), RUNNING, SYNCED])
     assert source.settle()["sync_status"] == "synced"
     assert source.notes == []
 
 
-def test_a_source_still_failed_after_the_retry_wait_fails_with_its_category():
-    source = Reads(["syncing", "failed"], error="Jira API error: HTTP 503")
-    with pytest.raises(AssertionError, match=r"the REQ-11 source did not sync: still failed 45 seconds") as failure:
+def test_a_journey_waits_through_all_five_retries():
+    reads = [RUNNING] * 60
+    for delay in RETRY_DELAYS:
+        reads += [("syncing", TIMEOUT)] * delay + [RUNNING] * 15
+    source = Reads(reads + [SYNCED])
+    assert source.settle()["sync_status"] == "synced"
+    assert source.notes == [("retried", "fetch_timeout")]
+    assert source.second == len(reads) == 60 + sum(RETRY_DELAYS) + 5 * 15
+
+
+def test_a_failed_source_ends_the_wait_at_once():
+    source = Reads([RUNNING, ("failed", "Jira authentication failed - check credentials")])
+    with pytest.raises(AssertionError, match=r"the REQ-11 source did not sync \(fetch_refused\)") as failure:
         source.settle()
-    assert source.notes == [("failed", "fetch_http_status")]
-    assert source.second == 1 + RETRY_WAIT
+    assert source.notes == [("failed", "fetch_refused")]
+    assert source.second == 1
     # The text is in the failure for the private diagnostics; the report never reads it.
-    assert "Jira API error: HTTP 503" in str(failure.value)
+    assert "check credentials" in str(failure.value)
 
 
-def test_a_retry_that_fails_too_reports_the_later_failure():
-    source = Reads(["failed"] * 31 + ["syncing"] + ["failed"])
-    source.read = lambda: {
-        "sync_status": source.statuses[min(source.second, len(source.statuses) - 1)],
-        "sync_error": "Timeout fetching Jira issue QA-7" if source.second > 31 else source.error,
-    }
+def test_a_source_that_fails_after_its_retries_reports_the_last_failure():
+    source = Reads([("syncing", NAME_SERVICE)] * 30 + [RUNNING] + [("failed", TIMEOUT)])
     with pytest.raises(AssertionError, match="did not sync"):
         source.settle()
     assert source.notes == [("failed", "fetch_timeout")]
 
 
 def test_a_source_that_never_leaves_syncing_times_out():
-    for statuses, seconds in ((["syncing"], 90), (["failed"] * 30 + ["syncing"], RETRY_WAIT + 90)):
-        source = Reads(statuses)
+    for reads, seconds in (([RUNNING], 90), ([("syncing", TIMEOUT)], 180 + sum(RETRY_DELAYS))):
+        source = Reads(reads)
         with pytest.raises(AssertionError, match="Timed out waiting for the REQ-11 source to sync"):
             source.settle()
         assert (source.second, source.notes) == (seconds, [])
@@ -139,8 +151,7 @@ def test_the_report_shows_the_category_and_never_the_error_text():
     failure.text = (
         "e2e-runner/live/test_grounded_draft_review.py:112: in test_generated_drafts_are_disposed_reviewed_and_activated\n"
         "e2e-runner/source_sync.py:140: in settle\n"
-        "E   AssertionError: the REQ-13 source did not sync: still failed 45 seconds after it first failed"
-        " (fetch_http_status): Jira API error: HTTP 503 from https://release-fixture:8443/rest/api/3/issue/QA-7"
+        "E   AssertionError: the REQ-13 source did not sync (fetch_http_status): Jira API error: HTTP 503 from https://release-fixture:8443/rest/api/3/issue/QA-7"
     )
     failed = [(PROPERTY + "retried", "timeout"), (PROPERTY + "failed", "fetch_http_status")]
     assert client_evidence("test_generated_drafts_are_disposed_reviewed_and_activated", failure, failed) == (
@@ -158,8 +169,8 @@ def test_a_recorded_value_outside_the_list_is_never_printed():
     assert all(re.fullmatch(r"[a-z_]+", word) for word in (*CATEGORIES, *KINDS))
 
 
-def test_every_journey_that_starts_a_sync_waits_through_the_retry():
-    """No journey decides for itself that ``failed`` ends the wait."""
+def test_every_journey_that_starts_a_sync_waits_through_the_retries():
+    """No journey decides for itself when a sync is over."""
     started = [path for path in sorted(LIVE.glob("test_*.py")) if '/sync")' in path.read_text(encoding="utf-8")]
     assert {path.name for path in started} >= {"test_grounded_draft_inflight.py", "test_grounded_draft_review.py"}
     for path in started:

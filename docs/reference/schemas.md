@@ -26231,6 +26231,7 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ],
+      "description": "How the newest attempt ended, as in the sync history; empty when none has ended yet.",
       "title": "Last Sync Status"
     },
     "source_id": {
@@ -26410,9 +26411,11 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ],
+      "description": "Why the last attempt failed. On a `syncing` source: the reason of the attempt the worker is about to run again. Empty while an attempt runs and after a sync that succeeded.",
       "title": "Sync Error"
     },
     "sync_status": {
+      "description": "`pending`, `syncing`, `synced` or `failed`. A source stays `syncing` while the worker still has a retry of a failed attempt to run; `failed` means that no retry is queued.",
       "title": "Sync Status",
       "type": "string"
     },
@@ -26610,6 +26613,7 @@ These are the full generated JSON Schema definitions, including required fields,
       "type": "string"
     },
     "status": {
+      "description": "How the attempt ended: `synced`, `skipped` (the content had not changed), `retrying` (it failed and the worker runs the sync again) or `failed` (it failed and nothing follows).",
       "title": "Status",
       "type": "string"
     },

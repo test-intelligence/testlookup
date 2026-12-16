@@ -30,10 +30,10 @@ def connecting_transport():
 
 @pytest.fixture
 def source_synced(request):
-    """Wait until a knowledge source is synced, through the worker's own retry.
+    """Wait until a knowledge source is synced, through the worker's own retries.
 
-    A source that failed first, or stayed failed, is recorded on the test case
-    by category, so the release report shows it.
+    A source that needed a retry, or failed, is recorded on the test case by
+    category, so the release report shows it.
     """
 
     def wait(read, what):

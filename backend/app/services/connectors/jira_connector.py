@@ -189,7 +189,10 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
         except httpx.TimeoutException:
             raise ConnectorFetchError(f"Timeout fetching Jira issue {issue_key}", retryable=True)
         except httpx.HTTPStatusError as exc:
-            raise ConnectorFetchError(f"Jira API error: HTTP {exc.response.status_code}")
+            # Too many requests, or a fault on Jira's side: it can pass, like a
+            # connection that failed. Any other status is an answer.
+            status = exc.response.status_code
+            raise ConnectorFetchError(f"Jira API error: HTTP {status}", retryable=status == 429 or status >= 500)
         except Exception as exc:
             raise ConnectorFetchError(f"Failed to fetch Jira issue {issue_key}: {exc}", retryable=True)
 

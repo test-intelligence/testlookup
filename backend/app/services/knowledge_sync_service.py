@@ -85,6 +85,75 @@ def _effective_threshold(source_type: str) -> int:
     return default
 
 
+# ── Retries of a failed sync ──────────────────────────────────────────────────
+
+#: Status of the sync event of a failed attempt that the worker runs again.
+#: An attempt nothing follows is recorded as ``failed``.
+SYNC_EVENT_RETRYING = "retrying"
+
+_FIRST_RETRY_SECONDS = 30
+# Below KNOWLEDGE_SYNC_STUCK_MINUTES, or the reaper would fail a source whose
+# retry is still queued, and below the broker's visibility timeout.
+_LONGEST_RETRY_SECONDS = 600
+
+
+def retry_countdown(retries_done: int) -> int:
+    """Seconds before the next retry of a failed sync: 30, 60, 120, ... at most 600."""
+    return min(int(_FIRST_RETRY_SECONDS * 2 ** retries_done), _LONGEST_RETRY_SECONDS)
+
+
+def _record_failed_attempt(
+    db: AsyncSession,
+    source: KnowledgeSource,
+    exc: Exception,
+    *,
+    trigger: str,
+    previous_hash: Optional[str],
+    duration_ms: int,
+    retrying: bool,
+) -> None:
+    """Stage what a failed attempt leaves on the source and in its history.
+
+    A source reads FAILED only when nothing is going to try again. While a
+    retry is queued it stays SYNCING, with the reason in ``sync_error``: a
+    reader is not told that a sync is over when it is not, and the re-sync
+    sweep, which takes FAILED sources, does not queue a second sync beside
+    the waiting one.
+    """
+    reason = str(exc)[:500]
+    source.sync_status = (KnowledgeSyncStatus.SYNCING if retrying else KnowledgeSyncStatus.FAILED).value
+    source.sync_error = reason
+    db.add(
+        KnowledgeSyncEvent(
+            source_id=source.id,
+            project_id=source.project_id,
+            trigger=trigger,
+            status=SYNC_EVENT_RETRYING if retrying else KnowledgeSyncStatus.FAILED.value,
+            previous_hash=previous_hash,
+            content_changed=False,
+            duration_ms=duration_ms,
+            error_message=reason,
+        )
+    )
+
+
+async def fail_source_without_retry(db: AsyncSession, source_id: uuid.UUID, reason: str) -> None:
+    """Mark a source FAILED when the retry it was left SYNCING for is not coming.
+
+    Nothing else would: the attempt already ended, and only the reaper would
+    release the source, ``KNOWLEDGE_SYNC_STUCK_MINUTES`` later. A source that
+    is no longer SYNCING was settled by another sync and is left alone.
+    """
+    source = (
+        await db.execute(select(KnowledgeSource).where(KnowledgeSource.id == source_id))
+    ).scalar_one_or_none()
+    if source is None or source.sync_status != KnowledgeSyncStatus.SYNCING.value:
+        return
+    source.sync_status = KnowledgeSyncStatus.FAILED.value
+    source.sync_error = reason
+    await db.commit()
+
+
 # ── Sync orchestration ────────────────────────────────────────────────────────
 
 
@@ -92,20 +161,31 @@ async def run_sync(
     db: AsyncSession,
     source: KnowledgeSource,
     trigger: str = "manual",
+    *,
+    retry_follows: bool = False,
 ) -> dict:
     """
-    Full sync pipeline for one source. Never raises — errors are recorded
-    as sync events and returned in the result dict.
+    Full sync pipeline for one source. Every outcome is recorded on the source
+    and as a sync event. A failure that is worth another attempt is raised, so
+    that the worker can queue one; any other failure is returned.
+
+    ``retry_follows``: the caller runs the sync again when this raises. The
+    source then stays SYNCING, see ``_record_failed_attempt``.
     """
     t_start = time.monotonic()
     previous_hash = source.content_hash
 
     # Offline-mode hard gate (above the KNOWLEDGE_RAG_ENABLED flag): a source
     # that fetches from a hosted/external system must not egress when
-    # AI_OFFLINE_MODE is on. Short-circuit BEFORE mutating state or hitting the
-    # network — and without writing an event, so a re-sync beat tick doesn't
-    # spam skipped events every cycle in an air-gapped deployment.
+    # AI_OFFLINE_MODE is on. Short-circuit BEFORE hitting the network — and
+    # without writing an event, so a re-sync beat tick doesn't spam skipped
+    # events every cycle in an air-gapped deployment.
     if settings.AI_OFFLINE_MODE and source.source_type in _EXTERNAL_FETCH_TYPES:
+        if source.sync_status == KnowledgeSyncStatus.SYNCING.value and source.sync_error:
+            # This is the retry an earlier, failed attempt left the source
+            # waiting for. It does not run, so the source is failed after all.
+            source.sync_status = KnowledgeSyncStatus.FAILED.value
+            await db.commit()
         logger.info(
             "knowledge sync skipped — offline mode",
             source_id=str(source.id),
@@ -281,8 +361,6 @@ async def run_sync(
 
     except ConnectorFetchError as exc:
         duration_ms = int((time.monotonic() - t_start) * 1000)
-        source.sync_status = KnowledgeSyncStatus.FAILED.value
-        source.sync_error = str(exc)[:500]
 
         if isinstance(exc, ConnectorScopeRefused):
             # The project is not entitled to this content (any more): what an
@@ -307,17 +385,10 @@ async def run_sync(
                     source_id=str(source.id), error=str(retire_exc),
                 )
 
-        event = KnowledgeSyncEvent(
-            source_id=source.id,
-            project_id=source.project_id,
-            trigger=trigger,
-            status="failed",
-            previous_hash=previous_hash,
-            content_changed=False,
-            duration_ms=duration_ms,
-            error_message=str(exc)[:500],
+        _record_failed_attempt(
+            db, source, exc, trigger=trigger, previous_hash=previous_hash, duration_ms=duration_ms,
+            retrying=exc.retryable and retry_follows,
         )
-        db.add(event)
         await db.commit()
 
         if exc.retryable:
@@ -326,20 +397,10 @@ async def run_sync(
 
     except Exception as exc:
         duration_ms = int((time.monotonic() - t_start) * 1000)
-        source.sync_status = KnowledgeSyncStatus.FAILED.value
-        source.sync_error = str(exc)[:500]
-
-        event = KnowledgeSyncEvent(
-            source_id=source.id,
-            project_id=source.project_id,
-            trigger=trigger,
-            status="failed",
-            previous_hash=previous_hash,
-            content_changed=False,
-            duration_ms=duration_ms,
-            error_message=str(exc)[:500],
+        _record_failed_attempt(
+            db, source, exc, trigger=trigger, previous_hash=previous_hash, duration_ms=duration_ms,
+            retrying=retry_follows,
         )
-        db.add(event)
         await db.commit()
 
         logger.error("knowledge_source_sync_failed", source_id=str(source.id), error=str(exc))
