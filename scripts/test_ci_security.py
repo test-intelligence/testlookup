@@ -20,6 +20,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from test_clean_scratch import BASH
+
 ROOT = Path(__file__).resolve().parent.parent
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
@@ -1959,7 +1961,10 @@ def _git(cwd: Path, *args: str) -> str:
     ).stdout.strip()
 
 
+@pytest.mark.skipif(BASH is None, reason="leads_branch.sh needs bash")
 def test_leads_branch_tells_the_tip_from_an_older_commit_and_refuses_to_guess(tmp_path: Path) -> None:
+    # ``BASH`` and file URIs, not "bash" and a path: on Windows Python starts
+    # WSL's bash for the bare name, and it cannot open a Windows path.
     remote, work = tmp_path / "remote.git", tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     subprocess.run(["git", "init", "-q", str(work)], check=True)
@@ -1971,11 +1976,12 @@ def test_leads_branch_tells_the_tip_from_an_older_commit_and_refuses_to_guess(tm
     env = {**os.environ, "LEADS_BRANCH_ATTEMPTS": "2", "LEADS_BRANCH_PAUSE_SECONDS": "0"}
 
     def ask(sha: str, url: str, ref: str = "refs/heads/main") -> subprocess.CompletedProcess:
-        return subprocess.run(["bash", str(LEADS_BRANCH), sha, url, ref], capture_output=True, text=True, env=env)
+        return subprocess.run([BASH, str(LEADS_BRANCH), sha, url, ref], capture_output=True, text=True, env=env)
 
-    assert (ask(tip, f"file://{remote}").returncode, ask(tip, f"file://{remote}").stdout.strip()) == (0, "true")
-    assert (ask(older, f"file://{remote}").returncode, ask(older, f"file://{remote}").stdout.strip()) == (0, "false")
-    for unreadable in (ask(tip, f"file://{tmp_path}/missing.git"), ask(tip, f"file://{remote}", "refs/heads/none")):
+    url, missing = remote.as_uri(), (tmp_path / "missing.git").as_uri()
+    assert (ask(tip, url).returncode, ask(tip, url).stdout.strip()) == (0, "true")
+    assert (ask(older, url).returncode, ask(older, url).stdout.strip()) == (0, "false")
+    for unreadable in (ask(tip, missing), ask(tip, url, "refs/heads/none")):
         assert unreadable.returncode == 1 and unreadable.stdout.strip() == ""
-    assert ask("abc123", f"file://{remote}").returncode == 1
+    assert ask("abc123", url).returncode == 1
 
