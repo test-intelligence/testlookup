@@ -62,7 +62,9 @@ def h07_backend_image() -> str:
         pytest.skip("H07 Compose queue proof not selected")
     source_sha = os.environ.get("GITHUB_SHA", "local")
     image = f"testlookup-h07-backend:{source_sha[:12]}"
-    _run(["docker", "build", "--target", "production", "-t", image, "."],
+    # --load: in CI the current builder is a buildx container builder (docker.io through mirror.gcr.io, see
+    # ci.yml), whose result reaches the local image store, and so `docker compose`, only when loaded.
+    _run(["docker", "build", "--load", "--target", "production", "-t", image, "."],
          cwd=ROOT / "backend")
     return image
 

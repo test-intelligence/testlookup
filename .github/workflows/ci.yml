@@ -1091,6 +1091,19 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Set up Docker Buildx (the Compose queue proof builds the backend image)
+        if: steps.compose-queue-scope.outputs.run == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # The image scans' builder: docker.io base images through mirror.gcr.io, never bare Docker Hub. A plain
+        # `docker build` here pulled python:3.14-slim from Docker Hub anonymously and failed on 2026-12-16 with
+        # "401 Unauthorized: incorrect username or password" twice in a row (PR #769). Restarting dockerd with a
+        # mirror would stop this job's service containers, so the proof builds with this builder and --load.
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
       - name: Run protected PostgreSQL integration suite
         env:
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/testlookup_test
