@@ -198,6 +198,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Security
 
+- Release runner image: its Go reporter is built with Go 1.27.5 instead of 1.27.4, which fixes five HIGH findings in the Go standard library (CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049, CVE-2026-97053). The image is used for release verification only and is not published (`e2e-runner/Dockerfile`, `.github/workflows/ci.yml`).
 - Team webhook URLs are write-only, and outbound webhook credentials require project management access. Sponsored agents now follow their sponsor’s current project and ingestion permissions. Notification history, digest delivery, and digest settings respect the project access of the user or API key.
 
 - **Chat conversations do not outlive their project, and can expire when idle.** An Ask-AI conversation holds what a person asked about a project and the answers, often with failure text quoted. Deleting the project kept all of it, in sessions that no longer named a project, and nothing ever removed an old conversation. A project's conversations are now deleted with it (migration `0278` changes `chat_sessions.project_id` from `ON DELETE SET NULL` to `CASCADE`). With `CHAT_RETENTION_DAYS` set (default `0`, keep), the hourly retention task also deletes conversations with no message for that many days. Conversations detached by an earlier project deletion are not removed by the migration; with a retention period they expire like any other. `backend/tests/regression/test_chat_is_deleted_with_its_project_and_when_idle.py`.
