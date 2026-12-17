@@ -9,6 +9,9 @@ read (N31): a key "limited" to ``report:read`` acted with full access.
 
 The rule now:
 
+* a key with a non-empty scope list needs ``project:read`` or
+  ``project:admin`` on ordinary GET/HEAD routes resolved through
+  ``get_current_active_user``;
 * a key with a non-empty scope list, on any method but GET/HEAD/OPTIONS,
   needs ``project:write`` or ``project:admin`` -- enforced in
   ``get_current_active_user``, which every role and project guard resolves;
@@ -60,6 +63,7 @@ _KEYS = {
     "reader": (["project:read"], True),
     "writer": (["project:write"], True),
     "writer_unbound": (["project:write"], False),
+    "ai": (["ai"], True),
     "admin": (["project:admin"], True),
     "legacy": ([], True),
 }
@@ -189,7 +193,7 @@ def test_every_non_safe_method_has_a_door():
     assert methods == {"POST", "PUT", "PATCH", "DELETE"}
 
 
-@pytest.mark.parametrize("key", ["stream", "stream_unbound", "reader"])
+@pytest.mark.parametrize("key", ["stream", "stream_unbound", "reader", "ai"])
 @pytest.mark.parametrize("door", _DOORS)
 async def test_a_key_without_a_write_scope_cannot_write(world, door, key):
     from app.core.deps import PROJECT_WRITE_SCOPE_DETAIL
@@ -213,8 +217,19 @@ async def test_a_write_scope_a_legacy_key_or_a_jwt_passes_authorization(world, d
     assert resp.status_code == authorized, resp.text
 
 
-async def test_a_stream_key_still_reads(world):
-    resp = await world.client.get("/api/v1/saved-views", headers=world.headers["stream"])
+@pytest.mark.parametrize("key", ["stream", "stream_unbound", "writer", "writer_unbound", "ai"])
+async def test_a_key_without_a_read_scope_cannot_read(world, key):
+    from app.core.deps import PROJECT_READ_SCOPE_DETAIL
+
+    resp = await world.client.get("/api/v1/saved-views", headers=world.headers[key])
+
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["detail"] == PROJECT_READ_SCOPE_DETAIL
+
+
+@pytest.mark.parametrize("key", ["reader", "admin", "legacy", "jwt"])
+async def test_a_read_scope_an_admin_legacy_key_or_jwt_can_read(world, key):
+    resp = await world.client.get("/api/v1/saved-views", headers=world.headers[key])
 
     assert resp.status_code == 200, resp.text
 
@@ -265,6 +280,22 @@ async def test_a_stream_key_still_ingests(world):
     resp = await world.client.post("/api/v1/ingest", headers=world.headers["stream"])
 
     assert resp.status_code == 422, resp.text
+
+
+async def test_a_project_writer_can_open_and_poll_its_live_session(world):
+    opened = await world.client.post(
+        "/api/v1/stream/sessions",
+        headers=world.headers["writer"],
+        json={"project_id": str(world.project_a), "client_name": "n32-writer"},
+    )
+    assert opened.status_code == 201, opened.text
+
+    polled = await world.client.get(
+        f"/api/v1/stream/sessions/{opened.json()['session_id']}",
+        headers=world.headers["writer"],
+    )
+
+    assert polled.status_code == 200, polled.text
 
 
 def _marked_routes():
