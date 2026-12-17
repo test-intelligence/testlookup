@@ -258,6 +258,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `RELEASE_PASS_RATE_THRESHOLD` | `float` | `90.0` |
 | `KNOWLEDGE_RAG_ENABLED` | `bool` | `False` |
 | `KNOWLEDGE_SYNC_TIMEOUT_SECONDS` | `int` | `60` |
+| `KNOWLEDGE_SYNC_MAX_RETRIES` | `int` | `Field(default=5, ge=0, le=10)` |
 | `KNOWLEDGE_MAX_SOURCES_PER_PROJECT` | `int` | `100` |
 | `KNOWLEDGE_DOCS_BUCKET` | `str` | `'knowledge-docs'` |
 | `KNOWLEDGE_STALE_THRESHOLD_JIRA_HOURS` | `int` | `24` |

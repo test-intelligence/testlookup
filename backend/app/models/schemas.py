@@ -9501,9 +9501,21 @@ class KnowledgeSourceResponse(BaseModel):
     canonical_url: str
     external_id: Optional[str] = None
     owner_id: Optional[uuid.UUID] = None
-    sync_status: str
+    sync_status: str = Field(
+        ...,
+        description=(
+            "`pending`, `syncing`, `synced` or `failed`. A source stays `syncing` while the worker still has a "
+            "retry of a failed attempt to run; `failed` means that no retry is queued."
+        ),
+    )
     last_synced_at: Optional[datetime] = None
-    sync_error: Optional[str] = None
+    sync_error: Optional[str] = Field(
+        None,
+        description=(
+            "Why the last attempt failed. On a `syncing` source: the reason of the attempt the worker is about to "
+            "run again. Empty while an attempt runs and after a sync that succeeded."
+        ),
+    )
     content_hash: Optional[str] = None
     classification: str
     is_archived: bool
@@ -9650,7 +9662,13 @@ class KnowledgeSyncEventResponse(BaseModel):
     source_id: uuid.UUID
     project_id: uuid.UUID
     trigger: str
-    status: str
+    status: str = Field(
+        ...,
+        description=(
+            "How the attempt ended: `synced`, `skipped` (the content had not changed), `retrying` (it failed and the "
+            "worker runs the sync again) or `failed` (it failed and nothing follows)."
+        ),
+    )
     content_hash: Optional[str] = None
     previous_hash: Optional[str] = None
     content_changed: bool
@@ -9693,7 +9711,9 @@ class KnowledgeSourceFreshnessResponse(BaseModel):
     staleness_threshold_hours: int
     content_changed_on_last_sync: bool
     active_chunk_count: int
-    last_sync_status: Optional[str] = None
+    last_sync_status: Optional[str] = Field(
+        None, description="How the newest attempt ended, as in the sync history; empty when none has ended yet.",
+    )
     sync_event_count: int
 
 

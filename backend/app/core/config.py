@@ -953,6 +953,9 @@ class Settings(BaseSettings):
     # ── Knowledge-Grounded Test Generation (RAG) ───────────────────────────────
     KNOWLEDGE_RAG_ENABLED: bool = False
     KNOWLEDGE_SYNC_TIMEOUT_SECONDS: int = 60
+    # How many times the worker runs a failed sync again before the source
+    # reads "failed". The waits are 30 s, 60 s, 120 s, ... at most 600 s each.
+    KNOWLEDGE_SYNC_MAX_RETRIES: int = Field(default=5, ge=0, le=10)
     KNOWLEDGE_MAX_SOURCES_PER_PROJECT: int = 100
     KNOWLEDGE_DOCS_BUCKET: str = "knowledge-docs"
     KNOWLEDGE_STALE_THRESHOLD_JIRA_HOURS: int = 24

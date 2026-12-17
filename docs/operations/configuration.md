@@ -423,6 +423,7 @@ Knowledge-grounded test generation is gated by the `knowledge_rag` [feature flag
 | `CHROMA_ONNX_MODEL_DIR` | str | empty | Where a side-loaded copy of ChromaDB's ONNX embedding model lives. ChromaDB otherwise downloads about 79 MB on first use, which `AI_OFFLINE_MODE` forbids; point this at a pre-loaded directory in sealed installs. The Kubernetes base mounts `/var/cache/testlookup/chroma-onnx`. |
 | `KNOWLEDGE_RAG_ENABLED` | bool | `false` | Seeds the `knowledge_rag` flag row when migration 0062 runs (the value of this variable at migration time), and is the flag's environment fallback while no row exists. After the migration, use `/settings/ai` or the feature-flag API. |
 | `KNOWLEDGE_SYNC_TIMEOUT_SECONDS` | int | `60` | Timeout in seconds for the Jira, Confluence and URL knowledge connectors, and the deadline for the uploaded-document connector's storage probe (connection test) and document read. |
+| `KNOWLEDGE_SYNC_MAX_RETRIES` | int | `5` | How many times the worker runs a failed knowledge sync again (0 to 10), after 30, 60, 120, 240, 480 and then 600 seconds. Retried: a connection that failed or timed out, a Jira 429 or 5xx, and an error while storing or indexing. The source reads `syncing` until the last retry. Read when the worker starts. |
 | `KNOWLEDGE_MAX_SOURCES_PER_PROJECT` | int | `100` | Knowledge sources per project. |
 | `KNOWLEDGE_DOCS_BUCKET` | str | `knowledge-docs` | Bucket for uploaded knowledge documents. |
 | `KNOWLEDGE_STALE_THRESHOLD_JIRA_HOURS` | int | `24` | Age after which a Jira source is re-synced. |

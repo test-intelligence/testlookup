@@ -1,12 +1,12 @@
 """Wait for a knowledge source to sync, and name a failed sync by one fixed word.
 
-The worker writes ``failed`` on a source after every failed attempt, also one
-it is about to try again: a fetch that could not connect or timed out, and any
-error while storing or indexing, is retried ``RETRY_SECONDS`` later
-(``sync_knowledge_source`` in ``backend/app/worker/tasks.py``). So ``failed``
-is not final at the moment it is read, and nothing in the API says whether a
-retry is pending. A journey gives the source ``RETRY_WAIT`` seconds for that one
-retry. A source still ``failed`` after it fails the journey.
+The worker runs a failed sync again, five times by default, when the failure can
+pass: a fetch that could not connect or timed out, a Jira 429 or 5xx, and any
+error while storing or indexing (``sync_knowledge_source`` in
+``backend/app/worker/tasks.py``). While such a retry is queued the source reads
+``syncing`` with the reason in ``sync_error``. It reads ``failed`` only when no
+retry follows, so a journey takes ``failed`` as final and waits as long as the
+worker's retries can take.
 
 The error text never leaves the private diagnostics. The public report carries
 one word from ``CATEGORIES`` (``run.py`` prints nothing else from a journey's
@@ -16,14 +16,13 @@ sync record).
 import re
 import time
 
-#: The worker's delay before its first retry of a failed sync.
-RETRY_SECONDS = 30
-#: How long a journey waits, after it reads ``failed``, for that retry to finish.
-RETRY_WAIT = 45
+#: Seconds the worker waits before each retry of a failed sync, as the product
+#: ships (``KNOWLEDGE_SYNC_MAX_RETRIES`` and ``knowledge_sync_service.retry_countdown``).
+RETRY_DELAYS = (30, 60, 120, 240, 480)
 #: The junit property a journey records a sync observation under, plus the kind.
 PROPERTY = "source-sync-"
-#: ``retried``: failed once, then synced by the worker's own retry.
-#: ``failed``: still failed after the wait.
+#: ``retried``: an attempt failed, then the worker's own retry synced the source.
+#: ``failed``: the source failed and no retry followed.
 KINDS = ("retried", "failed")
 
 CATEGORIES = (
@@ -124,38 +123,32 @@ def category(sync_error):
     return _first(_FETCH_RULES, text) or _first(_RULES, text) or "unclassified"
 
 
-def settle(read, what, *, note=None, seconds=90, retry_wait=RETRY_WAIT, clock=time.monotonic, sleep=time.sleep):
+def settle(read, what, *, note=None, seconds=90, clock=time.monotonic, sleep=time.sleep):
     """Read a knowledge source until it is ``synced``, and return it.
 
     ``read`` returns the source as the API serves it. ``note(kind, word)`` is
     told what happened on the way, with ``kind`` from ``KINDS`` and ``word``
-    from ``CATEGORIES``: ``retried`` when a failed source was synced by the
-    worker's retry, ``failed`` when it was still failed ``retry_wait`` seconds
-    after it first read ``failed``.
+    from ``CATEGORIES``: ``retried`` when an attempt failed and the worker's
+    retry synced the source (the word names the first failure), ``failed`` when
+    the source ended ``failed``. ``seconds`` is the wait for a sync in which no
+    attempt fails; once one did, the worker's retries get their time too.
     """
     started = clock()
-    failed_at = None
-    first_word = None
+    retried_after = None
     while True:
         source = read()
-        status = source["sync_status"]
-        now = clock()
+        status, reason = source["sync_status"], source.get("sync_error")
         if status == "synced":
-            if failed_at is not None and note is not None:
-                note("retried", first_word)
+            if retried_after is not None and note is not None:
+                note("retried", retried_after)
             return source
         if status == "failed":
-            word = category(source.get("sync_error"))
-            if failed_at is None:
-                failed_at, first_word = now, word
-            if now - failed_at >= retry_wait:
-                if note is not None:
-                    note("failed", word)
-                # The text is for the private diagnostics; the report gets the word.
-                raise AssertionError(
-                    f"{what} did not sync: still failed {retry_wait} seconds after it first "
-                    f"failed ({word}): {source.get('sync_error')}"
-                )
-        limit = seconds if failed_at is None else failed_at - started + retry_wait + seconds
-        assert now - started < limit, f"Timed out waiting for {what} to sync"
+            if note is not None:
+                note("failed", category(reason))
+            # The text is for the private diagnostics; the report gets the word.
+            raise AssertionError(f"{what} did not sync ({category(reason)}): {reason}")
+        if reason and retried_after is None:
+            retried_after = category(reason)
+        limit = seconds if retried_after is None else 2 * seconds + sum(RETRY_DELAYS)
+        assert clock() - started < limit, f"Timed out waiting for {what} to sync"
         sleep(1)
