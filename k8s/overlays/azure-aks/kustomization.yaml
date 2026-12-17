@@ -124,14 +124,14 @@ patches:
 
 images:
   # Replace REGISTRY with your Azure Container Registry (ACR) login server.
-  # Example: docker tag ghcr.io/test-intelligence/testlookup/backend:v0.1.0 \
-  #   mycorp.azurecr.io/testlookup/backend:v0.1.0
+  # Example: docker tag ghcr.io/test-intelligence/testlookup/backend:v0.1.1 \
+  #   mycorp.azurecr.io/testlookup/backend:v0.1.1
   - name: ghcr.io/test-intelligence/testlookup/backend
     newName: REGISTRY.azurecr.io/testlookup/backend
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/frontend
     newName: REGISTRY.azurecr.io/testlookup/frontend
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/mcp
     newName: REGISTRY.azurecr.io/testlookup/mcp
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"

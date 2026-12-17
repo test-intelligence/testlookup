@@ -7,6 +7,12 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-17
+
+Bug and security fixes since 0.1.0, together with the features finished on `main` in the same period. It is larger than its number suggests: some roles can do less than before, some API calls answer differently, and 26 database migrations run (`0257` to `0282`). Read [UPGRADING.md](UPGRADING.md#011) and take a backup before you upgrade.
+
+It is also the first release the authenticated one-command installer can install.
+
 ### Added
 
 - Documentation for the ten roles: a new [Roles and permissions](user-guide/roles-and-permissions.md) guide and in-app page (`/docs/roles`) — the five ranks, the four job roles and the AI agent role, extra roles, how access in a project is worked out, what each role can do today, the full permission table (generated from `app/core/permissions.py` and checked by `backend/tests/regression/test_roles_guide_matches_the_catalogue.py`), giving roles, and AI agent identities. The administration guides (in-app and `user-guide/`), the introduction, navigation, security and AI agents pages, the agent cookbook, the MCP README, `UPGRADING.md` (migrations `0266` and `0267`, including rollback), the database schema and `architecture/SECURITY.md` now describe the job roles, extra roles, role-based report email sections and agent identities.

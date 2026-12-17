@@ -52,7 +52,7 @@ Further down: the [project goals](#project-goals), each [feature area](#features
 | [Guided tours](https://testlookup.app/demo/) in the browser: real screens of a first run, failure triage and a release review | Nothing | None |
 | [GitHub Codespace](https://codespaces.new/test-intelligence/testlookup?quickstart=1): the full app with demo data | A GitHub account. It runs on your Codespaces allowance, on a 4-core machine | A few minutes for the first build |
 | [Build from a clone](#build-from-a-clone) on your machine | Docker, Git and GNU Make | 10 minutes or more for the first build |
-| [Install a release](#install-an-authenticated-release) from published images | Docker, a current GitHub CLI, and a release that carries the signed installer (0.1.0 does not) | About 5 minutes |
+| [Install a release](#install-an-authenticated-release) from published images | Docker, a current GitHub CLI, and release 0.1.1 or later | About 5 minutes |
 
 The two local options need Docker with Compose v2 and Bash (Git Bash or WSL on Windows), about 8 GB of free memory, and free ports 3000, 8000, 8002, 5433, 6379, 9000 and 27017; see the [sizing guide](user-guide/sizing.md) for disk. They use the same ports and container names, so only one copy runs on a machine.
 
@@ -74,7 +74,7 @@ To add local models, run `make dev-llm` instead. `make dev-llm` waits for Ollama
 
 This option builds nothing. It pulls the published `ghcr.io/test-intelligence/testlookup` images by the digests of a signed release, and it checks the installer against that release before running it.
 
-> **Release 0.1.0 cannot be installed this way.** It was published without the signed installer, so until a newer release is out the command below stops with `no eligible immutable TestLookup release`. [Build from a clone](#build-from-a-clone) instead.
+> **This needs release 0.1.1 or later.** Release 0.1.0 was published without the signed installer, so it cannot be installed this way.
 
 Besides Docker and Bash you need `curl` or `wget`, and a current [GitHub CLI](https://cli.github.com/) with support for immutable release-asset and artifact attestation verification (Ubuntu 24.04's stock `gh` 2.45 is too old). Run `gh auth login` first or set `GH_TOKEN` with Contents and Attestations read access. Then run this command to install the latest eligible release with demo projects.
 
