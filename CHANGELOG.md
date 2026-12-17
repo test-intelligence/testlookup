@@ -7,6 +7,10 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+### Fixed
+
+- In-app guide, user guide and configuration reference: deep investigation runs in every analysis mode, **Rules** included; only the **Deep Investigation** setting refuses it. The in-app guide also says that in **Rules** mode stages such as the summary still use a language model when one is configured.
+
 ## [0.1.1] - 2026-12-17
 
 Bug and security fixes since 0.1.0, together with the features finished on `main` in the same period. It is larger than its number suggests: some roles can do less than before, some API calls answer differently, and 26 database migrations run (`0257` to `0282`). Read [UPGRADING.md](UPGRADING.md#011) and take a backup before you upgrade.

@@ -83,7 +83,7 @@ Generating a compliance pack for a release needs the `release_compliance_pack` f
 The verdict is available over the REST API, so a pipeline can block a deploy step on it:
 
 1. Upload the results ([Connecting CI and test frameworks](getting-results-in.md)) and keep the `run_id`.
-2. Start a deep investigation of the run, which produces the release decision: `POST /api/v1/deep-investigate/{run_id}` (needs `QA_ENGINEER`; refused when the analysis mode is Rules).
+2. Start a deep investigation of the run, which produces the release decision: `POST /api/v1/deep-investigate/{run_id}` (needs `QA_ENGINEER`; refused while **Deep Investigation** is off in **Settings → AI**).
 3. Poll `GET /api/v1/release-readiness/{run_id}` until it stops answering `404` ("No release decision found"), then read `recommendation`.
 4. Fail the job on `NO_GO` (and on `PENDING_REVIEW`, which appears when the human review gate is enforced and the report has not been accepted yet; see [AI configuration](ai-features.md#the-human-review-gate-for-ai-reports)).
 

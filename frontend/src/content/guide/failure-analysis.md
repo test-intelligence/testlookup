@@ -161,7 +161,7 @@ Every change is recorded in the [activity log](/docs/administration#activity-log
 
 1. The page picks the newest run; choose another from **Recent runs**, or narrow by suite.
 2. Read the verdict: **Ready to investigate**, **Nothing to investigate**, **No evidence sources**, **Investigation running**, **Last run failed** or **Awaiting runs**, with how many failures are eligible.
-3. **Run Deep Analysis** (or **Run on all N failures**, or **Run on selection** in the run configuration) starts it. It needs the `QA_ENGINEER` role, and analysis in **Auto**, **LLM** or **ML** mode (not **Rules**). The buttons appear only when the server would accept the run: a configured **Auto** that resolves to rules shows the reason in their place, never a button that fails when clicked.
+3. **Run Deep Analysis** (or **Run on all N failures**, or **Run on selection** in the run configuration) starts it. It needs the `QA_ENGINEER` role and works in every analysis mode, **Rules** included. The buttons appear only when the server would accept the run: while **Deep Investigation** is turned off in **Settings › AI**, a note says so in their place.
 4. **Proposed clusters** fills in as it works: for each cluster, the failure count, a likely severity, and when an investigation finding exists, the suggested root cause with its confidence and where it came from (**the deep-analysis pipeline**, or **seeded demo data** on a demo install). A cluster without one says "No AI finding recorded for this cluster yet."
 
 The page also shows five KPIs: **Eligible** (eligible failures), **Clusters** (the last analysis's clusters and their average confidence), **Analyzed** (the last analysis), **Confidence** (average cluster confidence) and **Spend MTD**. Hover a label to see its full name.
@@ -191,7 +191,7 @@ QA engineers and above see **Run configuration** above Proposed clusters; other 
 
 ### LLM and offline mode
 
-A deep investigation needs **Deep Investigation** turned on in **Settings › AI** and an analysis mode that resolves to a model (**LLM**, or **Auto** with a reachable model), not **Rules**. With offline mode on (the default) only a local model can run it: a tier whose only endpoint is a cloud model shows "No model endpoint is allowed for tier …" in Cost & time. The pre-scan, the history and the estimate need neither a model nor the embedding store, so they work on every install.
+A deep investigation needs **Deep Investigation** turned on in **Settings › AI**. It runs in every analysis mode and does not need a language model. In **Rules** mode, or in **Auto** when neither a trained ML model nor a language model is available, rules classify the failures. Other stages, such as the summary, still use a language model when one is configured and answers, and a built-in fallback when none does. With offline mode on (the default) only a local model can be used: a tier whose only endpoint is a cloud model shows "No model endpoint is allowed for tier …" in Cost & time. The pre-scan, the history and the estimate need neither a model nor the embedding store, so they work on every install.
 
 The same clusters, for one run, are on that run's **Analysis** tab (**Analyze failures**), which is where old `/deep-investigate/<run id>` links open. To turn a cluster into a defect, use **File defect** there.
 
