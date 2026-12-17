@@ -348,7 +348,7 @@ jobs:
           cache: maven
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
       # The release runner image's own hashed lock (pytest, PyYAML, httpx and
       # the rest of what e2e-runner/Dockerfile installs).
@@ -1091,6 +1091,20 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Set up Docker Buildx (the Compose queue proof builds the backend image)
+        if: steps.compose-queue-scope.outputs.run == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # The image scans' builder: docker.io base images through mirror.gcr.io, never bare Docker Hub. A plain
+        # `docker build` here pulled python:3.14-slim from Docker Hub anonymously and failed on 2026-12-16 with
+        # "401 Unauthorized: incorrect username or password" twice in a row (PR #769). Restarting dockerd with a
+        # mirror would stop this job's service containers, so the proof runs `docker buildx build --load` with this
+        # builder (`use` selects it; plain `docker build` would still use the default docker builder).
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
       - name: Run protected PostgreSQL integration suite
         env:
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/testlookup_test
@@ -1715,7 +1729,14 @@ jobs:
       - name: Render and validate MCP deployment overlays
         shell: bash
         run: |
-          go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1
+          # Retried: a broken stream from proxy.golang.org (2026-12-16, PR #769: "stream error ... INTERNAL_ERROR"
+          # on golang.org/x/text) failed the job, and Go falls back to `direct` only on 404/410.
+          for attempt in 1 2 3; do
+            go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1 && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "go install failed (attempt $attempt); retrying in 15 s" >&2
+            sleep 15
+          done
           export PATH="$(go env GOPATH)/bin:$PATH"
           for overlay in base overlays/dev overlays/staging overlays/prod overlays/k3s overlays/openshift overlays/openshift-artifactory overlays/aws-eks overlays/gcp-gke overlays/azure-aks overlays/self-hosted; do
             safe_name="${overlay//\//-}"

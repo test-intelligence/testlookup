@@ -10,6 +10,7 @@ Installing the stack is covered elsewhere: start with [GETTING_STARTED.md](../GE
 
 | Guide | What it covers |
 |---|---|
+| [Roles and permissions](roles-and-permissions.md) | The ten roles (five ranks, four job roles, the AI agent role), extra roles, how access in a project is worked out, what each role can do today, the full permission reference, giving roles, and AI agent identities |
 | [Administration & settings](administration.md) | Who can open which settings page, projects and people, SSO and SCIM, MFA and lockout, integrations and notifications, GitHub and GitLab, AI agents, data and storage, retention, backup, restore and upgrades, and the admin checklists |
 | [Connecting CI and test frameworks](getting-results-in.md) | Supported report formats, the REST ingest calls, the CLI in a pipeline, live-streaming SDKs, CI context for pull requests, and commit ranges |
 | [CLI, SDKs & MCP](cli-sdk-mcp.md) | The `testlookup` CLI, the reporter SDKs and their shared configuration, and the MCP server |

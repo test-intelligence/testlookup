@@ -206,8 +206,10 @@ and a human **sponsor** (`users.sponsor_user_id`, `ON DELETE RESTRICT`;
   `project:write` / `stream:write`, never `project:admin`), expiring (at most
   30 days, never after the agent). `_validate_api_key` refuses (401, one
   generic message) an agent key that is unbound, unscoped or never-expiring,
-  an expired agent, an inactive or erased sponsor, and everything while the
-  `agent_principals` flag is off (the kill switch). Every sign-in path
+  an expired agent, an inactive or erased sponsor, a sponsor who can no longer
+  read the key's project, and everything while the `agent_principals` flag is
+  off (the kill switch). `stream:write` is minted only to an agent holding
+  `run.ingest` in the key's project, and the streaming path checks it again. Every sign-in path
   (password, dev, demo, refresh, SSO, MFA) refuses an agent, and
   `get_current_user` refuses a session token that names one. An agent cannot
   mint keys (`POST /api/v1/keys` refuses it, and refuses to mint for it).
@@ -226,6 +228,11 @@ and a human **sponsor** (`users.sponsor_user_id`, `ON DELETE RESTRICT`;
   Every change writes an identity event (actor, grants before and after) and
   a project activity event.
 
+The user-facing explanation, with the permission table generated from the
+catalogue, is `user-guide/roles-and-permissions.md` (and the in-app
+`frontend/src/content/guide/roles.md`);
+`backend/tests/regression/test_roles_guide_matches_the_catalogue.py` fails when
+either differs from `app/core/permissions.py`.
 `backend/tests/test_agent_principals.py` drives all of this through the real
 routes; `backend/tests/test_agent_effective_permissions_property.py` checks
 the intersection over random grants.

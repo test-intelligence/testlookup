@@ -130,6 +130,26 @@ People added through the app normally have the same role in both places: a
 project's creator and service accounts get their instance role, and an invited
 member gets the role chosen in the invitation.
 
+### Job roles, extra roles and AI agent identities (migrations 0266 and 0267)
+
+Nothing changes for existing accounts: the five ranks (`VIEWER` to `ADMIN`) keep exactly what they could do.
+The upgrade adds four job roles (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`), extra
+roles on users, project members and invitations (`0266`), and AI agent identities with the `AGENT` role (`0267`).
+See [Roles and permissions](user-guide/roles-and-permissions.md).
+
+- `0267` adds four columns to `users` (metadata-only), the `agent_permission_grants` table and an index built
+  `CONCURRENTLY`, and seeds the `agent_principals` feature flag **on**. Turn the flag off afterwards if agents
+  should not be registered yet; a flag row an administrator created before the upgrade is left as it is.
+- `GET /api/v1/users` leaves AI agents out, and the user and member routes answer 409 for one.
+- API keys accept a new scope, `project:read` (reads only).
+
+**Rolling back.** Below `0267`, the agent columns and grants are dropped; agent accounts stay as users with the
+`AGENT` role, which the older code treats as a read-only viewer, so their keys keep reading in their projects.
+Revoke the agents (**Settings › AI agents › Agent identities › Revoke all agents**) before rolling back if they
+should stop. Below `0266`, every stored new role becomes `VIEWER` (users, project members, invitations, the SSO
+default role and SCIM group mappings) and extra roles are dropped, because older code reads roles through the
+five ranks only.
+
 ### Actions that now need a role
 
 | Action | Needs | Before |
