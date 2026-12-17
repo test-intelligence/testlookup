@@ -471,6 +471,8 @@ _HTTP_PATH_CALLS = {
     "Depends": "n/a",
     "refuse_until_password_changed": "mirrored (must_change_password refuses)",
     "routed_path": "n/a: a stream is never a password-change path",
+    "_is_read": "n/a: classifies HTTP requests for the API-key scope check",
+    "_refuse_scoped_key_without_read_scope": "n/a: scoped API keys only; this stream helper authenticates JWTs",
     "_is_write": "n/a: scoped API keys only; a stream is opened with a JWT",
     "_route_takes_scoped_key_writes": "n/a: scoped API keys only",
     "_refuse_scoped_key_without_write_scope": "n/a: scoped API keys only",

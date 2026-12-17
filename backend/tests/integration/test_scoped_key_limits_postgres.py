@@ -15,8 +15,8 @@ QA-R4-1 / QA-R4-2: the same key still administered its project through routes
 gated below ADMIN (team-channel webhook, add member, update and delete the
 project), and an UNBOUND one created instance administrators. A scoped key
 without ``project:admin`` is now refused by ``require_role`` at QA_LEAD and
-above, and by the project-scoped guards on every write; reads and streaming
-still work.
+above, and by the project-scoped guards on every write. Ordinary reads need
+``project:read`` or ``project:admin``; streaming still works.
 
 Real app, real ``api_keys`` rows authenticated by ``_validate_api_key``, no
 auth override. ``get_db`` and ``AsyncSessionLocal`` point at this test's
@@ -40,7 +40,10 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.deps import PROJECT_WRITE_SCOPE_DETAIL  # noqa: E402
+from app.core.deps import (  # noqa: E402
+    PROJECT_READ_SCOPE_DETAIL,
+    PROJECT_WRITE_SCOPE_DETAIL,
+)
 
 pytest.importorskip("asyncpg")
 pytest.importorskip("httpx")
@@ -436,20 +439,30 @@ async def test_a_stream_scoped_key_cannot_administer_its_project_below_admin(wor
     assert await _project_a_state(world) == (True, None, 0, 0)
 
 
-async def test_a_stream_scoped_key_still_reads_and_streams(world):
+async def test_a_stream_scoped_key_cannot_read_but_still_streams(world):
     headers = world.headers["stream"]
     project = await world.client.get(f"/api/v1/projects/{world.project_a}", headers=headers)
     members = await world.client.get(f"/api/v1/projects/{world.project_a}/members", headers=headers)
     run = await world.client.get(f"/api/v1/runs/{world.run_1}", headers=headers)
+    report = await world.client.get(
+        f"/api/v1/projects/{world.project_a}/reports/analysis", headers=headers,
+    )
+    exchanges = await world.client.get(
+        f"/api/v1/runs/{world.run_1}/tests/{uuid.uuid4()}/http-exchanges", headers=headers,
+    )
     session = await world.client.post(
         "/api/v1/stream/sessions", headers=headers,
         json={"project_id": str(world.project_a), "client_name": "r4b-ci"},
     )
 
-    assert project.status_code == 200, project.text
-    assert members.status_code == 200, members.text
-    assert run.status_code == 200, run.text
+    for response in (project, members, run, report, exchanges):
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == PROJECT_READ_SCOPE_DETAIL
     assert session.status_code == 201, session.text
+    status_response = await world.client.get(
+        f"/api/v1/stream/sessions/{session.json()['session_id']}", headers=headers,
+    )
+    assert status_response.status_code == 200, status_response.text
 
 
 async def test_a_project_admin_key_still_administers_below_admin(world):
@@ -626,12 +639,13 @@ async def test_a_project_admin_key_still_revokes_its_owners_keys(world):
 
 
 #: Every route the SDKs (client/), the CLI (cli/) and /ws/events producers call
-#: with an API key to put results in. None of them goes through a guard that
+#: with an API key to put results in. None of these writes goes through a guard that
 #: refuses a scoped key, which is why there is no ingest allow-list in deps.py:
 #: they authenticate with get_api_key_context / get_streaming_api_key_context /
 #: an in-handler key lookup instead. This pins that; routing one of them
 #: through require_project_access (or require_role(QA_LEAD+)) fails here
-#: before it breaks every ["stream:write"] pipeline.
+#: before it breaks every ["stream:write"] pipeline. The two operational
+#: status GETs intentionally apply their separate read policy in-handler.
 _KEY_INGEST_ROUTES = (
     ("POST", "/api/v1/stream/sessions"),
     ("DELETE", "/api/v1/stream/sessions/{session_id}"),
@@ -639,7 +653,6 @@ _KEY_INGEST_ROUTES = (
     ("POST", "/api/v1/stream/ingest"),
     ("POST", "/api/v1/ingest"),
     ("POST", "/api/v1/ingest/file"),
-    ("GET", "/api/v1/ingest/uploads/{task_id}"),
     ("POST", "/ws/events/{run_id}"),
     ("POST", "/api/v1/keys"),
 )

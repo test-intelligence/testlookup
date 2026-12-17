@@ -72690,7 +72690,7 @@
     },
     "/api/v1/ingest/uploads/{task_id}": {
       "get": {
-        "description": "Return the receipt of a file upload or a JSON batch.\n\n`state` is pending, parsing, ingesting, succeeded or failed; the last two are\nfinal. `payload_state` and the three timestamps are null for a task queued\nbefore upload receipts existed.\n\nAny member of the receipt's project may read it. 404: unknown or expired.\n403: not a member, or a key bound to another project (so a leaked or guessed\ntask_id cannot reveal another tenant's run). Revoking the key that sent the\nupload does not remove the receipt.",
+        "description": "Return the receipt of a file upload or a JSON batch.\n\n`state` is pending, parsing, ingesting, succeeded or failed; the last two are\nfinal. `payload_state` and the three timestamps are null for a task queued\nbefore upload receipts existed.\n\nAny member of the receipt's project may read it. 404: unknown or expired.\n403: not a member, or a key bound to another project (so a leaked or guessed\ntask_id cannot reveal another tenant's run). Revoking the key that sent the\nupload does not remove the receipt. A scoped key needs\n``project:read``/``project:admin``, ``project:write``, or a project-bound\n``stream:write`` grant; this polling exception grants no other reads.",
         "operationId": "get_upload_status_api_v1_ingest_uploads__task_id__get",
         "parameters": [
           {
@@ -105401,6 +105401,7 @@
         ]
       },
       "get": {
+        "description": "Return live-session status to readers and explicit ingestion clients.\n\nA scoped key needs ``project:read``/``project:admin``, ``project:write``,\nor a project-bound ``stream:write`` grant. The service then checks the\nresolved session project against the key binding or caller membership.",
         "operationId": "get_session_api_v1_stream_sessions__session_id__get",
         "parameters": [
           {
