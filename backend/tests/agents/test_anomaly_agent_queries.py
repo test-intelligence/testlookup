@@ -303,35 +303,41 @@ async def test_baseline_prefers_the_branch_and_falls_back_to_the_project(
 
 
 async def _diff_world(world):
-    """older (t-3h) -> previous (t-2h) -> current (t-1h) in project p, plus a
-    second project whose run sits between older and previous with the same
-    fingerprints all PASSED: if the "run before previous" lookup leaked across
-    projects it would pick that run and turn every persistent failure into a
-    reopened one."""
-    p, other = await world.project("p"), await world.project("other")
+    """older (t-3h) -> previous (t-2h) -> current (t-1h) in project p. A fourth
+    run of the same project, on another branch, sits between older and previous
+    with every fingerprint's status flipped: the caller names the older run, so
+    if the diff looked up "the latest run before previous" itself it would pick
+    that run and swap the new and reopened buckets."""
+    p = await world.project("p")
     t_old, t_prev, t_cur = (NOW - timedelta(hours=h) for h in (3, 2, 1))
-    older = await world.run(p, t_old, pass_rate=90.0)
-    prev = await world.run(p, t_prev, pass_rate=80.0)
-    cur = await world.run(p, t_cur, pass_rate=50.0)
-    leak = await world.run(other, NOW - timedelta(hours=2, minutes=30), pass_rate=100.0)
+    t_leak = NOW - timedelta(hours=2, minutes=30)
+    older = await world.run(p, t_old, pass_rate=90.0, branch="main")
+    leak = await world.run(p, t_leak, pass_rate=100.0, branch="feature")
+    prev = await world.run(p, t_prev, pass_rate=80.0, branch="main")
+    cur = await world.run(p, t_cur, pass_rate=50.0, branch="main")
 
-    plan = {  #            older       previous    current
+    plan = {  #                     older       previous    current
         "new_after_pass": ("PASSED", "PASSED", "FAILED"),
+        "new_after_pass_absent_before": (None, "PASSED", "FAILED"),
+        "new_after_pass_skipped_before": ("SKIPPED", "PASSED", "FAILED"),
         "new_absent": (None, None, "FAILED"),
         "new_after_skip": ("FAILED", "SKIPPED", "BROKEN"),
         "persistent": ("FAILED", "FAILED", "FAILED"),
         "persistent_broken": (None, "BROKEN", "FAILED"),
-        "reopened": ("PASSED", "FAILED", "BROKEN"),
-        "green": ("FAILED", "FAILED", "PASSED"),
+        "persistent_since_last_run": ("PASSED", "FAILED", "BROKEN"),
+        "reopened": ("FAILED", "PASSED", "BROKEN"),
+        "reopened_after_broken": ("BROKEN", "PASSED", "FAILED"),
+        "green": ("FAILED", "PASSED", "PASSED"),
     }
+    flipped = {"PASSED": "FAILED", "FAILED": "PASSED", "BROKEN": "PASSED"}
     current_ids = {}
     for fp, (s_old, s_prev, s_cur) in plan.items():
         if s_old:
             await world.case(older, t_old, fp, s_old)
+            await world.case(leak, t_leak, fp, flipped.get(s_old, s_old))
         if s_prev:
             await world.case(prev, t_prev, fp, s_prev)
         current_ids[fp] = str(await world.case(cur, t_cur, fp, s_cur))
-        await world.case(leak, NOW - timedelta(hours=2, minutes=30), fp, "PASSED")
     return SimpleNamespace(project=p, older=older, prev=prev, cur=cur, ids=current_ids)
 
 
@@ -341,15 +347,29 @@ async def test_failure_diff_classifies_new_reopened_persistent_with_current_run_
     w = await _diff_world(world)
 
     diff = await _agent(monkeypatch)._classify_failure_diff(
-        world.db, str(w.cur), str(w.prev)
+        world.db, str(w.cur), str(w.prev), str(w.older)
     )
 
     def names(bucket):
         return {e["test_fingerprint"] for e in diff[bucket]}
 
-    assert names("new") == {"new_after_pass", "new_absent", "new_after_skip"}
-    assert names("persistent") == {"persistent", "persistent_broken"}
-    assert names("reopened") == {"reopened"}
+    assert names("new") == {
+        "new_after_pass",
+        "new_after_pass_absent_before",
+        "new_after_pass_skipped_before",
+        "new_absent",
+        "new_after_skip",
+    }
+    # Failing in the previous run is persistent, whatever happened before it.
+    assert names("persistent") == {
+        "persistent",
+        "persistent_broken",
+        "persistent_since_last_run",
+    }
+    # Reopened is fail -> pass -> fail: it passed last run and failed again.
+    assert names("reopened") == {"reopened", "reopened_after_broken"}
+    for entry in diff["reopened"]:
+        assert entry["prev_status"] == "PASSED"
     # A test that passes now is never a finding, whatever its past.
     assert "green" not in names("new") | names("persistent") | names("reopened")
     # The ids are the CURRENT run's TestCase ids (v1 returned the previous run's).
@@ -364,21 +384,26 @@ async def test_failure_diff_classifies_new_reopened_persistent_with_current_run_
     assert prev_status["persistent_broken"] == "BROKEN"
 
 
-async def test_failure_diff_without_an_older_run_calls_every_repeat_failure_persistent(
-    world, monkeypatch
-):
+async def test_failure_diff_without_an_older_run_never_reopens(world, monkeypatch):
     p = await world.project("p")
+    # A run that failed "b" exists, but the caller names no older run: the diff
+    # must not go looking for one.
+    earlier = await world.run(p, NOW - timedelta(hours=3))
     prev = await world.run(p, NOW - timedelta(hours=2))
     cur = await world.run(p, NOW - timedelta(hours=1))
+    await world.case(earlier, NOW - timedelta(hours=3), "b", "FAILED")
     await world.case(prev, NOW - timedelta(hours=2), "a", "FAILED")
+    await world.case(prev, NOW - timedelta(hours=2), "b", "PASSED")
     await world.case(cur, NOW - timedelta(hours=1), "a", "FAILED")
+    await world.case(cur, NOW - timedelta(hours=1), "b", "FAILED")
 
     diff = await _agent(monkeypatch)._classify_failure_diff(
         world.db, str(cur), str(prev)
     )
 
     assert [e["test_fingerprint"] for e in diff["persistent"]] == ["a"]
-    assert diff["new"] == [] and diff["reopened"] == []
+    assert [e["test_fingerprint"] for e in diff["new"]] == ["b"]
+    assert diff["reopened"] == []
 
 
 async def test_failure_diff_of_a_green_run_is_empty(world, monkeypatch):
@@ -671,7 +696,9 @@ async def test_summary_falls_back_to_the_template_when_the_llm_fails(monkeypatch
 async def _pipeline_world(world):
     """Four prior runs at 90% and a current run at 50%, with one test of each
     failure kind, a duration spike and a flaky test, plus a second project with
-    overlapping fingerprints."""
+    overlapping fingerprints, and a run of this project on another branch
+    between the two newest main runs with every status flipped (the "run before
+    the previous one" must come from the branch baseline, not from it)."""
     p, other = await world.project("p"), await world.project("other")
     times = [NOW - timedelta(hours=h) for h in (5, 4, 3, 2, 1)]
     runs = [
@@ -680,11 +707,17 @@ async def _pipeline_world(world):
     ]
     statuses = {  # oldest -> current
         "brand_new": [P, P, P, P, F],
-        "reopened": [P, P, P, F, F],
+        "reopened": [P, P, F, P, F],  # fail -> pass -> fail; flaky too
+        "since_last_run": [P, P, P, F, F],  # failing two runs in a row
         "persistent": [F, F, F, F, F],
-        "flaky": [F, P, F, P, F],
+        "flaky": [F, P, F, P, F],  # reopened as well
         "steady": [P, P, P, P, P],
     }
+    # Off-branch, no history rows (so the flaky and duration scans ignore it).
+    side_at = NOW - timedelta(hours=2, minutes=30)
+    side = await world.run(p, side_at, pass_rate=100.0, branch="feature")
+    for fp, cells in statuses.items():
+        await world.case(side, side_at, fp, P if cells[2] == F else F, history=False)
     current_ids = {}
     for i, (rid, at) in enumerate(zip(runs, times)):
         for fp, cells in statuses.items():
@@ -744,12 +777,19 @@ async def test_run_reports_every_finding_from_the_real_queries(
         regression["baseline_type"] == "branch=main" and regression["sample_size"] == 3
     )
     assert result["is_regression"] is True
-    # "flaky" passed in the previous run, so its failure now is new as well.
-    assert set(result["regression_tests"]) == {w.ids["brand_new"], w.ids["flaky"]}
-    assert by_type["reopened_failures"]["test_ids"] == [w.ids["reopened"]]
-    assert by_type["persistent_failures"]["test_ids"] == [w.ids["persistent"]]
+    # Only a test that was green in both earlier runs is a new failure; "flaky"
+    # and "reopened" failed two runs ago, so they are reopened, not new.
+    assert result["regression_tests"] == [w.ids["brand_new"]]
+    assert set(by_type["reopened_failures"]["test_ids"]) == {
+        w.ids["reopened"],
+        w.ids["flaky"],
+    }
+    assert set(by_type["persistent_failures"]["test_ids"]) == {
+        w.ids["persistent"],
+        w.ids["since_last_run"],
+    }
     assert by_type["performance_spike"]["tests"] == ["name::steady"]
-    assert by_type["flaky_tests"]["test_ids"] == [w.ids["flaky"]]
+    assert set(by_type["flaky_tests"]["test_ids"]) == {w.ids["reopened"], w.ids["flaky"]}
     summary = result["anomaly_summary"]
     assert summary.startswith("⚠️ 6 anomaly(ies) detected (2 high-severity).")
     assert "Pass rate: 40.0%." in summary
@@ -762,7 +802,7 @@ async def test_run_reports_every_finding_from_the_real_queries(
     assert done["result_data"] == {
         "anomaly_count": 6,
         "is_regression": True,
-        "new_failure_count": 2,
+        "new_failure_count": 1,
     }
     assert done["llm_calls_count"] == 0
 
@@ -847,18 +887,13 @@ async def test_run_reports_a_database_failure_as_an_error_not_a_clean_run(monkey
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: the reopened_failures anomaly says its tests 'passed last run but failed again', "
-        "but _classify_failure_diff only puts a test there when it FAILED in the previous run "
-        "(and passed the run before). A test that really passed last run and failed again is "
-        "reported as a first-time failure."
-    ),
-)
 async def test_reopened_failures_description_matches_the_tests_it_lists(
     world, sessions, monkeypatch
 ):
+    """The anomaly says its tests "passed last run but failed again". Until
+    2026-12 it listed tests that had FAILED last run (and passed the run
+    before), and a real fail -> pass -> fail test was reported as a first-time
+    failure."""
     w = await _pipeline_world(world)
     agent = _agent(monkeypatch, sessions)
     result = await agent.run(
@@ -874,18 +909,17 @@ async def test_reopened_failures_description_matches_the_tests_it_lists(
     )
     reopened = next(a for a in result["anomalies"] if a["type"] == "reopened_failures")
     assert "passed last run" in reopened["description"]
-    async with sessions() as db:
-        prev_status = {
-            row.test_fingerprint: row.status
-            for row in (
-                await db.execute(
-                    TestCase.__table__.select().where(
-                        TestCase.test_run_id == w.prior[-1]
-                    )
-                )
-            ).all()
-        }
+
+    async def statuses_in(run_id):
+        async with sessions() as db:
+            rows = await db.execute(
+                TestCase.__table__.select().where(TestCase.test_run_id == run_id)
+            )
+            return {row.test_fingerprint: row.status for row in rows.all()}
+
+    last_run, run_before = await statuses_in(w.prior[-1]), await statuses_in(w.prior[-2])
+    assert reopened["test_names"], "the fixture has two fail -> pass -> fail tests"
     for name in reopened["test_names"]:
-        assert prev_status[name.removeprefix("name::")] == "PASSED", (
-            f"{name} is listed as 'passed last run' but was {prev_status[name.removeprefix('name::')]} last run"
-        )
+        fp = name.removeprefix("name::")
+        assert last_run[fp] == "PASSED", f"{name} is listed as 'passed last run' but was {last_run[fp]}"
+        assert run_before[fp] in ("FAILED", "BROKEN"), f"{name} was {run_before[fp]} two runs ago"
