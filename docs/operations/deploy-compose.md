@@ -163,7 +163,7 @@ On a host without internet access, load the images from the offline bundle into 
 
 ```bash
 export TESTLOOKUP_REGISTRY=registry.internal/testlookup
-export TESTLOOKUP_VERSION=0.1.0
+export TESTLOOKUP_VERSION=0.1.1
 export TESTLOOKUP_MONGO_IMAGE=registry.internal/testlookup/mongo@sha256:<release-approved-digest>
 docker compose -f docker-compose.release.yml -f docker-compose.airgap.yml up -d
 ```

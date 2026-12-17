@@ -224,14 +224,14 @@ patches:
 
 images:
   # Replace PROJECT/REGION with your Artifact Registry path.
-  # Example: docker tag ghcr.io/test-intelligence/testlookup/backend:v0.1.0 \
-  #   us-docker.pkg.dev/my-project/testlookup/backend:v0.1.0
+  # Example: docker tag ghcr.io/test-intelligence/testlookup/backend:v0.1.1 \
+  #   us-docker.pkg.dev/my-project/testlookup/backend:v0.1.1
   - name: ghcr.io/test-intelligence/testlookup/backend
     newName: REGION-docker.pkg.dev/PROJECT/testlookup/backend
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/frontend
     newName: REGION-docker.pkg.dev/PROJECT/testlookup/frontend
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/mcp
     newName: REGION-docker.pkg.dev/PROJECT/testlookup/mcp
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"

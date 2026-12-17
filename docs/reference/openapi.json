@@ -55654,7 +55654,7 @@
   "info": {
     "description": "360° AI-Powered Software Testing Intelligence Platform",
     "title": "TestLookup",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "openapi": "3.1.0",
   "paths": {

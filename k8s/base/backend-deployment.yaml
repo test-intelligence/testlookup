@@ -47,7 +47,7 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
         - name: backend
-          image: ghcr.io/test-intelligence/testlookup/backend:v0.1.0
+          image: ghcr.io/test-intelligence/testlookup/backend:v0.1.1
           imagePullPolicy: IfNotPresent
           lifecycle:
             preStop:

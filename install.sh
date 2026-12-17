@@ -445,7 +445,7 @@ main() {
   if [ -z "${TL_REF:-}" ] && is_release_tag "${TESTLOOKUP_VERSION:-}"; then
     REF="$TESTLOOKUP_VERSION"
   elif [ -z "${TL_REF:-}" ] && [ -z "${TESTLOOKUP_VERSION:-}" ]; then
-    REF="$(latest_release_tag)" || die "could not find the latest TestLookup release ($LATEST_RELEASE_URL). Nothing was installed or run. Name a release yourself, for example TL_REF=v0.1.0 (the list is at https://github.com/test-intelligence/testlookup/releases), or set TL_REF=main to install the unreleased tip, which is not checked against any checksum."
+    REF="$(latest_release_tag)" || die "could not find the latest TestLookup release ($LATEST_RELEASE_URL). Nothing was installed or run. Name a release yourself, for example TL_REF=v0.1.1 (the list is at https://github.com/test-intelligence/testlookup/releases), or set TL_REF=main to install the unreleased tip, which is not checked against any checksum."
     say "Latest release: $REF"
   elif [ -z "${TL_REF:-}" ]; then
     REF="main"
