@@ -235,7 +235,8 @@ async def test_an_api_key_cannot_answer_a_request():
 
 async def test_the_last_approval_applies_the_override_as_the_requester_and_names_the_approvers(db, monkeypatch):
     ada, bob = _person("ada"), _person("bob")
-    request = await _open(db, ada, required=1)
+    # The route reads the real clock, so a request opened at the fixed NOW has expired 72 hours later.
+    request = await _open(db, ada, required=1, now=datetime.now(timezone.utc))
     await db.commit()
     seen = {}
 
