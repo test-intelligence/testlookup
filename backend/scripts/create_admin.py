@@ -24,9 +24,11 @@ There is no default password. Environment variables:
     ADMIN_PASSWORD    the password to set. Give it through the environment or,
                       from a deploy script, on the pod's stdin; never as a
                       command-line argument, which other users of the host can
-                      read. When unset or empty AND the output is a terminal,
-                      a random one is generated, printed ONCE, and the account
-                      must change it at first sign-in. When unset or empty and
+                      read. It must satisfy the configured 8-to-128-character
+                      new-password policy. When unset or empty AND the output
+                      is a terminal, a policy-valid random one is generated,
+                      printed ONCE, and the account must change it at first
+                      sign-in. When unset or empty and
                       the output is NOT a terminal (a service log, a pipe), no
                       admin is created: a generated password would be stored
                       wherever that output is kept (security review
@@ -41,6 +43,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
+import string
 import sys
 from pathlib import Path
 
@@ -48,11 +51,31 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
+_GENERATED_PASSWORD_ALPHABET = string.ascii_letters + string.digits + "-_"
+_GENERATED_PASSWORD_DEFAULT_LENGTH = 24
+
+
+def _generated_password() -> str:
+    """Return a random value satisfying the deployment's new-password policy."""
+    from app.core.password_policy import minimum_length, refusal
+
+    length = max(_GENERATED_PASSWORD_DEFAULT_LENGTH, minimum_length())
+    while True:
+        candidate = "".join(secrets.choice(_GENERATED_PASSWORD_ALPHABET) for _ in range(length))
+        if refusal(candidate) is None:
+            return candidate
+
+
 def resolve_password(environ) -> tuple[str, bool, bool]:
-    """(password, generated_here, must_change) for this invocation."""
+    """Return ``(password, generated_here, must_change)`` or reject an unsafe supplied value."""
+    from app.core.password_policy import refusal
+
     password = environ.get("ADMIN_PASSWORD", "")
     if not password:
-        return secrets.token_urlsafe(18), True, True
+        return _generated_password(), True, True
+    problem = refusal(password)
+    if problem is not None:
+        raise ValueError(problem)
     caller_generated = environ.get("ADMIN_PASSWORD_GENERATED", "").lower() == "true"
     return password, False, caller_generated
 
@@ -92,7 +115,19 @@ async def main() -> None:
             print("  reset a password from the admin UI or with scripts/getUser.py")
             return
 
-        password, generated_here, must_change = resolve_password(os.environ)
+        try:
+            password, generated_here, must_change = resolve_password(os.environ)
+        except ValueError as exc:
+            print(
+                "admin user not created - ADMIN_PASSWORD does not meet the password policy",
+                file=sys.stderr,
+            )
+            print(f"  {exc}", file=sys.stderr)
+            print(
+                "  choose a different ADMIN_PASSWORD and run this command again",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         if generated_here and not output_is_a_terminal():
             # A password generated here can only reach the operator by being
             # printed. When the output is a service log or a deploy script's

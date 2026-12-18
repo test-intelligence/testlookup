@@ -47,6 +47,8 @@
     "aiosqlite": "MIT",
     "alembic": "MIT",
     "anyio": "MIT",
+    "argon2-cffi": "MIT",
+    "argon2-cffi-bindings": "MIT",
     "asyncpg": "Apache-2.0",
     "beautifulsoup4": "MIT",
     "celery": "BSD-3-Clause",

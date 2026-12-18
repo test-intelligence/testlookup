@@ -326,7 +326,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `API_KEY_AI_SCOPE_REQUIRED` | `bool` | `False` |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `USER_DIRECTORY_SCOPE` | `Literal['instance', 'projects']` | `'projects'` |
-| `PASSWORD_MIN_LENGTH` | `int` | `Field(default=8, ge=8, le=128)` |
+| `PASSWORD_MIN_LENGTH` | `int` | `Field(default=MIN_PASSWORD_LENGTH, ge=MIN_PASSWORD_LENGTH, le=MAX_PASSWORD_LENGTH)` |
 | `SECURITY_NOTICE_EMAILS` | `bool` | `True` |
 | `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | `bool` | `False` |

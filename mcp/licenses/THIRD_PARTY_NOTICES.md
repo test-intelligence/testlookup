@@ -115,6 +115,7 @@ Apache-2.0, MIT or MPL-2.0 and is used under Apache-2.0.
 | `aiosqlite` | MIT | backend |
 | `alembic` | MIT | backend |
 | `anyio` | MIT | backend |
+| `argon2-cffi` | MIT | backend |
 | `asyncpg` | Apache-2.0 | backend |
 | `beautifulsoup4` | MIT | backend |
 | `celery` | BSD-3-Clause | backend |
