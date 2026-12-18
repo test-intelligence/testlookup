@@ -43,7 +43,6 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
-import string
 import sys
 from pathlib import Path
 
@@ -51,7 +50,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
-_GENERATED_PASSWORD_ALPHABET = string.ascii_letters + string.digits + "-_"
 _GENERATED_PASSWORD_DEFAULT_LENGTH = 24
 
 
@@ -61,7 +59,7 @@ def _generated_password() -> str:
 
     length = max(_GENERATED_PASSWORD_DEFAULT_LENGTH, minimum_length())
     while True:
-        candidate = "".join(secrets.choice(_GENERATED_PASSWORD_ALPHABET) for _ in range(length))
+        candidate = secrets.token_urlsafe(length)[:length]
         if refusal(candidate) is None:
             return candidate
 
