@@ -61,6 +61,9 @@ PyYAML==6.0.4
 # so no [crypto] extra. 2.15.0 fixes GHSA-x33g-cr3x-6449 / GHSA-42vr-xj54-vc7v.
 # The quality gate's deps.no-python-jose guard keeps jose out.
 PyJWT==2.15.1
+# New and rotated local credentials use the full password with the explicit
+# Argon2id profile in app/core/security.py. bcrypt remains for legacy reads.
+argon2-cffi==25.1.0
 passlib[bcrypt]==1.9.6
 python-dotenv==1.2.4
 slowapi==0.1.10

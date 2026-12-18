@@ -71,9 +71,15 @@ Never commit `.env`, `openshiftsetup/artifactory.env` or a filled-in Secret mani
 
 A production-mode installation has no passwordless login. `scripts/create_admin.py` creates the first `ADMIN` user on a database that has none (an existing admin is never modified); when no password is supplied and it runs in a terminal it generates one, shows it once, and requires a password change at the first sign-in; with no password and no terminal (a service log) it creates no admin.
 
+The supplied or generated bootstrap password must satisfy the configured 8-to-128-character password policy. The script reports a policy failure before adding an account and never echoes a rejected value. Generated values expand to satisfy a raised `PASSWORD_MIN_LENGTH` and remain within the shared cap.
+
 - **Release install (`install.sh`)**: the installer prints the admin login once; the password is stored in `.env` as `INITIAL_ADMIN_PASSWORD`, and the `db-migrate` service creates the user `admin` with it on first start. See [release images](deploy-compose.md#release-images-without-a-clone).
 - **Source-built Compose**: `make create-admin` runs the script in the backend container. The local/demo stack (`make quickstart`, `make dev`) runs in development mode with passwordless Quick Login instead.
 - **Kubernetes and OpenShift**: `scripts/deploy-k8s.sh` and `openshiftsetup/deploy-openshift-artifactory.sh` create the admin at first install and print the generated password once; `make create-admin-k8s` runs the script by hand.
+
+### Argon2id password rollout
+
+New and rotated local passwords are Argon2id PHC strings; upgraded code continues reading legacy bcrypt hashes without rewriting them during sign-in. In a rolling deployment, upgrade every API process, worker and administrative script that can read a user row before allowing the new release to create or rotate passwords. An older process cannot authenticate an Argon2id row. After all readers are upgraded, users may rotate legacy credentials through the normal password-change flow or an authorized reset. Do not migrate a bcrypt row from a successful login submission: bcrypt authenticated only its historical first 72 UTF-8 bytes, so a submitted suffix is not proven.
 
 ## TLS and ingress
 
