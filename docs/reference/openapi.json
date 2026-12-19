@@ -44943,6 +44943,11 @@
             "title": "Access Count",
             "type": "integer"
           },
+          "can_revoke": {
+            "default": false,
+            "title": "Can Revoke",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -93951,7 +93956,7 @@
     },
     "/api/v1/reports/runs/{run_id}/share-links": {
       "get": {
-        "description": "List all share links for a run.",
+        "description": "List share-link metadata and the caller's per-link revoke capability.",
         "operationId": "list_share_links_endpoint_api_v1_reports_runs__run_id__share_links_get",
         "parameters": [
           {
@@ -94020,7 +94025,7 @@
     },
     "/api/v1/reports/share-links/{link_id}": {
       "delete": {
-        "description": "Revoke a share link. Creator, project members, and admins can revoke.",
+        "description": "Revoke a link as its creator or an authorized owning-project manager.",
         "operationId": "revoke_share_link_endpoint_api_v1_reports_share_links__link_id__delete",
         "parameters": [
           {
