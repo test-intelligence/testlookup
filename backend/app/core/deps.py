@@ -2334,14 +2334,60 @@ def require_session_access():
     return _check
 
 
+def can_revoke_report_share_link(
+    user: User,
+    link,
+    *,
+    managed_project_id: uuid.UUID | None,
+) -> bool:
+    """Whether this credential may revoke ``link`` without another query.
+
+    The creator keeps cleanup rights after demotion or membership removal, but
+    still crosses the same API-key boundaries as DELETE: a bound key must name
+    the link's project and a scoped key must carry write authority. Revoking
+    somebody else's link additionally requires the project-management decision
+    supplied by :func:`can_manage_report_share_links`.
+    """
+    bound_project_id = _api_key_bound_project(user)
+    if bound_project_id is not None and bound_project_id != link.project_id:
+        return False
+    grant = api_key_grant(user)
+    if grant is not None and not grant.allows_write():
+        return False
+    return link.created_by_id == user.id or (
+        managed_project_id is not None and managed_project_id == link.project_id
+    )
+
+
+async def can_manage_report_share_links(
+    db: AsyncSession,
+    user: User,
+    project_id: uuid.UUID,
+) -> bool:
+    """Whether ``user`` may manage other principals' links in ``project_id``.
+
+    This is the owning-project QA_LEAD rule used by both DELETE and share-link
+    metadata. ``holds_role_for_project_write`` preserves signed-in and legacy
+    unscoped behavior while requiring an explicitly scoped API key -- including
+    an instance ADMIN's key -- to carry ``project:admin``.
+    """
+    bound_project_id = _api_key_bound_project(user)
+    if bound_project_id is not None and bound_project_id != project_id:
+        return False
+    return await holds_role_for_project_write(
+        db, user, project_id, UserRole.QA_LEAD
+    )
+
+
 def require_link_access():
     """Resolve a :class:`ReportShareLink` by ``{link_id}`` and verify access.
 
-    Access is granted to the link's creator, any member of the owning
-    project, and ADMIN. Returns the loaded link so the handler does not
-    need to re-query.
+    Access is granted to the link's creator or a manager authorized by the
+    owning-project QA_LEAD policy. API-key scope and project binding are
+    enforced before either privilege. Returns the loaded link so the handler
+    does not need to re-query.
     """
-    from app.models.postgres import ProjectMember, ReportShareLink
+    from app.models.postgres import ReportShareLink
 
     async def _check(
         request: Request,
@@ -2364,26 +2410,26 @@ def require_link_access():
         if link is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link not found")
 
-        # A project-bound API key reaches only its own project's share links,
-        # and never another project's through the ADMIN bypass below (re-audit
-        # N20). No-op for an unbound caller.
+        # A project-bound API key reaches only its own project's share links.
+        # This precedes both ownership and manager privileges.
         _enforce_api_key_project_binding(current_user, link.project_id)
-        is_admin = _normalize_user_role(current_user.role) == UserRole.ADMIN
-        if is_admin or link.created_by_id == current_user.id:
+        if can_revoke_report_share_link(
+            current_user, link, managed_project_id=None
+        ):
             return link
 
-        membership = await db.execute(
-            select(ProjectMember.id).where(
-                ProjectMember.user_id == current_user.id,
-                ProjectMember.project_id == link.project_id,
-            )
+        can_manage_project = await can_manage_report_share_links(
+            db, current_user, link.project_id
         )
-        if not membership.scalar_one_or_none():
+        if not can_revoke_report_share_link(
+            current_user,
+            link,
+            managed_project_id=link.project_id if can_manage_project else None,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this share link",
             )
-        await enforce_project_role_floor(db, current_user, link.project_id)
         return link
 
     return _check

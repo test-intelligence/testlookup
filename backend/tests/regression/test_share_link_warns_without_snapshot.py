@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,6 +41,7 @@ pytestmark = pytest.mark.regression
 
 RUN_ID = uuid.uuid4()
 PROJECT_ID = uuid.uuid4()
+USER_ID = uuid.uuid4()
 
 
 class _Scalar:
@@ -79,6 +81,9 @@ class _FakeSession:
 
 class _Link:
     id = uuid.uuid4()
+    run_id = RUN_ID
+    project_id = PROJECT_ID
+    created_by_id = USER_ID
     report_layout = "executive"
     expires_at = datetime.now(timezone.utc) + timedelta(days=7)
     created_by_name = "QA Lead"
@@ -106,7 +111,7 @@ async def _call(monkeypatch, *, snapshot_payload):
         run_id=RUN_ID,
         body=reports.CreateShareLinkRequest(layout="executive", expiry_days=7),
         db=db,
-        current_user=object(),
+        current_user=SimpleNamespace(id=USER_ID),
     )
     return resp, db
 

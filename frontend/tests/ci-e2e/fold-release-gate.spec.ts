@@ -304,6 +304,7 @@ test('Share report: Engineering for 14 days, listed with its expiry and views, t
             created_by_name: 'qa_lead',
             access_count: 0,
             is_revoked: false,
+            can_revoke: true,
             created_at: new Date(now).toISOString(),
           }
           created.push(link)
