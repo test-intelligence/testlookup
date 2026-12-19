@@ -7,6 +7,10 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+### Added
+
+- Release journey **TL-TCM-005** (P1, disposable stack only): a knowledge-source sync is made to fail on purpose. The private Jira fixture refuses the first read of one synthetic requirement with 503 and of another with 429. Each source must then read `syncing` with the reason, never `failed`, until the worker's own retry has synced it about 30 seconds later; the fixture is read exactly twice and the requirement is retrievable. A source for an issue that does not exist must read `failed` at once and is not read again. The case adds about a minute to a release campaign, and the pilot readiness check does not require it. It does not cover a source that fails on every retry, or Confluence and URL sources (`e2e-runner/live/test_grounded_source_retry.py`, `e2e-runner/source_sync.py`).
+
 ## [0.1.1] - 2026-12-17
 
 Bug and security fixes since 0.1.0, together with the features finished on `main` in the same period. It is larger than its number suggests: some roles can do less than before, some API calls answer differently, and 26 database migrations run (`0257` to `0282`). Read [UPGRADING.md](UPGRADING.md#011) and take a backup before you upgrade.

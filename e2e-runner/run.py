@@ -77,6 +77,7 @@ LIVE_CLIENT_JOURNEYS = {
     "test_grounded_draft_flag_pause_preserves_manual_case": "TL-TCM-002",
     "test_paused_grounded_generation_keeps_admitted_draft": "TL-TCM-003",
     "test_generated_drafts_are_disposed_reviewed_and_activated": "TL-TCM-004",
+    "test_failed_source_sync_waits_for_its_retry": "TL-TCM-005",
     "test_project_memberships": "TL-ROLE-001",
     "test_jenkins_upload_receipt_replay": "TL-CLI-004",
     "test_factory_shadow_advisory_receipt": "TL-CLI-006",
