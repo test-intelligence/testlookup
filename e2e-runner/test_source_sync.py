@@ -6,16 +6,26 @@ was queued. A source now reads ``syncing`` until its last retry, with the reason
 of the failed attempt in ``sync_error``.
 """
 
+import base64
 from pathlib import Path
 import re
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
+from starlette.testclient import TestClient
 
 from run import client_evidence, sync_evidence
-from source_sync import CATEGORIES, KINDS, PROPERTY, RETRY_DELAYS, category, settle
+from source_sync import (
+    CATEGORIES, ISSUE_PATH, KINDS, PROPERTY, RETRY_DELAYS, category, issue_reads, refuse_once, settle,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend/tests/fakes"))
+import fake_integrations  # noqa: E402 - the private Jira fixture the disposable stack runs
 
 LIVE = Path(__file__).resolve().parent / "live"
+#: The one journey whose subject is the sync states themselves (TL-TCM-005).
+SYNC_STATE_JOURNEY = "test_grounded_source_retry.py"
 
 
 NAME_SERVICE = "Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)"
@@ -172,8 +182,47 @@ def test_a_recorded_value_outside_the_list_is_never_printed():
 def test_every_journey_that_starts_a_sync_waits_through_the_retries():
     """No journey decides for itself when a sync is over."""
     started = [path for path in sorted(LIVE.glob("test_*.py")) if '/sync")' in path.read_text(encoding="utf-8")]
-    assert {path.name for path in started} >= {"test_grounded_draft_inflight.py", "test_grounded_draft_review.py"}
+    assert {path.name for path in started} >= {
+        "test_grounded_draft_inflight.py", "test_grounded_draft_review.py", SYNC_STATE_JOURNEY,
+    }
     for path in started:
         text = path.read_text(encoding="utf-8")
+        if path.name == SYNC_STATE_JOURNEY:
+            # It checks what a source reads between a failed attempt and its
+            # retry, so it reads the status. It still ends on the shared wait.
+            assert text.count("settle(") == 2, f"{path.name} does not end its syncs on the shared wait"
+            continue
         assert "source_synced(" in text, f"{path.name} starts a sync and does not wait with source_synced"
         assert '"sync_status"' not in text, f"{path.name} reads sync_status itself"
+
+
+def test_the_fixture_refuses_one_read_of_one_issue_and_counts_every_read():
+    """What TL-TCM-005 asks of the private Jira fixture, checked against the fixture itself."""
+    application = fake_integrations.create_app()
+    account = application.state.fake
+    basic = {
+        "Authorization": "Basic "
+        + base64.b64encode(f"{account.jira_email}:{account.jira_token}".encode()).decode()
+    }
+    with TestClient(application) as fixture:
+        keys = []
+        for number in range(10):
+            created = fixture.post("/rest/api/3/issue", headers=basic, json={"fields": {
+                "project": {"key": "QA"}, "issuetype": {"name": "Story"}, "summary": f"Rule {number}",
+            }})
+            assert created.status_code == 201
+            keys.append(created.json()["key"])
+        refused, neighbour, absent = keys[0], keys[9], "QA-987654321"
+        # The neighbour's key starts with the refused one: the fault must not reach it.
+        assert neighbour.startswith(refused) and neighbour != refused
+        assert fixture.post("/_fake/faults", json=refuse_once(refused, 503)).status_code == 200
+
+        def read(key):
+            return fixture.get(ISSUE_PATH + key, headers=basic, params={"fields": "summary"}).status_code
+
+        assert [read(neighbour), read(refused), read(refused), read(refused)] == [200, 503, 200, 200]
+        assert read(absent) == 404
+        # A request to an issue's path that is not a read is not counted as one.
+        fixture.put(ISSUE_PATH + keys[1], headers=basic, json={})
+        ledger = fixture.get("/_fake/requests").json()
+        assert [issue_reads(ledger, key) for key in (refused, neighbour, absent, keys[1])] == [3, 1, 1, 0]

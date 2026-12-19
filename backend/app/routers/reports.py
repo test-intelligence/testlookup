@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.analytics_errors import analytics_error_contract
 from app.core.deps import (
+    can_manage_report_share_links,
+    can_revoke_report_share_link,
     get_current_active_user,
     require_link_access,
     require_role,
@@ -456,6 +458,9 @@ class ShareLinkResponse(BaseModel):
     created_by_name: Optional[str] = None
     access_count: int = 0
     is_revoked: bool = False
+    # Caller-specific authorization metadata. This is intentionally separate
+    # from display names and link state: the UI combines it with active status.
+    can_revoke: bool = False
     created_at: str
     # UAT-004. A share link could be minted for a run with no intelligence
     # snapshot: 201 with a valid-looking URL that 404s for the recipient, with
@@ -575,6 +580,9 @@ async def create_share_link_endpoint(
         created_by_name=link.created_by_name,
         access_count=link.access_count or 0,
         is_revoked=link.is_revoked,
+        can_revoke=can_revoke_report_share_link(
+            current_user, link, managed_project_id=None
+        ),
         created_at=link.created_at.isoformat(),
         snapshot_ready=snapshot_ready,
         warning=(
@@ -592,10 +600,18 @@ async def list_share_links_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_run_access()),
 ):
-    """List all share links for a run."""
+    """List share-link metadata and the caller's per-link revoke capability."""
     from app.services.share_link_service import list_share_links
 
     links = await list_share_links(db, run_id)
+    # Every row belongs to this run's project. Resolve manager authority once;
+    # ownership remains a cheap per-row comparison against created_by_id.
+    can_manage_project = (
+        await can_manage_report_share_links(db, current_user, links[0].project_id)
+        if links
+        else False
+    )
+    managed_project_id = links[0].project_id if links and can_manage_project else None
     # Raw tokens are not stored, so list responses show metadata only.
     return [
         ShareLinkResponse(
@@ -607,6 +623,9 @@ async def list_share_links_endpoint(
             created_by_name=link.created_by_name,
             access_count=link.access_count or 0,
             is_revoked=link.is_revoked,
+            can_revoke=can_revoke_report_share_link(
+                current_user, link, managed_project_id=managed_project_id
+            ),
             created_at=link.created_at.isoformat(),
         )
         for link in links
@@ -619,7 +638,7 @@ async def revoke_share_link_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """Revoke a share link. Creator, project members, and admins can revoke."""
+    """Revoke a link as its creator or an authorized owning-project manager."""
     link.is_revoked = True
     _stage_audit(db, "report_share_revoked", current_user, link.project_id, {
         "link_id": str(link.id),

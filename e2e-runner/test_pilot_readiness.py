@@ -650,3 +650,26 @@ def test_triage_history_and_feedback_journeys_are_p1_and_run_after_every_require
         assert case not in release_inventory("smoke", "ephemeral")[0]
         assert case not in pilot_readiness.REQUIRED_JOURNEYS
         assert position[case] > last_required
+
+
+def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
+    """TL-TCM-005 is recorded on the disposable stack only, and readiness does not wait for it.
+
+    It makes the private Jira fixture refuse two reads and uses the fixture
+    index, the embedder and the generation flag that TL-TCM-002 and TL-TCM-003
+    use. Its module has to sort after theirs, for the reason given for
+    TL-TCM-004 above.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    assert clients["test_failed_source_sync_waits_for_its_retry"] == "TL-TCM-005"
+    assert inventory["TL-TCM-005"] == CATALOGUE["TL-TCM-005"]["priority"] == "P1"
+    assert CATALOGUE["TL-TCM-005"]["eligibility"] == "ephemeral-only"
+    assert "TL-TCM-005" not in release_inventory("regression", "external")[0]
+    assert "TL-TCM-005" not in release_inventory("smoke", "ephemeral")[0]
+    assert "TL-TCM-005" not in pilot_readiness.REQUIRED_JOURNEYS
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert position["TL-TCM-005"] > max(position["TL-TCM-002"], position["TL-TCM-003"])
