@@ -50,7 +50,7 @@ services:
       - testlookup_lite_net
 
   mongo:
-    image: mongo:7
+    image: mongo:9
     container_name: testlookup_lite_mongo
     restart: unless-stopped
     environment:
