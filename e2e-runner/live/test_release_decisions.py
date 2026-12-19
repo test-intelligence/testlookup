@@ -25,6 +25,9 @@ NAMES = [
 ]
 CLASS = "Checkout"
 SUITE = "release-decisions"
+# The spine's CI key reads its run's verdict through the CLI. A scoped key needs
+# project:read for those reads (docs/api/README.md, "API key scopes").
+VERDICT_KEY_SCOPES = ["stream:write", "project:read"]
 
 
 def response(client, method, path, code=200, **kwargs):
@@ -498,7 +501,7 @@ def test_failure_spine(project, tmp_path, role_client):
             "project_id": owned,
             "target_user_id": response(lead, "GET", "auth/me")["id"],
             "expires_days": 1,
-            "scopes": ["stream:write"],
+            "scopes": VERDICT_KEY_SCOPES,
         },
     )
     try:
@@ -528,8 +531,10 @@ def test_failure_spine(project, tmp_path, role_client):
             capture_output=True,
             timeout=120,
         )
+        # Name a refusal of the key, and nothing else the CLI printed.
+        denied = " after 'Permission denied'" if b"Permission denied" in cmd.stderr else ""
         assert cmd.returncode == 1, (
-            f"CLI must report a real failure, exit {cmd.returncode}"
+            f"CLI must report a real failure, exit {cmd.returncode}{denied}"
         )
         result = json.loads(cmd.stdout)
         assert result["counts"] == {

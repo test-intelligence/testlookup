@@ -67,8 +67,10 @@ The existing bootstrap completes the fresh administrator's forced password
 reset inside the private backend. The seed then uses normal authenticated HTTP
 routes to create a `release-signal-*` project, resolve a synthetic QA_ENGINEER,
 grant that project's membership and mint a one-day project-bound key with only
-`project:write` and `stream:write`. The gate receives the key through the engine
-process environment. Its command lists a fixed set of environment variable
+`project:write`, `stream:write` and `project:read`. The gate uploads one batch
+and reads the project, the run and the run's downstream status with that key,
+and a scoped key needs `project:read` for those reads. The gate receives the key
+through the engine process environment. Its command lists a fixed set of environment variable
 names, using the documented [Docker](https://docs.docker.com/reference/cli/docker/container/run/#env)
 and [Podman](https://docs.podman.io/en/stable/markdown/podman-run.1.html#env-e-env)
 behavior. The key is excluded from temporary files, command arguments and reports.

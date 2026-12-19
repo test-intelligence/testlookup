@@ -7,6 +7,10 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ## [Unreleased]
 
+### Fixed
+
+- Release verification: **TL-SPINE-001** and **TL-GATE-004** pass again on builds where a scoped API key needs `project:read` for an ordinary read. The harness still gave `testlookup ci-verdict` a `stream:write` key and `testlookup release evidence` and `release gate` a `project:write` key. Both journeys were the only failures of hosted run 50459937944, in each of its three campaigns, and both passed on the build before that rule. Each key now also holds `project:read`, which is how the [API guide](docs/api/README.md) says to reissue a key that uploads and reads. The release journey's key is still refused the release decision, and the CLI journeys that only upload keep `project:write` alone. The monitored profile's signal gate reads the project, the run and the run's downstream status with its seeded key, which held `project:write` and `stream:write` only; the seed now adds `project:read` ([disposable signal proof](docs/operations/disposable-signal-proof.md)). That third key was found by reading the code, not by a failed run. A failed CLI check in these journeys now says when the CLI reported "Permission denied". `e2e-runner/test_key_scopes.py` runs the journeys' CLI commands and the signal gate against a stand-in for the API that applies the documented scope rule to the scopes the harness asks for, and fails when a harness file mints a scoped key the test does not list (branch `fix/release-harness-key-read-scopes`).
+
 ## [0.1.1] - 2026-12-17
 
 Bug and security fixes since 0.1.0, together with the features finished on `main` in the same period. It is larger than its number suggests: some roles can do less than before, some API calls answer differently, and 26 database migrations run (`0257` to `0282`). Read [UPGRADING.md](UPGRADING.md#011) and take a backup before you upgrade.
