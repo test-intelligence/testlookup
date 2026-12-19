@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 43 case IDs across them: 24 P0 and 19 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 78 cases: 59 P0 and 19 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 44 case IDs across them: 24 P0 and 20 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 79 cases: 59 P0 and 20 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -109,7 +109,7 @@ Every iteration uses the same verified candidate manifest and starts a fresh cam
 
 On the disposable stack the private network's name service can fail for a moment when a container joins or leaves it. Hosted repeat runs showed three effects: a runner request failing with "Temporary failure in name resolution" during a worker hold, a 503 from `auth/me` in the first seconds of a campaign, and a first-attempt failure of the public login case. The runner therefore waits, for up to a minute, until `/health/ready` has answered ready five times in a row before the first case (`settle` in `run.py`), and the live clients retry a connection that could not be opened (`connecting_transport` in `live/conftest.py`). A failed connect sent nothing, so the retry cannot repeat a request. Neither change retries a case or an answered request.
 
-The worker runs a failed knowledge sync again, up to five times, and the source reads `syncing` with a `sync_error` while a retry is queued. It reads `failed` only when no retry follows. A journey that starts a sync waits with the `source_synced` fixture (`settle` in `source_sync.py`): `failed` fails the case at once, and a source that is being retried gets the time all five retries can take (about 18 minutes). A build from before this rule can read `failed` while a retry is queued, so use a build that has it. The case's public evidence line then ends with `source sync retried after <word>` or `source sync failed: <word>`. The word comes from the fixed list `CATEGORIES` in `source_sync.py`, for example `fetch_name_resolution`, `fetch_http_status`, `index` or `queue`; the error text stays in the private logs. A case whose sync needed a retry is still `PASSED`, and the note is how a reader sees that it did.
+The worker runs a failed knowledge sync again, up to five times, and the source reads `syncing` with a `sync_error` while a retry is queued. It reads `failed` only when no retry follows. A journey that starts a sync waits with the `source_synced` fixture (`settle` in `source_sync.py`): `failed` fails the case at once, and a source that is being retried gets the time all five retries can take (about 18 minutes). A build from before this rule can read `failed` while a retry is queued, so use a build that has it. The case's public evidence line then ends with `source sync retried after <word>` or `source sync failed: <word>`. The word comes from the fixed list `CATEGORIES` in `source_sync.py`, for example `fetch_name_resolution`, `fetch_http_status`, `index` or `queue`; the error text stays in the private logs. A case whose sync needed a retry is still `PASSED`, and the note is how a reader sees that it did. **TL-TCM-005** makes two syncs fail on purpose and checks their retries inside the case. It leaves them out of its evidence line, so the note in a report still means a retry that nobody planned.
 
 ## Read the report
 
@@ -239,6 +239,21 @@ require it. It does not cover the user interface, imported cases or a real
 model, and it asserts nothing about activating a generated Draft that nobody
 accepted.
 
+**TL-TCM-005** makes a knowledge-source sync fail on purpose. The private Jira
+fixture refuses the first read of one synthetic requirement with 503 and of
+another with 429 (`POST /_fake/faults`, one request each). After the failed
+attempt the source must read `syncing` with the reason, never `failed`, and
+its history must hold one `retrying` attempt. The worker's own retry then
+syncs it, about 30 seconds later: the history ends `synced`, the fixture was
+read exactly twice, and the requirement can be retrieved. The wait that every
+journey uses (`settle`) must report the retry by its category. As the control,
+a source for an issue that does not exist must read `failed` at once, with one
+`failed` attempt, and nothing may read the fixture for it again. The case adds
+about a minute to a campaign. It runs after TL-TCM-003 and TL-TCM-002, and the
+pilot readiness check does not require it. It does not cover a source that
+fails on every retry (that takes more than 15 minutes), a failure after the
+fetch, or Confluence and URL sources.
+
 Pilot triage and advisory release evidence read existing records and create
 no report jobs. Verify those reads on the paused profile. If the profile
 also uses legacy report generation, identify its separate admission control
@@ -305,7 +320,9 @@ manual case readback and review. **TL-TCM-003** checks a successful grounded
 generation admitted before the pause, against the release fixture's model and
 index. **TL-TCM-004** checks what happens to generated Drafts afterwards:
 acceptance with a correction, rejection, batch acceptance, the separate
-two-person review, activation and re-review after an edit. None of the three
+two-person review, activation and re-review after an edit. **TL-TCM-005**
+checks that a failed knowledge-source sync the worker can run again is
+retried, and that one it cannot run again reads `failed`. None of the four
 measures a real model: that needs an approved model lane.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.

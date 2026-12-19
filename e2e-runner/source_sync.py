@@ -19,6 +19,8 @@ import time
 #: Seconds the worker waits before each retry of a failed sync, as the product
 #: ships (``KNOWLEDGE_SYNC_MAX_RETRIES`` and ``knowledge_sync_service.retry_countdown``).
 RETRY_DELAYS = (30, 60, 120, 240, 480)
+#: Where the application reads one issue on the private Jira fixture.
+ISSUE_PATH = "/rest/api/3/issue/"
 #: The junit property a journey records a sync observation under, plus the kind.
 PROPERTY = "source-sync-"
 #: ``retried``: an attempt failed, then the worker's own retry synced the source.
@@ -121,6 +123,24 @@ def category(sync_error):
     if fetch:
         return _first(_FETCH_DETAIL_RULES, fetch[1]) or "fetch_other"
     return _first(_FETCH_RULES, text) or _first(_RULES, text) or "unclassified"
+
+
+def refuse_once(issue_key, status):
+    """The Jira fixture's fault that answers the next read of one issue with ``status``.
+
+    Posted to ``/_fake/faults``. It matches that issue's path only and is used
+    up by one request, so no other issue and no later read is refused.
+    """
+    return {"method": "GET", "path": re.escape(ISSUE_PATH + issue_key), "status": status, "times": 1}
+
+
+def issue_reads(requests, issue_key):
+    """How many times the application asked the Jira fixture for this issue.
+
+    ``requests`` is the fixture's ``/_fake/requests`` ledger. It records a
+    request before it answers, so a refused read is counted too.
+    """
+    return sum(row["method"] == "GET" and row["path"] == ISSUE_PATH + issue_key for row in requests)
 
 
 def settle(read, what, *, note=None, seconds=90, clock=time.monotonic, sleep=time.sleep):
