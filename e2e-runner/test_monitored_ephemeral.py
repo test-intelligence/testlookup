@@ -148,7 +148,7 @@ def test_seed_uses_normal_routes_and_a_project_bound_restricted_engineer_key():
         else:
             payload = json.loads(request.content)
             assert payload["project_id"] == project_id and payload["target_user_id"] == engineer_id
-            assert payload["expires_days"] == 1 and set(payload["scopes"]) == {"project:write", "stream:write"}
+            assert payload["expires_days"] == 1 and set(payload["scopes"]) == {"project:write", "stream:write", "project:read"}
             body = {"project_id": project_id, "scopes": payload["scopes"], "raw_key": "synthetic-private-key"}
         status = 201 if path.endswith(("/projects", "/members", "/keys")) else 200
         return httpx.Response(status, json=body)
