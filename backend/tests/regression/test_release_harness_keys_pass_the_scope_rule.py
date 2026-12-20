@@ -226,6 +226,7 @@ def _matched(method, template, raw_key):
             assert isinstance(route, APIRoute) and route.path == template, f"{method} {path} is answered by {route!r}"
             return route, Request({**scope, **found})
     pytest.fail(f"{method} {template}: the application has no such route", pytrace=False)
+    raise AssertionError(f"{method} {template}: unreachable after pytest.fail")
 
 
 def _receives_the_caller(dependant):
