@@ -11,7 +11,9 @@ Each test below runs the journey's own CLI commands, or the signal gate, against
 a stand-in for the API. The stand-in applies the documented rule to the scopes
 the harness asks for, which are read from the harness sources. It is this
 file's reading of the rule and not the product: the hosted release run is the
-proof on a real build.
+proof on a real build. The product's side is checked at pull-request time by
+``backend/tests/regression/test_release_harness_keys_pass_the_scope_rule.py``,
+which runs the same scope lists through the routes' own dependencies.
 """
 from __future__ import annotations
 
@@ -286,6 +288,9 @@ def minted_scopes():
 
 def test_every_scoped_key_the_harness_mints_is_accounted_for():
     """A new or changed scoped key fails here until its reads are checked against the rule.
+
+    List a new key in the backend test named at the top of this file as well:
+    that one checks it against the product.
 
     ``scopes`` in the CLI journeys is ``UPLOAD_KEY_SCOPES`` or ``RELEASE_KEY_SCOPES``.
     The ``project:write`` key beside them posts uploads and makes one GET after
