@@ -53,6 +53,14 @@ application and telemetry-ingress bridges. They gain no access to telemetry
 storage/query bridges. The harness never overrides image version or build
 revision to make candidate checks pass.
 
+Under Podman the profile also drops a service's `logging` block when it names a
+log driver Podman does not have, so that service uses the engine's default
+driver. The telemetry overlay rotates container logs with Docker's `local`
+driver, and Podman refuses to create a container that asks for it
+("invalid log driver"). Under Docker the candidate's logging is unchanged. Log
+rotation is therefore outside this proof. The signal checker reads logs from
+Loki, never from the engine.
+
 Credentials are generated for this private stack. Separate read-only metrics
 token files serve the API and Prometheus runtime UIDs, under a 0700 host directory.
 The expanded Compose configuration and generated stack environment stay in

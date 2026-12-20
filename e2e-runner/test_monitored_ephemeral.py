@@ -34,7 +34,8 @@ def rendered(directory, project=PROJECT):
                        "ports": ["0.0.0.0:8000:8000"], "container_name": "old-global-name", "networks": {"testlookup_net": {}, "chroma_net": {}},
                        "environment": {"CELERY_BROKER_URL": "redis://synthetic-broker", "CELERY_RESULT_BACKEND": "redis://synthetic-results"}}
                for role in harness.ROLES},
-            "loki": {"image": "example.invalid/loki@sha256:" + "4" * 64, "volumes": [{"type": "bind", "source": str(directory / "loki.yml")}]},
+            "loki": {"image": "example.invalid/loki@sha256:" + "4" * 64, "volumes": [{"type": "bind", "source": str(directory / "loki.yml")}],
+                     "logging": {"driver": "local", "options": {"max-size": "10m", "max-file": "3"}}},
             "beat": {"image": MANIFEST["images"]["backend"]["source_ref"]},
         },
         "networks": {name: {"internal": False} for name in (*harness.NETWORKS, "chroma_net")},
@@ -50,6 +51,32 @@ def test_rendered_topology_has_no_published_services_or_application_query_access
         assert set(config["services"][role]["networks"]) == {"testlookup_net", "telemetry_ingress"}
     assert all(value["internal"] and value["name"].startswith(PROJECT + "_") for value in config["networks"].values())
     assert config["volumes"]["database"]["name"] == PROJECT + "_database"
+
+
+def refused_by_podman(config):
+    """Services whose log driver Podman's container create would refuse."""
+    return sorted(name for name, service in config["services"].items()
+                  if (service.get("logging") or {}).get("driver") not in {None, *harness.PODMAN_LOG_DRIVERS})
+
+
+def test_podman_profile_leaves_the_engine_default_for_a_log_driver_podman_refuses():
+    def overlay_services():
+        return {"services": {
+            "loki": {"logging": {"driver": "local", "options": {"max-size": "10m", "max-file": "3"}}},
+            "prometheus": {"logging": {"driver": "json-file", "options": {"max-size": "10m"}}},
+            "jaeger": {"logging": {"options": {"max-size": "10m"}}},
+            "postgres": {},
+        }}
+
+    assert refused_by_podman(overlay_services()) == ["loki"]
+    podman = harness.engine_log_drivers(overlay_services(), "podman")
+    assert refused_by_podman(podman) == []
+    assert "logging" not in podman["services"]["loki"]
+    # A driver Podman has, and options with no driver, are the candidate's and stay.
+    assert podman["services"]["prometheus"] == overlay_services()["services"]["prometheus"]
+    assert podman["services"]["jaeger"] == overlay_services()["services"]["jaeger"]
+    # Docker has the `local` driver, so its profile is the candidate's own.
+    assert harness.engine_log_drivers(overlay_services(), "docker") == overlay_services()
 
 
 @pytest.mark.parametrize("change", ["external_network", "external_volume", "foreign_bind", "foreign_secret", "floating_image", "privileged", "candidate_mismatch"])
@@ -211,6 +238,8 @@ def test_real_compose_renders_reference_overlays_without_a_running_engine(tmp_pa
     assert config["services"]["beat"]["command"] == ["python", "/signal-harness/monitored_signal_beat.py"]
     assert config["services"]["beat"]["healthcheck"]["disable"] is True
     assert len(commands) == 1
+    # Podman must be able to create every service the committed overlays define.
+    assert refused_by_podman(harness.engine_log_drivers(config, "podman")) == []
 
 
 def test_ordinary_release_preparation_preserves_fixture_default(tmp_path, monkeypatch):
@@ -271,6 +300,7 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
     calls = []
     private_project = []
     private_files = []
+    started = {}
     key_marker = api_key.split(" ", 1)[0]
     actual_private_file = harness.private_file
     monkeypatch.setenv("TESTLOOKUP_API_KEY", "unrelated-caller-key")
@@ -280,6 +310,8 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
         payload = value.encode() if isinstance(value, str) else value
         assert key_marker.encode("utf-8") not in payload, "the gate key must remain in process memory"
         private_files.append(path.name)
+        if path.name == "monitored-compose.json":
+            started.update(json.loads(payload))
         return actual_private_file(path, value, **kwargs)
 
     def archive(_sha, target):
@@ -348,6 +380,9 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
     assert result["status"] == ("passed" if fail_stage is None else "failed" if fail_stage == "cleanup" else "blocked")
     assert result["cleanup"] == ("failed" if fail_stage == "cleanup" else "completed")
     assert any("down" in argv for argv in calls)
+    # The stack Compose is asked to start holds no log driver Podman refuses.
+    assert set(started["services"]) == set(rendered(tmp_path)["services"])
+    assert refused_by_podman(rendered(tmp_path)) == ["loki"] and refused_by_podman(started) == []
     assert key_marker not in out.read_text()
     assert not any(key_marker in " ".join(argv) for argv in calls)
     assert "gate.env" not in private_files

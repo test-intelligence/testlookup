@@ -42,6 +42,10 @@ GATE_ENV_KEYS = (
     "TESTLOOKUP_SIGNAL_PROJECT_ID", "OBSERVABILITY_INSTALLATION", "APP_ENV",
     "CELERY_BROKER_URL", "CELERY_RESULT_BACKEND",
 )
+#: The log drivers Podman 4.9.3, the hosted runner's version, accepts when it
+#: creates a container (libpod ``WithLogDriver``). It refuses any other name
+#: with "invalid log driver". Podman 5 adds only ``passthrough-tty``.
+PODMAN_LOG_DRIVERS = frozenset({"journald", "k8s-file", "json-file", "none", "passthrough"})
 
 
 class HarnessError(Exception):
@@ -189,6 +193,22 @@ def restrict_rendered(config: dict, directory: Path, manifest: dict, project: st
     return config
 
 
+def engine_log_drivers(config: dict, engine: str) -> dict:
+    """Leave the engine's own log driver where the candidate names one it refuses.
+
+    The telemetry overlay rotates container logs with Docker's ``local`` driver.
+    Podman has no such driver and refuses to create a container that asks for
+    it, so under Podman none of the overlay's services could start. This stack
+    lives for minutes and the signal checker reads logs from Loki, never from
+    the engine, so rotation is not part of what it proves.
+    """
+    if engine == "podman":
+        for service in config["services"].values():
+            if (service.get("logging") or {}).get("driver") not in {None, *PODMAN_LOG_DRIVERS}:
+                del service["logging"]
+    return config
+
+
 def gate_container(engine: str, project: str, candidate: str, source: Path, proof: Path) -> list[str]:
     result = [engine, "run", "--rm", "--name", project + "-signal-gate", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--memory=512m", "--cpus=1", "--pids-limit=64", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m", "--label", "com.docker.compose.project=" + project]
     for network in ("testlookup_net", "telemetry_storage", "telemetry_metrics"):
@@ -280,6 +300,7 @@ def main(argv=None):
                 compose.extend(["-f", path])
             stage = "compose_configuration"
             config = restrict_rendered(json.loads(command([*compose, "config", "--format=json"], cwd=directory, env=env)), directory, manifest, project)
+            config = engine_log_drivers(config, args.engine)
             private_file(directory / "monitored-compose.json", json.dumps(config))
             compose = [args.engine, "compose", "--project-name", project, "-f", str(directory / "monitored-compose.json")]
 
