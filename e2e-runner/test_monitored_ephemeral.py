@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tarfile
 from types import SimpleNamespace
 import uuid
@@ -261,6 +263,84 @@ def test_only_relay_entry_preserves_its_name_interval_and_routing():
     assert selected["candidate-defined-name"] is entry
     with pytest.raises(ValueError, match="exactly one"):
         beat.relay_schedule({})
+
+
+#: Stands in for the candidate's ``app.worker.celery_app``. Its beat records what
+#: it was asked to run and returns.
+CANDIDATE_CELERY_APP = '''
+import json
+import os
+
+
+class Beat:
+    def __init__(self, app, options):
+        self.app, self.options = app, options
+
+    def run(self):
+        ran = {
+            "schedule": sorted(self.app.conf.beat_schedule), "scheduler": self.options["scheduler"].__name__,
+            "modules_loaded": self.app.loader.loaded, "finalized": self.app.finalized,
+        }
+        with open(os.environ["BEAT_RAN"], "w", encoding="utf-8") as stream:
+            json.dump(ran, stream)
+
+
+class Loader:
+    loaded = False
+
+    def import_default_modules(self):
+        self.loaded = True
+
+
+class Conf:
+    beat_schedule = {
+        "candidate-defined-name": {"task": "app.worker.tasks.relay_run_downstream_outbox"},
+        "unrelated-maintenance": {"task": "app.worker.tasks.other"},
+    }
+
+
+class App:
+    conf, loader, finalized = Conf(), Loader(), False
+
+    def finalize(self):
+        self.finalized = True
+
+    def Beat(self, **options):
+        return Beat(self, options)
+
+
+celery_app = App()
+'''
+
+
+def test_beat_entry_run_by_its_path_finds_the_application_in_the_working_directory(tmp_path):
+    """The stack starts beat as ``python /signal-harness/monitored_signal_beat.py``.
+
+    Python then puts that file's directory on the import path, not the working
+    directory, which is where the image keeps ``app``. Hosted run 50579063277
+    ended there: "ModuleNotFoundError: No module named 'app'". Beat exited and
+    the stack was blocked at ``startup``.
+    """
+    image, packages, mounted = (tmp_path / name for name in ("image", "site-packages", "signal-harness"))
+    for package in (image / "app", image / "app/worker", packages / "celery"):
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+    (image / "app/worker/celery_app.py").write_text(CANDIDATE_CELERY_APP, encoding="utf-8")
+    (packages / "celery/beat.py").write_text("class PersistentScheduler:\n    pass\n", encoding="utf-8")
+    mounted.mkdir()
+    shutil.copyfile(beat.__file__, mounted / "monitored_signal_beat.py")
+    ran, multiprocess = tmp_path / "ran.json", tmp_path / "multiprocess"
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+    environment.update(PYTHONPATH=str(packages), PROMETHEUS_MULTIPROC_DIR=str(multiprocess), BEAT_RAN=str(ran))
+    completed = subprocess.run(
+        [sys.executable, str(mounted / "monitored_signal_beat.py")], cwd=image, env=environment,
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(ran.read_text(encoding="utf-8")) == {
+        "schedule": ["candidate-defined-name"], "scheduler": "RelayOnlyScheduler", "modules_loaded": True, "finalized": True,
+    }
+    assert multiprocess.is_dir()
 
 
 def test_preflight_checks_only_fixed_private_read_endpoints():
