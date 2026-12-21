@@ -11,6 +11,7 @@ import zipfile
 from policy import evaluate
 from run import JOURNEYS, render
 from upgrade import APPLICATION_COMPONENTS, public_proof, qualifying_run, validate_manifest
+from upgrade_locks import validate_previous
 
 CASE = "TL-DEPLOY-001"
 STAGES = (
@@ -66,7 +67,7 @@ def pending_only_upgrade(report):
 
 def bind_baseline(folder, candidate, candidate_hash, raw):
     previous_bytes = (folder / "release-manifest.json").read_bytes()
-    previous = validate_manifest(json.loads(previous_bytes))
+    previous = validate_previous(json.loads(previous_bytes), candidate["source_sha"])
     baseline = json.loads((folder / "provenance.json").read_bytes())
     archive = folder / "verified-images.zip"
     archive_hash = sha(archive.read_bytes())
