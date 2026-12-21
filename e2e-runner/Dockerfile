@@ -5,7 +5,9 @@ ARG UBUNTU_ARCHIVE_HOST=archive.ubuntu.com
 RUN sed -i -e "s|http://azure.archive.ubuntu.com/ubuntu|https://${UBUNTU_ARCHIVE_HOST}/ubuntu|g" \
            -e "s|http://security.ubuntu.com/ubuntu|https://${UBUNTU_ARCHIVE_HOST}/ubuntu|g" \
            /etc/apt/sources.list.d/ubuntu.sources \
-    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
+    && apt-get install -o Acquire::Retries=3 --no-install-recommends -y nodejs=26.15.1-1nodesource1 \
+    && test "$(node --version)" = v26.15.1
 
 FROM ubuntu-packages AS reporter-build
 WORKDIR /release
@@ -25,7 +27,7 @@ RUN python3 e2e-runner/reporters/prepare.py java
 
 FROM ubuntu-packages
 WORKDIR /release
-RUN test "$(node --version)" = v26.14.0 && test "$(python3 --version)" = "Python 3.12.3" \
+RUN test "$(node --version)" = v26.15.1 && test "$(python3 --version)" = "Python 3.12.3" \
     && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 upgrade -y \
     && apt-get install -o Acquire::Retries=3 --no-install-recommends -y python3-venv openjdk-17-jre-headless xvfb xauth libgtk-3-0 libnotify4 libxtst6 \
     && rm -rf /var/lib/apt/lists/* && python3 -m venv /opt/release-venv
