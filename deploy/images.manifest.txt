@@ -94,7 +94,7 @@ busybox:1.36                                 infra  k8s           core
 # Bundled only with --with-llm: ollama + chroma add ~4 GB to the tarball and
 # an air-gapped Ollama is useless without separately transferred model blobs
 # (see user-guide/air-gapped-install.md).
-ollama/ollama:0.40.21                        infra  compose,k8s   llm
+ollama/ollama:0.40.25                        infra  compose,k8s   llm
 chromadb/chroma:1.5.9                       infra  compose,k8s   llm
 
 # ── Tracked but never bundled ───────────────────────────────────────────────

@@ -225,7 +225,7 @@ services:
   # AI LAYER — LOCAL LLM (OPTIONAL — profile: local-llm)
   # ──────────────────────────────────────────────────────────
   ollama:
-    image: ollama/ollama:0.40.21
+    image: ollama/ollama:0.40.25
     container_name: testlookup_ollama
     profiles: ["local-llm"]
     restart: unless-stopped
