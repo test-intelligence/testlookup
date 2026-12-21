@@ -322,7 +322,7 @@ describe('the Provider select and the warning before Save', () => {
 
   it('OpenAI is offered once the offline toggle is off', async () => {
     const card = await renderPage(config())
-    fireEvent.click(screen.getByLabelText(/Offline Mode/i))
+    fireEvent.click(screen.getByLabelText(/^Offline/))
     const openai = Array.from(providerSelect(card).options)[2]
     expect(openai.disabled).toBe(false)
     expect(openai.title).toBe('')
