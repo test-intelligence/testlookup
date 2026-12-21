@@ -1,0 +1,417 @@
+{
+  "go": {
+    "evidence": {
+      "body": {
+        "decision": {
+          "blocking_reasons": [],
+          "decided_at": "2026-01-15T11:00:00+00:00",
+          "evidence_count": 5,
+          "id": "5a15c0de-0000-4000-8000-000000000005",
+          "ingestion_complete": true,
+          "verdict": "GO"
+        },
+        "expected": {
+          "commit": "c11ec11ec11ec11ec11ec11ec11ec11ec11ec11e",
+          "environment": "ci",
+          "max_age_hours": 24
+        },
+        "issues": [],
+        "matching_run_ids": [
+          "5a15c0de-0000-4000-8000-000000000003"
+        ],
+        "observation_source": "current_rows_for_stored_run_ids",
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "schema_version": 1,
+        "status": "observed_match",
+        "suites": [
+          {
+            "observations": 5,
+            "quarantined": 0,
+            "repeated_observations": 0,
+            "skipped": 0,
+            "status": "observed",
+            "suite": "checkout"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "gate": {
+      "body": {
+        "blocking_reasons": [],
+        "blocking_total": 0,
+        "decided_at": "2026-01-15T11:00:00+00:00",
+        "decision_id": "5a15c0de-0000-4000-8000-000000000005",
+        "from_snapshot": true,
+        "policy_id": null,
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "runs_added_since": 0,
+        "runs_removed_since": 0,
+        "scorecard": {
+          "attribution_mix": {
+            "unattributed_link": 1
+          },
+          "denominator": 5,
+          "evidence_count": 5,
+          "evidence_floor": 5,
+          "incomplete_runs": {},
+          "ingestion_complete": true,
+          "insufficient_reason": null,
+          "measured": true,
+          "pass_rate": 100.0,
+          "run_count": 1,
+          "status_counts": {
+            "BROKEN": 0,
+            "FAILED": 0,
+            "PASSED": 5,
+            "SKIPPED": 0,
+            "UNKNOWN": 0
+          }
+        },
+        "stale": false,
+        "verdict": "GO"
+      },
+      "status": 200
+    },
+    "gate_in_project": {
+      "body": {
+        "blocking_reasons": [],
+        "blocking_total": 0,
+        "decided_at": "2026-01-15T11:00:00+00:00",
+        "decision_id": "5a15c0de-0000-4000-8000-000000000005",
+        "from_snapshot": true,
+        "policy_id": null,
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "runs_added_since": 0,
+        "runs_removed_since": 0,
+        "scorecard": {
+          "attribution_mix": {
+            "unattributed_link": 1
+          },
+          "denominator": 5,
+          "evidence_count": 5,
+          "evidence_floor": 5,
+          "incomplete_runs": {},
+          "ingestion_complete": true,
+          "insufficient_reason": null,
+          "measured": true,
+          "pass_rate": 100.0,
+          "run_count": 1,
+          "status_counts": {
+            "BROKEN": 0,
+            "FAILED": 0,
+            "PASSED": 5,
+            "SKIPPED": 0,
+            "UNKNOWN": 0
+          }
+        },
+        "stale": false,
+        "verdict": "GO"
+      },
+      "status": 200
+    }
+  },
+  "never_evaluated": {
+    "evidence": {
+      "body": {
+        "decision": null,
+        "expected": {
+          "commit": "c11ec11ec11ec11ec11ec11ec11ec11ec11ec11e",
+          "environment": "ci",
+          "max_age_hours": 24
+        },
+        "issues": [],
+        "matching_run_ids": [],
+        "observation_source": "current_rows_for_stored_run_ids",
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "schema_version": 1,
+        "status": "never_evaluated",
+        "suites": [
+          {
+            "observations": null,
+            "quarantined": null,
+            "repeated_observations": null,
+            "skipped": null,
+            "status": "unknown",
+            "suite": "checkout"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "gate": {
+      "body": {
+        "detail": "This release has not been evaluated yet"
+      },
+      "status": 404
+    },
+    "gate_in_project": {
+      "body": {
+        "detail": "This release has not been evaluated yet"
+      },
+      "status": 404
+    }
+  },
+  "no_go": {
+    "evidence": {
+      "body": {
+        "decision": {
+          "blocking_reasons": [
+            "checkout::0d90222a899a93eaebb037b1cdde9cf0 is FAILED"
+          ],
+          "decided_at": "2026-01-15T12:00:00+00:00",
+          "evidence_count": 5,
+          "id": "5a15c0de-0000-4000-8000-000000000008",
+          "ingestion_complete": true,
+          "verdict": "NO_GO"
+        },
+        "expected": {
+          "commit": "c11ec11ec11ec11ec11ec11ec11ec11ec11ec11e",
+          "environment": "ci",
+          "max_age_hours": 24
+        },
+        "issues": [
+          "repeated_suite_observations"
+        ],
+        "matching_run_ids": [
+          "5a15c0de-0000-4000-8000-000000000003",
+          "5a15c0de-0000-4000-8000-000000000007"
+        ],
+        "observation_source": "current_rows_for_stored_run_ids",
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "schema_version": 1,
+        "status": "review_required",
+        "suites": [
+          {
+            "observations": 10,
+            "quarantined": 0,
+            "repeated_observations": 5,
+            "skipped": 0,
+            "status": "observed",
+            "suite": "checkout"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "gate": {
+      "body": {
+        "blocking_reasons": [
+          "checkout::0d90222a899a93eaebb037b1cdde9cf0 is FAILED"
+        ],
+        "blocking_reasons_display": [
+          "checkout_4 (checkout) is FAILED"
+        ],
+        "blocking_total": 1,
+        "decided_at": "2026-01-15T12:00:00+00:00",
+        "decision_id": "5a15c0de-0000-4000-8000-000000000008",
+        "from_snapshot": true,
+        "policy_id": null,
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "runs_added_since": 0,
+        "runs_removed_since": 0,
+        "scorecard": {
+          "attribution_mix": {
+            "unattributed_link": 2
+          },
+          "denominator": 5,
+          "evidence_count": 5,
+          "evidence_floor": 5,
+          "incomplete_runs": {},
+          "ingestion_complete": true,
+          "insufficient_reason": null,
+          "measured": true,
+          "pass_rate": 80.0,
+          "run_count": 2,
+          "status_counts": {
+            "BROKEN": 0,
+            "FAILED": 1,
+            "PASSED": 4,
+            "SKIPPED": 0,
+            "UNKNOWN": 0
+          }
+        },
+        "stale": false,
+        "verdict": "NO_GO"
+      },
+      "status": 200
+    },
+    "gate_in_project": {
+      "body": {
+        "blocking_reasons": [
+          "checkout::0d90222a899a93eaebb037b1cdde9cf0 is FAILED"
+        ],
+        "blocking_reasons_display": [
+          "checkout_4 (checkout) is FAILED"
+        ],
+        "blocking_total": 1,
+        "decided_at": "2026-01-15T12:00:00+00:00",
+        "decision_id": "5a15c0de-0000-4000-8000-000000000008",
+        "from_snapshot": true,
+        "policy_id": null,
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "runs_added_since": 0,
+        "runs_removed_since": 0,
+        "scorecard": {
+          "attribution_mix": {
+            "unattributed_link": 2
+          },
+          "denominator": 5,
+          "evidence_count": 5,
+          "evidence_floor": 5,
+          "incomplete_runs": {},
+          "ingestion_complete": true,
+          "insufficient_reason": null,
+          "measured": true,
+          "pass_rate": 80.0,
+          "run_count": 2,
+          "status_counts": {
+            "BROKEN": 0,
+            "FAILED": 1,
+            "PASSED": 4,
+            "SKIPPED": 0,
+            "UNKNOWN": 0
+          }
+        },
+        "stale": false,
+        "verdict": "NO_GO"
+      },
+      "status": 200
+    }
+  },
+  "not_evaluated": {
+    "evidence": {
+      "body": {
+        "decision": {
+          "blocking_reasons": [
+            "no test results are linked to this release yet; 5 are needed for a verdict"
+          ],
+          "decided_at": "2026-01-15T10:00:00+00:00",
+          "evidence_count": 0,
+          "id": "5a15c0de-0000-4000-8000-000000000004",
+          "ingestion_complete": true,
+          "verdict": "NOT_EVALUATED"
+        },
+        "expected": {
+          "commit": "c11ec11ec11ec11ec11ec11ec11ec11ec11ec11e",
+          "environment": "ci",
+          "max_age_hours": 24
+        },
+        "issues": [
+          "unavailable_run_set"
+        ],
+        "matching_run_ids": [],
+        "observation_source": "current_rows_for_stored_run_ids",
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "schema_version": 1,
+        "status": "insufficient",
+        "suites": [
+          {
+            "observations": null,
+            "quarantined": null,
+            "repeated_observations": null,
+            "skipped": null,
+            "status": "unknown",
+            "suite": "checkout"
+          }
+        ]
+      },
+      "status": 200
+    },
+    "gate": {
+      "body": {
+        "blocking_reasons": [
+          "no test results are linked to this release yet; 5 are needed for a verdict"
+        ],
+        "blocking_reasons_display": [
+          "no test results are linked to this release yet; 5 are needed for a verdict"
+        ],
+        "blocking_total": 1,
+        "decided_at": "2026-01-15T10:00:00+00:00",
+        "decision_id": "5a15c0de-0000-4000-8000-000000000004",
+        "from_snapshot": true,
+        "policy_id": null,
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "runs_added_since": null,
+        "runs_removed_since": null,
+        "scorecard": {
+          "attribution_mix": {},
+          "denominator": 0,
+          "evidence_count": 0,
+          "evidence_floor": 5,
+          "incomplete_runs": {},
+          "ingestion_complete": true,
+          "insufficient_reason": "0 of 0 tests carry evidence; 5 required",
+          "measured": false,
+          "pass_rate": null,
+          "run_count": 0,
+          "status_counts": {}
+        },
+        "stale": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "status": 200
+    },
+    "gate_in_project": {
+      "body": {
+        "blocking_reasons": [
+          "no test results are linked to this release yet; 5 are needed for a verdict"
+        ],
+        "blocking_reasons_display": [
+          "no test results are linked to this release yet; 5 are needed for a verdict"
+        ],
+        "blocking_total": 1,
+        "decided_at": "2026-01-15T10:00:00+00:00",
+        "decision_id": "5a15c0de-0000-4000-8000-000000000004",
+        "from_snapshot": true,
+        "policy_id": null,
+        "project_id": "5a15c0de-0000-4000-8000-000000000001",
+        "release_id": "5a15c0de-0000-4000-8000-000000000002",
+        "runs_added_since": null,
+        "runs_removed_since": null,
+        "scorecard": {
+          "attribution_mix": {},
+          "denominator": 0,
+          "evidence_count": 0,
+          "evidence_floor": 5,
+          "incomplete_runs": {},
+          "ingestion_complete": true,
+          "insufficient_reason": "0 of 0 tests carry evidence; 5 required",
+          "measured": false,
+          "pass_rate": null,
+          "run_count": 0,
+          "status_counts": {}
+        },
+        "stale": null,
+        "verdict": "NOT_EVALUATED"
+      },
+      "status": 200
+    }
+  },
+  "refused": {
+    "evidence": {
+      "body": {
+        "detail": "You do not have access to this release"
+      },
+      "status": 403
+    },
+    "gate": {
+      "body": {
+        "detail": "You do not have access to this release"
+      },
+      "status": 403
+    },
+    "gate_in_project": {
+      "body": {
+        "detail": "You do not have access to this release"
+      },
+      "status": 403
+    }
+  }
+}

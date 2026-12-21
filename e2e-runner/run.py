@@ -84,6 +84,8 @@ LIVE_CLIENT_JOURNEYS = {
     "test_revoked_jenkins_writer_preserves_accepted_receipt": "TL-CLI-005",
     "test_jenkins_release_advisory_evidence": "TL-GATE-003",
     "test_jenkins_receipt_to_release_evidence": "TL-GATE-004",
+    "test_release_evidence_counts_follow_the_report_the_rows_and_the_decision": "TL-GATE-005",
+    "test_one_stored_decision_reads_the_same_through_api_cli_and_mcp": "TL-GATE-006",
     "test_triage_evidence_scoped_without_inference": "TL-AI-002",
     "test_triage_evidence_grades_history_and_rechecks_access": "TL-AI-003",
     "test_feedback_budget_cancel_and_retry_keep_their_records": "TL-AI-004",
