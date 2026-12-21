@@ -5,12 +5,24 @@ ARG UBUNTU_ARCHIVE_HOST=archive.ubuntu.com
 RUN sed -i -e "s|http://azure.archive.ubuntu.com/ubuntu|https://${UBUNTU_ARCHIVE_HOST}/ubuntu|g" \
            -e "s|http://security.ubuntu.com/ubuntu|https://${UBUNTU_ARCHIVE_HOST}/ubuntu|g" \
            /etc/apt/sources.list.d/ubuntu.sources \
-    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+    && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
+    && apt-get install -o Acquire::Retries=3 --no-install-recommends -y nodejs=26.15.1-1nodesource1 \
+    && test "$(node --version)" = v26.15.1
 
 FROM ubuntu-packages AS reporter-build
 WORKDIR /release
 ENV CYPRESS_CACHE_FOLDER=/opt/cypress PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-RUN apt-get install -o Acquire::Retries=3 --no-install-recommends -y openjdk-17-jdk-headless maven golang-go
+# Noble ships Maven 3.8.7; Surefire 3.7.0 and later require Maven 3.9+.
+# Use the upstream checksum-verified Maven 3.9 distribution only in this build stage.
+RUN apt-get install -o Acquire::Retries=3 --no-install-recommends -y openjdk-17-jdk-headless golang-go curl \
+    && curl --fail --silent --show-error --location --retry 3 \
+        https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.tar.gz \
+        -o /tmp/apache-maven.tar.gz \
+    && echo "831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6  /tmp/apache-maven.tar.gz" | sha512sum -c - \
+    && tar -xzf /tmp/apache-maven.tar.gz -C /opt \
+    && rm /tmp/apache-maven.tar.gz
+ENV PATH="/opt/apache-maven-3.9.16/bin:$PATH"
+RUN mvn --version | grep -F "Apache Maven 3.9.16"
 COPY client/js ./client/js
 COPY e2e-runner/reporters/prepare.py ./e2e-runner/reporters/
 COPY e2e-runner/reporters/js/package*.json ./e2e-runner/reporters/js/
@@ -25,7 +37,7 @@ RUN python3 e2e-runner/reporters/prepare.py java
 
 FROM ubuntu-packages
 WORKDIR /release
-RUN test "$(node --version)" = v26.14.0 && test "$(python3 --version)" = "Python 3.12.3" \
+RUN test "$(node --version)" = v26.15.1 && test "$(python3 --version)" = "Python 3.12.3" \
     && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 upgrade -y \
     && apt-get install -o Acquire::Retries=3 --no-install-recommends -y python3-venv openjdk-17-jre-headless xvfb xauth libgtk-3-0 libnotify4 libxtst6 \
     && rm -rf /var/lib/apt/lists/* && python3 -m venv /opt/release-venv

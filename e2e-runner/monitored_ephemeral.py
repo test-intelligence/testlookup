@@ -42,6 +42,13 @@ GATE_ENV_KEYS = (
     "TESTLOOKUP_SIGNAL_PROJECT_ID", "OBSERVABILITY_INSTALLATION", "APP_ENV",
     "CELERY_BROKER_URL", "CELERY_RESULT_BACKEND",
 )
+#: The log drivers Podman 4.9.3, the hosted runner's version, accepts when it
+#: creates a container (libpod ``WithLogDriver``). It refuses any other name
+#: with "invalid log driver". Podman 5 adds only ``passthrough-tty``.
+PODMAN_LOG_DRIVERS = frozenset({"journald", "k8s-file", "json-file", "none", "passthrough"})
+#: Where the stack mounts this harness's scheduler entry, and so the one
+#: argument of the command that runs it.
+BEAT_ENTRY = "/signal-harness/monitored_signal_beat.py"
 
 
 class HarnessError(Exception):
@@ -121,11 +128,18 @@ def prepare(directory: Path, source: Path, manifest: dict, project: str, engine:
     beat = yaml.safe_load((source / "docker-compose.release.yml").read_text(encoding="utf-8"))["services"]["beat"]
     beat["image"] = manifest["images"]["backend"]["source_ref"]
     beat.pop("container_name", None)
-    beat["command"] = ["python", "/signal-harness/monitored_signal_beat.py"]
-    beat["healthcheck"] = {"disable": True}
+    beat["command"] = ["python", BEAT_ENTRY]
+    # The candidate's own check looks for its ``celery ... beat`` command line,
+    # which the line above replaces, and the image's built-in check probes the
+    # API port, which beat never serves. This check asks the candidate's
+    # question of this entry: is the scheduler process alive? It is not
+    # disabled, because ``up --wait`` would then refuse beat as it refused
+    # Jaeger (see ``waitable_healthchecks``). The pattern has no space: Podman
+    # 4's Docker API splits a CMD check's arguments at every space.
+    beat["healthcheck"] = {"test": ["CMD", "pgrep", "-f", BEAT_ENTRY], "interval": "5s", "timeout": "5s", "retries": 6, "start_period": "30s"}
     beat["read_only"] = True
     beat["tmpfs"] = ["/tmp:rw,nosuid,size=64m"]
-    beat["volumes"] = ["./scripts/monitored_signal_beat.py:/signal-harness/monitored_signal_beat.py:ro"]
+    beat["volumes"] = [f"./scripts/monitored_signal_beat.py:{BEAT_ENTRY}:ro"]
     shutil.copyfile(ROOT / "e2e-runner/monitored_signal_beat.py", directory / "scripts/monitored_signal_beat.py")
     base["services"]["beat"] = beat
     (directory / "compose.json").write_text(json.dumps(base), encoding="utf-8")
@@ -186,6 +200,40 @@ def restrict_rendered(config: dict, directory: Path, manifest: dict, project: st
     for secret in config.get("secrets", {}).values():
         if not secret.get("file") or not Path(secret["file"]).resolve().is_relative_to(directory.resolve()):
             raise HarnessError("secret_outside_private_scratch")
+    return config
+
+
+def engine_log_drivers(config: dict, engine: str) -> dict:
+    """Leave the engine's own log driver where the candidate names one it refuses.
+
+    The telemetry overlay rotates container logs with Docker's ``local`` driver.
+    Podman has no such driver and refuses to create a container that asks for
+    it, so under Podman none of the overlay's services could start. This stack
+    lives for minutes and the signal checker reads logs from Loki, never from
+    the engine, so rotation is not part of what it proves.
+    """
+    if engine == "podman":
+        for service in config["services"].values():
+            if (service.get("logging") or {}).get("driver") not in {None, *PODMAN_LOG_DRIVERS}:
+                del service["logging"]
+    return config
+
+
+def waitable_healthchecks(config: dict) -> dict:
+    """Leave ``up --wait`` no service whose health check is disabled.
+
+    The telemetry overlay disables Jaeger's check. Compose creates such a
+    container with the check ``NONE``. Compose v2.38.2, the hosted runner's,
+    then fails the wait on it ("had unexpected health status" under Podman)
+    where it waits for a container with no check at all until it is running.
+    Compose v5.8.1 waits for both the same way. So a disabled check is rendered
+    as no check, under either engine. An image that defines a check of its own
+    then has it run, and Compose waits for that.
+    """
+    for service in config["services"].values():
+        check = service.get("healthcheck") or {}
+        if check.get("disable") or check.get("test") == ["NONE"]:
+            del service["healthcheck"]
     return config
 
 
@@ -280,6 +328,7 @@ def main(argv=None):
                 compose.extend(["-f", path])
             stage = "compose_configuration"
             config = restrict_rendered(json.loads(command([*compose, "config", "--format=json"], cwd=directory, env=env)), directory, manifest, project)
+            config = waitable_healthchecks(engine_log_drivers(config, args.engine))
             private_file(directory / "monitored-compose.json", json.dumps(config))
             compose = [args.engine, "compose", "--project-name", project, "-f", str(directory / "monitored-compose.json")]
 

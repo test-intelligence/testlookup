@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sys
 
 RELAY_TASK = "app.worker.tasks.relay_run_downstream_outbox"
 
@@ -15,6 +16,12 @@ def relay_schedule(schedule):
 
 
 def main():
+    # The stack runs this file by its path, so Python puts this file's directory
+    # first on the import path and leaves the working directory out. The image
+    # keeps the application in its working directory, which is where the
+    # candidate's own command, ``celery -A app.worker.celery_app beat``, looks.
+    # Without this line the import below fails with "No module named 'app'".
+    sys.path.insert(0, os.getcwd())
     # The fixture mounts a fresh private /tmp. Preserve the image's normal
     # multiprocess-client initialization contract before task modules import it.
     directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
