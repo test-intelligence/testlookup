@@ -5,7 +5,10 @@ import io
 import hashlib
 import json
 import os
+import re
 import shutil
+import subprocess
+import sys
 import tarfile
 from types import SimpleNamespace
 import uuid
@@ -34,7 +37,9 @@ def rendered(directory, project=PROJECT):
                        "ports": ["0.0.0.0:8000:8000"], "container_name": "old-global-name", "networks": {"testlookup_net": {}, "chroma_net": {}},
                        "environment": {"CELERY_BROKER_URL": "redis://synthetic-broker", "CELERY_RESULT_BACKEND": "redis://synthetic-results"}}
                for role in harness.ROLES},
-            "loki": {"image": "example.invalid/loki@sha256:" + "4" * 64, "volumes": [{"type": "bind", "source": str(directory / "loki.yml")}]},
+            "loki": {"image": "example.invalid/loki@sha256:" + "4" * 64, "volumes": [{"type": "bind", "source": str(directory / "loki.yml")}],
+                     "logging": {"driver": "local", "options": {"max-size": "10m", "max-file": "3"}}},
+            "jaeger": {"image": "example.invalid/jaeger@sha256:" + "5" * 64, "healthcheck": {"disable": True}},
             "beat": {"image": MANIFEST["images"]["backend"]["source_ref"]},
         },
         "networks": {name: {"internal": False} for name in (*harness.NETWORKS, "chroma_net")},
@@ -50,6 +55,81 @@ def test_rendered_topology_has_no_published_services_or_application_query_access
         assert set(config["services"][role]["networks"]) == {"testlookup_net", "telemetry_ingress"}
     assert all(value["internal"] and value["name"].startswith(PROJECT + "_") for value in config["networks"].values())
     assert config["volumes"]["database"]["name"] == PROJECT + "_database"
+
+
+def refused_by_podman(config):
+    """Services whose log driver Podman's container create would refuse."""
+    return sorted(name for name, service in config["services"].items()
+                  if (service.get("logging") or {}).get("driver") not in {None, *harness.PODMAN_LOG_DRIVERS})
+
+
+def test_podman_profile_leaves_the_engine_default_for_a_log_driver_podman_refuses():
+    def overlay_services():
+        return {"services": {
+            "loki": {"logging": {"driver": "local", "options": {"max-size": "10m", "max-file": "3"}}},
+            "prometheus": {"logging": {"driver": "json-file", "options": {"max-size": "10m"}}},
+            "jaeger": {"logging": {"options": {"max-size": "10m"}}},
+            "postgres": {},
+        }}
+
+    assert refused_by_podman(overlay_services()) == ["loki"]
+    podman = harness.engine_log_drivers(overlay_services(), "podman")
+    assert refused_by_podman(podman) == []
+    assert "logging" not in podman["services"]["loki"]
+    # A driver Podman has, and options with no driver, are the candidate's and stay.
+    assert podman["services"]["prometheus"] == overlay_services()["services"]["prometheus"]
+    assert podman["services"]["jaeger"] == overlay_services()["services"]["jaeger"]
+    # Docker has the `local` driver, so its profile is the candidate's own.
+    assert harness.engine_log_drivers(overlay_services(), "docker") == overlay_services()
+
+
+def refused_by_compose_wait(config):
+    """Services whose container ``up --wait`` of Compose v2.38.2 fails on.
+
+    Compose creates a disabled check as the check ``NONE``, and that version
+    then asks the container for a health status it never has.
+    """
+    return sorted(name for name, service in config["services"].items()
+                  if (service.get("healthcheck") or {}).get("disable") or (service.get("healthcheck") or {}).get("test") == ["NONE"])
+
+
+def test_profile_renders_a_disabled_health_check_as_no_check_for_the_wait():
+    def overlay_services():
+        return {"services": {
+            "jaeger": {"healthcheck": {"disable": True}},
+            "written-out": {"healthcheck": {"test": ["NONE"]}},
+            "prometheus": {"healthcheck": {"test": ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"], "interval": "20s"}},
+            "loki": {},
+        }}
+
+    assert refused_by_compose_wait(overlay_services()) == ["jaeger", "written-out"]
+    waitable = harness.waitable_healthchecks(overlay_services())
+    assert refused_by_compose_wait(waitable) == []
+    assert "healthcheck" not in waitable["services"]["jaeger"] and "healthcheck" not in waitable["services"]["written-out"]
+    # A check the candidate defines is its own and stays. So does having none.
+    assert waitable["services"]["prometheus"] == overlay_services()["services"]["prometheus"]
+    assert waitable["services"]["loki"] == {}
+
+
+def test_beat_is_checked_by_the_process_the_stack_starts(tmp_path, monkeypatch):
+    def no_command(*_args, **_kwargs):
+        raise AssertionError("preparation must not run a command")
+
+    monkeypatch.setattr(harness.subprocess, "run", no_command)
+    harness.prepare(tmp_path, harness.ROOT, MANIFEST, PROJECT, "podman")
+    service = json.loads((tmp_path / "compose.json").read_bytes())["services"]["beat"]
+    check = service["healthcheck"]
+    # A disabled check is what `up --wait` refuses, so beat has a real one.
+    assert refused_by_compose_wait({"services": {"beat": service}}) == []
+    assert check["test"][:3] == ["CMD", "pgrep", "-f"] and len(check["test"]) == 4
+    # `pgrep -f` reads each process's whole command line, so the pattern has
+    # to occur in the command this stack gives beat, and that command has to
+    # run the file the stack mounts.
+    assert re.search(check["test"][3], " ".join(service["command"]))
+    assert service["command"] == ["python", harness.BEAT_ENTRY]
+    assert service["volumes"] == [f"./scripts/monitored_signal_beat.py:{harness.BEAT_ENTRY}:ro"]
+    # Podman 4's Docker API splits a CMD check's arguments at every space.
+    assert not any(re.search(r"\s", argument) for argument in check["test"])
 
 
 @pytest.mark.parametrize("change", ["external_network", "external_volume", "foreign_bind", "foreign_secret", "floating_image", "privileged", "candidate_mismatch"])
@@ -209,8 +289,16 @@ def test_real_compose_renders_reference_overlays_without_a_running_engine(tmp_pa
         assert "BUILD_REVISION" not in environment and "APP_VERSION" not in environment
     assert config["services"]["mcp"]["environment"]["TESTLOOKUP_TELEMETRY_INSTALLATION"] == settings["OBSERVABILITY_INSTALLATION"]
     assert config["services"]["beat"]["command"] == ["python", "/signal-harness/monitored_signal_beat.py"]
-    assert config["services"]["beat"]["healthcheck"]["disable"] is True
+    assert config["services"]["beat"]["healthcheck"]["test"] == ["CMD", "pgrep", "-f", "/signal-harness/monitored_signal_beat.py"]
     assert len(commands) == 1
+    # The committed telemetry overlay disables Jaeger's check, and no other
+    # service's. `up --wait` must be handed no disabled check. If this first
+    # line fails because the overlay gave Jaeger a check, the rule it explains
+    # (waitable_healthchecks) has lost its only present case.
+    assert refused_by_compose_wait(config) == ["jaeger"]
+    assert refused_by_compose_wait(harness.waitable_healthchecks(config)) == []
+    # Podman must be able to create every service the committed overlays define.
+    assert refused_by_podman(harness.engine_log_drivers(config, "podman")) == []
 
 
 def test_ordinary_release_preparation_preserves_fixture_default(tmp_path, monkeypatch):
@@ -232,6 +320,84 @@ def test_only_relay_entry_preserves_its_name_interval_and_routing():
     assert selected["candidate-defined-name"] is entry
     with pytest.raises(ValueError, match="exactly one"):
         beat.relay_schedule({})
+
+
+#: Stands in for the candidate's ``app.worker.celery_app``. Its beat records what
+#: it was asked to run and returns.
+CANDIDATE_CELERY_APP = '''
+import json
+import os
+
+
+class Beat:
+    def __init__(self, app, options):
+        self.app, self.options = app, options
+
+    def run(self):
+        ran = {
+            "schedule": sorted(self.app.conf.beat_schedule), "scheduler": self.options["scheduler"].__name__,
+            "modules_loaded": self.app.loader.loaded, "finalized": self.app.finalized,
+        }
+        with open(os.environ["BEAT_RAN"], "w", encoding="utf-8") as stream:
+            json.dump(ran, stream)
+
+
+class Loader:
+    loaded = False
+
+    def import_default_modules(self):
+        self.loaded = True
+
+
+class Conf:
+    beat_schedule = {
+        "candidate-defined-name": {"task": "app.worker.tasks.relay_run_downstream_outbox"},
+        "unrelated-maintenance": {"task": "app.worker.tasks.other"},
+    }
+
+
+class App:
+    conf, loader, finalized = Conf(), Loader(), False
+
+    def finalize(self):
+        self.finalized = True
+
+    def Beat(self, **options):
+        return Beat(self, options)
+
+
+celery_app = App()
+'''
+
+
+def test_beat_entry_run_by_its_path_finds_the_application_in_the_working_directory(tmp_path):
+    """The stack starts beat as ``python /signal-harness/monitored_signal_beat.py``.
+
+    Python then puts that file's directory on the import path, not the working
+    directory, which is where the image keeps ``app``. Hosted run 50579063277
+    ended there: "ModuleNotFoundError: No module named 'app'". Beat exited and
+    the stack was blocked at ``startup``.
+    """
+    image, packages, mounted = (tmp_path / name for name in ("image", "site-packages", "signal-harness"))
+    for package in (image / "app", image / "app/worker", packages / "celery"):
+        package.mkdir(parents=True)
+        (package / "__init__.py").write_text("", encoding="utf-8")
+    (image / "app/worker/celery_app.py").write_text(CANDIDATE_CELERY_APP, encoding="utf-8")
+    (packages / "celery/beat.py").write_text("class PersistentScheduler:\n    pass\n", encoding="utf-8")
+    mounted.mkdir()
+    shutil.copyfile(beat.__file__, mounted / "monitored_signal_beat.py")
+    ran, multiprocess = tmp_path / "ran.json", tmp_path / "multiprocess"
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
+    environment.update(PYTHONPATH=str(packages), PROMETHEUS_MULTIPROC_DIR=str(multiprocess), BEAT_RAN=str(ran))
+    completed = subprocess.run(
+        [sys.executable, str(mounted / "monitored_signal_beat.py")], cwd=image, env=environment,
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert json.loads(ran.read_text(encoding="utf-8")) == {
+        "schedule": ["candidate-defined-name"], "scheduler": "RelayOnlyScheduler", "modules_loaded": True, "finalized": True,
+    }
+    assert multiprocess.is_dir()
 
 
 def test_preflight_checks_only_fixed_private_read_endpoints():
@@ -271,6 +437,7 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
     calls = []
     private_project = []
     private_files = []
+    started = {}
     key_marker = api_key.split(" ", 1)[0]
     actual_private_file = harness.private_file
     monkeypatch.setenv("TESTLOOKUP_API_KEY", "unrelated-caller-key")
@@ -280,6 +447,8 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
         payload = value.encode() if isinstance(value, str) else value
         assert key_marker.encode("utf-8") not in payload, "the gate key must remain in process memory"
         private_files.append(path.name)
+        if path.name == "monitored-compose.json":
+            started.update(json.loads(payload))
         return actual_private_file(path, value, **kwargs)
 
     def archive(_sha, target):
@@ -348,6 +517,11 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
     assert result["status"] == ("passed" if fail_stage is None else "failed" if fail_stage == "cleanup" else "blocked")
     assert result["cleanup"] == ("failed" if fail_stage == "cleanup" else "completed")
     assert any("down" in argv for argv in calls)
+    # The stack Compose is asked to start holds no log driver Podman refuses.
+    assert set(started["services"]) == set(rendered(tmp_path)["services"])
+    assert refused_by_podman(rendered(tmp_path)) == ["loki"] and refused_by_podman(started) == []
+    # Nor a disabled health check, which Compose's wait refuses.
+    assert refused_by_compose_wait(rendered(tmp_path)) == ["jaeger"] and refused_by_compose_wait(started) == []
     assert key_marker not in out.read_text()
     assert not any(key_marker in " ".join(argv) for argv in calls)
     assert "gate.env" not in private_files
