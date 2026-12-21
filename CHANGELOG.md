@@ -21,6 +21,8 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- Optional Ollama image updated to 0.40.25 to incorporate upstream Go 1.26.12 and golang.org/x/net 0.64.0 security fixes; all deployment and release inventories remain aligned.
+
 - Restore API HTTP server spans and access-log trace correlation when OpenTelemetry is enabled. The application now resolves the instrumented FastAPI class after tracing setup rather than retaining the original class.
 
 - Advisory release evidence (`GET /api/v1/releases/{release_id}/gate/evidence`, `testlookup release evidence`) no longer answers `observed_match` when the release's runs have changed since its decision. A later run of the same build linked to the release, or a counted run moved out of it, left the read at `observed_match` with no issue, while `GET /gate` reported the same decision as `stale`. The read now answers `review_required` with `runs_added_after_decision` or `runs_removed_after_decision` (`unknown_release_run_set` when the two run sets cannot be compared). The counts are unchanged: they are still those of the runs the decision names. A script that treats anything but `observed_match` as "look first" will now stop on such a release until the gate is evaluated again. See [Check build scope with advisory evidence](user-guide/release-gates.md#check-build-scope-with-advisory-evidence).
