@@ -1,7 +1,8 @@
 """Wait for a knowledge source to sync, and name a failed sync by one fixed word.
 
 The worker runs a failed sync again, five times by default, when the failure can
-pass: a fetch that could not connect or timed out, a Jira 429 or 5xx, and any
+pass: a fetch that could not connect or timed out, a 429 or 5xx from the
+source's host (Jira, Confluence or a URL), and any
 error while storing or indexing (``sync_knowledge_source`` in
 ``backend/app/worker/tasks.py``). While such a retry is queued the source reads
 ``syncing`` with the reason in ``sync_error``. It reads ``failed`` only when no
