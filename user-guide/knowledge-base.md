@@ -59,7 +59,7 @@ Read the cited passages as well: if they don't back the assertion, reject the dr
 
 ## Keeping generated cases honest over time
 
-When a sync finds that a knowledge source's content has changed, the citations saved from it are **marked stale**, because the case might now contradict the updated document. The app shows this per citation under **Saved citations**. A project-wide list of stale cases and the action that dismisses the mark exist in the API only (`GET /api/v1/test-management/cases/stale?project_id=<id>` for project members, `POST /api/v1/test-management/cases/{case_id}/dismiss-stale` for `QA_ENGINEER` or higher).
+When a sync finds that a knowledge source's content has changed, the citations saved from it are **marked stale**, because the case might now contradict the updated document. Archiving or deleting a source marks them too: the case then rests on a document the project no longer keeps, and its reason reads "Source archived since generation". The app shows this per citation under **Saved citations**. A project-wide list of stale cases and the action that dismisses the mark exist in the API only (`GET /api/v1/test-management/cases/stale?project_id=<id>` for project members, `POST /api/v1/test-management/cases/{case_id}/dismiss-stale` for `QA_ENGINEER` or higher).
 
 ## Pausing generation for a project
 

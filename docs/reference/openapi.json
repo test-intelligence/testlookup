@@ -108104,7 +108104,7 @@
     },
     "/api/v1/test-management/cases/stale": {
       "get": {
-        "description": "Generated cases of one project whose cited source changed after\ngeneration, with the reason. For members of the project.",
+        "description": "Generated cases of one project whose cited source changed, or was\narchived or deleted, after generation, with the reason. For members of\nthe project.",
         "operationId": "list_stale_cases_api_v1_test_management_cases_stale_get",
         "parameters": [
           {
@@ -108182,7 +108182,7 @@
             "JWT": []
           }
         ],
-        "summary": "List generated cases whose cited source changed after generation",
+        "summary": "List generated cases whose cited source changed or was withdrawn after generation",
         "tags": [
           "RAG Generation"
         ]
@@ -108530,7 +108530,7 @@
     },
     "/api/v1/test-management/cases/{case_id}/citations": {
       "get": {
-        "description": "The citations saved when the case was generated, for members of its\nproject (403 otherwise; 404 for an unknown case). ``is_stale`` is true\nwhen the source's content changed after generation.",
+        "description": "The citations saved when the case was generated, for members of its\nproject (403 otherwise; 404 for an unknown case). ``is_stale`` is true\nwhen the source's content changed, or the source was archived or deleted,\nafter generation.",
         "operationId": "get_case_citations_api_v1_test_management_cases__case_id__citations_get",
         "parameters": [
           {
