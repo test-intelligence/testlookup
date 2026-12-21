@@ -5,6 +5,7 @@ import io
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,7 @@ def rendered(directory, project=PROJECT):
                for role in harness.ROLES},
             "loki": {"image": "example.invalid/loki@sha256:" + "4" * 64, "volumes": [{"type": "bind", "source": str(directory / "loki.yml")}],
                      "logging": {"driver": "local", "options": {"max-size": "10m", "max-file": "3"}}},
+            "jaeger": {"image": "example.invalid/jaeger@sha256:" + "5" * 64, "healthcheck": {"disable": True}},
             "beat": {"image": MANIFEST["images"]["backend"]["source_ref"]},
         },
         "networks": {name: {"internal": False} for name in (*harness.NETWORKS, "chroma_net")},
@@ -79,6 +81,55 @@ def test_podman_profile_leaves_the_engine_default_for_a_log_driver_podman_refuse
     assert podman["services"]["jaeger"] == overlay_services()["services"]["jaeger"]
     # Docker has the `local` driver, so its profile is the candidate's own.
     assert harness.engine_log_drivers(overlay_services(), "docker") == overlay_services()
+
+
+def refused_by_compose_wait(config):
+    """Services whose container ``up --wait`` of Compose v2.38.2 fails on.
+
+    Compose creates a disabled check as the check ``NONE``, and that version
+    then asks the container for a health status it never has.
+    """
+    return sorted(name for name, service in config["services"].items()
+                  if (service.get("healthcheck") or {}).get("disable") or (service.get("healthcheck") or {}).get("test") == ["NONE"])
+
+
+def test_profile_renders_a_disabled_health_check_as_no_check_for_the_wait():
+    def overlay_services():
+        return {"services": {
+            "jaeger": {"healthcheck": {"disable": True}},
+            "written-out": {"healthcheck": {"test": ["NONE"]}},
+            "prometheus": {"healthcheck": {"test": ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"], "interval": "20s"}},
+            "loki": {},
+        }}
+
+    assert refused_by_compose_wait(overlay_services()) == ["jaeger", "written-out"]
+    waitable = harness.waitable_healthchecks(overlay_services())
+    assert refused_by_compose_wait(waitable) == []
+    assert "healthcheck" not in waitable["services"]["jaeger"] and "healthcheck" not in waitable["services"]["written-out"]
+    # A check the candidate defines is its own and stays. So does having none.
+    assert waitable["services"]["prometheus"] == overlay_services()["services"]["prometheus"]
+    assert waitable["services"]["loki"] == {}
+
+
+def test_beat_is_checked_by_the_process_the_stack_starts(tmp_path, monkeypatch):
+    def no_command(*_args, **_kwargs):
+        raise AssertionError("preparation must not run a command")
+
+    monkeypatch.setattr(harness.subprocess, "run", no_command)
+    harness.prepare(tmp_path, harness.ROOT, MANIFEST, PROJECT, "podman")
+    service = json.loads((tmp_path / "compose.json").read_bytes())["services"]["beat"]
+    check = service["healthcheck"]
+    # A disabled check is what `up --wait` refuses, so beat has a real one.
+    assert refused_by_compose_wait({"services": {"beat": service}}) == []
+    assert check["test"][:3] == ["CMD", "pgrep", "-f"] and len(check["test"]) == 4
+    # `pgrep -f` reads each process's whole command line, so the pattern has
+    # to occur in the command this stack gives beat, and that command has to
+    # run the file the stack mounts.
+    assert re.search(check["test"][3], " ".join(service["command"]))
+    assert service["command"] == ["python", harness.BEAT_ENTRY]
+    assert service["volumes"] == [f"./scripts/monitored_signal_beat.py:{harness.BEAT_ENTRY}:ro"]
+    # Podman 4's Docker API splits a CMD check's arguments at every space.
+    assert not any(re.search(r"\s", argument) for argument in check["test"])
 
 
 @pytest.mark.parametrize("change", ["external_network", "external_volume", "foreign_bind", "foreign_secret", "floating_image", "privileged", "candidate_mismatch"])
@@ -238,8 +289,14 @@ def test_real_compose_renders_reference_overlays_without_a_running_engine(tmp_pa
         assert "BUILD_REVISION" not in environment and "APP_VERSION" not in environment
     assert config["services"]["mcp"]["environment"]["TESTLOOKUP_TELEMETRY_INSTALLATION"] == settings["OBSERVABILITY_INSTALLATION"]
     assert config["services"]["beat"]["command"] == ["python", "/signal-harness/monitored_signal_beat.py"]
-    assert config["services"]["beat"]["healthcheck"]["disable"] is True
+    assert config["services"]["beat"]["healthcheck"]["test"] == ["CMD", "pgrep", "-f", "/signal-harness/monitored_signal_beat.py"]
     assert len(commands) == 1
+    # The committed telemetry overlay disables Jaeger's check, and no other
+    # service's. `up --wait` must be handed no disabled check. If this first
+    # line fails because the overlay gave Jaeger a check, the rule it explains
+    # (waitable_healthchecks) has lost its only present case.
+    assert refused_by_compose_wait(config) == ["jaeger"]
+    assert refused_by_compose_wait(harness.waitable_healthchecks(config)) == []
     # Podman must be able to create every service the committed overlays define.
     assert refused_by_podman(harness.engine_log_drivers(config, "podman")) == []
 
@@ -463,6 +520,8 @@ def test_main_keeps_sanitized_result_and_runs_cleanup_after_every_started_path(t
     # The stack Compose is asked to start holds no log driver Podman refuses.
     assert set(started["services"]) == set(rendered(tmp_path)["services"])
     assert refused_by_podman(rendered(tmp_path)) == ["loki"] and refused_by_podman(started) == []
+    # Nor a disabled health check, which Compose's wait refuses.
+    assert refused_by_compose_wait(rendered(tmp_path)) == ["jaeger"] and refused_by_compose_wait(started) == []
     assert key_marker not in out.read_text()
     assert not any(key_marker in " ".join(argv) for argv in calls)
     assert "gate.env" not in private_files
