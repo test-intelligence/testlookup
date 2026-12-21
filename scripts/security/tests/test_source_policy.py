@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tomllib
 
 import pytest
 
@@ -44,7 +45,11 @@ def candidate(tmp_path, monkeypatch):
 def ruff():
     command = [os.environ["SOURCE_POLICY_RUFF"]] if os.environ.get("SOURCE_POLICY_RUFF") else [sys.executable, "-m", "ruff"]
     result = subprocess.run([*command, "--version"], capture_output=True, text=True, check=False)
-    assert result.returncode == 0 and result.stdout.strip() == "ruff 0.17.6", "Install the repository's locked Ruff0.17.6 or set SOURCE_POLICY_RUFF to the verified binary"
+    config = tomllib.loads((policy.HERE / "source-policy.toml").read_text(encoding="utf-8"))
+    expected = config["required-version"].removeprefix("==")
+    assert result.returncode == 0 and result.stdout.strip() == f"ruff {expected}", (
+        f"Install the repository's locked Ruff {expected} or set SOURCE_POLICY_RUFF to the verified binary"
+    )
     return command
 
 
@@ -80,7 +85,7 @@ def test_exact_source_exception_retains_owner_and_expiry_and_cannot_outlive_chan
     root, source, here = candidate
     source.write_text("import requests\nrequests.get('https://service.invalid', verify=False)\n", encoding="utf-8")
     result = policy.analyze(root, SHA, ruff=ruff)
-    exception = {"fingerprint": result["findings"][0]["fingerprint"], "owner": "AppSec", "reason": "Synthetic fixture only", "expires": (dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=7)).isoformat()}
+    exception = {"fingerprint": result["findings"][0]["fingerprint"], "owner": "AppSec", "reason": "Synthetic fixture only", "expires": (dt.datetime.now(dt.UTC).date() + dt.timedelta(days=7)).isoformat()}
     (here / "source-policy-exceptions.json").write_text(json.dumps({"schema_version": 1, "exceptions": [exception]}), encoding="utf-8")
     accepted = policy.analyze(root, SHA, ruff=ruff)
     assert accepted["status"] == "PASS"
@@ -142,9 +147,21 @@ def test_tool_error_never_becomes_a_pass_or_source_leak(candidate, ruff, monkeyp
     assert "private" not in str(raised.value)
 
 
-def test_policy_rules_and_engine_version_match_existing_dependency_lock():
-    import tomllib
+def test_analyzer_version_mismatch_fails_closed(candidate, ruff, monkeypatch):
+    root, _, _ = candidate
+    actual = policy._run
 
+    def mismatched(argv, directory):
+        if argv[-1] == "--version":
+            return subprocess.CompletedProcess(argv, 0, "ruff 0.0.0\n", "")
+        return actual(argv, directory)
+
+    monkeypatch.setattr(policy, "_run", mismatched)
+    with pytest.raises(policy.PolicyError, match="analyzer_version_mismatch"):
+        policy.analyze(root, SHA, ruff=ruff)
+
+
+def test_policy_rules_and_engine_version_match_existing_dependency_lock():
     config = tomllib.loads((policy.HERE / "source-policy.toml").read_text(encoding="utf-8"))
     assert set(config["lint"]["select"]) == policy.RULES
     version = config["required-version"].removeprefix("==")
