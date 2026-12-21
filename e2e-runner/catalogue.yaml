@@ -509,6 +509,32 @@
     "oracle": "A producer's JUnit report is uploaded by the CLI in Jenkins context against a release. The receipt's run carries the report's own counts, the commit and the Jenkins context, and the release evidence names that run after the lead's decision. The CLI prints the same evidence as the API for a never evaluated release, a stored NOT_EVALUATED and a stored verdict. The upload key cannot record a decision. A failing producer still uploads and its release is NO_GO."
   },
   {
+    "id": "TL-GATE-005",
+    "title": "Release evidence counts follow the report, the stored rows and the decision",
+    "journey": "J06",
+    "priority": "P1",
+    "role": "QA_LEAD",
+    "area": "release",
+    "layer": "API",
+    "use_case": "UC-006",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "One build's report holds a suite that ran, one that ran in part and one that was only skipped. The release evidence counts each suite as the report file does, as the run's stored test list does and as the lead's decision does, and a suite nobody uploaded has no counts. The same build uploaded again is counted in full and reported as repeated, and the decision counts each test once. A run on another commit adds nothing to the build's counts and is reported as a mismatch. Reading leaves the lead's decision standing."
+  },
+  {
+    "id": "TL-GATE-006",
+    "title": "One stored release decision reads the same through the API, the CLI and the MCP server",
+    "journey": "J06",
+    "priority": "P1",
+    "role": "QA_LEAD",
+    "area": "release",
+    "layer": "CLI + MCP + API",
+    "use_case": "UC-006",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "A release is read through the API, the CLI and two MCP tools as the same person. Never evaluated is no decision in each of them, and a stored NOT_EVALUATED is a decision with its own id and time. A stored GO has the same id, time, verdict and counts in all three, and the CLI prints the API's evidence unchanged. Someone outside the project gets a refusal from each client and no part of the decision. After every read the decision is the one the lead recorded."
+  },
+  {
     "id": "TL-GATE-002",
     "title": "Empty release stays unmeasured on preview",
     "journey": "J06",

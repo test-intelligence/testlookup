@@ -596,6 +596,31 @@ def test_receipt_to_evidence_journey_is_recorded_but_not_required_for_readiness(
     )
 
 
+def test_evidence_count_and_client_parity_journeys_are_recorded_but_not_required_for_readiness():
+    """TL-GATE-005 and TL-GATE-006 run on the disposable stack as P1. Readiness does not wait for them."""
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    journeys = {
+        "test_release_evidence_counts_follow_the_report_the_rows_and_the_decision": "TL-GATE-005",
+        "test_one_stored_decision_reads_the_same_through_api_cli_and_mcp": "TL-GATE-006",
+    }
+    live = Path(__file__).parent / "live"
+    sources = {
+        "TL-GATE-005": live / "test_release_evidence_counts.py",
+        "TL-GATE-006": live / "test_release_decision_clients.py",
+    }
+    for function, journey in journeys.items():
+        assert clients[function] == journey
+        assert inventory[journey] == CATALOGUE[journey]["priority"] == "P1"
+        assert CATALOGUE[journey]["eligibility"] == "ephemeral-only"
+        assert journey not in release_inventory("regression", "external")[0]
+        assert journey not in release_inventory("smoke", "ephemeral")[0]
+        assert journey not in pilot_readiness.REQUIRED_JOURNEYS
+        # The runner finds a journey by its function name: a renamed function would go unrecorded.
+        source = sources[journey].read_text(encoding="utf-8")
+        assert f"def {function}(" in source
+        assert "pytestmark = [pytest.mark.live, pytest.mark.ephemeral]" in source
+
+
 def test_generated_draft_review_journey_is_p1_and_runs_after_the_required_draft_journeys():
     """TL-TCM-004 is recorded on the disposable stack only, and readiness does not wait for it.
 
