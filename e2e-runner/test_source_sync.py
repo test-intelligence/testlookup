@@ -15,7 +15,8 @@ import xml.etree.ElementTree as ET
 import pytest
 from starlette.testclient import TestClient
 
-from run import client_evidence, sync_evidence
+from policy import evaluate
+from run import all_reported_as_passing, client_evidence, client_results, sync_evidence
 from source_sync import (
     CATEGORIES, ISSUE_PATH, KINDS, PROPERTY, RETRY_DELAYS, category, issue_reads, refuse_once, settle,
 )
@@ -169,6 +170,89 @@ def test_the_report_shows_the_category_and_never_the_error_text():
         " · e2e-runner/live/test_grounded_draft_review.py:112"
         " · source sync retried after timeout · source sync failed: fetch_http_status"
     )
+
+
+JOURNEY = "test_generated_drafts_are_disposed_reviewed_and_activated"
+RETRIED = [(PROPERTY + "retried", "fetch_http_status")]
+
+
+def junit_file(tmp_path, *journeys):
+    """pytest's junit file for some journeys: ``(function, child tag or None, message, properties)``."""
+    suite = ET.Element("testsuite")
+    for name, tag, message, properties in journeys:
+        case = ET.SubElement(suite, "testcase", name=name)
+        holder = ET.SubElement(case, "properties")
+        for prop, value in properties:
+            ET.SubElement(holder, "property", name=prop, value=value)
+        if tag:
+            ET.SubElement(case, tag, message=message).text = message
+    path = tmp_path / "clients.xml"
+    ET.ElementTree(suite).write(path)
+    return path
+
+
+@pytest.mark.parametrize(("tag", "message", "properties", "status"), [
+    (None, "", [], "PASSED"),
+    # It passed, and a sync on the way needed the worker's retry. Until the
+    # owner's decision this was PASSED with a note.
+    (None, "", RETRIED, "FLAKY"),
+    (None, "", RETRIED * 2, "FLAKY"),
+    # Only the retried note does that: another recorded value leaves a pass a pass.
+    (None, "", [("some-other-note", "fetch_http_status")], "PASSED"),
+    (None, "", [("retried", "fetch_http_status")], "PASSED"),
+    # Nor does a source a passing journey let fail: that is not a retry.
+    (None, "", [(PROPERTY + "failed", "fetch_refused")], "PASSED"),
+    # A journey that did not pass keeps its own status, retry or not.
+    ("failure", "assert 1 == 2", RETRIED, "FAILED"),
+    ("failure", "BLOCKED: the stack is not ready", RETRIED, "BLOCKED"),
+    ("error", "fixture failed", RETRIED, "BLOCKED"),
+    ("skipped", "not on this target", RETRIED, "SKIPPED"),
+])
+def test_a_journey_that_passed_after_a_sync_retry_is_flaky(tmp_path, tag, message, properties, status):
+    xml = junit_file(tmp_path, (JOURNEY, tag, message, properties))
+
+    result = client_results(xml, {JOURNEY: "TL-TCM-004"})["TL-TCM-004"]
+
+    assert result["status"] == status
+    if properties[:1] == RETRIED:
+        # The note that says why stays on the evidence line whatever the status.
+        assert "source sync retried after fetch_http_status" in result["evidence"]
+
+
+@pytest.mark.parametrize(("priority", "reason"), [
+    ("P0", "1 required P0 cases lack a first-attempt pass."),
+    ("P1", "A P1 case is unmeasured or lacks an approved, unexpired waiver."),
+])
+def test_a_case_that_needed_a_sync_retry_no_longer_counts_as_a_pass(tmp_path, priority, reason):
+    other = "test_managed_case_lifecycle"
+
+    def verdict(properties):
+        xml = junit_file(tmp_path, (JOURNEY, None, "", properties), (other, None, "", []))
+        results = client_results(xml, {JOURNEY: "A", other: "B"})
+        cases = [
+            {"id": "A", "priority": priority, **results["A"]},
+            {"id": "B", "priority": "P1" if priority == "P0" else "P0", **results["B"]},
+        ]
+        return evaluate(cases, [], "regression")
+
+    assert verdict([])[0] == "GO"
+    assert verdict(RETRIED) == ("NO_GO", reason)
+
+
+def test_a_result_for_an_unlisted_or_repeated_journey_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="Unexpected or duplicate"):
+        client_results(junit_file(tmp_path, (JOURNEY, None, "", [])), {})
+    twice = junit_file(tmp_path, (JOURNEY, None, "", []), (JOURNEY, None, "", []))
+    with pytest.raises(ValueError, match="Unexpected or duplicate"):
+        client_results(twice, {JOURNEY: "TL-TCM-004"})
+
+
+def test_a_nonzero_pytest_exit_beside_a_flaky_case_is_still_unexplained():
+    """pytest passed a FLAKY journey, so its exit code cannot be blamed on it."""
+    cases = {"A": {"status": "PASSED"}, "B": {"status": "FLAKY"}, "C": {"status": "FAILED"}}
+    assert all_reported_as_passing(cases, ["A", "B"]) is True
+    assert all_reported_as_passing(cases, ["A", "B", "C"]) is False
+    assert all_reported_as_passing({"A": {"status": "BLOCKED"}}, ["A"]) is False
 
 
 def test_a_recorded_value_outside_the_list_is_never_printed():
