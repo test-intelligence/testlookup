@@ -89,7 +89,7 @@ When `AI_OFFLINE_MODE=true`:
 | **Analysis (rules/ML)** | Fully functional. No network calls. |
 | **Dashboard / API / CLI / MCP** | Fully functional. All traffic is local. |
 
-**The switch in Settings > AI covers LLM calls only.** Every guarantee in this table is tied to `AI_OFFLINE_MODE` in the deployment's environment. The "Offline Mode" switch on the Settings > AI page can turn offline mode on for LLM calls (model inference and the Ollama availability probes) when the environment leaves it off, but it does not stop Slack, Teams, email, webhooks, GitHub, GitLab, Jira, Splunk, OpenShift or knowledge-source requests: those read the environment variable only. For a deployment that must make no outbound requests, set `AI_OFFLINE_MODE=true` in the environment.
+**The switch in Settings > AI covers LLM calls only.** Every guarantee in this table is tied to `AI_OFFLINE_MODE` in the deployment's environment. The "Offline" switch on the Settings > AI page can turn offline mode on for LLM calls (model inference and the Ollama availability probes) when the environment leaves it off, but it does not stop Slack, Teams, email, webhooks, GitHub, GitLab, Jira, Splunk, OpenShift or knowledge-source requests: those read the environment variable only. For a deployment that must make no outbound requests, set `AI_OFFLINE_MODE=true` in the environment.
 
 **What CAN still egress when offline mode is on:**
 - Docker image pulls (if the images aren't pre-cached)

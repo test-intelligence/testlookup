@@ -817,7 +817,7 @@ async def update_ai_config(
     updates = payload.model_dump(exclude_none=True)
 
     # AI_OFFLINE_MODE is a hard ceiling, and a rejected write is more honest
-    # than a silently-ignored one: an operator who unticks "Offline Mode" on a
+    # than a silently-ignored one: an operator who unticks "Offline" on a
     # deployment that pins it in the environment must be told the click did
     # nothing, not left believing cloud LLM is now enabled.
     if updates.get("ai_offline_mode") is False and env_offline_pinned():

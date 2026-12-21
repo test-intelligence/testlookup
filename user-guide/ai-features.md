@@ -17,7 +17,7 @@ Two rules hold everywhere:
 | **Model Availability & Fallback Chain** | Read-only: offline mode, provider, mode, whether Ollama answers, whether each **Required model** is **Installed** or **Missing**, and the order the engines will be tried. **Re-check** probes again |
 | **LLM Provider** | **Provider** (`ollama`, `lmstudio`, `localai`, `vllm`, `openai`, `gemini`, `anthropic`, `openrouter`), **Model**, **Temperature** and **Max Tokens** |
 | **Embedding** | The embedder behind every vector collection (semantic search, similar failures, the semantic analysis cache, agent memory, knowledge-grounded generation): **Provider** **Bundled MiniLM** (`default`, ChromaDB's bundled `all-MiniLM-L6-v2`), **Ollama** or **OpenAI** (refused while offline mode is on), and **Model**. **In use** says which embedder the collections were built with; a change re-embeds into new collections first ([Changing the embedder](#changing-the-embedder)) |
-| **Pipeline Settings** | **Confidence Threshold (0-100)**, **Timeout (seconds)** (5 to 1800), **Offline Mode** (shows **Pinned by environment** when the server pins it), **Deep Investigation** |
+| **Pipeline Settings** | **Confidence Threshold (0-100)**, **Timeout (seconds)** (5 to 1800), **Offline** (shows **Pinned by environment** when the server pins it), **Deep Investigation** |
 | **Knowledge-Grounded Generation** | **Enable Knowledge RAG** for [test generation from your documents](knowledge-base.md); while the `rag_faithfulness_gate` flag is on, **Faithfulness evaluator** picks the single-prompt judge or Ragas and shows which one is in use |
 | **Cloud API Keys** | OpenAI, Google, Anthropic and OpenRouter keys, stored encrypted. Only used when offline mode is off |
 

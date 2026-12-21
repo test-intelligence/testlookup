@@ -1,5 +1,5 @@
 # Pinned by digest; Dependabot's docker updates for /frontend move it.
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS base
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS base
 WORKDIR /app
 
 # ── TLS-interception CA support (reference K3s install builds behind an HTTPS-inspecting
@@ -50,7 +50,7 @@ RUN npm run build
 # build could start from a different nginx). This is the image nginx:alpine
 # pointed at on 2026-11-12 (mainline 1.31.8 on Alpine 3.24). Dependabot's
 # docker updates for /frontend move the tag and digest.
-FROM nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS production
+FROM nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS production
 # Take Alpine's security updates at build time (Trivy on PR #26). Alpine 3.24
 # ships util-linux 2.42.3-r1, which fixes the seven util-linux CVEs that
 # .trivyignore.yaml used to accept (secdb: CVE-2026-53612/53613/53614/76642/

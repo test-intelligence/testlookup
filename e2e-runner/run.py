@@ -100,6 +100,61 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
 
+def client_status(test_case, properties=()):
+    """One journey's case status, from its junit ``testcase`` element.
+
+    A journey that passed although one of its knowledge-source syncs needed the
+    worker's retry is ``FLAKY``, not ``PASSED``: the result was right, but an
+    attempt failed on the way and nobody planned it. The policy counts only
+    ``PASSED`` as a pass, as it does for a browser case that passed on its
+    second attempt. TL-TCM-005 plans its retries and records none of them.
+    """
+    status = next(
+        (
+            value
+            for tag, value in (("error", "BLOCKED"), ("failure", "FAILED"), ("skipped", "SKIPPED"))
+            if test_case.find(tag) is not None
+        ),
+        "PASSED",
+    )
+    outcome = test_case.find("failure")
+    if outcome is not None and "BLOCKED:" in outcome.get("message", ""):
+        return "BLOCKED"
+    if status == "PASSED" and any(name == PROPERTY + "retried" for name, _word in properties):
+        return "FLAKY"
+    return status
+
+
+def client_results(xml, clients):
+    """Each journey's case status and evidence, read from pytest's junit file.
+
+    ``clients`` maps a journey's function name to its case id. A result for a
+    function that is not listed, or a second result for one case, is refused.
+    """
+    results = {}
+    for test_case in ET.parse(xml).iter("testcase"):
+        key = clients.get(test_case.get("name"))
+        if key is None or key in results:
+            raise ValueError("Unexpected or duplicate client test result")
+        outcome = test_case.find("failure")
+        problem = outcome if outcome is not None else test_case.find("error")
+        properties = [(item.get("name"), item.get("value")) for item in test_case.iter("property")]
+        results[key] = {
+            "status": client_status(test_case, properties),
+            "evidence": client_evidence(test_case.get("name"), problem, properties),
+        }
+    return results
+
+
+def all_reported_as_passing(cases, keys):
+    """Whether pytest itself reported every one of these journeys as passed.
+
+    A ``FLAKY`` journey is one pytest passed: only its sync note changed the
+    status. So a nonzero pytest exit beside such cases is still unexplained.
+    """
+    return all(cases[key]["status"] in ("PASSED", "FLAKY") for key in keys)
+
+
 def specs(suites):
     for suite in suites:
         yield from suite.get("specs", [])
@@ -674,39 +729,9 @@ def main():
                 stdout=log,
                 stderr=subprocess.STDOUT,
             )
-        seen_clients = set()
-        for test_case in ET.parse(xml).iter("testcase"):
-            key = clients.get(test_case.get("name"))
-            if key is None or key in seen_clients:
-                raise ValueError("Unexpected or duplicate client test result")
-            seen_clients.add(key)
-            status = next(
-                (
-                    value
-                    for tag, value in (
-                        ("error", "BLOCKED"),
-                        ("failure", "FAILED"),
-                        ("skipped", "SKIPPED"),
-                    )
-                    if test_case.find(tag) is not None
-                ),
-                "PASSED",
-            )
-            outcome = test_case.find("failure")
-            reason = outcome.get("message", "") if outcome is not None else ""
-            if "BLOCKED:" in reason:
-                status = "BLOCKED"
-            problem = outcome if outcome is not None else test_case.find("error")
-            properties = [
-                (item.get("name"), item.get("value")) for item in test_case.iter("property")
-            ]
-            cases[key].update(
-                status=status,
-                evidence=client_evidence(test_case.get("name"), problem, properties),
-            )
-        if client_process.returncode and all(
-            cases[k]["status"] == "PASSED" for k in clients.values()
-        ):
+        for key, result in client_results(xml, clients).items():
+            cases[key].update(result)
+        if client_process.returncode and all_reported_as_passing(cases, clients.values()):
             report["errors"].append(
                 "pytest exited nonzero after reporting client passes."
             )

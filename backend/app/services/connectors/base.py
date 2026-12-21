@@ -31,6 +31,17 @@ class ConnectorFetchError(Exception):
         self.retryable = retryable
 
 
+def status_can_pass(status: int) -> bool:
+    """Whether an HTTP status from a source's host is worth another try.
+
+    429 (too many requests) and any 5xx (a fault on the host's side) can pass,
+    like a connection that failed. Every other status is the host's answer.
+    One rule for every connector that fetches over HTTP: Jira, Confluence and
+    the URL sources.
+    """
+    return status == 429 or status >= 500
+
+
 class ConnectorScopeRefused(ConnectorFetchError):
     """The source names content its project may not read from the provider.
 
