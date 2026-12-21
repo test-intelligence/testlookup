@@ -53,6 +53,24 @@ application and telemetry-ingress bridges. They gain no access to telemetry
 storage/query bridges. The harness never overrides image version or build
 revision to make candidate checks pass.
 
+Under Podman the profile also drops a service's `logging` block when it names a
+log driver Podman does not have, so that service uses the engine's default
+driver. The telemetry overlay rotates container logs with Docker's `local`
+driver, and Podman refuses to create a container that asks for it
+("invalid log driver"). Under Docker the candidate's logging is unchanged. Log
+rotation is therefore outside this proof. The signal checker reads logs from
+Loki, never from the engine.
+
+The profile also hands `up --wait` no disabled health check. The telemetry
+overlay disables Jaeger's check, and Compose creates such a container with the
+check `NONE`. Compose v2.38.2, the hosted runner's version, then fails the
+wait on that container ("had unexpected health status") where it waits for a
+container with no check at all until it is running. Compose v5.8.1 waits for
+both the same way. A disabled check is therefore rendered as no check, under
+either engine. If the service's image defined a check of its own, that check
+would run and Compose would wait for it; the pinned Jaeger image defines none.
+Whether Jaeger answers is checked later, by the signal gate's preflight.
+
 Credentials are generated for this private stack. Separate read-only metrics
 token files serve the API and Prometheus runtime UIDs, under a 0700 host directory.
 The expanded Compose configuration and generated stack environment stay in
@@ -82,6 +100,19 @@ maintenance and automatic default entries are excluded. The scheduler state is
 temporary. [Celery documents Beat's periodic scheduling](https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html)
 and requires one scheduler per schedule. This profile uses one Beat container.
 The fixture does not mark outbox rows complete or accelerate the relay interval.
+
+The Beat container runs the harness's scheduler entry by its file path. Python
+then searches that file's directory for imports and leaves the working
+directory out, and the image keeps the application in its working directory.
+The entry therefore adds the working directory to its import path first, which
+is where the candidate's own `celery -A app.worker.celery_app beat` command
+finds the application. It names no fixed directory.
+
+Beat's health check asks whether that entry's process is alive, with `pgrep -f`
+on the entry's path. It is the question the candidate's own check asks of its
+`celery ... beat` command line, which this profile replaces. The check is not
+disabled: the image's built-in check probes the API port, which Beat does not
+serve, and `up --wait` refuses a disabled check as described above.
 
 The normal JSON ingest producer stages its required downstream operations in the
 durable outbox. The real relay and workers must deliver and finish those

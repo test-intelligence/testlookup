@@ -331,7 +331,7 @@ DOCS_ROUTES = {"docs_url": "/api-docs", "redoc_url": "/api-docs/redoc", "openapi
 def _docs_keywords() -> dict[str, ast.expr]:
     tree = ast.parse((BACKEND / "app" / "main.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "FastAPI":
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in {"FastAPI", "fastapi.FastAPI"}:
             found = {k.arg: k.value for k in node.keywords if k.arg in DOCS_ROUTES}
             if found:
                 return found
