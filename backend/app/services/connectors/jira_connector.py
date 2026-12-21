@@ -16,6 +16,7 @@ from app.services.connectors.base import (
     ConnectorScopeRefused,
     FetchedContent,
     KnowledgeConnectorBase,
+    status_can_pass,
 )
 from app.services.url_safety import IntegrationScope
 
@@ -192,7 +193,7 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
             # Too many requests, or a fault on Jira's side: it can pass, like a
             # connection that failed. Any other status is an answer.
             status = exc.response.status_code
-            raise ConnectorFetchError(f"Jira API error: HTTP {status}", retryable=status == 429 or status >= 500)
+            raise ConnectorFetchError(f"Jira API error: HTTP {status}", retryable=status_can_pass(status))
         except Exception as exc:
             raise ConnectorFetchError(f"Failed to fetch Jira issue {issue_key}: {exc}", retryable=True)
 
