@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 46 case IDs across them: 24 P0 and 22 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 81 cases: 59 P0 and 22 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 50 case IDs across them: 24 P0 and 26 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 85 cases: 59 P0 and 26 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -214,6 +214,28 @@ prompt is answered with one Draft per evidence item, citing only that item.
 into a small in-memory index for ten minutes, and `DELETE` clears it. Only
 the `knowledge_chunks` collections answer queries.
 
+For failure checks the fixture has two more controls, private and off by
+default like the others. `POST /_release/model-fault` changes how the model
+answers a generation prompt: with a status (`{"mode": "status", "status":
+503}`, one of 429, 500, 502, 503 and 504), after a hold (`{"mode": "stall",
+"seconds": 25}`, at most 60) or with text that holds no case list (`{"mode":
+"malformed"}`). `GET` and `DELETE` report `hits`, the number of generation
+prompts the fault answered. `DELETE` clears the fault, and an abandoned one
+clears itself after two minutes. Other prompts, the embedder and the model
+list answer as before. `POST /_release/semantic-index-delay` (`{"seconds":
+50}`, at most 60) holds each query of the `knowledge_chunks` collections that
+long and counts them the same way. A description with no evidence is answered
+with one Draft named after its first line. The private Jira fixture accepts
+an edit of an issue's summary and description (`PUT /rest/api/3/issue/{key}`),
+under the rules of a new issue.
+
+The file handshake of `TL_CONTROL_DIR` also answers one question about the
+stack's logs: which of the `backend`, `worker` and `worker-children` services
+logged a given token (`WorkerBarrier.services_logging`). `ephemeral.py` reads
+the logs of its own Compose project and answers with service names only. No
+log line reaches the test or the report. One request names at most 16 tokens
+of 8 to 120 plain characters.
+
 **TL-TCM-003** uses both controls on the disposable stack. It files one
 synthetic requirement on the private Jira fixture, makes the fixture's model
 route the embedder (the stack has no model file for the built-in one, and the
@@ -253,6 +275,65 @@ about a minute to a campaign. It runs after TL-TCM-003 and TL-TCM-002, and the
 pilot readiness check does not require it. It does not cover a source that
 fails on every retry (that takes more than 15 minutes), a failure after the
 fetch, or Confluence and URL sources.
+
+**TL-TCM-006** generates from a selected stored document. The product has no
+upload route, so the journey uses a real object of its own project in the
+knowledge bucket: the stored text of a requirement it synced first. A document
+source with that key must sync to the same text, selected retrieval must
+return only the document's chunks, and the Draft generated from the selection
+must cite the document and nothing else. Four controls follow. Wrong project:
+the same key, and a key that climbs out of its prefix, are refused for a
+second project, and this project's source cannot be selected from there.
+Unavailable: a document whose object does not exist must not sync, must keep
+no stored copy, return no evidence and ground no generation, and a selection
+that names one source that is not there is refused whole. Stale: a second
+requirement is edited on the Jira fixture after a Draft was generated from it;
+its next sync must mark that Draft and no other, a new selection must read
+the new text, and dismissing the mark must leave the citation's own record.
+Withdrawn: the archived document can no longer be selected, and the Draft and
+its citation stay readable. No refusal may save a case or a generation batch.
+It does not cover a file upload, a PDF or a DOCX, or the dialog. A hosted run
+builds the product from `main`, so the journey cannot hold what a change to
+the product adds in the same pull request. Two such rules are pinned by
+regression tests on a real store instead: a missing object ends the sync in
+one attempt, and an archive marks the Drafts that cite the source.
+
+**TL-TCM-007** covers a description a tester typed or pasted, with generation
+from documents off for the project. Without `persist` the proposed case is
+not saved. With it the tester gets one Draft at version 1 with no citation,
+and the queued route used by the dialog saves one more and reports the count.
+A viewer, a person outside the project and a description of two characters
+are refused on both routes. It does not cover what the dialog shows or a
+model that fails on this path.
+
+**TL-TCM-008** checks how a generation from documents fails. After one cited
+Draft is saved, the fixture's model refuses with 503, refuses with 429 and
+answers with no case list. Each request must be refused with its own reason
+inside fifteen seconds, after exactly one model request. With the model
+timeout in Settings set to five seconds, a model that holds its answer for
+twenty-five must be given up on at the bound, and an answer two seconds late
+must still be accepted. An index that answers after fifty seconds must be
+given up on at the product's thirty-second retrieval bound, and an index that
+is gone must be refused at once; in both the model is never asked. After every
+refusal the case and batch counts are unchanged, a fresh sign-in reads the
+stored Draft, its history, its citation and its batch as they were, and a
+person outside the project reads none of them. The journey saves the model
+timeout back to its earlier value. It adds about a minute and a half to a
+campaign. It does not cover a database or object-store outage, or a model
+that fails partway through an answer.
+
+**TL-TCM-009** checks that generation text stays out of the service logs.
+Five unique tokens are put into a pasted description answered in the request,
+one answered by the worker, the prompt of a saved generation, the prompt of a
+generation the model refuses, and the indexed evidence. The orchestrator then
+answers which services logged each one. The refused request's id must be
+found, which shows the scan read this run's logs, and none of the five tokens
+may be in any service's log. It needs `TL_CONTROL_DIR` and reports BLOCKED
+without it, as on the Kubernetes Job. It does not cover the logs of the
+database, the object store or the model server, or traces sent elsewhere.
+
+All four run after every journey that the pilot readiness check requires, and
+the check requires none of them.
 
 Pilot triage and advisory release evidence read existing records and create
 no report jobs. Verify those reads on the paused profile. If the profile
@@ -322,8 +403,12 @@ index. **TL-TCM-004** checks what happens to generated Drafts afterwards:
 acceptance with a correction, rejection, batch acceptance, the separate
 two-person review, activation and re-review after an edit. **TL-TCM-005**
 checks that a failed knowledge-source sync the worker can run again is
-retried, and that one it cannot run again reads `failed`. None of the four
-measures a real model: that needs an approved model lane.
+retried, and that one it cannot run again reads `failed`. **TL-TCM-006**
+checks a selected stored document with wrong-project, unavailable, stale and
+withdrawn controls, **TL-TCM-007** a typed or pasted description,
+**TL-TCM-008** the refusals when the model or the index cannot answer, and
+**TL-TCM-009** that generation text stays out of the service logs. None of
+the eight measures a real model: that needs an approved model lane.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.
 

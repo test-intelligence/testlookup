@@ -23,7 +23,9 @@ refuses.
 * Jira: Basic auth, unknown project / issue type, a summary over 255
   characters or with a newline, a description that is not a valid Atlassian
   Document, a label with a space, the removed ``/rest/api/3/search`` (410,
-  Atlassian CHANGE-2046).
+  Atlassian CHANGE-2046). ``PUT /rest/api/3/issue/{key}`` edits the summary
+  and the description under the same rules and answers 204; an unknown issue
+  is 404, and a refused edit changes nothing.
 * Slack: no text and no blocks, unknown block types, Block Kit length limits,
   a revoked webhook (404 ``no_service``).
 * Splunk (``Authorization: Bearer <splunk_token>``): ``GET
@@ -718,6 +720,47 @@ async def _get_issue(request: Request, state: FakeState) -> Response:
     return JSONResponse({"id": issue["id"], "key": issue["key"], "fields": fields})
 
 
+async def _edit_issue(request: Request, state: FakeState) -> Response:
+    """Jira's "Edit issue": the summary and the description, under the rules of a new issue."""
+    issue = state.issues.get(request.path_params["key"])
+    if issue is None:
+        return _jira_error(404, ["Issue does not exist or you do not have permission to see it."])
+    try:
+        body = await request.json()
+    except Exception:
+        return _jira_error(400, ["Unexpected character in the request body."])
+    fields = (body or {}).get("fields") if isinstance(body, dict) else None
+    if not isinstance(fields, dict) or not fields:
+        return _jira_error(400, ["Field 'fields' is required."])
+    errors: dict[str, str] = {}
+    for name in sorted(set(fields) - {"summary", "description"}):
+        errors[name] = (
+            f"Field '{name}' cannot be set. It is not on the appropriate screen, or unknown."
+        )
+    if "summary" in fields:
+        summary = fields["summary"]
+        if not isinstance(summary, str) or not summary.strip():
+            errors["summary"] = "You must specify a summary of the issue."
+        elif len(summary) > JIRA_SUMMARY_MAX:
+            errors["summary"] = f"Summary must be less than {JIRA_SUMMARY_MAX} characters."
+        elif "\n" in summary or "\r" in summary:
+            errors["summary"] = "The summary is invalid because it contains newline characters."
+    if fields.get("description") is not None:
+        problems = adf_problems(fields["description"])
+        if problems:
+            errors["description"] = (
+                "Operation value must be an Atlassian Document (see the Atlassian Document Format). "
+                + "; ".join(problems[:3])
+            )
+    if errors:
+        return _jira_error(400, errors=errors)
+    with state._lock:
+        for name in ("summary", "description"):
+            if name in fields:
+                issue["fields"][name] = fields[name]
+    return Response(status_code=204)
+
+
 async def _add_comment(request: Request, state: FakeState) -> Response:
     issue = state.issues.get(request.path_params["key"])
     if issue is None:
@@ -788,6 +831,7 @@ _JIRA_ROUTES: list[tuple[str, str, Any]] = [
     ("GET", "/rest/api/3/project/{key}/versions", _project_versions),
     ("POST", "/rest/api/3/issue", _create_issue),
     ("GET", "/rest/api/3/issue/{key}", _get_issue),
+    ("PUT", "/rest/api/3/issue/{key}", _edit_issue),
     ("POST", "/rest/api/3/issue/{key}/comment", _add_comment),
     ("GET", "/rest/api/3/search/jql", _search_jql),
     ("GET", "/rest/api/3/search", _search_removed),

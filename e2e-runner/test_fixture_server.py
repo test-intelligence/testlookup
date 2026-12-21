@@ -48,14 +48,20 @@ def origin():
         thread.join(timeout=10)
         fixture.generation_hold.update(armed=False, entered=False, until=0.0, release=None)
         fixture.semantic_index.update(until=0.0, collections={})
+        fixture.model_fault.update(mode=None, status=503, seconds=0.0, until=0.0, hits=0)
+        fixture.index_delay.update(seconds=0.0, until=0.0, hits=0)
 
 
-def chat(origin, prompt, timeout=10):
-    response = httpx.post(
-        origin + "/api/chat",
+def ask(origin, prompt, timeout=10, route="/api/chat"):
+    return httpx.post(
+        origin + route,
         json={"model": "release-fixture", "stream": False, "messages": [{"role": "user", "content": prompt}]},
         timeout=timeout,
     )
+
+
+def chat(origin, prompt, timeout=10):
+    response = ask(origin, prompt, timeout)
     assert response.status_code == 200
     return response.json()["message"]["content"]
 
@@ -160,3 +166,127 @@ def test_armed_index_serves_the_real_chroma_client(origin):
         client.get_collection("semantic_cache", embedding_function=Embedder())
     status = httpx.get(origin + "/_release/semantic-index").json()
     assert status == {"armed": True, "collections": {"knowledge_chunks__fixture": 2}}
+
+
+DESCRIBED = "Generate test cases for:\n\nREQ-31: A guest can check out without an account.\nSecond line."
+FAULT = "/_release/model-fault"
+DELAY = "/_release/semantic-index-delay"
+
+
+def test_description_without_evidence_gets_one_draft_named_after_its_first_line(origin):
+    (case,) = json.loads(chat(origin, DESCRIBED))["test_cases"]
+    assert case["title"] == "Verify REQ-31"
+    assert case["objective"] == "REQ-31: A guest can check out without an account."
+    assert "evidence_ids" not in case and case["steps"][0]["step_number"] == 1
+    # A first line that names no requirement is used as it is, cut to 80 characters.
+    (plain,) = json.loads(chat(origin, "Generate test cases for:\n\n" + "x" * 200))["test_cases"]
+    assert plain["title"] == "Verify " + "x" * 80
+    assert json.loads(chat(origin, "Generate test cases for:\n\n  \n"))["test_cases"] == []
+    # Evidence still decides a grounded prompt, and other prompts keep the generic answer.
+    assert json.loads(chat(origin, GROUNDED))["test_cases"][0]["evidence_ids"] == ["EVIDENCE-1"]
+    assert "test_cases" not in chat(origin, "Summarize this run as json")
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_model_fault_refuses_generation_prompts_only_and_counts_them(origin, status):
+    assert httpx.get(origin + FAULT).json() == {"mode": None, "hits": 0}
+    armed = httpx.post(origin + FAULT, json={"mode": "status", "status": status})
+    assert (armed.status_code, armed.json()) == (200, {"mode": "status", "hits": 0})
+    for route in ("/api/chat", "/api/generate"):
+        for prompt in (DESCRIBED, GROUNDED):
+            assert ask(origin, prompt, route=route).status_code == status
+    # Other model work is answered and not counted.
+    assert "test_cases" not in chat(origin, "Summarize this run as json")
+    assert httpx.post(origin + "/api/embed", json={"input": ["a"]}).status_code == 200
+    assert httpx.get(origin + "/api/tags").status_code == 200
+    assert httpx.get(origin + FAULT).json() == {"mode": "status", "hits": 4}
+    # Cleared: the count stays readable and the next generation is answered.
+    assert httpx.delete(origin + FAULT).json() == {"mode": None, "hits": 4}
+    assert json.loads(chat(origin, DESCRIBED))["test_cases"]
+    assert httpx.get(origin + FAULT).json() == {"mode": None, "hits": 4}
+    # Arming again starts a new count.
+    assert httpx.post(origin + FAULT, json={"mode": "malformed"}).json() == {"mode": "malformed", "hits": 0}
+
+
+def test_model_fault_stalls_then_answers_and_malformed_answers_without_cases(origin):
+    assert httpx.post(origin + FAULT, json={"mode": "stall", "seconds": 0.6}).json() == {"mode": "stall", "hits": 0}
+    started = time.monotonic()
+    late = json.loads(chat(origin, GROUNDED))
+    assert time.monotonic() - started >= 0.6
+    assert late["test_cases"][0]["evidence_ids"] == ["EVIDENCE-1"]
+    # A caller that gives up first is not answered at all.
+    with pytest.raises(httpx.ReadTimeout):
+        ask(origin, DESCRIBED, timeout=0.2)
+    started = time.monotonic()
+    assert "test_cases" not in chat(origin, "Summarize this run as json")
+    assert time.monotonic() - started < 0.5
+    assert httpx.get(origin + FAULT).json() == {"mode": "stall", "hits": 2}
+
+    assert httpx.post(origin + FAULT, json={"mode": "malformed"}).json() == {"mode": "malformed", "hits": 0}
+    for prompt in (DESCRIBED, GROUNDED):
+        answer = chat(origin, prompt)
+        assert "{" not in answer and answer
+    assert httpx.delete(origin + FAULT).json() == {"mode": None, "hits": 2}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {}, {"mode": "status", "status": 200}, {"mode": "status", "status": 404}, {"mode": "status", "status": "503"},
+        {"mode": "stall"}, {"mode": "stall", "seconds": 0}, {"mode": "stall", "seconds": 61},
+        {"mode": "stall", "seconds": True}, {"mode": "stall", "seconds": "5"}, {"mode": "other"}, [], "status",
+    ],
+)
+def test_unknown_model_fault_is_refused_and_changes_nothing(origin, body):
+    httpx.post(origin + FAULT, json={"mode": "malformed"})
+    refused = httpx.post(origin + FAULT, json=body)
+    assert (refused.status_code, refused.json()) == (422, {"error": "unknown model fault"})
+    assert httpx.post(origin + FAULT, content=b"not json").status_code == 422
+    assert httpx.get(origin + FAULT).json() == {"mode": "malformed", "hits": 0}
+
+
+def test_abandoned_model_fault_and_index_delay_clear_themselves(origin, monkeypatch):
+    monkeypatch.setattr(fixture, "FAULT_SECONDS", 0.2)
+    httpx.post(origin + FAULT, json={"mode": "status", "status": 503})
+    httpx.post(origin + DELAY, json={"seconds": 30})
+    assert ask(origin, DESCRIBED).status_code == 503
+    time.sleep(0.3)
+    assert json.loads(chat(origin, DESCRIBED))["test_cases"]
+    assert httpx.get(origin + FAULT).json() == {"mode": None, "hits": 1}
+    assert httpx.get(origin + DELAY).json() == {"seconds": 0.0, "hits": 0}
+
+
+def test_index_delay_holds_knowledge_queries_only(origin):
+    root = origin + fixture.INDEX_ROOT + "/collections"
+    httpx.post(origin + "/_release/semantic-index")
+    ids = {}
+    for name in ("knowledge_chunks__fixture", "other_feature"):
+        ids[name] = httpx.post(root, json={"name": name}).json()["id"]
+        httpx.post(f"{root}/{ids[name]}/upsert", json={"ids": ["v1"], "documents": ["REQ-1"], "metadatas": [{"a": 1}]})
+
+    def query(name, timeout=10):
+        started = time.monotonic()
+        found = httpx.post(f"{root}/{ids[name]}/query", json={"query_embeddings": [[0.1]], "n_results": 5},
+                           timeout=timeout)
+        return found.json()["ids"], time.monotonic() - started
+
+    for body in ({}, {"seconds": 0}, {"seconds": 61}, {"seconds": True}, {"seconds": "5"}, []):
+        refused = httpx.post(origin + DELAY, json=body)
+        assert (refused.status_code, refused.json()) == (422, {"error": "unknown index delay"})
+    assert httpx.post(origin + DELAY, json={"seconds": 0.6}).json() == {"seconds": 0.6, "hits": 0}
+    found, took = query("knowledge_chunks__fixture")
+    assert found == [["v1"]] and took >= 0.6
+    # Writes, counts and other collections are not delayed.
+    started = time.monotonic()
+    assert query("other_feature")[0] == [[]]
+    assert httpx.get(f"{root}/{ids['knowledge_chunks__fixture']}/count").json() == 1
+    assert time.monotonic() - started < 0.5
+    with pytest.raises(httpx.ReadTimeout):
+        query("knowledge_chunks__fixture", timeout=0.2)
+    assert httpx.get(origin + DELAY).json() == {"seconds": 0.6, "hits": 2}
+    assert httpx.delete(origin + DELAY).json() == {"seconds": 0.0, "hits": 2}
+    found, took = query("knowledge_chunks__fixture")
+    assert found == [["v1"]] and took < 0.5
+    # Arming again starts a new count.
+    assert httpx.post(origin + DELAY, json={"seconds": 0.6}).json() == {"seconds": 0.6, "hits": 0}
+    assert httpx.delete(origin + DELAY).json() == {"seconds": 0.0, "hits": 0}

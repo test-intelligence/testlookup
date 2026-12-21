@@ -6,6 +6,10 @@ request file into a control directory shared with the orchestrator. The
 orchestrator freezes or thaws only this run's ``worker`` container and answers
 with an acknowledgement file. The test proceeds on the acknowledgement, never
 on elapsed time, and the orchestrator restores the worker when it exits.
+
+The same handshake answers one question about the stack's service logs: which
+services logged a given token. The answer names services only. No log line
+leaves the orchestrator.
 """
 
 import json
@@ -18,14 +22,34 @@ import time
 import uuid
 
 ENVIRONMENT = "TL_CONTROL_DIR"
-ACTIONS = ("hold", "release")
-REQUEST = re.compile(r"(hold|release)-([0-9a-f]{32})\.request")
+ACTIONS = ("hold", "release", "scan")
+REQUEST = re.compile(r"(hold|release|scan)-([0-9a-f]{32})\.request")
+#: A token a release test may ask about: plain text, never a pattern.
+NEEDLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{7,119}")
+MAX_NEEDLES = 16
 
 
 def _write(path, payload):
     pending = path.with_name(path.name + ".tmp")
     pending.write_text(json.dumps(payload), encoding="utf-8")
     pending.replace(path)
+
+
+def services_holding(lines, needles):
+    """Which services logged each needle, from Compose's ``service | line`` output.
+
+    Returns names only: ``{needle: [service, ...]}``, an empty list for a
+    needle no service logged.
+    """
+    found = {needle: set() for needle in needles}
+    for line in lines:
+        service, separator, body = line.partition(" | ")
+        if not separator:
+            continue
+        for needle in needles:
+            if needle in body:
+                found[needle].add(service.strip())
+    return {needle: sorted(names) for needle, names in found.items()}
 
 
 class FrozenWorker:
@@ -75,12 +99,17 @@ class FrozenWorker:
 
 
 class BarrierServer:
-    """Orchestrator side. ``stop`` and ``start`` act on the owned worker only."""
+    """Orchestrator side. ``stop`` and ``start`` act on the owned worker only.
 
-    def __init__(self, directory, *, stop, start, interval=0.1):
+    ``scan(needles)`` reads the owned stack's service logs and returns
+    ``services_holding`` for them. Without it a scan request is refused.
+    """
+
+    def __init__(self, directory, *, stop, start, scan=None, interval=0.1):
         self.directory = Path(directory)
         self._stop_worker = stop
         self._start_worker = start
+        self._scan = scan
         self._interval = interval
         self._finished = threading.Event()
         self._thread = threading.Thread(target=self._serve, daemon=True)
@@ -120,11 +149,28 @@ class BarrierServer:
                 elif action == "release" and self.held:
                     self._start_worker()
                     self.held = False
+                elif action == "scan":
+                    answer["found"] = self._services_holding(request)
             except Exception as error:  # noqa: BLE001 - report the type, never engine output
                 answer = {"action": action, "ok": False, "error": type(error).__name__}
             answer["held"] = self.held
             _write(request.with_suffix(".ack"), answer)
             request.unlink()
+
+
+    def _services_holding(self, request):
+        if self._scan is None:
+            raise NotImplementedError("This orchestrator reads no service logs")
+        needles = json.loads(request.read_text(encoding="utf-8")).get("needles")
+        if (
+            not isinstance(needles, list)
+            or not 1 <= len(needles) <= MAX_NEEDLES
+            or not all(isinstance(needle, str) and NEEDLE.fullmatch(needle) for needle in needles)
+        ):
+            raise ValueError("A scan names 1 to 16 plain tokens")
+        found = self._scan(tuple(needles))
+        # Service names only, whatever the reader returned.
+        return {needle: sorted(str(name) for name in found.get(needle, ())) for needle in needles}
 
 
 class WorkerBarrier:
@@ -142,11 +188,11 @@ class WorkerBarrier:
             return None
         return cls(directory)
 
-    def _call(self, action):
+    def _call(self, action, **payload):
         if action not in ACTIONS:
             raise ValueError("Unknown barrier action")
         name = f"{action}-{uuid.uuid4().hex}"
-        _write(self.directory / (name + ".request"), {"action": action})
+        _write(self.directory / (name + ".request"), {"action": action, **payload})
         acknowledgement = self.directory / (name + ".ack")
         deadline = time.monotonic() + self.timeout
         while not acknowledgement.is_file():
@@ -169,3 +215,11 @@ class WorkerBarrier:
         if answer["held"] is not False:
             raise RuntimeError("Worker release was not applied")
         return answer
+
+    def services_logging(self, needles):
+        """Which of the stack's services logged each token: ``{token: [service, ...]}``."""
+        needles = list(needles)
+        found = self._call("scan", needles=needles).get("found")
+        if not isinstance(found, dict) or set(found) != set(needles):
+            raise RuntimeError("Log scan was not answered for every token")
+        return found

@@ -14,7 +14,7 @@ import uuid
 import yaml
 from evidence import attach_logs
 from fakes_config import configure as configure_fixtures
-from worker_barrier import ENVIRONMENT as CONTROL_ENVIRONMENT, BarrierServer, FrozenWorker
+from worker_barrier import ENVIRONMENT as CONTROL_ENVIRONMENT, BarrierServer, FrozenWorker, services_holding
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "release"))
@@ -196,9 +196,17 @@ def main():
 
         frozen = FrozenWorker(args.engine, invoke, args.startup_timeout)
 
+        def scan_logs(needles):
+            """Which of this stack's application services logged each token."""
+            result = invoke(
+                "logs", "--no-color", "backend", "worker", "worker-children",
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            return services_holding(result.stdout.splitlines(), needles)
+
         def worker_barrier(control):
-            """Serve hold/release requests for this run's ingestion worker only."""
-            return BarrierServer(control, stop=frozen.hold, start=frozen.release)
+            """Serve this run's requests: hold or release its ingestion worker, scan its logs."""
+            return BarrierServer(control, stop=frozen.hold, start=frozen.release, scan=scan_logs)
 
         try:
             invoke(

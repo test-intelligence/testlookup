@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from worker_barrier import BarrierServer, FrozenWorker, WorkerBarrier
+from worker_barrier import BarrierServer, FrozenWorker, WorkerBarrier, services_holding
 
 
 class Worker:
@@ -197,6 +197,111 @@ def test_barrier_holds_and_restores_a_frozen_worker(tmp_path):
 
 def test_orchestrator_freezes_the_worker_and_thaws_before_removal():
     source = (Path(__file__).parent / "ephemeral.py").read_text(encoding="utf-8")
-    assert "BarrierServer(control, stop=frozen.hold, start=frozen.release)" in source
+    assert "BarrierServer(control, stop=frozen.hold, start=frozen.release, scan=scan_logs)" in source
+    # The scan reads the three application services' logs and passes on names only.
+    assert '"logs", "--no-color", "backend", "worker", "worker-children",' in source
+    assert "return services_holding(result.stdout.splitlines(), needles)" in source
     assert '"stop"' not in source
     assert source.index("frozen.thaw(check=False)") < source.index('invoke("down"')
+
+
+LOGS = [
+    "backend-1  | request_id=11111111-2222-3333-4444-555555555555 status=503 reason=model_unavailable",
+    "worker-1   | task received 11111111-2222-3333-4444-555555555555",
+    "worker-1   | pasted-text-canary-0001 was written here",
+    "a line with no service prefix and pasted-text-canary-0001",
+    "backend-1  | plain | body | with separators and evidence-canary-0002",
+]
+
+
+def test_services_holding_names_services_and_never_returns_a_line():
+    found = services_holding(
+        LOGS, ("11111111-2222-3333-4444-555555555555", "pasted-text-canary-0001", "evidence-canary-0002", "absent-token"),
+    )
+    assert found == {
+        "11111111-2222-3333-4444-555555555555": ["backend-1", "worker-1"],
+        "pasted-text-canary-0001": ["worker-1"],
+        "evidence-canary-0002": ["backend-1"],
+        "absent-token": [],
+    }
+    # A token is plain text, not a pattern, and a service name is not searched.
+    assert services_holding(LOGS, ("status=5.3", "backend-1")) == {"status=5.3": [], "backend-1": []}
+
+
+def test_scan_is_answered_with_service_names_only(tmp_path, worker):
+    asked = []
+
+    def scan(needles):
+        asked.append(needles)
+        return services_holding(LOGS, needles)
+
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start, scan=scan, interval=0.01):
+        barrier = WorkerBarrier(tmp_path, timeout=5, interval=0.01)
+        found = barrier.services_logging(["pasted-text-canary-0001", "absent-token"])
+    assert found == {"pasted-text-canary-0001": ["worker-1"], "absent-token": []}
+    assert asked == [("pasted-text-canary-0001", "absent-token")]
+    # A scan neither holds nor releases the worker.
+    assert worker.events == []
+    (acknowledgement,) = tmp_path.glob("*.ack")
+    answer = json.loads(acknowledgement.read_text(encoding="utf-8"))
+    assert answer == {"action": "scan", "ok": True, "held": False, "found": found}
+    assert "was written here" not in acknowledgement.read_text(encoding="utf-8")
+
+
+def test_scan_keeps_a_held_worker_held(tmp_path, worker):
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start,
+                       scan=lambda needles: services_holding(LOGS, needles), interval=0.01):
+        barrier = WorkerBarrier(tmp_path, timeout=5, interval=0.01)
+        barrier.hold()
+        assert barrier.services_logging(["evidence-canary-0002"]) == {"evidence-canary-0002": ["backend-1"]}
+        assert worker.events == ["stop"]
+        barrier.release()
+    assert worker.events == ["stop", "start"]
+
+
+@pytest.mark.parametrize(
+    "needles",
+    [
+        [], ["short"], ["has space in it"], ["pattern.*here"], ["a" * 121], [12345678], "pasted-text-canary-0001",
+        ["token-number-%04d" % number for number in range(17)], ["-starts-with-a-dash"], [""], None,
+    ],
+)
+def test_scan_refuses_anything_but_a_few_plain_tokens(tmp_path, worker, needles):
+    read = []
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start,
+                       scan=lambda asked: read.append(asked) or {}, interval=0.01):
+        with pytest.raises(RuntimeError, match="ValueError|TypeError|AttributeError"):
+            WorkerBarrier(tmp_path, timeout=5, interval=0.01)._call("scan", needles=needles)
+    assert read == []
+
+
+def test_scan_without_a_log_reader_is_refused(tmp_path, worker):
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start, interval=0.01):
+        with pytest.raises(RuntimeError, match="NotImplementedError"):
+            WorkerBarrier(tmp_path, timeout=5, interval=0.01).services_logging(["pasted-text-canary-0001"])
+    assert worker.events == []
+
+
+def test_failed_scan_is_reported_without_log_output(tmp_path, worker):
+    def scan(_needles):
+        raise ConnectionError("private log line with pasted-text-canary-0001")
+
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start, scan=scan, interval=0.01):
+        with pytest.raises(RuntimeError, match="ConnectionError") as failure:
+            WorkerBarrier(tmp_path, timeout=5, interval=0.01).services_logging(["pasted-text-canary-0001"])
+    assert "private" not in str(failure.value)
+    (acknowledgement,) = tmp_path.glob("*.ack")
+    assert "private" not in acknowledgement.read_text(encoding="utf-8")
+
+
+def test_scan_answer_must_cover_every_token(tmp_path, worker, monkeypatch):
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start,
+                       scan=lambda needles: {needles[0]: ["backend-1", 7]}, interval=0.01):
+        barrier = WorkerBarrier(tmp_path, timeout=5, interval=0.01)
+        # A reader that answers for fewer tokens is completed with "no service".
+        assert barrier.services_logging(["pasted-text-canary-0001", "absent-token"]) == {
+            "pasted-text-canary-0001": ["7", "backend-1"], "absent-token": [],
+        }
+        monkeypatch.setattr(barrier, "_call", lambda action, **payload: {"found": {"other": []}})
+        with pytest.raises(RuntimeError, match="every token"):
+            barrier.services_logging(["pasted-text-canary-0001"])
