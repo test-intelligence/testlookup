@@ -39,6 +39,7 @@ vulnerabilities:
   #    resources/app tree), as the image scan reported them on 2026-12-08 (CI run 48145116669):
   #    47 findings, 44 ids. None can be fixed from this repository. 42 of the ids were accepted for
   #    the 16.3.0 binary before; the two not seen there are tar CVE-2026-140118 and CVE-2026-140119.
+  #    A 45th id, plist CVE-2026-124078, was added on 2026-12-22 (see its entry).
   #    Every entry is scoped to that one directory: the same id anywhere else (another image, a
   #    lockfile, a later Cypress) still fails the scan. scripts/test_ci_security.py ties the path to
   #    the Cypress version e2e-runner/reporters/js/package-lock.json installs, so a Cypress bump
@@ -82,6 +83,14 @@ vulnerabilities:
       paths: ["opt/cypress/16.5.0/Cypress/resources/app/**"]}
   # http-proxy-middleware
   - {id: CVE-2026-140102, statement: *cypress-bundle, expired_at: 2027-01-07,
+      paths: ["opt/cypress/16.5.0/Cypress/resources/app/**"]}
+  # plist 3.1.0. Added 2026-12-22 (CI run 51144573205): the advisory reached the scanner's database
+  #   that day, and the binary did not change. Accepted on the same grounds as the rest of the block.
+  #   What the advisory describes is also absent: it is about parseBinary, which plist gained in 5.0.0,
+  #   and the bundled 3.1.0 holds an XML parser and a builder only. Cypress calls plist.parse in one
+  #   place, to read a local browser's Info.plist on macOS. No Cypress release moves the package yet:
+  #   16.5.1 and 16.6.0 bundle the same 3.1.0.
+  - {id: CVE-2026-124078, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.5.0/Cypress/resources/app/**"]}
   # tar
   - {id: CVE-2026-140118, statement: *cypress-bundle, expired_at: 2027-01-07,
