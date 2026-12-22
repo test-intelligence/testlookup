@@ -22,6 +22,8 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Fixed
 
+- Test case review: the role that decides a review action is now the one a person holds in the case's project, where it is lower than their role on the instance. A QA lead of the instance who was a tester in a project could claim a review there, withdraw another person's review request, retire a case and approve their own case, and a QA engineer of the instance who was a tester in a project could claim a review. A QA lead of the instance who only viewed a project was offered review actions on the case page that the server then refused. They are now refused as a tester is, and are offered only what their project role may do. Nothing changes for a person whose two roles are the same, for a person whose project role is the higher one (the instance role already decided), or for an administrator of the instance. This is the rule the guides already state ("the lower of the two decides"); the review lifecycle read the instance role alone.
+
 - Optional Ollama image updated to 0.40.25 to incorporate upstream Go 1.26.12 and golang.org/x/net 0.64.0 security fixes; all deployment and release inventories remain aligned.
 
 - Restore API HTTP server spans and access-log trace correlation when OpenTelemetry is enabled. The application now resolves the instrumented FastAPI class after tracing setup rather than retaining the original class.
