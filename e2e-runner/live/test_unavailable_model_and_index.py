@@ -35,6 +35,8 @@ MODEL_STALL = 25
 MODEL_SLOW = 2
 #: A refusal that waited for no timeout is back well inside this.
 PROMPT = 15
+#: How long the log scan waits for the engine's log to hold the journey's last request.
+LOG_WAIT = 60
 #: ``KNOWLEDGE_RETRIEVAL_TIMEOUT_SECONDS`` as the product ships it.
 INDEX_BOUND = 30
 INDEX_STALL = 50
@@ -232,21 +234,30 @@ def test_generation_logs_hold_no_pasted_text_prompt_or_evidence(project, role_cl
     finally:
         receiver.delete(MODEL_FAULT)
 
-    # The stored cases keep the text they came from.
-    listed = call(owner, "GET", CASES, params={"project_id": project_id})
-    assert listed["total"] == 3
+    # The stored cases keep the text they came from. This is the journey's last
+    # request to the product.
+    listed = owner.get(CASES, params={"project_id": project_id})
+    assert listed.status_code == 200, listed.status_code
+    assert listed.json()["total"] == 3
+    last_request = listed.headers.get("x-request-id")
+    assert last_request, "The last request carried no request id"
+    request_id = refusal.headers.get("x-request-id")
+    assert request_id, "The refused request carried no request id"
+    assert request_id != last_request
 
     # The orchestrator answers which services logged each token, by name only.
     # This stack runs the product's development profile, in which the database
     # driver echoes every statement and its values into the service log. That
     # echo is read apart from every other line.
-    request_id = refusal.headers.get("x-request-id")
-    assert request_id, "The refused request carried no request id"
     tokens = [pasted, queued_text, prompt, refused_prompt, evidence]
-    found = barrier.services_logging([request_id, *tokens], lines="other")
-    # The refused request's id is in those lines, so the scan read this run's
-    # services. One assertion a token: the report names the line that failed.
-    assert found[request_id], "The log scan did not see the refused request"
+    # A line reaches the engine's log a moment after its service wrote it, so
+    # the scan is repeated until it holds the last request's own line. It has
+    # then read the backend's log past every request above.
+    found = barrier.services_logging_after(last_request, [request_id, *tokens], lines="other", seconds=LOG_WAIT)
+    assert found[last_request], "The log scan did not reach the journey's last request"
+    # The refusal left its request id in a line of its own. One assertion a
+    # token: the report names the line that failed.
+    assert found[request_id], "The refused request left no line outside the statement echo"
     assert found[pasted] == [], "A service logged the pasted text"
     assert found[queued_text] == [], "A service logged the pasted text the worker answered"
     assert found[prompt] == [], "A service logged the prompt"

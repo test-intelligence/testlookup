@@ -14,6 +14,10 @@ leaves the orchestrator.
 The disposable stack runs the product's development profile, in which the
 database driver echoes every statement and its values into the service log. A
 scan can read every line, only that echo, or every line but that echo.
+
+A line reaches the engine's log a moment after its service wrote it. A test
+that has just made a request names a token from that request's own log line,
+and the scan is repeated until the lines read hold it.
 """
 
 import json
@@ -246,3 +250,21 @@ class WorkerBarrier:
         if not isinstance(found, dict) or set(found) != set(needles):
             raise RuntimeError("Log scan was not answered for every token")
         return found
+
+    def services_logging_after(self, marker, needles, lines="all", *, seconds=60, pause=1):
+        """A scan of the lines asked for that has read as far as ``marker``.
+
+        A line reaches the engine's log a moment after its service wrote it, so
+        a scan made straight after a request can miss that request's lines.
+        ``marker`` is a token a service wrote after everything the caller asks
+        about. The scan is repeated until it shows ``marker`` or ``seconds``
+        have passed. The last answer is returned either way, ``marker`` among
+        its tokens, and the caller asserts on it.
+        """
+        needles = [marker, *needles]
+        deadline = time.monotonic() + seconds
+        while True:
+            found = self.services_logging(needles, lines)
+            if found[marker] or time.monotonic() >= deadline:
+                return found
+            time.sleep(pause)

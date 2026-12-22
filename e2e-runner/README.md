@@ -332,9 +332,12 @@ Five unique tokens are put into a pasted description answered in the request,
 one answered by the worker, the prompt of a saved generation, the prompt of a
 generation the model refuses, and the indexed evidence. The orchestrator then
 answers which services logged each one, reading the statement echo apart from
-every other line. In the other lines the refused request's id must be found,
-which shows the scan read this run's logs, and none of the five tokens may
-be. In the statement echo the pasted text the backend stored must be found,
+every other line. A line reaches the engine's log a moment after its service
+wrote it, so the scan is repeated, for up to a minute, until the other lines
+hold the id of the journey's last request: the scan has then read the
+backend's log past every request before it. In those lines the refused
+request's id must be found, and none of the five tokens may be. In the
+statement echo the pasted text the backend stored must be found,
 which shows the scan finds a token that is there. The echo exists because
 this stack runs the development profile (`APP_ENV=development`); a staging or
 production install does not write it, which

@@ -300,6 +300,71 @@ def test_scan_reads_the_kind_of_line_asked_for(tmp_path, worker):
     assert asked == ["other", "statement_echo", "all"]
 
 
+LATE = "11111111-2222-3333-4444-555555555555"
+NOT_YET = [line for line in LOGS if LATE not in line]
+
+
+class Clock:
+    """The barrier module's clock for one test: time passes only in a pause."""
+
+    def __init__(self):
+        self.now, self.pauses = 100.0, []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.pauses.append(seconds)
+        self.now += seconds
+
+
+def test_scan_is_repeated_until_the_lines_read_hold_the_marker(tmp_path, worker):
+    asked = []
+
+    def scan(needles, kind):
+        asked.append((needles, kind))
+        return services_holding(LOGS if len(asked) >= 3 else NOT_YET, needles, kind)
+
+    with BarrierServer(tmp_path, stop=worker.stop, start=worker.start, scan=scan, interval=0.01):
+        barrier = WorkerBarrier(tmp_path, timeout=5, interval=0.01)
+        found = barrier.services_logging_after(LATE, ["stored-text-canary-0003"], lines="other", seconds=10, pause=0.01)
+    # The answer is the scan that showed the marker, and it is for the lines asked for.
+    assert found == {LATE: ["backend-1", "worker-1"], "stored-text-canary-0003": []}
+    assert asked == [((LATE, "stored-text-canary-0003"), "other")] * 3
+    assert worker.events == []
+
+
+def test_scan_that_holds_the_marker_at_once_is_made_once(monkeypatch, tmp_path):
+    barrier, clock, asked = WorkerBarrier(tmp_path), Clock(), []
+
+    def scanned(needles, lines="all"):
+        asked.append((needles, lines))
+        return services_holding(LOGS, needles, lines)
+
+    monkeypatch.setattr("worker_barrier.time", clock)
+    monkeypatch.setattr(barrier, "services_logging", scanned)
+    found = barrier.services_logging_after(LATE, ["absent-token"])
+    assert found == {LATE: ["backend-1", "worker-1"], "absent-token": []}
+    assert (asked, clock.pauses) == ([([LATE, "absent-token"], "all")], [])
+
+
+def test_scan_gives_up_on_a_marker_no_line_holds(monkeypatch, tmp_path):
+    barrier, clock, asked = WorkerBarrier(tmp_path), Clock(), []
+
+    def scanned(needles, lines="all"):
+        asked.append(lines)
+        assert len(asked) <= 50, "The scan went on past its time"
+        return services_holding(NOT_YET, needles, lines)
+
+    monkeypatch.setattr("worker_barrier.time", clock)
+    monkeypatch.setattr(barrier, "services_logging", scanned)
+    found = barrier.services_logging_after(LATE, ["pasted-text-canary-0001"], lines="other", seconds=10, pause=4)
+    # The last answer comes back with the marker unseen, for the caller to assert on.
+    assert found == {LATE: [], "pasted-text-canary-0001": ["worker-1"]}
+    # Scans at 0, 4 and 8 seconds, and the one at 12 that finds the time is up.
+    assert (asked, clock.pauses) == (["other"] * 4, [4, 4, 4])
+
+
 def test_scan_keeps_a_held_worker_held(tmp_path, worker):
     with BarrierServer(tmp_path, stop=worker.stop, start=worker.start,
                        scan=lambda needles, kind: services_holding(LOGS, needles, kind), interval=0.01):
