@@ -102,7 +102,7 @@ def _db_with_nothing_stored():
 
 
 async def _buffer_rows(redis=None, *, get_redis=None, status=None, suite=None):
-    from app.services.runs_service import _live_buffer_rows
+    import app.services.runs_service as rs
 
     patched = (
         patch("app.db.redis_client.get_redis", side_effect=get_redis)
@@ -110,7 +110,7 @@ async def _buffer_rows(redis=None, *, get_redis=None, status=None, suite=None):
         else patch("app.db.redis_client.get_redis", return_value=redis)
     )
     with patched:
-        return await _live_buffer_rows(RUN_ID, status, suite)
+        return await rs._live_buffer_rows(RUN_ID, status, suite)
 
 
 async def _call(entries, *, page=1, size=50, status=None, suite=None):
@@ -352,13 +352,10 @@ def test_list_run_test_cases_fallback_is_a_redis_read_not_celery_dispatch():
     asyncio event loop (synchronous broker call) and caused a
     120000ms axios timeout. Pin that the list path never dispatches
     Celery and routes through the buffer helper instead."""
-    from app.services.runs_service import (
-        _live_buffer_rows,
-        list_run_test_cases,
-    )
+    import app.services.runs_service as rs
 
-    list_src = inspect.getsource(list_run_test_cases)
-    buf_src = inspect.getsource(_live_buffer_rows)
+    list_src = inspect.getsource(rs.list_run_test_cases)
+    buf_src = inspect.getsource(rs._live_buffer_rows)
     combined = list_src + buf_src
 
     assert "apply_async" not in combined, (
