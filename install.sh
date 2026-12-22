@@ -261,7 +261,7 @@ verify_release_provenance() {  # verify_release_provenance <staging-dir>
       mongo) expected="mongo:7" ;;
       versitygw) expected="ghcr.io/versity/versitygw:v1.12.0" ;;
       busybox) expected="busybox:1.36" ;;
-      ollama) expected="ollama/ollama:0.40.21" ;;
+      ollama) expected="ollama/ollama:0.40.25" ;;
       chroma) expected="chromadb/chroma:1.5.9" ;;
     esac
     digest="${ref##*@}"

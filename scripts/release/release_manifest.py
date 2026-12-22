@@ -62,7 +62,7 @@ EXPECTED_SOURCE_NAMES = {
     "mongo": "mongo:7",
     "versitygw": "ghcr.io/versity/versitygw:v1.12.0",
     "busybox": "busybox:1.36",
-    "ollama": "ollama/ollama:0.40.21",
+    "ollama": "ollama/ollama:0.40.25",
     "chroma": "chromadb/chroma:1.5.9",
 }
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
