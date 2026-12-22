@@ -43,8 +43,8 @@ async def test_anomaly_decision_releases_read_connection_and_preserves_baseline_
         await read(db, "baseline")
         return baseline, prior, prior[0] if prior else None
 
-    async def failure_read(db, _current_id, previous_id):
-        assert previous_id == prior[0]
+    async def failure_read(db, _current_id, previous_id, older_id=None):
+        assert (previous_id, older_id) == (prior[0], prior[1])
         await read(db, "failure_diff")
         return {"new": [], "reopened": [], "persistent": []}
 
