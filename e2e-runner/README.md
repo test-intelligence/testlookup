@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 46 case IDs across them: 24 P0 and 22 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 81 cases: 59 P0 and 22 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 48 case IDs across them: 24 P0 and 24 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 83 cases: 59 P0 and 24 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -198,6 +198,24 @@ confirm a queue write inside its limit. Without that directory the case reports
 BLOCKED. During the operator rehearsal on the pilot profile, record the same
 observations with the profile's own controls.
 
+**TL-CLI-007** uses the same hold and asks who else may act on the paused
+upload. One project key sends a report while the worker is held. The lead, a
+QA engineer and a viewer of the project each read the same pending receipt. A
+signed-in tester outside the project is refused it, and a task that does not
+exist answers 404, so the two are told apart. The key is then revoked and is
+refused a new upload, the receipt and a resume. The viewer and the tester are
+refused the resume (`POST ingest/uploads/{task}/retry`), which needs the role
+that may upload. The engineer, who did not send the upload, resumes it while
+it is still held and is answered with the original task and run. After the
+release the receipt settles on that run, stored once although the task was
+queued twice, and a resume of the settled upload starts nothing. A key issued
+afterwards for the same person sends the original request again and gets the
+first receipt, a changed request under the same `Idempotency-Key` gets 409,
+and the project holds one run for the build. It runs after every journey the
+pilot readiness check requires, and the check does not require it. It does
+not cover a resume by a key, a receipt whose stored report has expired, a
+second key that belongs to another person, or the CLI.
+
 For grounded generation, hold the synthetic model response until the pause is
 effective for the pilot project. Confirm a fresh request is refused, then
 release the original response. Read the resulting Draft and its saved citations
@@ -253,6 +271,33 @@ about a minute to a campaign. It runs after TL-TCM-003 and TL-TCM-002, and the
 pilot readiness check does not require it. It does not cover a source that
 fails on every retry (that takes more than 15 minutes), a failure after the
 fetch, or Confluence and URL sources.
+
+**TL-TCM-010** reads what the three pilot workflows stored, before and after a
+pause. It gives one project an analysis that a project hint classified (no
+model is called for it) with a person's correction, a release whose one build
+was uploaded by a project key and whose decision the lead recorded, a
+comparison of two runs, and one grounded Draft with its citation, made the
+way TL-TCM-003 makes it. It takes eleven reads as a project member: the
+stored analysis, the triage evidence of the same test in a later run, the
+release decision, its advisory evidence, the run comparison, the uploaded
+run's tests, and the Draft with its citations, history, batch and coverage.
+The pause is grounded generation switched off for the project and the key
+revoked. A fresh generation is then refused with 503 and a fresh upload with
+401. Each of the eleven reads must answer exactly as it did, read twice. A
+viewer of the project reads the decision, the evidence, the Draft and its
+citation. A signed-in tester outside the project is refused each read and
+given only a `detail`; the two analysis reads refuse a tester for the role
+alone, so the engineer's removal below is the check of the project there.
+The project must hold the same runs, cases, analysis,
+correction and decision as before, and the failure that was never analysed
+must still have no analysis, so no read wrote one. A manual case written
+during the pause is then sent for review by its author and claimed and
+approved by the lead, and the generated Draft is unchanged by it. Last, the
+engineer who read the records is removed from the project and is refused
+each of the eleven reads, then added back. It runs after every journey the
+pilot readiness check requires, and the check does not require it. It does
+not cover the browser, legacy report generation, a release decision or a
+Draft made by a real model, or a pause made by any other switch.
 
 Pilot triage and advisory release evidence read existing records and create
 no report jobs. Verify those reads on the paused profile. If the profile
@@ -323,7 +368,10 @@ acceptance with a correction, rejection, batch acceptance, the separate
 two-person review, activation and re-review after an edit. **TL-TCM-005**
 checks that a failed knowledge-source sync the worker can run again is
 retried, and that one it cannot run again reads `failed`. None of the four
-measures a real model: that needs an approved model lane.
+measures a real model: that needs an approved model lane. **TL-CLI-007**
+checks who else in the project may read, resume and replay an upload whose
+key was revoked while it was pending. **TL-TCM-010** checks that stored
+triage, release and Draft records read the same after a pause.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.
 

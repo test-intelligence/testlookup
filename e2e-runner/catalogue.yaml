@@ -432,6 +432,32 @@
     "oracle": "With this run's ingestion worker held by an acknowledged request, the accepted receipt reads pending before and after the key is revoked. Revocation denies a new upload and the receipt through that project key. After the acknowledged release, the authorized project reader follows the same receipt to the original persisted run."
   },
   {
+    "id": "TL-CLI-007",
+    "title": "A paused upload is read, resumed and replayed by others in its project",
+    "journey": "J02",
+    "priority": "P1",
+    "role": "QA_LEAD + QA_ENGINEER + VIEWER + TESTER + ADMIN",
+    "area": "ingestion",
+    "layer": "API",
+    "use_case": "UC-002",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "With this run's ingestion worker held, one upload sent by a project key is accepted and its receipt reads pending. The lead, an engineer and a viewer of the project read the same receipt. A signed-in person outside the project is refused it, and an unknown task is told apart from one that is not theirs. The key is revoked: it is refused a new upload, the receipt and a resume. A viewer and the outsider are refused the resume. An engineer who did not send the upload resumes it while it is held and is answered with the original task and run. After the release the receipt settles on that run, stored once although the task was queued twice. A resume of the settled upload starts nothing. A key issued afterwards replays the original request and is answered with the first receipt, a changed request under the same idempotency key is refused, and the project holds one run."
+  },
+  {
+    "id": "TL-TCM-010",
+    "title": "Stored triage, release and Draft records read the same after a pause",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "QA_LEAD + QA_ENGINEER + VIEWER + TESTER + ADMIN",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "One project holds an analysis a project hint classified with a person's correction, a release with a recorded decision over one build uploaded by a project key, a comparison of two runs, and one grounded Draft with its citation. Eleven stored reads are taken as a project member. Grounded generation is then switched off for the project and the key is revoked: a fresh generation and a fresh upload are refused. Each of the eleven reads answers as it did, read twice. A viewer of the project reads the decision and the Draft. A signed-in person outside the project is refused each read and given no part of a record. The project holds the same runs, cases, analysis, correction and decision as before, and the failure that was never analysed still has no analysis. A manual case written during the pause is reviewed and approved by a second person. The engineer who read the records, once removed from the project, is refused each of them."
+  },
+  {
     "id": "TL-MCP-002",
     "title": "Candidate stdio health tool agrees with backend",
     "journey": "J13",

@@ -209,6 +209,61 @@ def test_the_spine_key_reads_the_verdict_of_its_run(cli):
     assert all(missing is None for *_, missing in requests)
 
 
+def requests_sent_as(relative, client):
+    """Each ``<client>.<method>(<first argument>)`` a harness journey writes, as written."""
+    tree = ast.parse((HARNESS / relative).read_text(encoding="utf-8"))
+    return sorted({
+        (node.func.attr, ast.unparse(node.args[0]))
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and getattr(node.func.value, "id", None) == client and node.args
+    })
+
+
+def test_the_paused_upload_journey_keys_send_a_report_and_follow_its_receipt():
+    """TL-CLI-007: a key posts the report, reads that upload's receipt and asks to resume it.
+
+    Both of the journey's keys hold this one scope, and neither makes an
+    ordinary read: the reads of the stored run are made by people on a session.
+    """
+    journey = "live/test_upload_paused_other_readers.py"
+    scopes = harness_constant(journey, "SCOPES")
+
+    assert scopes == ["project:write"]
+    assert requests_sent_as(journey, "writer") == [
+        ("get", "receipt"), ("post", "'ingest/file'"), ("post", "resume"),
+    ]
+    assert refusal(scopes, "POST", "/api/v1/ingest/file") is None
+    assert refusal(scopes, "GET", f"/api/v1/ingest/uploads/{TASK}") is None
+    # The key could not make an ordinary read, which is why the journey makes none with it.
+    assert refusal(scopes, "GET", f"/api/v1/runs/{RUN}") == "project:read"
+
+
+def test_the_stored_records_journey_key_uploads_a_build_and_reads_its_run():
+    """TL-TCM-010: the pipeline's key posts one report, follows its receipt and reads the run back.
+
+    The journey hands the key's client to the release journeys' upload
+    helper, which makes those reads. After the key is revoked the journey
+    sends one more upload and one more read with it, and both must answer 401.
+    """
+    journey = "live/test_unchanged_records_after_pause.py"
+    scopes = harness_constant(journey, "PIPELINE_KEY_SCOPES")
+
+    assert sorted(scopes) == ["project:read", "project:write"]
+    assert requests_sent_as(journey, "pipeline") == [
+        ("get", "f'runs/{release_run}/tests'"), ("post", "'ingest/file'"),
+    ]
+    for method, path in (
+        ("POST", "/api/v1/ingest/file"),
+        ("GET", f"/api/v1/ingest/uploads/{TASK}"),
+        ("GET", f"/api/v1/runs/{RUN}"),
+        ("GET", f"/api/v1/runs/{RUN}/tests"),
+    ):
+        assert refusal(scopes, method, path) is None, (method, path)
+    # Recording the release decision is the lead's: this key could not.
+    assert refusal(scopes, "POST", f"/api/v1/releases/{RELEASE}/gate/evaluate") == "project:admin"
+
+
 @pytest.mark.parametrize(("scopes", "command", "exit_code"), [
     (["project:write"], EVIDENCE, 4),
     (["project:write"], GATE, 2),
@@ -295,12 +350,16 @@ def test_every_scoped_key_the_harness_mints_is_accounted_for():
     ``scopes`` in the CLI journeys is ``UPLOAD_KEY_SCOPES`` or ``RELEASE_KEY_SCOPES``.
     The ``project:write`` key beside them posts uploads and makes one GET after
     its revocation, which must answer 401. The factory shadow publishes with its
-    ``project:write`` key and reads back with its ``project:read`` key.
+    ``project:write`` key and reads back with its ``project:read`` key. The
+    paused-upload journey mints two keys from one ``SCOPES`` list, and the
+    stored-records journey mints one from ``PIPELINE_KEY_SCOPES``.
     """
     assert minted_scopes() == {
         "e2e-runner/live/test_cli_uploads.py": ["scopes", "['project:write']"],
         "e2e-runner/live/test_factory_shadow.py": ["[scope]"],
         "e2e-runner/live/test_release_decisions.py": ["VERDICT_KEY_SCOPES"],
+        "e2e-runner/live/test_unchanged_records_after_pause.py": ["PIPELINE_KEY_SCOPES"],
+        "e2e-runner/live/test_upload_paused_other_readers.py": ["SCOPES"],
         "e2e-runner/monitored_signal_seed.py": ["scopes"],
     }
     loop = 'for scope in ("project:write", "project:read"):'
