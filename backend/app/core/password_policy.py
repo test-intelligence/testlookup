@@ -7,7 +7,7 @@ followed by a digit, or a row of the same key, was accepted everywhere.
 
 ``check_new_password`` is that rule in one place:
 
-* at least ``PASSWORD_MIN_LENGTH`` characters (8 unless the operator raises it);
+* 8 to 128 characters, with ``PASSWORD_MIN_LENGTH`` setting the minimum;
 * not one of the passwords everyone tries first, and not one character repeated.
 
 It is a rule for a NEW password only. A password that already exists keeps
@@ -20,8 +20,10 @@ composition rules mostly produce ``Password1!``.
 """
 from __future__ import annotations
 
-#: The floor the setting cannot go below, and the schema's own minimum.
-MIN_LENGTH_FLOOR = 8
+from app.core.password_limits import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
+
+#: Backwards-compatible name used by policy callers and tests.
+MIN_LENGTH_FLOOR = MIN_PASSWORD_LENGTH
 
 #: Passwords of eight or more characters that every guessing list starts
 #: with. Compared after lower-casing. Short on purpose: a first line, not a
@@ -37,20 +39,29 @@ COMMON_PASSWORDS: frozenset[str] = frozenset({
 })
 
 TOO_SHORT = "The password must be at least {minimum} characters long."
+TOO_LONG = f"The password must be at most {MAX_PASSWORD_LENGTH} characters long."
+INVALID_MINIMUM = (
+    f"PASSWORD_MIN_LENGTH must be between {MIN_PASSWORD_LENGTH} and {MAX_PASSWORD_LENGTH}."
+)
 TOO_COMMON = (
     "That password is one of the most commonly used and is the first an attacker tries. Choose a different one."
 )
 
 
 def minimum_length() -> int:
-    """``PASSWORD_MIN_LENGTH``, never below the floor."""
+    """Return the configured minimum, rejecting a value outside schema bounds."""
     from app.core.config import settings
 
-    return max(MIN_LENGTH_FLOOR, int(getattr(settings, "PASSWORD_MIN_LENGTH", MIN_LENGTH_FLOOR) or MIN_LENGTH_FLOOR))
+    configured = int(getattr(settings, "PASSWORD_MIN_LENGTH", MIN_PASSWORD_LENGTH))
+    if not MIN_PASSWORD_LENGTH <= configured <= MAX_PASSWORD_LENGTH:
+        raise ValueError(INVALID_MINIMUM)
+    return configured
 
 
 def refusal(password: str) -> str | None:
     """Why ``password`` may not be set, or ``None``. The sentence never quotes the password."""
+    if len(password) > MAX_PASSWORD_LENGTH:
+        return TOO_LONG
     minimum = minimum_length()
     if len(password) < minimum:
         return TOO_SHORT.format(minimum=minimum)

@@ -15,6 +15,7 @@ from app.services.connectors.base import (
     ConnectorFetchError,
     FetchedContent,
     KnowledgeConnectorBase,
+    status_can_pass,
 )
 from app.services.url_safety import is_safe_public_url, is_unsafe_target_error
 from app.core.config import settings
@@ -203,8 +204,11 @@ class URLConnector(KnowledgeConnectorBase):
         except (httpx.TimeoutException, TimeoutError):
             raise ConnectorFetchError(f"Timeout fetching URL: {url}", retryable=True)
         except httpx.HTTPStatusError as exc:
+            # Too many requests, or a fault on the host's side: it can pass,
+            # like a connection that failed. Any other status is an answer.
+            status = exc.response.status_code
             raise ConnectorFetchError(
-                f"HTTP error {exc.response.status_code} for URL: {url}"
+                f"HTTP error {status} for URL: {url}", retryable=status_can_pass(status)
             )
         except Exception as exc:
             if is_unsafe_target_error(exc):

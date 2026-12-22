@@ -48296,6 +48296,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Access Count",
       "type": "integer"
     },
+    "can_revoke": {
+      "default": false,
+      "title": "Can Revoke",
+      "type": "boolean"
+    },
     "created_at": {
       "title": "Created At",
       "type": "string"

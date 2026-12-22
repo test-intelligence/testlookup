@@ -44943,6 +44943,11 @@
             "title": "Access Count",
             "type": "integer"
           },
+          "can_revoke": {
+            "default": false,
+            "title": "Can Revoke",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -55654,7 +55659,7 @@
   "info": {
     "description": "360° AI-Powered Software Testing Intelligence Platform",
     "title": "TestLookup",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -72690,7 +72695,7 @@
     },
     "/api/v1/ingest/uploads/{task_id}": {
       "get": {
-        "description": "Return the receipt of a file upload or a JSON batch.\n\n`state` is pending, parsing, ingesting, succeeded or failed; the last two are\nfinal. `payload_state` and the three timestamps are null for a task queued\nbefore upload receipts existed.\n\nAny member of the receipt's project may read it. 404: unknown or expired.\n403: not a member, or a key bound to another project (so a leaked or guessed\ntask_id cannot reveal another tenant's run). Revoking the key that sent the\nupload does not remove the receipt.",
+        "description": "Return the receipt of a file upload or a JSON batch.\n\n`state` is pending, parsing, ingesting, succeeded or failed; the last two are\nfinal. `payload_state` and the three timestamps are null for a task queued\nbefore upload receipts existed.\n\nAny member of the receipt's project may read it. 404: unknown or expired.\n403: not a member, or a key bound to another project (so a leaked or guessed\ntask_id cannot reveal another tenant's run). Revoking the key that sent the\nupload does not remove the receipt. A scoped key needs\n``project:read``/``project:admin``, ``project:write``, or a project-bound\n``stream:write`` grant; this polling exception grants no other reads.",
         "operationId": "get_upload_status_api_v1_ingest_uploads__task_id__get",
         "parameters": [
           {
@@ -93951,7 +93956,7 @@
     },
     "/api/v1/reports/runs/{run_id}/share-links": {
       "get": {
-        "description": "List all share links for a run.",
+        "description": "List share-link metadata and the caller's per-link revoke capability.",
         "operationId": "list_share_links_endpoint_api_v1_reports_runs__run_id__share_links_get",
         "parameters": [
           {
@@ -94020,7 +94025,7 @@
     },
     "/api/v1/reports/share-links/{link_id}": {
       "delete": {
-        "description": "Revoke a share link. Creator, project members, and admins can revoke.",
+        "description": "Revoke a link as its creator or an authorized owning-project manager.",
         "operationId": "revoke_share_link_endpoint_api_v1_reports_share_links__link_id__delete",
         "parameters": [
           {
@@ -105401,6 +105406,7 @@
         ]
       },
       "get": {
+        "description": "Return live-session status to readers and explicit ingestion clients.\n\nA scoped key needs ``project:read``/``project:admin``, ``project:write``,\nor a project-bound ``stream:write`` grant. The service then checks the\nresolved session project against the key binding or caller membership.",
         "operationId": "get_session_api_v1_stream_sessions__session_id__get",
         "parameters": [
           {

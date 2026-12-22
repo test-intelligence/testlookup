@@ -10,5 +10,10 @@
     "vitest": "5.1.2",
     "cypress": "16.5.0",
     "testlookup-reporter": "file:../../../client/js"
+  },
+  "overrides": {
+    "@cucumber/cucumber": {
+      "semver": "7.8.6"
+    }
   }
 }

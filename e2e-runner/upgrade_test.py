@@ -2,12 +2,17 @@
 import copy
 from io import BytesIO
 import json
+import re
+import subprocess
 from types import SimpleNamespace
 import zipfile
 
 import pytest
+import merge_upgrade
+import release_manifest
 import upgrade
 import upgrade_baseline
+import upgrade_locks
 
 
 PRIOR = {"source_sha": "a" * 40}
@@ -270,24 +275,30 @@ def test_true_transition_observes_each_build_and_restores_data(monkeypatch):
     assert all(step["status"] == "PASSED" for step in report["steps"])
 
 
-def baseline_files(tmp_path):
+def baseline_files(tmp_path, previous=None, following=None):
+    """The files of a verified earlier build and its candidate, with GitHub's answers about them.
+
+    Two application-only builds unless ``previous`` and ``following`` are given.
+    """
     def manifest(sha, digit):
         return {"schema_version": 1, "source_sha": sha, "version": "v0.1.0",
                 "images": {name: {"source_ref": f"ghcr.io/example/{name}@sha256:" + upgrade.sha256((name + digit).encode())}
                            for name in ("backend", "frontend", "mcp")}}
+    previous = previous or manifest("a" * 40, "1")
+    built_at = previous["source_sha"]
     prior = tmp_path / "prior.json"
-    prior.write_text(json.dumps(manifest("a" * 40, "1")), encoding="utf-8")
+    prior.write_text(json.dumps(previous), encoding="utf-8")
     candidate = tmp_path / "candidate.json"
-    candidate.write_text(json.dumps(manifest("b" * 40, "2")), encoding="utf-8")
+    candidate.write_text(json.dumps(following or manifest("b" * 40, "2")), encoding="utf-8")
     archive = tmp_path / "images.zip"
     with zipfile.ZipFile(archive, "w") as output:
         output.writestr("release-manifest.json", prior.read_bytes())
     provenance = tmp_path / "provenance.json"
     provenance.write_text(json.dumps({"repository": "example/project", "artifact": {"id": 7}}))
-    artifact = {"id": 7, "name": "verified-images-" + "a" * 40, "expired": False,
+    artifact = {"id": 7, "name": "verified-images-" + built_at, "expired": False,
                 "expires_at": "2099-01-01T00:00:00Z", "digest": "sha256:" + upgrade.sha256(archive.read_bytes()),
-                "workflow_run": {"id": 8, "head_sha": "a" * 40}}
-    run = {"id": 8, "head_sha": "a" * 40, "head_branch": "main", "event": "push",
+                "workflow_run": {"id": 8, "head_sha": built_at}}
+    run = {"id": 8, "head_sha": built_at, "head_branch": "main", "event": "push",
            "path": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success", "html_url": "https://example.invalid/run"}
     def query(endpoint):
         if "?name=" in endpoint:
@@ -521,3 +532,221 @@ def test_the_seed_build_label_is_one_no_earlier_build_rewrites():
     assert '"build_number": build,' in program
     assert 'run["build_number"] == build' in program
     assert '"build_number": name' not in program
+
+
+# --- An earlier build is held to the image names its own revision locked -----
+#
+# A bundled service image is bumped by changing its name in
+# scripts/release/release_manifest.py. The first candidate after a bump has an
+# earlier build whose manifest still carries the old name. Held to today's
+# names that build was refused, and TL-DEPLOY-001 ended BLOCKED.
+
+BUMPED = "versitygw"
+TODAY = dict(release_manifest.EXPECTED_SOURCE_NAMES)
+BEFORE = {**TODAY, BUMPED: TODAY[BUMPED].rsplit(":", 1)[0] + ":0.0.1-before-the-bump"}
+GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX",
+                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES")
+
+
+def lock_file(names):
+    return "EXPECTED_SOURCE_NAMES = " + json.dumps(names, indent=4) + "\n"
+
+
+def build(sha, names, digit):
+    """The complete manifest of a build of ``sha`` that carries the service images ``names``."""
+    return {"schema_version": 2, "source_sha": sha, "version": "v0.1.0",
+            "images": {name: {"source_ref": f"{names[name]}@sha256:" + upgrade.sha256((name + digit).encode())}
+                       for name in release_manifest.COMPONENTS}}
+
+
+def refuses(names):
+    """The refusal of a manifest that does not carry ``names`` for the bumped image."""
+    return pytest.raises(release_manifest.ManifestError, match="must lock " + re.escape(names[BUMPED]) + "$")
+
+
+@pytest.fixture
+def history(tmp_path, monkeypatch):
+    """A real repository: main before a bundled image is bumped, the bump, and a later revision."""
+    for name in GIT_VARIABLES:  # A Git hook exports these; they would point every command at its own repository.
+        monkeypatch.delenv(name, raising=False)
+    repository = tmp_path / "history"
+    lock = repository / upgrade_locks.LOCK_FILE
+    lock.parent.mkdir(parents=True)
+
+    def git(*arguments):
+        return subprocess.run(
+            ["git", "-c", "user.name=release-test", "-c", "user.email=release-test@example.invalid",
+             "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *arguments],
+            cwd=repository, capture_output=True, text=True, check=True).stdout.strip()
+
+    def revision(text):
+        lock.write_text(text, encoding="utf-8", newline="\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "revision")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    revisions = SimpleNamespace(
+        unstated=revision("# This revision states no image names.\n"),
+        partial=revision(lock_file({name: value for name, value in BEFORE.items() if name != "chroma"})),
+        before=revision(lock_file(BEFORE)),
+        bump=revision(lock_file(TODAY)),
+        later=revision(lock_file(TODAY) + "# A later revision.\n"))
+    for module in (upgrade, upgrade_baseline, upgrade_locks):
+        monkeypatch.setattr(module, "ROOT", repository)
+    return revisions
+
+
+def test_a_build_from_before_an_image_bump_is_a_usable_earlier_build(history):
+    earlier = build(history.before, BEFORE, "1")
+    with refuses(TODAY):  # Today's names refuse it: this was the defect.
+        release_manifest.validate_manifest(earlier)
+    assert upgrade_locks.names_locked_at(history.before, history.bump) == BEFORE
+    assert upgrade_locks.validate_previous(earlier, history.bump) == earlier
+    assert upgrade_locks.validate_previous(earlier, history.later) == earlier
+    assert upgrade_locks.validate_previous(earlier, history.bump, expected_source_sha=history.before) == earlier
+    with pytest.raises(release_manifest.ManifestError, match="verified source SHA"):
+        upgrade_locks.validate_previous(earlier, history.bump, expected_source_sha=history.partial)
+
+
+@pytest.mark.parametrize(("built_at", "carries", "candidate", "locked"), [
+    ("before", TODAY, "bump", BEFORE),  # An image its revision had not adopted yet.
+    ("bump", BEFORE, "later", TODAY),  # An image its revision had already replaced.
+    ("before", {**BEFORE, BUMPED: "registry.example.invalid/other:1"}, "bump", BEFORE),  # Neither.
+])
+def test_an_earlier_build_must_carry_what_its_own_revision_locked(history, built_at, carries, candidate, locked):
+    with refuses(locked):
+        upgrade_locks.validate_previous(build(getattr(history, built_at), carries, "1"), getattr(history, candidate))
+
+
+@pytest.mark.parametrize(("previous", "candidate"), [
+    ("later", "before"),  # Not an ancestor of the candidate.
+    ("before", "before"),  # The candidate itself.
+    ("unstated", "later"),  # Its revision states no image names.
+    ("partial", "later"),  # Its revision locks another set of components.
+])
+def test_names_that_cannot_be_established_leave_todays_names_in_force(history, previous, candidate):
+    previous, candidate = getattr(history, previous), getattr(history, candidate)
+    assert upgrade_locks.names_locked_at(previous, candidate) is None
+    with refuses(TODAY):
+        upgrade_locks.validate_previous(build(previous, BEFORE, "1"), candidate)
+    assert upgrade_locks.validate_previous(build(previous, TODAY, "1"), candidate)["source_sha"] == previous
+
+
+@pytest.mark.parametrize("revision", ["HEAD", "HEAD~1", "main", "--all", "A" * 40, "a" * 39, "f" * 40, "", None, 7])
+def test_only_a_full_commit_id_this_checkout_holds_is_asked_for_its_names(history, revision):
+    assert upgrade_locks.names_locked_at(revision, history.later) is None
+    assert upgrade_locks.names_locked_at(history.before, revision) is None
+
+
+def test_a_checkout_without_git_leaves_todays_names_in_force(history, monkeypatch):
+    def unavailable(*arguments, **options):
+        raise OSError("git is not installed")
+    monkeypatch.setattr(upgrade_locks.subprocess, "run", unavailable)
+    assert upgrade_locks.names_locked_at(history.before, history.bump) is None
+    with refuses(TODAY):
+        upgrade_locks.validate_previous(build(history.before, BEFORE, "1"), history.bump)
+
+
+def test_an_application_only_manifest_is_validated_without_asking_git(monkeypatch):
+    def unexpected(*arguments, **options):
+        raise AssertionError("an application-only manifest names no service image to look up")
+    monkeypatch.setattr(upgrade_locks.subprocess, "run", unexpected)
+    legacy = {"schema_version": 1, "source_sha": "a" * 40, "version": "v0.1.0",
+              "images": {name: {"source_ref": f"ghcr.io/example/{name}@sha256:" + upgrade.sha256(name.encode())}
+                         for name in release_manifest.APPLICATION_COMPONENTS}}
+    assert upgrade_locks.validate_previous(legacy, "b" * 40) == legacy
+
+
+def test_the_upgrade_proof_accepts_a_verified_build_from_before_the_bump(tmp_path, history):
+    files, artifact, run, query = baseline_files(
+        tmp_path, build(history.before, BEFORE, "1"), build(history.bump, TODAY, "2"))
+    prior, candidate, evidence = upgrade.verify_baseline(*files, repository="example/project", query=query)
+    assert prior["images"][BUMPED]["source_ref"].startswith(BEFORE[BUMPED] + "@")
+    assert candidate["images"][BUMPED]["source_ref"].startswith(TODAY[BUMPED] + "@")
+    assert evidence["previous_source_sha"] == history.before
+    assert evidence["candidate_source_sha"] == history.bump
+
+
+def test_the_upgrade_proof_holds_the_candidate_to_todays_names(tmp_path, history):
+    files, artifact, run, query = baseline_files(
+        tmp_path, build(history.before, BEFORE, "1"), build(history.bump, BEFORE, "2"))
+    with refuses(TODAY):
+        upgrade.verify_baseline(*files, repository="example/project", query=query)
+
+
+def test_the_baseline_resolver_selects_a_build_from_before_the_bump(tmp_path, history):
+    candidate_file = tmp_path / "candidate.json"
+    candidate_file.write_text(json.dumps(build(history.bump, TODAY, "2")), encoding="utf-8")
+    earlier = json.dumps(build(history.before, BEFORE, "1")).encode()
+    stream = BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("release-manifest.json", earlier)
+    raw = stream.getvalue()
+    artifact = {"id": 7, "name": "verified-images-" + history.before, "expired": False,
+                "expires_at": "2099-01-01T00:00:00Z", "size_in_bytes": len(raw),
+                "digest": "sha256:" + upgrade.sha256(raw),
+                "workflow_run": {"id": 8, "head_sha": history.before, "head_branch": "main"}}
+    run = {"id": 8, "head_sha": history.before, "head_branch": "main", "event": "push",
+           "path": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success",
+           "html_url": "https://example.invalid/run"}
+
+    class GitHub:
+        def artifacts(self, repository, name=None):
+            return [artifact] if name == artifact["name"] else []
+
+        def json(self, endpoint):
+            return artifact if "/artifacts/" in endpoint else run
+
+        def download(self, repository, selected):
+            return raw
+
+        def verifier_query(self, repository, endpoint):
+            return {"total_count": 1, "artifacts": [artifact]} if "?name=" in endpoint else self.json(endpoint)
+
+    result = upgrade_baseline.resolve(candidate_file, "example/project", tmp_path / "prior", api=GitHub())
+    assert (result["status"], result["previous_source_sha"]) == ("RESOLVED", history.before)
+    assert (tmp_path / "prior/release-manifest.json").read_bytes() == earlier
+    # Without the candidate it descends from, the same archive is still held to today's names.
+    with pytest.raises(upgrade_baseline.BaselineBlocked, match="exactly one valid"):
+        upgrade_baseline._archive_manifest(raw, history.before)
+
+
+def test_the_final_report_binds_a_baseline_from_before_the_bump(tmp_path, history):
+    files, artifact, run, query = baseline_files(
+        tmp_path, build(history.before, BEFORE, "1"), build(history.bump, TODAY, "2"))
+    previous, candidate, evidence = upgrade.verify_baseline(*files, repository="example/project", query=query)
+    folder = tmp_path / "verified-previous"
+    folder.mkdir()
+    files[0].rename(folder / "release-manifest.json")
+    files[3].rename(folder / "verified-images.zip")
+    (folder / "provenance.json").write_text(json.dumps({
+        "repository": "example/project", "validated": True, "ancestor_check_passed": True,
+        "exactly_one_qualifying_run": True, "prior_source_sha": history.before,
+        "candidate_source_sha": history.bump, "archive_sha256": evidence["archive_sha256"],
+        "candidate_manifest_sha256": evidence["candidate_manifest_hash"],
+        "prior_manifest_sha256": evidence["previous_manifest_hash"], "artifact": artifact, "ci_run": run}),
+        encoding="utf-8")
+    bound = merge_upgrade.bind_baseline(folder, candidate, evidence["candidate_manifest_hash"], {"provenance": evidence})
+    assert bound == previous
+    assert bound["images"][BUMPED]["source_ref"].startswith(BEFORE[BUMPED] + "@")
+
+
+def test_the_kubernetes_proof_keeps_each_build_to_its_own_names(tmp_path, history):
+    from upgrade_kubernetes import KubernetesUpgrade, KubernetesUpgradeError
+    earlier, candidate = build(history.before, BEFORE, "1"), build(history.bump, TODAY, "2")
+    proof = KubernetesUpgrade(earlier, candidate, tmp_path / "proof", context="disposable")
+    assert (proof.prior, proof.candidate) == (earlier, candidate)
+    # Each stage validates its build again. With no owned namespace yet, a build
+    # that passes is stopped by the stage's own guard, not by the manifest check.
+    for stage in (proof.observe, proof.migrate, proof.activate):
+        with pytest.raises(KubernetesUpgradeError):
+            stage(earlier)
+        with pytest.raises(KubernetesUpgradeError):
+            stage(candidate)
+        with refuses(TODAY):
+            stage(build(history.bump, BEFORE, "2"))  # The candidate never gets the earlier names.
+        with refuses(BEFORE):
+            stage(build(history.before, TODAY, "1"))  # Nor the earlier build today's.
+    with refuses(TODAY):
+        KubernetesUpgrade(earlier, build(history.bump, BEFORE, "2"), tmp_path / "refused", context="disposable")

@@ -596,6 +596,31 @@ def test_receipt_to_evidence_journey_is_recorded_but_not_required_for_readiness(
     )
 
 
+def test_evidence_count_and_client_parity_journeys_are_recorded_but_not_required_for_readiness():
+    """TL-GATE-005 and TL-GATE-006 run on the disposable stack as P1. Readiness does not wait for them."""
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    journeys = {
+        "test_release_evidence_counts_follow_the_report_the_rows_and_the_decision": "TL-GATE-005",
+        "test_one_stored_decision_reads_the_same_through_api_cli_and_mcp": "TL-GATE-006",
+    }
+    live = Path(__file__).parent / "live"
+    sources = {
+        "TL-GATE-005": live / "test_release_evidence_counts.py",
+        "TL-GATE-006": live / "test_release_decision_clients.py",
+    }
+    for function, journey in journeys.items():
+        assert clients[function] == journey
+        assert inventory[journey] == CATALOGUE[journey]["priority"] == "P1"
+        assert CATALOGUE[journey]["eligibility"] == "ephemeral-only"
+        assert journey not in release_inventory("regression", "external")[0]
+        assert journey not in release_inventory("smoke", "ephemeral")[0]
+        assert journey not in pilot_readiness.REQUIRED_JOURNEYS
+        # The runner finds a journey by its function name: a renamed function would go unrecorded.
+        source = sources[journey].read_text(encoding="utf-8")
+        assert f"def {function}(" in source
+        assert "pytestmark = [pytest.mark.live, pytest.mark.ephemeral]" in source
+
+
 def test_generated_draft_review_journey_is_p1_and_runs_after_the_required_draft_journeys():
     """TL-TCM-004 is recorded on the disposable stack only, and readiness does not wait for it.
 
@@ -650,3 +675,26 @@ def test_triage_history_and_feedback_journeys_are_p1_and_run_after_every_require
         assert case not in release_inventory("smoke", "ephemeral")[0]
         assert case not in pilot_readiness.REQUIRED_JOURNEYS
         assert position[case] > last_required
+
+
+def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
+    """TL-TCM-005 is recorded on the disposable stack only, and readiness does not wait for it.
+
+    It makes the private Jira fixture refuse two reads and uses the fixture
+    index, the embedder and the generation flag that TL-TCM-002 and TL-TCM-003
+    use. Its module has to sort after theirs, for the reason given for
+    TL-TCM-004 above.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    assert clients["test_failed_source_sync_waits_for_its_retry"] == "TL-TCM-005"
+    assert inventory["TL-TCM-005"] == CATALOGUE["TL-TCM-005"]["priority"] == "P1"
+    assert CATALOGUE["TL-TCM-005"]["eligibility"] == "ephemeral-only"
+    assert "TL-TCM-005" not in release_inventory("regression", "external")[0]
+    assert "TL-TCM-005" not in release_inventory("smoke", "ephemeral")[0]
+    assert "TL-TCM-005" not in pilot_readiness.REQUIRED_JOURNEYS
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert position["TL-TCM-005"] > max(position["TL-TCM-002"], position["TL-TCM-003"])

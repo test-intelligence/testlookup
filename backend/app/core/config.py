@@ -11,6 +11,7 @@ from typing import List, Literal, Optional
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.password_limits import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 # Constants-only module (no app import), so config stays a leaf.
 from app.services.retention_vocab import (
     EXPORT_COLLECT_TTL_HOURS_DEFAULT,
@@ -204,7 +205,7 @@ class Settings(BaseSettings):
     # current key. Rotate, re-encrypt on next write, then drop this.
     APP_SECRET_KEY_PREVIOUS: Optional[str] = None
     APP_DEBUG: bool = False
-    APP_VERSION: str = "0.1.0"
+    APP_VERSION: str = "0.1.1"
     # ── Build provenance ────────────────────────────────────
     # Injected at image-build time (backend/Dockerfile ARGs, wired from
     # release.yml) so a running container can self-report exactly which
@@ -1154,10 +1155,14 @@ class Settings(BaseSettings):
     # longer widens a QA lead's authorization boundary.
     USER_DIRECTORY_SCOPE: Literal["instance", "projects"] = "projects"
     # The shortest password that may be SET (sign-up, invitation, change,
-    # reset). 8 is the floor; a lower value is treated as 8. Existing
-    # passwords are not checked against it: people meet it the next time they
-    # set one.
-    PASSWORD_MIN_LENGTH: int = Field(default=8, ge=8, le=128)
+    # reset). It must stay within the same 8-to-128-character bounds as the
+    # request schemas. Existing passwords are not checked against it: people
+    # meet it the next time they set one.
+    PASSWORD_MIN_LENGTH: int = Field(
+        default=MIN_PASSWORD_LENGTH,
+        ge=MIN_PASSWORD_LENGTH,
+        le=MAX_PASSWORD_LENGTH,
+    )
     # Email the account's owner when their password is changed or reset, MFA
     # is turned on or off, or an API key is created for them. Sent only when
     # an SMTP relay is configured. false turns the notices off.

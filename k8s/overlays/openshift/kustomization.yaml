@@ -147,8 +147,8 @@ patches:
 
 images:
   - name: ghcr.io/test-intelligence/testlookup/backend
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/frontend
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/mcp
-    newTag: "v0.1.0"
+    newTag: "v0.1.1"

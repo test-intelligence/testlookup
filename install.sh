@@ -261,7 +261,7 @@ verify_release_provenance() {  # verify_release_provenance <staging-dir>
       mongo) expected="mongo:7" ;;
       versitygw) expected="ghcr.io/versity/versitygw:v1.12.0" ;;
       busybox) expected="busybox:1.36" ;;
-      ollama) expected="ollama/ollama:0.40.21" ;;
+      ollama) expected="ollama/ollama:0.40.25" ;;
       chroma) expected="chromadb/chroma:1.5.9" ;;
     esac
     digest="${ref##*@}"
@@ -445,7 +445,7 @@ main() {
   if [ -z "${TL_REF:-}" ] && is_release_tag "${TESTLOOKUP_VERSION:-}"; then
     REF="$TESTLOOKUP_VERSION"
   elif [ -z "${TL_REF:-}" ] && [ -z "${TESTLOOKUP_VERSION:-}" ]; then
-    REF="$(latest_release_tag)" || die "could not find the latest TestLookup release ($LATEST_RELEASE_URL). Nothing was installed or run. Name a release yourself, for example TL_REF=v0.1.0 (the list is at https://github.com/test-intelligence/testlookup/releases), or set TL_REF=main to install the unreleased tip, which is not checked against any checksum."
+    REF="$(latest_release_tag)" || die "could not find the latest TestLookup release ($LATEST_RELEASE_URL). Nothing was installed or run. Name a release yourself, for example TL_REF=v0.1.1 (the list is at https://github.com/test-intelligence/testlookup/releases), or set TL_REF=main to install the unreleased tip, which is not checked against any checksum."
     say "Latest release: $REF"
   elif [ -z "${TL_REF:-}" ]; then
     REF="main"

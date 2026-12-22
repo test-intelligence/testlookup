@@ -3,11 +3,12 @@
 Release journey TL-TCM-004 failed once on the hosted disposable stack: one of
 its five Jira sources read ``failed`` while the worker's retry of it was
 queued, and the journey took that as final. So did a person looking at the
-source list. A Jira 429 or 5xx was not retried at all.
+source list. A Jira 429 or 5xx was not retried at all. Neither was one from a
+Confluence page or a URL source, until the owner asked for the same rule there.
 
 This file drives the real task (``sync_knowledge_source``), the real sync
-(``knowledge_sync_service.run_sync``) and the real Jira connector through each
-way a sync can fail, and pins for each one:
+(``knowledge_sync_service.run_sync``) and the real Jira, Confluence and URL
+connectors through each way a sync can fail, and pins for each one:
 
 * a source whose retry is queued reads ``syncing``, with the reason in
   ``sync_error``; it reads ``failed`` after the last retry, or at once when
@@ -41,7 +42,7 @@ pytest.importorskip("celery")
 from app.core import http_client  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.services import knowledge_source_service, knowledge_sync_service  # noqa: E402
-from app.services.connectors import jira_connector  # noqa: E402
+from app.services.connectors import confluence_connector, jira_connector, url_connector  # noqa: E402
 from app.worker.celery_app import celery_app  # noqa: E402
 from app.worker.tasks import sync_knowledge_source  # noqa: E402
 
@@ -54,6 +55,20 @@ ISSUE = {"key": "QA-7", "fields": {
         {"type": "paragraph", "content": [{"type": "text", "text": "REQ-11: The cart shows the order total."}]},
     ]},
 }}
+RULE = "REQ-11: The cart shows the order total."
+PAGE = {
+    "id": "4711", "title": "Checkout rule", "space": {"key": "QA"}, "version": {"number": 3},
+    "body": {"storage": {"value": f"<p>{RULE}</p>"}},
+}
+PAGE_URL = "https://wiki.example.test/wiki/spaces/QA/pages/4711"
+DOC_URL = "https://docs.example.test/rules"
+# What each kind of source is asked for, and what its host answers when it works.
+KINDS = {
+    "jira_issue": ("https://release-fixture:8443/browse/QA-7", "QA-7", {"json": ISSUE}),
+    "confluence_page": (PAGE_URL, "4711", {"json": PAGE}),
+    "internal_url": (DOC_URL, None, {"text": RULE, "headers": {"content-type": "text/plain"}}),
+    "external_url": (DOC_URL, None, {"text": RULE, "headers": {"content-type": "text/plain"}}),
+}
 
 
 @pytest.fixture(scope="module")
@@ -73,17 +88,18 @@ class RetryAsked(Exception):
 class Worker:
     """One knowledge source and the worker task, with the network and stores replaced."""
 
-    def __init__(self, stack: ExitStack):
+    def __init__(self, stack: ExitStack, kind: str = "jira_issue"):
+        canonical_url, external_id, body = KINDS[kind]
         self.source = SimpleNamespace(
-            id=uuid.uuid4(), project_id=uuid.uuid4(), source_type="jira_issue", title="REQ-11",
-            canonical_url="https://release-fixture:8443/browse/QA-7", external_id="QA-7",
+            id=uuid.uuid4(), project_id=uuid.uuid4(), source_type=kind, title="REQ-11",
+            canonical_url=canonical_url, external_id=external_id,
             content_hash=None, sync_status="syncing", sync_error=None,
             last_synced_at=None, storage_path=None, created_at=None, is_archived=False,
         )
-        self.answers: list = []          # what the Jira host does, one entry per request
+        self.answers: list = []          # what the source's host does, one entry per request
         self.countdowns: list[int] = []  # each retry the task asked for
         self.committed: list[str] = []   # sync_status at each commit, in order
-        self.requests = 0                # how often the Jira host was asked
+        self.requests = 0                # how often the source's host was asked
         self.events: list[str] = []      # the status of each sync event, in order
 
         found = MagicMock()
@@ -111,7 +127,7 @@ class Worker:
             answer = self.answers.pop(0)
             if isinstance(answer, Exception):
                 raise answer
-            return httpx.Response(answer, json=ISSUE)
+            return httpx.Response(answer, **body)
 
         self.client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
         config = {"domain": "release-fixture:8443", "email": "release-bot@example.test", "api_token": "synthetic"}
@@ -119,6 +135,13 @@ class Worker:
             (settings, "AI_OFFLINE_MODE", False),
             (sync_knowledge_source, "retry", retry),
             (jira_connector, "get_integration_http_client", lambda scope=None: self.client),
+            (confluence_connector, "get_integration_http_client", lambda scope=None: self.client),
+            (settings, "CONFLUENCE_DOMAIN", "wiki.example.test"),
+            (settings, "CONFLUENCE_EMAIL", "release-bot@example.test"),
+            (settings, "CONFLUENCE_API_TOKEN", "synthetic"),
+            (url_connector, "get_public_http_client", lambda: self.client),
+            # The address check asks a name service; these host names have no address.
+            (url_connector, "is_safe_public_url", lambda url: (True, "")),
             (knowledge_sync_service, "store_raw_content", AsyncMock(return_value="stored")),
         ):
             stack.enter_context(patch.object(target, name, value))
@@ -127,6 +150,8 @@ class Worker:
             ("app.db.postgres.AsyncSessionLocal", MagicMock(return_value=session)),
             ("app.services.defect_jira_service.resolve_jira_config", AsyncMock(return_value=config)),
             ("app.services.defect_jira_service.jira_key_scope", AsyncMock(return_value=SimpleNamespace(project_key=None))),
+            ("app.services.knowledge_source_service.confluence_spaces_for_project", AsyncMock(return_value=frozenset({"QA"}))),
+            ("app.services.knowledge_source_service.get_domain_allowlist", AsyncMock(return_value=[])),
             ("app.services.knowledge_chunking_service.chunk_and_index", self.index),
             ("app.services.activity.service.record", AsyncMock()),
             ("app.services.rag_staleness_service.mark_cases_stale_for_source", AsyncMock(return_value=0)),
@@ -152,6 +177,13 @@ class Worker:
 def worker():
     with ExitStack() as stack:
         yield Worker(stack)
+
+
+@pytest.fixture
+def worker_of():
+    """A worker for one kind of source: ``worker_of("confluence_page")``."""
+    with ExitStack() as stack:
+        yield lambda kind: Worker(stack, kind)
 
 
 def test_a_source_reads_syncing_while_its_retry_is_queued(worker, harness):
@@ -267,6 +299,87 @@ def test_only_a_fetch_failure_nobody_retries_reads_failed(worker, harness, answe
     assert worker.events == ["retrying" if retried else "failed"]
     assert (outcome, worker.countdowns) == (("retry", [30]) if retried else ("failed", []))
     assert harness.category(sync_error) == word
+
+
+OTHER_KINDS = ("confluence_page", "internal_url", "external_url")
+HTTP_STATUS_ERROR = {
+    "jira_issue": "Jira API error: HTTP {status}",
+    "confluence_page": "Confluence API error: HTTP {status}",
+    "internal_url": "HTTP error {status} for URL: " + DOC_URL,
+    "external_url": "HTTP error {status} for URL: " + DOC_URL,
+}
+
+
+@pytest.mark.parametrize("kind", OTHER_KINDS)
+@pytest.mark.parametrize(("status", "retried"), [
+    # Too many requests, or a fault on the host's side: the worker retries.
+    (429, True), (500, True), (502, True), (503, True), (504, True),
+    # Any other status is the host's answer: final.
+    (400, False), (410, False), (422, False),
+])
+def test_a_confluence_or_url_source_is_retried_on_a_busy_or_broken_host(worker_of, kind, status, retried):
+    worker = worker_of(kind)
+    worker.answers = [status]
+
+    outcome = worker.attempt()
+
+    state = "syncing" if retried else "failed"
+    # Before the rule a 429 or 5xx here read ``failed`` at once.
+    assert worker.read() == {"sync_status": state, "sync_error": HTTP_STATUS_ERROR[kind].format(status=status)}
+    assert worker.committed == ["syncing", state]
+    assert worker.events == ["retrying" if retried else "failed"]
+    assert (outcome, worker.countdowns) == (("retry", [30]) if retried else ("failed", []))
+    assert worker.requests == 1
+
+
+@pytest.mark.parametrize(("kind", "status", "sync_error"), [
+    ("confluence_page", 401, "Confluence authentication failed — check credentials"),
+    ("confluence_page", 403, "Access denied to Confluence page 4711"),
+    ("confluence_page", 404, "Confluence page 4711 not found"),
+    ("internal_url", 401, f"Access denied to URL (401): {DOC_URL}"),
+    ("external_url", 403, f"Access denied to URL (403): {DOC_URL}"),
+    ("external_url", 404, f"URL not found (404): {DOC_URL}"),
+])
+def test_a_refusal_from_confluence_or_a_url_is_still_final(worker_of, kind, status, sync_error):
+    worker = worker_of(kind)
+    worker.answers = [status]
+
+    assert worker.attempt() == "failed"
+    assert worker.read() == {"sync_status": "failed", "sync_error": sync_error}
+    assert (worker.countdowns, worker.requests) == ([], 1)
+
+
+@pytest.mark.parametrize("kind", OTHER_KINDS)
+def test_a_confluence_or_url_source_that_answers_on_a_retry_is_synced(worker_of, kind):
+    worker = worker_of(kind)
+    worker.answers = [503, 429, 200]
+
+    result = worker.run_by_celery()
+
+    assert (result.state, worker.requests) == ("SUCCESS", 3)
+    assert worker.read() == {"sync_status": "synced", "sync_error": None}
+    assert worker.events == ["retrying", "retrying", "synced"]
+    assert "failed" not in worker.committed
+    # What was indexed is the text the host sent on the last answer.
+    assert RULE in worker.index.await_args.args[2].raw_text
+
+
+def test_every_http_connector_retries_the_same_statuses(worker_of):
+    """One rule for Jira, Confluence and both URL kinds, not four that can drift."""
+    statuses = [400, 402, 405, 408, 409, 410, 418, 422, 425, 428, 429, 431, 451, 499,
+                500, 501, 502, 503, 504, 507, 511, 599]
+    retried = {}
+    for kind in KINDS:
+        retried[kind] = []
+        for status in statuses:
+            worker = worker_of(kind)
+            worker.answers = [status]
+            if worker.attempt() == "retry":
+                retried[kind].append(status)
+            assert worker.source.sync_error == HTTP_STATUS_ERROR[kind].format(status=status)
+
+    expected = [429, 500, 501, 502, 503, 504, 507, 511, 599]
+    assert retried == {kind: expected for kind in KINDS}
 
 
 def test_a_failure_after_the_fetch_is_retried_too(worker, harness):

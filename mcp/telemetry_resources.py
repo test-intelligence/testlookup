@@ -22,7 +22,7 @@ def resource(environment: str) -> Resource:
         _INSTANCE = (os.getpid(), str(uuid.uuid4()))
     revision = os.environ.get("BUILD_REVISION", "")
     installation = os.environ.get("TESTLOOKUP_TELEMETRY_INSTALLATION", "")
-    version = os.environ.get("APP_VERSION", "0.1.0")
+    version = os.environ.get("APP_VERSION", "0.1.1")
     return Resource({
         "service.name": "testlookup", "service.namespace": "testlookup",
         "service.instance.id": _INSTANCE[1],
