@@ -222,7 +222,8 @@ def _role_value(user: User, test_case: object = None) -> str:
     held = getattr(user, _ACTING_ROLES_ATTR, None)
     if project_id is None or not isinstance(held, dict):
         return instance
-    return held.get(project_id, instance)
+    acting: str = held.get(project_id, instance)
+    return acting
 
 
 async def load_acting_role(
@@ -251,7 +252,8 @@ async def load_acting_role(
         setattr(actor, _ACTING_ROLES_ATTR, held)
     if project_id not in held:
         held[project_id] = _lower_role(instance, await _project_role(db, actor.id, project_id))
-    return held[project_id]
+    acting: str = held[project_id]
+    return acting
 
 
 async def _project_role(
