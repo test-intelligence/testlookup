@@ -197,19 +197,23 @@ def test_model_fault_refuses_generation_prompts_only_and_counts_them(origin, sta
             assert ask(origin, prompt, route=route).status_code == status
     # Other model work is answered and not counted.
     assert "test_cases" not in chat(origin, "Summarize this run as json")
-    assert httpx.post(origin + "/api/embed", json={"input": ["a"]}).status_code == 200
+    embedded = httpx.post(origin + "/api/embed", json={"input": ["a"]})
+    assert embedded.status_code == 200
     assert httpx.get(origin + "/api/tags").status_code == 200
     assert httpx.get(origin + FAULT).json() == {"mode": "status", "hits": 4}
     # Cleared: the count stays readable and the next generation is answered.
-    assert httpx.delete(origin + FAULT).json() == {"mode": None, "hits": 4}
+    cleared = httpx.delete(origin + FAULT)
+    assert (cleared.status_code, cleared.json()) == (200, {"mode": None, "hits": 4})
     assert json.loads(chat(origin, DESCRIBED))["test_cases"]
     assert httpx.get(origin + FAULT).json() == {"mode": None, "hits": 4}
     # Arming again starts a new count.
-    assert httpx.post(origin + FAULT, json={"mode": "malformed"}).json() == {"mode": "malformed", "hits": 0}
+    armed = httpx.post(origin + FAULT, json={"mode": "malformed"})
+    assert (armed.status_code, armed.json()) == (200, {"mode": "malformed", "hits": 0})
 
 
 def test_model_fault_stalls_then_answers_and_malformed_answers_without_cases(origin):
-    assert httpx.post(origin + FAULT, json={"mode": "stall", "seconds": 0.6}).json() == {"mode": "stall", "hits": 0}
+    armed = httpx.post(origin + FAULT, json={"mode": "stall", "seconds": 0.6})
+    assert (armed.status_code, armed.json()) == (200, {"mode": "stall", "hits": 0})
     started = time.monotonic()
     late = json.loads(chat(origin, GROUNDED))
     assert time.monotonic() - started >= 0.6
@@ -222,11 +226,13 @@ def test_model_fault_stalls_then_answers_and_malformed_answers_without_cases(ori
     assert time.monotonic() - started < 0.5
     assert httpx.get(origin + FAULT).json() == {"mode": "stall", "hits": 2}
 
-    assert httpx.post(origin + FAULT, json={"mode": "malformed"}).json() == {"mode": "malformed", "hits": 0}
+    armed = httpx.post(origin + FAULT, json={"mode": "malformed"})
+    assert (armed.status_code, armed.json()) == (200, {"mode": "malformed", "hits": 0})
     for prompt in (DESCRIBED, GROUNDED):
         answer = chat(origin, prompt)
         assert "{" not in answer and answer
-    assert httpx.delete(origin + FAULT).json() == {"mode": None, "hits": 2}
+    cleared = httpx.delete(origin + FAULT)
+    assert (cleared.status_code, cleared.json()) == (200, {"mode": None, "hits": 2})
 
 
 @pytest.mark.parametrize(
@@ -241,7 +247,8 @@ def test_unknown_model_fault_is_refused_and_changes_nothing(origin, body):
     httpx.post(origin + FAULT, json={"mode": "malformed"})
     refused = httpx.post(origin + FAULT, json=body)
     assert (refused.status_code, refused.json()) == (422, {"error": "unknown model fault"})
-    assert httpx.post(origin + FAULT, content=b"not json").status_code == 422
+    unreadable = httpx.post(origin + FAULT, content=b"not json")
+    assert unreadable.status_code == 422
     assert httpx.get(origin + FAULT).json() == {"mode": "malformed", "hits": 0}
 
 
@@ -273,7 +280,8 @@ def test_index_delay_holds_knowledge_queries_only(origin):
     for body in ({}, {"seconds": 0}, {"seconds": 61}, {"seconds": True}, {"seconds": "5"}, []):
         refused = httpx.post(origin + DELAY, json=body)
         assert (refused.status_code, refused.json()) == (422, {"error": "unknown index delay"})
-    assert httpx.post(origin + DELAY, json={"seconds": 0.6}).json() == {"seconds": 0.6, "hits": 0}
+    armed = httpx.post(origin + DELAY, json={"seconds": 0.6})
+    assert (armed.status_code, armed.json()) == (200, {"seconds": 0.6, "hits": 0})
     found, took = query("knowledge_chunks__fixture")
     assert found == [["v1"]] and took >= 0.6
     # Writes, counts and other collections are not delayed.
@@ -284,9 +292,12 @@ def test_index_delay_holds_knowledge_queries_only(origin):
     with pytest.raises(httpx.ReadTimeout):
         query("knowledge_chunks__fixture", timeout=0.2)
     assert httpx.get(origin + DELAY).json() == {"seconds": 0.6, "hits": 2}
-    assert httpx.delete(origin + DELAY).json() == {"seconds": 0.0, "hits": 2}
+    cleared = httpx.delete(origin + DELAY)
+    assert (cleared.status_code, cleared.json()) == (200, {"seconds": 0.0, "hits": 2})
     found, took = query("knowledge_chunks__fixture")
     assert found == [["v1"]] and took < 0.5
     # Arming again starts a new count.
-    assert httpx.post(origin + DELAY, json={"seconds": 0.6}).json() == {"seconds": 0.6, "hits": 0}
-    assert httpx.delete(origin + DELAY).json() == {"seconds": 0.0, "hits": 0}
+    armed = httpx.post(origin + DELAY, json={"seconds": 0.6})
+    assert (armed.status_code, armed.json()) == (200, {"seconds": 0.6, "hits": 0})
+    cleared = httpx.delete(origin + DELAY)
+    assert (cleared.status_code, cleared.json()) == (200, {"seconds": 0.0, "hits": 0})
