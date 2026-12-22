@@ -7373,6 +7373,99 @@ def _ci_dependabot_covers_every_manifest() -> list[Violation]:
     ]
 
 
+# ── ci.release-runner-browsers-match-playwright-lock ─────────────────────────
+#
+# e2e-runner/Dockerfile builds the release runner on Microsoft's Playwright
+# image, which holds the browser builds of exactly one Playwright release
+# (/ms-playwright/chromium_headless_shell-<revision>). The image then runs
+# `npm ci` in frontend/, so the release specs run with the Playwright that
+# frontend/package-lock.json names, and that package looks for the browser
+# revision of ITS release and no other. Two Dependabot entries move the two
+# sides apart (npm in /frontend, docker in /e2e-runner). A frontend group
+# update took the lock to 1.66.0 while the image stayed at v1.65.2-noble, CI
+# stayed green, and the next hosted release run lost every browser journey at
+# launch: "Executable doesn't exist at /ms-playwright/chromium_headless_shell-1259".
+# A newer image under an older lock breaks the same way.
+
+_RUNNER_DOCKERFILE_REL = "e2e-runner/Dockerfile"
+_RUNNER_PLAYWRIGHT_LOCK_REL = "frontend/package-lock.json"
+_PLAYWRIGHT_IMAGE = "mcr.microsoft.com/playwright"
+_PLAYWRIGHT_FROM_RE = re.compile(
+    r"^\s*FROM\s+(?:--\S+\s+)*" + re.escape(_PLAYWRIGHT_IMAGE) + r"(?::(?P<tag>[^\s@]+))?(?=[@\s]|$)",
+    re.IGNORECASE,
+)
+_PLAYWRIGHT_IMAGE_TAG_RE = re.compile(r"v(?P<version>\d+\.\d+\.\d+)(?:-[a-z0-9]+)?")
+# @playwright/test pins playwright, which pins playwright-core, each exactly;
+# playwright-core is the package that resolves the browser directory.
+_PLAYWRIGHT_LOCK_PACKAGES = ("@playwright/test", "playwright", "playwright-core")
+
+
+def _playwright_image_versions(dockerfile: Path) -> list[tuple[int, str, str | None]]:
+    """(line, tag, version) for every stage built from the Playwright image.
+    ``version`` is None when the tag does not name one release (``latest``,
+    ``next``, no tag)."""
+    found: list[tuple[int, str, str | None]] = []
+    for lineno, line in enumerate(dockerfile.read_text(encoding="utf-8").splitlines(), 1):
+        match = _PLAYWRIGHT_FROM_RE.match(line)
+        if not match:
+            continue
+        tag = match.group("tag") or ""
+        parsed = _PLAYWRIGHT_IMAGE_TAG_RE.fullmatch(tag)
+        found.append((lineno, tag, parsed.group("version") if parsed else None))
+    return found
+
+
+def _locked_playwright_versions(lock: Path) -> dict[str, str]:
+    """The Playwright packages `npm ci` installs in frontend/, by name."""
+    try:
+        packages = json.loads(lock.read_text(encoding="utf-8")).get("packages", {})
+    except (OSError, ValueError):
+        return {}
+    versions: dict[str, str] = {}
+    for name in _PLAYWRIGHT_LOCK_PACKAGES:
+        entry = packages.get(f"node_modules/{name}")
+        if isinstance(entry, dict) and isinstance(entry.get("version"), str):
+            versions[name] = entry["version"]
+    return versions
+
+
+def _ci_release_runner_browsers_match_playwright_lock() -> list[Violation]:
+    dockerfile = REPO_ROOT / _RUNNER_DOCKERFILE_REL
+    lock = REPO_ROOT / _RUNNER_PLAYWRIGHT_LOCK_REL
+    if not dockerfile.is_file():
+        return [Violation(dockerfile, 0, "the release runner Dockerfile is missing; the guard could not look")]
+    images = _playwright_image_versions(dockerfile)
+    if not images:
+        return [Violation(
+            dockerfile, 0,
+            f"no stage is built FROM {_PLAYWRIGHT_IMAGE}; the guard could not look. If the "
+            "runner now installs its browsers another way, point this guard at that pin",
+        )]
+    locked = _locked_playwright_versions(lock)
+    if "@playwright/test" not in locked or "playwright-core" not in locked:
+        return [Violation(
+            lock, 0,
+            "the lock names no @playwright/test or playwright-core package; the guard could not look",
+        )]
+    violations: list[Violation] = []
+    for lineno, tag, version in images:
+        if version is None:
+            violations.append(Violation(
+                dockerfile, lineno,
+                f"the Playwright image tag {tag or '(none)'!r} names no single release; "
+                "pin vX.Y.Z-<distro> so it can be compared with the frontend lock",
+            ))
+            continue
+        differing = [f"{name} {wanted}" for name, wanted in locked.items() if wanted != version]
+        if differing:
+            violations.append(Violation(
+                dockerfile, lineno,
+                f"the release runner image holds the browsers of Playwright {version}, but "
+                f"{_RUNNER_PLAYWRIGHT_LOCK_REL} installs {', '.join(differing)}; every "
+                "browser journey of a release run would fail at launch",
+            ))
+    return violations
+
 
 # ── agents.pipeline-status-writes-via-state-machine (E7.1) ────────────────────
 #
@@ -8497,6 +8590,23 @@ GUARDS: list[Guard] = [
             "Add `- package-ecosystem: <eco>` with `directory: /<dir>` to "
             ".github/dependabot.yml. Sample projects go in _DEPENDABOT_EXEMPT "
             "with the reason."
+        ),
+    ),
+    Guard(
+        name="ci.release-runner-browsers-match-playwright-lock",
+        description=(
+            "The Playwright image e2e-runner/Dockerfile builds from is tagged "
+            "with the same release as @playwright/test, playwright and "
+            "playwright-core in frontend/package-lock.json; otherwise the "
+            "image holds browser builds the locked Playwright cannot launch."
+        ),
+        check=_ci_release_runner_browsers_match_playwright_lock,
+        fix_hint=(
+            "Move both in one pull request: set the FROM line of "
+            "e2e-runner/Dockerfile to mcr.microsoft.com/playwright:"
+            "v<locked version>-noble@sha256:<digest>, with the digest that "
+            "`docker buildx imagetools inspect <image>:<tag>` prints for the "
+            "tag, or hold the lock at the image's release."
         ),
     ),
     Guard(
