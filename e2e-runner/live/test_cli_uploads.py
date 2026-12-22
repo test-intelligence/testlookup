@@ -156,7 +156,9 @@ def cli_with_project_key(project, role_client, tmp_path, scopes, label=""):
     revoked = []
 
     def revoke():
-        assert admin.delete("keys/" + key["id"]).status_code == 204
+        # The request is made first: an assert must not be the only thing that sends it.
+        answer = admin.delete("keys/" + key["id"])
+        assert answer.status_code == 204
         revoked.append(key["id"])
 
     invoke.revoke = revoke
@@ -164,7 +166,8 @@ def cli_with_project_key(project, role_client, tmp_path, scopes, label=""):
         yield invoke
     finally:
         if not revoked:
-            assert admin.delete("keys/" + key["id"]).status_code == 204
+            answer = admin.delete("keys/" + key["id"])
+            assert answer.status_code == 204
 
 
 @pytest.fixture
