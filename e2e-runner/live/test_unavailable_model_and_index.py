@@ -237,11 +237,22 @@ def test_generation_logs_hold_no_pasted_text_prompt_or_evidence(project, role_cl
     assert listed["total"] == 3
 
     # The orchestrator answers which services logged each token, by name only.
-    # The refused request's id is in the logs, so the scan read this run's
-    # services; none of the five tokens is in any of them.
+    # This stack runs the product's development profile, in which the database
+    # driver echoes every statement and its values into the service log. That
+    # echo is read apart from every other line.
     request_id = refusal.headers.get("x-request-id")
     assert request_id, "The refused request carried no request id"
     tokens = [pasted, queued_text, prompt, refused_prompt, evidence]
-    found = barrier.services_logging([request_id, *tokens])
+    found = barrier.services_logging([request_id, *tokens], lines="other")
+    # The refused request's id is in those lines, so the scan read this run's
+    # services. One assertion a token: the report names the line that failed.
     assert found[request_id], "The log scan did not see the refused request"
-    assert {token: found[token] for token in tokens} == {token: [] for token in tokens}
+    assert found[pasted] == [], "A service logged the pasted text"
+    assert found[queued_text] == [], "A service logged the pasted text the worker answered"
+    assert found[prompt] == [], "A service logged the prompt"
+    assert found[refused_prompt] == [], "A service logged the refused prompt"
+    assert found[evidence] == [], "A service logged the evidence"
+    # The echo holds the text the backend stored, which shows that the scan
+    # finds a token that is there. A production install writes no such echo.
+    echoed = barrier.services_logging([pasted], lines="statement_echo")
+    assert echoed[pasted], "The scan did not find the stored text in the statement echo"

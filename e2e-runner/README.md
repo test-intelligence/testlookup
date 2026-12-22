@@ -234,7 +234,11 @@ stack's logs: which of the `backend`, `worker` and `worker-children` services
 logged a given token (`WorkerBarrier.services_logging`). `ephemeral.py` reads
 the logs of its own Compose project and answers with service names only. No
 log line reaches the test or the report. One request names at most 16 tokens
-of 8 to 120 plain characters.
+of 8 to 120 plain characters. The stack runs the product's development
+profile, in which the database driver echoes every statement and its values
+into the service log. A request therefore says which lines to read: all of
+them, only that echo (lines that name the `sqlalchemy.engine` logger), or
+every other line.
 
 **TL-TCM-003** uses both controls on the disposable stack. It files one
 synthetic requirement on the private Jira fixture, makes the fixture's model
@@ -322,15 +326,23 @@ timeout back to its earlier value. It adds about a minute and a half to a
 campaign. It does not cover a database or object-store outage, or a model
 that fails partway through an answer.
 
-**TL-TCM-009** checks that generation text stays out of the service logs.
+**TL-TCM-009** checks that generation text stays out of the service logs,
+apart from the development profile's statement echo.
 Five unique tokens are put into a pasted description answered in the request,
 one answered by the worker, the prompt of a saved generation, the prompt of a
 generation the model refuses, and the indexed evidence. The orchestrator then
-answers which services logged each one. The refused request's id must be
-found, which shows the scan read this run's logs, and none of the five tokens
-may be in any service's log. It needs `TL_CONTROL_DIR` and reports BLOCKED
-without it, as on the Kubernetes Job. It does not cover the logs of the
-database, the object store or the model server, or traces sent elsewhere.
+answers which services logged each one, reading the statement echo apart from
+every other line. In the other lines the refused request's id must be found,
+which shows the scan read this run's logs, and none of the five tokens may
+be. In the statement echo the pasted text the backend stored must be found,
+which shows the scan finds a token that is there. The echo exists because
+this stack runs the development profile (`APP_ENV=development`); a staging or
+production install does not write it, which
+`backend/tests/regression/test_statement_echo_only_in_development.py` pins.
+The journey does not show what a production install logs. It needs
+`TL_CONTROL_DIR` and reports BLOCKED without it, as on the Kubernetes Job. It
+does not cover the logs of the database, the object store or the model
+server, or traces sent elsewhere.
 
 All four run after every journey that the pilot readiness check requires, and
 the check requires none of them.
@@ -407,7 +419,8 @@ retried, and that one it cannot run again reads `failed`. **TL-TCM-006**
 checks a selected stored document with wrong-project, unavailable, stale and
 withdrawn controls, **TL-TCM-007** a typed or pasted description,
 **TL-TCM-008** the refusals when the model or the index cannot answer, and
-**TL-TCM-009** that generation text stays out of the service logs. None of
+**TL-TCM-009** that generation text stays out of the service logs outside the
+development profile's statement echo. None of
 the eight measures a real model: that needs an approved model lane.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.

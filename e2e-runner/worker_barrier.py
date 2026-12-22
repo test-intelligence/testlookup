@@ -10,6 +10,10 @@ on elapsed time, and the orchestrator restores the worker when it exits.
 The same handshake answers one question about the stack's service logs: which
 services logged a given token. The answer names services only. No log line
 leaves the orchestrator.
+
+The disposable stack runs the product's development profile, in which the
+database driver echoes every statement and its values into the service log. A
+scan can read every line, only that echo, or every line but that echo.
 """
 
 import json
@@ -27,6 +31,11 @@ REQUEST = re.compile(r"(hold|release|scan)-([0-9a-f]{32})\.request")
 #: A token a release test may ask about: plain text, never a pattern.
 NEEDLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{7,119}")
 MAX_NEEDLES = 16
+#: On every line the database driver's statement echo writes. The product
+#: switches that echo on in its development profile only.
+STATEMENT_ECHO = "sqlalchemy.engine"
+#: The lines a scan may read.
+LINES = ("all", "statement_echo", "other")
 
 
 def _write(path, payload):
@@ -35,16 +44,24 @@ def _write(path, payload):
     pending.replace(path)
 
 
-def services_holding(lines, needles):
+def services_holding(lines, needles, kind="all"):
     """Which services logged each needle, from Compose's ``service | line`` output.
+
+    ``kind`` chooses the lines read: ``all``, ``statement_echo`` (only the
+    database driver's echo of a statement or of its values) or ``other``
+    (every line but that echo).
 
     Returns names only: ``{needle: [service, ...]}``, an empty list for a
     needle no service logged.
     """
+    if kind not in LINES:
+        raise ValueError("A scan reads all lines, the statement echo or the other lines")
     found = {needle: set() for needle in needles}
     for line in lines:
         service, separator, body = line.partition(" | ")
         if not separator:
+            continue
+        if kind != "all" and (STATEMENT_ECHO in body) != (kind == "statement_echo"):
             continue
         for needle in needles:
             if needle in body:
@@ -101,7 +118,7 @@ class FrozenWorker:
 class BarrierServer:
     """Orchestrator side. ``stop`` and ``start`` act on the owned worker only.
 
-    ``scan(needles)`` reads the owned stack's service logs and returns
+    ``scan(needles, kind)`` reads the owned stack's service logs and returns
     ``services_holding`` for them. Without it a scan request is refused.
     """
 
@@ -161,14 +178,17 @@ class BarrierServer:
     def _services_holding(self, request):
         if self._scan is None:
             raise NotImplementedError("This orchestrator reads no service logs")
-        needles = json.loads(request.read_text(encoding="utf-8")).get("needles")
+        asked = json.loads(request.read_text(encoding="utf-8"))
+        needles, kind = asked.get("needles"), asked.get("lines", "all")
         if (
             not isinstance(needles, list)
             or not 1 <= len(needles) <= MAX_NEEDLES
             or not all(isinstance(needle, str) and NEEDLE.fullmatch(needle) for needle in needles)
         ):
             raise ValueError("A scan names 1 to 16 plain tokens")
-        found = self._scan(tuple(needles))
+        if kind not in LINES:
+            raise ValueError("A scan reads all lines, the statement echo or the other lines")
+        found = self._scan(tuple(needles), kind)
         # Service names only, whatever the reader returned.
         return {needle: sorted(str(name) for name in found.get(needle, ())) for needle in needles}
 
@@ -216,10 +236,13 @@ class WorkerBarrier:
             raise RuntimeError("Worker release was not applied")
         return answer
 
-    def services_logging(self, needles):
-        """Which of the stack's services logged each token: ``{token: [service, ...]}``."""
+    def services_logging(self, needles, lines="all"):
+        """Which of the stack's services logged each token: ``{token: [service, ...]}``.
+
+        ``lines`` is ``all``, ``statement_echo`` or ``other``, as in ``services_holding``.
+        """
         needles = list(needles)
-        found = self._call("scan", needles=needles).get("found")
+        found = self._call("scan", needles=needles, lines=lines).get("found")
         if not isinstance(found, dict) or set(found) != set(needles):
             raise RuntimeError("Log scan was not answered for every token")
         return found

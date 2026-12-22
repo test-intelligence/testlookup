@@ -196,13 +196,13 @@ def main():
 
         frozen = FrozenWorker(args.engine, invoke, args.startup_timeout)
 
-        def scan_logs(needles):
-            """Which of this stack's application services logged each token."""
+        def scan_logs(needles, kind):
+            """Which of this stack's application services logged each token, in the lines asked for."""
             result = invoke(
                 "logs", "--no-color", "backend", "worker", "worker-children",
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
             )
-            return services_holding(result.stdout.splitlines(), needles)
+            return services_holding(result.stdout.splitlines(), needles, kind)
 
         def worker_barrier(control):
             """Serve this run's requests: hold or release its ingestion worker, scan its logs."""
