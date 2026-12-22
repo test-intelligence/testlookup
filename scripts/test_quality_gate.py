@@ -5899,3 +5899,132 @@ def test_single_role_rank_helper_exempts_the_two_homes(monkeypatch: pytest.Monke
     _app_module(tmp_path, "core/deps.py", body)
     root = _app_module(tmp_path, "core/permissions.py", body)
     assert qg._backend_single_role_rank_helper(root=root) == []
+
+
+# ── ci.release-runner-browsers-match-playwright-lock ─────────────────────────
+#
+# A Dependabot frontend update moved @playwright/test to 1.66.0 while
+# e2e-runner/Dockerfile still built from the v1.65.2 Playwright image. CI stayed
+# green; the next hosted release run lost every browser journey at launch.
+
+_PW_DIGEST = "@sha256:" + "ab" * 32
+_PW_GUARD = "_ci_release_runner_browsers_match_playwright_lock"
+
+
+def _runner_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, dockerfile: str | None, locked: dict[str, str] | str | None,
+) -> None:
+    """A scratch repo holding only what the guard reads. ``locked`` maps a
+    package name to the version the frontend lock installs; a string is written
+    as the lock file verbatim."""
+    import json
+
+    _redirect_repo_root(monkeypatch, tmp_path)
+    if dockerfile is not None:
+        _write(tmp_path / "e2e-runner" / "Dockerfile", dockerfile)
+    if isinstance(locked, dict):
+        packages = {"": {"devDependencies": {"@playwright/test": "^1.0.0"}}}
+        packages.update({f"node_modules/{name}": {"version": version} for name, version in locked.items()})
+        locked = json.dumps({"lockfileVersion": 3, "packages": packages})
+    if locked is not None:
+        _write(tmp_path / "frontend" / "package-lock.json", locked)
+
+
+def _runner_dockerfile(tag: str) -> str:
+    return (
+        f"FROM mcr.microsoft.com/playwright{tag}{_PW_DIGEST} AS ubuntu-packages\n"
+        "RUN true\n"
+        "FROM ubuntu-packages AS reporter-build\n"
+        "FROM ubuntu-packages\n"
+        "RUN cd frontend && npm ci\n"
+    )
+
+
+def _all_playwright(version: str) -> dict[str, str]:
+    return {name: version for name in qg._PLAYWRIGHT_LOCK_PACKAGES}
+
+
+def test_the_runner_image_and_the_frontend_lock_agree_on_the_real_repo() -> None:
+    assert getattr(qg, _PW_GUARD)() == []
+    # Not vacuous: the guard reads one release from each side of the real tree.
+    images = qg._playwright_image_versions(qg.REPO_ROOT / qg._RUNNER_DOCKERFILE_REL)
+    locked = qg._locked_playwright_versions(qg.REPO_ROOT / qg._RUNNER_PLAYWRIGHT_LOCK_REL)
+    assert [line for line, _tag, _version in images] == [1]
+    assert set(locked) == set(qg._PLAYWRIGHT_LOCK_PACKAGES)
+    assert {version for _line, _tag, version in images} == set(locked.values())
+
+
+def test_a_frontend_lock_ahead_of_the_runner_image_fails_the_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The incident: the lock at 1.66.0, the image still at v1.65.2-noble."""
+    _runner_repo(monkeypatch, tmp_path, _runner_dockerfile(":v1.65.2-noble"), _all_playwright("1.66.0"))
+    violations = getattr(qg, _PW_GUARD)()
+    assert [(v.relpath, v.line) for v in violations] == [("e2e-runner/Dockerfile", 1)]
+    message = violations[0].message
+    assert "browsers of Playwright 1.65.2" in message
+    assert "@playwright/test 1.66.0, playwright 1.66.0, playwright-core 1.66.0" in message
+
+
+def test_a_runner_image_ahead_of_the_frontend_lock_fails_the_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """The other direction, which an image-only update produces."""
+    _runner_repo(monkeypatch, tmp_path, _runner_dockerfile(":v1.66.1-noble"), _all_playwright("1.66.0"))
+    violations = getattr(qg, _PW_GUARD)()
+    assert len(violations) == 1 and "browsers of Playwright 1.66.1" in violations[0].message
+
+
+@pytest.mark.parametrize("from_line", [
+    "FROM mcr.microsoft.com/playwright:v1.66.0-noble" + _PW_DIGEST + " AS ubuntu-packages",
+    "FROM --platform=linux/amd64 mcr.microsoft.com/playwright:v1.66.0-jammy AS base",
+    "from mcr.microsoft.com/playwright:v1.66.0",
+])
+def test_an_image_of_the_locked_release_passes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, from_line: str,
+) -> None:
+    dockerfile = "# syntax=docker/dockerfile:1\nFROM busybox:1.36 AS tools\n" + from_line + "\nRUN true\n"
+    _runner_repo(monkeypatch, tmp_path, dockerfile, _all_playwright("1.66.0"))
+    assert getattr(qg, _PW_GUARD)() == []
+    assert [line for line, _tag, _version in qg._playwright_image_versions(
+        tmp_path / "e2e-runner" / "Dockerfile")] == [3]
+
+
+def test_one_locked_playwright_package_out_of_step_is_the_one_named(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    locked = {**_all_playwright("1.66.0"), "playwright-core": "1.65.2"}
+    _runner_repo(monkeypatch, tmp_path, _runner_dockerfile(":v1.66.0-noble"), locked)
+    violations = getattr(qg, _PW_GUARD)()
+    assert len(violations) == 1
+    assert "installs playwright-core 1.65.2;" in violations[0].message
+
+
+@pytest.mark.parametrize("tag", [":latest", ":next", ":v1.66-noble", ""])
+def test_an_image_tag_that_names_no_release_fails_the_gate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tag: str,
+) -> None:
+    _runner_repo(monkeypatch, tmp_path, _runner_dockerfile(tag), _all_playwright("1.66.0"))
+    violations = getattr(qg, _PW_GUARD)()
+    assert [(v.relpath, v.line) for v in violations] == [("e2e-runner/Dockerfile", 1)]
+    assert "names no single release" in violations[0].message
+
+
+@pytest.mark.parametrize("dockerfile,locked,where", [
+    (None, _all_playwright("1.66.0"), "e2e-runner/Dockerfile"),
+    ("FROM ubuntu:24.04\nRUN true\n", _all_playwright("1.66.0"), "e2e-runner/Dockerfile"),
+    # Another image under the same registry path is not the browser image.
+    ("FROM mcr.microsoft.com/playwright/python:v1.66.0-noble\n", _all_playwright("1.66.0"), "e2e-runner/Dockerfile"),
+    (_runner_dockerfile(":v1.66.0-noble"), None, "frontend/package-lock.json"),
+    (_runner_dockerfile(":v1.66.0-noble"), "{not json", "frontend/package-lock.json"),
+    (_runner_dockerfile(":v1.66.0-noble"), {"vitest": "5.1.2"}, "frontend/package-lock.json"),
+    (_runner_dockerfile(":v1.66.0-noble"), {"@playwright/test": "1.66.0"}, "frontend/package-lock.json"),
+])
+def test_the_playwright_guard_refuses_to_pass_having_read_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, dockerfile: str | None, locked: dict[str, str] | str | None,
+    where: str,
+) -> None:
+    _runner_repo(monkeypatch, tmp_path, dockerfile, locked)
+    violations = getattr(qg, _PW_GUARD)()
+    assert [(v.relpath, v.line) for v in violations] == [(where, 0)]
+    assert "could not look" in violations[0].message

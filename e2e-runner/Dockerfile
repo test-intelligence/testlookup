@@ -1,13 +1,31 @@
-FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 AS ubuntu-packages
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe AS ubuntu-packages
 ARG OS_PATCH_DAY=unset
 ARG UBUNTU_ARCHIVE_HOST=archive.ubuntu.com
 # The hosted build must receive complete signed indexes, including security updates.
+#
+# From v1.66.0 the Playwright image unpacks Node from the nodejs.org archive into
+# /usr/local. Up to v1.65.2 it installed the NodeSource apt package, which this
+# stage upgraded. The patched Node (CVE-2026-143945) is therefore the same archive
+# one patch release later, checked against the SHA-256 that
+# https://nodejs.org/dist/v26.15.1/SHASUMS256.txt lists for it. python3 arrived
+# with the NodeSource package, so it is installed here now.
 RUN sed -i -e "s|http://azure.archive.ubuntu.com/ubuntu|https://${UBUNTU_ARCHIVE_HOST}/ubuntu|g" \
            -e "s|http://security.ubuntu.com/ubuntu|https://${UBUNTU_ARCHIVE_HOST}/ubuntu|g" \
            /etc/apt/sources.list.d/ubuntu.sources \
     && apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update \
-    && apt-get install -o Acquire::Retries=3 --no-install-recommends -y nodejs=26.15.1-1nodesource1 \
-    && test "$(node --version)" = v26.15.1
+    && DEBIAN_FRONTEND=noninteractive apt-get install -o Acquire::Retries=3 --no-install-recommends -y python3 \
+    && case "$(dpkg --print-architecture)" in \
+        amd64) node_arch=x64 node_sha256=1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd ;; \
+        arm64) node_arch=arm64 node_sha256=445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5 ;; \
+        *) echo "no pinned Node archive for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+    && curl --fail --silent --show-error --location --retry 3 \
+        "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-${node_arch}.tar.gz" -o /tmp/node.tar.gz \
+    && echo "${node_sha256}  /tmp/node.tar.gz" | sha256sum -c - \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/include/node \
+    && tar -xzf /tmp/node.tar.gz -C /usr/local --strip-components=1 --no-same-owner --exclude='*.md' --exclude=LICENSE \
+    && rm /tmp/node.tar.gz \
+    && test "$(command -v node)" = /usr/local/bin/node && test "$(node --version)" = v26.15.1
 
 FROM ubuntu-packages AS reporter-build
 WORKDIR /release
@@ -51,7 +69,8 @@ COPY --from=reporter-build /release/e2e-runner/reporters/prepared ./e2e-runner/r
 COPY frontend/package.json frontend/package-lock.json ./frontend/
 # The suite invokes the locked Playwright CLI with node. npm is build-only.
 RUN cd frontend && npm ci --no-audit --no-fund && npm cache clean --force \
-    && rm -rf /usr/lib/node_modules/npm && rm -f /usr/bin/npm /usr/bin/npx
+    && rm -rf /usr/local/lib/node_modules/npm && rm -f /usr/local/bin/npm /usr/local/bin/npx \
+    && hash -r && ! command -v npm && ! command -v npx
 COPY cli ./cli
 COPY mcp ./mcp
 COPY e2e-runner/requirements-lock.txt ./e2e-runner/
