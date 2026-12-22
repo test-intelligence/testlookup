@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 46 case IDs across them: 24 P0 and 22 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 81 cases: 59 P0 and 22 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 48 case IDs across them: 24 P0 and 24 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 83 cases: 59 P0 and 24 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -198,6 +198,30 @@ confirm a queue write inside its limit. Without that directory the case reports
 BLOCKED. During the operator rehearsal on the pilot profile, record the same
 observations with the profile's own controls.
 
+**TL-CLI-008** uses the same hold for an upload whose answer never reaches
+the job. The installed CLI uploads a failing producer's report through a
+forwarder in the runner (`e2e-runner/lost_response.py`). The forwarder sends
+every request on to the API unchanged, keeps the API's answer to the upload
+for the test and closes the CLI's connection without a byte. The CLI exits
+1, says the outcome may be uncertain, names its `--idempotency-key` and
+prints no receipt. The receipt the API reserved, which only the forwarder
+saw, reads `pending` for the project's lead. The job's key is then revoked:
+the same command exits 3, and the receipt is the same task and run, still
+pending. After the release a replacement key of the same account runs the
+same command with the same idempotency key and is given the original task
+and run, succeeded. Changed content under that key answers 409. The project
+holds one run with the report's own counts and the Jenkins context, and the
+release decision the lead then records names that run. Five facts are
+asserted apart: the producer's exit code, the exit code of the job that lost
+the answer, the receipt's state, the stored counts and the release verdict.
+It runs after every journey the pilot readiness check requires, and the
+check does not require it. It does not cover a request that never reached
+the API, an answer lost by a real proxy or load balancer, a replacement key
+that belongs to another account (an idempotency key is scoped to the
+project, the account and the route), `upload dir`, or the browser's upload
+form. The forwarder and the CLI's side of it are also checked without a
+stack, against a stand-in API (`e2e-runner/test_lost_response.py`).
+
 For grounded generation, hold the synthetic model response until the pause is
 effective for the pilot project. Confirm a fresh request is refused, then
 release the original response. Read the resulting Draft and its saved citations
@@ -326,5 +350,26 @@ retried, and that one it cannot run again reads `failed`. None of the four
 measures a real model: that needs an approved model lane.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.
+
+A journey that needs a second project asks for the `second_project` fixture
+beside `project` (`e2e-runner/live/conftest.py`). Both belong to the same QA
+lead, and nobody else is a member of either until the journey adds them, so
+a person added to one is outside the other. **TL-AI-002**, **TL-AI-003** and
+**TL-FLAKY-002** use it for the same test name or suite in a project the
+reader is outside of. **TL-ROLE-004** uses it for all three pilot workflows
+at once: one QA engineer is a member of the first project only, and both
+projects hold a failed test, a test case with a requirement key waiting for
+review, and a release, each under the same name. In their own project the
+engineer reads the triage evidence, finds, claims and approves the case, and
+reads the evidence of the release the lead decided. In the other project
+every one of those reads and writes is refused with 403, and the run is
+answered 404 so that it is not said to exist. The first project's upload key
+is refused an upload aimed at the second, and no run is stored there. The
+second project's case, history and evidence are read by its lead before and
+after, and must be what they were. TL-ROLE-004 does not cover the browser,
+generation of a Draft from a requirement (**TL-TCM-003** makes one, in one
+project), or a person whose role in a project is lower than their role on
+the instance. That rule is checked against a real database in
+`backend/tests/integration/test_review_decisions_need_the_project_role_postgres.py`.
 
 The sample XML fixture comes from actual pytest output. Recreate it with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest e2e-runner/fixtures/producer.py --junitxml=e2e-runner/fixtures/pytest-junit.xml`. The producer intentionally returns exit 1 with a failing leaf. That failure is input to TestLookup. It is separate from the release test's own pass or fail.

@@ -698,3 +698,62 @@ def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
             if isinstance(node, ast.FunctionDef) and node.name in clients:
                 position[clients[node.name]] = index
     assert position["TL-TCM-005"] > max(position["TL-TCM-002"], position["TL-TCM-003"])
+
+
+@pytest.mark.parametrize(("case", "function", "module"), [
+    ("TL-ROLE-004", "test_a_member_of_one_project_is_answered_there_and_refused_in_its_namesake",
+     "test_two_project_refusals.py"),
+    ("TL-CLI-008", "test_a_lost_upload_response_is_found_again_under_the_same_key",
+     "test_upload_response_lost.py"),
+])
+def test_two_project_and_lost_response_journeys_are_p1_and_run_after_every_required_journey(case, function, module):
+    """TL-ROLE-004 and TL-CLI-008 are recorded on the disposable stack only, and readiness waits for neither.
+
+    TL-CLI-008 holds the run's ingestion worker, as TL-CLI-005 does. One that
+    stopped halfway must not run ahead of a journey readiness requires, so each
+    module sorts after all of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    live = Path(__file__).parent / "live"
+    position = {}
+    for index, source in enumerate(sorted(live.glob("test_*.py"))):
+        for node in ast.parse(source.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert clients[function] == case
+    assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+    assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+    assert case not in release_inventory("regression", "external")[0]
+    assert case not in release_inventory("smoke", "ephemeral")[0]
+    assert case not in pilot_readiness.REQUIRED_JOURNEYS
+    assert position[case] > max(
+        position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
+    )
+    # The runner finds a journey by its function name: a renamed function would go unrecorded.
+    text = (live / module).read_text(encoding="utf-8")
+    assert f"def {function}(" in text
+    assert "pytestmark = [pytest.mark.live, pytest.mark.ephemeral]" in text
+
+
+def test_the_second_project_fixture_is_the_only_way_a_journey_builds_a_second_project():
+    """A journey that needs the same name in another project asks for ``second_project``.
+
+    Three journeys used to create and delete a second project by hand, each in
+    its own words. One fixture keeps the cleanup in one place.
+    """
+    live = Path(__file__).parent / "live"
+    conftest = (live / "conftest.py").read_text(encoding="utf-8")
+    assert "def second_project(role_client):" in conftest
+    users = []
+    for source in sorted(live.glob("test_*.py")):
+        text = source.read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.FunctionDef) and "second_project" in [arg.arg for arg in node.args.args]:
+                users.append(source.name)
+        # ``projects`` is posted to by the fixtures alone. A journey that wants another
+        # project of its own lead takes the fixture.
+        assert '.post("projects", json=' not in text, f"{source.name} creates a project by hand"
+    assert sorted(set(users)) == [
+        "test_run_compare_advisory.py", "test_triage_evidence.py",
+        "test_triage_evidence_history.py", "test_two_project_refusals.py",
+    ]

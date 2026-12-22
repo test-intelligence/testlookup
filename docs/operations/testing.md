@@ -44,6 +44,43 @@ provider mode, source SHA, applicable flags and outcome for each check.
 | Grounded Draft | RAG project-scope tests, lifecycle review integration, `TL-TCM-002`, `TL-TCM-003`, `TL-TCM-004`, `TL-TCM-005` and `reviewed-generation-draft.spec.ts` | Read the saved Draft and citations after reload. Use two authorized actors to exercise disposition and the separate case lifecycle. Hold one admitted generation across a pause and confirm a fresh request is refused. `TL-TCM-004` accepts, rejects and batch-accepts generated Drafts, then takes one through review by a second person, activation and re-review after an edit. `TL-TCM-005` makes a source sync fail once on purpose and reads the source until the worker's retry has synced it. |
 | Jenkins and releases | CLI upload and release commands, advisory read service tests and `TL-CLI-004`/`TL-CLI-005`/`TL-GATE-003`/`TL-GATE-004`/`TL-GATE-005`/`TL-GATE-006` | Reconcile the exact receipt and commit, exercise conflicting replay, revoke the upload key while its receipt is pending, and compare stored release decisions across complete, missing, stale and mismatched evidence. `TL-GATE-004` follows one CLI upload from its receipt to the release evidence and compares the CLI's output with the API's. `TL-GATE-005` compares the evidence's suite counts with the report file, the run's stored test list and the decision. `TL-GATE-006` reads one stored decision through the API, the CLI and the MCP server, as a member and as someone outside the project. At pull-request time, `test_release_decision_client_bodies_postgres.py` keeps one file of the API's real answers, and the CLI and MCP tests replay that file. |
 
+### Two projects holding the same names
+
+Each workflow has a positive case and a refusal case on one fixture set: two
+projects of the same QA lead, `project` and `second_project`
+(`e2e-runner/live/conftest.py`). Nobody else is a member of either until a
+journey adds them, so a person added to the first is outside the second. Both
+projects hold the same names, so a read that ignored the project would find
+the wrong row.
+
+| Workflow | Positive case, in the member's own project | Refusal case, for the same name in the other project | Journeys |
+|---|---|---|---|
+| Failure triage | The member reads the triage evidence of a failed test from its stored run. | The same-named failure answers 403 with no evidence, and its run answers 404. Stored history of the same test name in the other project is not read into this project's evidence. | `TL-ROLE-004`, `TL-AI-002`, `TL-AI-003` |
+| Requirement to reviewed test | The member finds the case that carries the requirement key, claims the review and approves it. | The same-titled case answers 403 on its detail, history, allowed transitions, requirement links, list, a new link and a review claim. Its lead reads it unchanged, still waiting for review. | `TL-ROLE-004` |
+| Jenkins upload to advisory release evidence | The project's key uploads a report in Jenkins context, the lead records a decision, and the member reads evidence that names that run. | The same key is refused an upload aimed at the other project (CLI exit 4), which stores no run. The same-named release's evidence and standing verdict answer 403, and its lead still reads it as never evaluated. A run of the other project is refused as one side of a comparison. | `TL-ROLE-004`, `TL-FLAKY-002` |
+
+`TL-ROLE-004` covers the three rows in one journey with one member. It uses a
+manual case for the middle row. The generated path, from an indexed
+requirement and a held valid model response to a saved Draft, is `TL-TCM-003`
+in one project, and `TL-TCM-004` takes generated Drafts through review.
+
+Reviewer membership is checked against a real database at pull-request time
+in `backend/tests/integration/test_review_decisions_need_the_project_role_postgres.py`.
+It gives each person an instance role and a project role and checks that the
+lower of the two decides who claims a review, who withdraws another
+person's request or releases another person's claim, who retires, archives
+or reinstates a case, and who approves their own case. It covers a person
+who is a lead on the instance and a tester in the project, the same person
+in a second project where they are a lead, a project role changed between
+two requests, a lead of the instance who only views the project, and a
+person with no membership. `TL-ROLE-004` does not repeat it: its member
+holds the same role on the instance and in the project.
+
+A lost upload answer has its own journey, `TL-CLI-008`, described in the
+[release runner's README](../../e2e-runner/README.md). It keeps five facts
+apart: the producer's exit code, the exit code of the job that lost the
+answer, the receipt's state, the stored counts and the release verdict.
+
 For advisory run comparison, run the labelled backend cases
 (`backend/tests/test_run_advisory.py`), the brief unit test
 (`frontend/src/components/runs/runAdvisoryBrief.test.ts`), the browser copy brief
