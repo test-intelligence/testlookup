@@ -94,8 +94,12 @@ def _factory_shadow_scopes():
 
 #: key -> (how to read its scopes, the instance role of the user it is minted for).
 #: ``live/conftest.py`` creates each journey's project as a QA_LEAD and the keys are
-#: minted for that user; ``monitored_signal_seed.py`` mints for a QA_ENGINEER member.
+#: minted for that user; ``monitored_signal_seed.py`` mints for a QA_ENGINEER member, and so does
+#: the caller journey. That journey sends the same list for an AI agent's key as well. An agent is
+#: not a person with a role: ``tests/integration/test_pilot_route_authorization_record_postgres.py``
+#: asks the routes as agents.
 HARNESS_KEYS = {
+    "callers": (lambda: _module_list("live/test_who_may_call_pilot_routes.py", "SCOPES"), UserRole.QA_ENGINEER),
     "upload": (lambda: _module_list("live/test_cli_uploads.py", "UPLOAD_KEY_SCOPES"), UserRole.QA_LEAD),
     "release": (lambda: _module_list("live/test_cli_uploads.py", "RELEASE_KEY_SCOPES"), UserRole.QA_LEAD),
     "verdict": (lambda: _module_list("live/test_release_decisions.py", "VERDICT_KEY_SCOPES"), UserRole.QA_LEAD),
@@ -106,6 +110,9 @@ HARNESS_KEYS = {
 
 #: key -> the ordinary reads its client makes, as the routes they reach (the table in #780).
 READS = {
+    # `testlookup tests list` and the journey's own request (TL-ROLE-003). Its read of triage
+    # evidence needs a stored test and is asked in the record test named above.
+    "callers": ["/api/v1/runs/{run_id}/tests"],
     # `testlookup release evidence` and `testlookup release gate` (TL-GATE-004)
     "release": [
         "/api/v1/releases", "/api/v1/releases/{release_id}/gate/evidence", "/api/v1/releases/{release_id}/gate",
@@ -124,6 +131,7 @@ POLLS_ITS_RECEIPT = ["release", "shadow publisher", "upload"]
 RECEIPT = "/api/v1/ingest/uploads/{task_id}"
 #: The keys whose client uploads at all, and the route it posts to.
 UPLOADS = {
+    "callers": "/api/v1/ingest/file",
     "monitored": "/api/v1/ingest",
     "release": "/api/v1/ingest/file",
     "shadow publisher": "/api/v1/ingest/file",
