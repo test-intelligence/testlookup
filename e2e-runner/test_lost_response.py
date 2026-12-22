@@ -65,6 +65,8 @@ class StandInApi:
                 mode = self.headers.get("X-Mode")
                 if self.headers.get("X-API-Key", "").startswith("revoked-"):
                     mode = "refused"
+                if self.headers.get("X-API-Key", "").startswith("elsewhere-"):
+                    mode = "other project"
                 if mode == "unconfirmed":
                     self._send(503, {"detail": "Upload queue confirmation is unavailable"},
                                X_Upload_Task_ID="task-2", X_Upload_Run_ID="run-2")
@@ -72,6 +74,8 @@ class StandInApi:
                     self._send(503, {"detail": "Upload preparation is busy; try again later."}, Retry_After="1")
                 elif mode == "refused":
                     self._send(401, {"detail": "API key is inactive"})
+                elif mode == "other project":
+                    self._send(403, {"detail": "This API key is restricted to a different project"})
                 else:
                     self._send(202, {"task_id": "task-1", "run_id": "run-1", "total_results": 0})
 
@@ -268,3 +272,17 @@ def test_the_cli_is_told_plainly_when_its_key_is_refused(api, tmp_path):
     assert printed.strip() == b""
     assert (lost, failures) == ([], [])
     assert passed == [("POST", UPLOAD, 401)]
+
+
+def test_the_cli_is_told_plainly_when_its_key_belongs_to_another_project(api, tmp_path):
+    """What the two-project journey relies on: 403 is exit 4, said as a refusal, and sent once."""
+    with LostResponse(api.url) as wire:
+        exit_code, printed, said = run_cli_upload(tmp_path, wire.url, "elsewhere-" + uuid.uuid4().hex, "job-44")
+        lost, passed, failures = list(wire.lost), list(wire.passed), list(wire.failures)
+
+    assert exit_code == 4, exit_code
+    assert "Permissiondenied" in said and "Uploadoutcomemaybeuncertain" not in said
+    assert printed.strip() == b""
+    assert (lost, failures) == ([], [])
+    assert passed == [("POST", UPLOAD, 403)]
+    assert len([entry for entry in api.seen if entry[0] == "POST"]) == 1
