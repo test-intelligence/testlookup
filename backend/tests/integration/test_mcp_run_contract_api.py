@@ -246,8 +246,8 @@ async def test_buffered_live_test_cases_are_filtered_by_the_same_union(monkeypat
     monkeypatch.setattr(redis_client, "get_redis", lambda: redis)
 
     async def names(status):
-        rows, total, _pages = await runs_service._live_buffer_test_cases(RUN_ID, 1, 200, status)
-        return [row["test_name"] for row in rows], total
+        rows = await runs_service._live_buffer_rows(RUN_ID, status)
+        return [row["test_name"] for row in rows], len(rows)
 
     assert await names(["FAILED", "BROKEN"]) == (["test_setup", "test_pay"], 2)
     assert await names("BROKEN") == (["test_setup"], 1)
