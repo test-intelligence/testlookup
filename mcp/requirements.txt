@@ -1,4 +1,4 @@
-mcp==2.3.0
+mcp==2.4.0
 httpx>=0.29.0
 # Floor 2.14.0: 2.13.0 has GHSA-pxh4-856f-4h89 and CVE-2026-102271 (high) and
 # two medium advisories. The image installs requirements-lock.txt (make lock-python).
@@ -6,7 +6,7 @@ PyJWT>=2.14.0,<3.0.0
 pydantic-settings>=2.16.4
 python-dotenv>=1.2.3
 # Keep the optional SSE log exporter on the backend's OTLP HTTP release.
-opentelemetry-sdk==1.46.1
-opentelemetry-exporter-otlp-proto-http==1.46.1
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2
 requests==2.34.2
-uvicorn==0.56.0
+uvicorn==0.58.0
