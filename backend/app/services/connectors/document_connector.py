@@ -126,6 +126,10 @@ class DocumentConnector(KnowledgeConnectorBase):
         except FileNotFoundError:
             raise ConnectorFetchError("Document not found in storage") from None
         except Exception as exc:
+            if _object_is_missing(exc):
+                # An S3-style store reports a missing object in an error of its
+                # own. Asking again cannot find it, so the sync is not retried.
+                raise ConnectorFetchError("Document not found in storage") from None
             logger.warning("knowledge_document_storage_read_failed", error_type=type(exc).__name__)
             message = (
                 "Knowledge document storage read timed out"
@@ -169,6 +173,20 @@ class DocumentConnector(KnowledgeConnectorBase):
 
 class _TooLarge(Exception):
     """The stored object is over :data:`MAX_DOCUMENT_BYTES`."""
+
+
+def _object_is_missing(exc: Exception) -> bool:
+    """True for an S3-style store's answer to a read of an object that is not there.
+
+    A filesystem store raises ``FileNotFoundError``. An S3 client raises its
+    own error and names the reason in a code. A missing bucket, a refused
+    credential, a throttled request and a server error are not this answer:
+    they may pass, so they stay retryable.
+    """
+    response = getattr(exc, "response", None)
+    error = response.get("Error") if isinstance(response, dict) else None
+    code = str(error.get("Code") or "") if isinstance(error, dict) else ""
+    return code in {"NoSuchKey", "NotFound", "404"}
 
 
 def _too_large_message(filename: str) -> str:
