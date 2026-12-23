@@ -16,6 +16,10 @@ from app.models.postgres import (
 
 logger = structlog.get_logger(__name__)
 
+#: Why a case is marked, as its reviewer reads it in the stale list.
+CONTENT_CHANGED = "Source content changed since generation"
+SOURCE_ARCHIVED = "Source archived since generation"
+
 
 async def mark_cases_stale_for_source(
     db: AsyncSession,
@@ -60,11 +64,50 @@ async def mark_cases_stale_for_source(
         await db.execute(
             update(ManagedTestCase)
             .where(ManagedTestCase.id.in_(case_ids))
-            .values(is_stale=True, stale_reason="Source content changed since generation")
+            .values(is_stale=True, stale_reason=CONTENT_CHANGED)
         )
 
     await db.flush()
     logger.info("marked_cases_stale_for_source", case_ids_count=len(case_ids), source_id=source_id)
+    return len(case_ids)
+
+
+async def mark_cases_stale_for_withdrawn_source(
+    db: AsyncSession,
+    source_id: uuid.UUID,
+) -> int:
+    """
+    Called when a source is archived. Marks every case that cites it.
+
+    The content check above cannot see an archive: it changes no content, so
+    the source's hash still equals the one each citation recorded. A withdrawn
+    source is no longer there to check a case against, so every case citing it
+    is marked, including one whose earlier mark a reviewer dismissed.
+    Returns count of cases marked.
+    """
+    gcs_result = await db.execute(
+        select(GenerationCaseSource).where(GenerationCaseSource.source_id == source_id)
+    )
+    citations = gcs_result.scalars().all()
+    if not citations:
+        return 0
+
+    now = datetime.now(timezone.utc)
+    for row in citations:
+        if not row.is_stale:
+            row.is_stale = True
+            row.stale_detected_at = now
+    case_ids = {row.case_id for row in citations}
+    await db.execute(
+        update(ManagedTestCase)
+        .where(ManagedTestCase.id.in_(case_ids))
+        .values(is_stale=True, stale_reason=SOURCE_ARCHIVED)
+    )
+
+    await db.flush()
+    logger.info(
+        "marked_cases_stale_for_withdrawn_source", case_ids_count=len(case_ids), source_id=source_id
+    )
     return len(case_ids)
 
 

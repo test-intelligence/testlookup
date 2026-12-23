@@ -432,6 +432,58 @@
     "oracle": "The private Jira fixture refuses the first read of one synthetic requirement with 503 and of another with 429, each once. After the failed attempt the source reads syncing with the reason, never failed, and its history holds one retrying attempt. The worker's own retry then syncs it: the history ends synced at least one retry wait later, the fixture was read exactly twice, and the requirement is retrievable. The wait every journey uses records the retry by its category. A source for an issue that does not exist reads failed at once with one failed attempt, and nothing reads the fixture for it again."
   },
   {
+    "id": "TL-TCM-006",
+    "title": "A selected stored document grounds a Draft, and a selection that cannot be used is refused",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "QA_ENGINEER + QA_LEAD + ADMIN",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "A document source whose key names a stored object of its own project syncs to that object's text. Retrieval over the selected document returns only its chunks, and the Draft generated from the selection cites the document and no other source. The same key is refused for another project, as is a key that climbs out of the project's prefix, and this project's source cannot be selected from the other project. A document whose object does not exist does not sync, keeps no stored copy and returns no evidence, and a generation from it is refused. A selection that names one source that is not there is refused whole. After a requirement changes and syncs again, the Draft generated from its earlier text is marked stale and no other, and a new selection reads the new text. Dismissing the mark clears the Draft's and leaves the citation's record. Once the document is archived it can no longer be selected, and the Draft and its citation stay readable. No refusal saves a case or a generation batch."
+  },
+  {
+    "id": "TL-TCM-007",
+    "title": "A typed or pasted description becomes a Draft without the documents feature",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "VIEWER + TESTER + QA_ENGINEER + QA_LEAD",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "With generation from documents off for the project, a tester's description is answered with one proposed case that is not saved, and with persist it becomes one Draft at version 1, authored by the tester, marked as generated, with no citation and no stale mark. The queued route saves one more Draft and reports the count. A viewer of the project reads the task's status and a person outside the project gets 404. A viewer, a person outside the project and a description of two characters are refused on both routes, and none of them saves a case."
+  },
+  {
+    "id": "TL-TCM-008",
+    "title": "Generation refuses plainly when the model or the index cannot answer, and stored Drafts stay readable",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "QA_ENGINEER + QA_LEAD + ADMIN",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "One cited Draft is saved first. The fixture's model then refuses with 503, refuses with 429 and answers with no case list: each generation is refused with its own reason inside fifteen seconds, after exactly one model request. With the model timeout set to five seconds, a model that holds its answer for twenty-five is given up on at that bound, and an answer two seconds late is still accepted. An index that answers after fifty seconds is given up on at the thirty-second retrieval bound, and an index that is gone is refused at once; in both the model is never asked. After every refusal the project's case and batch counts are what they were, a fresh sign-in reads the stored Draft, its history, its citation and its batch unchanged, and a person outside the project still reads none of them. With the faults cleared the same request is answered."
+  },
+  {
+    "id": "TL-TCM-009",
+    "title": "Outside the development profile's statement echo, service logs hold no generation text",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "TESTER + QA_LEAD + ADMIN",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "Five unique tokens are put into a pasted description answered in the request, one answered by the worker, the prompt of a generation that is saved, the prompt of one the model refuses, and the indexed evidence. The orchestrator then answers which of the backend and worker logs hold each token, by service name only. The disposable stack runs the product's development profile, in which the database driver echoes every statement and its values into the service log; that echo is read apart. The scan is repeated, for up to a minute, until the other lines hold the id of the journey's last request, so it has read the backend's log past every request before it. In those lines the refused request's id is found and none of the five tokens is. In the statement echo the pasted text the backend stored is found, which shows the scan finds a token that is there. Without the orchestrator's control folder the case reports BLOCKED."
+  },
+  {
     "id": "TL-CLI-005",
     "title": "Revoked Jenkins writer leaves its accepted upload recoverable",
     "journey": "J02",
@@ -443,6 +495,32 @@
     "eligibility": "ephemeral-only",
     "status": "implemented",
     "oracle": "With this run's ingestion worker held by an acknowledged request, the accepted receipt reads pending before and after the key is revoked. Revocation denies a new upload and the receipt through that project key. After the acknowledged release, the authorized project reader follows the same receipt to the original persisted run."
+  },
+  {
+    "id": "TL-CLI-007",
+    "title": "A paused upload is read, resumed and replayed by others in its project",
+    "journey": "J02",
+    "priority": "P1",
+    "role": "QA_LEAD + QA_ENGINEER + VIEWER + TESTER + ADMIN",
+    "area": "ingestion",
+    "layer": "API",
+    "use_case": "UC-002",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "With this run's ingestion worker held, one upload sent by a project key is accepted and its receipt reads pending. The lead, an engineer and a viewer of the project read the same receipt. A signed-in person outside the project is refused it, and an unknown task is told apart from one that is not theirs. The key is revoked: it is refused a new upload, the receipt and a resume. A viewer and the outsider are refused the resume. An engineer who did not send the upload resumes it while it is held and is answered with the original task and run. After the release the receipt settles on that run, stored once although the task was queued twice. A resume of the settled upload starts nothing. A key issued afterwards replays the original request and is answered with the first receipt, a changed request under the same idempotency key is refused, and the project holds one run."
+  },
+  {
+    "id": "TL-TCM-010",
+    "title": "Stored triage, release and Draft records read the same after a pause",
+    "journey": "J09",
+    "priority": "P1",
+    "role": "QA_LEAD + QA_ENGINEER + VIEWER + TESTER + ADMIN",
+    "area": "test-management",
+    "layer": "API",
+    "use_case": "UC-009",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "One project holds an analysis a project hint classified with a person's correction, a release with a recorded decision over one build uploaded by a project key, a comparison of two runs, and one grounded Draft with its citation. Eleven stored reads are taken as a project member. Grounded generation is then switched off for the project and the key is revoked: a fresh generation and a fresh upload are refused. Each of the eleven reads answers as it did, read twice. A viewer of the project reads the decision and the Draft. A signed-in person outside the project is refused each read and given no part of a record. The project holds the same runs, cases, analysis, correction and decision as before, and the failure that was never analysed still has no analysis. A manual case written during the pause is reviewed and approved by a second person. The engineer who read the records, once removed from the project, is refused each of them."
   },
   {
     "id": "TL-MCP-002",

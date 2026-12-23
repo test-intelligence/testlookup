@@ -677,6 +677,38 @@ def test_triage_history_and_feedback_journeys_are_p1_and_run_after_every_require
         assert position[case] > last_required
 
 
+def test_document_description_and_failure_journeys_are_p1_and_run_after_every_required_journey():
+    """TL-TCM-006 to TL-TCM-009 are recorded on the disposable stack only, and readiness waits for none.
+
+    They turn the generation flag on, change the model timeout and make the
+    fixture's model and index fail. Each puts back what it changed, but one
+    that stopped halfway must not run ahead of a journey readiness requires,
+    so their modules sort after all of those, as TL-AI-003 and TL-AI-004 do.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    last_required = max(
+        position[case] for case in pilot_readiness.REQUIRED_JOURNEYS if case in position
+    )
+    for function, case in (
+        ("test_selected_document_grounds_a_draft_and_unusable_selections_are_refused", "TL-TCM-006"),
+        ("test_description_becomes_a_draft_without_the_documents_feature", "TL-TCM-007"),
+        ("test_generation_refuses_plainly_and_keeps_stored_drafts_through_model_and_index_faults", "TL-TCM-008"),
+        ("test_generation_logs_hold_no_pasted_text_prompt_or_evidence", "TL-TCM-009"),
+    ):
+        assert clients[function] == case
+        assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+        assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+        assert case not in release_inventory("regression", "external")[0]
+        assert case not in release_inventory("smoke", "ephemeral")[0]
+        assert case not in pilot_readiness.REQUIRED_JOURNEYS
+        assert position[case] > last_required
+
+
 def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
     """TL-TCM-005 is recorded on the disposable stack only, and readiness does not wait for it.
 
@@ -715,6 +747,35 @@ def test_key_and_agent_caller_journey_is_p1_and_runs_after_every_required_journe
                 position[clients[node.name]] = index
     case = "TL-ROLE-003"
     assert clients["test_a_pipeline_key_and_an_agent_key_are_admitted_where_their_rules_say"] == case
+    assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+    assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+    assert case not in release_inventory("regression", "external")[0]
+    assert case not in release_inventory("smoke", "ephemeral")[0]
+    assert case not in pilot_readiness.REQUIRED_JOURNEYS
+    assert position[case] > max(
+        position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
+    )
+
+
+@pytest.mark.parametrize(("case", "function"), [
+    ("TL-CLI-007", "test_paused_upload_is_read_resumed_and_replayed_by_others"),
+    ("TL-TCM-010", "test_stored_records_read_the_same_after_a_pause"),
+])
+def test_pause_journeys_are_p1_and_run_after_every_required_journey(case, function):
+    """TL-CLI-007 and TL-TCM-010 are recorded on the disposable stack only, and readiness waits for neither.
+
+    The first holds the run's ingestion worker, as TL-CLI-005 does. The second
+    switches grounded generation on for its project and off again, as
+    TL-TCM-003 does. One that stopped halfway must not run ahead of a journey
+    readiness requires, so each module sorts after all of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert clients[function] == case
     assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
     assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
     assert case not in release_inventory("regression", "external")[0]

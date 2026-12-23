@@ -1263,6 +1263,7 @@ jobs:
           tests/integration/test_release_gate_summary_postgres.py
           tests/integration/test_release_advisory_evidence_counts_postgres.py
           tests/integration/test_release_decision_client_bodies_postgres.py
+          tests/integration/test_archived_source_marks_citing_cases_stale_postgres.py
           tests/integration/test_release_decision_analysis_changed_postgres.py
           tests/integration/test_releases_list_gate_owner_postgres.py
           tests/test_compliance_packs_project_list.py
@@ -1411,6 +1412,7 @@ jobs:
           tests/integration/test_perf_runs_statement_counts_postgres.py
           tests/integration/test_perf_search_count_shortcut_postgres.py
           tests/integration/test_perf_same_build_concurrent_ingest_postgres.py
+          tests/integration/test_model_claims_fall_back_to_facts_postgres.py
           tests/integration/test_pilot_route_authorization_record_postgres.py
 
       - name: Validate Compose queue delivery evidence
