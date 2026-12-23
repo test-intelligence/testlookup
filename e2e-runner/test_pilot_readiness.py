@@ -677,6 +677,38 @@ def test_triage_history_and_feedback_journeys_are_p1_and_run_after_every_require
         assert position[case] > last_required
 
 
+def test_document_description_and_failure_journeys_are_p1_and_run_after_every_required_journey():
+    """TL-TCM-006 to TL-TCM-009 are recorded on the disposable stack only, and readiness waits for none.
+
+    They turn the generation flag on, change the model timeout and make the
+    fixture's model and index fail. Each puts back what it changed, but one
+    that stopped halfway must not run ahead of a journey readiness requires,
+    so their modules sort after all of those, as TL-AI-003 and TL-AI-004 do.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    last_required = max(
+        position[case] for case in pilot_readiness.REQUIRED_JOURNEYS if case in position
+    )
+    for function, case in (
+        ("test_selected_document_grounds_a_draft_and_unusable_selections_are_refused", "TL-TCM-006"),
+        ("test_description_becomes_a_draft_without_the_documents_feature", "TL-TCM-007"),
+        ("test_generation_refuses_plainly_and_keeps_stored_drafts_through_model_and_index_faults", "TL-TCM-008"),
+        ("test_generation_logs_hold_no_pasted_text_prompt_or_evidence", "TL-TCM-009"),
+    ):
+        assert clients[function] == case
+        assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+        assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+        assert case not in release_inventory("regression", "external")[0]
+        assert case not in release_inventory("smoke", "ephemeral")[0]
+        assert case not in pilot_readiness.REQUIRED_JOURNEYS
+        assert position[case] > last_required
+
+
 def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
     """TL-TCM-005 is recorded on the disposable stack only, and readiness does not wait for it.
 

@@ -6,6 +6,7 @@ import json
 import secrets
 import uuid as _uuid_mod
 from datetime import datetime, timedelta, timezone
+from collections.abc import Mapping
 from typing import Any, Optional
 
 import structlog
@@ -137,9 +138,34 @@ def _resolved_started_at(state: dict, now: datetime) -> datetime:
     return now
 
 
-def _resolved_suite(event: dict, default_suite: Optional[str]) -> Optional[str]:
-    resolved = ((event.get("suite_name") or "").strip() or default_suite or "")[:500]
+def live_test_suite(event: Mapping[str, Any], session_suite: Optional[str]) -> Optional[str]:
+    """The ``test_cases.suite_name`` a live ``test_result`` event is stored under.
+
+    Its own suite, else the suite the session was opened with: an SDK names
+    the suite once, at session start, and not on every event.
+
+    The run's test listing shows a test that is still buffered through this
+    same function (``runs_service._live_buffer_rows``), so ``suite=`` finds a
+    test under the same suite before and after it is stored.
+    """
+    resolved = ((event.get("suite_name") or "").strip() or session_suite or "")[:500]
     return resolved or None
+
+
+def live_test_status(event: Mapping[str, Any]) -> str:
+    """The ``test_cases.status`` a live ``test_result`` event is stored with.
+
+    The event's status is the client's own string. One of the five known
+    values is stored as it is, upper-cased; anything else is stored UNKNOWN,
+    which is also how the ingest write counts it.
+
+    Shared with the run's test listing for the same reason as
+    ``live_test_suite``: a buffered test is listed as it will be stored.
+    """
+    try:
+        return TestStatus((event.get("status") or "UNKNOWN").upper()).value
+    except ValueError:
+        return TestStatus.UNKNOWN.value
 
 
 def _fingerprint(event: dict) -> str:
@@ -232,19 +258,15 @@ def _event_to_row(
     safe = sanitize_test_result_payload(event)
     test_name = safe.get("test_name") or ""
     class_name = safe.get("class_name") or ""
-    try:
-        status = TestStatus((safe.get("status") or "UNKNOWN").upper())
-    except ValueError:
-        status = TestStatus.UNKNOWN
     fingerprint = _fingerprint(safe)
     return {
         "id": _uuid_mod.uuid5(run_uuid, fingerprint),
         "test_run_id": run_uuid,
         "test_fingerprint": fingerprint,
         "test_name": test_name[:1000],
-        "suite_name": _resolved_suite(safe, default_suite),
+        "suite_name": live_test_suite(safe, default_suite),
         "class_name": class_name[:500] or None,
-        "status": status.value,
+        "status": live_test_status(safe),
         "duration_ms": safe.get("duration_ms"),
         "error_message": safe.get("error_message"),
         "stack_trace": safe.get("stack_trace"),
