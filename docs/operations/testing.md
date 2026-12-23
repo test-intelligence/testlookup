@@ -90,6 +90,26 @@ run `backend/tests/test_pilot_signal_review.py`. The
 [advisory evidence guide](../architecture/advisory-run-evidence.md) records what each
 signal and insufficient result means.
 
+Who may call the pilot's routes is kept as a record.
+`backend/tests/integration/test_pilot_route_authorization_record_postgres.py`
+asks 23 routes of the three workflows as 19 callers, through the real
+application on PostgreSQL: seven people on a session (each rank, a QA engineer
+who is a viewer in the project, a person outside it and an administrator),
+nine API keys (by scope, one bound to another project, a revoked one, an
+expired one and one whose owner left the project) and three AI agents. The
+status and refusal text of all 437 answers are stored in
+`golden/pilot_route_authorization_record.json` with each caller's role,
+membership, credential, scopes and grants and the flags that were on, and a
+changed answer fails the pull request. Further cases check that a refused
+write stored nothing and that a stored one names its caller. The record is of
+this test profile. It does not show which roles, keys and agents a deployment
+has in use; record those for the approved profile itself. `TL-ROLE-003` asks
+the same question on the disposable stack through the API, the CLI and the
+MCP server, for a project key and an AI agent's key. An agent's key that one
+route accepts is not accepted by the next one: of the routes that take test
+results, only `POST /api/v1/stream/ingest` reads the agent's `run.ingest`
+grant, and the MCP server takes no API key at all.
+
 Run focused frontend specs under the CI Playwright configuration. That lane uses
 mocked API data and verifies client behavior. Run the disposable release
 campaign using verified upstream image digests after merge. Use the checked-in

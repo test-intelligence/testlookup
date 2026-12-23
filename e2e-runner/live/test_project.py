@@ -12,6 +12,8 @@ import sys
 
 import pytest
 
+from run_listing import complete_listing
+
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = [pytest.mark.live, pytest.mark.ephemeral]
 
@@ -112,9 +114,15 @@ def test_sdk_pytest_reporter(project, tmp_path):
     )
     run = matches[0]
     assert run["project_id"] == owned
-    persisted = client.get(f"runs/{run['id']}/tests")
-    assert persisted.status_code == 200
-    observed = persisted.json()
+
+    def listing():
+        persisted = client.get(f"runs/{run['id']}/tests")
+        assert persisted.status_code == 200
+        return persisted.json()
+
+    # The counters are complete before every leaf is stored, so the listing is
+    # read until it shows them all, inside the deadline above (see run_listing).
+    observed = complete_listing(listing, len(leaves), deadline)
     assert observed["total"] == len(leaves)
     for leaf in leaves:
         expected = (

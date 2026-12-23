@@ -700,6 +700,31 @@ def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
     assert position["TL-TCM-005"] > max(position["TL-TCM-002"], position["TL-TCM-003"])
 
 
+def test_key_and_agent_caller_journey_is_p1_and_runs_after_every_required_journey():
+    """TL-ROLE-003 is recorded on the disposable stack only, and readiness does not wait for it.
+
+    It switches AI agents on for the whole deployment while it runs and puts
+    the switch back. One that stopped halfway must not run ahead of a journey
+    readiness requires, so its module sorts after all of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    case = "TL-ROLE-003"
+    assert clients["test_a_pipeline_key_and_an_agent_key_are_admitted_where_their_rules_say"] == case
+    assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+    assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+    assert case not in release_inventory("regression", "external")[0]
+    assert case not in release_inventory("smoke", "ephemeral")[0]
+    assert case not in pilot_readiness.REQUIRED_JOURNEYS
+    assert position[case] > max(
+        position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
+    )
+
+
 @pytest.mark.parametrize(("case", "function", "module"), [
     ("TL-ROLE-004", "test_a_member_of_one_project_is_answered_there_and_refused_in_its_namesake",
      "test_two_project_refusals.py"),
