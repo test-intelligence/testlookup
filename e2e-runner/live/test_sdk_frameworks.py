@@ -10,6 +10,8 @@ import time
 
 import pytest
 
+from run_listing import complete_listing
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "e2e-runner/reporters"
 JS = FIXTURES / "js"
@@ -172,9 +174,15 @@ def test_framework_reporter(project, tmp_path, framework):
         run["skipped_tests"],
         run["broken_tests"],
     ) == (1, 1, 0, 0)
-    tests = client.get(f"runs/{run['id']}/tests")
-    assert tests.status_code == 200
-    rows = tests.json()
+
+    def listing():
+        tests = client.get(f"runs/{run['id']}/tests")
+        assert tests.status_code == 200
+        return tests.json()
+
+    # The counters are complete before every leaf is stored, so the listing is
+    # read until it shows both, inside the deadline above (see run_listing).
+    rows = complete_listing(listing, 2, deadline)
     assert rows["total"] == 2
     for suffix, expected in (("releasepass", "PASSED"), ("releasefail", "FAILED")):
         matches = [
