@@ -60,7 +60,9 @@ def test_paused_upload_is_read_resumed_and_replayed_by_others(project, role_clie
         return key
 
     def revoke(key):
-        assert admin.delete("keys/" + key["id"]).status_code == 204
+        # The request is made first: an assert must not be the only thing that sends it.
+        answer = admin.delete("keys/" + key["id"])
+        assert answer.status_code == 204
         live_keys.discard(key["id"])
 
     def as_key(key):
@@ -130,7 +132,8 @@ def test_paused_upload_is_read_resumed_and_replayed_by_others(project, role_clie
             )
             assert (refused.status_code, refused.json()["detail"]) == (401, "API key is inactive")
             assert writer.get(receipt).status_code == 401
-            assert writer.post(resume).status_code == 401
+            refused_resume = writer.post(resume)
+            assert refused_resume.status_code == 401
             # The accepted work is still pending, and still readable by the others.
             assert data(engineer.get(receipt)) == pending
             assert data(viewer.get(receipt)) == pending
@@ -149,7 +152,8 @@ def test_paused_upload_is_read_resumed_and_replayed_by_others(project, role_clie
     finally:
         barrier.release()
         for key_id in sorted(live_keys):
-            assert admin.delete("keys/" + key_id).status_code == 204
+            answer = admin.delete("keys/" + key_id)
+            assert answer.status_code == 204
         live_keys.clear()
 
     deadline = time.monotonic() + 90

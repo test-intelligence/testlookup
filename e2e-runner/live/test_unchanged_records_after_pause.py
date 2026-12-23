@@ -233,7 +233,9 @@ def test_stored_records_read_the_same_after_a_pause(project, role_client, receiv
         # The pause: generation off for the project, the pipeline's key revoked.
         pause()
         assert not flag_enabled()
-        assert admin.delete(key_path).status_code == 204
+        # Each request that changes something is made first and judged afterwards.
+        revocation = admin.delete(key_path)
+        assert revocation.status_code == 204
         revoked = True
     finally:
         pause()
@@ -242,7 +244,8 @@ def test_stored_records_read_the_same_after_a_pause(project, role_client, receiv
         receiver.delete("/_release/semantic-index")
         if not revoked:
             pipeline.close()
-            assert admin.delete(key_path).status_code in (204, 404)
+            cleanup = admin.delete(key_path)
+            assert cleanup.status_code in (204, 404)
 
     try:
         # New work is refused on both paths.
@@ -301,7 +304,8 @@ def test_stored_records_read_the_same_after_a_pause(project, role_client, receiv
     # Access is checked on every read. The same engineer, removed from the
     # project, reads none of the records; back in it, reads them again.
     members = f"projects/{pid}/members"
-    assert admin.delete(f"{members}/{person['id']}").status_code == 204
+    removal = admin.delete(f"{members}/{person['id']}")
+    assert removal.status_code == 204
     try:
         for what in reads:
             refused(what, engineer)
