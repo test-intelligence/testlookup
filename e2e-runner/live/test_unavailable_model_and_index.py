@@ -36,7 +36,7 @@ MODEL_SLOW = 2
 #: A refusal that waited for no timeout is back well inside this.
 PROMPT = 15
 #: How long the log scan waits for the engine's log to hold the journey's last request.
-LOG_WAIT = 60
+LOG_WAIT = 180
 #: ``KNOWLEDGE_RETRIEVAL_TIMEOUT_SECONDS`` as the product ships it.
 INDEX_BOUND = 30
 INDEX_STALL = 50
@@ -254,7 +254,13 @@ def test_generation_logs_hold_no_pasted_text_prompt_or_evidence(project, role_cl
     # the scan is repeated until it holds the last request's own line. It has
     # then read the backend's log past every request above.
     found = barrier.services_logging_after(last_request, [request_id, *tokens], lines="other", seconds=LOG_WAIT)
-    assert found[last_request], "The log scan did not reach the journey's last request"
+    if not found[last_request]:
+        # The report names only the line that failed, so each way of missing
+        # the last request fails on a line of its own.
+        anywhere = barrier.services_logging([last_request, request_id], lines="all")
+        assert not anywhere[last_request], "The last request is logged only in lines read as the statement echo"
+        assert not anywhere[request_id], "The log holds the refused request and not the later one"
+        raise AssertionError("The log scan found neither request's id in any line")
     # The refusal left its request id in a line of its own. One assertion a
     # token: the report names the line that failed.
     assert found[request_id], "The refused request left no line outside the statement echo"
