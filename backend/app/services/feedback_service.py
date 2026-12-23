@@ -27,17 +27,13 @@ def _is_correction(body) -> bool:
     return bool(body.corrected_category) and body.rating == FeedbackRating.INCORRECT
 
 
-def _require_correction_role(body, current_user) -> None:
-    """A correction rewrites the analysis every surface renders: QA_ENGINEER.
+#: What a QA engineer whose role in the analysis's project is lower is told.
+CORRECTION_PROJECT_ROLE_DETAIL = (
+    "Correcting an AI analysis requires at least QA_ENGINEER role in this project"
+)
 
-    Plain rating feedback stays open to every member. Applying a correction
-    overwrites the root cause and category, clears ``requires_human_review``
-    and plants a training label, and reading that analysis already needs
-    QA_ENGINEER (``GET /analyze``). With membership alone a VIEWER did all of
-    that (E2E 2026-10-10).
-    """
-    if not _is_correction(body):
-        return
+
+def _holds_correction_role_on_instance(current_user) -> bool:
     from app.core.deps import _normalize_user_role  # noqa: PLC0415
     from app.core.permissions import rank_index  # noqa: PLC0415
     from app.models.postgres import UserRole  # noqa: PLC0415
@@ -46,7 +42,24 @@ def _require_correction_role(body, current_user) -> None:
         idx = rank_index(_normalize_user_role(current_user.role))
     except ValueError:
         idx = -1
-    if idx < rank_index(UserRole.QA_ENGINEER):
+    return idx >= rank_index(UserRole.QA_ENGINEER)
+
+
+def _require_correction_role(body, current_user) -> None:
+    """A correction rewrites the analysis every surface renders: QA_ENGINEER.
+
+    Plain rating feedback stays open to every member. Applying a correction
+    overwrites the root cause and category, clears ``requires_human_review``
+    and plants a training label, and reading that analysis already needs
+    QA_ENGINEER (``GET /analyze``). With membership alone a VIEWER did all of
+    that (E2E 2026-10-10).
+
+    This is the role on the instance. The role in the analysis's project is
+    checked by ``_require_analysis_access``, which knows the project.
+    """
+    if not _is_correction(body):
+        return
+    if not _holds_correction_role_on_instance(current_user):
         raise HTTPException(
             403, detail="Correcting an AI analysis requires at least QA_ENGINEER role"
         )
@@ -181,7 +194,7 @@ async def submit_feedback(db: AsyncSession, analysis_id: uuid.UUID, body, curren
     # ``requires_human_review`` flag, and evicts their semantic-cache entry.
     # ``_invalidate_analysis_cache_for`` below already performs exactly this
     # join -- the scope was one line away the whole time.
-    await _require_analysis_access(db, analysis, current_user)
+    await _require_analysis_access(db, analysis, current_user, correcting=_is_correction(body))
     _require_correction_role(body, current_user)
 
     feedback = AIFeedback(
@@ -213,15 +226,27 @@ async def submit_feedback(db: AsyncSession, analysis_id: uuid.UUID, body, curren
     return {"feedback_id": str(feedback.id), "message": "Feedback recorded — thank you!"}
 
 
-async def _require_analysis_access(db: AsyncSession, analysis, current_user) -> None:
+async def _require_analysis_access(
+    db: AsyncSession, analysis, current_user, *, correcting: bool = False,
+) -> None:
     """Verify the caller may act on the project that owns ``analysis``.
 
     An analysis with no reachable test case (the test run was purged) is
     treated as not found rather than silently allowed -- failing closed, since
     an unreachable owner cannot be checked against.
+
+    ``correcting``: the request is a correction, which needs QA_ENGINEER in
+    this project as well as on the instance. ``_require_correction_role`` read
+    the instance role only, so a QA engineer who is a VIEWER in a project
+    rewrote its analyses. The lower of the two roles decides, as on every
+    other write; a member below QA_ENGINEER whose job role in the project
+    holds ``classification.correct`` (a developer) passes, as the permission
+    table says. A caller below QA_ENGINEER on the instance is left to
+    ``_require_correction_role`` and its own refusal.
     """
-    from app.core.deps import resolve_project_scope
-    from app.models.postgres import TestCase
+    from app.core.deps import holds_role_for_project_write, resolve_project_scope
+    from app.core.permissions import Permission
+    from app.models.postgres import TestCase, UserRole
 
     project_id = (
         await db.execute(
@@ -233,6 +258,14 @@ async def _require_analysis_access(db: AsyncSession, analysis, current_user) -> 
     if project_id is None:
         raise HTTPException(404, detail="Analysis not found")
     await resolve_project_scope(db, current_user, str(project_id))
+    if (
+        correcting
+        and _holds_correction_role_on_instance(current_user)
+        and not await holds_role_for_project_write(
+            db, current_user, project_id, UserRole.QA_ENGINEER, Permission.CLASSIFICATION_CORRECT,
+        )
+    ):
+        raise HTTPException(403, detail=CORRECTION_PROJECT_ROLE_DETAIL)
 
 
 async def _invalidate_analysis_cache_for(db: AsyncSession, test_case_id) -> None:
@@ -472,7 +505,7 @@ async def update_feedback(db: AsyncSession, analysis_id: uuid.UUID, body, curren
     # row on ``user_id`` proves who authored it, never that the author may still
     # touch that project -- membership can be revoked after the fact. Without
     # this the edit is the cross-tenant write the submit path was fixed for.
-    await _require_analysis_access(db, analysis, current_user)
+    await _require_analysis_access(db, analysis, current_user, correcting=_is_correction(body))
     _require_correction_role(body, current_user)
 
     if _is_correction(body):

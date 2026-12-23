@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 46 case IDs across them: 24 P0 and 22 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 81 cases: 59 P0 and 22 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 47 case IDs across them: 24 P0 and 23 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 82 cases: 59 P0 and 23 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -326,5 +326,30 @@ retried, and that one it cannot run again reads `failed`. None of the four
 measures a real model: that needs an approved model lane.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.
+
+**TL-ROLE-003** asks for one run as four callers, through the API, the CLI and
+the MCP server: a QA engineer of the project and a person outside it, each on
+a session, the engineer's key bound to the project, and the key of an AI
+agent the engineer sponsors. Both keys hold `project:read` and
+`stream:write`, so where their answers differ the agent's own rules decide.
+The member reads through all three clients and the outsider through none.
+Both keys read through the API and the CLI, and the MCP server's network
+door refuses both, sent as `X-API-Key` or as a bearer token: it takes a
+session. The person's key also reads triage evidence, streams and uploads.
+The agent's key is refused triage evidence and the upload. It cannot be made
+with the streaming scope until the agent holds `run.ingest`, and it streams
+only while the agent holds it: with the grant taken away the same key reads
+on and streams no more. Agents are off on a new deployment, so the journey
+switches `agent_principals` on for its own steps. Switched off again, the
+agent's key gets 401 from the API and the CLI while the person's key works
+on. After a revoke the agent's record reads inactive with no key, the
+project's activity names the administrator for each step taken on the
+agent, and the project still holds the one run it started with. The switch
+ends as it was found. An accepted stream or upload is shown by the service's
+own refusal of a run name or an empty file, so no call here stores a run. It
+does not cover the browser, an agent that is given write grants, or what an
+agent may do on routes outside the three pilot workflows. It runs after
+every journey the pilot readiness check requires, and the check does not
+require it.
 
 The sample XML fixture comes from actual pytest output. Recreate it with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest e2e-runner/fixtures/producer.py --junitxml=e2e-runner/fixtures/pytest-junit.xml`. The producer intentionally returns exit 1 with a failing leaf. That failure is input to TestLookup. It is separate from the release test's own pass or fail.

@@ -291,6 +291,19 @@
     "status": "implemented"
   },
   {
+    "id": "TL-ROLE-003",
+    "title": "A project key and an AI agent's key are admitted where their rules say, through the API, the CLI and the MCP server",
+    "journey": "J08",
+    "priority": "P1",
+    "role": "QA_ENGINEER + VIEWER + ADMIN, a project key and an AI agent",
+    "area": "Membership and role policy",
+    "layer": "CLI + MCP + API",
+    "use_case": "UC-008",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "One run and its failed test are asked for by a QA engineer of the project and by a person outside it, both on a session, by the engineer's key bound to the project and by the key of an AI agent the engineer sponsors, with the same two scopes. The member reads through the API, the CLI and the MCP server and the outsider through none. Both keys read through the API and the CLI and are refused at the MCP server's door, which takes a session. The person's key reads triage evidence, streams and uploads. The agent's key is refused triage evidence and the upload, cannot be made with the streaming scope before the agent holds the ingest grant, and streams only while it holds it. With agents switched off the agent's key gets 401 from the API and the CLI and the person's key works on. After a revoke the agent's record reads inactive with no key, its key gets 401, the project's activity names the administrator for each step, and the project still holds its one run. The switch ends as it was found."
+  },
+  {
     "id": "TL-INGEST-002",
     "title": "Upload real pytest JUnit and render its failed leaf",
     "journey": "J02",

@@ -2039,7 +2039,7 @@ async def resolve_authorized_test_case(
         if membership.scalar_one_or_none() is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have access to this test case''s project",
+                detail="You do not have access to this test case's project",
             )
         await enforce_project_role_floor(db, current_user, project_id)
     return AuthorizedTestCaseContext(
