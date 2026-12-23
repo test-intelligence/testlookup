@@ -11,13 +11,14 @@ import time
 import pytest
 
 from conftest import connecting_transport
-from test_cli_uploads import (
+from test_cli_uploads import (  # noqa: F401 - run_upload is a fixture
     CHAIN_CASES,
     CHAIN_COMMIT,
     CHAIN_SUITE,
     UPLOAD_KEY_SCOPES,
     cli_with_project_key,
     produce,
+    run_upload,
 )
 from test_release_decisions import create_release, evaluate, response
 
@@ -40,7 +41,7 @@ def named(receipt):
 
 
 def test_a_lost_upload_response_is_found_again_under_the_same_key(
-    project, role_client, run_upload, tmp_path,
+    project, role_client, run_upload, tmp_path,  # noqa: F811
 ):
     """The CI job never sees the answer to an accepted upload, and its key is then replaced.
 

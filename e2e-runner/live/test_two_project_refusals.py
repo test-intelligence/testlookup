@@ -3,7 +3,13 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from test_cli_uploads import CHAIN_CASES, CHAIN_COMMIT, CHAIN_SUITE, produce
+from test_cli_uploads import (  # noqa: F401 - run_upload is a fixture
+    CHAIN_CASES,
+    CHAIN_COMMIT,
+    CHAIN_SUITE,
+    produce,
+    run_upload,
+)
 from test_integrated_journeys import account, data, fixture_label, upload
 from test_release_decisions import create_release, evaluate, response
 
@@ -13,7 +19,7 @@ CASES = "test-management/cases"
 
 
 def test_a_member_of_one_project_is_answered_there_and_refused_in_its_namesake(
-    project, second_project, role_client, run_upload, tmp_path,
+    project, second_project, role_client, run_upload, tmp_path,  # noqa: F811
 ):
     """One QA engineer, a member of the first project only; every name below exists in both.
 

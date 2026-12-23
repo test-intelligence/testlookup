@@ -757,3 +757,85 @@ def test_the_second_project_fixture_is_the_only_way_a_journey_builds_a_second_pr
         "test_run_compare_advisory.py", "test_triage_evidence.py",
         "test_triage_evidence_history.py", "test_two_project_refusals.py",
     ]
+
+
+#: The fixtures pytest itself gives every test, as far as the live journeys ask for them.
+PYTEST_FIXTURES = {"monkeypatch", "request", "tmp_path", "tmp_path_factory"}
+
+
+def _fixtures(tree):
+    """The functions a module decorates with ``pytest.fixture``."""
+    return {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and any(
+            ast.unparse(mark.func if isinstance(mark, ast.Call) else mark) == "pytest.fixture"
+            for mark in node.decorator_list
+        )
+    }
+
+
+def _parametrized(function):
+    """The argument names a test's ``parametrize`` marks supply."""
+    names = set()
+    for mark in function.decorator_list:
+        if isinstance(mark, ast.Call) and ast.unparse(mark.func) == "pytest.mark.parametrize":
+            first = mark.args[0]
+            if isinstance(first, ast.Constant):
+                names.update(part.strip() for part in first.value.split(","))
+            else:
+                names.update(element.value for element in first.elts)
+    return names
+
+
+def test_every_live_journey_can_see_the_fixtures_it_asks_for():
+    """A journey that asks for a fixture its module cannot see is BLOCKED, not failed.
+
+    pytest looks a fixture up in the test's own module and in ``conftest.py``.
+    One that another test module defines is seen only where it is imported by
+    name. Collection does not check this: the test is collected, errors at
+    setup, and its case is recorded as BLOCKED. TL-ROLE-004 and TL-CLI-008 asked
+    for ``run_upload`` without importing it and were BLOCKED on their first
+    hosted run, in both campaigns.
+
+    Read from the source, so it does not need the stack or the journeys'
+    client libraries. It does not know fixtures a plugin would add: the runner
+    starts pytest with plugin loading off.
+    """
+    live = Path(__file__).parent / "live"
+    trees = {
+        source.name: ast.parse(source.read_text(encoding="utf-8"))
+        for source in sorted(live.glob("*.py"))
+    }
+    defined = {name: _fixtures(tree) for name, tree in trees.items()}
+    asked_by_import, unseen, journeys = set(), [], 0
+    for name, tree in trees.items():
+        imported = {
+            alias.asname or alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+            if alias.name in defined.get(f"{node.module}.py", ())
+        }
+        visible = PYTEST_FIXTURES | defined["conftest.py"] | defined[name] | imported
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            if not (node.name.startswith("test_") or node.name in defined[name]):
+                continue
+            journeys += node.name.startswith("test_")
+            asked = {argument.arg for argument in node.args.args} - _parametrized(node)
+            asked_by_import.update((name, fixture) for fixture in asked & imported)
+            unseen += [
+                f"{name}::{node.name} asks for {fixture}, which its module cannot see"
+                for fixture in sorted(asked - visible)
+            ]
+    assert unseen == []
+    # Not vacuous: every mapped journey was read, and the imported fixtures were recognised.
+    assert journeys >= len(LIVE_CLIENT_JOURNEYS)
+    assert {
+        ("test_two_project_refusals.py", "run_upload"),
+        ("test_upload_response_lost.py", "run_upload"),
+        ("test_grounded_draft_review.py", "receiver"),
+    } <= asked_by_import
