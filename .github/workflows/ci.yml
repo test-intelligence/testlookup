@@ -1410,6 +1410,7 @@ jobs:
           tests/integration/test_perf_runs_statement_counts_postgres.py
           tests/integration/test_perf_search_count_shortcut_postgres.py
           tests/integration/test_perf_same_build_concurrent_ingest_postgres.py
+          tests/integration/test_model_claims_fall_back_to_facts_postgres.py
           tests/integration/test_pilot_route_authorization_record_postgres.py
 
       - name: Validate Compose queue delivery evidence

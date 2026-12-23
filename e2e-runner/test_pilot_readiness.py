@@ -755,3 +755,32 @@ def test_key_and_agent_caller_journey_is_p1_and_runs_after_every_required_journe
     assert position[case] > max(
         position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
     )
+
+
+@pytest.mark.parametrize(("case", "function"), [
+    ("TL-CLI-007", "test_paused_upload_is_read_resumed_and_replayed_by_others"),
+    ("TL-TCM-010", "test_stored_records_read_the_same_after_a_pause"),
+])
+def test_pause_journeys_are_p1_and_run_after_every_required_journey(case, function):
+    """TL-CLI-007 and TL-TCM-010 are recorded on the disposable stack only, and readiness waits for neither.
+
+    The first holds the run's ingestion worker, as TL-CLI-005 does. The second
+    switches grounded generation on for its project and off again, as
+    TL-TCM-003 does. One that stopped halfway must not run ahead of a journey
+    readiness requires, so each module sorts after all of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert clients[function] == case
+    assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+    assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+    assert case not in release_inventory("regression", "external")[0]
+    assert case not in release_inventory("smoke", "ephemeral")[0]
+    assert case not in pilot_readiness.REQUIRED_JOURNEYS
+    assert position[case] > max(
+        position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
+    )
