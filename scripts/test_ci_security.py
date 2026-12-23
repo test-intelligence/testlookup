@@ -160,7 +160,9 @@ ACCEPTED: set[str] = set()
 # #569) went with the move to Cypress 16.5.0. These 44 are what the image scan reported inside the 16.5.0
 # binary on 2026-12-08 (CI run 48145116669): @babel/plugin-transform-modules-systemjs, @graphql-tools/utils,
 # @opentelemetry/propagator-jaeger, ansi-regex, compression, cross-spawn, engine.io, http-proxy-middleware,
-# tar, webpack-dev-middleware, websocket-driver and ws as bundled by Cypress.
+# tar, webpack-dev-middleware, websocket-driver and ws as bundled by Cypress. The 45th, plist CVE-2026-124078,
+# was added on 2026-12-22 (CI run 51144573205) when its advisory reached the scanner's database: the binary
+# had not changed, and the bundled plist 3.1.0 has no binary parser, which is what the advisory is about.
 CYPRESS_BUNDLE = {
     "CVE-2026-44728", "CVE-2026-104852", "CVE-2026-59892", "CVE-2021-3807", "CVE-2026-87776",
     "CVE-2026-137197", "CVE-2026-137198", "CVE-2026-137199", "CVE-2026-102599", "CVE-2026-137200",
@@ -170,7 +172,7 @@ CYPRESS_BUNDLE = {
     "CVE-2026-140244", "CVE-2026-140245", "CVE-2026-140246", "CVE-2026-140247", "CVE-2026-140248",
     "CVE-2026-140249", "CVE-2026-140250", "CVE-2026-140251", "CVE-2026-140252", "CVE-2026-76844",
     "CVE-2026-140000", "CVE-2026-140001", "CVE-2026-140002", "CVE-2026-140003", "CVE-2026-140004",
-    "CVE-2026-140005", "CVE-2026-144302", "CVE-2026-144303", "CVE-2026-140009",
+    "CVE-2026-140005", "CVE-2026-144302", "CVE-2026-144303", "CVE-2026-140009", "CVE-2026-124078",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
 
