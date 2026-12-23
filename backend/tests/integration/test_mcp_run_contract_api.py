@@ -221,7 +221,8 @@ async def test_stored_test_cases_are_filtered_by_the_union_before_ordering_and_p
 
     sql = _sql(paginate.await_args.args[1])
     where, _, order = sql.partition("ORDER BY")
-    assert order.strip() == "test_cases.status, test_cases.test_name"
+    # The order ends in the row's id, so rows that tie on status and name keep one order across pages.
+    assert order.strip() == "test_cases.status, test_cases.test_name, test_cases.id"
     if clause is None:
         assert "test_cases.status" not in where.split("WHERE")[1]
     else:
