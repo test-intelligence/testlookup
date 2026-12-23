@@ -108,6 +108,8 @@ class LostResponse:
                 try:
                     self.connection.shutdown(socket.SHUT_RDWR)
                 except OSError:
+                    # The client has already gone. Nothing is left to shut down, and
+                    # the connection is closed either way.
                     pass
 
             def _forward(self):
@@ -123,14 +125,16 @@ class LostResponse:
                     )
                 except Exception as error:  # noqa: BLE001 - reported by type; the client is dropped
                     owner.failures.append(type(error).__name__)
-                    return self._drop()
+                    self._drop()
+                    return
                 answer = Answer(
                     self.command, self.path.split("?")[0], reply.status_code,
                     {name.lower(): value for name, value in reply.headers.items()}, reply.content,
                 )
                 if owner.lose(answer):
                     owner.lost.append(answer)
-                    return self._drop()
+                    self._drop()
+                    return
                 owner.passed.append((answer.method, answer.path, answer.status))
                 self.send_response(answer.status)
                 for name, value in reply.headers.items():
