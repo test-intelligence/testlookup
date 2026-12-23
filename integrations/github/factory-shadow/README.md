@@ -11,7 +11,9 @@ The composite action records one independent JUnit lane for one TestLookup backe
 
 Step 2 assigns one of three event names. Use push with null base and PR number for a direct build, pr_head when the head was built, and pr_merge when the built SHA is the exact test merge of the recorded head and base. The action validates those shapes. The protected controller is responsible for authenticating the provider data and establishing Git parentage. Keep its context, approval, observation and JUnit in access-controlled artifacts. The action compares data furnished by that controller and produces an advisory result.
 
-The publisher needs Python and the repository's installed TestLookup CLI. From a verified checkout and a virtual environment, install the release runner's hashed dependencies and the CLI wheel as described in the release runner documentation. Pin the action by full commit in the verifier workflow. For example:
+The publisher needs Python and the repository's installed TestLookup CLI. From a verified checkout and a virtual environment, install the release runner's hashed dependencies and the CLI wheel as described in the release runner documentation. Pin the action by full commit in the verifier workflow.
+
+Also fetch `scripts/release/release_manifest.py` as it stands at the tested commit, pass it as `image_lock`, and record its raw SHA-256 in the candidate as `image_lock_sha256`. A release manifest names each bundled service image, and the pinned action knows only the names of its own commit. Without the lock, a valid build made after a service image bump is refused as `RELEASE_MANIFEST_INVALID`. The action reads one literal mapping from the file and never runs it. For example:
 
 ~~~yaml
 - id: shadow
@@ -28,6 +30,7 @@ The publisher needs Python and the repository's installed TestLookup CLI. From a
     manifest: protected/release-manifest.json
     observed: protected/observed.json
     junit: protected/verifier-junit.xml
+    image_lock: protected/release_manifest.py
 ~~~
 
 Use the same flags on the Python script for a local pilot. The optional --disposable flag allows HTTP on loopback or on the release runner's private backend hostname. Otherwise use an HTTPS origin. The publisher accepts only TestLookup credentials. Candidate SHA and PR details stay in the advisory evidence, and TestLookup stores the associated verifier URL and stable build label. The uploaded run is ineligible for the ordinary commit-check and sticky PR publishers.
@@ -38,10 +41,12 @@ JSON files use schema_version 1, except the existing release manifest which uses
 
 | File | Fields beyond schema_version |
 | --- | --- |
-| Candidate | repository, repository_id, event, head_sha, base_sha, tested_sha, pr_number, build_run_id, verifier_repository, verifier_workflow_id, verifier_run_id, verifier_attempt, verifier_revision, environment, project_id, approval_sha256, release_sha256, junit_sha256 |
+| Candidate | repository, repository_id, event, head_sha, base_sha, tested_sha, pr_number, build_run_id, verifier_repository, verifier_workflow_id, verifier_run_id, verifier_attempt, verifier_revision, environment, project_id, approval_sha256, release_sha256, junit_sha256, and image_lock_sha256 when a lock is supplied |
 | Approval | repository_id, project_id, verifier_repository, verifier_workflow_id, verifier_revision, environment, approval_revision, owner, fixture_version, inventory_sha256, shard, trial, requirements |
 | Inventory | obligations, the scenario_id, shard and trial rows used by the scenario reconciliation utility |
 | Observed runtime | source_sha, manifest_sha256, backend_digest, verifier_run_id, verifier_attempt |
+
+The lock and its digest go together: one without the other is refused as `IMAGE_LOCK_INCOMPLETE`, changed bytes as `IMAGE_LOCK_DIGEST_MISMATCH`, and a file without a usable mapping as `IMAGE_LOCK_INVALID`. The lock only decides which service image names the manifest may carry. The source revision and backend digest checks stay the same. A commit that adds or removes a bundled service needs a newer pin of the action.
 
 The approval's requirements object maps protected case names to public requirement IDs. Supply one JUnit testsuite with up to 200 uniquely named cases, using those names and the suite's actual test count. Mark failures, errors and skips with direct child elements on the case. The adapter rejects status or result attributes, misplaced outcome markers and conflicting totals on the suite or its optional testsuites wrapper. Each case is one measured assertion attempt. Start another GitHub run attempt for a new measurement. Retain the original output in the verifier's history.
 
