@@ -264,6 +264,27 @@ def test_the_stored_records_journey_key_uploads_a_build_and_reads_its_run():
     assert refusal(scopes, "POST", f"/api/v1/releases/{RELEASE}/gate/evaluate") == "project:admin"
 
 
+def test_the_caller_journey_keys_list_the_tests_of_a_run(cli):
+    """TL-ROLE-003: a person's key and an AI agent's key hold these scopes and list a run's tests.
+
+    The journey's other requests with these keys are a read of triage
+    evidence, a stream and an upload, which it sends itself. The read needs
+    ``project:read`` like the list. A stream needs ``stream:write`` and the
+    upload takes it too, which is the product's rule for the routes that
+    receive results and not the one this file's stand-in holds: the backend's
+    ``test_pilot_route_authorization_record_postgres.py`` asks those routes
+    with keys of each scope.
+    """
+    scopes = harness_constant("live/test_who_may_call_pilot_routes.py", "SCOPES")
+
+    code, printed, _, requests = cli(scopes, "tests", "list", RUN, "--output", "json")
+
+    assert (code, json.loads(printed)) == (0, [])
+    assert requests == [("GET", f"/api/v1/runs/{RUN}/tests", None)]
+    assert refusal(scopes, "GET", f"/api/v1/analyze/{FAILURE}/triage-evidence") is None
+    assert sorted(scopes) == ["project:read", "stream:write"]
+
+
 @pytest.mark.parametrize(("scopes", "command", "exit_code"), [
     (["project:write"], EVIDENCE, 4),
     (["project:write"], GATE, 2),
@@ -352,7 +373,10 @@ def test_every_scoped_key_the_harness_mints_is_accounted_for():
     its revocation, which must answer 401. The factory shadow publishes with its
     ``project:write`` key and reads back with its ``project:read`` key. The
     paused-upload journey mints two keys from one ``SCOPES`` list, and the
-    stored-records journey mints one from ``PIPELINE_KEY_SCOPES``.
+    stored-records journey mints one from ``PIPELINE_KEY_SCOPES``. The
+    caller journey sends ``SCOPES`` three times: for a person's key, for an AI
+    agent's key that is refused because the agent holds no ingest grant yet,
+    and for the agent's key once it does.
     """
     assert minted_scopes() == {
         "e2e-runner/live/test_cli_uploads.py": ["scopes", "['project:write']"],
@@ -360,6 +384,7 @@ def test_every_scoped_key_the_harness_mints_is_accounted_for():
         "e2e-runner/live/test_release_decisions.py": ["VERDICT_KEY_SCOPES"],
         "e2e-runner/live/test_unchanged_records_after_pause.py": ["PIPELINE_KEY_SCOPES"],
         "e2e-runner/live/test_upload_paused_other_readers.py": ["SCOPES"],
+        "e2e-runner/live/test_who_may_call_pilot_routes.py": ["SCOPES", "SCOPES", "SCOPES"],
         "e2e-runner/monitored_signal_seed.py": ["scopes"],
     }
     loop = 'for scope in ("project:write", "project:read"):'

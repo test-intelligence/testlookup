@@ -10,12 +10,21 @@ journey TL-SDK-002, playwright, hosted run 47965631983).
 Now the buffered tests that have no stored row follow the stored rows, and the
 total covers both. These tests drive ``list_run_test_cases`` with a stored
 page and a buffer, and check the pages and totals a client would read.
+
+The buffer is read before the stored rows, and the stored count, the "which
+buffered tests are stored" lookup and the stored page are one statement. Why,
+and what a drainer that lands between the reads did before, is shown on real
+PostgreSQL and Redis in
+``tests/integration/test_run_tests_listing_during_drain_postgres_redis.py``;
+here the stores are doubles, so only the arithmetic and the order of the
+calls are checked.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import uuid
+from collections import namedtuple
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,6 +33,8 @@ import app.services.runs_service as rs
 
 RUN_ID = uuid.UUID("22222222-2222-2222-2222-222222222222")
 CLASS = "release.Spec"
+#: One row of the stored read: the count, the stored fingerprints, one stored test (or None).
+_StoredRow = namedtuple("_StoredRow", "total stored case")
 
 
 def _fingerprint(name: str, class_name: str = CLASS) -> str:
@@ -43,21 +54,26 @@ def _redis(entries: list[str]) -> AsyncMock:
     return redis
 
 
-def _db(stored_fingerprints: list[str]) -> AsyncMock:
-    """A session whose fingerprint lookup answers ``stored_fingerprints``."""
+def _db(rows: list) -> AsyncMock:
+    """A session whose one stored read answers ``rows``."""
     result = MagicMock()
-    result.scalars.return_value.all.return_value = stored_fingerprints
+    result.all.return_value = rows
     db = AsyncMock()
     db.execute = AsyncMock(return_value=result)
     return db
 
 
 async def _list(stored_page, stored_total, entries, stored_fingerprints, *, page=1, size=50, **filters):
-    pages = -(-stored_total // size)
-    db = _db(stored_fingerprints)
-    with patch.object(rs, "paginate_query", new=AsyncMock(return_value=(stored_page, stored_total, pages))), \
+    """List a run with ``stored_total`` stored rows (this page of them), a
+    buffer of ``entries``, and ``stored_fingerprints`` already stored."""
+    db = _db([])
+    lookup = AsyncMock(return_value=(stored_page, stored_total, set(stored_fingerprints)))
+    with patch.object(rs, "_stored_page_total_and_fingerprints", new=lookup), \
          patch("app.db.redis_client.get_redis", return_value=_redis(entries)):
-        return await rs.list_run_test_cases(db, RUN_ID, page, size, **filters), db
+        listing = await rs.list_run_test_cases(db, RUN_ID, page, size, **filters)
+    # The stored rows come from that one read and from nothing else.
+    db.execute.assert_not_awaited()
+    return listing, lookup
 
 
 @pytest.mark.asyncio
@@ -103,18 +119,84 @@ async def test_unprojected_tests_follow_the_stored_pages():
 
 
 @pytest.mark.asyncio
-async def test_the_stored_lookup_ignores_the_status_filter():
+async def test_the_stored_count_tests_and_page_are_one_statement():
+    """One statement is one snapshot. As two, a test the drainer stored between
+    them was on the page and still among the buffered tests to add, or was
+    counted by neither."""
+    stored = MagicMock(name="stored releasefail")
+    db = _db([_StoredRow(1, [_fingerprint("releasefail")], stored)])
+    buffer = _redis([_event("releasefail", "FAILED"), _event("releasepass")])
+    with patch("app.db.redis_client.get_redis", return_value=buffer):
+        items, total, pages = await rs.list_run_test_cases(db, RUN_ID, 1, 50)
+
+    assert db.execute.await_count == 1
+    assert items[0] is stored and [row["test_name"] for row in items[1:]] == ["releasepass"]
+    assert (total, pages) == (2, 1)
+
+
+@pytest.mark.asyncio
+async def test_an_empty_stored_page_still_carries_the_stored_count():
+    """Past the stored rows the page has no row of its own; the count and the
+    stored tests still arrive, on a row with no test."""
+    db = _db([_StoredRow(2, None, None)])
+    with patch("app.db.redis_client.get_redis", return_value=_redis([_event("x-one")])):
+        items, total, pages = await rs.list_run_test_cases(db, RUN_ID, 2, 2)
+
+    assert db.execute.await_count == 1
+    assert [row["test_name"] for row in items] == ["x-one"]
+    assert (total, pages) == (3, 2)
+
+
+@pytest.mark.asyncio
+async def test_the_stored_lookup_is_asked_for_every_buffered_test_whatever_the_filter():
     """A stored FAILED row whose newer PASSED execution is buffered must not
     appear under ``status=PASSED`` as an extra test: whether a test is stored
-    is asked by fingerprint alone."""
+    is asked by fingerprint alone. (The statement itself runs against real
+    PostgreSQL in the integration test named above.)"""
     stored = MagicMock()
-    (items, total, _), db = await _list(
+    (items, total, _), lookup = await _list(
         [stored], 1, [_event("retried", "PASSED")], [_fingerprint("retried")], status="PASSED",
     )
 
     assert (items, total) == ([stored], 1)
-    statement = str(db.execute.await_args.args[0])
-    assert "test_fingerprint" in statement and "status" not in statement.split("WHERE", 1)[1]
+    assert lookup.await_args.args[2] == RUN_ID
+    assert lookup.await_args.args[5] == [_fingerprint("retried")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entries", [[], [_event("releasepass")]], ids=["nothing buffered", "one buffered"])
+async def test_the_buffer_is_read_before_any_stored_row(entries):
+    """The drainer commits to PostgreSQL first and removes from the buffer
+    second. Reading the buffer first means a test missing from it is already
+    stored; reading it second let a batch be in neither read."""
+    order: list[str] = []
+
+    async def buffer_read(*_args, **_kwargs):
+        order.append("buffer")
+        return []
+
+    async def legacy_buffer_read(*_args, **_kwargs):
+        order.append("buffer")
+        return entries
+
+    async def stored_read(*_args, **_kwargs):
+        order.append("stored")
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        result.all.return_value = [_StoredRow(0, None, None)]
+        result.scalar.return_value = 0
+        return result
+
+    redis = AsyncMock()
+    redis.xrange = AsyncMock(side_effect=buffer_read)
+    redis.lrange = AsyncMock(side_effect=legacy_buffer_read)
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=stored_read)
+    with patch("app.db.redis_client.get_redis", return_value=redis):
+        await rs.list_run_test_cases(db, RUN_ID, 1, 50)
+
+    assert "stored" in order and "buffer" in order
+    assert order.index("stored") > max(i for i, read in enumerate(order) if read == "buffer"), order
 
 
 @pytest.mark.asyncio

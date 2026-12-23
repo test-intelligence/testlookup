@@ -19,6 +19,10 @@ inputs:
   junit:
     description: Protected verifier's JUnit report.
     required: true
+  image_lock:
+    description: Optional release_manifest.py from the tested commit, pinned by the candidate's image_lock_sha256. It is read, never run.
+    required: false
+    default: ""
 outputs:
   evidence:
     description: Sanitized advisory result and candidate identifiers as compact JSON.
@@ -36,11 +40,14 @@ runs:
         RELEASE_MANIFEST_FILE: ${{ inputs.manifest }}
         OBSERVED_FILE: ${{ inputs.observed }}
         JUNIT_FILE: ${{ inputs.junit }}
+        IMAGE_LOCK_FILE: ${{ inputs.image_lock }}
       run: |
         code=0
+        image_lock=()
+        if [ -n "$IMAGE_LOCK_FILE" ]; then image_lock=(--image-lock "$IMAGE_LOCK_FILE"); fi
         evidence="$(python "$GITHUB_ACTION_PATH/../../../scripts/release/factory_shadow.py" \
           --candidate "$CANDIDATE_FILE" --approval "$APPROVAL_FILE" \
           --inventory "$INVENTORY_FILE" --manifest "$RELEASE_MANIFEST_FILE" \
-          --observed "$OBSERVED_FILE" --junit "$JUNIT_FILE")" || code=$?
+          --observed "$OBSERVED_FILE" --junit "$JUNIT_FILE" "${image_lock[@]}")" || code=$?
         printf 'evidence=%s\n' "$evidence" >> "$GITHUB_OUTPUT"
         exit "$code"

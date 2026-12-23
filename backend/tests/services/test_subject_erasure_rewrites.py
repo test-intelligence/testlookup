@@ -31,7 +31,7 @@ from typing import Any, Optional
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import Column, MetaData, Table, insert, select
+from sqlalchemy import Column, MetaData, Table, insert, select, text, update
 from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -570,6 +570,24 @@ async def test_postgres_phase_erases_the_subject_and_only_the_subject(
     }
 
 
+async def _age_stamps(db) -> None:
+    """Set every ``updated_at`` of the touched tables to ``EARLIER``.
+
+    SQLite's ``CURRENT_TIMESTAMP`` counts whole seconds, so a row written twice keeps its stamp unless
+    the two writes fall in different seconds. From ``EARLIER``, a later write shows whenever it happens.
+    """
+    for name in TOUCHED:
+        table = _t(name)
+        if "updated_at" in table.c:
+            await db.execute(update(table).values(updated_at=EARLIER))
+
+
+async def _rows_written(db) -> int:
+    """Rows this connection has inserted, updated or deleted so far (SQLite's own counter; an UPDATE that
+    sets the value a row already holds counts too). ``maker`` has one connection (``StaticPool``)."""
+    return (await db.execute(text("SELECT total_changes()"))).scalar_one()
+
+
 async def test_a_rerun_reuses_the_pseudonym_and_changes_nothing(
     maker, revoke, retrain_redis
 ):
@@ -578,16 +596,22 @@ async def test_a_rerun_reuses_the_pseudonym_and_changes_nothing(
         job_id = await _job(db)
         await db.commit()
         await erasure.run_postgres_phase(db, job_id=job_id, now=NOW)
+        await _age_stamps(db)
         await db.commit()
         first = await _snapshot(db)
+        written_before = await _rows_written(db)
 
         await erasure.run_postgres_phase(
             db, job_id=job_id, now=datetime(2027, 1, 1, tzinfo=timezone.utc)
         )
         await db.commit()
+        written = await _rows_written(db) - written_before
         second = await _snapshot(db)
 
     assert second == first
+    # No row was written at all: a rewrite to the value a row already holds would not show in a table
+    # that has no ``updated_at`` (``project_insights``, ``report_share_links``).
+    assert written == 0
     assert first[("users", SUBJECT)]["username"] == PSEUDONYM
 
 
