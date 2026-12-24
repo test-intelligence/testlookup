@@ -698,13 +698,13 @@ jobs:
           retention-days: 14
 
       # Same version as docker-compose.monitoring.yml. The SHA is from the
-      # immutable official v3.16.0 sha256sums.txt, checked before extracting or
+      # immutable official v3.17.0 sha256sums.txt, checked before extracting or
       # executing the tool. Run within this existing job, without a new matrix.
       - name: Verify alert semantics with checksum-pinned promtool
         working-directory: .
         env:
-          PROMETHEUS_VERSION: "3.16.0"
-          PROMETHEUS_ARCHIVE_SHA256: 68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34
+          PROMETHEUS_VERSION: "3.17.0"
+          PROMETHEUS_ARCHIVE_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
         run: |
           set -euo pipefail
           scratch="$(mktemp -d)"
