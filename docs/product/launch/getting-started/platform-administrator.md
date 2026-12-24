@@ -119,6 +119,8 @@ To create a CI key, choose the project, select **Generate streaming key**, give 
 A quick test from a shell, with a JUnit file from the repository. The new project's empty **Home** page shows this upload command with the project ID filled in:
 
 ```bash
+export TESTLOOKUP_API_KEY="<the key you copied>"
+
 curl -sS --fail-with-body -X POST http://localhost:8000/api/v1/ingest/file \
   -H "X-API-Key: $TESTLOOKUP_API_KEY" \
   -F file=@samples/junit/auth-suite.xml -F project_id=<project-id> \
