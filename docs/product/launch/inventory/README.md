@@ -71,3 +71,44 @@ Short version of the "things not to claim" sections. A piece of launch content t
 - Jira one-click issues need Jira Cloud and offline mode off. Automatic defect promotion is off on every install.
 - SSO, SCIM, required MFA, retention and audit sealing are off until an administrator turns them on.
 - Images are published for linux/amd64. Release verification uses `gh attestation verify` and needs release 0.1.1 or later.
+
+## Corrections found while writing the guides
+
+The five inventory files were written from the code first. Walking the product and a second review against the code then found these points where an inventory file is wrong or incomplete. Where a guide and an inventory file disagree, the guide is right.
+
+**Ingestion and clients**
+
+- A key needs `project:read` as well as `project:write` to list projects or call `ci-verdict`.
+- The Developer and Tester roles get 403 on `/api/v1/keys`. A personal key needs QA Engineer.
+- The CLI does not detect the branch or commit by itself.
+- The button on the Runs page is **Upload report**.
+- `TESTLOOKUP_RELEASE` is read by the reporter SDKs, not by the CLI.
+
+**Analysis**
+
+- In Auto mode one engine is chosen when an analysis starts. It is not a per-test chain.
+- The ML classifier's 200 samples include unreviewed stored results at confidence 80 or more, not only human labels. With the demo data it is trained on the first night.
+- Classification hints have a page: Failures, Categories tab, **Classification hints** (QA lead).
+- The stored analysis of a test can be read from QA Engineer up, not by a Viewer or Tester.
+- The Ask AI sidebar entry depends on the analysis mode and the flag, not on a reachable model.
+- **Create Jira Defect** in the test panel has no form and always waits for approval.
+
+**Flaky tests and releases**
+
+- The pipeline can also propose a quarantine. Approval needs the QA Lead role, and by default an API key with that role is accepted.
+- An approved quarantine lasts 14 days by default and is then rechecked.
+- The Home banner uses its own built-in rule (95% and 85%, every open defect, 5 flaky tests). It is a different rule from the run recommendation.
+- The run floor counts the project's open Critical and High defects. The release gate counts defects that affect the release.
+- A new release becomes active when the project has none or only the automatic placeholder.
+- The release gate does not stop a release from being marked Released.
+- The share dialog offers 1, 7, 14 or 30 days and covers one run's report.
+- The compliance pack button is labelled **ZIP**. Phase statuses include **Failed**.
+
+**Administration and deployment**
+
+- The Kubernetes and OpenShift deploy scripts store the first password in the Secret `testlookup-initial-admin`. They do not print it.
+- A release install has no Makefile: `make backup`, `make create-admin` and the upgrade targets need a clone.
+- The **Offline** box on the AI page blocks hosted models only. Integrations and notifications follow the `AI_OFFLINE_MODE` environment variable.
+- CI records signed build attestations for the backend, frontend and mcp images. It does not sign images.
+- ChromaDB's port 8001 is published only by the source-built stack.
+- The Add Member form starts at Tester. An invitation starts at QA Engineer and gives the role chosen on it.

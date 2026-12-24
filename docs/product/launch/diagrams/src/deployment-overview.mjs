@@ -38,7 +38,7 @@ d.arrow([[545, 398], [545, 460]], { label: 'read and write', labelAt: [612, 430]
 // Optional local AI
 d.frame(860, 104, 300, 226, 'Optional: local-llm profile', { tone: 'purple' });
 d.box(876, 124, 268, 96, 'ollama', ['Port 11434', 'Local models, default qwen2.5:7b-instruct'], { tone: 'white' });
-d.box(876, 230, 268, 84, 'chromadb', ['Port 8001', 'Vector index for search by meaning'], { tone: 'white' });
+d.box(876, 230, 268, 84, 'chromadb', ['Port 8001 (source-built stack only)', 'Vector index for search by meaning'], { tone: 'white' });
 d.arrow([[790, 163], [874, 163]], { color: C.green, label: 'allowed', labelAt: [832, 147] });
 
 // Offline boundary
@@ -48,7 +48,7 @@ let y = 436;
 [
   ['Hosted models', ['openai, gemini, anthropic, openrouter']],
   ['Integrations', ['Jira, GitHub, GitLab, outbound webhooks']],
-  ['Notifications', ['Slack, Teams and mail relays outside', 'the host, unless allow-listed']],
+  ['Notifications', ['Slack, Teams and mail relays outside', 'your network, unless allow-listed']],
 ].forEach((r) => {
   d.text(876, y, r[0], { size: 13, weight: 700 });
   r[1].forEach((l, k) => d.text(876, y + 19 + k * 17, l, { size: 12.5, fill: C.muted, maxW: 270 }));
@@ -56,5 +56,5 @@ let y = 436;
 });
 d.arrow([[790, 384], [858, 384]], { color: C.red, dashed: true, label: 'refused', labelAt: [826, 368] });
 
-d.footer('Not shown: one-time jobs (db-migrate, minio-setup, seed-init) and, in the source-built stack, the Flower worker monitor on port 5555.');
+d.footer('Not shown: one-time jobs (db-budget-check, db-migrate, minio-setup, and seed-init for demo data) and, in the source-built stack, the Flower worker monitor on port 5555.');
 d.save(new URL('../deployment-overview.svg', import.meta.url).pathname);

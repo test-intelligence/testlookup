@@ -8,7 +8,7 @@ This guide is for the person who installs TestLookup, keeps it running and sets 
 
 - **A host.** Docker Engine or Docker Desktop with Compose v2 (`docker compose version`) and Bash. On Windows, run commands from Git Bash or WSL. The published images are built for linux/amd64.
 - **Memory.** [GETTING_STARTED.md](../../../../GETTING_STARTED.md) asks for about 8 GB of free memory for the core services. Local models need more.
-- **Free ports.** 3000 (web app), 8000 (API), 8002 (MCP server), 5433 (PostgreSQL), 27017 (MongoDB), 6379 (Valkey) and 9000 (object store). All of them bind to `127.0.0.1` by default. The Compose services use fixed container names, so one copy of TestLookup runs per machine.
+- **Free ports.** 3000 (web app), 8000 (API), 8002 (MCP server), 5433 (PostgreSQL), 27017 (MongoDB), 6379 (Valkey) and 9000 (object store). All of them bind to `127.0.0.1` by default. The Compose services use fixed container names, so one copy of TestLookup runs per machine. A clone also uses 5555 for the Flower worker monitor.
 - **Your role.** Everything in this guide is done as an `ADMIN`. The first administrator is created by the install (step 2).
 
 ## 1. Choose an install path
@@ -21,7 +21,7 @@ This guide is for the person who installs TestLookup, keeps it running and sets 
 | Run it for several teams | Kubernetes overlays | You provide PostgreSQL, MongoDB, Valkey or Redis, and S3-compatible storage. |
 | Run on OpenShift, or with no internet | OpenShift overlays, or the offline bundle | Routes with edge TLS, or one tarball with images and manifests. |
 
-**Release install.** It needs release 0.1.1 or later, `curl` or `wget`, and a current GitHub CLI that has `gh release verify-asset` and `gh attestation verify` (Ubuntu 24.04's stock `gh` 2.45 is too old). The installer command pins a specific installer version, so copy it from [GETTING_STARTED.md](../../../../GETTING_STARTED.md#2-start-testlookup) rather than from here. Add `TL_PROFILE=demo` for the demo projects, or `TL_PROFILE=local-llm` for local models.
+**Release install.** It needs release 0.1.1 or later, `curl` or `wget`, and a current GitHub CLI that has `gh release verify-asset` and `gh attestation verify` (Ubuntu 24.04's stock `gh` 2.45 is too old). Sign the CLI in with `gh auth login`, or set `GH_TOKEN`. The installer command pins a specific installer version, so copy it from [GETTING_STARTED.md](../../../../GETTING_STARTED.md#2-start-testlookup) rather than from here. That command includes `TL_PROFILE=demo`, which loads the demo projects. Remove it for an empty instance, or use `TL_PROFILE=local-llm` for local models.
 
 **From a clone.** This needs Git and GNU Make, plus `curl` and `python3` on the host for the sample upload:
 
@@ -43,9 +43,9 @@ Open `http://localhost:3000`.
 |---|---|
 | Release install | User `admin`, with the password stored in `testlookup/.env` as `INITIAL_ADMIN_PASSWORD`. Read it with `grep '^INITIAL_ADMIN_PASSWORD=' testlookup/.env`. You choose a new password at the first sign-in. Afterwards, delete that line from `.env`. |
 | Clone (`make quickstart`, `make dev`) | The stack runs in development mode, so the sign-in page offers passwordless quick login buttons for the demo accounts. Choose **Admin**. |
-| Kubernetes, OpenShift | The deploy script creates the admin at first install and prints the generated password once. |
+| Kubernetes, OpenShift | The deploy script creates the user `admin` at first install. It does not print the generated password: it stores it in the Secret `testlookup-initial-admin`. Read it with `kubectl -n <namespace> get secret testlookup-initial-admin -o jsonpath='{.data.password}' \| base64 -d`, change it at the first sign-in, then delete the Secret. If you set `ADMIN_PASSWORD` before the deploy, that password is used instead. |
 
-Quick login exists only when `APP_ENV=development` and `DEV_AUTO_LOGIN_ENABLED=true`. A production-mode instance has no passwordless sign-in, and the backend refuses to start in production with quick login enabled or with placeholder secrets. If a production instance has no administrator yet, `make create-admin` (Compose) or `make create-admin-k8s` creates one.
+Quick login exists only when `APP_ENV=development` and `DEV_AUTO_LOGIN_ENABLED=true`. A production-mode instance has no passwordless sign-in, and the backend refuses to start in production with quick login enabled or with placeholder secrets. If a production instance has no administrator yet, create one from a terminal, where a generated password is shown once. Release install, from `./testlookup`: `docker compose -f docker-compose.release.yml -f docker-compose.images.yml exec backend python /app/scripts/create_admin.py`. From a clone: `make create-admin`. Kubernetes: `make create-admin-k8s` (namespace `testlookup`).
 
 ## 3. Check health
 
@@ -78,7 +78,7 @@ A project is the boundary for data and access: it has its own runs, members, pol
 
 1. Open **Admin** in the sidebar, then **Projects**, and select **New Project**.
 2. Fill in **Project Name** and **Slug**. The slug is suggested from the name, is used in links and API calls, and cannot be changed later.
-3. Select **Create Project**. You become a member, and TestLookup creates a shared account named `qalead-<slug>` as the project's **Default QA Lead**, so failures that nobody owns still reach an inbox.
+3. Select **Create Project**. You become a member, and TestLookup creates a shared account named `qalead-<slug>` as the project's **Default QA Lead**, so failures that nobody owns still reach an inbox. Nobody can sign in to that account until an administrator sets its password with **Reset QA Lead password**.
 
 Now add people. Open **Members & access** (the **Project access** tab of **User Management**), choose the project under **Select Project**, and select **Add Member**. Pick the user, a **Project Role** and any **Extra roles**, then select **Add Member** again.
 
@@ -116,7 +116,7 @@ Keys are sent in the `X-API-Key` header and are shown once, when they are create
 
 To create a CI key, choose the project, select **Generate streaming key**, give it a **Name** such as `ci-main-pipeline`, and keep or change **Expires (days)**. The form starts at 90 days; leave it blank for no expiry. Select **Generate**, then copy the key into your CI secret store. The page also shows a ready `testlookup.properties` file and a `curl` example with the key filled in.
 
-A quick test from a shell, with a JUnit file from the repository:
+A quick test from a shell, with a JUnit file from the repository. The new project's empty **Home** page shows this upload command with the project ID filled in:
 
 ```bash
 curl -sS --fail-with-body -X POST http://localhost:8000/api/v1/ingest/file \
@@ -148,7 +148,7 @@ Flags worth knowing on day one, with their state on a new install:
 | `defect_commander` | Off | Automatic promotion of failure clusters to defects. |
 | `weekly_retro_digest`, `drop_folder_watcher` | Off | The weekly retro digest, and ingestion by polling a bucket folder. |
 
-An install that was upgraded from an older version keeps its stored values, so `manual_upload`, `outbound_webhooks`, `github_checks`, `gitlab`, `llm_cost_budget` and `test_case_requirement_traceability` may be off there. A flag with no row is off. The full list is in the [feature flag reference](../../../operations/feature-flags.md).
+An install that was upgraded from an older version keeps its stored values, so `manual_upload`, `outbound_webhooks`, `github_checks`, `gitlab`, `llm_cost_budget` and `test_case_requirement_traceability` may be off there. A flag with no row is off, except for a few older flags that then follow their environment variable. The full list is in the [feature flag reference](../../../operations/feature-flags.md).
 
 ## 7. Decide how AI runs
 
@@ -156,9 +156,9 @@ Open **Admin**, then **AI configuration** (`/settings/ai`). QA leads can read th
 
 | Option | What you do | What works |
 |---|---|---|
-| No language model | Nothing. This is what `make quickstart`, `make dev` and a plain release install give you. | Failure classification by rules, and by the machine-learning classifier once it has 200 labelled samples. Ask AI and the buttons that write with a model are not available. |
-| Local model | From a clone, run `make dev-llm`. It starts Ollama and ChromaDB (the `local-llm` Compose profile) and pulls `qwen2.5:7b-instruct`, `qwen2.5:14b-instruct-q5_K_M` and `nomic-embed-text:v1.5`. With the release installer, use `TL_PROFILE=local-llm`, then pull the models into the `ollama` service as shown in the [Compose guide](../../../operations/deploy-compose.md#release-images-without-a-clone). | Everything, with no data leaving the host. The default provider is `ollama` and the default model is `qwen2.5:7b-instruct`. The other local provider values are `lmstudio`, `localai` and `vllm`. |
-| Hosted provider | Set `AI_OFFLINE_MODE=false` in the backend environment and restart. Then choose `openai`, `gemini`, `anthropic` or `openrouter` under **LLM Provider**, enter the key under **Cloud API Keys**, and select **Save Configuration**. | Everything, with test data sent to that provider. |
+| No language model | Nothing. This is what `make quickstart`, `make dev` and a plain release install give you. | Failure classification by rules, and by the machine-learning classifier once it has 200 labelled samples. With the demo projects loaded it is already trained. Ask AI and the buttons that write with a model are not available. |
+| Local model | From a clone, run `make dev-llm`. It starts Ollama and ChromaDB (the `local-llm` Compose profile) and pulls `qwen2.5:7b-instruct`, `qwen2.5:14b-instruct-q5_K_M` and `nomic-embed-text:v1.5`. With the release installer, use `TL_PROFILE=local-llm`, then pull the models into the `ollama` service as shown in the [Compose guide](../../../operations/deploy-compose.md#release-images-without-a-clone). | Every AI feature whose flag is on, with no data leaving the host. The default provider is `ollama` and the default model is `qwen2.5:7b-instruct`. The other local provider values are `lmstudio`, `localai` and `vllm`. |
+| Hosted provider | Set `AI_OFFLINE_MODE=false` in `.env` and restart the backend and the workers. On **AI configuration**, clear **Offline** under **Pipeline Settings** if it is still ticked. Then choose `openai`, `gemini`, `anthropic` or `openrouter` under **LLM Provider**, enter the key under **Cloud API Keys**, and select **Save Configuration**. | Everything, with test data sent to that provider. |
 
 The provider list is exactly these eight values: `ollama`, `lmstudio`, `localai`, `vllm`, `openai`, `gemini`, `anthropic`, `openrouter`.
 
@@ -166,13 +166,13 @@ The provider list is exactly these eight values: `ollama`, `lmstudio`, `localai`
 
 *When `AI_OFFLINE_MODE=true` is set in the environment, the Offline switch is pinned and cannot be turned off from the page.*
 
-**What offline mode blocks.** `AI_OFFLINE_MODE` is `true` by default. While it is on, TestLookup refuses hosted model providers, Jira, GitHub, GitLab, outbound webhooks, Splunk lookups, and Slack, Teams and mail relays outside the host unless you allow-list them. Local model endpoints on loopback or private addresses keep working. The environment can pin offline mode on; the page can turn it on, but cannot turn off a value that the environment pins.
+**What offline mode blocks.** `AI_OFFLINE_MODE` is `true` by default. While it is on, TestLookup refuses hosted model providers, Jira, GitHub, GitLab, outbound webhooks, Splunk lookups, and Slack, Teams and mail relays outside your private network unless you allow-list them (`OFFLINE_NOTIFICATION_ALLOWED_HOSTS`, and `OFFLINE_EMAIL_ALLOWED_RECIPIENT_DOMAINS` for mail). Local model endpoints on loopback or private addresses keep working. The environment variable is the switch for everything in this list. The **Offline** box on the page can add a block on hosted model providers when the variable is `false`, but it does not block integrations or notifications, and it cannot turn off a value that the environment pins.
 
 ## 8. Plan retention, backups and sizing
 
-**Retention.** Nothing is purged until you turn on a policy. Open **Admin**, then **Retention & purge**, and choose a project. A new project shows **Retention is off**, with the default windows ready: raw events 90 days, runs and analysis 365 days, artifacts 180 days, audit trail 2555 days, and the last 10 runs always kept. Select **Review what would be deleted** before you enable scheduled purging. Changing a policy needs `ADMIN`. A retention hold on a project, release or run stops every purge until an administrator releases it.
+**Retention.** Nothing is purged until you turn on a policy. Open **Admin**, then **Retention & purge**, and choose a project. A new project shows **Retention is off**, with the default windows ready: raw events 90 days, runs and analysis 365 days, artifacts 180 days, audit trail 2555 days, and the last 10 runs always kept. Select **Review what would be deleted** before you enable scheduled purging. Changing a policy needs `ADMIN`. A retention hold on a project, release or run keeps that data out of every purge until the hold expires or an administrator releases it.
 
-**Backups.** On Compose, `make backup` writes one archive under `backups/` with a PostgreSQL dump, a MongoDB dump, the object-store data and a manifest. `make restore FILE=backups/<name>.tar.gz` restores it. Nothing schedules backups for you on Compose, so add a cron job and copy the archives off the host. Valkey and ChromaDB are not in the archive. Before an upgrade, run `make preflight TAG=vX.Y.Z`, then `make backup`, then `make upgrade TAG=vX.Y.Z`. An upgrade does not roll back automatically; the backup is the way back. On Kubernetes, use the [backup component](../../../../k8s/components/backup/README.md). Keep `APP_SECRET_KEY` in your secrets store: without it, saved integration tokens cannot be read after a restore.
+**Backups.** From a clone, `make backup` writes one archive under `backups/` with a PostgreSQL dump, a MongoDB dump, the object-store data and a manifest. `make restore FILE=backups/<name>.tar.gz` restores it. Nothing schedules backups for you on Compose, so add a cron job and copy the archives off the host. The archive is not encrypted and holds password hashes, so encrypt the copy that leaves the host. Valkey and ChromaDB are not in the archive. A release install has no `make`: the [Compose guide](../../../operations/deploy-compose.md#backups-restore-and-upgrades) shows how to run the same backup against it. Before an upgrade, take a backup. From a clone, run `make preflight TAG=vX.Y.Z`, then `make backup`, then `make upgrade TAG=vX.Y.Z`. For a release install, rerun the installer for the new version ([Upgrading a release install](../../../operations/deploy-compose.md#upgrading-a-release-install)). An upgrade does not roll back automatically; the backup is the way back. On Kubernetes, use the [backup component](../../../../k8s/components/backup/README.md). Keep `APP_SECRET_KEY` in your secrets store: without it, saved integration tokens cannot be read after a restore.
 
 **Sizing.** The [sizing guide](../../../../user-guide/sizing.md) starts at 4 vCPU, 8 GB of memory and 100 GB of SSD for up to 50,000 results a day on one Compose host, and adds 4 vCPU, 8 GB and 10 GB for local models. It labels the large profile and the disk-growth figures as estimates.
 
@@ -196,7 +196,7 @@ The [administration guide](../../../../user-guide/administration.md) covers each
 ## Good to know
 
 - **Offline mode is a policy in the application, not a firewall.** It refuses outbound calls that TestLookup itself would make. Use network controls as well if the host must be isolated.
-- **Verifying a release.** CI signs every published image, and the release process signs the installer, digest manifest and offline bundle. The release installer checks these before it runs anything. To check an image yourself, on release 0.1.1 or later:
+- **Verifying a release.** CI records a signed build attestation for each application image (backend, frontend and mcp), and the release workflow does the same for the installer, its checksum file, the digest manifest and the offline bundle. The other images (PostgreSQL, MongoDB, Valkey, the object store, Ollama, ChromaDB) are pinned by digest in that manifest. The release installer checks these before it starts anything. To check an image yourself, on release 0.1.1 or later:
 
   ```bash
   gh attestation verify oci://ghcr.io/test-intelligence/testlookup/backend:vX.Y.Z \
@@ -208,7 +208,7 @@ The [administration guide](../../../../user-guide/administration.md) covers each
 - **No telemetry.** TestLookup sends nothing to the project: no telemetry, analytics or update check.
 - **Encryption.** Integration tokens and MFA seeds are encrypted with a key derived from `APP_SECRET_KEY`. Other data at rest is not encrypted by the application, so use disk or volume encryption. TLS is your reverse proxy's or ingress's job.
 - **Job roles read as viewers.** The pages built for release, project and product managers and developers are not there yet. Give those people a rank as their role and the job role as an extra role.
-- **Default member role.** The **Add Member** form starts at `TESTER`. An invitation starts at `QA_ENGINEER`, and invitees join the selected projects as QA engineers.
+- **Default member role.** The **Add Member** form starts at `TESTER`. An invitation starts at `QA_ENGINEER`, and invitees join the selected projects with the role you chose on the invitation.
 - **MongoDB and model weights are separate in an air-gapped install.** The offline bundle does not include the MongoDB image or any model weights. See the [offline model pack](../../../../user-guide/offline-model-pack.md).
 - **A green health check proves that services answer.** An upload that becomes a finished run is the stronger check that queues and workers are healthy.
 
