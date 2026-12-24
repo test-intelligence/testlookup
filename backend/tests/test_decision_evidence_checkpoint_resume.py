@@ -27,7 +27,12 @@ def _production_structlog():
     test imported ``app.main`` first". That made a real production defect look
     like a test-ordering flake. Configuring it here makes the check
     deterministic and order-independent.
+
+    What was configured before is put back, not structlog's defaults: a logger
+    that an earlier test used keeps the earlier processor list, and
+    ``capture_logs`` in a later test would no longer reach it.
     """
+    before = structlog.get_config()
     structlog.configure(
         wrapper_class=structlog.BoundLogger,
         cache_logger_on_first_use=False,
@@ -35,7 +40,7 @@ def _production_structlog():
     try:
         yield
     finally:
-        structlog.reset_defaults()
+        structlog.configure(**before)
 
 
 class _Result:
