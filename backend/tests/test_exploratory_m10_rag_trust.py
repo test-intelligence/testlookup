@@ -421,7 +421,7 @@ async def test_delete_archives_and_retires_source_without_erasing_lineage() -> N
     ), patch(
         "app.services.knowledge_chunking_service.retire_chunks_for_source", retire
     ), patch(
-        "app.services.rag_staleness_service.mark_cases_stale_for_source", stale
+        "app.services.rag_staleness_service.mark_cases_stale_for_withdrawn_source", stale
     ):
         await delete_source(db, source.id, SimpleNamespace())
     assert source.is_archived is True
