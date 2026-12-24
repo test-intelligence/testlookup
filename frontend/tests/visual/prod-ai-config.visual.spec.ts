@@ -3,7 +3,7 @@
  *
  *   ai-config-pipeline-settings  the Pipeline Settings card: Confidence Threshold and Timeout (min 5 s) with
  *                                their source hints ("Server default · Applies to new pipelines." / "... Applies
- *                                to every LLM call ..."), the Offline Mode toggle, and the Deep Investigation
+ *                                to every LLM call ..."), the Offline toggle, and the Deep Investigation
  *                                toggle with its hint ("Set here") (AIC-01, AIC-02); no Fine-Tuning toggle since
  *                                W34 STRAT-10 (an operator path, docs/operations/fine-tuning.md);
  *   ai-config-ml-card            the ML classifier card under the mode radios: "Samples 642 / 200 · human labels

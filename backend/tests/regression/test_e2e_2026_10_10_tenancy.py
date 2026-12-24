@@ -19,6 +19,7 @@ as every role, not as admin.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -157,6 +158,115 @@ async def test_a_non_member_cannot_read_or_close_another_projects_session(fn):
             await getattr(stream_service, fn)(db, str(session.id), user=_user("VIEWER"))
     assert exc.value.status_code == 404
     assert exc.value.detail == "Session not found"
+
+
+@pytest.fixture
+async def session_status_world(monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    from app.core.deps import get_api_key_context
+    from app.db.postgres import get_db
+    from app.routers import stream
+
+    session = SimpleNamespace(
+        id=uuid.uuid4(), project_id=PROJECT, run_id="status-run", client_name="sdk",
+        machine_id=None, build_number="build-1", framework="pytest", branch="main",
+        status="active", total_tests=1, events_received=0,
+        started_at=datetime(2026, 10, 10, tzinfo=timezone.utc), completed_at=None,
+    )
+    db = AsyncMock()
+    db.get = AsyncMock(return_value=session)
+    state = {"user": _user("ADMIN"), "bound": None}
+
+    async def _db():
+        yield db
+
+    async def _auth():
+        return state["user"], state["bound"]
+
+    app = FastAPI()
+    app.include_router(stream.router)
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[get_api_key_context] = _auth
+    monkeypatch.setattr("app.streams.live_run_state.RedisLiveRunState.get", AsyncMock(return_value={}))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        yield SimpleNamespace(client=client, state=state, db=db, session=session)
+
+
+def _status_user(scopes):
+    from app.core import deps
+
+    user = _user("ADMIN")
+    if scopes is not None:
+        deps._bind_api_key_grant(
+            user,
+            deps.ApiKeyGrant(key_id=uuid.uuid4(), scopes=tuple(scopes), expires_at=None),
+        )
+    return user
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "scopes,bound",
+    [
+        (None, None),
+        ((), None),
+        (("project:read",), None),
+        (("project:admin",), None),
+        (("project:write",), None),
+        (("stream:write",), PROJECT),
+    ],
+    ids=["jwt", "legacy", "reader", "admin", "project-writer", "bound-stream-writer"],
+)
+async def test_session_status_accepts_readers_and_explicit_ingestion_scopes(
+    session_status_world, scopes, bound,
+):
+    session_status_world.state.update(user=_status_user(scopes), bound=bound)
+
+    response = await session_status_world.client.get(
+        f"/api/v1/stream/sessions/{session_status_world.session.id}"
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["project_id"] == str(PROJECT)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "scopes,bound",
+    [(("ai",), PROJECT), (("stream:write",), None)],
+    ids=["unrelated-ai", "unbound-stream-writer"],
+)
+async def test_session_status_denies_unrelated_or_unbound_stream_scopes(
+    session_status_world, scopes, bound,
+):
+    from app.core.deps import PROJECT_READ_SCOPE_DETAIL
+
+    session_status_world.state.update(user=_status_user(scopes), bound=bound)
+
+    response = await session_status_world.client.get(
+        f"/api/v1/stream/sessions/{session_status_world.session.id}"
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == PROJECT_READ_SCOPE_DETAIL
+    session_status_world.db.get.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_session_status_keeps_the_streaming_keys_project_binding(session_status_world):
+    session_status_world.state.update(
+        user=_status_user(("stream:write",)),
+        bound=OTHER,
+    )
+
+    response = await session_status_world.client.get(
+        f"/api/v1/stream/sessions/{session_status_world.session.id}"
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "This API key is restricted to a different project"
 
 
 def test_the_routes_hand_the_caller_to_the_service():

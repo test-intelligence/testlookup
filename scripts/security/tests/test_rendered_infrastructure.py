@@ -55,7 +55,7 @@ def gcp_compose():
     for name in ("worker", "worker-children", "beat"):
         document["services"][name]["profiles"] = ["async"]
     document["services"]["seed-init"]["profiles"] = ["demo"]
-    for name, image in (("ollama", "ollama/ollama:0.40.21"), ("chromadb", "chromadb/chroma:1.5.9")):
+    for name, image in (("ollama", "ollama/ollama:0.40.25"), ("chromadb", "chromadb/chroma:1.5.9")):
         document["services"][name] = {
             "image": f"{image}@sha256:{digest}", "profiles": ["ai", "local-llm"],
         }

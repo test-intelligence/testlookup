@@ -46,9 +46,11 @@ def _scalar(value):
     return MagicMock(scalar_one_or_none=MagicMock(return_value=value))
 
 
-def _link():
+def _link(created_by_id: uuid.UUID | None = None):
     return SimpleNamespace(
-        id=uuid.uuid4(), report_layout="engineering", expires_at=NOW + timedelta(days=30),
+        id=uuid.uuid4(), project_id=PROJECT, run_id=RUN,
+        created_by_id=created_by_id or uuid.uuid4(),
+        report_layout="engineering", expires_at=NOW + timedelta(days=30),
         created_by_name="lead", access_count=0, is_revoked=False, created_at=NOW,
     )
 
@@ -79,7 +81,11 @@ def world(monkeypatch):
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
 
-    state.create = AsyncMock(return_value=SimpleNamespace(link=_link(), raw_token="tok-fake-0001"))
+    state.create = AsyncMock(
+        side_effect=lambda **kwargs: SimpleNamespace(
+            link=_link(kwargs["created_by"].id), raw_token="tok-fake-0001"
+        )
+    )
     state.list = AsyncMock(return_value=[_link()])
     state.audit = MagicMock()
     monkeypatch.setattr("app.services.share_link_service.create_share_link", state.create)
@@ -132,6 +138,7 @@ def test_a_qa_lead_member_creates_a_share_link(world, role):
     body = resp.json()
     assert body["token"] == "tok-fake-0001"
     assert body["share_url"].endswith("/api/v1/shared/reports/tok-fake-0001")
+    assert body["can_revoke"] is True
     world.create.assert_awaited_once()
     world.db.commit.assert_awaited_once()
 

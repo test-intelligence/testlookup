@@ -69,6 +69,7 @@ def test_factory_shadow_advisory_receipt(project, project_keys, tmp_path):
         }
     )
     paths.junit = tmp_path / "verification.xml"
+    paths.image_lock = None
     suite = tmp_path / "test_scenarios.py"
     suite.write_text(
         "def test_control():\n    assert True\n\n"

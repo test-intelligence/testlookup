@@ -581,3 +581,63 @@ async def test_send_test_reaches_the_shared_slack_channel_when_the_preference_ha
     assert (status, error) == ("sent", None)
     [message] = fake.state.slack_messages
     assert message["path"] == "/services/T000/B000/XXXX"
+
+
+# ── Jira: an edited issue ────────────────────────────────────────────────────
+
+def _doc(text: str) -> dict:
+    return {"type": "doc", "version": 1, "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": text}]},
+    ]}
+
+
+@pytest.mark.asyncio
+async def test_an_edited_issue_reads_differently_and_a_refused_edit_changes_nothing(fake, monkeypatch):
+    """Jira's "Edit issue". A knowledge source that syncs after the edit reads
+    another text, and its new content hash is what marks the cases citing it."""
+    from app.services import defect_jira_service as svc
+    from app.services.connectors import jira_connector, registry
+
+    async def resolved(db):
+        return _cfg(fake.state)
+
+    monkeypatch.setattr(svc, "resolve_jira_config", resolved)
+    monkeypatch.setattr(jira_connector, "get_integration_http_client", lambda *_args: fake.client)
+    auth = httpx.BasicAuth(fake.state.jira_email, fake.state.jira_token)
+    issues = f"https://{DOMAIN}/rest/api/3/issue"
+    created = await fake.client.post(issues, auth=auth, json={"fields": {
+        "project": {"key": "QA"}, "issuetype": {"name": "Story"},
+        "summary": "REQ-1 checkout", "description": _doc("REQ-1: the old rule."),
+    }})
+    assert created.status_code == 201
+    issue = f"{issues}/{created.json()['key']}"
+    connector = await registry.bind_to_deployment(registry.get_connector("jira_issue"), db=None)
+
+    async def read():
+        return await connector.fetch_content(f"https://{DOMAIN}/browse/{created.json()['key']}")
+
+    before = await read()
+    assert "the old rule" in before.raw_text
+
+    for fields, refused in (
+        ({"summary": ""}, "summary"),
+        ({"summary": "x" * 256}, "summary"),
+        ({"summary": "two\nlines"}, "summary"),
+        ({"description": {"type": "paragraph"}}, "description"),
+        ({"description": _doc("REQ-1: a rule that must not be stored."), "status": {"name": "Done"}}, "status"),
+    ):
+        response = await fake.client.put(issue, auth=auth, json={"fields": fields})
+        assert response.status_code == 400 and refused in response.json()["errors"], fields
+    assert (await fake.client.put(issue, auth=auth, json={})).status_code == 400
+    assert (await fake.client.put(issue, auth=auth, json={"fields": {}})).status_code == 400
+    unknown = await fake.client.put(f"{issues}/QA-999", auth=auth, json={"fields": {"summary": "x"}})
+    assert unknown.status_code == 404
+    assert (await fake.client.put(issue, json={"fields": {"summary": "x"}})).status_code == 401
+    assert (await read()).content_hash == before.content_hash
+
+    edited = await fake.client.put(issue, auth=auth, json={"fields": {"description": _doc("REQ-1: the new rule.")}})
+    assert (edited.status_code, edited.content) == (204, b"")
+    after = await read()
+    assert "the new rule" in after.raw_text and "the old rule" not in after.raw_text
+    assert "REQ-1 checkout" in after.raw_text  # the summary was not part of the edit
+    assert after.content_hash != before.content_hash

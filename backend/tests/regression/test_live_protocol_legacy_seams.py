@@ -121,7 +121,7 @@ async def test_empty_stream_key_migrates_legacy_list_then_drains(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_run_detail_prefers_unprojected_stream_payload_over_legacy_list():
-    from app.services.runs_service import _live_buffer_test_cases
+    from app.services.runs_service import _live_buffer_rows
 
     run_id = uuid.uuid4()
     payload = json.dumps({
@@ -138,9 +138,9 @@ async def test_run_detail_prefers_unprojected_stream_payload_over_legacy_list():
     redis.lrange = AsyncMock(side_effect=AssertionError("legacy fallback used"))
 
     with patch("app.db.redis_client.get_redis", return_value=redis):
-        items, total, pages = await _live_buffer_test_cases(run_id, 1, 50)
+        items = await _live_buffer_rows(run_id)
 
-    assert total == pages == 1
+    assert len(items) == 1
     assert items[0]["test_name"] == "stream-case"
     redis.lrange.assert_not_awaited()
     assert redis.xrange.await_args.kwargs["count"] > 0
@@ -148,7 +148,7 @@ async def test_run_detail_prefers_unprojected_stream_payload_over_legacy_list():
 
 @pytest.mark.asyncio
 async def test_run_detail_expands_the_current_producer_batch_manifest():
-    from app.services.runs_service import _live_buffer_test_cases
+    from app.services.runs_service import _live_buffer_rows
 
     run_id = uuid.uuid4()
     events = [
@@ -176,9 +176,9 @@ async def test_run_detail_expands_the_current_producer_batch_manifest():
     redis.lrange = AsyncMock(side_effect=AssertionError("legacy fallback used"))
 
     with patch("app.db.redis_client.get_redis", return_value=redis):
-        items, total, _pages = await _live_buffer_test_cases(run_id, 1, 50)
+        items = await _live_buffer_rows(run_id)
 
-    assert total == 1
+    assert len(items) == 1
     assert items[0]["test_name"] == "manifest-case"
     redis.lrange.assert_not_awaited()
 

@@ -1,28 +1,43 @@
-"""A failed sync attempt the worker retries is not the end of a journey's wait.
+"""A journey waits through the worker's retries, and takes ``failed`` as final.
 
 Release journey TL-TCM-004 failed once on the hosted disposable stack because
-one of its five knowledge sources read ``failed``. The journey stopped at the
-first ``synced`` or ``failed``. The worker writes ``failed`` after every failed
-attempt and retries most of them 30 seconds later, so that read was not final.
+one of its five knowledge sources read ``failed`` while the worker's retry of it
+was queued. A source now reads ``syncing`` until its last retry, with the reason
+of the failed attempt in ``sync_error``.
 """
 
+import base64
 from pathlib import Path
 import re
+import sys
 import xml.etree.ElementTree as ET
 
 import pytest
+from starlette.testclient import TestClient
 
-from run import client_evidence, sync_evidence
-from source_sync import CATEGORIES, KINDS, PROPERTY, RETRY_SECONDS, RETRY_WAIT, category, settle
+from policy import evaluate
+from run import all_reported_as_passing, client_evidence, client_results, sync_evidence
+from source_sync import (
+    CATEGORIES, ISSUE_PATH, KINDS, PROPERTY, RETRY_DELAYS, category, issue_reads, refuse_once, settle,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend/tests/fakes"))
+import fake_integrations  # noqa: E402 - the private Jira fixture the disposable stack runs
 
 LIVE = Path(__file__).resolve().parent / "live"
+#: The one journey whose subject is the sync states themselves (TL-TCM-005).
+SYNC_STATE_JOURNEY = "test_grounded_source_retry.py"
+
+
+NAME_SERVICE = "Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)"
+TIMEOUT = "Timeout fetching Jira issue QA-7"
 
 
 class Reads:
-    """A source read once a second: each entry is the status for that second."""
+    """A source read once a second: each entry is ``(sync_status, sync_error)`` for that second."""
 
-    def __init__(self, statuses, error="Failed to fetch Jira issue QA-7: target DNS resolution failed (gaierror)"):
-        self.statuses, self.error, self.second, self.notes = list(statuses), error, 0, []
+    def __init__(self, reads):
+        self.reads, self.second, self.notes = list(reads), 0, []
 
     def clock(self):
         return self.second
@@ -31,54 +46,62 @@ class Reads:
         self.second += seconds
 
     def read(self):
-        status = self.statuses[min(self.second, len(self.statuses) - 1)]
-        return {"sync_status": status, "sync_error": self.error if status == "failed" else None}
+        status, error = self.reads[min(self.second, len(self.reads) - 1)]
+        return {"sync_status": status, "sync_error": error}
 
-    def settle(self, **limits):
+    def settle(self):
         return settle(
             self.read, "the REQ-11 source", note=lambda kind, word: self.notes.append((kind, word)),
-            clock=self.clock, sleep=self.sleep, **limits,
+            clock=self.clock, sleep=self.sleep,
         )
 
 
+RUNNING, SYNCED = ("syncing", None), ("synced", None)
+
+
 def test_a_source_the_worker_retries_is_synced_and_recorded_as_retried():
-    # Failed after two seconds; the worker's retry starts RETRY_SECONDS later.
-    source = Reads(["syncing"] * 2 + ["failed"] * RETRY_SECONDS + ["syncing"] * 2 + ["synced"])
+    source = Reads([RUNNING] * 2 + [("syncing", NAME_SERVICE)] * RETRY_DELAYS[0] + [RUNNING] * 2 + [SYNCED])
     assert source.settle()["sync_status"] == "synced"
     assert source.notes == [("retried", "fetch_name_resolution")]
-    assert source.second == 2 + RETRY_SECONDS + 2
+    assert source.second == 2 + RETRY_DELAYS[0] + 2
 
 
 def test_a_source_that_synced_first_time_records_nothing():
-    source = Reads(["pending", "syncing", "synced"])
+    source = Reads([("pending", None), RUNNING, SYNCED])
     assert source.settle()["sync_status"] == "synced"
     assert source.notes == []
 
 
-def test_a_source_still_failed_after_the_retry_wait_fails_with_its_category():
-    source = Reads(["syncing", "failed"], error="Jira API error: HTTP 503")
-    with pytest.raises(AssertionError, match=r"the REQ-11 source did not sync: still failed 45 seconds") as failure:
+def test_a_journey_waits_through_all_five_retries():
+    reads = [RUNNING] * 60
+    for delay in RETRY_DELAYS:
+        reads += [("syncing", TIMEOUT)] * delay + [RUNNING] * 15
+    source = Reads(reads + [SYNCED])
+    assert source.settle()["sync_status"] == "synced"
+    assert source.notes == [("retried", "fetch_timeout")]
+    assert source.second == len(reads) == 60 + sum(RETRY_DELAYS) + 5 * 15
+
+
+def test_a_failed_source_ends_the_wait_at_once():
+    source = Reads([RUNNING, ("failed", "Jira authentication failed - check credentials")])
+    with pytest.raises(AssertionError, match=r"the REQ-11 source did not sync \(fetch_refused\)") as failure:
         source.settle()
-    assert source.notes == [("failed", "fetch_http_status")]
-    assert source.second == 1 + RETRY_WAIT
+    assert source.notes == [("failed", "fetch_refused")]
+    assert source.second == 1
     # The text is in the failure for the private diagnostics; the report never reads it.
-    assert "Jira API error: HTTP 503" in str(failure.value)
+    assert "check credentials" in str(failure.value)
 
 
-def test_a_retry_that_fails_too_reports_the_later_failure():
-    source = Reads(["failed"] * 31 + ["syncing"] + ["failed"])
-    source.read = lambda: {
-        "sync_status": source.statuses[min(source.second, len(source.statuses) - 1)],
-        "sync_error": "Timeout fetching Jira issue QA-7" if source.second > 31 else source.error,
-    }
+def test_a_source_that_fails_after_its_retries_reports_the_last_failure():
+    source = Reads([("syncing", NAME_SERVICE)] * 30 + [RUNNING] + [("failed", TIMEOUT)])
     with pytest.raises(AssertionError, match="did not sync"):
         source.settle()
     assert source.notes == [("failed", "fetch_timeout")]
 
 
 def test_a_source_that_never_leaves_syncing_times_out():
-    for statuses, seconds in ((["syncing"], 90), (["failed"] * 30 + ["syncing"], RETRY_WAIT + 90)):
-        source = Reads(statuses)
+    for reads, seconds in (([RUNNING], 90), ([("syncing", TIMEOUT)], 180 + sum(RETRY_DELAYS))):
+        source = Reads(reads)
         with pytest.raises(AssertionError, match="Timed out waiting for the REQ-11 source to sync"):
             source.settle()
         assert (source.second, source.notes) == (seconds, [])
@@ -139,8 +162,7 @@ def test_the_report_shows_the_category_and_never_the_error_text():
     failure.text = (
         "e2e-runner/live/test_grounded_draft_review.py:112: in test_generated_drafts_are_disposed_reviewed_and_activated\n"
         "e2e-runner/source_sync.py:140: in settle\n"
-        "E   AssertionError: the REQ-13 source did not sync: still failed 45 seconds after it first failed"
-        " (fetch_http_status): Jira API error: HTTP 503 from https://release-fixture:8443/rest/api/3/issue/QA-7"
+        "E   AssertionError: the REQ-13 source did not sync (fetch_http_status): Jira API error: HTTP 503 from https://release-fixture:8443/rest/api/3/issue/QA-7"
     )
     failed = [(PROPERTY + "retried", "timeout"), (PROPERTY + "failed", "fetch_http_status")]
     assert client_evidence("test_generated_drafts_are_disposed_reviewed_and_activated", failure, failed) == (
@@ -148,6 +170,89 @@ def test_the_report_shows_the_category_and_never_the_error_text():
         " · e2e-runner/live/test_grounded_draft_review.py:112"
         " · source sync retried after timeout · source sync failed: fetch_http_status"
     )
+
+
+JOURNEY = "test_generated_drafts_are_disposed_reviewed_and_activated"
+RETRIED = [(PROPERTY + "retried", "fetch_http_status")]
+
+
+def junit_file(tmp_path, *journeys):
+    """pytest's junit file for some journeys: ``(function, child tag or None, message, properties)``."""
+    suite = ET.Element("testsuite")
+    for name, tag, message, properties in journeys:
+        case = ET.SubElement(suite, "testcase", name=name)
+        holder = ET.SubElement(case, "properties")
+        for prop, value in properties:
+            ET.SubElement(holder, "property", name=prop, value=value)
+        if tag:
+            ET.SubElement(case, tag, message=message).text = message
+    path = tmp_path / "clients.xml"
+    ET.ElementTree(suite).write(path)
+    return path
+
+
+@pytest.mark.parametrize(("tag", "message", "properties", "status"), [
+    (None, "", [], "PASSED"),
+    # It passed, and a sync on the way needed the worker's retry. Until the
+    # owner's decision this was PASSED with a note.
+    (None, "", RETRIED, "FLAKY"),
+    (None, "", RETRIED * 2, "FLAKY"),
+    # Only the retried note does that: another recorded value leaves a pass a pass.
+    (None, "", [("some-other-note", "fetch_http_status")], "PASSED"),
+    (None, "", [("retried", "fetch_http_status")], "PASSED"),
+    # Nor does a source a passing journey let fail: that is not a retry.
+    (None, "", [(PROPERTY + "failed", "fetch_refused")], "PASSED"),
+    # A journey that did not pass keeps its own status, retry or not.
+    ("failure", "assert 1 == 2", RETRIED, "FAILED"),
+    ("failure", "BLOCKED: the stack is not ready", RETRIED, "BLOCKED"),
+    ("error", "fixture failed", RETRIED, "BLOCKED"),
+    ("skipped", "not on this target", RETRIED, "SKIPPED"),
+])
+def test_a_journey_that_passed_after_a_sync_retry_is_flaky(tmp_path, tag, message, properties, status):
+    xml = junit_file(tmp_path, (JOURNEY, tag, message, properties))
+
+    result = client_results(xml, {JOURNEY: "TL-TCM-004"})["TL-TCM-004"]
+
+    assert result["status"] == status
+    if properties[:1] == RETRIED:
+        # The note that says why stays on the evidence line whatever the status.
+        assert "source sync retried after fetch_http_status" in result["evidence"]
+
+
+@pytest.mark.parametrize(("priority", "reason"), [
+    ("P0", "1 required P0 cases lack a first-attempt pass."),
+    ("P1", "A P1 case is unmeasured or lacks an approved, unexpired waiver."),
+])
+def test_a_case_that_needed_a_sync_retry_no_longer_counts_as_a_pass(tmp_path, priority, reason):
+    other = "test_managed_case_lifecycle"
+
+    def verdict(properties):
+        xml = junit_file(tmp_path, (JOURNEY, None, "", properties), (other, None, "", []))
+        results = client_results(xml, {JOURNEY: "A", other: "B"})
+        cases = [
+            {"id": "A", "priority": priority, **results["A"]},
+            {"id": "B", "priority": "P1" if priority == "P0" else "P0", **results["B"]},
+        ]
+        return evaluate(cases, [], "regression")
+
+    assert verdict([])[0] == "GO"
+    assert verdict(RETRIED) == ("NO_GO", reason)
+
+
+def test_a_result_for_an_unlisted_or_repeated_journey_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="Unexpected or duplicate"):
+        client_results(junit_file(tmp_path, (JOURNEY, None, "", [])), {})
+    twice = junit_file(tmp_path, (JOURNEY, None, "", []), (JOURNEY, None, "", []))
+    with pytest.raises(ValueError, match="Unexpected or duplicate"):
+        client_results(twice, {JOURNEY: "TL-TCM-004"})
+
+
+def test_a_nonzero_pytest_exit_beside_a_flaky_case_is_still_unexplained():
+    """pytest passed a FLAKY journey, so its exit code cannot be blamed on it."""
+    cases = {"A": {"status": "PASSED"}, "B": {"status": "FLAKY"}, "C": {"status": "FAILED"}}
+    assert all_reported_as_passing(cases, ["A", "B"]) is True
+    assert all_reported_as_passing(cases, ["A", "B", "C"]) is False
+    assert all_reported_as_passing({"A": {"status": "BLOCKED"}}, ["A"]) is False
 
 
 def test_a_recorded_value_outside_the_list_is_never_printed():
@@ -158,11 +263,50 @@ def test_a_recorded_value_outside_the_list_is_never_printed():
     assert all(re.fullmatch(r"[a-z_]+", word) for word in (*CATEGORIES, *KINDS))
 
 
-def test_every_journey_that_starts_a_sync_waits_through_the_retry():
-    """No journey decides for itself that ``failed`` ends the wait."""
+def test_every_journey_that_starts_a_sync_waits_through_the_retries():
+    """No journey decides for itself when a sync is over."""
     started = [path for path in sorted(LIVE.glob("test_*.py")) if '/sync")' in path.read_text(encoding="utf-8")]
-    assert {path.name for path in started} >= {"test_grounded_draft_inflight.py", "test_grounded_draft_review.py"}
+    assert {path.name for path in started} >= {
+        "test_grounded_draft_inflight.py", "test_grounded_draft_review.py", SYNC_STATE_JOURNEY,
+    }
     for path in started:
         text = path.read_text(encoding="utf-8")
+        if path.name == SYNC_STATE_JOURNEY:
+            # It checks what a source reads between a failed attempt and its
+            # retry, so it reads the status. It still ends on the shared wait.
+            assert text.count("settle(") == 2, f"{path.name} does not end its syncs on the shared wait"
+            continue
         assert "source_synced(" in text, f"{path.name} starts a sync and does not wait with source_synced"
         assert '"sync_status"' not in text, f"{path.name} reads sync_status itself"
+
+
+def test_the_fixture_refuses_one_read_of_one_issue_and_counts_every_read():
+    """What TL-TCM-005 asks of the private Jira fixture, checked against the fixture itself."""
+    application = fake_integrations.create_app()
+    account = application.state.fake
+    basic = {
+        "Authorization": "Basic "
+        + base64.b64encode(f"{account.jira_email}:{account.jira_token}".encode()).decode()
+    }
+    with TestClient(application) as fixture:
+        keys = []
+        for number in range(10):
+            created = fixture.post("/rest/api/3/issue", headers=basic, json={"fields": {
+                "project": {"key": "QA"}, "issuetype": {"name": "Story"}, "summary": f"Rule {number}",
+            }})
+            assert created.status_code == 201
+            keys.append(created.json()["key"])
+        refused, neighbour, absent = keys[0], keys[9], "QA-987654321"
+        # The neighbour's key starts with the refused one: the fault must not reach it.
+        assert neighbour.startswith(refused) and neighbour != refused
+        assert fixture.post("/_fake/faults", json=refuse_once(refused, 503)).status_code == 200
+
+        def read(key):
+            return fixture.get(ISSUE_PATH + key, headers=basic, params={"fields": "summary"}).status_code
+
+        assert [read(neighbour), read(refused), read(refused), read(refused)] == [200, 503, 200, 200]
+        assert read(absent) == 404
+        # A request to an issue's path that is not a read is not counted as one.
+        fixture.put(ISSUE_PATH + keys[1], headers=basic, json={})
+        ledger = fixture.get("/_fake/requests").json()
+        assert [issue_reads(ledger, key) for key in (refused, neighbour, absent, keys[1])] == [3, 1, 1, 0]

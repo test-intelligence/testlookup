@@ -22,6 +22,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from release_manifest import APPLICATION_COMPONENTS, validate_manifest  # noqa: E402
+from upgrade_locks import validate_previous  # noqa: E402
 
 
 class PreconditionError(RuntimeError):
@@ -70,8 +71,10 @@ def verify_baseline(previous_file, candidate_file, provenance_file, archive_file
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise PreconditionError("Invalid repository name")
     prior_raw, candidate_raw = previous_file.read_bytes(), candidate_file.read_bytes()
-    prior = validate_manifest(json.loads(prior_raw))
     candidate = validate_manifest(json.loads(candidate_raw))
+    # The earlier build is held to the image names its own revision locked:
+    # a bundled image bumped since then must not make it unusable.
+    prior = validate_previous(json.loads(prior_raw), candidate["source_sha"])
     if prior["source_sha"] == candidate["source_sha"]:
         raise PreconditionError("A true previous build must have a different source revision")
     if any(prior["images"][name]["source_ref"].rsplit("@", 1)[1]

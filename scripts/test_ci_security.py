@@ -20,6 +20,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from test_clean_scratch import BASH
+
 ROOT = Path(__file__).resolve().parent.parent
 CI = ROOT / ".github" / "workflows" / "ci.yml"
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
@@ -158,7 +160,11 @@ ACCEPTED: set[str] = set()
 # #569) went with the move to Cypress 16.5.0. These 44 are what the image scan reported inside the 16.5.0
 # binary on 2026-12-08 (CI run 48145116669): @babel/plugin-transform-modules-systemjs, @graphql-tools/utils,
 # @opentelemetry/propagator-jaeger, ansi-regex, compression, cross-spawn, engine.io, http-proxy-middleware,
-# tar, webpack-dev-middleware, websocket-driver and ws as bundled by Cypress.
+# tar, webpack-dev-middleware, websocket-driver and ws as bundled by Cypress. The 45th, plist CVE-2026-124078,
+# was added on 2026-12-22 (CI run 51144573205) when its advisory reached the scanner's database: the binary
+# had not changed, and the bundled plist 3.1.0 has no binary parser, which is what the advisory is about.
+# Three more, axios CVE-2026-139876 and domutils CVE-2026-145164 / CVE-2026-145165, were added on 2026-12-23
+# (CI run 51263107397) for the same reason: new advisories, unchanged binary.
 CYPRESS_BUNDLE = {
     "CVE-2026-44728", "CVE-2026-104852", "CVE-2026-59892", "CVE-2021-3807", "CVE-2026-87776",
     "CVE-2026-137197", "CVE-2026-137198", "CVE-2026-137199", "CVE-2026-102599", "CVE-2026-137200",
@@ -168,7 +174,8 @@ CYPRESS_BUNDLE = {
     "CVE-2026-140244", "CVE-2026-140245", "CVE-2026-140246", "CVE-2026-140247", "CVE-2026-140248",
     "CVE-2026-140249", "CVE-2026-140250", "CVE-2026-140251", "CVE-2026-140252", "CVE-2026-76844",
     "CVE-2026-140000", "CVE-2026-140001", "CVE-2026-140002", "CVE-2026-140003", "CVE-2026-140004",
-    "CVE-2026-140005", "CVE-2026-144302", "CVE-2026-144303", "CVE-2026-140009",
+    "CVE-2026-140005", "CVE-2026-144302", "CVE-2026-144303", "CVE-2026-140009", "CVE-2026-124078",
+    "CVE-2026-139876", "CVE-2026-145164", "CVE-2026-145165",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
 
@@ -1959,7 +1966,10 @@ def _git(cwd: Path, *args: str) -> str:
     ).stdout.strip()
 
 
+@pytest.mark.skipif(BASH is None, reason="leads_branch.sh needs bash")
 def test_leads_branch_tells_the_tip_from_an_older_commit_and_refuses_to_guess(tmp_path: Path) -> None:
+    # ``BASH`` and file URIs, not "bash" and a path: on Windows Python starts
+    # WSL's bash for the bare name, and it cannot open a Windows path.
     remote, work = tmp_path / "remote.git", tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     subprocess.run(["git", "init", "-q", str(work)], check=True)
@@ -1971,11 +1981,12 @@ def test_leads_branch_tells_the_tip_from_an_older_commit_and_refuses_to_guess(tm
     env = {**os.environ, "LEADS_BRANCH_ATTEMPTS": "2", "LEADS_BRANCH_PAUSE_SECONDS": "0"}
 
     def ask(sha: str, url: str, ref: str = "refs/heads/main") -> subprocess.CompletedProcess:
-        return subprocess.run(["bash", str(LEADS_BRANCH), sha, url, ref], capture_output=True, text=True, env=env)
+        return subprocess.run([BASH, str(LEADS_BRANCH), sha, url, ref], capture_output=True, text=True, env=env)
 
-    assert (ask(tip, f"file://{remote}").returncode, ask(tip, f"file://{remote}").stdout.strip()) == (0, "true")
-    assert (ask(older, f"file://{remote}").returncode, ask(older, f"file://{remote}").stdout.strip()) == (0, "false")
-    for unreadable in (ask(tip, f"file://{tmp_path}/missing.git"), ask(tip, f"file://{remote}", "refs/heads/none")):
+    url, missing = remote.as_uri(), (tmp_path / "missing.git").as_uri()
+    assert (ask(tip, url).returncode, ask(tip, url).stdout.strip()) == (0, "true")
+    assert (ask(older, url).returncode, ask(older, url).stdout.strip()) == (0, "false")
+    for unreadable in (ask(tip, missing), ask(tip, url, "refs/heads/none")):
         assert unreadable.returncode == 1 and unreadable.stdout.strip() == ""
-    assert ask("abc123", f"file://{remote}").returncode == 1
+    assert ask("abc123", url).returncode == 1
 

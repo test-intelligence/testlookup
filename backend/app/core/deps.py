@@ -170,9 +170,17 @@ PROJECT_WRITE_SCOPE_DETAIL = (
 
 #: Lets a key use the streaming ingest endpoints (``/api/v1/stream/*``).
 STREAM_WRITE_SCOPE = "stream:write"
-#: A scoped key's way of saying "reads only" (enterprise roles E01-S03): it holds
-#: neither ``project:write`` nor ``project:admin``, so every write is refused.
+#: Lets a scoped key read project data through ordinary GET/HEAD routes. It
+#: holds neither ``project:write`` nor ``project:admin``, so every write is
+#: still refused (enterprise roles E01-S03).
 PROJECT_READ_SCOPE = "project:read"
+
+#: What a scoped key without :data:`PROJECT_READ_SCOPE` is told on a read.
+PROJECT_READ_SCOPE_DETAIL = (
+    f"This API key's scopes do not include {PROJECT_READ_SCOPE!r} (or "
+    f"{PROJECT_ADMIN_SCOPE!r}), which a read through this endpoint requires. "
+    "Mint a key with that scope (or use a signed-in session)."
+)
 
 #: Lets a key use the routes that send a question or a generation request to a
 #: language model (chat, test-case and plan generation, agent invocation). On
@@ -196,12 +204,17 @@ AI_SCOPE_DETAIL = (
 #: * the batch ingest routes (``/api/v1/ingest*`` and the stream-session routes): a scoped key
 #:   needs ``stream:write``, ``project:write`` or ``project:admin`` (``ensure_ingest_scope``), so a
 #:   ``project:read`` key cannot upload.
+#: * ``project:read``: every GET/HEAD request of a scoped key that reaches
+#:   ``get_current_active_user`` needs it or ``project:admin``. Dedicated
+#:   ingest and streaming routes use their own dependencies and scope rules;
+#:   their two status GETs additionally admit an explicit ingestion scope via
+#:   :func:`ensure_ingest_status_read_scope`.
 #: * ``project:write``: every non-safe request of a scoped key that reaches
 #:   ``get_current_active_user`` (all role and project guards), unless the
 #:   route is marked :func:`takes_scoped_key_writes`.
 #: * ``project:admin``: ``require_role`` at QA_LEAD and above (any method) and
 #:   ``require_project_role`` at QA_LEAD and above (writes); implies
-#:   ``project:write``.
+#:   ``project:read`` and ``project:write``.
 #:
 #: * ``ai``: the routes marked :func:`uses_ai`. On a route that only asks a question it lets a
 #:   scoped key through without ``project:write``; with ``API_KEY_AI_SCOPE_REQUIRED`` a scoped key
@@ -209,10 +222,10 @@ AI_SCOPE_DETAIL = (
 #:
 #: An EMPTY list is a legacy full-access key and passes every check above.
 API_KEY_SCOPES: dict[str, str] = {
-    PROJECT_READ_SCOPE: "Read only: any write is refused (the usual scope of an AI agent's key)",
+    PROJECT_READ_SCOPE: "Read project data; any write is refused (the usual scope of an AI agent's key)",
     STREAM_WRITE_SCOPE: "Stream test results (/api/v1/stream/*)",
     PROJECT_WRITE_SCOPE: "Write below the QA_LEAD role (runs, triage, suites, feedback, ...)",
-    PROJECT_ADMIN_SCOPE: "Administer the key's project (QA_LEAD/ADMIN routes); implies project:write",
+    PROJECT_ADMIN_SCOPE: "Administer the key's project; implies project:read and project:write",
     AI_SCOPE: "Ask questions and generate with AI (chat, generation, agent invocation)",
 }
 
@@ -252,10 +265,15 @@ class ApiKeyGrant:
         """``project:write``, or ``project:admin`` which implies it (re-audit N32)."""
         return self.allows(PROJECT_WRITE_SCOPE) or self.allows(PROJECT_ADMIN_SCOPE)
 
+    def allows_read(self) -> bool:
+        """``project:read``, or ``project:admin`` which implies it."""
+        return self.allows(PROJECT_READ_SCOPE) or self.allows(PROJECT_ADMIN_SCOPE)
 
-#: Methods a scoped key without ``project:admin`` may still use on a
-#: project-scoped route (QA-R4-1): reads.
-_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+#: Method classes for the shared read and write scope checks. OPTIONS remains
+#: outside both because CORS preflight returns no protected project data.
+_READ_METHODS = frozenset({"GET", "HEAD"})
+_SAFE_METHODS = _READ_METHODS | {"OPTIONS"}
 
 
 def _refuse_scoped_key_without_project_admin(user: User) -> None:
@@ -281,6 +299,51 @@ def _is_write(request) -> bool:
     write: refused with a 403, not an AttributeError's 500."""
     method = getattr(request, "method", None)
     return not isinstance(method, str) or method.upper() not in _SAFE_METHODS
+
+
+def _is_read(request) -> bool:
+    """Whether the request can return protected project data."""
+    method = getattr(request, "method", None)
+    return isinstance(method, str) and method.upper() in _READ_METHODS
+
+
+def _refuse_scoped_key_without_read_scope(user: User) -> None:
+    """403 when a scoped API key holds neither ``project:read`` nor
+    ``project:admin``. JWTs and unscoped legacy keys pass unchanged."""
+    grant = api_key_grant(user)
+    if grant is not None and not grant.allows_read():
+        _count_auth_failure("insufficient_role")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=PROJECT_READ_SCOPE_DETAIL,
+        )
+
+
+def ensure_ingest_status_read_scope(
+    user: User,
+    bound_project_id: uuid.UUID | None,
+) -> None:
+    """Authorize one of the two operational ingestion-status GET routes.
+
+    Ordinary protected reads require ``project:read`` or ``project:admin``.
+    ``GET /api/v1/stream/sessions/{session_id}`` and ``GET
+    /api/v1/ingest/uploads/{task_id}`` additionally let an ingestion client
+    poll the work it drives: ``project:write`` is an explicit project-wide
+    ingestion capability, while ``stream:write`` is accepted only when the
+    key is project-bound. The handlers still enforce that binding and the
+    caller's project access against the resolved session or receipt.
+
+    Keep this helper at those two call sites only; it is not a general read
+    implication for either write scope.
+    """
+    grant = api_key_grant(user)
+    if grant is None or not grant.is_scoped or grant.allows_read():
+        return
+    if PROJECT_WRITE_SCOPE in grant.scopes:
+        return
+    if STREAM_WRITE_SCOPE in grant.scopes and bound_project_id is not None:
+        return
+    _refuse_scoped_key_without_read_scope(user)
 
 
 def _refuse_scoped_key_without_write_scope(user: User) -> None:
@@ -1102,19 +1165,15 @@ async def get_current_active_user(
 ) -> User:
     """Return the current user from JWT or API key, raising 403 if disabled.
 
-    **A scoped API key writes only with ``project:write`` (re-audit N32).**
-    Scopes were enforced only by ``require_role`` at QA_LEAD+ and by the
-    project guards' writes, so a ``["stream:write"]`` CI key still wrote
-    through every route gated at QA_ENGINEER or merely signed in (suites,
-    saved views, triage, feedback, notification preferences, AI generation)
-    with its owner's role. Every role and project guard resolves through this
-    dependency, so the rule lives here: a key with a NON-EMPTY scope list on
-    any method but GET/HEAD/OPTIONS needs ``project:write`` or
-    ``project:admin``, unless the handler is marked
-    :func:`takes_scoped_key_writes`. A legacy key (empty list) and a JWT pass
-    as before. The API-key ingest routes (``/api/v1/stream/*``,
-    ``/api/v1/ingest*``, ``/ws/events``) authenticate through their own
-    dependencies and never reach this one.
+    **A scoped API key uses only its named project capabilities.** Every role
+    and project guard resolves through this dependency, so a non-empty scope
+    list needs ``project:read`` or ``project:admin`` on GET/HEAD, and
+    ``project:write`` or ``project:admin`` on other non-safe methods unless
+    the handler is marked :func:`takes_scoped_key_writes`. This prevents a
+    ``stream:write`` or ``ai`` key from inheriting its owner's read access.
+    A legacy key (empty list) and a JWT pass as before. The API-key ingest
+    routes (``/api/v1/stream/*``, ``/api/v1/ingest*``, ``/ws/events``)
+    authenticate through their own dependencies and never reach this one.
     """
     if not current_user.is_active:
         _count_auth_failure("inactive_user")
@@ -1131,6 +1190,8 @@ async def get_current_active_user(
         and not _ai_scope_alone_allows_this_write(request, current_user)
     ):
         _refuse_scoped_key_without_write_scope(current_user)
+    elif _is_read(request):
+        _refuse_scoped_key_without_read_scope(current_user)
     _refuse_scoped_key_without_ai_scope(request, current_user)
     # A write also needs the route's role in the project it names; the project
     # guards read this (see "The role a write needs in the project it names").
@@ -1978,7 +2039,7 @@ async def resolve_authorized_test_case(
         if membership.scalar_one_or_none() is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You do not have access to this test case''s project",
+                detail="You do not have access to this test case's project",
             )
         await enforce_project_role_floor(db, current_user, project_id)
     return AuthorizedTestCaseContext(
@@ -2273,14 +2334,60 @@ def require_session_access():
     return _check
 
 
+def can_revoke_report_share_link(
+    user: User,
+    link,
+    *,
+    managed_project_id: uuid.UUID | None,
+) -> bool:
+    """Whether this credential may revoke ``link`` without another query.
+
+    The creator keeps cleanup rights after demotion or membership removal, but
+    still crosses the same API-key boundaries as DELETE: a bound key must name
+    the link's project and a scoped key must carry write authority. Revoking
+    somebody else's link additionally requires the project-management decision
+    supplied by :func:`can_manage_report_share_links`.
+    """
+    bound_project_id = _api_key_bound_project(user)
+    if bound_project_id is not None and bound_project_id != link.project_id:
+        return False
+    grant = api_key_grant(user)
+    if grant is not None and not grant.allows_write():
+        return False
+    return link.created_by_id == user.id or (
+        managed_project_id is not None and managed_project_id == link.project_id
+    )
+
+
+async def can_manage_report_share_links(
+    db: AsyncSession,
+    user: User,
+    project_id: uuid.UUID,
+) -> bool:
+    """Whether ``user`` may manage other principals' links in ``project_id``.
+
+    This is the owning-project QA_LEAD rule used by both DELETE and share-link
+    metadata. ``holds_role_for_project_write`` preserves signed-in and legacy
+    unscoped behavior while requiring an explicitly scoped API key -- including
+    an instance ADMIN's key -- to carry ``project:admin``.
+    """
+    bound_project_id = _api_key_bound_project(user)
+    if bound_project_id is not None and bound_project_id != project_id:
+        return False
+    return await holds_role_for_project_write(
+        db, user, project_id, UserRole.QA_LEAD
+    )
+
+
 def require_link_access():
     """Resolve a :class:`ReportShareLink` by ``{link_id}`` and verify access.
 
-    Access is granted to the link's creator, any member of the owning
-    project, and ADMIN. Returns the loaded link so the handler does not
-    need to re-query.
+    Access is granted to the link's creator or a manager authorized by the
+    owning-project QA_LEAD policy. API-key scope and project binding are
+    enforced before either privilege. Returns the loaded link so the handler
+    does not need to re-query.
     """
-    from app.models.postgres import ProjectMember, ReportShareLink
+    from app.models.postgres import ReportShareLink
 
     async def _check(
         request: Request,
@@ -2303,26 +2410,26 @@ def require_link_access():
         if link is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Share link not found")
 
-        # A project-bound API key reaches only its own project's share links,
-        # and never another project's through the ADMIN bypass below (re-audit
-        # N20). No-op for an unbound caller.
+        # A project-bound API key reaches only its own project's share links.
+        # This precedes both ownership and manager privileges.
         _enforce_api_key_project_binding(current_user, link.project_id)
-        is_admin = _normalize_user_role(current_user.role) == UserRole.ADMIN
-        if is_admin or link.created_by_id == current_user.id:
+        if can_revoke_report_share_link(
+            current_user, link, managed_project_id=None
+        ):
             return link
 
-        membership = await db.execute(
-            select(ProjectMember.id).where(
-                ProjectMember.user_id == current_user.id,
-                ProjectMember.project_id == link.project_id,
-            )
+        can_manage_project = await can_manage_report_share_links(
+            db, current_user, link.project_id
         )
-        if not membership.scalar_one_or_none():
+        if not can_revoke_report_share_link(
+            current_user,
+            link,
+            managed_project_id=link.project_id if can_manage_project else None,
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You do not have access to this share link",
             )
-        await enforce_project_role_floor(db, current_user, link.project_id)
         return link
 
     return _check

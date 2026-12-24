@@ -532,10 +532,19 @@ async def _delete_location(db: AsyncSession, location: Location, person: Identit
 
 
 async def _update_where(db: AsyncSession, location: Location, person: Identity, **values: Any) -> int:
+    """Set ``values`` on the matching rows that do not hold them yet; returns how many rows changed.
+
+    The second filter is what lets a re-run leave the rows alone. A run that starts after another one
+    committed (the same job delivered twice) reads the pseudonym as the person's CURRENT username, so
+    ``cancelled_by IN (username, e-mail)`` matches the rows the first run rewrote; the two name columns are
+    matched by id on every run. An UPDATE that sets the value a row already holds is still a write: it
+    moved ``agent_investigations.updated_at`` (``onupdate``) and was counted as a rewritten row."""
     clause = match_clause(location, person)
     if clause is None:
         raise RuntimeError(f"no row filter for {location.key}")
-    result = await db.execute(update(_table(location.table or "")).where(clause).values(**values))
+    t = _table(location.table or "")
+    pending = or_(*(t.c[name].is_distinct_from(value) for name, value in values.items()))
+    result = await db.execute(update(t).where(clause, pending).values(**values))
     return _rowcount(result)
 
 

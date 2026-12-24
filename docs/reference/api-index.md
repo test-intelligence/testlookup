@@ -699,7 +699,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/cases/needs-review` | Cases Needing Review | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/cases/rag-generate` | Generate Draft test cases from the project's synced knowledge sources | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/cases/rag-retrieve` | Preview the evidence a grounded generation would use (no model call, nothing saved) | [RAG Generation](api/rag-generation.md) |
-| GET | `/api/v1/test-management/cases/stale` | List generated cases whose cited source changed after generation | [RAG Generation](api/rag-generation.md) |
+| GET | `/api/v1/test-management/cases/stale` | List generated cases whose cited source changed or was withdrawn after generation | [RAG Generation](api/rag-generation.md) |
 | DELETE | `/api/v1/test-management/cases/{case_id}` | Deprecate Test Case | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}` | Get Test Case | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/cases/{case_id}` | Update Test Case | [Test Management](api/test-management.md) |

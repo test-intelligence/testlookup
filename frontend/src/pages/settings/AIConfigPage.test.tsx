@@ -540,7 +540,7 @@ describe('AIConfigPage — layout', () => {
  */
 describe('AIConfigPage — offline mode pinned by the environment', () => {
   function offlineToggle(): HTMLInputElement {
-    return screen.getByLabelText(/Offline Mode/i) as HTMLInputElement
+    return screen.getByLabelText(/^Offline/) as HTMLInputElement
   }
 
   beforeEach(() => {
@@ -713,7 +713,7 @@ describe('AIConfigPage — faithfulness evaluator', () => {
     expect(screen.getByTestId('faithfulness-evaluator-note')).toHaveTextContent(/offline mode on/i)
 
     // Unticking offline mode (unsaved) clears the warning it caused.
-    fireEvent.click(screen.getByRole('checkbox', { name: /Offline Mode/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Offline/ }))
     expect(screen.queryByTestId('faithfulness-evaluator-note')).not.toBeInTheDocument()
   })
 
@@ -898,7 +898,7 @@ describe('AIConfigPage — fine-tuning is operator-only (STRAT-10)', () => {
     // The row keeps exactly the two toggles that remain.
     const toggles = Array.from(pipeline.querySelectorAll('input[type="checkbox"]'))
       .map(c => c.closest('label')?.textContent?.trim())
-    expect(toggles).toEqual(['Offline Mode (air-gapped, Ollama only)', 'Deep Investigation'])
+    expect(toggles).toEqual(['Offline', 'Deep Investigation'])
     expect(screen.queryByRole('checkbox', { name: /fine[- ]?tun/i })).not.toBeInTheDocument()
     expect(container.textContent).not.toMatch(/fine[- ]?tun/i)
   })

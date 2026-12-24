@@ -10,6 +10,13 @@ from sqlalchemy.dialects import postgresql
 from app.services import release_advisory_evidence as evidence
 
 
+def membership(added, removed):
+    """What ``release_gate_service.gate_staleness`` answers for a release's current runs."""
+    if added is None:
+        return {"stale": None, "runs_added_since": None, "runs_removed_since": None}
+    return {"stale": bool(added or removed), "runs_added_since": added, "runs_removed_since": removed}
+
+
 @pytest.fixture
 def inputs(monkeypatch):
     now = datetime.now(timezone.utc)
@@ -29,6 +36,8 @@ def inputs(monkeypatch):
         }
     }
     monkeypatch.setattr(evidence, "_run_suite_counts", AsyncMock(return_value=(counts, False)))
+    # The release still holds exactly the runs the decision counted.
+    monkeypatch.setattr(evidence, "gate_staleness", AsyncMock(return_value=membership(0, 0)))
     request = {
         "release_id": uuid.uuid4(), "project_id": uuid.uuid4(), "commit": "A" * 40,
         "environment": "ci", "suites": ["checkout"], "max_age_hours": 24,
@@ -105,6 +114,29 @@ async def test_mixed_build_and_duplicate_snapshot_ids_are_both_reported(inputs):
     result = await evidence.advisory_evidence(db, **request)
     assert result["status"] == "review_required"
     assert {"duplicate_run_reference", "mixed_scope", "commit_mismatch"} <= set(result["issues"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("current", "issues"),
+    [
+        (membership(1, 0), ["runs_added_after_decision"]),
+        (membership(0, 1), ["runs_removed_after_decision"]),
+        (membership(2, 1), ["runs_added_after_decision", "runs_removed_after_decision"]),
+        (membership(None, None), ["unknown_release_run_set"]),
+    ],
+)
+async def test_a_release_whose_runs_changed_since_the_decision_is_not_a_match(inputs, current, issues):
+    """The recorded runs still match the build, but they are no longer the release's runs."""
+    db, decision, run, request = inputs
+    evidence.gate_staleness.return_value = current
+    result = await evidence.advisory_evidence(db, **request)
+    assert result["status"] == "review_required"
+    assert result["issues"] == issues
+    assert result["matching_run_ids"] == [str(run.id)]
+    assert result["suites"][0]["status"] == "observed"
+    assert result["decision"]["verdict"] == "GO"
+    evidence.gate_staleness.assert_awaited_once_with(db, request["release_id"], decision.run_ids)
 
 
 @pytest.mark.asyncio

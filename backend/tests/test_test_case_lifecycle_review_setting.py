@@ -285,6 +285,10 @@ class _Session:
 def locked(monkeypatch):
     audit = AsyncMock()
     monkeypatch.setattr(lifecycle, "audit_event", audit)
+    # The third database read the lifecycle makes. No membership row: the role these
+    # tests give an actor decides (the project role is tested on real rows, in
+    # integration/test_review_decisions_need_the_project_role_postgres.py).
+    monkeypatch.setattr(lifecycle, "_project_role", AsyncMock(return_value=None))
 
     def lock(case, review=None):
         monkeypatch.setattr(lifecycle, "_lock_case", AsyncMock(return_value=case))

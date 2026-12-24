@@ -22,8 +22,8 @@ Guards live in ``app.core.deps``:
   * ``require_session_access`` — reads ``{session_id}``, returns a loaded
     :class:`ChatSession` owned by the caller (creator-only + ADMIN).
   * ``require_link_access`` — reads ``{link_id}``, returns a loaded
-    :class:`ReportShareLink` the caller may revoke (creator, project
-    members, or ADMIN).
+    :class:`ReportShareLink` the caller may revoke (creator, project QA lead,
+    or ADMIN).
 
 A route protected by one of the above covers every nested ID beneath it
 (members, clusters, findings, etc.), so we match by the *outermost*
@@ -280,7 +280,7 @@ def _route_is_protected(route: APIRoute) -> bool:
     # Live test-execution session → project.
     if "{session_id}" in path and any("require_live_session_access" in n for n in dep_names):
         return True
-    # Report share link (creator / project member / admin).
+    # Report share link (creator / owning-project QA lead / admin).
     if "{link_id}" in path and any("require_link_access" in n for n in dep_names):
         return True
     # API key — owner/admin check.

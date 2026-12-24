@@ -328,10 +328,10 @@ async def update_source(
             setattr(source, field, value)
     if not was_archived and source.is_archived:
         from app.services.knowledge_chunking_service import retire_chunks_for_source
-        from app.services.rag_staleness_service import mark_cases_stale_for_source
+        from app.services.rag_staleness_service import mark_cases_stale_for_withdrawn_source
 
         await retire_chunks_for_source(db, source.id)
-        await mark_cases_stale_for_source(db, source.id)
+        await mark_cases_stale_for_withdrawn_source(db, source.id)
     logger.info("knowledge_source_updated", source_id=source_id)
     return source
 
@@ -344,11 +344,15 @@ async def delete_source(
     """Archive a source, revoke its vectors, and preserve citation lineage."""
     source = await get_source_or_404(db, source_id, user)
     from app.services.knowledge_chunking_service import retire_chunks_for_source
-    from app.services.rag_staleness_service import mark_cases_stale_for_source
+    from app.services.rag_staleness_service import mark_cases_stale_for_withdrawn_source
 
+    was_archived = source.is_archived
     source.is_archived = True
     await retire_chunks_for_source(db, source.id)
-    await mark_cases_stale_for_source(db, source.id)
+    if not was_archived:
+        # Deleting a source that is already archived is not a second
+        # withdrawal: a mark its reviewer dismissed stays dismissed.
+        await mark_cases_stale_for_withdrawn_source(db, source.id)
     logger.info("knowledge_source_archived", source_id=source_id)
 
 

@@ -76,7 +76,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
 @lru_cache(maxsize=1)
 def _dummy_password_hash() -> str:
-    """A throwaway bcrypt hash used to equalise login timing when the supplied
+    """A throwaway current-scheme hash used to equalise login timing when the supplied
     username/email doesn't exist (anti user-enumeration). Computed once."""
     import secrets as _secrets
 
