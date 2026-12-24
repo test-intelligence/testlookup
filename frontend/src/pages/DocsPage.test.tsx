@@ -72,7 +72,7 @@ describe('documentation registry', () => {
   it('covers every documentation area the product needs', () => {
     // Named rather than counted: losing one should say WHICH.
     const required = [
-      'introduction', 'getting-started', 'concepts', 'ingestion',
+      'introduction', 'getting-started', 'concepts', 'roles', 'ingestion',
       'ai-agents', 'failure-analysis', 'flaky', 'search', 'dashboards', 'charts',
       'reports', 'decisions', 'releases', 'test-management',
       'integrations', 'administration', 'architecture', 'workflows',

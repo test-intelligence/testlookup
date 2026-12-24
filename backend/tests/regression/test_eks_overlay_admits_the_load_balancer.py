@@ -260,7 +260,7 @@ def _materialized_release(path: Path) -> dict:
         "mongo": "mongo:7",
         "versitygw": "ghcr.io/versity/versitygw:v1.12.0",
         "busybox": "busybox:1.36",
-        "ollama": "ollama/ollama:0.40.21",
+        "ollama": "ollama/ollama:0.40.25",
         "chroma": "chromadb/chroma:1.5.9",
     }
     prefix = "registry.example.test/releases"

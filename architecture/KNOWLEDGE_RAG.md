@@ -59,7 +59,10 @@ flowchart TB
   if an active `KnowledgeChunk` row of that project exists, so one project's
   documents never surface in another's retrieval.
 - **Sync** (`knowledge_sync_service`) — keeps indexed sources current as their
-  upstreams change.
+  upstreams change. The worker runs an attempt that failed for a passing reason
+  again, `KNOWLEDGE_SYNC_MAX_RETRIES` times; the source stays `syncing` with the
+  reason in `sync_error` while a retry is queued, and reads `failed` only when
+  none follows.
 
 ## 3. Grounded generation (RAG-8 / RAG-9)
 

@@ -4,7 +4,7 @@ Where everything lives in the app: the sidebar, the top bar, the Help menu, the 
 
 ## The sidebar
 
-The sidebar is grouped into sections. What you see depends on your role: a viewer, tester or QA engineer sees eleven items; a QA lead or administrator also sees **Releases** and **Admin**.
+The sidebar is grouped into sections. What you see depends on your role: a viewer, tester or QA engineer sees eleven items; a QA lead or administrator also sees **Releases** and **Admin**. Someone whose role is a job role (release manager, project manager, product manager, developer) sees what a viewer sees.
 
 | Item | Opens | Tabs on the page | Who sees it |
 |---|---|---|---|

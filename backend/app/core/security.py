@@ -9,8 +9,12 @@ from typing import Any, Optional, cast
 
 import bcrypt
 import jwt
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import InvalidHashError, VerificationError
 
 from app.core.config import settings
+from app.core.password_limits import MAX_PASSWORD_LENGTH
+from app.core.password_policy import TOO_LONG
 
 # PyJWT, not python-jose (GHSA-3qf3-8w2g-rqmx: jose <= 3.5.0 has an unfixed
 # algorithm-confusion bypass and the project is unmaintained). Callers catch
@@ -34,22 +38,44 @@ class AuthenticationAssurance(str, Enum):
     SSO = "sso"
 
 
-# bcrypt hashes at most 72 bytes. Versions before 5.0 truncated silently;
-# 5.0 raises ValueError instead ("password cannot be longer than 72 bytes").
-# Left unhandled that is a 500 on *unauthenticated* /auth/login for any
-# password over 72 bytes — and on register / change-password / first-time
-# reset. We truncate explicitly, which:
-#   * closes the 500, and
-#   * preserves the pre-5.0 semantics, so a credential created when bcrypt
-#     truncated silently still verifies. Rejecting instead would lock those
-#     users out of their own accounts.
-# Bytes, not characters: a multi-byte character may be cut mid-sequence, which
-# is fine — the value only has to be deterministic, never decoded back.
-_BCRYPT_MAX_BYTES = 72
+# New credentials use the RFC 9106 low-memory Argon2id profile explicitly so a
+# library-default change cannot silently alter the deployment's KDF. The
+# library creates a fresh random salt and returns the complete PHC string.
+_ARGON2_TIME_COST = 3
+_ARGON2_MEMORY_COST_KIB = 64 * 1024
+_ARGON2_PARALLELISM = 4
+_ARGON2_HASH_LENGTH = 32
+_ARGON2_SALT_LENGTH = 16
+_ARGON2_PREFIX = "$argon2id$"
+_BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2x$", "$2y$")
+_BCRYPT_MAX_PASSWORD_BYTES = 72
+_BCRYPT_MAX_PASSWORD_CHARACTERS = 72
 
 
-def _bcrypt_bytes(password: str) -> bytes:
-    return password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
+@lru_cache(maxsize=1)
+def _argon2_hasher() -> PasswordHasher:
+    return PasswordHasher(
+        time_cost=_ARGON2_TIME_COST,
+        memory_cost=_ARGON2_MEMORY_COST_KIB,
+        parallelism=_ARGON2_PARALLELISM,
+        hash_len=_ARGON2_HASH_LENGTH,
+        salt_len=_ARGON2_SALT_LENGTH,
+        type=Type.ID,
+    )
+
+
+# bcrypt authenticates at most 72 bytes. Verification keeps the pre-5.0 UTF-8
+# truncation semantics only for already-stored bcrypt hashes so an upgrade does
+# not lock out legacy accounts. It is deliberately never used for a new write
+# and successful verification does not automatically replace the stored hash:
+# for an old over-72-byte credential, bcrypt did not authenticate the suffix.
+def _legacy_bcrypt_bytes(password: str) -> bytes:
+    # The first 72 UTF-8 bytes cannot depend on a character after position 72.
+    # Slice characters first so an attacker cannot force an unbounded temporary
+    # encoding, then reproduce bcrypt's historical byte truncation exactly.
+    return password[:_BCRYPT_MAX_PASSWORD_CHARACTERS].encode("utf-8")[
+        :_BCRYPT_MAX_PASSWORD_BYTES
+    ]
 
 
 @lru_cache(maxsize=1)
@@ -60,20 +86,39 @@ def _unusable_hash_stand_in() -> bytes:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """True when ``plain_password`` matches the stored bcrypt hash. A stored value that is not a bcrypt
-    hash — the erased account's marker (W31 ``ERASED_HASH_MARKER``), an empty or malformed value — is
-    False, never a raise (``bcrypt.checkpw`` raises ``ValueError`` on it, which would 500 the login)."""
-    if not isinstance(hashed_password, str) or not hashed_password.startswith("$2"):
-        bcrypt.checkpw(_bcrypt_bytes(plain_password or ""), _unusable_hash_stand_in())
-        return False
-    try:
-        return bcrypt.checkpw(_bcrypt_bytes(plain_password), hashed_password.encode("utf-8"))
-    except ValueError:
-        return False
+    """Verify a recognized PHC Argon2id or legacy bcrypt hash, otherwise fail closed.
+
+    Erased, empty, unsupported and malformed stored values return ``False``
+    rather than raising. No successful legacy check is automatically promoted.
+    """
+    candidate = plain_password or ""
+    if isinstance(hashed_password, str) and hashed_password.startswith(_ARGON2_PREFIX):
+        over_limit = len(candidate) > MAX_PASSWORD_LENGTH
+        argon2_candidate = candidate[:MAX_PASSWORD_LENGTH] if over_limit else candidate
+        try:
+            matches = _argon2_hasher().verify(hashed_password, argon2_candidate)
+            return not over_limit and matches
+        except (InvalidHashError, VerificationError):
+            return False
+    if isinstance(hashed_password, str) and hashed_password.startswith(_BCRYPT_PREFIXES):
+        try:
+            return bcrypt.checkpw(
+                _legacy_bcrypt_bytes(candidate), hashed_password.encode("utf-8")
+            )
+        except ValueError:
+            return False
+
+    # Preserve the existing timing work for erased, empty, malformed and
+    # unsupported values instead of returning before a password KDF runs.
+    bcrypt.checkpw(_legacy_bcrypt_bytes(candidate), _unusable_hash_stand_in())
+    return False
 
 
 def get_password_hash(password: str) -> str:
-    return bcrypt.hashpw(_bcrypt_bytes(password), bcrypt.gensalt()).decode("utf-8")
+    """Hash the entire password with Argon2id and a library-generated salt."""
+    if len(password) > MAX_PASSWORD_LENGTH:
+        raise ValueError(TOO_LONG)
+    return _argon2_hasher().hash(password)
 
 
 def hash_token(raw: str) -> str:

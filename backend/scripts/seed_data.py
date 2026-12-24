@@ -1172,15 +1172,16 @@ def main():
     # default (REGISTRATION_ENABLED), and a registered account carried
     # must_change_password=True, so the API refused the seed's own later calls.
     async def upsert_users():
-        import bcrypt
         from sqlalchemy import select
+
+        from app.core.security import get_password_hash
         from app.models.postgres import User, UserRole
 
         engine = create_async_engine(DATABASE_URL, echo=False)
         Session = async_sessionmaker(engine, expire_on_commit=False)
         async with Session() as db:
             for u in USERS:
-                hashed = bcrypt.hashpw(u["password"].encode(), bcrypt.gensalt()).decode()
+                hashed = get_password_hash(u["password"])
                 user = (await db.execute(select(User).where(User.username == u["username"]))).scalar_one_or_none()
                 if user is None:
                     db.add(User(

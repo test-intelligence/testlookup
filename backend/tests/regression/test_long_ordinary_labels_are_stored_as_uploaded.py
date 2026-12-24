@@ -48,6 +48,10 @@ JOURNEY_LABELS = {
     "TL-GATE-001": "e2e-{hex}-late",
     "TL-FLAKY-001": "e2e-{hex}-held",
     "TL-GATE-003 and TL-GATE-004": "e2e-{hex}-jenkins",
+    "TL-GATE-005": "e2e-{hex}-build",
+    "TL-GATE-005, uploaded again": "e2e-{hex}-rerun",
+    "TL-GATE-005, another commit": "e2e-{hex}-other",
+    "TL-GATE-006": "e2e-{hex}-clients",
     "TL-INGEST-001": "e2e-{uuid}",
     "TL-DEPLOY-001": "e2e-upgrade-{hex}",
 }

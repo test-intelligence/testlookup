@@ -152,7 +152,7 @@ A trigger that does not choose a workflow runs the project's default for that ki
 
 If a pipeline is already queued or running for that run, a new request is not started twice: a bulk request counts such runs as already running instead of queuing them.
 
-The deep-investigation buttons are offered only while **Deep Investigation** is ticked under **Settings › AI**, in every analysis mode (in **Rules** mode each stage uses its rules instead of a model). Otherwise the run's page, its **Analysis** tab and the **Deep Investigation** page show a note saying why instead, and the deep actions on **Runs** are turned off with the same reason. When a run's last deep investigation failed, the **Deep Investigation** page and the run's **Analysis** tab offer **Retry from last successful stage**: it resumes that investigation, keeping the stages it completed, or starts a new one when the analysis configuration changed since it ran.
+The deep-investigation buttons are offered only while **Deep Investigation** is ticked under **Settings › AI**, in every analysis mode (in **Rules** mode, rules classify the failures; other stages, such as the summary, still use a language model when one is configured and answers). Otherwise the run's page, its **Analysis** tab and the **Deep Investigation** page show a note saying why instead, and the deep actions on **Runs** are turned off with the same reason. When a run's last deep investigation failed, the **Deep Investigation** page and the run's **Analysis** tab offer **Retry from last successful stage**: it resumes that investigation, keeping the stages it completed, or starts a new one when the analysis configuration changed since it ran.
 
 ## Pipeline runs
 
@@ -225,8 +225,13 @@ Decision-report items in the same queue are acknowledged rather than executed: a
 - Every run report is a **review request**: a QA lead can accept or reject it from the Inbox's **Approvals** tab, and the report carries a banner saying whether it is a draft, accepted, rejected or superseded. An administrator can make review mandatory before a report is distributed. See [Your inbox and approvals](/docs/inbox#approvals).
 - Nothing an agent produces is treated as final by the release gate — see [Releases and gates](/docs/releases).
 
+## Outside agents have their own identity
+
+The agents on this page run inside TestLookup, under the policies on **Settings › AI agents › Policies**. An AI agent that calls TestLookup from outside — a CI bot, a scheduled triage job, an assistant — is registered under **Settings › AI agents › Agent identities** with the AI Agent role, a human sponsor, chosen permissions in named projects, and keys that are bound to one project and expire. It can never do more than its sponsor, and never sign, decide, approve, administer, delete or create keys. See [AI agents and agent activity](/docs/administration#ai-agents-and-agent-activity) and [Roles and permissions](/docs/roles#ai-agents).
+
 ## Related
 
+- [Roles and permissions](/docs/roles) — who may do what, AI agents included
 - [How decisions are made](/docs/decisions) — the decision tables
 - [Investigating failures](/docs/failure-analysis)
 - [Architecture](/docs/architecture) — where the workers and queues sit

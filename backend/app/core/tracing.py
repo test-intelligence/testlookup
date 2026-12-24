@@ -252,6 +252,19 @@ _PAYLOAD_ATTRIBUTES = frozenset({
     "gen_ai.input.messages", "gen_ai.output.messages", "llm.prompt", "llm.completion",
 })
 _MAX_TRACE_TEXT_CHARS = 16_384
+#: What the HTTP instrumentation records about who called, on a SERVER span.
+#: An address identifies a person or a household, and a user agent narrows
+#: that down. The application's own log export never sends either
+#: (``operational_logs``), and the reference collector drops both, but a site
+#: gateway need not. Both spellings of each name are listed: the ones the
+#: pinned instrumentation writes by default and the stable HTTP conventions.
+#: On any other kind of span ``net.peer.*`` names the server that was called,
+#: so the removal is by span kind.
+CALLER_ATTRIBUTES = frozenset({
+    "net.peer.ip", "net.peer.port", "net.sock.peer.addr", "net.sock.peer.port",
+    "client.address", "client.port", "http.client_ip",
+    "http.user_agent", "user_agent.original",
+})
 
 
 def _redact_span_text(value: str) -> str:
@@ -372,7 +385,14 @@ def _sanitized_span(span: Any) -> Any:
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import Event, ReadableSpan
     from opentelemetry.sdk.util.instrumentation import InstrumentationScope
-    from opentelemetry.trace import Link, SpanContext, Status, TraceState
+    from opentelemetry.trace import Link, SpanContext, SpanKind, Status, TraceState
+
+    span_attributes = span.attributes
+    if span.kind is SpanKind.SERVER and span_attributes:
+        # Who called stays in the process: see CALLER_ATTRIBUTES.
+        span_attributes = {
+            key: value for key, value in span_attributes.items() if key not in CALLER_ATTRIBUTES
+        }
 
     def attributes(original):
         copied = BoundedAttributes(
@@ -420,7 +440,7 @@ def _sanitized_span(span: Any) -> Any:
     return _SanitizedSpan(
         name=_redact_span_text(span.name), context=context(span.context), parent=context(span.parent),
         kind=span.kind, start_time=span.start_time, end_time=span.end_time,
-        attributes=attributes(span.attributes),
+        attributes=attributes(span_attributes),
         events=tuple(Event(
             name=_redact_span_text(event.name), timestamp=event.timestamp,
             attributes=attributes(event.attributes),

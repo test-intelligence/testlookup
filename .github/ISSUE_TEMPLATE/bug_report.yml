@@ -30,7 +30,7 @@ body:
     attributes:
       label: TestLookup version
       description: The release tag, or the commit from `GET /health/version` (`build.revision`).
-      placeholder: v0.1.0 / 1a2b3c4d
+      placeholder: v0.1.1 / 1a2b3c4d
     validations:
       required: true
   - type: dropdown

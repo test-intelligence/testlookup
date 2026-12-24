@@ -31,11 +31,32 @@ latest patch release of the target line.
 Database migrations only move forward in production. To roll back, restore the
 backup taken in step 2 together with the previous version's images.
 
-## After 0.1.0 (the next release)
+## 0.1.1
 
-Security fixes in this release change what some roles may do and what some API
-calls answer. The release's migration step applies schema changes through
-`0265`, including SSO, test case, telemetry and upload receipt changes.
+0.1.1 has a patch number but is larger than a patch. Besides bug and security
+fixes it adds features, and its security fixes change what some roles may do
+and what some API calls answer. Plan it as you would a minor release: take a
+backup and read this section first.
+
+The migration step applies `0257` through `0282`. Each one has a downgrade, but
+several discard what was written after the upgrade (new roles, agent
+identities, audit checkpoints). To go back, restore the backup together with
+the 0.1.0 images.
+
+Check these before you start:
+
+- [the sign-in settings in `.env`](#check-env-if-you-installed-the-release-images-by-hand),
+  if you installed the release images by hand;
+- [project roles lower than the instance role](#project-roles-decide-writes-together-with-the-instance-role),
+  and the [API keys your pipelines upload with](#deactivated-accounts-and-read-only-api-keys);
+- `REDIS_PASSWORD` in a hand-made `.env`, and the
+  [other install and deployment files](#install-and-deployment-files);
+- the frontend container port, now 8080, and the password changes for
+  [cluster installs](#cluster-installs-k3s-openshift-kubernetes);
+- the rollout order: migrations, then
+  [ingestion workers](#upgrade-ingestion-workers-before-enabling-uploads-on-the-new-api)
+  and [email report workers](#upgrade-email-report-workers-before-the-api),
+  then the API and the frontend.
 
 ### Accounts created by single sign-on or SCIM are marked as having no local password
 
@@ -129,6 +150,26 @@ WHERE u.role <> 'ADMIN' AND m.role <> u.role;
 People added through the app normally have the same role in both places: a
 project's creator and service accounts get their instance role, and an invited
 member gets the role chosen in the invitation.
+
+### Job roles, extra roles and AI agent identities (migrations 0266 and 0267)
+
+Nothing changes for existing accounts: the five ranks (`VIEWER` to `ADMIN`) keep exactly what they could do.
+The upgrade adds four job roles (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`), extra
+roles on users, project members and invitations (`0266`), and AI agent identities with the `AGENT` role (`0267`).
+See [Roles and permissions](user-guide/roles-and-permissions.md).
+
+- `0267` adds four columns to `users` (metadata-only), the `agent_permission_grants` table and an index built
+  `CONCURRENTLY`, and seeds the `agent_principals` feature flag **on**. Turn the flag off afterwards if agents
+  should not be registered yet; a flag row an administrator created before the upgrade is left as it is.
+- `GET /api/v1/users` leaves AI agents out, and the user and member routes answer 409 for one.
+- API keys accept a new scope, `project:read` (reads only).
+
+**Rolling back.** Below `0267`, the agent columns and grants are dropped; agent accounts stay as users with the
+`AGENT` role, which the older code treats as a read-only viewer, so their keys keep reading in their projects.
+Revoke the agents (**Settings › AI agents › Agent identities › Revoke all agents**) before rolling back if they
+should stop. Below `0266`, every stored new role becomes `VIEWER` (users, project members, invitations, the SSO
+default role and SCIM group mappings) and extra roles are dropped, because older code reads roles through the
+five ranks only.
 
 ### Actions that now need a role
 

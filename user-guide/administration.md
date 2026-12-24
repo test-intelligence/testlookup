@@ -6,7 +6,7 @@ What each settings page shows, field by field, is in the in-app guide: **Setting
 
 ## Roles and access
 
-Each person has a **role** for the whole instance and, in every project they belong to, a **project role**. Project membership decides which projects a user sees; the roles decide what they can do there. There are ten roles.
+Each person has a **role** for the whole instance and, in every project they belong to, a **project role**. Project membership decides which projects a user sees; the roles decide what they can do there. There are ten roles. [Roles and permissions](roles-and-permissions.md) explains each one, what it can do today, and every permission it holds; this section covers the decisions an administrator makes.
 
 **Five ranks**, each including the abilities of those below it: `VIEWER` < `TESTER` < `QA_ENGINEER` < `QA_LEAD` < `ADMIN`.
 
@@ -20,7 +20,7 @@ Each person has a **role** for the whole instance and, in every project they bel
 | `DEVELOPER` | Fixes what breaks: triages their own failures, proposes quarantine, links fixes |
 | `AGENT` | A registered AI agent. Never given to a person |
 
-A job role ranks as `VIEWER`. Until the pages built for each job are released (release cockpit, delivery plan, feature readiness, developer inbox), someone whose only role is a job role reads what a viewer reads and changes nothing.
+A job role ranks as `VIEWER`: wherever a page or action asks for a rank, a job role gets what a viewer gets. Where an action names a permission, the job roles that hold it are admitted too. Today that is **Generate comparison report** on **Run compare** (release managers and developers hold `analysis.trigger`), and the report email sections each role receives (see [Email report sections](#email-report-sections)). The pages built for each job (a release cockpit, a delivery plan, feature readiness, a developer inbox) are not there yet, so someone whose only role is a job role otherwise reads what a viewer reads. Someone who also needs, say, the **Releases** page or **My API keys** today should hold a rank as their role and the job role as an extra role.
 
 **Extra roles.** A person can hold job roles on top of their role: a QA engineer who is also the release manager, a developer who is also a product manager. The role alone sets the rank; extra roles only add what those jobs may do. Administrators set them under **Users** (Edit, Add User, Invite User) for the whole instance, and under **Members & access** (**Extra roles** under a member) for one project.
 
@@ -368,13 +368,15 @@ registers it: a name, what it is for, the **sponsor** (the person accountable fo
 in, the permissions it gets there, and when it stops working (default 90 days, at most 365).
 
 - **Never more than its sponsor.** Each permission must be one the sponsor holds in each project, and the
-  check repeats on every request: when the sponsor loses a permission, the agent loses it at once.
+  check repeats on every request: when the sponsor loses a permission, the agent loses it at once, and when the
+  sponsor can no longer read the key's project, the key is refused.
 - **Some things are never an agent's.** Signing, deciding, approving, overriding, administering, deleting and
   creating keys stay with people; the form shows those permissions disabled and the server refuses them.
 - **Keys only, always bound.** An agent never signs in (password, SSO, dev or demo sign-in all refuse it).
   The sponsor or an administrator creates its keys: each is bound to one of its projects, has scopes
   (`project:read`, `project:write`, `stream:write`; never `project:admin`) and expires (default 7 days, at
-  most 30). The key is shown once. An agent cannot create keys, and `POST /api/v1/keys` does not create keys
+  most 30). `stream:write` needs the agent to hold `run.ingest` in that project, and streaming results needs it
+  too. The key is shown once. An agent cannot create keys, and `POST /api/v1/keys` does not create keys
   for one.
 - **Its role is a viewer's.** On any route that names no permission, an agent gets what a viewer gets.
 - **Revoking.** **Revoke** (sponsor or administrator) stops the agent and every key at once, with a reason.

@@ -161,6 +161,18 @@ def test_analysis_states_the_servers_confidence_gate(mcp_request, fields, said, 
 # ── O-04 / O-05: search says what it searched, counted and showed ────────────
 
 
+def test_global_search_uses_the_global_rest_endpoint(mcp_request):
+    requests = []
+
+    def handler(request):
+        requests.append((request.method, request.url.path, request.url.params.get_list("q")))
+        return httpx.Response(200, json={"items": [], "total": 0, "entity_counts": {}})
+
+    mcp_request(handler, "global_search", {"query": "checkout"})
+
+    assert requests == [("GET", "/api/v1/search/global", ["checkout"])]
+
+
 def test_search_tests_describes_its_scope_and_its_failure_count():
     tool = next(t for t in asyncio.run(server.mcp.list_tools()) if t.name == "search_tests")
 

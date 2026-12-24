@@ -338,7 +338,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: e2e-runner/reporters/js/package-lock.json
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -348,7 +348,7 @@ jobs:
           cache: maven
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
       # The release runner image's own hashed lock (pytest, PyYAML, httpx and
       # the rest of what e2e-runner/Dockerfile installs).
@@ -361,7 +361,9 @@ jobs:
           e2e-runner/test_monitored_ephemeral.py e2e-runner/test_infrastructure_image_mirror.py
           e2e-runner/test_release_image_copies_spec_imports.py e2e-runner/test_worker_barrier.py
           e2e-runner/test_fixture_server.py e2e-runner/test_runner_settle.py
-          e2e-runner/test_source_sync.py
+          e2e-runner/test_source_sync.py e2e-runner/test_key_scopes.py
+          e2e-runner/test_lost_response.py
+          e2e-runner/test_run_listing.py
       - name: Build the reporter loaded by the Playwright fixture config
         working-directory: client/js
         run: |
@@ -405,7 +407,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # jsdom 30 needs Node ^22.22.2 || ^24.15 || >=26; mermaid 12 needs >=22.12.
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: scripts/mermaid-check/package-lock.json
 
@@ -455,7 +457,7 @@ jobs:
       - name: Set up Node.js 26
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: frontend/package.json
 
@@ -507,7 +509,7 @@ jobs:
       - name: Set up Node.js 26
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: frontend/package.json
 
@@ -560,7 +562,7 @@ jobs:
       - name: Set up Node.js 26
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: frontend/package.json
 
@@ -1091,6 +1093,20 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Set up Docker Buildx (the Compose queue proof builds the backend image)
+        if: steps.compose-queue-scope.outputs.run == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # The image scans' builder: docker.io base images through mirror.gcr.io, never bare Docker Hub. A plain
+        # `docker build` here pulled python:3.14-slim from Docker Hub anonymously and failed on 2026-12-16 with
+        # "401 Unauthorized: incorrect username or password" twice in a row (PR #769). Restarting dockerd with a
+        # mirror would stop this job's service containers, so the proof runs `docker buildx build --load` with this
+        # builder (`use` selects it; plain `docker build` would still use the default docker builder).
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
       - name: Run protected PostgreSQL integration suite
         env:
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/testlookup_test
@@ -1245,6 +1261,9 @@ jobs:
           tests/integration/test_release_gate_policy_single_active_postgres.py
           tests/integration/test_migration_0211_0212_postgres.py
           tests/integration/test_release_gate_summary_postgres.py
+          tests/integration/test_release_advisory_evidence_counts_postgres.py
+          tests/integration/test_release_decision_client_bodies_postgres.py
+          tests/integration/test_archived_source_marks_citing_cases_stale_postgres.py
           tests/integration/test_release_decision_analysis_changed_postgres.py
           tests/integration/test_releases_list_gate_owner_postgres.py
           tests/test_compliance_packs_project_list.py
@@ -1285,6 +1304,7 @@ jobs:
           tests/integration/test_quarantine_policy_postgres.py
           tests/integration/test_migration_0222_postgres.py
           tests/integration/test_test_case_lifecycle_review_postgres.py
+          tests/integration/test_review_decisions_need_the_project_role_postgres.py
           tests/integration/test_test_case_editing_postgres.py
           tests/integration/test_plan_counts_follow_the_change_postgres.py
           tests/integration/test_retired_cases_postgres.py
@@ -1370,6 +1390,7 @@ jobs:
           tests/integration/test_live_fanout_redis.py
           tests/integration/test_live_run_reset_redis.py
           tests/integration/test_live_recovery_protocol_postgres_redis.py
+          tests/integration/test_run_tests_listing_during_drain_postgres_redis.py
           tests/integration/test_compose_queue_delivery_redis.py
           tests/regression/test_notification_history_schema.py
           tests/integration/test_llm_cost_cap_and_slots_redis_postgres.py
@@ -1391,6 +1412,8 @@ jobs:
           tests/integration/test_perf_runs_statement_counts_postgres.py
           tests/integration/test_perf_search_count_shortcut_postgres.py
           tests/integration/test_perf_same_build_concurrent_ingest_postgres.py
+          tests/integration/test_model_claims_fall_back_to_facts_postgres.py
+          tests/integration/test_pilot_route_authorization_record_postgres.py
 
       - name: Validate Compose queue delivery evidence
         if: steps.compose-queue-scope.outputs.run == 'true'
@@ -1571,7 +1594,7 @@ jobs:
       - name: Set up Node.js 26
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: frontend/package.json
 
@@ -1715,7 +1738,14 @@ jobs:
       - name: Render and validate MCP deployment overlays
         shell: bash
         run: |
-          go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1
+          # Retried: a broken stream from proxy.golang.org (2026-12-16, PR #769: "stream error ... INTERNAL_ERROR"
+          # on golang.org/x/text) failed the job, and Go falls back to `direct` only on 404/410.
+          for attempt in 1 2 3; do
+            go install sigs.k8s.io/kustomize/kustomize/v5@v5.7.1 && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "go install failed (attempt $attempt); retrying in 15 s" >&2
+            sleep 15
+          done
           export PATH="$(go env GOPATH)/bin:$PATH"
           for overlay in base overlays/dev overlays/staging overlays/prod overlays/k3s overlays/openshift overlays/openshift-artifactory overlays/aws-eks overlays/gcp-gke overlays/azure-aks overlays/self-hosted; do
             safe_name="${overlay//\//-}"
