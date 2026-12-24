@@ -153,10 +153,10 @@ requests==2.34.2  # explicit no-proxy sessions for private OTLP endpoints
 # pins the same, so bumping ONE instrumentor on its own is unsatisfiable
 # (pip: ResolutionImpossible). Move api/sdk/exporter and all four
 # instrumentors together or not at all.
-opentelemetry-instrumentation-fastapi==0.67b1
-opentelemetry-instrumentation-sqlalchemy==0.67b1
-opentelemetry-instrumentation-httpx==0.67b1
-opentelemetry-instrumentation-redis==0.67b1
+opentelemetry-instrumentation-fastapi==0.67b2
+opentelemetry-instrumentation-sqlalchemy==0.67b2
+opentelemetry-instrumentation-httpx==0.67b2
+opentelemetry-instrumentation-redis==0.67b2
 # opentelemetry-instrumentation-celery is deliberately ABSENT. It was
 # pinned and shipped, but CeleryInstrumentor is imported nowhere in the
 # repo and nothing launches under `opentelemetry-instrument`, so it was
