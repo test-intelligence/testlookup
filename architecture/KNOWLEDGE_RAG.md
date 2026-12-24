@@ -63,6 +63,14 @@ flowchart TB
   again, `KNOWLEDGE_SYNC_MAX_RETRIES` times; the source stays `syncing` with the
   reason in `sync_error` while a retry is queued, and reads `failed` only when
   none follows.
+- **Lost vectors** — backups leave ChromaDB out, so after a restore the chunk
+  rows are there and their vectors are not. A sync skips unchanged content only
+  while ChromaDB holds the vector of every active row (`must_index_again`);
+  otherwise it indexes the source again. The four-hourly
+  `resync_stale_knowledge_sources` queues the sources that lost their vectors,
+  uploaded documents included. When ChromaDB cannot be asked, that says nothing
+  about the vectors, and nothing is indexed again. A failed attempt keeps the
+  rows on record, so the next one finds the vectors missing.
 
 ## 3. Grounded generation (RAG-8 / RAG-9)
 

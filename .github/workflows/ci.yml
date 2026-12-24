@@ -1264,6 +1264,7 @@ jobs:
           tests/integration/test_release_advisory_evidence_counts_postgres.py
           tests/integration/test_release_decision_client_bodies_postgres.py
           tests/integration/test_archived_source_marks_citing_cases_stale_postgres.py
+          tests/integration/test_vectors_lost_with_chromadb_postgres.py
           tests/integration/test_release_decision_analysis_changed_postgres.py
           tests/integration/test_releases_list_gate_owner_postgres.py
           tests/test_compliance_packs_project_list.py

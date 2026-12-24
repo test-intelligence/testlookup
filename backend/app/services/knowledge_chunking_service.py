@@ -16,7 +16,7 @@ from typing import Optional
 
 import structlog
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -328,6 +328,35 @@ async def chunk_and_index(
     await db.flush()
     logger.info("chunk_metadata_persisted", chunk_count=len(chunks), source_id=str(source.id))
     return len(chunks)
+
+
+async def must_index_again(db: AsyncSession, source_id: uuid.UUID) -> bool:
+    """True when a source has to be indexed although its content has not changed.
+
+    Backups leave ChromaDB out, so after a restore, or after its volume is
+    lost, the chunk rows are there and their vectors are not. The rows name the
+    exact vectors to look for: an older ChromaDB volume can hold others of the
+    same source, and retrieval drops those. When ChromaDB cannot be asked, the
+    answer is False.
+
+    A source without active chunk rows was archived and has not been indexed
+    since.
+    """
+    from app.services import chroma_collections
+
+    vector_ids = (await db.scalars(
+        select(KnowledgeChunk.vector_id).where(
+            KnowledgeChunk.source_id == source_id, KnowledgeChunk.is_active.is_(True),
+        )
+    )).all()
+    if not vector_ids:
+        return True
+    missing = await chroma_collections.missing_ids(_get_or_create_knowledge_collection, vector_ids)
+    if missing:
+        logger.warning(
+            "knowledge_vectors_missing", source_id=str(source_id), missing=len(missing), expected=len(vector_ids),
+        )
+    return bool(missing)
 
 
 async def retire_chunks_for_source(db: AsyncSession, source_id: uuid.UUID) -> int:
