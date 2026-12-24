@@ -2,9 +2,9 @@
 import { Diagram, C } from './lib.mjs';
 const d = new Diagram(1200, 800, {
   title: 'Three ways to run AI analysis, and what leaves your network',
-  desc: 'Three setups side by side. With no language model you change nothing: the rules engine classifies every failure, the ML classifier joins once it has trained on 200 samples, the features that write with a model are not available, and no model call is made. With a local model you run make dev-llm or the local-llm Compose profile and use the provider ollama, lmstudio, localai or vllm: the language model becomes a third engine, Ask AI and the writing features work, and prompts go only to a loopback or private-network address while AI_OFFLINE_MODE stays true. With a hosted provider you set AI_OFFLINE_MODE=false, restart, choose openai, gemini, anthropic or openrouter and store an API key: the same features work, and each prompt, after a pattern filter for secrets and personal data, crosses the edge of your network to the provider.',
+  desc: 'Three setups side by side. With no language model you change nothing: the rules engine classifies every failure, the ML classifier joins once it has trained on 200 samples, the features that write with a model are not available, and no model call is made. With a local model you run make dev-llm or the local-llm Compose profile and use the provider ollama, lmstudio, localai or vllm: the language model becomes a third engine, Ask AI and the writing features work, the Fixer and the model steps of the Investigator stay idle, and prompts go only to a loopback or private-network address while AI_OFFLINE_MODE stays true. With a hosted provider you set AI_OFFLINE_MODE=false, restart, choose openai, gemini, anthropic or openrouter and store an API key: the same features work, and each prompt, after a pattern filter for secrets and personal data, crosses the edge of your network to the provider.',
 });
-d.heading('Three ways to run AI analysis, and what leaves your network', 'The same product in each column. Only the third sends prompts to a service outside your network.');
+d.heading('Three ways to run AI analysis, and what leaves your network', 'The same product in each column. With offline mode on, only the third sends prompts to a service outside your network.');
 
 const cols = [
   {
@@ -14,7 +14,7 @@ const cols = [
     engTitle: 'Rules, then ML',
     engLines: ['The rules engine answers from the first upload. The ML classifier takes over once it has trained on 200 samples.'],
     featTitle: 'Not available',
-    featLines: ['Ask AI, written root-cause explanations, generated test cases and plans, the Investigator hypotheses.'],
+    featLines: ['Ask AI, written root-cause explanations, generated test cases and plans.'],
     endTitle: 'No model call is made',
     endLines: ['Rules and ML run inside TestLookup, on the CPU.'],
   },
@@ -25,7 +25,7 @@ const cols = [
     engTitle: 'Rules, ML and the model',
     engLines: ['In Auto mode a trained ML classifier still comes first, then the model, then rules. A failed model call falls back to rules.'],
     featTitle: 'Available',
-    featLines: ['Ask AI, written explanations, generated test cases and plans, the Investigator. The Fixer stays idle while offline mode is on.'],
+    featLines: ['Ask AI, written explanations, generated test cases and plans. The Fixer and the Investigator\u2019s model steps stay idle while AI_OFFLINE_MODE is true.'],
     endTitle: 'Model on your own network',
     endLines: ['Only a loopback or private-network address is accepted while offline mode is on.'],
   },
@@ -36,7 +36,7 @@ const cols = [
     engTitle: 'Rules, ML and the model',
     engLines: ['The same order and the same fallback to rules. A per-project cost budget can cap what is spent.'],
     featTitle: 'Available',
-    featLines: ['Everything in column 2. Jira, GitHub, GitLab, webhooks and the Fixer are no longer refused, because offline mode is off.'],
+    featLines: ['Everything in column 2. Jira, GitHub, GitLab, webhooks, the Fixer and the Investigator are no longer refused, because offline mode is off.'],
     endTitle: 'Prompt leaves your network',
     endLines: ['Test names, error text, stack traces and history, after a pattern filter for secrets.'],
   },
@@ -58,8 +58,8 @@ d.raw(`<line x1="40" y1="${edgeY}" x2="1160" y2="${edgeY}" stroke="${C.muted}" s
 d.raw(`<rect x="52" y="${edgeY - 10}" width="196" height="20" rx="4" fill="${C.bg}"/>`);
 d.text(60, edgeY + 4, 'EDGE OF YOUR NETWORK', { size: 11, weight: 700, fill: C.muted });
 // Below the edge
-d.pill(40 + W / 2 - 62, edgeY + 22, 'Nothing crosses', { tone: 'green' });
-d.pill(420 + W / 2 - 62, edgeY + 22, 'Nothing crosses', { tone: 'green' });
+d.pill(40 + W / 2 - 62, edgeY + 22, 'No prompt crosses', { tone: 'green' });
+d.pill(420 + W / 2 - 62, edgeY + 22, 'No prompt crosses', { tone: 'green' });
 d.box(800 + inner, edgeY + 16, bw, 44, 'The provider\u2019s API', [], { tone: 'red', align: 'center' });
 d.arrow([[800 + W / 2, rowY[3] + rowH], [800 + W / 2, edgeY + 14]], { color: C.red });
 d.footer('Offline mode is a rule inside the application, not a firewall. The pattern filter runs on every prompt in every setup; it does not remove test names, code or host names.');

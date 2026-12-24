@@ -1,5 +1,5 @@
 // Quality metrics guide: what a run, an execution and a test are, the pass-rate rule, and how a pass rate is judged.
-import { Diagram, C } from './lib.mjs';
+import { Diagram } from './lib.mjs';
 const d = new Diagram(1200, 784, {
   title: 'How TestLookup counts runs, executions and tests, and how it judges a pass rate',
   desc: 'An example window holds three runs of the same 40 tests. That is 3 runs, 120 executions and 40 unique tests. The 120 executions split into 105 passed, 6 failed, 3 broken and 6 skipped. The pass rate is passed divided by passed plus failed plus broken: 105 of 114, or 92.1 percent. Skipped results are left out. Home, Runs, Trends, Coverage and Explorer count per execution. The Suites list counts each test once by its latest result and keeps skipped tests in the count. With no published gate policy, the Trends chart draws a GO line at 95 percent and a No-Go zone under 90 percent, and the Home banner uses its built-in rule: Go at 95 percent or more with no open defects and at most 5 flaky tests, Conditional from 85 percent with at most 5 open defects, otherwise No-Go.',

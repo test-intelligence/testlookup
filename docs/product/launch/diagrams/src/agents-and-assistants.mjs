@@ -1,6 +1,6 @@
 // Use-case guide "Automate analysis with agent workflows and AI assistants":
 // the three automation surfaces, how each signs in, and what each may change.
-import { Diagram, C } from './lib.mjs';
+import { Diagram } from './lib.mjs';
 const d = new Diagram(1200, 906, {
   title: 'Three ways to automate TestLookup: the MCP server, the CLI and the REST API',
   desc: 'Three columns. An AI assistant or coding agent uses the MCP server, which signs in as a user (username and password on stdio, a bearer access token on SSE port 8002) and does not accept API keys; its read tools answer directly, six tools write directly, twelve tools wait for a person to approve in the browser with a fresh MFA code, and create_defect only previews. A CI job or script uses the testlookup CLI with an API key or a saved login; it writes with the role and scopes of that key. An integration or a registered agent identity uses the REST API with an API key or a session token. All three end at the same API, which checks role, project and key scope on every call and records changes in the activity log.',
