@@ -702,9 +702,10 @@ async def create_session(
 ) -> LiveSessionResponse:
     """Stage a new LiveSession and return the response shape. Handler commits.
 
-    Redis session-token registration and in-memory run state happen *after*
-    the handler's commit so an aborted transaction never leaves a dangling
-    session token that authenticates a run which doesn't exist in Postgres.
+    Nothing is written to Redis here. After its commit the handler calls
+    :func:`register_opened_session`, so an aborted transaction never leaves a
+    dangling session token that authenticates a run which doesn't exist in
+    Postgres, nor that run on the live page.
 
     ``bound_project_id`` is the UUID a project-scoped API key restricts this
     call to (or ``None`` for JWT / user-scoped keys). It's checked against the
@@ -831,29 +832,6 @@ async def create_session(
             run_id, exc,
         )
 
-    redis = get_redis()
-    await _register_session_token(
-        redis, session_token, session_id, project_id=project_uuid, opened_by=user,
-    )
-
-    from app.streams.live_run_state import RedisLiveRunState
-
-    await RedisLiveRunState.start(
-        run_id=run_id,
-        project_id=str(project_uuid),
-        build_number=payload.build_number or session_id,
-        total_tests=payload.total_tests or 0,
-        launch_name=getattr(payload, "launch_name", None) or None,
-        suite_name=getattr(payload, "suite_name", None) or None,
-    )
-
-    logger.info(
-        "Live session created: session=%s run=%s project=%s framework=%s",
-        session_id,
-        run_id,
-        project_uuid,
-        payload.framework,
-    )
     return LiveSessionResponse(
         session_id=session_id,
         session_token=session_token,
@@ -861,6 +839,30 @@ async def create_session(
         project_id=str(project_uuid),
         expires_in=SESSION_TTL,
         created_at=session.started_at,
+    )
+
+
+async def register_opened_session(opened: LiveSessionResponse, payload, user=None) -> None:
+    """Make a session that :func:`create_session` staged usable and visible, once it is committed."""
+    from app.streams.live_run_state import RedisLiveRunState
+
+    await _register_session_token(
+        get_redis(), opened.session_token, opened.session_id, project_id=opened.project_id, opened_by=user,
+    )
+    await RedisLiveRunState.start(
+        run_id=opened.run_id,
+        project_id=opened.project_id,
+        build_number=payload.build_number or opened.session_id,
+        total_tests=payload.total_tests or 0,
+        launch_name=getattr(payload, "launch_name", None) or None,
+        suite_name=getattr(payload, "suite_name", None) or None,
+    )
+    logger.info(
+        "Live session created: session=%s run=%s project=%s framework=%s",
+        opened.session_id,
+        opened.run_id,
+        opened.project_id,
+        payload.framework,
     )
 
 

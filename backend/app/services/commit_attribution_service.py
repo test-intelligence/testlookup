@@ -1183,7 +1183,7 @@ def score_commits(
             },
         })
     # Highest score first; recency then sha for a stable, deterministic order.
-    ranked.sort(key=lambda r: (-r["score"], -r["rationale"]["recency_rank"], r["sha"] or ""))
+    ranked.sort(key=lambda r: (-r["score"], r["rationale"]["recency_rank"], r["sha"] or ""))
     return ranked
 
 

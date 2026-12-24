@@ -25,6 +25,9 @@ async def build_evidence_bundle(
     project_id: uuid.UUID,
     run_id: uuid.UUID,
     include_pdf: bool = True,
+    *,
+    draft_watermark: str = "",
+    ai_notice: str = "",
 ) -> bytes:
     """
     Build a ZIP archive containing:
@@ -33,8 +36,14 @@ async def build_evidence_bundle(
       - release-decision.json (extracted from snapshot)
       - provenance.json (extracted from snapshot)
 
+    ``draft_watermark`` marks a report no person has accepted yet, on the PDF
+    and in the two files that carry its verdict; ``ai_notice`` is the PDF's line
+    about where the analysis came from. Whether the report may leave at all is
+    the caller's to decide (``report_distribution_policy``).
+
     Returns ZIP bytes.
     """
+    draft = {"draft_watermark": draft_watermark} if draft_watermark else {}
     buf = io.BytesIO()
 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -67,14 +76,14 @@ async def build_evidence_bundle(
 
         zf.writestr(
             "intelligence-snapshot.json",
-            json.dumps(payload, indent=2, default=str),
+            json.dumps({**payload, **draft}, indent=2, default=str),
         )
 
         # ── Release decision JSON ───────────────────────────────────────
         decision = payload.get("release_decision") or {}
         zf.writestr(
             "release-decision.json",
-            json.dumps(decision, indent=2, default=str),
+            json.dumps({**decision, **draft}, indent=2, default=str),
         )
 
         # ── Provenance JSON ─────────────────────────────────────────────
@@ -101,6 +110,8 @@ async def build_evidence_bundle(
         if include_pdf:
             try:
                 report = await compose_report(db, run_id, layout="engineering")
+                report.draft_watermark = draft_watermark
+                report.ai_notice = ai_notice
                 pdf_bytes = render_report_pdf(report)
                 zf.writestr("intelligence-report.pdf", pdf_bytes)
             except Exception as exc:

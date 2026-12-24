@@ -276,10 +276,8 @@ async def test_a_reset_waits_for_uploads_that_are_still_open(client, sessions, p
     assert (await _reset(client, project, auth(admin))).status_code == 200
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: a reset refused because an upload is still open is logged as issued (routers/projects.py, "
-    "reset_project_data); a reset refused because of a hold is not"))
 async def test_a_reset_refused_for_an_open_upload_is_not_logged_as_issued(client, sessions, ledger, project, admin):
+    """A reset refused because of a hold never was."""
     await _pending_upload(sessions, project)
     if (await _reset(client, project, auth(admin))).status_code != 409:
         pytest.fail("the reset was not refused")

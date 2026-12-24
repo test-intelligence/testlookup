@@ -300,12 +300,8 @@ async def test_a_run_with_neither_a_summary_nor_results_is_a_404(client, team, s
     assert (response.status_code, response.json()["detail"]) == (404, "No summary found for this run")
 
 
-@pytest.mark.xfail(
-    strict=True, raises=ValueError,
-    reason="product bug: app/routers/agents.py:1666 hands an administrator's malformed run id to the database "
-    "(run_summary_service.py:122), whose driver refuses it: a 500 where the pipeline status beside it answers 400",
-)
 async def test_a_malformed_run_id_is_the_callers_mistake_for_an_administrator_too(client, team, summaries, monkeypatch):
+    """An administrator's id went to the database unread: a 500, where the pipeline status beside it answers 400."""
     async def _database(_db, run_id):
         uuid.UUID(run_id)  # what PostgreSQL's driver does with a parameter compared with a uuid column
 

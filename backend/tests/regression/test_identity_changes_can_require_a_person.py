@@ -64,12 +64,12 @@ def test_every_write_that_changes_who_can_sign_in_carries_the_rule():
         path, methods = getattr(route, "path", ""), set(getattr(route, "methods", None) or ())
         if not methods & writes:
             continue
-        # The users router (accounts and project memberships), SCIM tokens and
-        # the SSO configurations. Subject-rights routes share the /users prefix
+        # The users router (accounts and project memberships), SCIM tokens, the
+        # projects of a directory group and the SSO configurations. Subject-rights routes share the /users prefix
         # but live in their own router: they move data, not access.
         in_scope = (
             getattr(route.endpoint, "__module__", "") == "app.routers.users"
-            or path.startswith("/api/v1/scim-tokens")
+            or path.startswith(("/api/v1/scim-tokens", "/api/v1/sso/scim-groups"))
             or path.startswith("/api/v1/sso/configs") and not path.endswith(("/test", "/preview-role"))
         )
         if in_scope:

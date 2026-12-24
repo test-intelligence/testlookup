@@ -30,6 +30,7 @@ from app.routers import reports, summary_report
 from app.services import evidence_bundle_service, report_service, trends_report_pdf, trends_report_service
 from app.services.intelligence_snapshot_service import CURRENT_SCHEMA_VERSION
 from app.services.notification import egress
+from app.services.report_distribution_policy import AI_NOTICE_UNREVIEWED, DRAFT_WATERMARK
 from app.services.report_export_service import RenderedExport
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
@@ -147,17 +148,38 @@ async def test_an_evidence_bundle_is_recorded_only_when_it_was_made(
     assert activity == [f"Run {str(run.id)[:8]} evidence bundle"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: the evidence bundle is not decided by the report distribution policy that decides the other report files "
-    "(routers/reports.py, export_evidence_bundle)"))
 async def test_the_same_report_is_decided_the_same_way_in_every_file(client, sessions, project, viewer, monkeypatch):
+    """The evidence bundle follows the review rule of the PDF."""
     run = await _run(sessions, project)
     monkeypatch.setattr(settings, "REVIEW_GATE_ENFORCED", True)
     alone = await client.get(f"{REPORTS}/runs/{run.id}/pdf", headers=auth(viewer))
     if alone.status_code != 409:
         pytest.fail(f"the PDF was not refused: {alone.status_code}")
     bundled = await client.get(f"{REPORTS}/runs/{run.id}/evidence-bundle", headers=auth(viewer))
-    assert bundled.status_code == 409
+    assert (bundled.status_code, bundled.json()["detail"]["code"]) == (409, "report_pending_review")
+
+
+async def test_a_bundle_that_leaves_before_its_review_says_so_in_every_part(
+        client, sessions, project, lead, viewer, monkeypatch):
+    run = await _run(sessions, project)
+    monkeypatch.setattr(evidence_bundle_service, "render_report_pdf",
+                        lambda report: f"{report.draft_watermark}|{report.ai_notice}".encode())
+
+    async def bundle(user, status=200, **options):
+        answer = await client.get(f"{REPORTS}/runs/{run.id}/evidence-bundle", headers=auth(user), params=options)
+        assert answer.status_code == status, answer.text
+        if status != 200:
+            return None
+        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+            shown = archive.read("intelligence-report.pdf").decode().split("|")
+            marks = [json.loads(archive.read(f"{name}.json")).get("draft_watermark")
+                     for name in ("intelligence-snapshot", "release-decision")]
+        return shown, marks
+
+    assert await bundle(viewer) == (["", AI_NOTICE_UNREVIEWED], [None, None])
+    monkeypatch.setattr(settings, "REVIEW_GATE_ENFORCED", True)
+    await bundle(viewer, 403, include_unreviewed=True)
+    assert await bundle(lead, include_unreviewed=True) == ([DRAFT_WATERMARK, ""], [DRAFT_WATERMARK] * 2)
 
 
 # -- share links ------------------------------------------------------------------

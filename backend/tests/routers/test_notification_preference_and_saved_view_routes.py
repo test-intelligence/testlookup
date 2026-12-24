@@ -7,7 +7,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.postgres import (
@@ -89,10 +88,8 @@ async def test_a_subscription_is_kept_once_per_project_and_channel(client, sessi
         (project.id, "Notification preferences changed: email off, 2 event types")}
 
 
-@pytest.mark.xfail(strict=True, raises=MultipleResultsFound, reason=(
-    "BUG: uq_notif_pref does not hold for a subscription to every project (its project_id is NULL, and NULLs are "
-    "distinct), so two first saves at once store two rows and every save after them is a 500"))
 async def test_two_first_saves_at_once_leave_one_subscription(client, sessions, member):
+    """Its project is NULL, which the unique key takes twice: two rows were stored, and every later save was a 500."""
     elsewhere = async_sessionmaker(sessions.kw["bind"], expire_on_commit=False)
     other_tab = [NotificationPreference(id=uuid.uuid4(), user_id=member.id, channel="email", enabled=True, events=[])]
 
@@ -286,11 +283,9 @@ async def test_a_person_who_left_the_project_loses_the_views_kept_in_it(client, 
     assert [view.name for view in await _rows(sessions, SavedView)] == ["Nightly"]
 
 
-@pytest.mark.xfail(strict=True, raises=(IntegrityError, TypeError), reason=(
-    "BUG: PATCH of a saved view with a null name, filters, is_shared or is_default answers 500 instead of refusing "
-    "the value (routers/saved_views.py, update_saved_view)"))
 @pytest.mark.parametrize("field", ["name", "filters", "is_shared", "is_default"])
 async def test_a_view_refuses_null_where_a_value_is_required(client, sessions, project, member, field):
+    """Each of them was a 500."""
     view = await _view(client, member, project)
     answer = await client.patch(f"{VIEWS}/{view['id']}", headers=auth(member), json={field: None})
     if answer.status_code >= 500:

@@ -206,16 +206,6 @@ async def reassign_failure(
     if tc is None:
         raise ReassignmentError(404, "Test case not found")
 
-    # The auto-assigner only ever writes FAILED/BROKEN, so reassignment
-    # of anything else is a contract violation surfaced by the UI. 422
-    # rather than 403 because the action isn't forbidden — it's invalid
-    # for this row.
-    status_value = tc.status.value if hasattr(tc.status, "value") else tc.status
-    if status_value not in (TestStatus.FAILED.value, TestStatus.BROKEN.value):
-        raise ReassignmentError(
-            422, f"Cannot reassign — test case status is {status_value!r}",
-        )
-
     # Resolve the failure's project_id via TestRun (TestCase doesn't
     # carry project_id directly — only test_run_id).
     project_id = (
@@ -229,6 +219,16 @@ async def reassign_failure(
     if not await _actor_has_authority(db, actor_user, project_id):
         raise ReassignmentError(
             403, "Reassignment requires QA_LEAD or ADMIN on this project",
+        )
+
+    # The auto-assigner only ever writes FAILED/BROKEN, so reassignment
+    # of anything else is a contract violation surfaced by the UI. 422
+    # rather than 403 because the action isn't forbidden — it's invalid
+    # for this row. Asked after the 403, since it names the test's status.
+    status_value = tc.status.value if hasattr(tc.status, "value") else tc.status
+    if status_value not in (TestStatus.FAILED.value, TestStatus.BROKEN.value):
+        raise ReassignmentError(
+            422, f"Cannot reassign — test case status is {status_value!r}",
         )
 
     # Validate the new assignee against the eligible set: either the

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_role
+from app.core.deps import identity_plane_by_a_person, require_role
 from app.db.postgres import get_db
 from app.models.postgres import (
     IdentityEventType,
@@ -82,7 +82,7 @@ async def list_scim_groups(
     return {"groups": await _groups(db), "roles": list(sgs.PROJECT_ROLES)}
 
 
-@router.put("/scim-groups/{group_id}/mappings")
+@router.put("/scim-groups/{group_id}/mappings", dependencies=[Depends(identity_plane_by_a_person)])
 async def put_scim_group_mappings(
     group_id: uuid.UUID,
     payload: GroupMappingsIn,

@@ -45,6 +45,7 @@ from app.models.schemas import (
     ReleasePhasesCloneRequest,
     ReleasePhasesCreatedResponse,
     ReleasePortfolioTrend,
+    TrimmedText,
 )
 from app.services.activity.service import ActorRef, record as record_activity
 from app.models.serializers import serialize_model
@@ -102,10 +103,12 @@ def _lower_word(value: Any) -> Any:
 #: A release or phase status / phase type on write (the columns are ``String(30)`` / ``String(50)``).
 StatusWord = Annotated[str, BeforeValidator(_lower_word), Field(min_length=1, max_length=30)]
 PhaseTypeWord = Annotated[str, BeforeValidator(_lower_word), Field(min_length=1, max_length=50)]
+#: The name of a release or of a phase (both columns are ``String(255)``).
+NameText = Annotated[TrimmedText, Field(min_length=1, max_length=255)]
 
 
 class PhaseIn(BaseModel):
-    name: str
+    name: NameText
     phase_type: PhaseTypeWord = "qa_testing"
     status: StatusWord = "pending"
     description: Optional[str] = None
@@ -119,7 +122,7 @@ class PhaseIn(BaseModel):
 
 
 class PhaseUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[NameText] = None
     phase_type: Optional[PhaseTypeWord] = None
     status: Optional[StatusWord] = None
     #: Completing a phase whose gate does not say GO, on purpose.
@@ -153,7 +156,7 @@ ReleaseType = Literal["major", "minor", "patch", "hotfix", "rc"]
 
 class ReleaseIn(BaseModel):
     project_id: str
-    name: str
+    name: NameText
     version: Optional[str] = None
     description: Optional[str] = None
     status: StatusWord = "planning"
@@ -184,7 +187,7 @@ class ReleaseIn(BaseModel):
 
 
 class ReleaseUpdate(BaseModel):
-    name: Optional[str] = None
+    name: Optional[NameText] = None
     version: Optional[str] = None
     description: Optional[str] = None
     status: Optional[StatusWord] = None

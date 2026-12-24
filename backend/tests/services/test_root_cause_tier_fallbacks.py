@@ -166,12 +166,9 @@ async def test_a_tests_earlier_results_are_a_second_kind_of_evidence(models, mon
     assert answer["root_cause_summary"] == "large words"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: _root_cause_artifact_types (analysis_router.py:170) counts any history as a second kind of evidence, and the "
-    "history the analysis step reads always holds at least the failure itself. So the large model is called for every failure "
-    "although the small one was sure, and with the agent set to the small model its sure answer is thrown away for the rules'"))
 @pytest.mark.parametrize("tier", ["auto", "slm"])
 async def test_the_first_failure_of_a_test_is_answered_by_a_small_model_that_is_sure(models, monkeypatch, tier):
+    """The failure itself counted as earlier history, so the large model was asked about every failure."""
     history = await history_of_a_failure(monkeypatch)
 
     answer = await ask(history=history, resolved=settings_for_root_cause(tier=tier))

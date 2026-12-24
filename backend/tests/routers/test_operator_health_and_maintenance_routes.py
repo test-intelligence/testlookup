@@ -283,12 +283,8 @@ async def test_the_ingestion_status_says_what_the_admission_gate_is_doing(
     assert (report["status"], report["recent"]["reject_count_this_minute"]) == (status, int(rejected or 0))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="product bug: app/routers/health.py:519 compares with a threshold of 0, which switches the memory gate off "
-    "(ingestion_backpressure.py), so the dashboard says 'overload' for good while every batch is accepted",
-)
 async def test_a_switched_off_memory_gate_is_not_reported_as_overload(client, ingestion, viewer, monkeypatch):
+    """A threshold of 0 switches the gate off; compared with it, any use of memory read as overload."""
     from app.services.ingestion_backpressure import enforce_redis_memory_backpressure
 
     monkeypatch.setattr(settings, "INGEST_REDIS_MEMORY_THRESHOLD_PCT", 0.0)

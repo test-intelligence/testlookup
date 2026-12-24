@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 from app.models.postgres import (
     FailureCluster,
@@ -139,18 +138,15 @@ async def _bulk(client, user, project, *patterns, **values):
 
 
 @pytest.mark.parametrize("field", ["match_pattern", "team_name", "priority", "is_active"])
-@pytest.mark.xfail(strict=True, raises=IntegrityError, reason=(
-    "BUG: OwnershipRuleUpdate takes null for fields the table requires, and the edit stores it: 500, not 422"))
 async def test_an_edit_refuses_null_where_a_rule_needs_a_value(client, sessions, project, lead, field):
+    """Each of them was a 500."""
     rule = await _rule(sessions, project)
     answer = await client.patch(_url(project, f"/rules/{rule.id}"), headers=auth(lead), json={field: None})
     assert answer.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: a CODEOWNERS import numbers its rules 0..N (N up to 4999) and tells the operator to give a hand-made rule "
-    "a priority of 1,000,000 to win over them, but the rule schema refuses anything above 1000"))
 async def test_a_hand_made_rule_can_be_given_the_priority_that_beats_codeowners(client, project, lead):
+    """The import numbers its rules up to 4999 and names 1,000,000 as the priority that wins; the limit was 1000."""
     answer = await client.post(_url(project), headers=auth(lead), json={
         **RULE, "match_type": "path", "priority": codeowners_service.HAND_AUTHORED_PRIORITY_BAND})
     assert answer.status_code == 201

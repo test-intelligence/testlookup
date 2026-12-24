@@ -516,7 +516,13 @@ async def health_ingestion() -> dict:
         redis_reachable = False
     if snapshot is not None:
         used_pct = round(snapshot.used_pct, 1)
-        if snapshot.max_bytes > 0 and snapshot.used_pct >= settings.INGEST_REDIS_MEMORY_THRESHOLD_PCT:
+        # A threshold of 0 switches that half of the admission gate off, as in
+        # ``enforce_redis_memory_backpressure``.
+        if (
+            settings.INGEST_REDIS_MEMORY_THRESHOLD_PCT > 0
+            and snapshot.max_bytes > 0
+            and snapshot.used_pct >= settings.INGEST_REDIS_MEMORY_THRESHOLD_PCT
+        ):
             over_threshold = True
         elif (
             settings.INGEST_REDIS_MEMORY_ABSOLUTE_BYTES > 0

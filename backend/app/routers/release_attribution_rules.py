@@ -67,6 +67,7 @@ from app.models.schemas import (
     AttributionPreviewResponse,
     AttributionRuleField,
     AttributionRuleFieldsResponse,
+    TrimmedText,
 )
 from app.services import release_attribution
 
@@ -124,7 +125,7 @@ class AttributionRuleIn(BaseModel):
     match_pattern: str = Field(..., min_length=1, max_length=255)
     #: By NAME, not id — a rule usually predates the release it names, and the
     #: name resolves through the same auto-create path every other rung uses.
-    target_release_name: str = Field(..., min_length=1, max_length=255)
+    target_release_name: TrimmedText = Field(..., min_length=1, max_length=255)
     priority: int = Field(100, ge=0, le=10_000)
     is_enabled: bool = True
 
@@ -133,7 +134,7 @@ class AttributionRuleUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=255)
     match_field: Optional[str] = None
     match_pattern: Optional[str] = Field(None, min_length=1, max_length=255)
-    target_release_name: Optional[str] = Field(None, min_length=1, max_length=255)
+    target_release_name: Optional[TrimmedText] = Field(None, min_length=1, max_length=255)
     priority: Optional[int] = Field(None, ge=0, le=10_000)
     is_enabled: Optional[bool] = None
 

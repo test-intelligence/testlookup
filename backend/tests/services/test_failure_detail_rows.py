@@ -88,6 +88,7 @@ async def test_a_shortened_list_says_how_many_there_are(run, limit, shown):
 
 
 async def test_no_run_or_no_database_gives_an_empty_answer_not_an_error(run):
+    """The second says that it is no answer, so that the chat does not report a run without failures."""
     assert await detail(run, uuid.uuid4()) == NOTHING
     down = SimpleNamespace(execute=AsyncMock(side_effect=ConnectionError("database is away")))
-    assert await failure_detail(down, run.id) == NOTHING
+    assert await failure_detail(down, run.id) == {**NOTHING, "unavailable": True}

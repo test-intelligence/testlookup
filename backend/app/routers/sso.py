@@ -92,6 +92,13 @@ def _jit_refusal(user: User, is_new: bool) -> Optional[str]:
 #: Never AGENT. ``default_role`` stays a rank.
 _MAPPABLE_ROLES: tuple[str, ...] = tuple(r.value for r in (*LADDER, *EXTRA_ROLE_CHOICES))
 
+
+def _check_default_role(role: str) -> None:
+    """The default role is the user's role, so it is a rank: a job role or AGENT is refused."""
+    if role not in {r.value for r in LADDER}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid default role '{role}'")
+
+
 router = APIRouter(prefix="/api/v1/sso", tags=["SSO / SAML"])
 
 # Upper bound on an inbound base64 SAMLResponse before we decode/parse it.
@@ -799,6 +806,7 @@ async def create_sso_config(
                 detail=f"Invalid IdP certificate: {cert_msg}",
             )
 
+    _check_default_role(payload.default_role.value)
     # Validate role mapping values
     if payload.role_mapping:
         valid_roles = _MAPPABLE_ROLES
@@ -900,6 +908,8 @@ async def update_sso_config(
                 detail=f"Invalid IdP certificate: {cert_msg}",
             )
 
+    if "default_role" in update_data:
+        _check_default_role(UserRole(update_data["default_role"]).value)
     # Validate role mapping if being updated
     if "role_mapping" in update_data and update_data["role_mapping"]:
         valid_roles = _MAPPABLE_ROLES
@@ -1014,7 +1024,6 @@ async def preview_sso_role(
     config = (await db.execute(select(SSOConfiguration).where(SSOConfiguration.id == config_id))).scalar_one_or_none()
     if not config:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SSO configuration not found")
-    valid_roles = {r.value for r in LADDER}
     mapping = payload.role_mapping if payload.role_mapping is not None else (config.role_mapping or {})
     for group_name, role_value in mapping.items():
         if role_value not in _MAPPABLE_ROLES:
@@ -1023,8 +1032,7 @@ async def preview_sso_role(
                 detail=f"Invalid role '{role_value}' in role_mapping for group '{group_name}'",
             )
     default = payload.default_role or config.default_role
-    if default not in valid_roles:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid default role '{default}'")
+    _check_default_role(default)
     groups = [g.strip() for g in payload.groups if g and g.strip()]
     return preview_role_from_groups(groups, mapping, UserRole(default))
 

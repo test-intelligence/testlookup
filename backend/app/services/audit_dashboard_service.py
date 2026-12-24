@@ -406,7 +406,7 @@ async def get_tenant_observability(
         "period_days": days,
         "total_runs": run_stats.total_runs if run_stats else 0,
         "total_tests": run_stats.total_tests if run_stats else 0,
-        "avg_pass_rate": round(float(run_stats.avg_pass_rate), 1) if run_stats and run_stats.avg_pass_rate else None,
+        "avg_pass_rate": round(float(run_stats.avg_pass_rate), 1) if run_stats and run_stats.avg_pass_rate is not None else None,
         "failed_runs": failed_runs,
         "ai_analyses_count": ai_count,
         "release_decisions_count": release_count,

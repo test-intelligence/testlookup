@@ -226,10 +226,8 @@ async def test_a_token_is_shown_once_works_and_stops_when_revoked(client, sessio
         ("SCIM_TOKEN_CREATED", admin.id), ("SCIM_TOKEN_REVOKED", admin.id)]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: nothing looks the directory up: PostgreSQL's foreign key turns an unknown sso_config_id into a 500, and "
-    "without one the token is issued for a directory that does not exist"))
 async def test_a_token_for_an_unknown_directory_is_refused(client, sessions, directory):
+    """Nobody looked the directory up: the token broke the foreign key, a 500."""
     admin = await make_user(sessions, UserRole.ADMIN)
     answer = await client.post(TOKENS, headers=auth(admin), json={"name": "Okta", "sso_config_id": str(uuid.uuid4())})
     assert answer.status_code in (400, 404, 422)

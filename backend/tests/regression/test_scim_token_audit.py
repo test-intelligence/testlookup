@@ -50,7 +50,8 @@ async def test_scim_token_creation_writes_safe_actor_audit(monkeypatch):
     audit = AsyncMock()
     monkeypatch.setattr(scim, "create_scim_token", create)
     monkeypatch.setattr(scim, "log_identity_event", audit)
-    db = MagicMock(commit=AsyncMock(), refresh=AsyncMock())
+    config = SimpleNamespace(id=token.sso_config_id)
+    db = MagicMock(commit=AsyncMock(), refresh=AsyncMock(), get=AsyncMock(return_value=config))
     actor = SimpleNamespace(id=uuid.uuid4(), username="admin")
 
     response = await scim.create_token(

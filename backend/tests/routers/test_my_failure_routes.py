@@ -157,10 +157,8 @@ async def test_a_failure_is_not_handed_on_without_the_role_or_to_just_anyone(cli
     assert await _stored(sessions, failure) == await _stored(sessions, passed) == (lead.id, "PENDING_REVIEW", None)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: the refusal to hand a failure on is not the same for every test (services/failed_test_reassignment_service.py, "
-    "reassign_failure); marking a failure as looked at answers alike"))
 async def test_a_person_outside_the_project_gets_one_refusal(client, sessions, project, lead, engineer):
+    """Whichever test is named, the two writes give the same answer."""
     run = await _run(sessions, project)
     outsider = await make_user(sessions, UserRole.QA_LEAD, await make_project(sessions))
     rows = [await _failure(sessions, run, lead, status=status) for status in ("FAILED", "PASSED")]

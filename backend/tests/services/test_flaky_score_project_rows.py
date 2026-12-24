@@ -120,10 +120,8 @@ async def test_a_project_with_no_recent_runs_has_no_scores(maker):
     assert await scores(maker, await add_project(maker)) == {}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: flaky_score_service.score_project scores only the first 500 tests of the window and logs nothing, "
-    "so in a bigger project the other tests read 'Not scored yet: scores are computed nightly' for ever"))
 async def test_every_test_of_a_big_project_is_scored(maker, now):
+    """Only the first 500 were, without a word about the others."""
     project = await add_project(maker)
     tests = {f"t{n}": ("PASSED", None) for n in range(501)}
     for day in range(5):
@@ -132,11 +130,8 @@ async def test_every_test_of_a_big_project_is_scored(maker, now):
     assert len(await scores(maker, project)) == 501
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: a skipped run counts as a pass (flaky_signals.compute_intermittency_signals and score_project's "
-    "environment buckets), so a test that fails every time it runs scores as flaky"))
 async def test_a_skipped_run_is_no_evidence(maker, now):
-    """The step detector and the quarantine rules already read a skip as "no signal"."""
+    """Read as a pass, it made a test that fails every time it runs look flaky."""
     project = await add_project(maker)
     await play(maker, project, now, {"a": "FSFSFSFSF"})
 

@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 from app.models.postgres import (
     CanonicalTestCase,
@@ -339,11 +338,9 @@ async def test_the_requirements_of_a_case_are_listed_and_unlinked(
     assert (event.event_type, event.context["requirement_key"]) == ("test_case.requirement_unlinked", "PAY-1")
 
 
-@pytest.mark.xfail(strict=True, raises=IntegrityError, reason=(
-    "BUG: an edit that sends null for a field its table never leaves empty (the title of a case, the name of a plan or "
-    "strategy) is a 500 instead of a 422"))
 @pytest.mark.parametrize("kind", ["case", "plan", "strategy"])
 async def test_an_edit_that_empties_a_name_is_refused(client, sessions, project, tester, kind):
+    """The null went to a column that takes none: a 500."""
     if kind == "case":
         row = await _case(sessions, project)
         method, url, body = "PATCH", f"{BASE}/cases/{row.id}", {"title": None, "expected_version": 1}

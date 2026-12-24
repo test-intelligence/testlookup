@@ -93,8 +93,6 @@ async def test_an_administrator_writes_to_a_project_without_being_a_member(sessi
 
 
 @pytest.mark.parametrize("address", WRITES)
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: require_project_access and resolve_project_scope let an administrator through without looking the project "
-    "up, and these routes do not look it up either: PostgreSQL's foreign key turns the write into a 500, not a 404"))
 async def test_an_administrators_write_to_an_unknown_project_is_not_found(write, address):
+    """An administrator needs no membership, so nobody looked the project up: the foreign key made it a 500."""
     assert await write(uuid.uuid4(), address) == (404, [])

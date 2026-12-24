@@ -68,6 +68,7 @@ from app.models.postgres import (
     TestRun,
     User,
 )
+from app.models.schemas import OWNERSHIP_PRIORITY_MAX
 from app.services.url_safety import IntegrationScope
 
 logger = structlog.get_logger(__name__)
@@ -93,7 +94,7 @@ MAX_IMPORT_ENTRIES = 5000
 # priorities at or above this band; imported rules occupy ``0..N`` (file
 # order). The import logs a warning when hand-authored rules sit inside the
 # imported band (they'd interleave under the resolver's priority-DESC scan).
-HAND_AUTHORED_PRIORITY_BAND = 1_000_000
+HAND_AUTHORED_PRIORITY_BAND = OWNERSHIP_PRIORITY_MAX
 
 
 # ── Parser ──────────────────────────────────────────────────────────────────

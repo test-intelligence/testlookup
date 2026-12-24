@@ -69,6 +69,10 @@ async def check_duplicate(
         union = cluster_words | defect_words
         similarity = len(intersection) / max(len(union), 1)
 
+        # An empty text is part of every other one: without words on both sides
+        # there is nothing to compare.
+        if not cluster_words or not defect_words:
+            continue
         if (
             similarity > 0.3
             or cluster_label_lower in defect_title_lower

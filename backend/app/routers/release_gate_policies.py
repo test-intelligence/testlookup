@@ -799,6 +799,15 @@ def _validate_policy_document(doc: PolicyDocument) -> None:
             detail="go_threshold must be less than no_go_threshold",
         )
 
+    # A run takes the first band it reaches, from green down: with a green edge
+    # below the yellow one, a 60 % run would be a GO.
+    bands = doc.pass_rate_bands
+    if not bands.orange_min < bands.yellow_min < bands.green_min:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Pass-rate bands must be strictly increasing (orange < yellow < green)",
+        )
+
     # Dimension weights should sum to approximately 1.0
     weights = doc.dimension_weights
     total = (

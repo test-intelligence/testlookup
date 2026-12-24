@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import (
     get_accessible_project_ids,
     get_current_active_user,
+    refuse_write_to_unknown_project,
     require_role,
 )
 from app.db.postgres import get_db
@@ -142,6 +143,7 @@ async def set_suite_owner(
 ):
     """Assign or clear (``owner_user_id=null``) the suite's explicit owner."""
     await _enforce_project_access(db, current_user, project_id)
+    await refuse_write_to_unknown_project(db, current_user, project_id)
     await svc.set_suite_owner(db, project_id, suite_name, payload.owner_user_id)
     user, is_fallback = await svc.resolve_suite_owner(db, project_id, suite_name)
     return SuiteOwnerResponse(

@@ -1,12 +1,10 @@
 """SCIM groups: what a directory pushes to ``/scim/v2/Groups`` and the project roles an administrator maps them to."""
 from __future__ import annotations
 
-import json
 import uuid
 
 import pytest
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.security import hash_token
@@ -142,10 +140,8 @@ async def test_a_name_is_used_once_per_directory(client, sessions, people):
 @pytest.mark.parametrize("method,body", [
     ("PUT", {"displayName": "Payments"}), ("PATCH", {"Operations": [{"op": "replace", "path": "displayName", "value": "Payments"}]}),
 ])
-@pytest.mark.xfail(strict=True, raises=IntegrityError, reason=(
-    "BUG: scim_replace_group and scim_patch_group write the new name in set_members' flush, outside the try of "
-    "_commit_group_change, so a rename to a name in use is a 500 and not the 409 a create gets"))
 async def test_renaming_a_group_to_a_name_in_use_is_a_conflict(client, directory, method, body):
+    """Only creating a group answered 409; a rename was a 500."""
     await _create(client, "Payments")
     other = await _create(client, "Checkout")
     assert (await client.request(method, f"{GROUPS}/{other['id']}", headers=TOKEN, json=body)).status_code == 409
@@ -214,10 +210,8 @@ async def test_a_patch_needs_operations(client, directory):
         assert (refused.status_code, refused.json()["scimType"]) == (400, "invalidSyntax")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: scim_patch_group reads only 'members' from a replace without a path, so a displayName in the same value is "
-    "dropped and the answer is still 200"))
 async def test_one_replace_may_name_both_the_display_name_and_the_members(client, sessions, people):
+    """The name was dropped, and the answer was still 200."""
     group = await _create(client, "Payments")
     changed = await _patch(client, group, {
         "op": "replace", "value": {"displayName": "Payments QA", "members": _refs(people[0])}})
@@ -225,10 +219,8 @@ async def test_one_replace_may_name_both_the_display_name_and_the_members(client
     assert await _stored(sessions) == {"Payments QA": (None, {people[0].id})}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: scim_patch_group trims a displayName sent without a path and does not refuse a blank one, so the group is "
-    "left with an empty name; with a path the same value is a 400"))
 async def test_a_blank_name_is_refused_with_and_without_a_path(client, sessions, directory):
+    """Without a path the group was left with an empty name."""
     group = await _create(client, "Payments")
     answers = [await _patch(client, group, operation) for operation in (
         {"op": "replace", "path": "displayName", "value": " "}, {"op": "replace", "value": {"displayName": " "}})]
@@ -237,10 +229,8 @@ async def test_a_blank_name_is_refused_with_and_without_a_path(client, sessions,
 
 
 @pytest.mark.parametrize("method,body", [("POST", "{not json"), ("PUT", "[]"), ("PATCH", '{"Operations": ["x"]}')])
-@pytest.mark.xfail(strict=True, raises=(json.JSONDecodeError, AttributeError), reason=(
-    "BUG: the group writes read the body with request.json() and .get(), so one that is no JSON, or no object where "
-    "SCIM has one, is a 500 and not a 400 invalidSyntax"))
 async def test_a_body_that_is_no_scim_group_is_a_bad_request(client, directory, method, body):
+    """Each of them was a 500."""
     group = await _create(client, "Payments")
     url = GROUPS if method == "POST" else f"{GROUPS}/{group['id']}"
     answer = await client.request(method, url, headers={**TOKEN, "Content-Type": "application/scim+json"}, content=body)
@@ -346,10 +336,8 @@ async def test_a_mapping_that_cannot_be_granted_changes_nothing(client, sessions
     assert len(await _rows(sessions, IdentityEvent)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: PUT /sso/scim-groups/{group_id}/mappings does not follow the rule that the other writes to project "
-    "memberships follow"))
 async def test_mapping_a_group_follows_the_rule_for_membership_changes(client, sessions, people, monkeypatch):
+    """One rule holds for every write that changes who is in a project."""
     admin, project = await make_user(sessions, UserRole.ADMIN), await make_project(sessions)
     await save(sessions, ApiKey(id=uuid.uuid4(), user_id=admin.id, name="ci", key_hash=hash_token("ci"),
                                 key_hint="qai_xxxx...", scopes=[], is_active=True))

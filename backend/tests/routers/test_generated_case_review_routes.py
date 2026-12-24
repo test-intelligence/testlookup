@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 from app.models.postgres import (
     FeatureFlag,
@@ -124,10 +123,8 @@ async def test_members_read_a_batch_with_the_requirements_it_covers_and_how_it_w
     assert (await client.get(f"{API}/batches/{uuid.uuid4()}", headers=auth(viewer))).status_code == 404
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: the batch check lets an administrator through unseen, and run_eval_for_batch answers an unknown batch with "
-    "200 and {'error': 'Batch not found'}"))
 async def test_a_batch_nobody_has_is_not_found(client, sessions):
+    """An administrator got a 200 with ``{'error': 'Batch not found'}``."""
     administrator = await make_user(sessions, UserRole.ADMIN)
     assert (await client.get(f"{API}/batches/{uuid.uuid4()}/eval", headers=auth(administrator))).status_code == 404
 
@@ -198,10 +195,8 @@ async def test_a_case_the_evidence_does_not_support_is_not_accepted(client, sess
     assert (await _reload(sessions, batch)).cases_accepted == 1
 
 
-@pytest.mark.xfail(
-    strict=True, raises=IntegrityError,
-    reason="BUG: accepting a generated case with `title: null` is a 500 (the column is not nullable), not a 422")
 async def test_an_edit_that_empties_the_title_is_refused(client, sessions, project, engineer):
+    """The null went to a column that takes none: a 500."""
     batch = await _batch(sessions, project)
     case = await _case(sessions, project, batch)
 

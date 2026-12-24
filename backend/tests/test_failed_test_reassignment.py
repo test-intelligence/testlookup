@@ -104,7 +104,11 @@ async def test_reassign_rejects_passed_status():
     actor = _user(role=UserRole.QA_LEAD.value)
 
     db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[_scalar(tc)])
+    db.execute = AsyncMock(side_effect=[
+        _scalar(tc),                              # SELECT TestCase
+        _scalar(uuid.uuid4()),                     # TestRun.project_id
+        _scalar(UserRole.QA_LEAD.value),          # actor's ProjectMember.role
+    ])
 
     with pytest.raises(ReassignmentError) as exc:
         await reassign_failure(db, tc.id, uuid.uuid4(), actor)

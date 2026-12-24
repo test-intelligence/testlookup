@@ -202,9 +202,8 @@ async def test_a_projects_figures_hold_that_project_and_period_only(client, sess
     assert (await client.get(f"{AUDIT}/observability/{theirs.id}", headers=lead)).status_code == 403
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: get_tenant_observability answers null for an average pass rate of 0, the value for 'no runs'"))
 async def test_a_project_whose_every_test_failed_averages_zero(client, sessions, admin):
+    """An average of 0 was answered as null, which means that there were no runs."""
     project = await make_project(sessions)
     await _busy(sessions, project, 0, 0)
     body = (await client.get(f"{AUDIT}/observability/{project.id}", headers=admin)).json()
