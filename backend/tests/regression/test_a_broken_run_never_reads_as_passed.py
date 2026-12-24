@@ -6,7 +6,9 @@ The same messages also lost, or made up, the release verdict of a run nobody had
 """
 from __future__ import annotations
 
+from io import BytesIO
 import inspect
+import re
 import uuid
 from types import SimpleNamespace
 from typing import Any
@@ -133,18 +135,24 @@ def test_the_report_names_broken_tests_when_there_are_any(monkeypatch):
 
 
 def test_a_panel_without_a_stored_decision_shows_no_release_badge():
-    """The summary is written before the release decision, so its panel carries none (``None``)."""
+    """The summary is written before the release decision, so its panel carries none (``None``, or no entry at all)."""
+    from pypdf import PdfReader
+
     from app.services.report_pdf_renderer import render_report_pdf
+
+    def pdf_text(panel: dict[str, Any]) -> str:
+        pages = PdfReader(BytesIO(render_report_pdf(_report(executive_panel=panel)))).pages
+        return " ".join(" ".join(page.extract_text() for page in pages).split())
 
     panel = _panel(BROKE)
     assert panel["status_signal"] is None
-    for page in (render_executive_panel_email(panel), _render_executive_panel_html(panel)):
-        assert "4 failures detected" in page
-        assert "None" not in page and "CONDITIONAL" not in page
-    assert render_report_pdf(_report(executive_panel=panel))[:5] == b"%PDF-"
-    for page in (render_executive_panel_email({**panel, "status_signal": "NO_GO"}),
-                 _render_executive_panel_html({**panel, "status_signal": "NO_GO"})):
-        assert "NO GO" in page
+    undecided = {key: value for key, value in panel.items() if key != "status_signal"}
+    for show in (render_executive_panel_email, _render_executive_panel_html, pdf_text):
+        for page in (show(panel), show(undecided)):
+            assert "4 failures detected" in page
+            assert not any(guess in page for guess in ("None", "CONDITIONAL", "detected — "))
+            assert not re.search(r">\s*</span>", page), "an empty badge"
+        assert "NO GO" in show({**panel, "status_signal": "NO_GO"})
 
 
 # ── the messages ─────────────────────────────────────────────────────────────

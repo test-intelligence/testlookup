@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import select
@@ -124,5 +125,10 @@ async def test_a_lowered_ceiling_leaves_the_investigators_policy_readable(world,
     monkeypatch.setattr(settings, ceiling, value)
     async with world.maker() as db:
         policy = await svc.get_effective_policy(db, world.project)
-    assert (policy["enabled"], policy["mode"]) == (True, "suggest" if configured else "shadow")
-    assert policy["budgets"]["max_runs_per_day"] == 10
+        assert (policy["enabled"], policy["mode"]) == (True, "suggest" if configured else "shadow")
+        assert policy["budgets"]["max_runs_per_day"] == 10
+
+        put = AsyncMock()
+        monkeypatch.setattr(agent_config_service, "put_config", put)
+        await svc.upsert_policy(db, world.project, "investigator", enabled=False, mode="suggest")
+        assert (put.await_args.args[2].enabled, put.await_args.args[2].mode) == (False, "suggest")

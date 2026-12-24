@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 
 from app.models.postgres import AIAnalysis
 from app.models.postgres import TestCase as CaseRow
-from app.services.failure_detail_service import failure_detail
+from app.services.failure_detail_service import failure_detail, format_for_prompt
 from tests.integration_world_fakes import add_project, add_run, open_world
 
 NOTHING = {"suite": None, "failures": [], "returned": 0, "total": 0, "truncated": False}
@@ -91,4 +91,7 @@ async def test_no_run_or_no_database_gives_an_empty_answer_not_an_error(run):
     """The second says that it is no answer, so that the chat does not report a run without failures."""
     assert await detail(run, uuid.uuid4()) == NOTHING
     down = SimpleNamespace(execute=AsyncMock(side_effect=ConnectionError("database is away")))
-    assert await failure_detail(down, run.id) == {**NOTHING, "unavailable": True}
+    unread = await failure_detail(down, run.id)
+    assert unread == {**NOTHING, "unavailable": True}
+    assert format_for_prompt(NOTHING) == "Failing tests: none recorded for this run."
+    assert "could not be read" in format_for_prompt(unread) and "none recorded" not in format_for_prompt(unread)

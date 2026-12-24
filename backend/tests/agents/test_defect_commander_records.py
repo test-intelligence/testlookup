@@ -78,6 +78,7 @@ async def test_the_largest_cluster_becomes_one_open_defect_awaiting_review(world
     out = await run()
     [defect] = await rows(world, Defect)
     assert (out["defect_promotion"]["defect_id"], defect.ai_confidence_score) == (str(defect.id), 90)
+    assert defect.policy_evaluation["confidence_score"] == 90, "the approver reads how sure it is, not the risk"
     assert (str(defect.project_id), defect.test_case_id, defect.cluster_id) == (PROJECT, CASE, "cl_001")
     assert (defect.resolution_status, defect.approval_status) == ("OPEN", "pending_review")
     assert (defect.title, defect.owner_team, defect.failure_category) == (

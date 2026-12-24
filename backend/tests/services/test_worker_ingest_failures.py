@@ -110,12 +110,13 @@ def test_a_missing_dashboard_link_becomes_an_absolute_link_to_the_run(given, not
     from app.core.config import settings
 
     fence = Fence(monkeypatch)
-    tasks.dispatch_run_notifications.apply(kwargs={**NOTIFY, "dashboard_url": given}, headers=fence.ids).get()
+    kwargs = {**NOTIFY, "dashboard_url": given, "broken_tests": 3}
+    tasks.dispatch_run_notifications.apply(kwargs=kwargs, headers=fence.ids).get()
     [call] = notify.sent
     assert call["dashboard_url"] == f"{settings.public_base_url}/runs/{NOTIFY['run_id']}"
     assert call["dashboard_url"].startswith("http")
     assert call["delivery_scope"] == f"run-outbox:{fence.ids['downstream_outbox_id']}"
-    assert (call["pass_rate"], call["failed_tests"]) == (81.5, 2)
+    assert (call["pass_rate"], call["failed_tests"], call["broken_tests"]) == (81.5, 2, 3)
 
 
 def test_an_untracked_notification_is_retried_and_then_fails(notify):

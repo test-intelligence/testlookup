@@ -49,8 +49,10 @@ async def test_jira_create_issue_success(monkeypatch):
         s.JIRA_DOMAIN = "jira.example.com"
         s.JIRA_EMAIL = "a"
         s.JIRA_API_TOKEN = "b"
-        out = await jira_client.create_jira_issue("PRJ", "test", "r1", "sum", "do", cfg=cfg)
+        out = await jira_client.create_jira_issue("PRJ", "t" * 400, "r1", "sum", "do", cfg=cfg)
     assert out["ticket_key"] == "QA-1"
+    summary = shared_client.post.await_args.kwargs["json"]["fields"]["summary"]
+    assert len(summary) <= 255 and summary.endswith(" (Run: r1)"), "Jira refuses a longer one"
 
 
 @pytest.mark.asyncio

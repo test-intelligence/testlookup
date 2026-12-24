@@ -172,6 +172,7 @@ async def test_a_lead_whose_account_is_off_gets_no_new_failures(maker):
 async def test_a_failure_is_nobodys_rather_than_a_person_whose_account_is_off(maker, was):
     project = await add_project(maker)
     gone = await add_member(maker, project, "QA_ENGINEER", is_active=False)
+    await add_member(maker, project, "VIEWER")
     async with maker() as db:
         if was == "suite owner":
             db.add(TestSuiteOwner(project_id=project, suite_name="checkout", owner_user_id=gone))
@@ -273,3 +274,20 @@ async def test_one_project_whose_lead_cannot_be_created_does_not_cost_the_others
     assert await lead_of(maker, clash) is None
     assert (await lead_of(maker, first)).username == "qalead-blog"
     assert (await lead_of(maker, last)).username == "qalead-wiki"
+
+
+async def test_a_project_that_fails_half_way_is_undone_and_the_others_go_on(maker, monkeypatch):
+    broken, last = await add_slug(maker, "blog"), await add_slug(maker, "shop")
+    ensure = leads.ensure_default_qa_lead
+
+    async def half_way(db, project):
+        lead = await ensure(db, project)
+        if project.id == broken:
+            raise ConnectionError("the connection was lost")
+        return lead
+
+    monkeypatch.setattr(leads, "ensure_default_qa_lead", half_way)
+
+    assert await provision(maker) == {"provisioned": 1, "already_set": 0, "errors": 1}
+    assert await lead_of(maker, broken) is None
+    assert (await lead_of(maker, last)).username == "qalead-shop"

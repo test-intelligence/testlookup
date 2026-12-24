@@ -15,7 +15,7 @@ def refuse_empty_values(model: type, updates: Mapping[str, Any]) -> None:
     That also let an explicit null through: it reached the database and came
     back as a 500 (a JSON column even stored it).
     """
-    columns = inspect(model).columns
+    columns: Any = inspect(model).columns
     empty = [
         name for name, value in updates.items()
         if value is None and name in columns and not columns[name].nullable

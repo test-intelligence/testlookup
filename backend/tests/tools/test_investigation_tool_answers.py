@@ -165,6 +165,18 @@ async def test_a_level_that_was_not_measured_is_named_beside_the_one_that_was(re
     assert told["assessment"].endswith("Not measured, because Splunk refused or did not answer: WARN.")
 
 
+@pytest.mark.parametrize("cfg", [config(splunk_enabled=False), config(splunk_index="main | delete"), None],
+                         ids=["switched off", "no index name", "host not allowed"])
+async def test_a_count_that_may_not_be_asked_is_no_count_of_zero(cfg, splunk, monkeypatch):
+    async def blocked(_url: str, **_kw: Any) -> str:
+        return "private address"
+
+    monkeypatch.setattr(detect_log_anomaly, "egress_block_reason", blocked)
+    monkeypatch.setattr(detect_log_anomaly.IntegrationRuntimeConfig, "from_settings", lambda _settings: config())
+    assert await detect_log_anomaly._count_splunk_events("checkout", "ERROR", STAMP, STAMP, cfg=cfg) is None
+    assert splunk.searches == []
+
+
 @pytest.mark.parametrize(("tool", "said"), [
     (detect_log_anomaly.detect_log_rate_anomaly, {"assessment": detect_log_anomaly.NOT_ANSWERED_ASSESSMENT}),
     (reconstruct_trace.reconstruct_distributed_trace, {"causal_summary": reconstruct_trace.NOT_ANSWERED_SUMMARY}),
@@ -313,6 +325,14 @@ async def test_the_raw_result_gives_the_message_the_trace_and_the_step_that_brok
     assert "No error message" in bare and "(no failed steps recorded)" in bare and "No attachments" in bare
 
 
+@pytest.mark.parametrize("details", [None, {}, {"message": None, "trace": None}, {"message": "", "trace": ""}])
+async def test_an_error_detail_left_empty_is_said_in_words(raw_results, details):
+    raw_results.append({"test_case_id": "tc-1", "test_run_id": "run-1",
+                        "raw_result": {"name": "bare", "status": "failed", "statusDetails": details}})
+    told = await stack_trace("tc-1")
+    assert "No error message" in told and "No stack trace available" in told and "None" not in told
+
+
 async def test_the_result_of_another_run_is_not_shown_for_this_one(raw_results):
     raw_results.append({"test_case_id": "tc-1", "test_run_id": "run-0", "raw_result": RESULT})
     told = await stack_trace("tc-1")
@@ -386,12 +406,14 @@ async def hosts(monkeypatch):
     """Two projects that both have builds 100 and 101; the flaky test's project keeps its code on GitLab."""
     aware_datetimes(monkeypatch)
     fake, project, other = FakeState(), uuid.uuid4(), uuid.uuid4()
-    box = SimpleNamespace(fake=fake, project=project, down=False)
+    box = SimpleNamespace(fake=fake, project=project, down=False, refuses=False)
     contract = httpx.ASGITransport(app=create_app(fake))
 
     async def answer(request: httpx.Request) -> httpx.Response:
         if box.down:
             raise httpx.ConnectError("connection refused")
+        if box.refuses:
+            return httpx.Response(403, json={"message": "no"})
         return await contract.handle_async_request(request)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
@@ -454,6 +476,27 @@ async def test_a_gitlab_that_cannot_be_read_gives_unavailable_commits_and_not_no
     told = await changes(hosts.project)
     assert told["commits"] == [] and len(hosts.fake.requests) == asked
     assert "commits unavailable for this project" in told["change_summary"]
+
+
+@pytest.mark.parametrize("trouble", ["down", "refuses", "blocked"])
+@pytest.mark.parametrize("host", ["GitHub", "GitLab"])
+async def test_a_host_that_did_not_answer_is_named_with_the_reason(host, trouble, hosts, monkeypatch):
+    if trouble == "blocked":
+        async def blocked(_url: str, **_kw: Any) -> str:
+            return "private address"
+
+        monkeypatch.setattr(fetch_build_changes, "egress_block_reason", blocked)
+    else:
+        setattr(hosts, trouble, True)
+    await hosts.connect(
+        m.GitHubIntegration(project_id=hosts.project, enabled=True, api_base_url="https://ghe.fake.test/api/v3",
+                            repo_owner="acme", repo_name="payments", has_pat=True) if host == "GitHub" else
+        m.GitLabIntegration(project_id=hosts.project, enabled=True, base_url="https://gitlab.fake.test",
+                            project_path="group/api-gateway"))
+    told = await changes(hosts.project)
+    assert (told["github_status"], told["commits"]) == (f"{host.lower()}_not_answered", [])
+    assert told["change_summary"].startswith(
+        f"{host} commits unavailable for this project ({host} refused or did not answer the request for commits).")
 
 
 async def test_a_github_that_refuses_the_token_is_not_a_window_without_commits(hosts):

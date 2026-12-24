@@ -515,7 +515,16 @@ async def test_the_pull_request_changes_only_the_lines_of_the_patch(comment, git
         "sha": github.sha(BEFORE), "content": base64.b64encode(stored).decode()})
     await open_pr()
     written = [base64.b64decode(json.loads(request.content)["content"]) for request in github.requests if request.method == "PUT"]
-    assert written in ([], [wanted])
+    assert written == [wanted]
+
+
+async def test_a_patch_is_cut_into_files_where_git_cuts_it(github):
+    """A form feed inside a line of the patch ended the line, and the patch did not match its own file."""
+    stored = BEFORE.replace("assert paid()", "assert paid()  # part 1\x0c# part 2")
+    github.branches["trunk"][PATH] = stored
+    patch = PATCH.replace("assert paid()", "assert paid()  # part 1\x0c# part 2")
+    assert "error" not in await open_pr(patch=patch)
+    assert github.branches[github.pulls[0]["head"]][PATH] == stored.replace("sleep(1)", "wait_for(paid)")
 
 
 @pytest.mark.parametrize(("base", "hunks", "expected"), [

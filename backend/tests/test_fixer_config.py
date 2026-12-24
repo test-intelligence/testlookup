@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -105,6 +106,24 @@ def test_a_lowered_ceiling_leaves_the_policy_readable(monkeypatch, stored):
     policy = svc.serialize_fixer_config(row)
 
     assert (policy["enabled"], policy["schedule"]) == ((True, "daily") if row else (False, "off"))
+
+
+@pytest.mark.asyncio
+async def test_a_policy_stored_under_a_higher_ceiling_can_be_saved_anew(monkeypatch):
+    stored = AgentConfig(id=uuid.uuid4(), project_id=PROJECT_ID, agent_id="fixer", enabled=True, mode="suggest",
+                         config={"timeout_seconds": 900, "retry": {"max_attempts": 5}}, config_version=1)
+    monkeypatch.setattr(config_svc.settings, "AGENT_MAX_ATTEMPTS_CEILING", 1)
+    monkeypatch.setattr(config_svc.settings, "AGENT_MAX_TIMEOUT_CEILING", 30)
+    monkeypatch.setattr(svc, "get_fixer_policy_row", AsyncMock(return_value=stored))
+    put = AsyncMock()
+    monkeypatch.setattr(config_svc, "put_config", put)
+
+    await svc.upsert_fixer_config(_StageDB(), PROJECT_ID, enabled=False, mode="shadow", runner={"type": "none"},
+                                  test_globs=["tests/**"], budgets={}, schedule="weekly")
+
+    saved = put.await_args.args[2]
+    assert (saved.enabled, saved.extensions.fixer.schedule) == (False, "weekly")
+    assert (saved.timeout_seconds, saved.retry.max_attempts) == (30, 1)
 
 
 def test_validation_reruns_floored_at_one():

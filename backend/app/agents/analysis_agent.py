@@ -1483,11 +1483,12 @@ class AnalysisAgent(BaseAgent):
         try:
             async with AsyncSessionLocal() as db:
                 # One character more than the limit, so the cut is still marked.
-                return await db.scalar(
+                trace: str | None = await db.scalar(
                     select(func.substr(TestCase.stack_trace, 1, MAX_STACK_TRACE + 1)).where(
                         TestCase.id == tc_id
                     )
                 )
+                return trace
         except Exception as exc:  # noqa: BLE001 - see the docstring
             logger.warning(
                 "stack_trace_read_failed", test_case_id=tc_id, error_type=type(exc).__name__

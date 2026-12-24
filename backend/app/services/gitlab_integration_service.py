@@ -523,6 +523,16 @@ class _MRNoteContext:
         "integration_id", "api_root", "project_ref", "mr_iid", "pat",
         "mode", "marker", "body", "has_failures", "has_fixed",
     )
+    integration_id: uuid.UUID
+    api_root: str
+    project_ref: str
+    mr_iid: int
+    pat: str
+    mode: str
+    marker: str
+    body: str
+    has_failures: bool
+    has_fixed: bool
 
     def __init__(self, **kw: Any) -> None:
         for k in self.__slots__:
@@ -976,6 +986,11 @@ def _commit_status_payload(
 
 class _CommitStatusContext:
     __slots__ = ("integration_id", "project_id", "url", "pat", "payload")
+    integration_id: uuid.UUID
+    project_id: uuid.UUID
+    url: str
+    pat: str
+    payload: dict[str, Any]
 
     def __init__(self, **kw: Any) -> None:
         for k in self.__slots__:

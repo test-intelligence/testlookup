@@ -255,8 +255,10 @@ async def test_a_bound_conversation_whose_run_was_deleted_says_that_its_report_i
     """The model was told to answer from 'the report below' and got none; nobody was told that it is gone."""
     _reports(monkeypatch, None)
     h = chat.harness(AIMessage(content="Because of the refunds."))
-    await h.turn("Why was it a no-go?", **{**BOUND, "test_run_id": None})
+    events = await h.turn("Why was it a no-go?", **{**BOUND, "test_run_id": None})
     assert "unavailable" in _prompt(h)[0]
+    [source] = data(events, "done")[0]["sources"]
+    assert (source["status"], source["test_run_id"]) == ("unavailable", None)
 
 
 # ── what is stored ───────────────────────────────────────────────────────────

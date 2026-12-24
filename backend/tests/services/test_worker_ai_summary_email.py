@@ -180,7 +180,9 @@ def test_a_run_whose_tests_broke_reaches_the_readers_who_asked_for_failures(worl
     _run(world, passed_tests=7, failed_tests=0, broken_tests=3, pass_rate=70.0, status="FAILED")
     ana = _reader(world, "ana", trigger="failed_only")
     _send(world)
-    assert set(_staged(world)) == {ana}
+    staged = _staged(world)
+    assert set(staged) == {ana}
+    assert (staged[ana].delivery_metadata["failed_tests"], staged[ana].delivery_metadata["broken_tests"]) == (0, 3)
 
 
 @pytest.mark.parametrize("counts", [

@@ -280,4 +280,6 @@ def test_malformed_xml_is_reported_as_unreadable_not_as_a_report_without_tests()
 
     with pytest.raises(UnreadableReport, match="cut off or damaged"):
         _parse("testng", "<testng-results><suite>")
+    with pytest.raises(UnreadableReport, match="invalid JSON in Allure file 'one-result.json'"):
+        _parse("allure", '{"name": "pay", }', "one-result.json")
     assert _parse("testng", "<testng-results/>") == []

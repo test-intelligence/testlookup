@@ -47,7 +47,6 @@
 8 app/services/decision_report_eval_service.py
 1 app/services/default_qa_lead_service.py
 1 app/services/defect_jira_service.py
-1 app/services/defect_promotion_service.py
 1 app/services/deletion_job_service.py
 4 app/services/duplicate_detection_service.py
 1 app/services/eval_gate_service.py
@@ -60,7 +59,6 @@
 2 app/services/flaky_score_service.py
 1 app/services/flaky_step_analysis.py
 1 app/services/flaky_step_flip.py
-34 app/services/gitlab_integration_service.py
 1 app/services/ingestion_dlq.py
 3 app/services/ingestion_pipeline.py
 2 app/services/intelligence_snapshot_service.py
@@ -100,4 +98,4 @@
 6 app/services/ws_event_ingest.py
 3 app/streams/live_consumer.py
 4 app/streams/live_fanout.py
-29 app/worker/tasks.py
+25 app/worker/tasks.py

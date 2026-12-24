@@ -82,11 +82,12 @@ def test_all_lists_and_objects_of_a_payload_share_one_allowance():
 @pytest.mark.parametrize(("sent", "stored"), [
     ("HTTPS://CI.acme.test:8443/job/7?page=2#top", "https://ci.acme.test:8443/job/7"),
     ("https://ci.acme.test/job/7", "https://ci.acme.test/job/7"),
+    ("https://[2001:db8::7]:8443/job/7?page=2", "https://[2001:db8::7]:8443/job/7"),
     ("s3://reports/run-7/log.txt?versionId=3", "s3://reports/run-7/log.txt?versionId=3"),
     ("see the build page", "see the build page"),
     ("http://[broken/job", "http://[broken/job"),
     ("http://ci.acme.test:port/job?x=1", "http://ci.acme.test:port/job?x=1"),
-], ids=["port kept, query dropped", "plain", "a storage key", "no address", "bad host", "bad port"])
+], ids=["port kept, query dropped", "plain", "an IPv6 host", "a storage key", "no address", "bad host", "bad port"])
 def test_a_link_keeps_its_place_and_loses_its_query(sent, stored):
     for field in ("artifact_uri", "Report-URL", "reference"):
         payload, stats = sanitize_persistence_payload({field: sent, "list": [sent]})

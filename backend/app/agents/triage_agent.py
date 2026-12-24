@@ -559,7 +559,7 @@ class DefectTriageAgent(BaseAgent):
             logger.warning("triage_jira_config_unavailable", error_type=type(exc).__name__)
             return env_jira_config()
 
-    async def _project_key(self, project_id: str, jira_cfg: dict) -> str | None:
+    async def _project_key(self, project_id: str, jira_cfg: dict) -> str:
         """The Jira project a ticket goes to: the project's own, then the instance default."""
         return (
             await self._get_jira_key(project_id)

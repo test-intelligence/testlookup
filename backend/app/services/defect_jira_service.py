@@ -529,10 +529,10 @@ async def build_prefill(
     branch = getattr(latest_run, "branch", None)
     build_number = getattr(latest_run, "build_number", None)
     ci_run_url = getattr(latest_run, "ci_run_url", None)
-    run_id = str(latest_run.id) if latest_run is not None else None
+    latest_run_id = str(latest_run.id) if latest_run is not None else None
 
     deep_link = (
-        f"{settings.public_base_url}/runs/{run_id}" if run_id
+        f"{settings.public_base_url}/runs/{latest_run_id}" if latest_run_id
         else f"{settings.public_base_url}/failures"
     )
 
@@ -578,7 +578,7 @@ async def build_prefill(
         },
         "ai_analysis": ai_block,
         "deep_link": deep_link,
-        "latest_run_id": run_id,
+        "latest_run_id": latest_run_id,
         "existing_defect": (
             {
                 "defect_id": str(existing.id),
