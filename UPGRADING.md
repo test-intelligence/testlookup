@@ -31,6 +31,17 @@ latest patch release of the target line.
 Database migrations only move forward in production. To roll back, restore the
 backup taken in step 2 together with the previous version's images.
 
+## Unreleased
+
+### Evidence bundles wait for the report review
+
+`GET /api/v1/runs/{run_id}/evidence-bundle` follows the same rule as the run's
+PDF. Where the review gate is enforced, it answers 409 instead of the file while
+the run's AI report awaits review. Accept the report first, or pass
+`include_unreviewed=true` as a QA lead or an administrator: the bundle is then
+marked as a draft, and the download is audited. Installs that do not enforce
+the gate are not affected.
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security
