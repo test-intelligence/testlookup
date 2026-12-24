@@ -200,7 +200,7 @@ The file that holds the block depends on the client, and some clients name the t
 
 `get_coverage_report` reports which tests ran in each suite. It is not code coverage.
 
-**Tools that write directly (6).** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. They start analysis or create a proposal. `create_project` and `propose_quarantine` need an account with the QA Lead role. The other four need QA Engineer. A quarantine proposal still waits for a QA Lead's approval.
+**Tools that write directly (6).** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. They start analysis or create a proposal. `create_project` and `propose_quarantine` need an account with the QA Lead role. `trigger_ai_analysis`, `trigger_deep_analysis` and `start_investigation` need QA Engineer. `refresh_intelligence` needs only read access to the run, so any project member can call it. A quarantine proposal still waits for a QA Lead's approval.
 
 **Tools that wait for approval (12).** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run` is false), `get_release_gate` (only with `evaluate=true`) and `create_share_link`.
 

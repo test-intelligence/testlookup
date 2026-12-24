@@ -168,3 +168,48 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 
 - The release installer takes one profile name in `TL_PROFILE`. A comma-separated value starts no profile unless `TL_GCP_VM=1`.
 - `make dev-llm` pulls about 16 GB of models. No default setting reads the 14b tag it pulls.
+
+## Corrections found while writing the blog posts
+
+The five [technical blog posts](../blog/README.md) were checked against the code by independent reviewers. These further points are wrong or missing in the inventory files and in earlier pages. Where a post and an inventory file disagree, the post is right.
+
+**Release gate**
+
+- A release has no pass-rate threshold. The gate policy and its bands apply to a run's recommendation only.
+- `testlookup release gate --evaluate` returns the evaluation response, which has no `stale` or `runs_added_since` field. Those fields are in the stored verdict that the command returns without `--evaluate`.
+- The list of quarantined failures that were set aside is in the evaluation response only. It is not stored.
+- A later skipped result replaces an earlier passed one. Only a failed or broken result is kept against a later skip.
+- The Pass rate tile on a release is the average of its runs' pass rates, not passed divided by total.
+
+**Flaky tests**
+
+- Only the Playwright JSON and Allure parsers feed the retry signal. The JavaScript reporters send a retry count that the server does not read.
+- The duration signal is fed only while performance regression detection is on.
+- An environment can come from the CI provider and the branch class, so builds of `main` and of feature branches on one CI system count as two environments.
+- JUnit XML from a single known environment can score at most 0.55.
+- The 500 tests scored in one pass are not ranked, and the same tests are left out each pass.
+- A skipped result counts as not failed, so a failure followed by a skip is a flip.
+- The likely cause and label are worked out on each page load from the newest 30 results. They are not stored.
+
+**Ingestion and analysis**
+
+- Every file upload creates a new run.
+- After a file upload, analysis starts when a once-a-minute relay task publishes the staged work. Only the close of a live-stream session publishes at once.
+- No keyword rule scores above 75 and the default review threshold is 80, so on a default install every keyword-rule answer is marked for review.
+- The fingerprint of a test does not include the suite name.
+- With a language model, the upload pipeline makes one fast classification call first. The agent runs when confidence is below 80 or the evidence is of more than one kind.
+
+**Offline mode**
+
+- Offline mode does not mean no outbound traffic. Single sign-on, Vault, trace export, the object-store endpoint, the ChromaDB host and the database URLs never read the setting.
+- Slack, Teams and email are judged by where the destination resolves. A destination on a loopback or private address is allowed.
+- The Kubernetes base network policy leaves backend and worker egress open.
+- In offline mode the allowed local providers are `ollama`, `lmstudio`, `localai` and `vllm`.
+
+**MCP server**
+
+- The MCP server signs in as a user with a session token. It does not use an API key or scopes.
+- A gated tool call receives an approval id. The reviewer approves in a browser with their own multi-factor code.
+- The approval is enforced when the write carries the approval header. A direct REST call with the same account's credential is governed by the account's role alone, on eleven of the twelve routes.
+- `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` does not restrict the MCP server.
+- `refresh_intelligence` needs only read access to the run.
