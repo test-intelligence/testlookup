@@ -130,10 +130,8 @@ async def test_a_session_is_opened_only_where_the_caller_may_write_results(clien
     assert await _rows(sessions, LiveSession) == await _rows(sessions, TestRun) == shown_live == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: a live session whose commit fails is already on the live page (services/stream_service.py, create_session "
-    "says it registers the run after the commit)"))
 async def test_a_session_that_was_not_stored_is_not_on_the_live_page(client, sessions, shown_live, project, engineer):
+    """The run used to be registered before the commit, and stayed on the page when that failed."""
     class Failing(AsyncSession):
         async def commit(self):
             raise OperationalError("COMMIT", {}, Exception("the connection was lost"))

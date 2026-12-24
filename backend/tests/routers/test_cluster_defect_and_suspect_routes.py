@@ -168,12 +168,8 @@ async def test_the_duplicate_check_lists_the_projects_live_defects_closest_first
     assert (unknown.status_code, "cl_404 not found" in unknown.json()["detail"]) == (404, True)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="product bug: app/services/cluster_service.py:75 finds an empty title inside every label, so one open defect "
-    "without a title makes every cluster of the project a 'likely duplicate' with similarity 0",
-)
 async def test_a_defect_without_a_title_is_not_a_likely_duplicate_of_everything(duplicates, sessions, world):
+    """An empty title is part of every label, so one such defect matched every cluster, with similarity 0."""
     await save(
         sessions, _cluster(world.run, "cl_001", "Checkout payment timeout"),
         Defect(id=uuid.uuid4(), project_id=world.project.id, title=None, resolution_status="OPEN"),
@@ -382,12 +378,8 @@ async def test_suspects_are_the_commits_that_touched_the_failing_test_first(clie
     assert (await client.get(url, headers=world.stranger)).status_code == 404
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="product bug: app/services/commit_attribution_service.py:1186 negates recency_rank (1 = newest), so of two "
-    "suspects with the same score the OLDER commit is listed first; the documented tie-break is recency",
-)
 async def test_of_two_equal_suspects_the_newer_commit_comes_first(client, sessions, world):
+    """Rank 1 is the newest commit; the list put the older one first."""
     await save(sessions, _case(world.run, "pays", class_name="shop.checkout.CheckoutTest"))
     touched = "src/checkout/checkout.py"
     # c1 earns for its author's second change what c3 earns for being two commits newer.

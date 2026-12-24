@@ -252,13 +252,12 @@ async def test_a_falling_evaluation_accuracy_is_drift(db):
     assert (await _drift(db, uuid.uuid4()))[0]["degrading_metrics"] == ["eval_accuracy"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "_eval_counts sums every ai_eval_runs row: a candidate replay still queued (total_items set, 0 correct) "
-    "reads as all wrong and reports drift"))
-async def test_a_queued_evaluation_is_not_counted_as_wrong_answers(db):
+@pytest.mark.parametrize("status", ["queued", "completed"])
+async def test_a_candidate_replay_is_no_part_of_drift(db, status):
+    """A queued one has all its items and no correct one; a completed one measured another model."""
     await _evaluated(db, LAST_WEEK, 50, 50, status="completed")
     await _evaluated(db, THIS_WEEK, 50, 50, status="completed")
-    await _evaluated(db, THIS_WEEK, 0, 50, status="queued", metric_kind="replay")
+    await _evaluated(db, THIS_WEEK, 0, 50, status=status, metric_kind="replay")
     assert (await _drift(db, uuid.uuid4()))[0]["drift"] is False
 
 

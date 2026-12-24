@@ -37,7 +37,7 @@ from app.models.postgres import (
 from app.routers import run_intelligence, runs
 from app.services import decision_report_service
 from tests.agents.agent_sqlite import accept_str_uuids
-from tests.fakes.fake_ai_history_store import FakeMongo, MongoDown
+from tests.fakes.fake_ai_history_store import FakeMongo
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
 RUNS = "/api/v1/runs"
@@ -323,10 +323,8 @@ async def test_published_reports_are_listed_or_said_to_be_unavailable(client, se
     assert (failed.status_code, failed.json()["detail"]) == (503, "decision_report_versions_unavailable")
 
 
-@pytest.mark.xfail(strict=True, raises=MongoDown, reason=(
-    "BUG: get_run_mode_summary reads the document store unguarded, so while the store is down the summary of a run is a "
-    "500; the run's intelligence and export are answered without it, and its published reports with a 503"))
 async def test_a_summary_does_not_need_the_document_store(client, sessions, project, viewer, monkeypatch):
+    """It was a 500, while the run's intelligence and its export were answered without the store."""
     run, store = await _run(sessions, project, 1, ("pay", "FAILED")), FakeMongo()
     monkeypatch.setattr(run_intelligence, "get_mongo_db", lambda: store)
     unwritten = await _get(client, viewer, f"/{run.id}/summary")

@@ -12,14 +12,16 @@ from typing import Any
 
 import pytest
 
-from app.models.postgres import AppSetting, TestCase, TestStrategy
+from app.models.postgres import AppSetting, ManagedTestCase, TestCase, TestStrategy
 from app.worker import tasks
+from tests.session_factory_fakes import use_sessions
 from tests.worker_task_fakes import LockRedis, TaskDb
 
 
 @pytest.fixture
 def db(monkeypatch):
-    database = TaskDb(["projects", "app_settings", "test_cases", "test_strategies"], monkeypatch)
+    database = TaskDb(
+        ["projects", "app_settings", "test_cases", "test_strategies", "managed_test_cases"], monkeypatch)
     yield database
     database.close()
 
@@ -75,7 +77,7 @@ def test_live_analysis_still_runs_when_the_failure_text_cannot_be_read(classifie
     def refuse() -> Any:
         raise ConnectionError("database down")
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", refuse)
+    use_sessions(monkeypatch, refuse)
     assert tasks.run_live_test_analysis.apply(args=[str(uuid.uuid4()), "t", "r", "p"]).successful()
     assert classifier.calls[0]["test_case"]["test_name"] == "t"
     assert not classifier.calls[0]["test_case"].get("error_message")
@@ -299,9 +301,10 @@ def test_an_unmeasured_reindex_is_not_reported_as_zero_documents(db, monkeypatch
 
 @pytest.fixture
 def strategist(db, monkeypatch):
-    box = SimpleNamespace(answer='{"objective": "ship safely", "exit_criteria": ["no P1"]}')
+    box = SimpleNamespace(answer='{"objective": "ship safely", "exit_criteria": ["no P1"]}', calls=0)
 
     async def run_tool(_tool: Any, _payload: Any, _project_id: str) -> str:
+        box.calls += 1
         return box.answer
 
     monkeypatch.setattr("app.services.test_case_ai_agent.run_tool_for_project", run_tool)
@@ -321,13 +324,22 @@ def test_a_generated_strategy_is_a_draft_of_its_project_and_author(db, strategis
     assert (row.objective, row.exit_criteria, row.ai_generated) == ("ship safely", ["no P1"], True)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: generate_test_strategy_tool answers {'error': ...} when the model call fails; the strategy task saves "
-    "that as an empty strategy and reports success (the test-plan task was fixed for the same fault)"))
-def test_a_failed_model_call_does_not_save_an_empty_strategy(db, strategist):
-    strategist.answer = '{"error": "connection refused"}'
-    _strategy(db.project("a"), uuid.uuid4())
-    assert db.all(TestStrategy) == []
+@pytest.mark.parametrize("answer, calls, sentence", [
+    ('{"error": "connection refused by 10.0.0.7"}', 2, "AI_{}_BUSY"),
+    ('{"error": "401 unauthorized"}', 1, "AI_{}_NO_ANSWER"),
+    ('["not", "an", "object"]', 1, "AI_{}_NO_ANSWER"),
+], ids=["may-pass-on-retry", "refused", "not-an-object"])
+@pytest.mark.parametrize("task", ["STRATEGY", "CASES"])
+def test_a_failed_model_call_is_a_failed_task_that_saves_nothing(db, strategist, task, answer, calls, sentence):
+    """The page shows the task's own sentence, so the provider's error text must not be in it."""
+    strategist.answer = answer
+    pid, author = db.project("a"), uuid.uuid4()
+    outcome = _strategy(pid, author) if task == "STRATEGY" else tasks.generate_ai_test_cases_task.apply(
+        kwargs={"requirements": "payments", "project_id": str(pid), "author_id": str(author)})
+    assert outcome.failed() and type(outcome.result) is tasks.AIPlanNotBuilt
+    assert str(outcome.result) == getattr(tasks, sentence.format(task))
+    assert strategist.calls == calls
+    assert db.all(TestStrategy) == [] and db.all(ManagedTestCase) == []
 
 
 # ── the scheduled evaluation ─────────────────────────────────────────────────
@@ -366,8 +378,6 @@ def evaluation(db, monkeypatch):
     monkeypatch.setattr("app.services.eval_gate_service.persist_nightly_eval_runs", rows)
     monkeypatch.setattr("app.services.reviewer_quality_service.run_nightly_reviewer_quality", rows)
     monkeypatch.setattr("app.services.online_drift_service.run_weekly_online_drift", drift)
-    # At INFO the task's own log call raises: see the xfail test below.
-    _log_level(monkeypatch, logging.WARNING)
     yield box
     monkeypatch.undo()
     tasks.logger.manager._clear_cache()
@@ -392,9 +402,6 @@ def test_the_scheduled_evaluation_commits_and_tells_unmeasured_from_regressed(db
 
 
 @pytest.mark.parametrize("name", ["run_scheduled_agent_eval", "run_weekly_agent_quality_drift"])
-@pytest.mark.xfail(strict=True, raises=TypeError, reason=(
-    "BUG: both tasks pass keyword fields to the STDLIB logger (logger.info('...', **summary)), which raises "
-    "TypeError after the commit at the worker's INFO level: the job is recorded as failed every time"))
 def test_the_evaluation_jobs_finish_at_the_log_level_the_worker_runs_at(name, evaluation, monkeypatch):
     _log_level(monkeypatch, logging.INFO)
     getattr(tasks, name).apply().get()

@@ -75,6 +75,7 @@ def _stage(stage_name, checkpoint_data, *, pipeline_run_id="old-pipeline", check
         pipeline_run_id=pipeline_run_id,
         stage_name=stage_name,
         capability_id=f"agent.{stage_name}.v1",
+        status="completed",
         checkpoint_data=checkpoint_data,
         result_data={
             "_replay": {

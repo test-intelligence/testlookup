@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -17,6 +17,7 @@ from app.models.postgres import AgentConfig, AgentInvestigation
 from app.services import agent_config_service
 from app.services import agent_investigation_service as svc
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 
 @pytest.fixture
@@ -32,7 +33,7 @@ async def world(monkeypatch):
                 raise ConnectionError("broker is down")
             queue.ids.append(investigation_id)
 
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", maker)
+        use_sessions(monkeypatch, maker)
         monkeypatch.setattr("app.worker.tasks.run_agent_investigation", SimpleNamespace(delay=delay))
         yield SimpleNamespace(maker=maker, project=project, run=run, queue=queue)
 
@@ -98,7 +99,7 @@ async def test_an_unknown_run_or_a_database_that_is_down_never_stops_the_caller(
     def down():
         raise ConnectionError("database is down")
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", down)
+    use_sessions(monkeypatch, down)
     assert await svc.maybe_auto_trigger(world.run, "auto:gate_no_go") is None
     assert (await rows(world), world.queue.ids) == ([], [])
 
@@ -116,18 +117,19 @@ def test_a_stored_budget_counts_only_when_it_is_an_amount(stored, used):
 # -- A deployment that lowers its ceilings ----------------------------------------
 
 
-@pytest.mark.xfail(strict=True, raises=ValidationError, reason=(
-    "product bug: agent_config_service.default_config builds the investigator and fixer defaults without the clamp it "
-    "gives every other agent, and serialize_policy validates a stored row again, so a deployment that lowers "
-    "AGENT_MAX_ATTEMPTS_CEILING or AGENT_MAX_TIMEOUT_CEILING below the old values cannot read any project's policy: the "
-    "AI pipeline of every run stops at its start, and a new investigation answers 500"))
 @pytest.mark.parametrize(("ceiling", "value"), [("AGENT_MAX_ATTEMPTS_CEILING", 2), ("AGENT_MAX_TIMEOUT_CEILING", 45)])
 @pytest.mark.parametrize("configured", [False, True], ids=["defaults", "a stored row"])
 async def test_a_lowered_ceiling_leaves_the_investigators_policy_readable(world, monkeypatch, ceiling, value, configured):
+    """Every run's AI pipeline stopped at its start, and a new investigation answered 500."""
     if configured:
         await configure(world, mode="suggest")
     monkeypatch.setattr(settings, ceiling, value)
     async with world.maker() as db:
         policy = await svc.get_effective_policy(db, world.project)
-    assert (policy["enabled"], policy["mode"]) == (True, "suggest" if configured else "shadow")
-    assert policy["budgets"]["max_runs_per_day"] == 10
+        assert (policy["enabled"], policy["mode"]) == (True, "suggest" if configured else "shadow")
+        assert policy["budgets"]["max_runs_per_day"] == 10
+
+        put = AsyncMock()
+        monkeypatch.setattr(agent_config_service, "put_config", put)
+        await svc.upsert_policy(db, world.project, "investigator", enabled=False, mode="suggest")
+        assert (put.await_args.args[2].enabled, put.await_args.args[2].mode) == (False, "suggest")

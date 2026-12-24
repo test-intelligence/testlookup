@@ -20,8 +20,7 @@ from app.models.postgres import TestCase as CaseRow
 from app.models.postgres import TestRun as RunRow
 from app.worker import tasks
 from app.worker.nightly_schedule import PERF_BASELINE_REFRESH, SCHEDULE_HEADER, SLOT_HEADER, latest_due
-from tests.worker_session_fakes import WorkerDb
-from tests.worker_task_fakes import LockRedis
+from tests.worker_task_fakes import LockRedis, TaskDb
 
 EARLIER = datetime(2026, 5, 4, 3, 0, tzinfo=timezone.utc)
 
@@ -30,7 +29,7 @@ EARLIER = datetime(2026, 5, 4, 3, 0, tzinfo=timezone.utc)
 def db(monkeypatch):
     redis = LockRedis()
     monkeypatch.setattr("app.db.redis_client.get_redis", lambda: redis)
-    database = WorkerDb([
+    database = TaskDb([
         "projects", "users", "project_members", "app_settings", "feature_flags", "test_runs", "test_cases",
         "perf_baselines", "nightly_job_observations", "managed_test_cases", "duplicate_test_case_candidates",
         "dismissed_duplicate_pairs", "run_cadences", "run_cadence_windows", "notification_preferences",
@@ -43,7 +42,7 @@ def db(monkeypatch):
 # ── how long each test usually takes ─────────────────────────────────────────
 
 
-def _run_with(db: WorkerDb, project: uuid.UUID, at: datetime = EARLIER, status: str = "PASSED", **durations: int) -> None:
+def _run_with(db: TaskDb, project: uuid.UUID, at: datetime = EARLIER, status: str = "PASSED", **durations: int) -> None:
     """One run whose results were saved together: PostgreSQL gives them all the same time."""
     run = uuid.uuid4()
     db.add(RunRow(id=run, project_id=project, build_number=str(run)[:8]))
@@ -86,23 +85,23 @@ def test_a_switched_off_duration_job_changes_nothing_and_is_not_recorded_as_a_su
     assert (seen.last_attempt_slot_at, seen.last_success_slot_at) == (slot, None)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: services/perf_regression_service.py refresh_baselines reads 5000 results ordered by created_at and then goes "
-    "on with 'created_at > last one'. The results of one run share created_at, so the rest of the run at the cut is "
-    "never counted: after the feature is switched on, those tests are missing history for ever"))
 def test_a_backlog_larger_than_one_batch_is_counted_completely(db, monkeypatch):
+    """The results of one run share a time: when a batch ended inside a run, the rest of it was never read."""
     monkeypatch.setattr("app.services.perf_regression_service._REFRESH_BATCH_SIZE", 2)
     db.add(FeatureFlag(key="perf_regression_detection", enabled_global=True, rollout_percent=100))
-    _run_with(db, db.project("shop"), basket=10, checkout=20, login=30)
+    project = db.project("shop")
+    _run_with(db, project, basket=10, checkout=20, login=30)
+    _run_with(db, project, EARLIER + timedelta(hours=1), basket=30)
     for _night in range(3):
         tasks.refresh_perf_baselines.apply().get()
-    assert {baseline.test_fingerprint for baseline in db.all(PerfBaseline)} == {"basket", "checkout", "login"}
+    found = {baseline.test_fingerprint: (baseline.sample_count, baseline.mean_ms) for baseline in db.all(PerfBaseline)}
+    assert found == {"basket": (2, 20.0), "checkout": (1, 20.0), "login": (1, 30.0)}, "each result once"
 
 
 # ── authored test cases that say the same ────────────────────────────────────
 
 
-def _authored(db: WorkerDb, project: uuid.UUID, *titles: str) -> None:
+def _authored(db: TaskDb, project: uuid.UUID, *titles: str) -> None:
     db.add(*[ManagedTestCase(id=uuid.uuid4(), project_id=project, title=title, status="approved",
                              steps=[{"step_number": 1, "action": "open the basket", "expected_result": "it opens"}],
                              created_at=EARLIER + timedelta(minutes=index)) for index, title in enumerate(titles)])
@@ -150,7 +149,7 @@ def test_a_duplicate_scan_that_breaks_is_counted_and_saves_nothing(db, monkeypat
 # ── a run that was expected and did not come ─────────────────────────────────
 
 
-def _expects_a_run_an_hour_ago(db: WorkerDb, project: uuid.UUID) -> datetime:
+def _expects_a_run_an_hour_ago(db: TaskDb, project: uuid.UUID) -> datetime:
     deadline = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(hours=1)
     db.add(RunCadence(project_id=project, mode="weekly", weekdays=127, expected_by=time(deadline.hour, deadline.minute),
                       timezone="UTC", grace_minutes=0, effective_from=deadline - timedelta(days=3),

@@ -1,6 +1,6 @@
 /**
- * Regression: Mermaid 12 is installed without elkjs, and the guide's diagrams
- * do not need it.
+ * Regression: Mermaid is installed without elkjs, and the guide's diagrams do
+ * not need it.
  *
  * Context (2026-12-11): Dependabot's Mermaid 11 → 12 (PR 627) could not land as
  * it was. Mermaid 12 makes elkjs a hard dependency and `elk` its DEFAULT
@@ -14,6 +14,10 @@
  *     and `MermaidDiagram` shows its source instead of a drawing (10 of the
  *     guide's 13 diagrams, when this was written).
  *
+ * Mermaid 13 (2026-12-23, PR 821) no longer depends on elkjs: ELK moved to a
+ * layout plugin of its own, which is not installed. The stand-in stays wired so
+ * that no dependency can bring the real package in.
+ *
  * This guards against two well-meaning changes: dropping the odd `file:`
  * dependency, which puts the real elkjs back in the lockfile and in every
  * image, and dropping the `layout` line as a default, which un-draws the
@@ -21,7 +25,7 @@
  *
  * Strategy: source-text invariants over package.json and package-lock.json via
  * Vite's `?raw` import (as `eslintTen.upgrade.test.ts`: no Node built-ins),
- * plus the stand-in itself, imported by the path Mermaid imports.
+ * plus the stand-in itself, imported by the path Mermaid 12 imported.
  */
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it } from 'vitest'
@@ -30,18 +34,20 @@ import packageLockSource from '../../../package-lock.json?raw'
 import packageJsonSource from '../../../package.json?raw'
 import { mermaidConfig } from './mermaidConfig'
 
-describe('Mermaid 12 without elkjs (regression)', () => {
+describe('Mermaid 13 without elkjs (regression)', () => {
   const pkg = JSON.parse(packageJsonSource) as {
     dependencies: Record<string, string>
     overrides: Record<string, unknown>
   }
   const lock = JSON.parse(packageLockSource) as {
-    packages: Record<string, { resolved?: string; link?: boolean; version?: string }>
+    packages: Record<string, { resolved?: string; link?: boolean; version?: string; dependencies?: Record<string, string> }>
   }
 
-  it('is on Mermaid 12, the release that depends on elkjs', () => {
-    expect(pkg.dependencies.mermaid).toMatch(/^\^?12\./)
-    expect(lock.packages['node_modules/mermaid'].version).toMatch(/^12\./)
+  it('is on Mermaid 13, which does not depend on elkjs', () => {
+    expect(pkg.dependencies.mermaid).toMatch(/^\^?13\./)
+    expect(lock.packages['node_modules/mermaid'].version).toMatch(/^13\./)
+    const dependants = Object.entries(lock.packages).filter(([key, meta]) => key !== '' && meta.dependencies?.elkjs)
+    expect(dependants.map(([key]) => key)).toEqual([])
   })
 
   it('points the project and every dependency at the stand-in', () => {
@@ -58,11 +64,11 @@ describe('Mermaid 12 without elkjs (regression)', () => {
     expect(fromRegistry.map(([key]) => key)).toEqual([])
   })
 
-  it('the module Mermaid imports is the stand-in: a layout is refused, by name', async () => {
+  it('an import of elkjs gets the stand-in: a layout is refused, by name', async () => {
     await expect(new ELK().layout()).rejects.toThrow('The ELK layout is not available in TestLookup')
   })
 
-  it("draws the guide's diagrams with dagre, not Mermaid 12's default elk", () => {
+  it("draws the guide's diagrams with dagre, not elk", () => {
     const palette = { text: '#000', muted: '#000', accent: '#000', surface: '#fff', border: '#000', font: 'sans-serif' }
     expect(mermaidConfig(palette).layout).toBe('dagre')
   })

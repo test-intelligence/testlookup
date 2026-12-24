@@ -147,11 +147,9 @@ async def test_a_new_suite_may_name_a_lead_of_the_project_as_its_owner(
     assert (owner.project_id, owner.suite_name, owner.owner_user_id) == (project.id, "Payments", lead.id)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: a suite name of blanks is accepted and stored as an empty name (create and rename trim it after the length "
-    "check)"))
 @pytest.mark.parametrize("write", ["create", "rename"])
 async def test_a_suite_needs_a_name(client, sessions, project, engineer, write):
+    """Blanks passed the length check and were stored as an empty name."""
     suite = await _suite(sessions, project)
     if write == "create":
         answer = await client.post(SUITES, json={"project_id": str(project.id), "name": "  "}, headers=auth(engineer))

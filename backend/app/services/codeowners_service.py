@@ -59,7 +59,7 @@ import structlog
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.models.postgres import (
     Project,
     ProjectMember,
@@ -68,6 +68,7 @@ from app.models.postgres import (
     TestRun,
     User,
 )
+from app.models.schemas import OWNERSHIP_PRIORITY_MAX
 from app.services.url_safety import IntegrationScope
 
 logger = structlog.get_logger(__name__)
@@ -93,7 +94,7 @@ MAX_IMPORT_ENTRIES = 5000
 # priorities at or above this band; imported rules occupy ``0..N`` (file
 # order). The import logs a warning when hand-authored rules sit inside the
 # imported band (they'd interleave under the resolver's priority-DESC scan).
-HAND_AUTHORED_PRIORITY_BAND = 1_000_000
+HAND_AUTHORED_PRIORITY_BAND = OWNERSHIP_PRIORITY_MAX
 
 
 # ── Parser ──────────────────────────────────────────────────────────────────
@@ -392,7 +393,11 @@ async def fetch_codeowners_text(
             last_detail = f"http_{resp.status_code}"
             continue
 
-        body = resp.json() if resp.content else {}
+        body = json_body(resp, dict)
+        if body is None:
+            # A sign-in page in front of the server, or a folder of that name.
+            last_detail = "not_a_file"
+            continue
         content_b64 = body.get("content") or ""
         if not content_b64:
             # A 200 with no content decodes to "" and would report a
@@ -485,8 +490,8 @@ async def resolve_handles_to_users(
     db: AsyncSession, handles: set[str], *, project_id: uuid.UUID,
 ) -> dict[str, uuid.UUID]:
     """Map ``@handle``/email → ``users.id`` by ``username`` or ``email``
-    (case-insensitive), **scoped to members of ``project_id``**. Keyed by the
-    lowercased handle. Unmatched handles are simply absent — the caller
+    (case-insensitive), **scoped to members of ``project_id``** whose account
+    is on. Keyed by the lowercased handle. Unmatched handles are simply absent — the caller
     treats absence as "unresolvable → skip".
 
     The membership join is a security boundary: without it a CODEOWNERS
@@ -503,6 +508,7 @@ async def resolve_handles_to_users(
             .join(ProjectMember, ProjectMember.user_id == User.id)
             .where(
                 ProjectMember.project_id == project_id,
+                User.is_active.is_(True),
                 or_(
                     func.lower(User.username).in_(lowered),
                     func.lower(User.email).in_(lowered),

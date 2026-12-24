@@ -43,6 +43,7 @@ from app.models.schemas import (
     TestPlanUpdate,
 )
 from app.routers.test_management_shared import apply_model_updates, get_or_404, paginate_scalars
+from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_metrics_service import stage_test_management_counter
 from app.services.test_case_lifecycle_service import (
@@ -971,6 +972,7 @@ async def update_managed_test_case(
             )
             update_data["test_suite_id"] = suite.id
 
+    refuse_empty_values(ManagedTestCase, update_data)
     definition_changed = _definition_changed(test_case, update_data)
     apply_model_updates(test_case, update_data)
     changed_fields = sorted(update_data)
@@ -1188,6 +1190,8 @@ async def create_test_plan(db: AsyncSession, payload: TestPlanCreate, current_us
     # Tenant guard — caller must be a member of the target project.
     from app.core.deps import resolve_project_scope
     await resolve_project_scope(db, current_user, str(payload.project_id))
+    if payload.assigned_to_id is not None:
+        await _require_assignable(db, payload.project_id, payload.assigned_to_id)
     plan = TestPlan(**payload.model_dump(exclude_unset=True), created_by_id=current_user.id)
     db.add(plan)
     await db.flush()  # materialize plan.id so the audit row can reference it
@@ -1203,11 +1207,16 @@ async def update_test_plan(
 ) -> TestPlan:
     plan = await get_plan_or_404(db, plan_id, for_update=True)
     updates = payload.model_dump(exclude_unset=True)
+    assignee_id = updates.get("assigned_to_id")
+    if assignee_id is not None and assignee_id != plan.assigned_to_id:
+        await _require_assignable(db, plan.project_id, assignee_id)
     # ``apply_model_updates`` refuses ``status``: that guard is for the
     # test-case lifecycle. A plan has no lifecycle service, so its status is
     # a plain field validated by ``TestPlanUpdate`` (S-D-1: every plan status
     # change used to end in a 500).
-    apply_model_updates(plan, {k: v for k, v in updates.items() if k != "status"})
+    fields = {k: v for k, v in updates.items() if k != "status"}
+    refuse_empty_values(TestPlan, fields)
+    apply_model_updates(plan, fields)
     if updates.get("status") is not None:
         plan.status = updates["status"]
     await audit_event(

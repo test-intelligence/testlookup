@@ -11,6 +11,7 @@ from app.services import defect_promotion_service as promotion
 from app.services import integration_probe_service as probes
 from app.services.jira_client import JiraUnavailable
 from tests.integration_world_fakes import Wire
+from tests.session_factory_fakes import use_sessions
 
 SPLUNK = {"splunk_enabled": True, "splunk_base_url": "https://splunk.example", "splunk_api_token": "tok"}
 
@@ -108,7 +109,7 @@ def jira(monkeypatch):
         calls.append(kwargs)
         return {"ticket_url": "https://jira.example/browse/QA-1"}
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", session)
+    use_sessions(monkeypatch, session)
     monkeypatch.setattr("app.services.defect_jira_service.resolve_jira_config", saved)
     monkeypatch.setattr("app.services.jira_client.env_jira_config", lambda: "environment config")
     monkeypatch.setattr("app.services.jira_client.create_jira_issue", create)

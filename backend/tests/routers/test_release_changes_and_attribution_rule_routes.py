@@ -157,10 +157,8 @@ async def test_a_gate_preview_records_nothing_and_an_evaluation_does(
     assert (mismatch.status_code, mismatch.json()["detail"]) == (409, "Release is outside the requested project")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: the release guard lets an administrator through unseen and evaluate_release_gate does not look the release "
-    "up: the verdict of an unknown one breaks PostgreSQL's foreign key, a 500 and not a 404"))
 async def test_a_release_nobody_has_is_not_evaluated(client, sessions):
+    """Nobody looked the release up for an administrator: the verdict broke the foreign key, a 500."""
     admin = await make_user(sessions, UserRole.ADMIN)
     answer = await client.post(f"{RELEASES}/{uuid.uuid4()}/gate/evaluate", headers=auth(admin))
     assert (answer.status_code, await _verdicts(sessions)) == (404, [])

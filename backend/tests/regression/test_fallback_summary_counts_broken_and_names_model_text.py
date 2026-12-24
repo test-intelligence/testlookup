@@ -51,6 +51,8 @@ async def test_broken_tests_are_counted_as_failing():
     summary, _ = await svc.build_fallback_summary_with_origin(_DB(_run(failed=2, broken=1), []), str(RUN))
 
     assert "completed with 3 failing tests at a 66.7% pass rate" in summary.executive_summary
+    assert summary.executive_panel["headline"] == "Build qa-6 — 3 failures detected"
+    assert summary.executive_panel["metrics"]["failed"] == 3
 
 
 @pytest.mark.asyncio

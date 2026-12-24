@@ -205,14 +205,15 @@ def test_no_stdlib_logger_is_called_with_keyword_fields():
                     and isinstance(node.func.value, ast.Name)
                     and node.func.value.id in stdlib_names):
                 continue
+            # ``**fields`` counts: two scheduled jobs failed on every run for one.
             bad = sorted(
-                k.arg for k in node.keywords
-                if k.arg is not None and k.arg not in _STDLIB_LOG_KWARGS
+                "**" if k.arg is None else f"{k.arg}=" for k in node.keywords
+                if k.arg not in _STDLIB_LOG_KWARGS
             )
             if bad:
                 offenders.append(
                     f"{path.name}:{node.lineno} "
-                    f"{node.func.value.id}.{node.func.attr}({', '.join(bad)}=)"
+                    f"{node.func.value.id}.{node.func.attr}({', '.join(bad)})"
                 )
 
     # Guard the guard: if the walk found no stdlib-logging modules at all it

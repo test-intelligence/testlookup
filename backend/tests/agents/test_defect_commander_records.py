@@ -30,14 +30,14 @@ PROJECT = str(uuid.UUID(int=7 << 99))
 @pytest.fixture
 async def world(monkeypatch):
     accept_str_uuids(monkeypatch)
-    text = {"title": "Checkout times out", "description": "d", "component": "checkout", "owner_team": "payments",
-            "labels": ["x"]}
+    ticket = {"title": "Checkout times out", "description": "d", "component": "checkout", "owner_team": "payments",
+              "labels": ["x"]}
 
     async def quiet(*_a, **_k):
         return None
 
     async def ticket_text(_self, _state, _cluster, _analyses):
-        return dict(text)
+        return dict(ticket)
 
     async def no_duplicate(**_k):
         return None, False
@@ -60,7 +60,7 @@ async def world(monkeypatch):
             db.add(FailureCluster(test_run_id=RUN, pipeline_run_id=PIPELINE, cluster_id="cl_001",
                                   label="Timeouts in checkout", size=1, member_test_ids=[str(CASE)]))
             await db.commit()
-        yield type("World", (), {"sessions": sessions, "text": text})
+        yield type("World", (), {"sessions": sessions, "ticket": ticket})
 
 
 async def run(**state):
@@ -77,7 +77,8 @@ async def rows(world, model):
 async def test_the_largest_cluster_becomes_one_open_defect_awaiting_review(world):
     out = await run()
     [defect] = await rows(world, Defect)
-    assert out["defect_promotion"]["defect_id"] == str(defect.id)
+    assert (out["defect_promotion"]["defect_id"], defect.ai_confidence_score) == (str(defect.id), 90)
+    assert defect.policy_evaluation["confidence_score"] == 90, "the approver reads how sure it is, not the risk"
     assert (str(defect.project_id), defect.test_case_id, defect.cluster_id) == (PROJECT, CASE, "cl_001")
     assert (defect.resolution_status, defect.approval_status) == ("OPEN", "pending_review")
     assert (defect.title, defect.owner_team, defect.failure_category) == (
@@ -93,12 +94,12 @@ async def test_a_cluster_whose_member_is_gone_still_gets_its_defect(world, membe
     async with world.sessions() as db:
         cluster = (await db.execute(select(FailureCluster))).scalar_one()
         out = await module.DefectCommander()._persist_defect(
-            test_run_id=str(RUN), project_id=PROJECT, analyses=[], dim_scores={}, composite=12.7, severity="LOW",
+            test_run_id=str(RUN), project_id=PROJECT, analyses=[], dim_scores={"diagnosis_conf": 12.4}, severity="LOW",
             jira_content={}, cluster=type("C", (), {"cluster_id": "cl_001", "label": cluster.label,
                                                     "member_test_ids": [member]}))
     [defect] = await rows(world, Defect)
     assert defect.id == out and defect.test_case_id is None
-    assert (defect.title, defect.ai_confidence_score) == ("Timeouts in checkout", 12)
+    assert (defect.title, defect.ai_confidence_score) == ("Timeouts in checkout", 88), "it stores the risk, 100 minus how sure"
 
 
 async def test_no_cluster_is_a_result_with_no_defect(world):
@@ -117,18 +118,14 @@ async def test_a_failed_promotion_is_a_failed_stage(world):
     assert stage.decision_log[-1]["chosen"] == "not_promoted"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: run() passes error=str(exc) to mark_stage_done, which reads an empty string as success; a "
-    "promotion that fails with TimeoutError() is recorded as completed"
-))
 async def test_a_promotion_that_times_out_is_a_failed_stage(world, monkeypatch):
     async def timeout(_self, _state):
         raise TimeoutError()
 
     monkeypatch.setattr(module.DefectCommander, "_promote", timeout)
-    await run()
+    assert (await run())["errors"] == ["TimeoutError"], "an error without text is named by its type"
     [stage] = await rows(world, AgentStageResult)
-    assert stage.status == "failed"
+    assert (stage.status, stage.error) == ("failed", "TimeoutError")
 
 
 async def test_a_lost_lease_is_not_recorded_as_a_failed_promotion(world, monkeypatch):
@@ -142,28 +139,43 @@ async def test_a_lost_lease_is_not_recorded_as_a_failed_promotion(world, monkeyp
     assert stage.status == "running", "the new holder owns this row"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: ticket text is capped at 500 characters (defect_promotion_service) but defects.title is "
-    "VARCHAR(255), so a longer model title makes PostgreSQL refuse the insert and the promotion fails"
-))
 async def test_the_saved_title_fits_its_column(world):
-    world.text["title"] = "t" * 300
+    world.ticket["title"] = "t" * 300
     await run()
     [defect] = await rows(world, Defect)
     assert len(defect.title) <= Defect.__table__.c.title.type.length
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: a detected duplicate is still inserted as a second OPEN defect for the same test case, which "
-    "ix_defects_test_case_open_unique refuses; re-running the stage on a run fails instead of naming the duplicate"
-))
 async def test_running_the_stage_again_reports_the_existing_defect(world, monkeypatch):
-    first = (await run())["defect_promotion"]["defect_id"]
+    made = (await run())["defect_promotion"]
+    first = made["defect_id"]
 
-    async def duplicate(**_k):
-        return first, True
+    async def not_again(_self, _state, _cluster, _analyses):
+        raise AssertionError("no ticket text is paid for when nothing will be created")
 
-    monkeypatch.setattr(module, "_find_duplicate_semantic", duplicate)
+    monkeypatch.setattr(module.DefectCommander, "_jira_content_for_state", not_again)
     out = await run()
-    assert out["errors"] == []
-    assert out["defect_promotion"]["duplicate_defect_id"] == first
+    promotion = out["defect_promotion"]
+    assert out["errors"] == [] and len(await rows(world, Defect)) == 1
+    assert (promotion["defect_id"], promotion["duplicate_defect_id"], promotion["duplicate_detected"]) == (
+        first, first, True)
+    assert (promotion["title"], promotion["approval_status"], promotion["requires_approval"]) == (
+        "Checkout times out", "pending_review", True)
+    assert (promotion["jira_ticket"], promotion["jira_blocked_reason"]) == (None, "duplicate_detected")
+    assert promotion["composite_score"] == made["composite_score"] > 0
+    [stage] = await rows(world, AgentStageResult)
+    assert stage.status == "completed" and stage.decision_log[-1]["chosen"] == "already_open"
+
+
+@pytest.mark.parametrize("change", [
+    {"resolution_status": "RESOLVED"}, {"test_case_id": uuid.UUID(int=6 << 99)},
+    {"resolution_status": "IN_PROGRESS", "project_id": uuid.UUID(int=8 << 99)},
+], ids=["closed", "another test", "another project"])
+async def test_a_defect_that_does_not_cover_this_cluster_does_not_stop_it(world, change):
+    saved = {"project_id": uuid.UUID(PROJECT), "test_case_id": CASE, "cluster_id": "cl_001", "title": "old",
+             "resolution_status": "OPEN", **change}
+    async with world.sessions() as db:
+        db.add(Defect(**saved))
+        await db.commit()
+    promotion = (await run())["defect_promotion"]
+    assert promotion["title"] == "Checkout times out" and len(await rows(world, Defect)) == 2

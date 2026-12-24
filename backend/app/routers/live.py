@@ -526,7 +526,11 @@ async def _authenticate_ws(
         await websocket.close(code=4400, reason="Malformed auth payload")
         return None
 
-    if msg.get("type") != "auth" or not isinstance(msg.get("token"), str):
+    if (
+        not isinstance(msg, dict)
+        or msg.get("type") != "auth"
+        or not isinstance(msg.get("token"), str)
+    ):
         await websocket.close(code=4400, reason="Expected {type:'auth',token:'...'}")
         return None
 
@@ -866,6 +870,8 @@ async def live_updates(websocket: WebSocket, project_id: str):
                 try:
                     msg = json.loads(data)
                 except json.JSONDecodeError:
+                    continue
+                if not isinstance(msg, dict):
                     continue
 
                 msg_type = msg.get("type")

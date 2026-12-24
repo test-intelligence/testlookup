@@ -564,6 +564,8 @@ async def test_flaky_scan_needs_oscillation_inside_the_window_and_the_project(
         "broken_flaky": [P, B, P, B, P, B],  # BROKEN counts as failing
         "regression": [P, P, P, P, F, F],  # one flip only
         "always_failing": [F, F, F, F, F, F],  # fail rate 1.0
+        "skipped_between": [S, F, S, F, S, F],  # fails whenever it runs: a skip is no result
+        "fails_two_ways": [P, F, B, F, B, F],  # failed, broken and back: broke once
         # the 10-row window keeps the 10 NEWEST rows: all FAILED. The older
         # alternating rows would make it flaky if the order were ascending.
         "window": [P, F, P, F, P] + [F] * 10,

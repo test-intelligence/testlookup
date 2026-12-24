@@ -154,11 +154,6 @@ async def test_a_cache_outage_costs_a_model_call_not_the_analysis(world):
     assert verdict["failure_category"] == "INFRASTRUCTURE" and world.classified == ["test_checkout"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="product bug: agent.py _store_analysis_cache keeps _classifier_outcome, so every reused verdict is "
-    "written to the decision log as another successful classifier call",
-)
 async def test_a_reused_verdict_is_not_counted_as_another_classifier_call(world):
     """``AnalysisAgent`` logs ``_classifier_outcome`` as one classifier call; none was made here."""
     assert (await triage("case-1"))["_classifier_outcome"] == "classified"
@@ -245,10 +240,6 @@ async def test_with_the_vector_store_down_too_the_rules_still_answer(no_model):
     assert (await triage())["analysis_engine"] == "rules"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: agent.py (777) keeps the rules engine's stand-in answer in both caches as if the model had given it, so the "
-    "same failure is told that the model is unavailable for another hour, and longer from the similarity cache, also when a "
-    "person asks for a new analysis"))
 async def test_an_answer_given_while_the_model_was_down_is_not_reused_when_it_is_back(no_model):
     assert (await triage("case-1"))["_routing"]["fallback_from"] == "llm"
     no_model.model_is_down = False

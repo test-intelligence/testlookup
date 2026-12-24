@@ -16,8 +16,7 @@ from app.services.notification_transitions import TransitionOrderPending
 from app.services.workflow_run_state import public_status
 from app.worker import tasks
 from tests.services.test_worker_ingest_failures import Fence
-from tests.worker_session_fakes import WorkerDb
-from tests.worker_task_fakes import LockRedis
+from tests.worker_task_fakes import LockRedis, TaskDb
 
 RUN, PROJECT = str(uuid.UUID(int=0x51)), str(uuid.UUID(int=0x52))
 
@@ -98,7 +97,7 @@ class BrokenRedis(LockRedis):
 
 @pytest.fixture
 def pipeline(monkeypatch):
-    db = WorkerDb(["agent_pipeline_runs"], monkeypatch)
+    db = TaskDb(["agent_pipeline_runs"], monkeypatch)
     box = SimpleNamespace(db=db, redis=BrokenRedis(), error=None, started=[], resumes=[], broker=None, activity=[])
 
     async def run(**kwargs: Any) -> dict[str, Any]:
@@ -162,10 +161,8 @@ def test_a_run_cancelled_during_its_failing_attempt_is_not_brought_back(pipeline
     assert pipeline.resumes == [] and pipeline.rows()[row].status == "failed"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: tasks.py _schedule_pipeline_retry commits retry_wait before it queues the resume. When the broker "
-    "refuses the resume nothing is queued and no sweep reads retry_wait rows, so the run stays in progress"))
 def test_a_run_whose_resume_could_not_be_queued_does_not_stay_in_progress(pipeline):
+    """Parked before its resume was queued, it waited for a message that was never sent."""
     row = pipeline.failed_attempt()
     pipeline.broker = ConnectionError("broker unavailable")
     assert tasks.run_agent_pipeline.apply(kwargs=ARGS).failed()

@@ -9,8 +9,7 @@ But it was audited ONLY there. A real override on the reference K3s install wrot
 had declared an event for exactly this all along::
 
     _spec("release.decision_overridden", "release", "release",
-          "Release decision for {entity_label} overridden to {recommendation}",
-          "attempt")
+          "Release decision for {entity_label} overridden to {recommendation}")
 
 Nothing emitted it. Eleven other routers record activity — including the review
 accept path, for a far less consequential act. A QA Lead reversing the product's
@@ -42,6 +41,7 @@ class TestTheCatalogEntryHasAProducer:
         assert "{recommendation}" in spec.summary_template, (
             "the template no longer interpolates the verdict the producer sends"
         )
+        assert spec.write_mode == "outcome", "an attempt is committed apart and outlives an override that fails"
 
     def test_it_carries_the_slot_the_template_interpolates(self):
         # The catalog template is "...overridden to {recommendation}", so a

@@ -16,7 +16,11 @@ from app.db.postgres import AsyncSessionLocal
 from app.models.agent_contracts import FlakySentinelAgentOutput, validate_agent_contract
 from app.models.postgres import TestCase, TestCaseHistory, TestRun, TestStatus
 from app.services.flaky_investigator import build_flaky_verdict, cluster_failures
-from app.services.flaky_signals import compute_intermittency_signals
+from app.services.flaky_signals import (
+    MIN_FLIPS_FOR_INTERMITTENCY,
+    RESULT_STATUSES,
+    compute_intermittency_signals,
+)
 from app.services.flaky_statistics import wilson_failure_confidence
 from app.services.ml.flaky_confidence import (
     FlakyConfidenceModel,
@@ -29,9 +33,10 @@ logger = structlog.get_logger("agents.flaky_sentinel")
 
 
 def _detect_flaky_onset(statuses: list) -> int | None:
-    """Index (oldest-first) of the first status flip that BEGINS a genuinely
+    """Index (oldest-first) of the first pass<->fail flip that BEGINS a genuinely
     oscillating region — a flip after which the history flips at least once
-    more.
+    more. FAILED and BROKEN are both failures: going from one to the other is
+    no flip.
 
     Returns ``None`` when there is no sustained oscillation. The previous
     "first flip wins" heuristic mislabelled a *single permanent transition* as
@@ -42,16 +47,9 @@ def _detect_flaky_onset(statuses: list) -> int | None:
     onset — the caller reports ``flaky_since = "unknown"`` and skips the
     build-diff lookup rather than pointing at the wrong build.
     """
-    n = len(statuses)
-    for i in range(1, n):
-        if statuses[i] == statuses[i - 1]:
-            continue
-        # A flip at i is a sustained-flakiness onset only if the suffix from i
-        # flips again (real oscillation), not a single permanent transition.
-        for j in range(i + 1, n):
-            if statuses[j] != statuses[j - 1]:
-                return i
-    return None
+    failed = [s in (TestStatus.FAILED, TestStatus.BROKEN) for s in statuses]
+    flips = [i for i in range(1, len(failed)) if failed[i] != failed[i - 1]]
+    return flips[0] if len(flips) >= MIN_FLIPS_FOR_INTERMITTENCY else None
 
 
 def _reconcile_recommendation(failure_rate: float, verdict: dict) -> str:
@@ -198,6 +196,8 @@ class FlakySentinelAgent(BaseAgent):
             .join(TestCase, TestCase.id == TestCaseHistory.test_case_id, isouter=True)
             .where(
                 TestCaseHistory.test_fingerprint == tc.test_fingerprint,
+                # A skipped run is no evidence, as in the quarantine's own figures.
+                TestCaseHistory.status.in_(RESULT_STATUSES),
                 TestRun.project_id == project_id,
             )
             .order_by(TestCaseHistory.created_at.desc())

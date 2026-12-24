@@ -197,6 +197,7 @@ async def build_fallback_summary_with_origin(
             "total_tests": run.total_tests or 0,
             "passed_tests": run.passed_tests or 0,
             "failed_tests": run.failed_tests or 0,
+            "broken_tests": run.broken_tests or 0,
             "skipped_tests": run.skipped_tests or 0,
             "pass_rate": run.pass_rate or 0.0,
         },

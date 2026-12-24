@@ -36,7 +36,7 @@ from typing import Any, Iterable, Mapping, Optional
 
 import structlog
 from pydantic import ValidationError
-from sqlalchemy import select, tuple_
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.agent_contracts import InvestigatorStructuredActionV1
@@ -50,6 +50,8 @@ from app.models.postgres import (
 )
 from app.services.agent_action_ledger_service import create_action_proposal
 from app.services.agent_action_types import ACTION_TYPES
+from app.services.defect_promotion_service import defect_from_run
+from app.services.defect_status import ACTIVE_STATUSES
 from app.services.evidence_sanitizer import sanitize_persistence_payload
 
 logger = structlog.get_logger("services.investigation_action_proposals")
@@ -174,6 +176,7 @@ async def _already_done(
     db: AsyncSession,
     *,
     project_id: uuid.UUID,
+    run_id: uuid.UUID,
     prepared: list[tuple[str, str, str, dict[str, Any]]],
 ) -> set[tuple[str, str]]:
     """D-8: the ``(action_type, target_id)`` pairs already done in the project
@@ -222,7 +225,8 @@ async def _already_done(
             select(Defect.cluster_id).where(
                 Defect.project_id == project_id,
                 Defect.cluster_id.in_(cluster_ids),
-                Defect.resolution_status == "OPEN",
+                defect_from_run(run_id),
+                Defect.resolution_status.in_(ACTIVE_STATUSES),
             )
         )
         done |= {("defect.promote", str(cid)) for cid in rows.scalars().all()}
@@ -233,12 +237,14 @@ async def _supersede(
     db: AsyncSession,
     *,
     project_id: uuid.UUID,
+    run_id: uuid.UUID,
     pipeline_run_id: uuid.UUID,
     targets: list[tuple[str, str, str]],
     now: datetime,
 ) -> int:
     """D-10: older PENDING rows of the same (project, type, target) from
-    another pipeline → ``rejected`` / ``superseded``. ONE locking statement;
+    another pipeline → ``rejected`` / ``superseded``. A cluster is the same
+    target only within its run: its id is an ordinal. ONE locking statement;
     the rows are locked before they change (the PATCH locks only the ledger
     row, so the order cannot cycle with finalize's run → investigation →
     ledger)."""
@@ -255,6 +261,10 @@ async def _supersede(
                     AgentActionLedger.target_type,
                     AgentActionLedger.target_id,
                 ).in_(targets),
+                or_(
+                    AgentActionLedger.action_type != "defect.promote",
+                    AgentActionLedger.test_run_id == run_id,
+                ),
                 AgentActionLedger.pipeline_run_id.is_distinct_from(pipeline_run_id),
             )
             .with_for_update()
@@ -299,11 +309,12 @@ async def persist_investigation_proposals(
     ]
     if not prepared:
         return []
-    done = await _already_done(db, project_id=project_id, prepared=prepared)
+    done = await _already_done(db, project_id=project_id, run_id=investigation.run_id, prepared=prepared)
     remaining = [item for item in prepared if (item[0], item[2]) not in done]
     superseded = await _supersede(
         db,
         project_id=project_id,
+        run_id=investigation.run_id,
         pipeline_run_id=pipeline_id,
         targets=sorted({(kind, target_type, target_id) for kind, target_type, target_id, _p in remaining}),
         now=now or datetime.now(timezone.utc),

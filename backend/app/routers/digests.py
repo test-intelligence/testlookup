@@ -18,6 +18,7 @@ from app.models.schemas import (
 )
 from app.services import digest_scope_service
 from app.services.digest_scope_service import DigestScopeError, decorate_subscriptions
+from app.services.partial_updates import refuse_empty_values
 
 logger = logging.getLogger("routers.digests")
 
@@ -232,6 +233,8 @@ async def update_subscription(
         # its snapshot through other edits, so it still says "View deleted".
         if "saved_view_id" in update_data or merged["saved_view_id"] is not None:
             update_data["saved_view_name"] = saved_view_name
+
+    refuse_empty_values(DigestSubscription, update_data)
 
     # Recalculate next_delivery_at if schedule changes
     if "schedule" in update_data:

@@ -175,6 +175,7 @@ class TestSeededReferenceInstallShapes:
             ("stable_regression", "pffff", "broken for four straight runs — a bug, not a flake"),
             ("new_regression", "ppppf", "first failure in the latest run — a fresh break"),
             ("fixed_test", "ffppp", "was broken, now green — a fix, not a flake"),
+            ("skipped_between", "fsfsp", "failed each time it ran until it was fixed; a skip is no result"),
         ],
     )
     async def test_single_transition_is_never_flaky(self, session, name, pattern, reason):
@@ -185,7 +186,7 @@ class TestSeededReferenceInstallShapes:
         )
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("pattern", ["pfpfp", "ppeep", "pffpp", "fppfp"])
+    @pytest.mark.parametrize("pattern", ["pfpfp", "ppeep", "pffpp", "fppfp", "psfsp"])
     async def test_tests_that_recover_after_failing_are_flaky(self, session, pattern):
         """The fix must not throw away real flakes: >=2 flips still counts.
 

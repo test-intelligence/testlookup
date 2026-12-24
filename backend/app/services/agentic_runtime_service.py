@@ -390,7 +390,10 @@ def _child_findings_and_evidence(
             if isinstance(raw_evidence, dict):
                 kind = _safe_text(raw_evidence.get("type") or raw_evidence.get("kind"), limit=80, fallback="observation")
                 label = _safe_text(raw_evidence.get("label") or raw_evidence.get("id"), limit=200, fallback=f"Evidence {evidence_index + 1}")
-                description_raw = raw_evidence.get("description") or raw_evidence.get("statement") or raw_evidence.get("value") or raw_evidence
+                description_raw = next(
+                    (raw_evidence[key] for key in ("description", "statement", "detail", "value") if raw_evidence.get(key)),
+                    raw_evidence,
+                )
             else:
                 kind = "observation"
                 label = f"Evidence {evidence_index + 1}"

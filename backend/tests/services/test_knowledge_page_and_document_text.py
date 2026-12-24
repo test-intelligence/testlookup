@@ -247,9 +247,6 @@ async def test_an_old_text_file_is_still_readable(read):
     assert (await read("regeln.txt", "Größe: 50".encode("latin-1"))).raw_text == "Größe: 50"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: _extract_plaintext decodes with 'utf-8' first, which accepts a byte order mark, so the "
-    "'utf-8-sig' step never runs and the mark stays in front of the first heading"))
 async def test_the_mark_windows_editors_put_first_is_not_part_of_the_text(read):
     """With it in front, ``## Limits`` is no heading to the chunker and the rules under it lose their title."""
     assert (await read("limits.md", "## Limits\n50 items".encode("utf-8-sig"))).raw_text == "## Limits\n50 items"

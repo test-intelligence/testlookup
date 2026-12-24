@@ -138,6 +138,10 @@ def _build_blocks(
         fields.append(
             {"type": "mrkdwn", "text": f"*Failed*\n{slack_escape(metadata['failed_tests'])}"}
         )
+    if metadata.get("broken_tests"):
+        fields.append(
+            {"type": "mrkdwn", "text": f"*Broken*\n{slack_escape(metadata['broken_tests'])}"}
+        )
 
     if fields:
         # Slack supports max 10 fields per section; chunk if needed

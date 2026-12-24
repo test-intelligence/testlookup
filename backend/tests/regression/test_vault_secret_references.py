@@ -143,3 +143,23 @@ def test_health_reports_host_and_login_never_a_token(fake, monkeypatch):
     assert not bad["healthy"] and "403" in bad["message"]
     monkeypatch.setattr(vault.settings, "SECRET_PROVIDER_VAULT_ADDR", "")
     assert asyncio.run(vault.health())["message"].startswith("Not configured")
+
+
+@pytest.mark.parametrize("page", ["<html>Sign in</html>", "[]", "null"], ids=["a page", "a list", "nothing"])
+@pytest.mark.parametrize("method", ["token", "approle"])
+def test_a_sign_in_page_in_front_of_vault_is_neither_a_value_nor_healthy(fake, monkeypatch, page, method):
+    """Such a page comes with status 200: reading a secret raised, and the admin card said "Healthy"."""
+    transport = httpx.MockTransport(lambda _request: httpx.Response(200, text=page))
+    routed = vault.httpx.AsyncClient
+
+    class Gateway(routed):  # type: ignore[misc, valid-type]
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self._transport = transport
+
+    monkeypatch.setattr(vault.httpx, "AsyncClient", Gateway)
+    monkeypatch.setattr(vault.settings, "SECRET_PROVIDER_VAULT_AUTH", method)
+    assert asyncio.run(vault.read("vault:testlookup/jira#api_token")) is None
+    health = asyncio.run(vault.health())
+    assert health["healthy"] is False
+    assert health["message"].startswith("The address answered" if method == "token" else "Vault login failed")

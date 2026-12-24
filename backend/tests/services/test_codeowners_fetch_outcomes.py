@@ -136,9 +136,6 @@ async def test_the_token_does_not_leave_when_the_request_may_not_be_made(repo, m
     assert repo.asked == []
 
 
-@pytest.mark.xfail(strict=True, raises=ValueError, reason=(
-    "product bug: codeowners_service.fetch_codeowners_text parses a 200 answer outside its try, so a GitHub server "
-    "behind a sign-in page (HTML, status 200) makes the import a 500 instead of a reason"))
 async def test_a_sign_in_page_instead_of_the_api_is_a_reason_not_a_crash(repo):
     repo.answer = lambda _place: httpx.Response(200, html="<html><title>Sign in</title></html>")
 

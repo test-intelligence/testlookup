@@ -16,7 +16,6 @@ import pytest
 from sqlalchemy import select, update
 
 from app.agents import ingestion_agent
-from app.db import postgres as pg
 from app.models.postgres import AIEvalBaseline, AIEvalDataset, AIEvalGateRun, AIEvalRun, TestAttachment
 from app.models.postgres import TestCase as CaseRow
 from app.models.postgres import TestRun as RunRow
@@ -31,6 +30,7 @@ from app.services.runs_service import get_test_steps_tree
 from app.services.tier_comparison_service import score_output
 from tests.agents.agent_sqlite import accept_str_uuids, sqlite_sessions
 from tests.regression.test_observed_performance import FakeRedis as PerformanceRedis
+from tests.session_factory_fakes import use_sessions
 
 # ── a smaller model's answer against the label ───────────────────────────────
 
@@ -87,7 +87,7 @@ async def test_a_reply_without_an_answer_leaves_the_draft_read_from_the_headings
 
 async def test_a_prompt_attestation_leaves_its_gate_run_on_record(monkeypatch):
     async with sqlite_sessions(AIEvalBaseline, AIEvalDataset, AIEvalGateRun, AIEvalRun) as maker:
-        monkeypatch.setattr(pg, "AsyncSessionLocal", maker)
+        use_sessions(monkeypatch, maker)
 
         result = await prompt_registry._online_gate_result("change-7")
 
@@ -135,7 +135,7 @@ async def run(monkeypatch):
     accept_str_uuids(monkeypatch)
     run_id = uuid.uuid4()
     async with sqlite_sessions(CaseRow, RunRow) as maker:
-        monkeypatch.setattr(pg, "AsyncSessionLocal", maker)
+        use_sessions(monkeypatch, maker)
         monkeypatch.setattr(ingestion_agent, "AsyncSessionLocal", maker)
         async with maker() as db:
             db.add(RunRow(id=run_id, project_id=uuid.uuid4(), build_number="42", status="FAILED", total_tests=3,
@@ -174,7 +174,7 @@ async def test_a_check_that_could_not_look_says_so_and_one_with_nothing_to_compa
     def refuse():
         raise ConnectionError("host db-7 is down")
 
-    monkeypatch.setattr(pg, "AsyncSessionLocal", refuse)
+    use_sessions(monkeypatch, refuse)
     flag = await detect_run_input_drift(run.state)
     assert (flag["code"], flag["severity"]) == ("run_input_drift_unverified", "warning")
     assert "ConnectionError" in flag["detail"] and "db-7" not in flag["detail"]

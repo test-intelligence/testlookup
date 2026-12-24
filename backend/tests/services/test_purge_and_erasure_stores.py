@@ -161,7 +161,9 @@ class Reports(_FakeCollection):
         found = [doc for doc in self.documents if all(doc.get(key) == value for key, value in query.items())]
 
         async def to_list(length=None):
-            return found[:length]
+            batch = found[:length]
+            del found[:length]
+            return batch
 
         return SimpleNamespace(to_list=to_list)
 
@@ -212,18 +214,12 @@ def test_the_pipelines_report_cites_captured_evidence_by_its_type_and_id():
     assert [(ref["id"], ref["evidence_id"]) for ref in cited] == [(str(artifact), "e" * 64)]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG retention_service.py:1029 - a pipeline report cites evidence as {'type': 'artifact', 'id': ...}; the purge "
-    "looks for artifact_id, evidence_id (a hash there) and evidence_ids only, so it deletes what the report cites"))
 async def test_evidence_that_the_pipelines_own_report_cites_outlives_its_window(stores):
     artifact = uuid.uuid4()
 
     assert await _evidence_deleted(stores, [artifact], _pipeline_report(artifact)) == set()
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG retention_service.py:1022-1026 - the scan stops at 500 cited artifacts or 100 000 report nodes and the "
-    "purge then deletes the cited evidence that it did not get to"))
 @pytest.mark.parametrize("many", ["cited artifacts", "large newer reports"])
 async def test_cited_evidence_is_kept_however_much_the_reports_hold(stores, many):
     if many == "cited artifacts":

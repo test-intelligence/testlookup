@@ -87,7 +87,7 @@ class TestTheListItselfIsUntouched:
     def test_entries_are_not_filtered_by_flips(self):
         src = inspect.getsource(coach.refresh_flaky_coach)
         assert not re.search(
-            r"_count_flips\(statuses\)\s*<\s*_MIN_FLIPS_FOR_QUARANTINE:\s*\n\s*continue",
+            r"count_flips\(statuses\)\s*<\s*_MIN_FLIPS_FOR_QUARANTINE:\s*\n\s*continue",
             src,
         ), (
             "entries are being dropped from the coach list; FLK-P1 surfaces "

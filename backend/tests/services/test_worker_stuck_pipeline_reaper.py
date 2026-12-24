@@ -18,13 +18,14 @@ from app.models.postgres import AgentPipelineRun
 from app.services.pipeline_budget_service import reserve_stage_in_metadata
 from app.services.workflow_run_state import public_status
 from app.worker import tasks
-from tests.worker_session_fakes import WorkerDb
+from tests.session_factory_fakes import use_sessions
+from tests.worker_task_fakes import TaskDb
 
 
 @pytest.fixture
 def world(monkeypatch):
     """A database of pipeline runs and a broker that records (or refuses) each queued resume."""
-    db = WorkerDb(["agent_pipeline_runs"], monkeypatch)
+    db = TaskDb(["agent_pipeline_runs"], monkeypatch)
     box = SimpleNamespace(db=db, resumes=[], refuse=set(), investigator=None)
 
     async def investigations() -> dict[str, int]:
@@ -32,7 +33,7 @@ def world(monkeypatch):
             raise box.investigator
         return {"checked": 2, "reaped": 1}
 
-    def queue(*, kwargs: dict[str, Any], countdown: int, queue: str) -> None:
+    def queue(*, kwargs: dict[str, Any], queue: str, countdown: int = 0) -> None:
         if kwargs["pipeline_run_id"] in box.refuse:
             raise ConnectionError("broker unavailable")
         box.resumes.append((kwargs["pipeline_run_id"], kwargs["expected_attempt"], countdown, queue))
@@ -131,19 +132,17 @@ def test_a_sweep_that_cannot_commit_reports_it_and_leaves_every_run_for_the_next
 
     run = world.add()
     with monkeypatch.context() as broken:
-        broken.setattr("app.db.postgres.AsyncSessionLocal", async_sessionmaker(
-            world.db.engine, class_=CommitFails, expire_on_commit=False, autoflush=False))
+        use_sessions(broken, async_sessionmaker(world.db.engine, class_=CommitFails, expire_on_commit=False, autoflush=False))
         assert tasks.reap_stuck_agent_pipelines.run()["errors"] == 1
     row = world.rows()[run]
     assert (row.status, row.fencing_token, row.next_retry_at) == ("running", "old-holder", None)
     assert tasks.reap_stuck_agent_pipelines.run()["reaped_to_retry"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: tasks.py reap_stuck_agent_pipelines moves the row to retry_wait before it queues the resume. When the "
-    "broker refuses, the row is committed as retry_wait with nothing queued, and no sweep reads retry_wait rows"))
-def test_a_run_whose_resume_could_not_be_queued_is_not_forgotten(world):
-    run = world.add(started_at=_ago(hours=3))
+@pytest.mark.parametrize("ran_for", [{"hours": 3}, {"minutes": 2}], ids=["for hours", "for two minutes"])
+def test_a_run_whose_resume_could_not_be_queued_is_not_forgotten(ran_for, world):
+    """It was parked before its resume was queued; with the broker down it read as in progress for good."""
+    run = world.add(started_at=_ago(**ran_for))
     world.refuse = {run}
     tasks.reap_stuck_agent_pipelines.run()
     world.refuse = set()
@@ -152,13 +151,46 @@ def test_a_run_whose_resume_could_not_be_queued_is_not_forgotten(world):
     assert resumed or public_status(world.rows()[run].status) == "failed", "the broker is back, and the run is still 'in progress'"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: tasks.py reap_stuck_agent_pipelines does not read cancel_requested. A run cancelled while its worker "
-    "was dying is parked in retry_wait; its resume is then refused because it was cancelled, so it stays "
-    "'in_progress' until somebody cancels it a second time"))
 def test_a_cancelled_run_whose_worker_died_ends_as_cancelled(world):
+    """It was parked for a retry that is refused because it was cancelled, so it read as in progress for good."""
     run = world.add(cancel_requested=True)
     tasks.reap_stuck_agent_pipelines.run()
     row = world.rows()[run]
     assert public_status(row.status) == "failed" and row.error.startswith("cancelled:")
     assert world.resumes == []
+
+
+# ── a retry nobody started ───────────────────────────────────────────────────
+
+
+def test_a_retry_whose_message_got_lost_is_queued_again(world):
+    """Nothing read a waiting run: without its message it was 'in progress' until somebody cancelled it."""
+    lost = world.add(status="retry_wait", attempt=2, next_retry_at=_ago(minutes=11), lease_expires_at=None)
+    world.add(status="retry_wait", next_retry_at=_ago(minutes=9), lease_expires_at=None)
+    assert tasks.reap_stuck_agent_pipelines.run()["reaped_to_retry"] == 1
+    assert [(run, attempt, queue) for run, attempt, _, queue in world.resumes] == [(lost, 3, "ai_analysis")]
+    row = world.rows()[lost]
+    assert row.status == "retry_wait" and row.next_retry_at > _ago(minutes=1)
+    assert tasks.reap_stuck_agent_pipelines.run()["reaped_to_retry"] == 0, "it has its message, and time to be taken"
+
+
+@pytest.mark.parametrize(("fields", "error"), [
+    ({"started_at": _ago(hours=25)}, "The retry due at 2"), ({"cancel_requested": True}, "cancelled: by request"),
+], ids=["a day old", "cancelled"])
+def test_a_lost_retry_that_is_old_or_was_cancelled_ends(fields, error, world):
+    run = world.add(status="retry_wait", next_retry_at=_ago(minutes=30), lease_expires_at=None, **fields)
+    result = tasks.reap_stuck_agent_pipelines.run()
+    assert (result["reaped_to_retry"], result["reaped_to_failed"], result["errors"]) == (0, 1, 0)
+    row = world.rows()[run]
+    assert (row.status, row.next_retry_at) == ("failed", None) and row.error.startswith(error)
+    assert row.completed_at is not None and world.resumes == []
+
+
+def test_a_lost_retry_that_cannot_be_queued_yet_does_not_stop_the_others(world):
+    first, second = (world.add(status="retry_wait", next_retry_at=_ago(minutes=30), lease_expires_at=None) for _ in range(2))
+    world.refuse = {first}
+    result = tasks.reap_stuck_agent_pipelines.run()
+    assert (result["reaped_to_retry"], result["errors"]) == (1, 1)
+    world.refuse = set()
+    tasks.reap_stuck_agent_pipelines.run()
+    assert [run for run, *_ in world.resumes] == [second, first]

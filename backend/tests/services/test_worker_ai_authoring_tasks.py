@@ -82,11 +82,8 @@ def test_no_case_is_written_in_the_name_of_a_deleted_author(world):
     assert world.db.all(ManagedTestCase) == [] and world.db.all(AuditRow) == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: generate_test_cases_tool answers {'error': ..., 'test_cases': []} when the model call fails and "
-    "tasks.py generate_ai_test_cases_task ignores the error: the task succeeds with saved=0, is not retried, and the "
-    "person who was told 'will be saved as drafts' never learns that nothing was generated"))
 def test_a_model_that_did_not_answer_is_not_a_finished_generation(world):
+    """The task ended as a success with 0 cases, and nobody learned that nothing was written."""
     world.answers = [ConnectionError("model down")] * 2
     outcome = _generate(world)
     assert outcome.failed() or outcome.result.get("error")

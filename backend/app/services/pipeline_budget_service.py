@@ -344,8 +344,8 @@ def queue_stage_settlement(
     except (TypeError, ValueError, OverflowError):
         return "budget_ledger_invalid"
     pending = metadata.get("pending_settlements")
-    if not isinstance(pending, dict):
-        pending = {}
+    # A copy, never the stored object: see retry_pending_stage_settlements.
+    pending = dict(pending) if isinstance(pending, dict) else {}
     if reservation_id in pending:
         return "budget_settlement_pending"
     pending[reservation_id] = {
@@ -367,10 +367,16 @@ def retry_pending_stage_settlements(
     *,
     reservation_id: str | None = None,
 ) -> dict[str, str]:
-    """Retry pending receipts in-memory; caller owns durable commit."""
+    """Retry pending receipts in-memory; caller owns durable commit.
+
+    Replaces what it changes in ``metadata`` and never edits a nested object:
+    the caller holds a shallow copy of a JSON column, and SQLAlchemy writes the
+    column only when it differs from the value it loaded.
+    """
     pending = metadata.get("pending_settlements")
     if not isinstance(pending, dict):
         return {}
+    pending = dict(pending)
     results: dict[str, str] = {}
     for rid, receipt in list(pending.items()):
         if reservation_id is not None and rid != reservation_id:
@@ -378,7 +384,8 @@ def retry_pending_stage_settlements(
         if not isinstance(receipt, dict):
             results[rid] = "budget_ledger_invalid"
             continue
-        receipt["settlement_attempts"] = int(receipt.get("settlement_attempts") or 0) + 1
+        receipt = {**receipt, "settlement_attempts": int(receipt.get("settlement_attempts") or 0) + 1}
+        pending[rid] = receipt
         reason = settle_stage_in_metadata(
             metadata,
             reservation_id=rid,
@@ -395,10 +402,13 @@ def retry_pending_stage_settlements(
     if any(value not in ("settled", "budget_overrun", "budget_reservation_missing") for value in results.values()):
         spend = metadata.get("budget_spend")
         if isinstance(spend, dict):
-            reasons = spend.setdefault("budget_stop_reasons", [])
+            reasons = spend.get("budget_stop_reasons")
+            reasons = list(reasons) if isinstance(reasons, list) else []
             if "budget_settlement_failed" not in reasons:
                 reasons.append("budget_settlement_failed")
+            metadata["budget_spend"] = {**spend, "budget_stop_reasons": reasons}
     return results
+
 
 def settle_stage_in_metadata(
     metadata: dict[str, Any],

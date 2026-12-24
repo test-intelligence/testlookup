@@ -57,6 +57,7 @@ from app.models.agent_contracts import (
     InvestigatorSynthesisOutput,
     validate_agent_contract,
 )
+from app.services.llm_cost_reservation import refused_before_send
 from app.services.llm_pricing import TokenUsage, estimate_cost, extract_token_usage
 from app.services.resilience import estimate_token_count
 from app.services.evidence_sanitizer import sanitize_persistence_payload
@@ -332,6 +333,7 @@ class SynthesisAgent(BaseAgent):
             self.logger.debug(
                 "synthesis_llm_narrative_failed", error_type=type(exc).__name__
             )
+            attempted = attempted and not refused_before_send(exc)
             if attempted and reservation is not None:
                 prompt_tokens = estimate_token_count(prompt)
                 usage = TokenUsage(

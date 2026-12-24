@@ -171,7 +171,7 @@ async def test_only_solved_failures_with_a_known_cause_become_training_examples(
     answered = [(solved,)]
 
     class Database:
-        """Answers "which failures were solved": the real query cannot run yet (a reported bug, xfail elsewhere)."""
+        """Answers "which failures were solved" (test_training_pipeline_and_exporter.py runs the real query)."""
 
         async def __aenter__(self):
             return self

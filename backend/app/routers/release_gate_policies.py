@@ -36,6 +36,7 @@ from app.models.schemas import (
     RuleEvaluationResponse,
 )
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.partial_updates import refuse_empty_values
 
 logger = logging.getLogger("routers.release_gate_policies")
 
@@ -402,7 +403,8 @@ async def update_policy(
         )
 
     update_data = payload.model_dump(exclude_unset=True)
-    if "rules" in update_data and update_data["rules"] is not None:
+    refuse_empty_values(ReleaseGatePolicy, update_data)
+    if "rules" in update_data:
         doc = PolicyDocument(**update_data["rules"]) if isinstance(update_data["rules"], dict) else update_data["rules"]
         _validate_policy_document(doc)
         update_data["rules"] = doc.model_dump() if hasattr(doc, "model_dump") else doc
@@ -795,6 +797,15 @@ def _validate_policy_document(doc: PolicyDocument) -> None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="go_threshold must be less than no_go_threshold",
+        )
+
+    # A run takes the first band it reaches, from green down: with a green edge
+    # below the yellow one, a 60 % run would be a GO.
+    bands = doc.pass_rate_bands
+    if not bands.orange_min < bands.yellow_min < bands.green_min:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Pass-rate bands must be strictly increasing (orange < yellow < green)",
         )
 
     # Dimension weights should sum to approximately 1.0

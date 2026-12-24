@@ -203,7 +203,7 @@ class TrainingDataExporter:
         # Cross-reference with resolved defects in PostgreSQL
         async with AsyncSessionLocal() as pg_db:
             resolved_ids_result = await pg_db.execute(
-                select(Defect.test_case_id.cast(str))
+                select(Defect.test_case_id)
                 .join(TestCase, TestCase.id == Defect.test_case_id)
                 .where(Defect.resolution_status == "RESOLVED", training_allows_case())
             )
@@ -279,6 +279,7 @@ class TrainingDataExporter:
 
             # Positive pairs within same category
             random.shuffle(items)
+            first_pair = len(examples)
             for i in range(min(len(items) - 1, 100)):
                 examples.append({
                     "anchor": items[i]["text"],
@@ -292,7 +293,7 @@ class TrainingDataExporter:
             if other_cats:
                 neg_cat = random.choice(other_cats)
                 neg_pool = by_category[neg_cat]
-                for ex in examples[-100:]:
+                for ex in examples[first_pair:]:  # this category's pairs only
                     ex["negative"] = random.choice(neg_pool)["text"]
 
         # Prune examples without negatives

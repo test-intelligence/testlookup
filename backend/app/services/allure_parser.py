@@ -303,15 +303,20 @@ def parse_allure_zip_with_timings(
     files: dict[str, bytes],
     test_run_id: str,
     s3_prefix: str = "uploads",
+    unreadable: Optional[list[str]] = None,
 ) -> Tuple[list[dict], ReportTimings]:
-    """The results of :func:`parse_allure_zip` plus the suite fixture timing its containers state."""
-    return _parse_zip(files, test_run_id, s3_prefix)
+    """The results of :func:`parse_allure_zip` plus the suite fixture timing its containers state.
+
+    ``unreadable``, when given, receives the names of the result files that are cut off or damaged.
+    """
+    return _parse_zip(files, test_run_id, s3_prefix, unreadable)
 
 
 def _parse_zip(
     files: dict[str, bytes],
     test_run_id: str,
     s3_prefix: str,
+    unreadable: Optional[list[str]] = None,
 ) -> Tuple[list[dict], ReportTimings]:
     parsed: list[dict] = []
     containers: list[dict] = []
@@ -320,9 +325,11 @@ def _parse_zip(
         base = posixpath.basename(name).lower()
         try:
             doc = json.loads(raw.decode("utf-8", errors="replace"))
-        except (json.JSONDecodeError, ValueError):
-            continue  # one corrupt entry must not fail the whole upload
+        except ValueError:
+            doc = None  # one corrupt entry must not fail the whole upload
         if not isinstance(doc, dict):
+            if unreadable is not None and base.endswith("-result.json"):
+                unreadable.append(name)
             continue
         if base.endswith("-result.json"):
             s3_key = f"{s3_prefix}/{test_run_id}/{posixpath.basename(name)}"

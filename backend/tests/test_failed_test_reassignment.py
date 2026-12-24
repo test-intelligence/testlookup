@@ -69,14 +69,15 @@ def record(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_reassign_rejects_non_qa_lead_actor():
+@pytest.mark.parametrize("status", [TestStatus.FAILED.value, TestStatus.PASSED.value])
+async def test_reassign_rejects_non_qa_lead_actor(status):
     """A QA_ENGINEER trying to reassign gets 403, even if they're a member
-    of the project."""
+    of the project, and whatever the test's status is."""
     from app.services.failed_test_reassignment_service import (
         ReassignmentError, reassign_failure,
     )
 
-    tc = _test_case()
+    tc = _test_case(status=status)
     actor = _user(role=UserRole.QA_ENGINEER.value)
     project_id = uuid.uuid4()
 
@@ -104,7 +105,11 @@ async def test_reassign_rejects_passed_status():
     actor = _user(role=UserRole.QA_LEAD.value)
 
     db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[_scalar(tc)])
+    db.execute = AsyncMock(side_effect=[
+        _scalar(tc),                              # SELECT TestCase
+        _scalar(uuid.uuid4()),                     # TestRun.project_id
+        _scalar(UserRole.QA_LEAD.value),          # actor's ProjectMember.role
+    ])
 
     with pytest.raises(ReassignmentError) as exc:
         await reassign_failure(db, tc.id, uuid.uuid4(), actor)

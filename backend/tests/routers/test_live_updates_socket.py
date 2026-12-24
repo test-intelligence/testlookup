@@ -134,11 +134,6 @@ async def test_a_bad_first_message_is_closed_before_anything_is_sent(world, hell
     assert socket.closed[0] == 4400 and socket.sent == [] and world.audits == []
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AttributeError,
-    reason="a first message that is valid JSON but not an object raises in _authenticate_ws: an anonymous client "
-    "gets an unhandled server error instead of close code 4400",
-)
 async def test_a_first_message_that_is_not_an_object_is_closed_too(world):
     socket = await _serve(world, "[]")
     assert socket.closed[0] == 4400
@@ -151,7 +146,7 @@ async def test_a_refused_sign_in_closes_with_its_reason(world):
 
 
 async def test_ping_is_answered_and_noise_is_ignored(world):
-    socket = await _serve(world, HELLO, "{oops", {"type": "unknown"}, {"type": "ping"})
+    socket = await _serve(world, HELLO, "{oops", "[]", "7", {"type": "unknown"}, {"type": "ping"})
     assert socket.types() == ["connected", "initial_state", "pong"]
 
 

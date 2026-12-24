@@ -51,11 +51,17 @@ def slo_url() -> str:
 
 
 def _raw_query_params(raw_query: str) -> dict[str, str]:
-    """name -> the value AS RECEIVED (still URL-encoded); the first occurrence wins."""
+    """name -> the value AS RECEIVED (still URL-encoded); ``ValueError`` when a name comes twice.
+
+    The signature covers one value of each. With two, its check and the route could each read a different one.
+    """
     out: dict[str, str] = {}
     for part in raw_query.split("&"):
         name, _, value = part.partition("=")
-        if name and name not in out:
+        name = unquote_plus(name)
+        if name in out:
+            raise ValueError(f"{name} is sent twice")
+        if name:
             out[name] = value
     return out
 

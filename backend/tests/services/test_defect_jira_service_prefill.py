@@ -165,21 +165,31 @@ async def test_a_defect_whose_evidence_is_gone_is_filed_from_its_own_text(maker)
     assert prefill["occurrences"]["failing_runs"] == 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="cluster ids are positional labels (cl_001, cl_002) repeated in every run, but build_prefill looks one up "
-    "by id across the whole project and takes the newest: an older defect is filed with a later run's failure",
-)
-async def test_a_cluster_defect_is_not_filed_with_a_later_runs_cluster_of_the_same_number(maker):
+@pytest.mark.parametrize("known_by", ["source_run_id", "requested_run_id", "test_case"])
+async def test_a_cluster_defect_is_filed_with_its_own_runs_cluster_not_a_later_one(maker, known_by):
+    """Every run numbers its clusters from cl_001, so the id alone names a later failure too."""
     pid = await add_project(maker)
-    old = await add_run(maker, pid, {"a": ("FAILED", "x")})
+    old = await add_run(maker, pid, {"a": ("PASSED", None)})  # no failing test left: only the cluster has evidence
     await _cluster(maker, old, "Gateway timeout")
-    signature = svc.cluster_signature("Gateway timeout")
-    defect = await _defect(maker, pid, cluster_id="cl_001", title="Gateway timeout", signature_fingerprint=signature)
+    by = ({"test_case_id": await _case_id(maker, old)} if known_by == "test_case"
+          else {"policy_evaluation": {known_by: str(old)}})
+    defect = await _defect(maker, pid, cluster_id="cl_001", title="Payments are down", **by)
     later = await add_run(maker, pid, {"b": ("FAILED", "y")}, minutes=60)
     await _cluster(maker, later, "Null pointer in search", minutes=60)
     prefill = await _prefill_defect(maker, defect)
-    assert "Null pointer" not in f"{prefill['description']} {prefill['error_message']}"
+    assert prefill["error_message"] == "Gateway timeout: stack"
+    assert prefill["deep_link"] == f"https://tl.example/runs/{old}"
+    assert "Null pointer" not in str(prefill)
+
+
+async def test_a_cluster_defect_of_no_known_run_is_filed_from_its_own_text(maker):
+    pid = await add_project(maker)
+    defect = await _defect(maker, pid, cluster_id="cl_001", signature_fingerprint="s" * 64, description="Reviewed",
+                           policy_evaluation={"source_run_id": "not-an-id"})
+    later = await add_run(maker, pid, {"b": ("FAILED", "y")})
+    await _cluster(maker, later, "Null pointer in search")
+    prefill = await _prefill_defect(maker, defect)
+    assert prefill["description"] == "Reviewed" and prefill["error_message"] is None
 
 
 # ── closed in Jira, still failing here? ──────────────────────────────────────

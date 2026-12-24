@@ -1647,14 +1647,16 @@ async def get_run_summary(
     """
     from app.db.mongo import Collections, get_mongo_db
 
+    try:  # the run check answers 400 to everyone but an administrator
+        run_uuid = uuid.UUID(run_id)
+    except ValueError as exc:
+        raise HTTPException(400, detail="Invalid run ID") from exc
+
     mongo_db = get_mongo_db()
 
     doc = await mongo_db[Collections.RUN_SUMMARIES].find_one({"test_run_id": run_id})
     if not doc:
-        try:
-            doc = await mongo_db[Collections.RUN_SUMMARIES].find_one({"test_run_id": uuid.UUID(run_id)})
-        except ValueError:
-            doc = None
+        doc = await mongo_db[Collections.RUN_SUMMARIES].find_one({"test_run_id": run_uuid})
     if doc:
         doc.pop("_id", None)
         summary = normalize_summary_doc(run_id, doc)

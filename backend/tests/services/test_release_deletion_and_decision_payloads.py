@@ -164,10 +164,11 @@ async def test_an_unfinished_placeholder_is_used_again_and_a_finished_one_is_not
     fresh = await get_or_create_active_release(world.db, world.project_id)
     assert (fresh.name, fresh.is_active, fresh.is_auto_named) == ("Unreleased (2)", True, True)
 
+    fresh.status, fresh.is_active = "planning", False
+    await world.db.commit()
+    assert (await get_or_create_active_release(world.db, world.project_id)).id == fresh.id
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _create_auto_release reuses the oldest is_auto_named release, and ingest marks every release name a client "
-    "sends that way, so a CI job's string becomes the release that all unlabelled runs are counted for"))
+
 async def test_a_name_that_only_a_ci_job_sent_does_not_become_the_active_release(world):
     closing = await _release(world, "2.4.0", is_active=True)
     await resolve_or_create_release(world.db, world.project_id, "nightly-771")

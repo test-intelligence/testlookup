@@ -16,7 +16,6 @@ from sqlalchemy import select
 
 from app.agents import workflow as wf
 from app.agents.base import BaseAgent
-from app.db import postgres as pg
 from app.models.postgres import AgentConfig, AgentInvocation, AgentPipelineRun, AgentStageResult
 from app.services import workflow_definition_service as definitions
 from app.services.agent_config_resolver import freeze_for_invocation, resolve
@@ -25,6 +24,7 @@ from app.services.inline_invocation import prepare
 from app.services.llm_cost_budget import CapDecision
 from tests.agents.agent_sqlite import EventLog, accept_str_uuids, one_at_a_time
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 MODE = {"requested": "rules", "resolved": "rules", "resolution_reason": "configured"}
 RUN = {"offline": wf.run_offline_pipeline, "deep": wf.run_deep_pipeline}
@@ -46,8 +46,7 @@ async def world(monkeypatch):
             await raw.create_function("hashtextextended", 2, lambda _key, _seed: 0)
             await raw.create_function("pg_advisory_xact_lock", 1, lambda _key: None)
         one = one_at_a_time(sessions)
-        monkeypatch.setattr(pg, "get_session_factory", lambda: one)
-        monkeypatch.setattr(pg, "AsyncSessionLocal", pg._session_factory_proxy)
+        use_sessions(monkeypatch, one)
         project = await add_project(sessions)
         run = await add_run(sessions, project, {"ok": ("PASSED", None), "bad": ("FAILED", "boom")})
         box = SimpleNamespace(sessions=sessions, project=project, run=run, events=EventLog(), ran=[], states={},
@@ -141,14 +140,49 @@ async def test_a_failed_run_can_be_finished_under_its_own_id(world):
     assert final["executive_summary"] == "One test failed."
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: a resume runs every stage again. _claim_pipeline_resume sets the row to 'running' first; _load_checkpoint "
-    "then reads that same row and drops the checkpoint, because is_resumable('running') is false (E7.1, c1b608566)"))
 async def test_a_resumed_run_does_not_pay_again_for_the_stages_it_had_finished(world):
+    """The claim had set the run to running, and a running run was thought to have nothing to restore."""
     pipeline_id = await world.failed_run()
+    first = await stage_times(world)
+    for _attempt in range(2):
+        world.ran.clear()
+        good, world.answers["summary"] = world.answers["summary"], RuntimeError("model refused again")
+        with pytest.raises(RuntimeError, match="refused again"):
+            await wf.resume_pipeline(pipeline_id)
+        assert world.ran == ["summary"]
+        world.answers["summary"] = good
     world.ran.clear()
     await wf.resume_pipeline(pipeline_id)
     assert world.ran == ["summary", "triage"]
+    assert world.states["summary"]["analyses"] == FOUND["root_cause_analysis"]["analyses"]
+    last = await stage_times(world)
+    assert {name: last[name] for name in first} == first, "a finished stage still says when it ran"
+
+
+async def stage_times(world: Any) -> dict[str, tuple[Any, Any]]:
+    async with world.sessions() as db:
+        rows = (await db.execute(select(AgentStageResult).where(AgentStageResult.status == "completed"))).scalars()
+        return {row.stage_name: (row.started_at, row.completed_at) for row in rows}
+
+
+@pytest.mark.parametrize("way", ["the same run", "a new run"])
+async def test_what_was_built_without_a_failed_stage_is_built_again_with_it(way, world, monkeypatch):
+    """The anomaly check failed, the run went on and its summary was written without it."""
+    check = wf._anomaly.run
+
+    async def fails(state: dict[str, Any]) -> dict[str, Any]:
+        await wf._anomaly.mark_stage_running(state["pipeline_run_id"])
+        await wf._anomaly.mark_stage_done(state["pipeline_run_id"], error="history could not be read")
+        return {"completed_stages": ["anomaly_detection"], "errors": ["history could not be read"]}
+
+    monkeypatch.setattr(wf._anomaly, "run", fails)
+    await wf.run_offline_pipeline(**world.fresh)
+    [run] = await world.pipelines()
+    assert (run.status, run.execution_metadata["stage_quality"]) == ("completed", "degraded")
+    monkeypatch.setattr(wf._anomaly, "run", check)
+    world.ran.clear()
+    await (wf.resume_pipeline(str(run.id)) if way == "the same run" else wf.run_offline_pipeline(**world.fresh))
+    assert world.ran == ["anomaly_detection", "summary", "triage"]
 
 
 @pytest.mark.parametrize("kind", ["offline", "deep"])
@@ -224,12 +258,10 @@ async def test_a_request_that_does_not_fit_together_creates_no_run(asked, refusa
     assert await world.pipelines() == [] and world.ran == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: workflow.py run_offline_pipeline / run_deep_pipeline call _compile_frozen_workflow outside both try blocks. "
-    "When the compiler refuses the workflow, the row just created stays 'running' without an error: here because an "
-    "admin took a tool out of the agent's settings after the workflow was published"))
-async def test_a_workflow_that_no_longer_compiles_fails_its_run_and_says_why(world):
-    workflow_id = await world.workflow(root_cause_analysis=["query_splunk_logs"])
+@pytest.mark.parametrize("kind", ["offline", "deep"])
+async def test_a_workflow_that_no_longer_compiles_fails_its_run_and_says_why(kind, world):
+    """An admin took a tool out of the agent's settings after the workflow was published. The run stayed 'running'."""
+    workflow_id = await world.workflow(base=kind, root_cause_analysis=["query_splunk_logs"])
     narrowed = default_config(ROOT_CAUSE)
     narrowed.tools.allowlist = []
     async with world.sessions() as db:
@@ -237,9 +269,9 @@ async def test_a_workflow_that_no_longer_compiles_fails_its_run_and_says_why(wor
                            config=narrowed.model_dump(mode="json", exclude={"agent_id", "enabled", "mode"})))
         await db.commit()
     with pytest.raises(ValueError, match="not in the configured allowlist"):
-        await wf.run_offline_pipeline(**world.fresh, workflow_id=workflow_id)
+        await RUN[kind](**world.fresh, workflow_id=workflow_id)
     [run] = await world.pipelines()
-    assert run.status == "failed" and run.error
+    assert run.status == "failed" and "not in the configured allowlist" in run.error
 
 
 @pytest.mark.parametrize(("lost", "refusal"), [

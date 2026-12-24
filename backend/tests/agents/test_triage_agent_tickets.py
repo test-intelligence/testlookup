@@ -145,30 +145,24 @@ async def test_the_next_failing_run_adds_to_the_open_defect_of_its_own_project(d
     assert counted == {elsewhere.id: 0, desk.project.id: 1}, "one defect each; a second look at one run adds nothing"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _mark_defect_pending_review stores the hold without the Jira project key and the run id the review route reads "
-    "(defect_commander adds both), so approving 'Jira ticket creation requires human approval' files no ticket"))
 async def test_approving_a_held_ticket_files_it(desk):
+    """The hold was stored without the Jira project and the run, so approving it filed nothing."""
     await triage(desk, await failing_run(desk, "pays"))
     answer = await approve(desk, (await defects(desk))[0])
     assert list(desk.jira.issues) == ["QA-1"], answer["message"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _mark_defect_pending_review overwrites whatever the defect's approval was, so a defect that a lead has approved "
-    "is back in the review queue after the next failing run"))
 async def test_an_approval_already_given_survives_the_next_failing_run(desk):
+    """The defect a lead had approved was back in the review queue."""
     await triage(desk, await failing_run(desk, "pays"))
     await approve(desk, (await defects(desk))[0])
     await triage(desk, await failing_run(desk, "pays"))
     assert [row.approval_status for row in await defects(desk)] == ["approved"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: run() counts only 'created', 'skipped' and exceptions, so held and refused tickets are in none of the numbers and "
-    "'why was nothing filed?' has no answer: '0 ticket(s) created, 0 skipped, 0 error(s)'"))
 @pytest.mark.parametrize("why", ["held for approval", "refused by Jira"])
 async def test_the_trail_accounts_for_every_failure_that_got_no_ticket(why, desk, request):
+    """Held and refused tickets were in none of the numbers."""
     if why == "refused by Jira":
         request.getfixturevalue("filing_allowed")
         desk.jira.faults.append({"method": "POST", "path": "/rest/api/3/issue", "status": 400})
@@ -181,10 +175,8 @@ async def test_the_trail_accounts_for_every_failure_that_got_no_ticket(why, desk
 # ── with a policy that lets the agent file ───────────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: jira_client._adf_description writes a text node without text when there is no stack trace, and Jira answers 400. "
-    "Triage, the defect commander and a promotion all pass stack_trace='', so none of their tickets could be filed"))
 async def test_jira_takes_the_ticket_the_agent_writes(desk, policy_allows):
+    """Without a stack trace the description held an empty text, which Jira answers with 400."""
     told = (await triage(desk, await failing_run(desk, "pays")))["pays"]
     assert told["action"] == "created", told["error"]
 
@@ -205,10 +197,8 @@ async def test_a_ticket_goes_to_the_projects_own_jira_project_and_is_linked(own_
     assert (defect.jira_ticket_url, defect.approval_status) == (f"https://jira.fake.test/browse/{filed}", "executed")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: triage stores Jira's internal number in Defect.jira_ticket_id (ticket_id instead of ticket_key); every other "
-    "writer stores the key, and the Jira webhook looks the defect up by key"))
 async def test_a_ticket_that_is_resolved_in_jira_closes_its_defect(desk, filing_allowed):
+    """The ticket's internal number was stored where every reader expects its key."""
     await triage(desk, await failing_run(desk, "pays"))
     async with desk.sessions() as db:
         said = await feedback_service.jira_resolution_webhook(

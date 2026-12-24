@@ -549,6 +549,22 @@ async def test_the_first_failing_step_is_attributed(world, ext, monkeypatch):
     assert attribution["failing_step_count"] == 2 and attribution["total_steps"] == 3
 
 
+async def test_a_skipped_run_is_no_evidence(world, ext, monkeypatch):
+    """Failed every time it ran, skipped in every other run: a bug to fix, with nothing to put away."""
+    p = await world.project("p")
+    rows = await world.history(p, "t", [F, "SKIPPED"] * 11 + [F])
+    await world.db.commit()
+
+    (finding,) = (
+        await _agent(monkeypatch).run(_state(p, {rows[-1][1]: {"is_flaky": True}}))
+    )["flaky_findings"]
+
+    assert (finding["history_length"], finding["failure_rate"]) == (12, 1.0)
+    assert finding["is_flaky"] is False
+    assert finding["flaky_since_build"] == "unknown"
+    assert finding["recommendation"].startswith("INVESTIGATE AS BUG")
+
+
 async def test_a_flaky_label_without_failures_in_history_is_only_monitored(
     world, ext, monkeypatch
 ):

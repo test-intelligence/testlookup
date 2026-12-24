@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.exceptions import ResponseValidationError
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
 
 from app.models.postgres import (
     Defect,
@@ -199,30 +198,24 @@ async def test_weights_may_be_rounded(client, sessions, project, admin):
     assert answer.status_code == 201, answer.text
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: app/routers/release_gate_policies.py _validate_policy_document does not check pass_rate_bands; the schema "
-    "says its edges must be strictly increasing, and only the web editor checks it"))
 @pytest.mark.parametrize("bands", [
     {"orange_min": 90, "yellow_min": 95, "green_min": 50}, {"orange_min": 95, "yellow_min": 95, "green_min": 99}])
 async def test_pass_rate_bands_out_of_order_are_refused(client, sessions, project, admin, bands):
+    """Only the web editor checked it; with bands like these a run at 60 % can be a GO."""
     answer = await client.post(URL, headers=auth(admin), json={
         "project_id": str(project.id), "name": "Upside down", "rules": {"pass_rate_bands": bands}})
     assert answer.status_code == 422
     assert await _stored(sessions) == []
 
 
-@pytest.mark.xfail(strict=True, raises=IntegrityError, reason=(
-    "BUG: app/routers/release_gate_policies.py update_policy copies a null name onto a column that takes none: "
-    "a 500 instead of a refusal"))
 async def test_a_draft_cannot_lose_its_name(client, sessions, project, admin):
+    """The null went to a column that takes none: a 500."""
     draft = await _policy(sessions, project)
     assert (await client.patch(f"{URL}/{draft.id}", headers=auth(admin), json={"name": None})).status_code == 422
 
 
-@pytest.mark.xfail(strict=True, raises=ResponseValidationError, reason=(
-    "BUG: app/routers/release_gate_policies.py update_policy stores null rules (JSON null) and answers 500; from "
-    "then on every list that holds the draft is a 500 too"))
 async def test_a_draft_cannot_lose_its_rules(client, sessions, project, admin):
+    """The null was stored, and from then on every list with this draft was a 500."""
     draft = await _policy(sessions, project)
     before = await _stored(sessions)
     with contextlib.suppress(ResponseValidationError):

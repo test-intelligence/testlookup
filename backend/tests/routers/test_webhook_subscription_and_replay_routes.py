@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.db import postgres
 from app.models.postgres import (
     FeatureFlag,
     ProjectActivityEvent,
@@ -22,6 +21,7 @@ from app.services import webhook_service
 from app.worker import tasks
 from tests.routers.deployed_app import deployed_app
 from tests.routers.router_app import auth, database, make_project, make_user, save
+from tests.session_factory_fakes import use_own_sessions
 
 HOOKS = "/api/v1/webhooks"
 
@@ -44,7 +44,7 @@ async def client(sessions, monkeypatch, fake_redis):
 async def audit(client, monkeypatch):
     """The audit rows of a change are written in a session of their own, which needs its own SQLite file."""
     async with database() as maker:
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", maker)
+        use_own_sessions(monkeypatch, maker)
         yield maker
 
 

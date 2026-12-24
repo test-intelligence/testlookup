@@ -318,6 +318,10 @@ def _reserve_budget_ledger(
 
     if stop_reason is not None:
         _append_reason(next_spend, stop_reason)
+        # A lease charged above stays charged once: its receipt has to leave the
+        # open ones here too, or the next request charges it again.
+        _recompute_reserved(next_spend, reservations)
+        next_spend["completed_reservations"] = completed
         return BudgetReservation(
             reservation_id=reservation_id,
             allowed=False,
@@ -606,13 +610,19 @@ async def set_investigation_status(
     started_at: Optional[datetime] = None,
 ) -> None:
     """Advance the lifecycle status (queued→running→synthesizing). Terminal
-    states are written by the workflow runner's finalizer, not here."""
+    states are written by the workflow runner's finalizer, not here, and never
+    overwritten: a worker that was already reaped can still arrive here."""
+    from app.services.cluster_investigation_orchestrator import ACTIVE_STATUSES  # noqa: PLC0415
+
     try:
         async with AsyncSessionLocal() as db:
             result = await db.execute(
-                select(AgentInvestigation).where(
-                    AgentInvestigation.id == uuid.UUID(investigation_id)
+                select(AgentInvestigation)
+                .where(
+                    AgentInvestigation.id == uuid.UUID(investigation_id),
+                    AgentInvestigation.status.in_(ACTIVE_STATUSES),
                 )
+                .with_for_update()
             )
             row = result.scalar_one_or_none()
             if row is None:

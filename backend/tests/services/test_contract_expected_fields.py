@@ -51,9 +51,6 @@ async def test_a_body_that_is_not_an_object_is_not_checked(respond, body):
     assert (await respond(body, {"id": "number"}))["violations"] == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: an empty JSON object is treated like an unreadable body, so a response that lost every field passes"
-))
 async def test_an_empty_object_is_missing_every_field(respond):
     assert found(await respond({}, {"id": "number"})) == {"id": ("missing_field", "absent", "critical")}
 

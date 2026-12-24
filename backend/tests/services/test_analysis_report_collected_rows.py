@@ -81,10 +81,7 @@ async def test_the_runs_table_holds_this_projects_runs_of_the_week_newest_first(
     assert ([row["id"] for row in shortened["items"]], shortened["total"]) == ([str(last)], 2)
 
 
-@pytest.mark.parametrize(("ms", "shown"), [(999, "999ms"), (1_000, "1.0s"), (59_900, "59.9s"), (60_000, "1.0m"), pytest.param(
-    None, "\u2014", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "product bug: _fmt_duration (analysis_report_service.py:1088) turns an unknown duration into 0ms, so a run that is still "
-        "going reads as one that took no time; branch, pull request and pass rate show a dash")))])
+@pytest.mark.parametrize(("ms", "shown"), [(999, "999ms"), (1_000, "1.0s"), (59_900, "59.9s"), (60_000, "1.0m"), (None, "\u2014")])
 async def test_the_runs_table_shows_how_long_each_run_took(world, ms, shown):
     await add_run(world.maker, world.ours, {"a": ("PASSED", None)}, minutes=5, duration_ms=ms)
     page = report.render_analysis_report_html(await collect(world))

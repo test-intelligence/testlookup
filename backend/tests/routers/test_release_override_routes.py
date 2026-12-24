@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.worker.tasks as worker_tasks
 from app.core.config import settings
-from app.db import postgres
 from app.models.postgres import (
     AccessAuditLog,
     AgentPipelineRun,
@@ -32,6 +31,7 @@ from app.models.postgres import (
 from app.services import release_decision_webhook
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
+from tests.session_factory_fakes import use_sessions
 
 GO = {"override_recommendation": "GO", "reason": "Known environment outage."}
 
@@ -64,7 +64,7 @@ def announced(monkeypatch):
 
 @pytest.fixture
 async def ledger():
-    """Where ``release.decision_overridden`` lands: it has a session of its own, and SQLite takes one writer at a time."""
+    """What is committed on a session of its own, apart from the request: nothing, for an override."""
     async with database() as maker:
         yield maker
 
@@ -73,7 +73,7 @@ async def ledger():
 async def client(sessions, ledger, monkeypatch, fake_redis, announced):
     monkeypatch.setattr(settings, "RELEASE_OVERRIDE_REQUIRED_APPROVALS", 0)
     async with running_app(sessions, monkeypatch, fake_redis) as ac:
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", ledger)
+        use_sessions(monkeypatch, ledger)
         yield ac
 
 
@@ -131,9 +131,10 @@ async def test_an_override_is_applied_recorded_and_announced(client, sessions, l
     assert [(a["before_recommendation"], a["after_recommendation"], a["actor_id"]) for a in row.override_audit] == [
         ("NO_GO", "GO", str(lead.id))]
     assert await _rows(sessions, RunIntelligenceSnapshot) == []  # it still said NO_GO
-    [entry] = await _rows(ledger, ProjectActivityEvent)
+    [entry] = await _rows(sessions, ProjectActivityEvent)
     assert (entry.event_type, entry.entity_label, entry.context["reason"], entry.diff["before"], entry.diff["after"]) == (
         "release.decision_overridden", "41", GO["reason"], {"recommendation": "NO_GO"}, {"recommendation": "GO"})
+    assert await _rows(ledger, ProjectActivityEvent) == [], "an entry committed apart can outlive the override"
     assert announced == [("rebuild", str(run.id)), ("webhook", str(run.id), "GO")]
 
 
@@ -147,11 +148,9 @@ async def test_a_failing_announcement_does_not_undo_the_override(client, session
     assert (await _decision(sessions, run)).recommendation == "GO"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: app/services/activity/events.py lists release.decision_overridden as an attempt write, so the entry is "
-    "committed apart from the override and outlives its rollback; release_readiness.py says it must not"))
 async def test_an_override_that_could_not_be_stored_is_not_in_the_activity_log(
         client, sessions, ledger, leads, run, announced):
+    """The entry used to be committed on a session of its own, and outlived the override."""
     class _LostConnection(AsyncSession):
         async def commit(self):
             raise ConnectionError("the database went away")
@@ -212,10 +211,8 @@ async def test_a_verdict_nobody_reviewed_is_shown_as_pending_except_to_a_lead_wh
     assert (audited.actor_user_id, audited.action) == (leads[0].id, "ai_report.distributed_unreviewed")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: app/routers/release_readiness.py request_release_override: the address in the answer is not filled in, "
-    "it reads '{run_id}'"))
 async def test_a_request_nobody_has_to_approve_names_the_route_to_use_instead(client, sessions, leads, run):
+    """The address read ``{run_id}`` where the run belongs."""
     refused = await _post(client, leads[0], run, "override-requests", GO)
     if refused.status_code != 409 or await _rows(sessions, ReleaseOverrideRequest):
         pytest.fail(f"not refused: {refused.text}")
@@ -261,10 +258,11 @@ async def test_the_decision_changes_with_the_last_approval(
     assert (shown["required_approvals"], [i["status"] for i in shown["items"]]) == (2, ["applied"])
     assert {(a["approver_user_id"], a["decision"], a["note"]) for a in shown["items"][0]["answers"]} == {
         (str(second.id), "approved", "Agreed."), (str(third.id), "approved", None)}
-    assert [(e.event_type, e.entity_label) for e in await _rows(sessions, ProjectActivityEvent)] == [
-        ("release.override_requested", "41"), ("release.override_request_answered", "41"),
-        ("release.override_request_answered", "41")]
-    assert [e.actor_id for e in await _rows(ledger, ProjectActivityEvent)] == [asker.id]
+    logged = await _rows(sessions, ProjectActivityEvent)
+    assert sorted((e.event_type, e.actor_id == asker.id) for e in logged) == [
+        ("release.decision_overridden", True), ("release.override_request_answered", False),
+        ("release.override_request_answered", False), ("release.override_requested", True)]
+    assert {e.entity_label for e in logged} == {"41"} and await _rows(ledger, ProjectActivityEvent) == []
 
 
 async def test_who_may_not_answer_or_ask_again(client, sessions, leads, run, announced, two_approvals):

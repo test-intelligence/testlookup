@@ -70,11 +70,8 @@ class _Summary(BaseAgent):
         raise NotImplementedError
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: mark_stage_running gives a step that runs again (retry asked by the reviewer, resumed pipeline) a new start but "
-    "keeps the end of its first run; the end is then before the start, the runtime contract refuses its own rows and "
-    "GET .../agentic-runtime answers 500 ('Could not load the pipeline graph') until the second run is over"))
 async def test_a_step_that_runs_a_second_time_is_shown_as_running(desk, monkeypatch):
+    """It kept the end of its first run, before its new start, and the page answered with an error 500."""
     async def quiet(*_a: Any, **_kw: Any) -> None:
         return None
 

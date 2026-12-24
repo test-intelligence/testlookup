@@ -89,11 +89,9 @@ async def test_a_search_the_account_may_not_use_does_not_lose_the_epic(jira):
     assert text.startswith("# PAY-1: Refunds\n") and "Epic Child Issues" not in text
 
 
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception, reason=(
-    "product bug: _fetch_epic_children turns a 429, a 5xx or a lost connection into 'no children', so the sync "
-    "succeeds, chunk_and_index retires the children indexed before and the cases built on them are marked stale"))
-@pytest.mark.parametrize("trouble", [httpx.Response(429), httpx.Response(503), httpx.ReadTimeout("slow")],
-                         ids=["rate limit", "Jira is down", "timeout"])
+@pytest.mark.parametrize("trouble", [
+    httpx.Response(429), httpx.Response(503), httpx.ReadTimeout("slow"), httpx.Response(200, text="<html>Sign in</html>"),
+], ids=["rate limit", "Jira is down", "timeout", "a sign-in page"])
 async def test_a_child_search_that_can_pass_is_tried_again_like_the_epic_itself(jira, trouble):
     """The same three on the epic's own request raise a retryable error, and the last good text stays."""
     jira.children = trouble

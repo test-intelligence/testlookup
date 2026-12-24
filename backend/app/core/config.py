@@ -462,16 +462,14 @@ class Settings(BaseSettings):
     # Auto-flag a project as ``high_volume`` when it sustains
     # ``HIGH_VOLUME_TESTS_PER_MINUTE`` test events per minute for
     # ``HIGH_VOLUME_CONSECUTIVE_MINUTES`` consecutive minutes. The
-    # flag drives the sampler in ``persist_live_session`` to store
-    # only 1-of-N TestCase rows. Aggregates remain 100% accurate
-    # because they come from the live-state HINCRBY counters.
+    # flag is information only: since live ingestion became lossless
+    # (#1040) the drainer stores every TestCase row, and the sampler
+    # in ``persist_live_session`` has none left to sample.
     HIGH_VOLUME_AUTO_DETECT_ENABLED: bool = True
     HIGH_VOLUME_TESTS_PER_MINUTE: int = 1_000
     HIGH_VOLUME_CONSECUTIVE_MINUTES: int = 3
-    # Sample rate for flagged projects. ``N=2`` stores 1-of-2 rows
-    # (50% per the design doc § 5b). ``N=1`` disables sampling even
-    # when the flag is active (used to dial back if persistence
-    # becomes the bottleneck again).
+    # Sample rate for flagged projects. Without effect, see above;
+    # kept so a configuration that sets it still loads.
     HIGH_VOLUME_SAMPLE_EVERY_N: int = 2
 
     # ── Phase 4.3 ingestion dead-letter queue (2026-05-16) ────

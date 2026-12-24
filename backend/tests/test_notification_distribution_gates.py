@@ -135,7 +135,8 @@ def _drive(monkeypatch, *, doc, fallback_text=None, mongo_doc=None, fail_mongo=F
     from app.services.notification import manager
     from app.worker import tasks
 
-    run = SimpleNamespace(id=RUN, project_id=PROJECT, pass_rate=80.0, total_tests=10, failed_tests=2)
+    run = SimpleNamespace(id=RUN, project_id=PROJECT, pass_rate=80.0, total_tests=10, failed_tests=2,
+                          broken_tests=0, passed_tests=8, skipped_tests=0)
     sub = SimpleNamespace(id=uuid.uuid4(), user_id=uuid.uuid4(), project_id=None, trigger_filter="all")
 
     @asynccontextmanager

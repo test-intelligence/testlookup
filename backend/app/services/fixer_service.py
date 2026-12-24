@@ -44,7 +44,7 @@ logger = structlog.get_logger("services.fixer")
 
 # A fixer run whose attempts are still non-terminal AND younger than this is
 # considered "in flight" for the 409 already-running gate.
-_ACTIVE_RUN_WINDOW = timedelta(hours=1)
+ACTIVE_RUN_WINDOW = timedelta(hours=1)
 _NON_TERMINAL_STATUSES = ("selected", "diagnosing", "generating", "validating")
 
 
@@ -114,8 +114,9 @@ def serialize_fixer_config(row: Optional[AgentConfig]) -> dict[str, Any]:
     """FixerConfig wire shape (pinned API contract). Missing row → defaults:
     disabled, shadow, runner type none, default globs, budgets 3/2/5/2, off."""
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
-    config = config_svc.AgentConfigV1.model_validate(config_svc.serialize(FIXER_AGENT_ID, row)["config"])
+    config = config_in_force(FIXER_AGENT_ID, row)
     extension = config.extensions.fixer or config_svc.FixerConfigExtension()
     stored = extension.model_dump(mode="json")
     return {
@@ -158,9 +159,10 @@ async def upsert_fixer_config(
     if schedule not in VALID_SCHEDULES:
         schedule = "off"
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
     row = await get_fixer_policy_row(db, project_id)
-    current = config_svc.AgentConfigV1.model_validate(config_svc.serialize(FIXER_AGENT_ID, row)["config"])
+    current = config_in_force(FIXER_AGENT_ID, row)
     extension = config_svc.FixerConfigExtension(
         runner=config_svc.FixerRunnerExtension.model_validate(runner),
         test_globs=_coerce_globs(test_globs),
@@ -221,7 +223,7 @@ async def release_fixer_run_lock(project_id: uuid.UUID) -> None:
 async def has_active_fixer_run(db: AsyncSession, project_id: uuid.UUID) -> bool:
     """True when a fixer run is in flight (a non-terminal attempt younger than
     the active window) — backs the 409 already-running response."""
-    cutoff = datetime.now(timezone.utc) - _ACTIVE_RUN_WINDOW
+    cutoff = datetime.now(timezone.utc) - ACTIVE_RUN_WINDOW
     count = int((
         await db.execute(
             select(func.count(FixAttempt.id)).where(
@@ -305,7 +307,7 @@ async def write_fixer_ledger(
         trigger=trigger,
         status=status,
         summary=summary,
-        details_path=f"/fixer/runs/{fixer_run_id}",
+        details_path=inv_svc.FIX_ATTEMPTS_PAGE,
         event_source_id=str(fixer_run_id),
         stage_name="fixer",
         actions_proposed=actions_proposed,

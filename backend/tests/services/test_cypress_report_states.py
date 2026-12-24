@@ -24,9 +24,6 @@ def test_a_test_without_a_state_is_read_from_its_flags(flags, status):
     assert cases({"title": "pays", "state": None, **flags}) == {"pays": status}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: _normalize_test (cypress_parser.py:300-312) reads pending, pass and fail but never the report's own "
-    "skipped flag, so every test Mocha skipped after a failed hook is stored as BROKEN"))
 def test_a_test_skipped_after_a_failed_hook_is_not_a_failure():
     """Mochawesome writes ``state: null, skipped: true`` for the tests a failed ``before`` hook kept from running."""
     skipped = {"title": "never ran", "state": None, "pass": False, "fail": False, "pending": False, "skipped": True}

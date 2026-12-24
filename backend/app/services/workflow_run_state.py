@@ -71,11 +71,13 @@ _S = PipelineRunStatus
 # ``failed -> retry_wait`` (E7.2): the pipeline marks itself failed inside the
 # graph's own error handler before the Celery task sees the exception, so the
 # task parks an already-failed row for its scheduled retry.
+# ``completed -> retry_wait``: a person retries an invocation whose run finished
+# with failed stages (``is_resumable``); it is parked like a failed one.
 TRANSITIONS: Mapping[PipelineRunStatus, frozenset[PipelineRunStatus]] = {
     _S.PENDING: frozenset({_S.RUNNING, _S.FAILED}),
     _S.RUNNING: frozenset({_S.COMPLETED, _S.FAILED, _S.RETRY_WAIT, _S.PENDING}),
     _S.RETRY_WAIT: frozenset({_S.RUNNING, _S.FAILED, _S.PENDING}),
-    _S.COMPLETED: frozenset({_S.PASSED, _S.FAILED, _S.RUNNING}),
+    _S.COMPLETED: frozenset({_S.PASSED, _S.FAILED, _S.RUNNING, _S.RETRY_WAIT}),
     _S.FAILED: frozenset({_S.RUNNING, _S.PENDING, _S.RETRY_WAIT}),
     _S.PASSED: frozenset(),
 }

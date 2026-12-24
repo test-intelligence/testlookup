@@ -14,7 +14,7 @@ from app.core.config import settings
 from app.core.deps import identity_plane_by_a_person, invalidate_membership_cache, require_role
 from app.core.scim_errors import SCIMJSONResponse
 from app.db.postgres import get_db
-from app.models.postgres import IdentityEventType, SCIMToken, User, UserRole
+from app.models.postgres import IdentityEventType, SCIMToken, SSOConfiguration, User, UserRole
 from app.models.schemas import (
     SCIM_DISPLAY_NAME_MAX_LENGTH,
     SCIM_EMAILS_MAX_ITEMS,
@@ -941,17 +941,31 @@ async def _member_ids(db: AsyncSession, refs: object, sso_config_id: uuid.UUID |
     return ids
 
 
-async def _commit_group_change(db: AsyncSession, group, changed_users) -> None:
+async def _store_group(db: AsyncSession, group, member_ids: set[uuid.UUID]) -> None:
+    """Write the group and its members, and commit. A name in use is a 409: any flush here can be the one that finds it."""
     from app.services import scim_group_service as sgs
 
-    await sgs.reconcile_users(db, changed_users)
     group.version = (group.version or 0) + 1
     try:
+        await db.flush()
+        changed_users = await sgs.set_members(db, group.id, member_ids)
+        await sgs.reconcile_users(db, changed_users)
         await db.commit()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=409, detail=_GROUP_CONFLICT)
     await sgs.invalidate(changed_users)
+
+
+async def _json_object(request: Request) -> dict:
+    """The body of a group write; anything but a JSON object is a 400 invalidSyntax."""
+    try:
+        body = await request.json()
+    except ValueError:  # not JSON, or not text
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail={"detail": "The body must be a JSON object", "scimType": "invalidSyntax"})
+    return body
 
 
 def _base(request: Request) -> str:
@@ -1008,7 +1022,7 @@ async def scim_create_group(
     from app.models.postgres import SCIMGroup
     from app.services import scim_group_service as sgs
 
-    body = await request.json()
+    body = await _json_object(request)
     name = str(body.get("displayName") or "").strip()
     if not name or len(name) > 255:
         raise HTTPException(status_code=400, detail={"detail": "displayName is required", "scimType": "invalidValue"})
@@ -1021,13 +1035,7 @@ async def scim_create_group(
         version=0,
     )
     db.add(group)
-    try:
-        await db.flush()
-    except IntegrityError:
-        await db.rollback()
-        raise HTTPException(status_code=409, detail=_GROUP_CONFLICT)
-    changed = await sgs.set_members(db, group.id, ids)
-    await _commit_group_change(db, group, changed)
+    await _store_group(db, group, ids)
     await db.refresh(group)
     return _group_resource(group, await _group_members(db, group.id, scim_token.sso_config_id), _base(request))
 
@@ -1040,19 +1048,18 @@ async def scim_replace_group(
     db: AsyncSession = Depends(get_db),
 ):
     """SCIM 2.0: replace a group's name and members."""
-    from app.services import scim_group_service as sgs
-
     group = await _load_group(db, group_id, scim_token.sso_config_id)
-    body = await request.json()
+    body = await _json_object(request)
     name = str(body.get("displayName") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail={"detail": "displayName is required", "scimType": "invalidValue"})
+    ids = await _member_ids(db, body.get("members"), scim_token.sso_config_id)
+    target = await _with_unseen_members(db, group.id, ids, scim_token.sso_config_id)
+    # Changed after the reads: a query would write the new name first, where a name in use is no 409 yet.
     group.display_name = name[:255]
     if "externalId" in body:
         group.external_id = str(body["externalId"])[:255] if body["externalId"] else None
-    ids = await _member_ids(db, body.get("members"), scim_token.sso_config_id)
-    changed = await sgs.set_members(db, group.id, await _with_unseen_members(db, group.id, ids, scim_token.sso_config_id))
-    await _commit_group_change(db, group, changed)
+    await _store_group(db, group, target)
     await db.refresh(group)
     return _group_resource(group, await _group_members(db, group.id, scim_token.sso_config_id), _base(request))
 
@@ -1068,17 +1075,25 @@ async def scim_patch_group(
     from app.services import scim_group_service as sgs
 
     group = await _load_group(db, group_id, scim_token.sso_config_id)
-    body = await request.json()
-    ops = body.get("Operations") if isinstance(body, dict) else None
-    if not isinstance(ops, list) or not ops:
+    ops = (await _json_object(request)).get("Operations")
+    if not isinstance(ops, list) or not ops or not all(isinstance(op_, dict) for op_ in ops):
         raise HTTPException(status_code=400, detail={"detail": "Operations are required", "scimType": "invalidSyntax"})
     target = set(await sgs.group_member_ids(db, group.id))
+    name = group.display_name
     for op_ in ops:
         kind = str(op_.get("op", "")).lower()
         path = str(op_.get("path") or "")
         value = op_.get("value")
         member_path = _MEMBER_PATH.match(path)
-        if path.lower() == "members" or (not path and kind in ("add", "replace") and isinstance(value, dict) and "members" in value):
+        # Without a path the value names the attributes, and may name both.
+        named = value if not path and kind in ("add", "replace") and isinstance(value, dict) else {}
+        if isinstance(named.get("displayName"), str):
+            name = named["displayName"].strip()[:255]
+            if not name:
+                raise HTTPException(status_code=400, detail={"detail": "displayName is required", "scimType": "invalidValue"})
+            if "members" not in named:
+                continue
+        if path.lower() == "members" or "members" in named:
             refs = value.get("members") if isinstance(value, dict) else value
             ids = await _member_ids(db, refs, scim_token.sso_config_id)
             if kind == "add":
@@ -1095,14 +1110,12 @@ async def scim_patch_group(
             except ValueError:
                 raise HTTPException(status_code=400, detail={"detail": "Invalid member value", "scimType": "invalidValue"})
         elif path.lower() == "displayname" and kind in ("add", "replace") and isinstance(value, str) and value.strip():
-            group.display_name = value.strip()[:255]
-        elif not path and kind == "replace" and isinstance(value, dict) and isinstance(value.get("displayName"), str):
-            group.display_name = value["displayName"].strip()[:255]
+            name = value.strip()[:255]
         else:
             raise HTTPException(status_code=400, detail={"detail": f"Unsupported patch path {path!r}", "scimType": "invalidPath"})
     target = await _with_unseen_members(db, group.id, target, scim_token.sso_config_id)
-    changed = await sgs.set_members(db, group.id, target)
-    await _commit_group_change(db, group, changed)
+    group.display_name = name
+    await _store_group(db, group, target)
     await db.refresh(group)
     return _group_resource(group, await _group_members(db, group.id, scim_token.sso_config_id), _base(request))
 
@@ -1146,6 +1159,8 @@ async def create_token(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new SCIM bearer token (ADMIN only). The raw token is shown once."""
+    if payload.sso_config_id is not None and await db.get(SSOConfiguration, payload.sso_config_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SSO configuration not found")
     token, raw_token = await create_scim_token(
         db=db,
         name=payload.name,

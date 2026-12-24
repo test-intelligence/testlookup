@@ -100,7 +100,7 @@ test.describe('user guide diagrams', () => {
     //
     // Mermaid renders each diagram independently and asynchronously, so the
     // first `article figure svg` to exist says nothing about the rest — and
-    // this test needs a `g.node foreignObject`, which a freshly-inserted <svg>
+    // this test needs a `g.node rect`, which a freshly-inserted <svg>
     // does not necessarily carry yet. Gating on one <svg> made the narrowing
     // step find nothing and fail with "no node label was available to narrow",
     // intermittently and only under CI timing. Measuring mid-render can also
@@ -119,7 +119,7 @@ test.describe('user guide diagrams', () => {
 
     // Then wait for the exact element this test narrows.
     await page
-      .locator('article figure g.node foreignObject')
+      .locator('article figure g.node rect')
       .first()
       .waitFor({ timeout: 60_000 })
 
@@ -127,12 +127,15 @@ test.describe('user guide diagrams', () => {
     expect(before.clipped, 'precondition: nothing should be clipped yet').toEqual([])
 
     const victim = await page.evaluate(() => {
-      const fo = document.querySelector('article figure g.node foreignObject')
-      if (!fo) return null
-      const label = fo.firstElementChild?.textContent?.trim() ?? ''
-      // Narrow the allocated box without touching the text inside it — exactly
-      // the shape of the real defect, where Mermaid allocated too little room.
-      fo.setAttribute('width', String(Math.max(1, (fo as SVGGraphicsElement).getBBox().width - 30)))
+      const box = document.querySelector<SVGGraphicsElement>('article figure g.node rect')
+      const text = box?.parentElement?.querySelector<SVGGraphicsElement>('text')
+      if (!box || !text) return null
+      const label = text.textContent?.trim() ?? ''
+      // Narrow the box without touching the text inside it — exactly the shape
+      // of the real defect, where Mermaid allocated too little room.
+      const { x, width } = text.getBBox()
+      box.setAttribute('x', String(x + 10))
+      box.setAttribute('width', String(Math.max(1, width - 20)))
       return label
     })
     expect(victim, 'no node label was available to narrow').toBeTruthy()

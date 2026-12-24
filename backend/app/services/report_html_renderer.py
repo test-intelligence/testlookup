@@ -89,7 +89,8 @@ def render_report_html(report: Any, shared_by: str = "", expires_at: str = "") -
             {_e(ai_notice, 200)}
         </div>""")
 
-    # Test summary
+    # Test summary. A broken test is neither passed, failed nor skipped: without it the counts do not add up.
+    broken_text = f" | {_n(report.broken_tests)} broken" if report.broken_tests else ""
     sections.append(f"""
     <div style="display:flex;gap:16px;margin-bottom:20px">
         <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:16px;flex:1;text-align:center">
@@ -98,7 +99,7 @@ def render_report_html(report: Any, shared_by: str = "", expires_at: str = "") -
         </div>
         <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:16px;flex:1;text-align:center">
             <div style="font-size:20px;font-weight:bold">{_n(report.total_tests)}</div>
-            <div style="font-size:12px;color:#6B7280">Total | {_n(report.passed_tests)} passed | {_n(report.failed_tests)} failed | {_n(report.skipped_tests)} skipped</div>
+            <div style="font-size:12px;color:#6B7280">Total | {_n(report.passed_tests)} passed | {_n(report.failed_tests)} failed{broken_text} | {_n(report.skipped_tests)} skipped</div>
         </div>
     </div>""")
 
@@ -235,19 +236,21 @@ def render_report_html(report: Any, shared_by: str = "", expires_at: str = "") -
 def _render_executive_panel_html(panel: dict) -> str:
     """Render the structured executive panel as inline-styled HTML."""
     metrics = panel.get("metrics") or {}
-    signal = str(panel.get("status_signal", "CONDITIONAL_GO"))
-    signal_color = _REC_COLORS.get(signal, "#D97706")
+    # No stored release decision, no badge: the panel never guesses one (D-145).
+    signal = str(panel.get("status_signal") or "")
+    signal_color = _REC_COLORS.get(signal, "#D97706") if signal else "#6B7280"
     risk = panel.get("risk_score")
 
     parts: list[str] = []
 
     # Headline + status
     risk_html = f' <span style="color:#6B7280;font-size:13px;margin-left:12px">Risk {_n(risk)}/100</span>' if risk is not None else ""
+    signal_html = f'<span style="background:{signal_color};color:white;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:bold">{_e(signal.replace("_", " "))}</span>' if signal else ""
     parts.append(f"""
     <div style="background:{signal_color}10;border:2px solid {signal_color};border-radius:12px;padding:16px;margin-bottom:20px">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
             <h2 style="margin:0;color:#1E40AF;font-size:16px">{_e(panel.get('headline', ''))}</h2>
-            <span style="background:{signal_color};color:white;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:bold">{_e(signal.replace('_', ' '))}</span>
+            {signal_html}
             {risk_html}
         </div>""")
 

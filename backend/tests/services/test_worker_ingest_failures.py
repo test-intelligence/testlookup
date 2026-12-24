@@ -110,12 +110,13 @@ def test_a_missing_dashboard_link_becomes_an_absolute_link_to_the_run(given, not
     from app.core.config import settings
 
     fence = Fence(monkeypatch)
-    tasks.dispatch_run_notifications.apply(kwargs={**NOTIFY, "dashboard_url": given}, headers=fence.ids).get()
+    kwargs = {**NOTIFY, "dashboard_url": given, "broken_tests": 3}
+    tasks.dispatch_run_notifications.apply(kwargs=kwargs, headers=fence.ids).get()
     [call] = notify.sent
     assert call["dashboard_url"] == f"{settings.public_base_url}/runs/{NOTIFY['run_id']}"
     assert call["dashboard_url"].startswith("http")
     assert call["delivery_scope"] == f"run-outbox:{fence.ids['downstream_outbox_id']}"
-    assert (call["pass_rate"], call["failed_tests"]) == (81.5, 2)
+    assert (call["pass_rate"], call["failed_tests"], call["broken_tests"]) == (81.5, 2, 3)
 
 
 def test_an_untracked_notification_is_retried_and_then_fails(notify):
@@ -170,11 +171,12 @@ def upload(db, monkeypatch):
         await session.flush()
         if box.create_error:
             raise box.create_error
-        return SimpleNamespace(id=uuid.UUID(str(kwargs["run_id"])), ingestion_attempted_tests=None,
-                               ingestion_rejected_tests=0, ingestion_complete=None, ingestion_rejection_reasons=None)
+        box.run = SimpleNamespace(id=uuid.UUID(str(kwargs["run_id"])), ingestion_attempted_tests=None,
+                                  ingestion_rejected_tests=0, ingestion_complete=None, ingestion_rejection_reasons=None)
+        return box.run
 
-    async def store(_session: Any, _run: Any, results: list[dict]) -> int:
-        box.results = results
+    async def store(_session: Any, run: Any, results: list[dict]) -> int:
+        box.results, run.ingestion_complete = results, True
         return len(results)
 
     async def nothing(*_a: Any, **_kw: Any) -> None:
@@ -222,6 +224,12 @@ JUNIT = '<testsuite name="s"><testcase classname="c" name="{name}" time="0.1"/><
 @pytest.mark.parametrize("name, fmt, content, code", [
     ("a-result.json", "allure", "{broken", "parse_error"),
     ("report.xml", "junit", '<testsuite name="empty"/>', "empty_report"),
+    # A cut-off file has no results either, and "no tests found, check the format" sends the person the wrong way.
+    ("report.xml", "junit", '<testsuite name="s"><testcase name="a"/><testcase', "parse_error"),
+    ("results.trx", "trx", "<TestRun><Results>", "parse_error"),
+    ("results.json", "playwright", '{"config": {}, "suites": [{"title": "s", "specs"', "parse_error"),
+    ("results.json", "playwright", '{"config": {}, "suites": []}', "empty_report"),
+    ("results.json", "allure", '["not a result"]', "empty_report"),
 ])
 def test_a_report_the_person_must_fix_fails_once_with_its_reason(name, fmt, content, code, upload, db):
     assert _upload(name, fmt, file_content=content).successful(), "a bad file is not retried"
@@ -326,9 +334,6 @@ def test_a_live_session_that_cannot_be_stored_is_tried_four_times_and_fails(db, 
     assert outcome.failed() and "still pending" in str(outcome.result) and live.drains == 4
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: persist_live_session writes its dead-letter record only on MaxRetriesExceededError, but Celery's "
-    "self.retry(exc=exc) re-raises exc itself when the retries are spent, so the record is never written"))
 def test_a_live_session_that_ran_out_of_retries_is_in_the_dead_letter_list(db, live):
     live.error = RuntimeError("live evidence is still pending")
     run_id = uuid.uuid4()

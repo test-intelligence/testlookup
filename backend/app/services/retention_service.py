@@ -105,6 +105,7 @@ row second.
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from dataclasses import field as dc_field
@@ -990,6 +991,31 @@ def _pipeline_artifact_keys(
     return keys
 
 
+#: Published reports read at a time when a purge looks for the evidence they cite.
+_REPORT_SCAN_BATCH = 500
+
+
+def _cited_candidates(reports: list[Any], candidates: dict[str, uuid.UUID]) -> set[uuid.UUID]:
+    """The candidates that ``reports`` name, in whatever field.
+
+    A report cites evidence as ``artifact_id``, inside ``evidence_ids`` or as
+    ``{"type": "artifact", "id": ...}``. A list of known fields missed the last
+    one, and it is the one the pipeline writes; an id is unique, so its field
+    does not matter.
+    """
+    cited: set[uuid.UUID] = set()
+    stack: list[Any] = list(reports)
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+        elif str(value) in candidates:
+            cited.add(candidates[str(value)])
+    return cited
+
+
 async def _published_report_artifact_ids(
     mongo: Any,
     project_id: uuid.UUID,
@@ -999,9 +1025,10 @@ async def _published_report_artifact_ids(
 
     Decision reports are immutable and may outlive the raw run.  Retention
     must not delete an artifact that a published report exposes through its
-    signed evidence references.  The production Mongo collection supports
-    ``find``/``to_list``; intentionally minimal test doubles without that API
-    are treated as having no report references.
+    signed evidence references, so every report is read to its end: a limit
+    here would delete the evidence that lies past it.  The production Mongo
+    collection supports ``find``/``to_list``; intentionally minimal test
+    doubles without that API are treated as having no report references.
     """
     if not candidate_ids:
         return set()
@@ -1009,33 +1036,22 @@ async def _published_report_artifact_ids(
     find = getattr(collection, "find", None)
     if find is None:
         return set()
-    candidate_set = {str(item) for item in candidate_ids}
+    candidates = {str(item): item for item in candidate_ids}
     protected: set[uuid.UUID] = set()
     try:
         cursor = find(
             {"project_id": str(project_id), "status": "published"},
             {"_id": 0, "decision_intelligence": 1, "verification": 1},
         )
-        reports = await cursor.to_list(length=10_000)
-        stack: list[Any] = list(reports if isinstance(reports, list) else [])
-        visited = 0
-        while stack and len(protected) < 500:
-            value = stack.pop()
-            visited += 1
-            if visited > 100_000:
+        while len(protected) < len(candidates):
+            reports = await cursor.to_list(length=_REPORT_SCAN_BATCH)
+            if not isinstance(reports, list):
                 break
-            if isinstance(value, dict):
-                for key, item in value.items():
-                    if key in {"artifact_id", "evidence_id"} and str(item) in candidate_set:
-                        protected.add(uuid.UUID(str(item)))
-                    elif key == "evidence_ids" and isinstance(item, list):
-                        for evidence_id in item:
-                            if str(evidence_id) in candidate_set:
-                                protected.add(uuid.UUID(str(evidence_id)))
-                    elif isinstance(item, (dict, list)):
-                        stack.append(item)
-            elif isinstance(value, list):
-                stack.extend(value)
+            # In a thread: a preview runs in the API process, and the reports
+            # of a large project take a while to go through.
+            protected |= await asyncio.to_thread(_cited_candidates, reports, candidates)
+            if len(reports) < _REPORT_SCAN_BATCH:
+                break
     except Exception as exc:  # fail closed for artifact deletion
         logger.warning(
             "retention_report_reference_scan_failed",

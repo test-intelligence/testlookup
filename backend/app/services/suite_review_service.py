@@ -137,11 +137,17 @@ async def resolve_suite_owner(
         if user:
             return user, False
 
+    fallback = await _project_fallback_owner(db, project_id)
+    return fallback, fallback is not None
+
+
+async def _project_fallback_owner(db: AsyncSession, project_id: uuid.UUID) -> Optional[User]:
+    """Who answers for a project's tests when no suite names an owner."""
     project = (
         await db.execute(select(Project).where(Project.id == project_id))
     ).scalar_one_or_none()
     if project is None:
-        return None, False
+        return None
 
     # Default QA lead is the preferred fallback (post-0079).
     if project.default_qa_lead_user_id:
@@ -149,18 +155,16 @@ async def resolve_suite_owner(
             await db.execute(select(User).where(User.id == project.default_qa_lead_user_id))
         ).scalar_one_or_none()
         if user:
-            return user, True
+            return user
 
     # Legacy manager_user_id fallback — kept so existing deployments don't
     # lose their resolved owners when default_qa_lead_user_id is still NULL.
     if project.manager_user_id:
-        user = (
+        return (
             await db.execute(select(User).where(User.id == project.manager_user_id))
         ).scalar_one_or_none()
-        if user:
-            return user, True
 
-    return None, False
+    return None
 
 
 async def list_suite_owners(
@@ -488,9 +492,10 @@ async def resolve_test_to_suite_owner(
     }``
 
     Picks the most recent failing TestCase row whose test_name matches in the
-    window, reads its suite, and resolves the owner via the
-    explicit-row-then-project-manager chain. ``suite_name=None`` when the
-    test didn't fail in the window (or doesn't exist).
+    window, reads its suite (its own, else the run's ``primary_suite_name``:
+    live-stream rows carry none), and resolves the owner as
+    ``resolve_suite_owner`` does. ``suite_name=None`` when the test didn't
+    fail in the window (or doesn't exist), or neither names a suite.
     """
     from datetime import datetime, timedelta, timezone
 
@@ -501,6 +506,7 @@ async def resolve_test_to_suite_owner(
         select(
             TestCase.id,
             TestCase.suite_name,
+            TestRun.primary_suite_name,
             TestRun.id.label("run_id"),
             TestRun.build_number,
             TestRun.created_at,
@@ -526,26 +532,13 @@ async def resolve_test_to_suite_owner(
             "latest_failed_test_case_id": None,
         }
 
-    suite_name = row.suite_name or None
-    owner: Optional[User] = None
-    is_fallback = False
+    suite_name = row.suite_name or row.primary_suite_name or None
     if suite_name:
         owner, is_fallback = await resolve_suite_owner(db, project_id, suite_name)
-    if owner is None:
-        # No explicit suite owner — fall back to project manager directly so
-        # the email still has somewhere to land for tests without suite tags.
-        from app.models.postgres import Project
-
-        project = (
-            await db.execute(select(Project).where(Project.id == project_id))
-        ).scalar_one_or_none()
-        if project and project.manager_user_id:
-            owner = (
-                await db.execute(
-                    select(User).where(User.id == project.manager_user_id)
-                )
-            ).scalar_one_or_none()
-            is_fallback = owner is not None
+    else:
+        # No suite at all: the email still has somewhere to land.
+        owner = await _project_fallback_owner(db, project_id)
+        is_fallback = owner is not None
 
     return {
         "suite_name": suite_name,

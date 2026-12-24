@@ -27,6 +27,7 @@ from app.services.run_evidence_bundle import build_run_evidence_bundle
 from app.services.run_verdict import ai_recommendation_of
 from tests.agents.agent_sqlite import accept_str_uuids, sqlite_sessions
 from tests.fakes.fake_ai_history_store import FakeCollection, FakeMongo, MongoDown
+from tests.session_factory_fakes import use_sessions
 from tests.test_decision_report_critic_agent import _state
 
 RUN, FIRST, SECOND, PROJECT = (str(uuid.UUID(int=n)) for n in (0x71, 0x72, 0x73, 0x74))
@@ -185,7 +186,7 @@ async def desk(monkeypatch):
     for name in ("mark_stage_running", "broadcast_progress", "log_decision"):
         monkeypatch.setattr(box.agent, name, quiet)
     async with sqlite_sessions(m.TestRun) as sessions:
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         async with sessions() as db:
             db.add(m.TestRun(id=uuid.UUID(RUN), project_id=uuid.UUID(PROJECT), build_number="b-7", jenkins_job="nightly"))
             await db.commit()

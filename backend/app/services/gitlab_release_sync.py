@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.models.postgres import Release
 
 logger = structlog.get_logger(__name__)
@@ -68,8 +68,10 @@ async def _milestones(db: AsyncSession, project_id: uuid.UUID) -> list[Any]:
         raise GitLabSyncUnavailable(f"GitLab could not be reached ({type(exc).__name__})") from exc
     if resp.status_code != 200:
         raise GitLabSyncUnavailable(f"GitLab returned {resp.status_code}")
-    body = resp.json() if resp.content else []
-    return body if isinstance(body, list) else []
+    body = json_body(resp, list)
+    if body is None:
+        raise GitLabSyncUnavailable("GitLab's answer could not be read")
+    return body
 
 
 def _fields(raw: dict) -> dict[str, Any]:

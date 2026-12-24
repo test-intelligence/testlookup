@@ -21,6 +21,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.pool import StaticPool
 
 from app.models.postgres import Base, Project
+from tests.session_factory_fakes import use_sessions
 
 
 @compiles(JSONB, "sqlite")
@@ -88,7 +89,7 @@ class TaskDb:
                 await connection.run_sync(Base.metadata.create_all, tables=chosen)
 
         self.run(_create())
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", self.session)
+        use_sessions(monkeypatch, self.session)
 
     @staticmethod
     def run(coro: Any) -> Any:

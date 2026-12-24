@@ -290,7 +290,7 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("release.closed", "release", "release", "Release {entity_label} was closed"),
     _spec("release.decided", "release", "release", "Release {entity_label}: {recommendation}"),
     _spec("release.outcome_marked", "release", "release", "Release {entity_label} marked as {outcome}"),
-    _spec("release.decision_overridden", "release", "release", "Release decision for {entity_label} overridden to {recommendation}", "attempt"),
+    _spec("release.decision_overridden", "release", "release", "Release decision for {entity_label} overridden to {recommendation}"),
     # An override that needs other people's approval first (release_override_requests): asked for,
     # answered by each approver, or withdrawn. The override itself is ``release.decision_overridden``.
     _spec("release.override_requested", "release", "release", "Override of the release decision for {entity_label} to {recommendation} requested"),

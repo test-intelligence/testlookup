@@ -254,6 +254,26 @@ async def test_an_http_error_from_github_keeps_its_503(online, sent):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [{"text": "<html>Sign in</html>"}, {"json": {"message": "moved"}}], ids=["a page", "no list"])
+@pytest.mark.parametrize(("source", "said"), [
+    ("github", "GitHub's answer for /milestones could not be read"),
+    ("jira", "Jira's answer for /project/PAY/versions could not be read"),
+])
+async def test_an_answer_that_is_no_list_is_a_503_in_its_own_words(online, sent, source, said, answer):
+    """A server behind a sign-in page answers 200 with that page: the sync crashed on it, or found nothing to do."""
+    async def _page(url):
+        return httpx.Response(200, request=httpx.Request("GET", url), **answer)
+
+    sent.action = _page
+    db = _Session()
+
+    exc = await _refused(db, source)
+
+    assert (exc.status_code, exc.detail) == (503, said)
+    assert db.added == [] and db.commits == 0
+
+
+@pytest.mark.asyncio
 async def test_a_reachable_source_still_syncs_and_commits_once(online, sent, monkeypatch):
     """The control: the new except clause must not swallow a working sync."""
     async def _empty(url):

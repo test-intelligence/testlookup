@@ -11,7 +11,7 @@
  * fast-check is also what OpenSSF Scorecard's Fuzzing check looks for in a
  * TypeScript project.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_RETURN_PATH, returnPathFrom, returnPathFromString } from './returnPath'

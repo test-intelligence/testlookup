@@ -33,9 +33,10 @@ GATE_SOURCES = ("env", "date", "unset", "scheduled")   # why the gate is (not) e
 #   unset     — no date: audit only (D17's upgrade default)
 WOULD_REFUSE_ACTION = "ai_report.distribution_would_refuse"   # == report_distribution_policy._AUDIT_ACTIONS[WOULD_REFUSE] (parity test)
 WOULD_REFUSE_WINDOW_DAYS = 30
-GATED_CHANNELS = (                               # every channel literal a decision is recorded under TODAY (13 literals on 6df8186c);
+GATED_CHANNELS = (                               # every channel literal a decision is recorded under TODAY (14 literals);
     # the card lists these, nothing invented
     ("report_pdf", "PDF export of a run report"),                              # routers/reports.py
+    ("evidence_bundle", "Evidence bundle of a run (ZIP)"),                     # routers/reports.py
     ("share_link_html", "Shared report link (web page)"),                     # routers/shared_reports.py
     ("share_link_pdf", "Shared report link (PDF)"),                           # routers/shared_reports.py
     ("intelligence_export", "Run intelligence export (JSON)"),                # routers/run_intelligence.py

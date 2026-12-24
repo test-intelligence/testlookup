@@ -32,7 +32,12 @@ from app.services.allure_parser import parse_allure_result
 from app.services.report_timings import ReportTimings, case_timing_columns, empty_timings, merge_timings
 from app.services.run_status import terminal_run_status
 from app.services.testng_parser import parse_testng_xml_with_timings
-from app.services.upload_limits import TooManyResults, enforce_result_limit, refuse_before_parsing
+from app.services.upload_limits import (
+    TooManyResults,
+    enforce_result_limit,
+    refuse_before_parsing,
+    refuse_unreadable,
+)
 
 logger = structlog.get_logger("services.ingestion")
 
@@ -235,6 +240,8 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
 
             # Parallel S3 fetches bounded by semaphore to prevent resource exhaustion
             sem = asyncio.Semaphore(settings.INGESTION_S3_CONCURRENCY)
+            # Report files that could not be fetched or read: their tests are missing.
+            unreadable: list[str] = []
 
             async def _fetch_allure(obj: dict) -> Optional[tuple]:
                 async with sem:
@@ -250,6 +257,7 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
                     except DropObjectTooLarge:
                         raise
                     except Exception as e:
+                        unreadable.append(obj["Key"])
                         logger.warning(
                             "allure_parse_failed",
                             object_key=obj["Key"],
@@ -286,10 +294,14 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
                         # A cheap count first: a file several times over the
                         # result cap is refused without being parsed.
                         refuse_before_parsing(xml_text, "testng")
-                        return parse_testng_xml_with_timings(xml_text, str(run.id))
+                        cases, timings = parse_testng_xml_with_timings(xml_text, str(run.id))
+                        if not cases:
+                            refuse_unreadable(xml_text, "testng")
+                        return cases, timings
                     except (DropObjectTooLarge, TooManyResults):
                         raise
                     except Exception as e:
+                        unreadable.append(obj["Key"])
                         logger.warning(
                             "testng_parse_failed",
                             object_key=obj["Key"],
@@ -347,11 +359,15 @@ async def process_sentinel(sentinel: SentinelFile, minio_prefix: str) -> None:
 
             # This path is atomic: any per-row exception escapes to the outer
             # transaction handler and rolls the entire sentinel ingest back.
-            # A committed sentinel run therefore accepted every parsed row.
+            # A committed sentinel run therefore accepted every parsed row, and is
+            # complete unless a file of the build could not be read.
+            from app.services.ingestion_pipeline import note_unreadable_files  # noqa: PLC0415
+
             run.ingestion_attempted_tests = len(parsed_cases)
             run.ingestion_rejected_tests = 0
             run.ingestion_complete = True
             run.ingestion_rejection_reasons = None
+            note_unreadable_files(run, len(unreadable))
 
             # ── Update run aggregates ──────────────────────
             await _update_run_aggregates(db, run.id)

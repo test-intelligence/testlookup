@@ -15,12 +15,12 @@ import pytest
 from sqlalchemy import select, text, update
 
 from app.agents import analysis_agent as module
-from app.db import postgres
 from app.models import postgres as m
 from app.services.ml.classifier import MLClassifier
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.fakes import fake_ai_history_store as documents
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 REFUSED = "ConnectException: Connection refused: payments:8443"
 UNCLEAR = "the cart total is wrong"
@@ -100,8 +100,7 @@ async def stage(monkeypatch):
     monkeypatch.setattr("app.db.mongo.get_mongo_db", documents.FakeMongo)
     monkeypatch.setattr(documents._Cursor, "__aiter__", one_by_one, raising=False)
     async with open_world() as maker:
-        monkeypatch.setattr(postgres, "get_session_factory", lambda: maker)
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", postgres._session_factory_proxy)
+        use_sessions(monkeypatch, maker)
         here.maker, here.project, here.other = maker, await add_project(maker), await add_project(maker, "Other")
         yield here
     module._METADATA_CACHE.clear()
@@ -212,30 +211,23 @@ def test_only_a_readable_setting_counts_as_the_operators_choice(content, chosen,
     assert module._concurrency_set_by_operator() is chosen
 
 
-# ── reported as bugs ─────────────────────────────────────────────────────────
+# ── what the stage did not say or did not read ───────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _batch_upsert_analyses (analysis_agent.py:1902) only logs a refused write: the stage ends as complete with '1 analysed' "
-    "and no error, while the run shows no analysis at all"))
 async def test_a_stage_whose_answers_could_not_be_stored_says_so(stage):
+    """It ended as complete with '1 analysed' and no error, while the run showed no analysis at all."""
     async with stage.maker() as db:
         await db.execute(text("CREATE TRIGGER full BEFORE INSERT ON ai_analysis BEGIN SELECT RAISE(ABORT, 'disk full'); END"))
         await db.commit()
     case = await stage.failing(1)
-    try:
-        await stage.analyse(case)
-    except Exception:  # a stage that fails is tried again, which is as good
-        return
+    answer = await stage.analyse(case)
     assert await stage.stored(case) is None
-    assert stage.ended[0]["errors"] == 1
+    assert (stage.ended[0]["errors"], stage.ended[0]["not_saved"], stage.ended[0]["stage_quality"]) == (1, 1, "degraded")
+    assert answer["errors"] == ["1 of 1 analyses could not be saved, so the run does not show them"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _enrich_stack_traces (analysis_agent.py:1467) looks for the stack trace in the documents of earlier model answers, where "
-    "nothing writes one; ingestion keeps it in test_cases.stack_trace. So no run is analysed with its stack traces, while 'Analyze' "
-    "on the same test is"))
 async def test_the_model_is_shown_the_stack_trace_that_the_report_carried(stage):
+    """The stage looked for it in the documents of earlier answers, where nothing writes one."""
     case = await stage.failing(1, "Payment failed", stack_trace="at com.shop.Payments.pay(Payments.java:42)")
     await stage.analyse(case, mode="llm")
     [question] = stage.models
@@ -243,10 +235,23 @@ async def test_the_model_is_shown_the_stack_trace_that_the_report_carried(stage)
     assert "Payments.java:42" in str(question)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _fetch_test_metadata (analysis_agent.py:1352) does not read duration_ms and load_test_history returns no median, so the "
-    "rule for a test that took far longer than usual (rules_engine.py:266) can never answer"))
+async def test_a_trace_is_read_up_to_what_a_prompt_can_hold_and_one_that_cannot_be_read_is_left_out(stage, monkeypatch):
+    case = await stage.failing(1, stack_trace="at com.shop.Pay" + "x" * 40_000)
+    await stage.analyse(case)
+    [(_when, kept)] = module._METADATA_CACHE.values()
+    assert kept[case]["has_stack_trace"] is True and "stack_trace" not in kept[case], "thousands of traces would be kept"
+    trace = await stage.agent._stack_trace_of(case)
+    assert len(trace) == 16_001 and trace.startswith("at com.shop.Pay")
+
+    def down() -> None:
+        raise ConnectionError("no route to 10.0.0.5")
+
+    monkeypatch.setattr(module, "AsyncSessionLocal", down)
+    assert await stage.agent._stack_trace_of(case) is None
+
+
 async def test_a_test_that_took_sixty_times_longer_than_usual_is_put_down_to_the_environment(stage):
+    """The rule had neither the test's time nor its usual one, and could never answer."""
     for days_ago in (3, 2):
         await stage.failing(days_ago, status="PASSED", message=None, duration_ms=1_000)
     slow = await stage.failing(1, UNCLEAR, duration_ms=61_000)

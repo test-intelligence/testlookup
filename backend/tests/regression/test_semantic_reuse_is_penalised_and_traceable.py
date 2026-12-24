@@ -58,7 +58,7 @@ _SOURCE = {
 }
 
 
-def _install_fake_chroma(monkeypatch, *, similarity: float, source_test: str = "test_checkout_null_cart"):
+def _install_fake_chroma(monkeypatch, *, similarity: float, source_test: str = "test_checkout_null_cart", **extra):
     """A collection that returns one neighbour at the given similarity."""
     distance = (1.0 - similarity) * 2.0  # inverse of the module's conversion
 
@@ -68,7 +68,7 @@ def _install_fake_chroma(monkeypatch, *, similarity: float, source_test: str = "
                 "ids": [["doc-1"]],
                 "distances": [[distance]],
                 "metadatas": [[{
-                    "analysis_json": json.dumps(_SOURCE),
+                    "analysis_json": json.dumps({**_SOURCE, **extra}),
                     "test_name": source_test,
                     "failure_category": "PRODUCT_BUG",
                     "confidence_score": "90",
@@ -124,6 +124,14 @@ async def test_a_near_exact_match_stays_useful(monkeypatch):
 
     assert result["confidence_score"] == _SOURCE["confidence_score"]
     assert result.get("requires_human_review") is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("instead_of", "reused"), [(None, True), ("llm", False)])
+async def test_a_stand_in_from_when_the_model_was_down_is_not_reused(monkeypatch, instead_of, reused):
+    """Entries stored before such answers were left out have no end date: they would be served for ever."""
+    _install_fake_chroma(monkeypatch, similarity=1.0, _routing={"mode_used": "rules", "fallback_from": instead_of})
+    assert (await _lookup() is not None) is reused
 
 
 # ── The penalty is auditable, and the prose is traceable ─────────────────────

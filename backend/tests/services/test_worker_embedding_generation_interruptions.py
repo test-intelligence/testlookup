@@ -21,8 +21,7 @@ from app.services import semantic_search
 from app.services.embedding_function import DEFAULT_EMBEDDER
 from app.worker import tasks
 from tests.test_embedding_generation_task import FakeClient, kc
-from tests.worker_session_fakes import WorkerDb
-from tests.worker_task_fakes import LockRedis
+from tests.worker_task_fakes import LockRedis, TaskDb
 
 LEGACY = cc.LEGACY_GENERATION
 DEMO = cc.Generation("demo", DEFAULT_EMBEDDER)
@@ -33,7 +32,7 @@ SUPERSEDED = {"status": "superseded", "generation_tag": DEMO.tag}
 
 @pytest.fixture
 def world(monkeypatch):
-    db = WorkerDb(["app_settings", "settings_audit_log", "projects", "test_runs", "test_cases",
+    db = TaskDb(["app_settings", "settings_audit_log", "projects", "test_runs", "test_cases",
                    "semantic_reindex_jobs"], monkeypatch)
     box = SimpleNamespace(db=db, client=FakeClient(), built=[], queued=[], during_build=None)
 

@@ -235,23 +235,33 @@ async def test_every_reservation_is_settled_when_a_run_with_a_model_ends(world, 
     assert row.spend["reservations"] == {} and row.spend["tokens"] > 0
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: each investigator stage reserves the whole run budget in the pipeline ledger, so one hypothesis "
-    "takes it all and every later model call is refused"
-))
-async def test_the_model_writes_the_narrative_within_a_budget_that_allows_it(world, model):
+async def test_the_model_weighs_every_hypothesis_and_writes_the_narrative(world, model):
     investigation_id = await world.investigation()
     await workflow.run_investigation(investigation_id)
-    assert "The cluster was down." in (await world.read(investigation_id)).verdict["narrative"]
+    row = await world.read(investigation_id)
+    assert "The cluster was down." in row.verdict["narrative"]
+    assert row.spend["llm_calls"] == len(model) == 6, "five hypotheses and the synthesis, one call each"
+    [pipeline] = await world.all(AgentPipelineRun)
+    assert pipeline.execution_metadata["budget_spend"]["llm_calls"] == 6, "the pipeline shows the same count"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: a call the budget gate refused is booked as made, with its whole token reservation"
-))
-async def test_only_calls_that_reached_the_model_are_booked(world, model):
+async def test_only_calls_that_reached_the_model_are_booked(world, model, monkeypatch):
+    from app.services import llm_circuit_breaker
+
+    asked = []
+
+    async def open_after_three(provider, base_url):
+        asked.append(provider)
+        if len(asked) > 3:
+            raise llm_circuit_breaker.CircuitBreakerOpen(llm_circuit_breaker.scope_for(provider, base_url), 30)
+
+    monkeypatch.setattr(llm_circuit_breaker, "require_available", open_after_three)
     investigation_id = await world.investigation()
     await workflow.run_investigation(investigation_id)
-    assert (await world.read(investigation_id)).spend["llm_calls"] == len(model)
+    spend = (await world.read(investigation_id)).spend
+    assert len(asked) == 6 and spend["llm_calls"] == len(model) == 3
+    booked = [receipt["actual_tokens"] for receipt in spend["completed_reservations"].values()]
+    assert (len(booked), booked.count(0), spend["tokens"]) == (6, 3, sum(booked))
 
 
 # ── Reaping ──────────────────────────────────────────────────────────────────
@@ -292,10 +302,6 @@ async def test_reaping_charges_what_a_dead_worker_had_reserved(world):
     assert (spend["llm_calls"], spend["tokens"], spend["cost_usd"], spend["reservations"]) == (1, 500, 0.25, {})
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: set_investigation_status writes over any status, so a worker that was already reaped moves "
-    "its failed investigation back to synthesizing"
-))
 async def test_a_reaped_investigation_stays_failed_when_its_worker_wakes_up(world):
     investigation_id = await world.investigation("failed", completed_at=ago(minutes=1), error="lease expired")
     await workflow.synthesis_node({"investigation_id": investigation_id, "pipeline_run_id": str(uuid.uuid4()),

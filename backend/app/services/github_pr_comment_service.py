@@ -142,7 +142,9 @@ async def _request_with_retry(
     params: Optional[dict[str, Any]] = None,
 ) -> httpx.Response:
     """Single retry on network error or 5xx — GitHub etiquette, not the
-    full ``resilience`` backoff (this is a best-effort cosmetic post)."""
+    full ``resilience`` backoff (this is a best-effort cosmetic post).
+
+    For reads and edits only. A create goes through ``_write_comment``."""
     try:
         resp = await _request(
             method, url, headers=headers, json_body=json_body, params=params,
@@ -702,6 +704,42 @@ async def _find_existing_comment(
     return None
 
 
+async def _write_comment(
+    ctx: _PRCommentContext,
+    comments_url: str,
+    headers: dict[str, str],
+    existing_id: Optional[int],
+) -> tuple[Optional[int], httpx.Response]:
+    """Edit our comment, or create it. ``(id of the edited comment, response)``.
+
+    A create whose answer is lost (a timeout, a 5xx) may still have worked.
+    Sending it again would leave two comments, and later runs update only the
+    first. So the comments are read again, and the create is repeated only when
+    ours is not there.
+    """
+    body = {"body": ctx.body}
+    if existing_id is None:
+        try:
+            resp = await _request("POST", comments_url, headers=headers, json_body=body)
+            if resp.status_code < 500:
+                return None, resp
+        except httpx.HTTPError as exc:
+            logger.info("pr_comment create got no answer", error_type=type(exc).__name__)
+        existing_id = await _find_existing_comment(
+            ctx.api_base, ctx.repo, ctx.pr_number, headers, ctx.marker,
+        )
+        if existing_id is None:
+            return None, await _request(
+                "POST", comments_url, headers=headers, json_body=body,
+            )
+    return existing_id, await _request_with_retry(
+        "PATCH",
+        f"{ctx.api_base}/repos/{ctx.repo}/issues/comments/{existing_id}",
+        headers=headers,
+        json_body=body,
+    )
+
+
 # ── Public entry point ───────────────────────────────────────────────────────
 
 
@@ -781,18 +819,9 @@ async def post_pr_summary_for_run(run_id: uuid.UUID) -> Optional[dict[str, Any]]
             return {"skipped": "green_run_no_prior_comment"}
 
         try:
-            if existing_id is not None:
-                resp = await _request_with_retry(
-                    "PATCH",
-                    f"{ctx.api_base}/repos/{ctx.repo}/issues/comments/{existing_id}",
-                    headers=headers,
-                    json_body={"body": ctx.body},
-                )
-            else:
-                resp = await _request_with_retry(
-                    "POST", comments_url, headers=headers,
-                    json_body={"body": ctx.body},
-                )
+            existing_id, resp = await _write_comment(
+                ctx, comments_url, headers, existing_id,
+            )
         except Exception as exc:
             await _record_outcome(
                 ctx.integration_id,

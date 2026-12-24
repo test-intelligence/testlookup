@@ -1930,6 +1930,9 @@ def test_ai_summary_consumer_stages_preference_and_digest_children(monkeypatch):
         pass_rate=75.0,
         total_tests=4,
         failed_tests=1,
+        broken_tests=0,
+        passed_tests=3,
+        skipped_tests=0,
         primary_suite_name="smoke",
         primary_release_id=None,
     )

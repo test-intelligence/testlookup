@@ -57,6 +57,8 @@ NOT_REDIS = {
     "mention:{comment_id}:{user_id}": "a notification delivery key stored in Postgres, on a row the erasure deletes",
     "UID:{uid}": "an iCalendar UID line in the release schedule export; uid is an event id",
     "testlookup:investigation:{subject_id}": "subject_id is the investigated test or run, not a person",
+    "notification_preference:{current_user.id}:{payload.project_id}:{payload.channel}":
+        "the name of a PostgreSQL advisory lock, held for one transaction and stored nowhere",
 }
 
 

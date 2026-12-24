@@ -63,6 +63,10 @@ class _Db:
     def __init__(self, memberships: dict[uuid.UUID, Membership]):
         self.memberships = memberships
 
+    async def scalar(self, stmt):
+        assert "FROM projects" in str(stmt), f"unexpected statement: {stmt}"
+        return PROJECT  # an administrator writes to a project that exists
+
     async def execute(self, stmt):
         compiled = stmt.compile()
         sql, params = str(compiled), compiled.params

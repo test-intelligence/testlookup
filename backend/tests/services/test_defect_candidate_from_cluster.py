@@ -16,12 +16,15 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-from app.models.postgres import AgentMemoryEntry, AgentPipelineRun, AIAnalysis, DeepFinding, Defect, FailureCluster, ProjectActivityEvent
+from app.models.postgres import (
+    AgentMemoryEntry, AgentPipelineRun, AIAnalysis, DeepFinding, Defect, DefectCandidate, FailureCluster, ProjectActivityEvent,
+)
 from app.models.postgres import TestCase as CaseRow
 from app.services import agent_memory_service, chroma_collections, run_intelligence_service
 from app.services import defect_promotion_service as svc
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.integration_world_fakes import T0, add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 RELEASE = uuid.UUID(int=77)
 
@@ -264,11 +267,8 @@ async def test_the_index_recognises_a_defect_in_other_words_only_when_it_is_clos
     assert len(index.collections[f"open_defects_{world.project}"]) == 2, "a defect without a title has nothing to index"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: _find_duplicate_semantic adds the open defects to the project's vector collection and nothing ever removes "
-    "one, so the closest hit can be a defect that was fixed since: the failure that came back is stored as a rejected "
-    "duplicate of it and no ticket is filed"))
 async def test_a_failure_that_comes_back_is_not_a_duplicate_of_its_fixed_defect(world, index):
+    """The search keeps every defect it ever saw."""
     fixed = defect(world, "Checkout times out")
     await save(world, fixed, defect(world, "Login page is blank"))
     assert (await propose(world))["duplicate_defect_id"] == str(fixed.id)
@@ -279,6 +279,36 @@ async def test_a_failure_that_comes_back_is_not_a_duplicate_of_its_fixed_defect(
     proposal = await propose(world)
 
     assert (proposal["duplicate_detected"], proposal["duplicate_defect_id"]) == (False, None)
+
+
+async def test_an_open_defect_is_found_behind_the_fixed_ones(world, index):
+    """Only the nearest entry was looked at, and every fixed defect with that title stayed nearer than the open one."""
+    still_open = defect(world, "Payment gateway loses the session")
+    fixed = [defect(world, f"Checkout times out, take {n}", "RESOLVED") for n in range(12)]
+    await save(world, still_open, *fixed)
+    stored = index.collections[f"open_defects_{world.project}"]
+    stored.update({str(row.id): row.title for row in fixed})
+    index.distance.update({**{row.title: 0.1 for row in fixed}, still_open.title: 0.2})
+
+    proposal = await propose(world)
+
+    assert (proposal["duplicate_detected"], proposal["duplicate_defect_id"]) == (True, str(still_open.id))
+    assert len(stored) == 3, "ten of the twelve fixed ones left the index on the way"
+
+
+@pytest.mark.parametrize("remembered_as", ["open", "fixed since", "a proposal that never became a defect"])
+async def test_a_remembered_defect_is_the_duplicate_only_while_it_is_open(world, monkeypatch, remembered_as):
+    """A memory keeps the status it had when it was written; when it no longer helps, the open defects are compared."""
+    known = defect(world, "Gateway drops the session", "OPEN" if remembered_as == "open" else "RESOLVED")
+    similar = defect(world, "Checkout times out!", minutes=1)
+    await save(world, known, similar)
+
+    async def recall(*_args, **_kwargs):
+        return {"found": True, "duplicate_defect_id": "cl_7" if remembered_as.startswith("a proposal") else str(known.id)}
+
+    monkeypatch.setattr(agent_memory_service, "find_duplicate_defect_memory", recall)
+    expected = known if remembered_as == "open" else similar
+    assert (await propose(world))["duplicate_defect_id"] == str(expected.id)
 
 
 # -- Promoting it --------------------------------------------------------------------------
@@ -320,19 +350,26 @@ async def test_a_duplicate_is_stored_as_rejected_with_the_open_defect_it_repeats
     assert answer["policy_reasons"] == ["Duplicate defect detected — promotion blocked"]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: promote_cluster passes the criticality score as the AI's confidence, and that score falls as the AI gets "
-    "surer, so an approver reads 'Low AI confidence (46%)' about a diagnosis made at 95 % and the wrong promotions wait"))
-async def test_a_sure_diagnosis_is_not_held_back_for_low_confidence(world):
+@pytest.mark.parametrize(("sure", "status"), [(95, "approved"), (79, "pending_review")])
+async def test_a_sure_diagnosis_is_not_held_back_for_low_confidence(world, sure, status):
+    """The risk of a defect was read as how sure the AI is of it."""
+    async with world.maker() as db:
+        for analysis in (await db.execute(select(AIAnalysis))).scalars():
+            analysis.confidence_score = sure
+        await db.commit()
+
     answer = await promote(world, severity="LOW")
-    assert (answer["policy_reasons"], answer["approval_status"]) == ([], "approved")
+
+    async with world.maker() as db:
+        row = await db.get(Defect, uuid.UUID(answer["defect_id"]))
+    assert (row.ai_confidence_score, row.approval_status, bool(answer["policy_reasons"])) == (sure, status, sure == 79)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: run_intelligence_service multiplies the 0-100 score by 100, so the run's report shows a proposed defect "
-    "with a confidence of 4640"))
 async def test_the_runs_report_shows_a_proposal_with_a_confidence_of_at_most_100(world, monkeypatch):
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", world.maker)
+    """A score from 0 to 100 was multiplied by 100."""
+    use_sessions(monkeypatch, world.maker)
     (saved,) = await run_intelligence_service._build_and_persist_defect_candidates(world.run, [{"cluster_id": "cl_1", "label": "x"}])
-    assert saved["label"] == "Checkout times out"
-    assert 0 <= saved["confidence"] <= 100
+    async with world.maker() as db:
+        (row,) = (await db.execute(select(DefectCandidate))).scalars().all()
+    read_again = run_intelligence_service._serialize_persisted_candidate(row)
+    assert [(shown["label"], shown["confidence"]) for shown in (saved, read_again)] == [("Checkout times out", 95)] * 2

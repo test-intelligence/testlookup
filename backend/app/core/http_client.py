@@ -28,7 +28,7 @@ import asyncio
 import logging
 import ssl
 import zlib
-from typing import TYPE_CHECKING, Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional, TypeVar, Union
 
 import httpx
 
@@ -38,6 +38,8 @@ if TYPE_CHECKING:
     from app.services.url_safety import IntegrationScope
 
 logger = logging.getLogger(__name__)
+
+_Json = TypeVar("_Json", dict[str, Any], list[Any])
 
 _warned_insecure = False
 _shared_client: Optional[httpx.AsyncClient] = None
@@ -258,6 +260,20 @@ async def close_http_client() -> None:
 
 #: Enough for a webhook receiver's acknowledgement and for a diagnostic preview.
 ACKNOWLEDGEMENT_MAX_BYTES = 64 * 1024
+
+
+def json_body(response: httpx.Response, shape: type[_Json]) -> Optional[_Json]:
+    """The provider's answer when it is the JSON ``shape`` asked for (``dict`` or ``list``), else ``None``.
+
+    Status 200 does not prove that the API answered: a server behind a sign-in
+    page sends that page with 200, and a gateway may send an error object where
+    a list belongs. No body at all is an empty answer.
+    """
+    try:
+        body = response.json()
+    except ValueError:  # not JSON, or not text
+        return None if response.content else shape()
+    return body if isinstance(body, shape) else None
 
 
 class ResponseTooLargeError(httpx.HTTPError):

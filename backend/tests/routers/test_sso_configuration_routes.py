@@ -11,7 +11,6 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
 
 from app.models.postgres import IdentityEvent, SecretRef, SSOConfiguration, UserRole
 from app.routers.sso import OIDC_SECRET_SCOPE
@@ -167,10 +166,8 @@ async def test_an_issuer_is_an_absolute_web_address(client, sessions, admin, iss
 
 
 @pytest.mark.parametrize("role", ["AGENT", "DEVELOPER"])
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: create_sso_config and update_sso_config check role_mapping but not default_role, which the role preview of "
-    "the same form refuses unless it is one of the five ranks"))
 async def test_the_default_role_is_one_the_preview_accepts(client, sessions, admin, saml, role):
+    """Saving the form accepts what its preview accepts, and no more."""
     created = await _create(client, admin, saml)
     preview = await client.post(
         f"{CONFIGS}/{created['id']}/preview-role", headers=auth(admin), json={"groups": [], "default_role": role})
@@ -226,10 +223,8 @@ async def test_an_edit_cannot_empty_a_field_the_directory_needs(client, sessions
 
 
 @pytest.mark.parametrize("field", ["display_name", "default_role", "enforcement_mode", "is_active"])
-@pytest.mark.xfail(strict=True, raises=IntegrityError, reason=(
-    "BUG: SSOConfigUpdate accepts null for columns that are NOT NULL; only link_existing_accounts_by_email reads it as "
-    "'keep the stored value', so a null anywhere else is a 500"))
 async def test_a_null_for_a_required_setting_is_not_an_internal_error(client, admin, saml, field):
+    """Each null went to a column that takes none."""
     created = await _create(client, admin, saml)
     assert (await _patch(client, admin, created, **{field: None})).status_code in (200, 400, 422)
 

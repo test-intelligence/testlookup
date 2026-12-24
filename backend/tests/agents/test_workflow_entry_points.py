@@ -14,7 +14,6 @@ import pytest
 from sqlalchemy import select
 
 from app.agents import workflow as wf
-from app.db import postgres as pg
 from app.models.postgres import (
     AgentInvocation,
     AgentPipelineRun,
@@ -23,6 +22,7 @@ from app.models.postgres import (
     TestRun,
 )
 from tests.agents.agent_sqlite import EventLog, accept_str_uuids, sqlite_sessions
+from tests.session_factory_fakes import use_sessions
 
 MODE = {"requested": "rules", "resolved": "rules", "resolution_reason": "configured"}
 PLAN = {"stages": [{"stage": "ingestion"}, {"stage": "summary"}]}
@@ -99,7 +99,7 @@ async def world(monkeypatch):
             raise ConnectionError("vector store is down")  # non-critical
 
         monkeypatch.setattr(wf, "AsyncSessionLocal", db)
-        monkeypatch.setattr(pg, "AsyncSessionLocal", db)
+        use_sessions(monkeypatch, db)
         monkeypatch.setattr(wf, "_create_pipeline_run", create)
         monkeypatch.setattr(wf, "_compile_frozen_workflow", lambda _setup: SimpleNamespace(ainvoke=ainvoke))
         monkeypatch.setattr(wf, "_resolve_analysis_mode_snapshot", mode)

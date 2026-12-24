@@ -116,10 +116,14 @@ async def test_an_unseen_failure_with_enough_history_is_a_new_regression(world, 
     assert (out["cl_001"]["classification"], out["cl_001"]["reason_code"]) == ("new_regression", "NOT_IN_BASELINE")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: recent_occurrences counts DISTINCT fingerprints, not runs, so a flaky one-test cluster that "
-    "failed in every baseline has 1 'prior occurrence', below the 2 needed for known_flaky_recurrence"
-))
+async def test_occurrences_are_runs_not_tests(world):
+    await world.add_run(1, "fp-a", "fp-b")
+    clusters = await world.current("fp-a", "fp-b")
+    assert (await world.history(clusters))["cl_001"]["recent_occurrences"] == 1, "two tests failed once, together"
+    await world.add_run(2, "fp-b")
+    assert (await world.history(clusters))["cl_001"]["recent_occurrences"] == 2
+
+
 async def test_a_flaky_test_that_failed_in_three_baselines_is_known_flaky(world, monkeypatch):
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", True)
     for day in (1, 2, 3):
@@ -130,3 +134,4 @@ async def test_a_flaky_test_that_failed_in_three_baselines_is_known_flaky(world,
         "test_run_id": str(RUN), "project_id": str(P), "failure_clusters": clusters,
         "analyses": {member: {"is_flaky": True, "failure_category": "FLAKY"}}})
     assert out["cl_001"]["classification"] == "known_flaky_recurrence"
+    assert "3 prior occurrences" in out["cl_001"]["evidence"]

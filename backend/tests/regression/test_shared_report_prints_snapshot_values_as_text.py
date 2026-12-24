@@ -292,12 +292,12 @@ def _is_number(value) -> bool:
 @pytest.mark.parametrize("layout", ["executive", "engineering"])
 async def test_a_hostile_snapshot_composes_to_numbers_and_renders_as_text(monkeypatch, layout, no_network):
     run = SimpleNamespace(build_number="b-9", branch="main", pass_rate=91.0, total_tests=50,
-                          passed_tests=45, failed_tests=4, skipped_tests=1)
+                          passed_tests=45, failed_tests=3, broken_tests=1, skipped_tests=1)
     report = await _compose(monkeypatch, _hostile_payload(), layout=layout, run=run)
 
     # A value that is not a number falls back to the run row (or to zero).
     assert (report.pass_rate, report.total_tests, report.passed_tests,
-            report.failed_tests, report.skipped_tests) == (91.0, 50, 45, 4, 1)
+            report.failed_tests, report.broken_tests, report.skipped_tests) == (91.0, 50, 45, 3, 1, 1)
     assert report.risk_score == 0 and report.composite_risk == 0.0
     for dimension in report.dimension_scores:
         assert all(_is_number(dimension[key]) for key in ("score", "weight", "contribution"))

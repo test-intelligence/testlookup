@@ -149,10 +149,8 @@ async def test_a_database_fault_leaves_the_runs_out_for_that_question_only(chat,
     assert "| 105 |" in (await agent._fetch_run_context(PROJECT))[0], "the empty answer must not be kept for a minute"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: failure_detail() answers a failed read with an empty list, and conversation.py _fetch_run_context turns that "
-    "into 'recorded no failed or broken tests', below a table that says 1 failed. The chat then denies the failure"))
 async def test_failing_tests_that_could_not_be_read_are_not_reported_as_none(chat):
+    """A failed read was taken for 'no failed or broken tests', below a table that said 1 failed."""
     await chat.run("105", failing=("test_refund_flow",))
     async with chat.sessions() as db:
         await db.execute(text("DROP TABLE ai_analysis"))
@@ -253,15 +251,14 @@ async def test_a_report_that_cannot_be_loaded_is_said_and_not_replaced(chat, mon
     assert [s["status"] for s in data(events, "done")[0]["sources"]] == ["unavailable"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: deleting a run clears chat_sessions.active_test_run_id (ON DELETE SET NULL) but keeps active_report_id. "
-    "conversation.py _fetch_bound_report_context then answers with nothing, so the model is told to answer from 'the "
-    "decision report below', gets no report, and the reader is not told that it is gone"))
 async def test_a_bound_conversation_whose_run_was_deleted_says_that_its_report_is_gone(chat, monkeypatch):
+    """The model was told to answer from 'the report below' and got none; nobody was told that it is gone."""
     _reports(monkeypatch, None)
     h = chat.harness(AIMessage(content="Because of the refunds."))
-    await h.turn("Why was it a no-go?", **{**BOUND, "test_run_id": None})
+    events = await h.turn("Why was it a no-go?", **{**BOUND, "test_run_id": None})
     assert "unavailable" in _prompt(h)[0]
+    [source] = data(events, "done")[0]["sources"]
+    assert (source["status"], source["test_run_id"]) == ("unavailable", None)
 
 
 # ── what is stored ───────────────────────────────────────────────────────────

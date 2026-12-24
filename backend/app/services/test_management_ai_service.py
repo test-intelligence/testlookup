@@ -14,6 +14,7 @@ from app.db.redis_client import get_redis
 from app.models.postgres import ManagedTestCase, TestCaseReview, TestStrategy, User
 from app.models.schemas import AICoverageAnalysisRequest, AIGenerateStrategyRequest, AIGenerateTestCasesRequest
 from app.routers.test_management_shared import logger
+from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_service import get_test_case_or_404
 from app.services.test_case_lifecycle_service import stage_test_case_snapshot
@@ -83,14 +84,26 @@ async def _read_ai_task_owner(task_id: str) -> Optional[tuple[str, str]]:
     return user_id, project_id
 
 
+def _refuse_failed_answer(result: dict, no_answer: str) -> None:
+    """502 when the model failed: its ``{"error": ...}`` is not a result to save or to call empty.
+
+    The same answer as ``POST /plans/ai-create``; the page gets the fixed sentence, the log the error.
+    """
+    if result.get("error"):
+        logger.warning("ai_answer_failed", error=str(result["error"]))
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=no_answer)
+
+
 async def generate_ai_cases(
     db: AsyncSession,
     payload: AIGenerateTestCasesRequest,
     current_user: User,
 ) -> dict:
     from app.services.test_case_ai_agent import ai_generate_test_cases
+    from app.worker.tasks import AI_CASES_NO_ANSWER
 
     result = await ai_generate_test_cases(payload.requirements, project_id=payload.project_id)
+    _refuse_failed_answer(result, AI_CASES_NO_ANSWER)
     created_ids: list[str] = []
 
     if payload.persist and result.get("test_cases"):
@@ -252,6 +265,11 @@ async def review_test_case_with_ai(
         "test_type": test_case.test_type,
     }
     result = await ai_review_test_case(tc_dict, project_id=test_case.project_id)
+    if result.get("error"):
+        # The model failed: the case keeps its last score and notes, no review
+        # took place, and the caller reads the reason in ``error``.
+        logger.warning("ai_review_failed", test_case_id=str(case_id), error=str(result["error"]))
+        return result
 
     test_case.ai_quality_score = result.get("quality_score")
     test_case.ai_review_notes = result
@@ -318,8 +336,10 @@ async def generate_ai_strategy(
     current_user: User,
 ) -> TestStrategy:
     from app.services.test_case_ai_agent import ai_generate_strategy
+    from app.worker.tasks import AI_STRATEGY_NO_ANSWER
 
     result = await ai_generate_strategy(payload.project_context, project_id=payload.project_id)
+    _refuse_failed_answer(result, AI_STRATEGY_NO_ANSWER)
     strategy = TestStrategy(
         project_id=payload.project_id,
         name=payload.strategy_name or f"Test Strategy - {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
@@ -383,6 +403,7 @@ async def update_strategy(
 ) -> TestStrategy:
     strategy = await get_strategy_or_404(db, strategy_id)
     changes = payload.model_dump(exclude_unset=True)
+    refuse_empty_values(TestStrategy, changes)
     old_values = {field: getattr(strategy, field) for field in changes}
     for field, value in changes.items():
         setattr(strategy, field, value)

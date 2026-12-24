@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
 from app.models.postgres import (
     CanonicalTestCase,
@@ -339,11 +338,9 @@ async def test_the_requirements_of_a_case_are_listed_and_unlinked(
     assert (event.event_type, event.context["requirement_key"]) == ("test_case.requirement_unlinked", "PAY-1")
 
 
-@pytest.mark.xfail(strict=True, raises=IntegrityError, reason=(
-    "BUG: an edit that sends null for a field its table never leaves empty (the title of a case, the name of a plan or "
-    "strategy) is a 500 instead of a 422"))
 @pytest.mark.parametrize("kind", ["case", "plan", "strategy"])
 async def test_an_edit_that_empties_a_name_is_refused(client, sessions, project, tester, kind):
+    """The null went to a column that takes none: a 500."""
     if kind == "case":
         row = await _case(sessions, project)
         method, url, body = "PATCH", f"{BASE}/cases/{row.id}", {"title": None, "expected_version": 1}
@@ -437,6 +434,56 @@ async def test_a_plan_that_cannot_be_queued_says_so_and_hands_no_task_out(
 
     assert answer.status_code == 503 and "queue unavailable" in answer.json()["detail"]
     assert "broker away" not in answer.text and owners == []
+
+
+# ── a model that did not answer ──────────────────────────────────────────────
+
+
+@pytest.fixture
+def model(monkeypatch):
+    """The language model behind the AI calls; ``answers`` holds what it says, an exception is what it raises."""
+    answers: list = []
+
+    class _Model:
+        async def ainvoke(self, _messages):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    async def _get_llm(*_args, **_kwargs):
+        return _Model()
+
+    monkeypatch.setattr(test_case_ai_agent, "get_llm", _get_llm)
+    return answers
+
+
+async def test_a_failed_ai_review_keeps_the_score_of_the_last_one(client, sessions, project, tester, model):
+    """The failure was stored as a review with a score of 0, over the last good one."""
+    case = await _case(sessions, project)
+    model += ['{"quality_score": 84, "summary": "Clear steps."}', TimeoutError("model at 10.0.0.7 timed out"), "no json here"]
+    review = f"{BASE}/cases/{case.id}/ai-review"
+    assert (await client.post(review, headers=auth(tester))).json()["quality_score"] == 84
+    for _failure in range(2):
+        failed = await client.post(review, headers=auth(tester))
+        assert failed.status_code == 200 and failed.json()["error"], "the page shows that the review failed"
+    kept = await _reload(sessions, case)
+    assert (kept.ai_quality_score, kept.ai_review_notes["summary"]) == (84, "Clear steps.")
+    assert len(await _rows(sessions, TestCaseReview)) == len(await _rows(sessions, TestCaseAuditLog)) == 1
+
+
+@pytest.mark.parametrize("path, body, told, table", [
+    ("strategies/ai-generate", {"project_context": "A web shop"}, tasks.AI_STRATEGY_NO_ANSWER, TestStrategy),
+    ("cases/ai-generate", {"requirements": "Refunds", "persist": True}, tasks.AI_CASES_NO_ANSWER, ManagedTestCase),
+], ids=["strategy", "test cases"])
+async def test_nothing_is_saved_when_the_model_did_not_answer(
+        client, sessions, project, engineer, model, path, body, told, table):
+    """An empty strategy was saved, and 'no test cases' was all the answer to a failed generation."""
+    model += [ConnectionError("no route to 10.0.0.7"), "I cannot do that."]
+    for _failure in range(2):
+        answer = await client.post(f"{BASE}/{path}", headers=auth(engineer), json={"project_id": str(project.id), **body})
+        assert (answer.status_code, answer.json()["detail"]) == (502, told)
+    assert await _rows(sessions, table) == [] == await _rows(sessions, TestCaseAuditLog)
 
 
 # ── exports without their package ────────────────────────────────────────────

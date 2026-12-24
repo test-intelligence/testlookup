@@ -58,7 +58,7 @@ from app.services.activity.service import ActorRef, record as record_activity
 from app.services.cluster_ranking_service import rank_clusters
 from app.services.deep_investigation_gate import require_deep_investigation
 from app.services.defect_jira_service import file_issue_for_defect
-from app.services.defect_promotion_service import get_defect_candidate, promote_cluster
+from app.services.defect_promotion_service import DefectAlreadyOpen, get_defect_candidate, promote_cluster
 from app.services.defect_triage_service import defect_label, reject_pending_defect
 from app.worker.tasks import run_agent_pipeline
 from app.services.cluster_snapshot import is_current_snapshot
@@ -444,6 +444,9 @@ async def promote_cluster_to_defect(
         from app.services.cache_service import bump_analytics_epoch
 
         await bump_analytics_epoch(run.project_id)
+    except DefectAlreadyOpen as exc:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     # DEF-07: after the commit (the request's connection is back in the pool),

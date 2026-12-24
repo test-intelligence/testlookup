@@ -120,10 +120,8 @@ async def test_a_project_with_no_recent_runs_has_no_scores(maker):
     assert await scores(maker, await add_project(maker)) == {}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: flaky_score_service.score_project scores only the first 500 tests of the window and logs nothing, "
-    "so in a bigger project the other tests read 'Not scored yet: scores are computed nightly' for ever"))
 async def test_every_test_of_a_big_project_is_scored(maker, now):
+    """Only the first 500 were, without a word about the others."""
     project = await add_project(maker)
     tests = {f"t{n}": ("PASSED", None) for n in range(501)}
     for day in range(5):
@@ -132,11 +130,8 @@ async def test_every_test_of_a_big_project_is_scored(maker, now):
     assert len(await scores(maker, project)) == 501
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: a skipped run counts as a pass (flaky_signals.compute_intermittency_signals and score_project's "
-    "environment buckets), so a test that fails every time it runs scores as flaky"))
 async def test_a_skipped_run_is_no_evidence(maker, now):
-    """The step detector and the quarantine rules already read a skip as "no signal"."""
+    """Read as a pass, it made a test that fails every time it runs look flaky."""
     project = await add_project(maker)
     await play(maker, project, now, {"a": "FSFSFSFSF"})
 
@@ -170,10 +165,8 @@ async def test_the_next_night_replaces_a_score_and_keeps_one_row_for_each_test(m
     assert (await night(maker, theirs))["a"].score == 0.45, "another project's score of the same test was replaced"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: store_scores (flaky_score_service.py:432-441) never sets computed_at on a score it replaces, so Flaky tests, "
-    "Detected says 'over the last 30 days, scored <the day of the first score>' for ever"))
 async def test_a_score_says_when_it_was_last_computed(maker, now):
+    """The page says 'over the last 30 days, scored <that day>'."""
     project, long_ago = await add_project(maker), now - timedelta(days=90)
     await play(maker, project, now, {"a": "PFPFP"})
     await night(maker, project)
@@ -184,12 +177,37 @@ async def test_a_score_says_when_it_was_last_computed(maker, now):
     assert (await night(maker, project))["a"].computed_at > long_ago
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: nothing removes a stored score, so a test that was renamed, deleted or switched off stays in the flaky "
-    "lists (GET /analytics/flaky-scores, library health) with its last score 'over the last 30 days'"))
 async def test_a_test_that_did_not_run_in_the_window_has_no_score_any_more(maker, now):
+    """A renamed or removed test stayed in the flaky lists for ever."""
     project = await add_project(maker)
     await play(maker, project, now, {"gone": "PFPFP"}, first_day=45)
     assert list(await night(maker, project, window_days=60)) == ["gone"]
 
     assert await night(maker, project) == {}
+
+
+async def test_a_cut_window_takes_no_score_away_from_the_tests_it_left_out(maker, now):
+    """Then only the newest rows were read. A score nobody renewed for a whole window goes all the same."""
+    project = await add_project(maker)
+    await play(maker, project, now, {"early": "PFPFP"}, first_day=20)
+    await play(maker, project, now, {"late": "PPPPP"}, first_day=10)
+    assert set(await night(maker, project)) == {"early", "late"}
+
+    assert set(await night(maker, project, max_rows=5)) == {"early", "late"}
+
+    async with maker() as db:
+        await db.execute(update(FlakyScore).where(FlakyScore.test_fingerprint == "early").values(
+            computed_at=now - timedelta(days=31)))
+        await db.commit()
+    assert set(await night(maker, project, max_rows=5)) == {"late"}
+
+
+async def test_storing_the_scores_of_some_tests_says_nothing_about_the_others(maker, now):
+    project = await add_project(maker)
+    await play(maker, project, now, {"a": "PFPFP", "b": "PPPPP"})
+    await night(maker, project)
+    async with maker() as db:
+        some = [score for score in await score_project(db, project) if score.test_fingerprint == "a"]
+        assert await store_scores(db, project, some) == 1
+        await db.commit()
+        assert set((await db.execute(select(FlakyScore.test_fingerprint))).scalars()) == {"a", "b"}

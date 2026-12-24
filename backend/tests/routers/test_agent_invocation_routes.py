@@ -198,6 +198,49 @@ async def test_a_retry_continues_the_same_run_while_its_configuration_still_hold
     assert on_record == ["agent.invoked", "analysis.retried"]
 
 
+async def test_a_run_that_finished_with_failed_steps_can_be_retried(client, sessions, team, dispatched):
+    """The step from 'completed' to waiting was not allowed: the retry ended in an error 500."""
+    asked = await _asked(client, team)
+    await _ran(sessions, asked, "completed", error=None)
+    async with sessions() as db:
+        run = await db.get(AgentPipelineRun, uuid.UUID(asked["pipeline_run_id"]))
+        run.execution_metadata = {**run.execution_metadata, "stage_quality": "degraded"}
+        await db.commit()
+    retried = await client.post(f"{URL}/{asked['id']}/retry", headers=auth(team.engineer))
+    assert (retried.status_code, retried.json()["status"]) == (202, "in_progress")
+    assert [kwargs.get("expected_attempt") for _, kwargs in dispatched[1:]] == [2]
+
+
+async def test_a_retry_accepted_while_the_queue_is_down_waits_for_the_sweep(client, sessions, team, monkeypatch):
+    """It answered with an error 500 and left the run 'in progress', with nothing that would ever run it."""
+    asked = await _asked(client, team)
+    await _ran(sessions, asked)
+    monkeypatch.setattr(tasks, "resume_agent_pipeline", SimpleNamespace(apply_async=_broker_down))
+    retried = await client.post(f"{URL}/{asked['id']}/retry", headers=auth(team.engineer))
+    assert (retried.status_code, retried.json()["status"]) == (202, "in_progress")
+    async with sessions() as db:
+        run = await db.get(AgentPipelineRun, uuid.UUID(asked["pipeline_run_id"]))
+        assert (run.status, run.attempt) == ("retry_wait", 1)
+        assert run.next_retry_at is not None, "the reaper queues overdue retries again"
+
+
+async def test_a_lost_invocation_may_be_retried_as_soon_as_the_queue_is_back(client, sessions, team, dispatched, monkeypatch):
+    asked = await _asked(client, team)
+    async with sessions() as db:
+        (await db.get(AgentInvocation, uuid.UUID(asked["id"]))).dispatched_at -= timedelta(minutes=11)
+        await db.commit()
+    with monkeypatch.context() as broken:
+        broken.setattr(tasks, "run_agent_invocation", SimpleNamespace(apply_async=_broker_down))
+        refused = await client.post(f"{URL}/{asked['id']}/retry", headers=auth(team.engineer))
+    assert refused.status_code == 503 and "queue is unavailable" in refused.json()["detail"]["message"]
+    assert (await client.post(f"{URL}/{asked['id']}/retry", headers=auth(team.engineer))).status_code == 202
+    assert [kwargs for _, kwargs in dispatched] == [{"invocation_id": asked["id"]}] * 2
+
+
+def _broker_down(**_message):
+    raise ConnectionError("broker unavailable")
+
+
 async def _project_config(sessions, team, version=1):
     await save(sessions, AgentConfig(id=uuid.uuid4(), project_id=team.ours.id, agent_id=AGENT, enabled=True, mode="shadow",
                                      config={"timeout_seconds": 50}, config_version=version,

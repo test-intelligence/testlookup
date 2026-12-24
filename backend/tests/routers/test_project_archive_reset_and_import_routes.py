@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import delete, func, select, update
 
 from app.core.security import hash_token
-from app.db import postgres, storage
+from app.db import storage
 from app.models.postgres import (
     ApiKey,
     InstanceRetentionPolicy,
@@ -31,6 +31,7 @@ from app.routers import projects as projects_router
 from app.services import project_data_job_service
 from app.worker import tasks
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
+from tests.session_factory_fakes import use_sessions
 
 PROJECTS = "/api/v1/projects"
 
@@ -60,7 +61,7 @@ def purge(monkeypatch):
 async def client(sessions, ledger, purge, monkeypatch, fake_redis):
     monkeypatch.setattr(projects_router, "get_mongo_db", lambda: None)
     async with running_app(sessions, monkeypatch, fake_redis) as ac:
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", ledger)
+        use_sessions(monkeypatch, ledger)
         yield ac
 
 
@@ -276,10 +277,8 @@ async def test_a_reset_waits_for_uploads_that_are_still_open(client, sessions, p
     assert (await _reset(client, project, auth(admin))).status_code == 200
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: a reset refused because an upload is still open is logged as issued (routers/projects.py, "
-    "reset_project_data); a reset refused because of a hold is not"))
 async def test_a_reset_refused_for_an_open_upload_is_not_logged_as_issued(client, sessions, ledger, project, admin):
+    """A reset refused because of a hold never was."""
     await _pending_upload(sessions, project)
     if (await _reset(client, project, auth(admin))).status_code != 409:
         pytest.fail("the reset was not refused")

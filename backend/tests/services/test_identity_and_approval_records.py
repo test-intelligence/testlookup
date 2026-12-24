@@ -190,9 +190,16 @@ def test_what_cannot_be_checked_is_refused(modulus, request_, why):
         saml_slo.verify_logout_request(**{"idp_certificate_pem": modulus.certificate, **request_})
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: app/routers/sso.py saml_single_logout takes the LAST RelayState of the address, the signature covers the "
-    "FIRST: a value nobody signed, added to a signed logout address, is sent on to the identity provider"))
+@pytest.mark.parametrize("again", ["RelayState=other", "Relay%53tate=other", "SAMLRequest=other", "Sig%41lg=other"])
+def test_a_signed_request_with_a_value_sent_twice_is_refused(modulus, again):
+    # Encoded or not, it is the same name, and a reader further on may take the other value.
+    query = _signed(modulus, _packed(_request_xml()), "rsa-sha256")
+    for doubled in (f"{query}&{again}", f"{again}&{query}"):
+        with pytest.raises(ValueError, match="is sent twice"):
+            _verified(doubled, modulus)
+    assert _verified(f"{query}&another=value", modulus)["name_id"]
+
+
 async def test_only_a_return_state_the_provider_signed_goes_back_to_it(route, idp):
     query = _redirect_query(_request_xml(), idp[0], relay="signed-state")
     try:

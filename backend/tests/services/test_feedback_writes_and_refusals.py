@@ -215,7 +215,27 @@ def similar(monkeypatch):
 
 
 @pytest.fixture
-def triaged(maker, similar, monkeypatch):
+def same_failures():
+    """The Redis cache that answers an identical failure."""
+    class Redis:
+        values: dict[str, str] = {}
+
+        async def get(self, key):
+            return self.values.get(key)
+
+        async def set(self, key, value, ex=None):
+            self.values[key] = value
+
+        async def delete(self, key):
+            self.values.pop(key, None)
+
+    store = Redis()
+    store.values = {}
+    return store
+
+
+@pytest.fixture
+def triaged(maker, similar, same_failures, monkeypatch):
     """Triage one failed test with a scripted model, then store its verdict: ``(project, analysis id)``."""
     answer = json.dumps({
         "root_cause_summary": "slow", "failure_category": "FLAKY", "confidence_score": 82, "is_flaky": True,
@@ -236,8 +256,7 @@ def triaged(maker, similar, monkeypatch):
     monkeypatch.setattr(agent, "_get_tools", list)
     monkeypatch.setattr(agent, "_emit_event", nothing)
     monkeypatch.setattr(agent, "_store_audit_trail", nothing)
-    monkeypatch.setattr(agent, "_check_analysis_cache", nothing)
-    monkeypatch.setattr(agent, "_store_analysis_cache", nothing)
+    monkeypatch.setattr("app.db.redis_client.get_redis", lambda: same_failures)
     monkeypatch.setattr("app.services.semantic_cache.semantic_cache_lookup", nothing)
     monkeypatch.setattr("app.services.confidence_gate.check_confidence", gate)
 
@@ -263,11 +282,9 @@ WRONG = SimpleNamespace(rating=FeedbackRating.INCORRECT, corrected_category="PRO
 
 @pytest.mark.parametrize("error", [
     "TimeoutError: checkout took 31s",
-    pytest.param("AssertionError: login failed for user: alice", marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "product bug: feedback_service._invalidate_analysis_cache_for looks the entry up by the stored error text, "
-        "but triage cached it under its cleaned text, so the wrong verdict stays and is served to similar tests"))),
+    "AssertionError: login failed for user: alice",
 ], ids=["plain text", "text that triage cleans first"])
-async def test_a_corrected_verdict_is_no_longer_offered_to_similar_tests(maker, similar, triaged, error):
+async def test_a_corrected_verdict_is_no_longer_offered_to_similar_tests(maker, similar, triaged, same_failures, error):
     ours, analysis = await triaged(error)
     theirs, _ = await triaged(error)
     assert len(similar[str(ours)].documents) == len(similar[str(theirs)].documents) == 1
@@ -277,6 +294,8 @@ async def test_a_corrected_verdict_is_no_longer_offered_to_similar_tests(maker, 
 
     assert similar[str(ours)].documents == {}
     assert len(similar[str(theirs)].documents) == 1, "a correction in one project emptied another project's cache"
+    (kept,) = same_failures.values
+    assert kept.endswith(str(theirs)), "the same failure would be given the wrong verdict again"
 
 
 async def test_a_correction_whose_test_is_gone_evicts_nothing_and_does_not_fail(maker, similar, triaged):
@@ -369,9 +388,6 @@ async def test_a_delivery_that_closes_nothing_changes_nothing(maker, ticket, pay
     assert await rows(maker, AIFeedback) == []
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: feedback_service.jira_resolution_webhook adds a label on every delivery for a closed ticket, so "
-    "each later edit in Jira is exported as one more training example"))
 async def test_editing_a_closed_ticket_is_not_a_second_opinion(maker, ticket):
     """Jira sends ``issue_updated`` for a comment or a label too; the ticket is still Done."""
     await deliver(maker, jira(status="Done"))
@@ -423,9 +439,6 @@ async def test_a_promoted_model_is_live_and_in_the_version_history(maker, regist
     assert (version.eval_accuracy, version.baseline_accuracy) == (0.91, 0.88) and version.promoted_at
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: feedback_service.promote_model never retires the version it replaces, so the AI evaluation page "
-    "shows two active models for one track"))
 async def test_a_manual_promotion_retires_the_version_it_replaces(maker, registry):
     """The training pipeline retires it (``training_tasks._run_pipeline``); only one model can be live."""
     await promote(maker, "triage-v3")

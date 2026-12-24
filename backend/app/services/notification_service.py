@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import NotificationLog, NotificationPreference, Project, User
@@ -121,20 +121,46 @@ async def _validate_webhook_destinations(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+async def _stored_preference(
+    db: AsyncSession, user_id: uuid.UUID, project_id: uuid.UUID | None, channel: str
+) -> NotificationPreference | None:
+    """The user's subscription for ``project_id`` and ``channel``.
+
+    ``uq_notif_pref`` does not hold for "every project": the project is NULL
+    there, and PostgreSQL counts two NULLs as different values, so two first
+    saves at once used to leave two rows. The earliest stays; any other is
+    removed here, or it would go on sending what the user has changed.
+    """
+    mine = (
+        NotificationPreference.user_id == user_id,
+        NotificationPreference.project_id == project_id,
+        NotificationPreference.channel == channel,
+    )
+    result = await db.execute(
+        select(NotificationPreference).where(*mine)
+        .order_by(NotificationPreference.created_at, NotificationPreference.id).limit(1)
+    )
+    pref = result.scalar_one_or_none()
+    if pref is not None and project_id is None:
+        await db.execute(delete(NotificationPreference).where(*mine, NotificationPreference.id != pref.id))
+    return pref
+
+
 async def upsert_preference(
     db: AsyncSession,
     payload: NotificationPreferenceCreate,
     current_user: User,
 ) -> NotificationPreference:
     await authorize_preference_project(db, current_user, payload.project_id)
-    result = await db.execute(
-        select(NotificationPreference).where(
-            NotificationPreference.user_id == current_user.id,
-            NotificationPreference.project_id == payload.project_id,
-            NotificationPreference.channel == payload.channel,
+    pref = await _stored_preference(db, current_user.id, payload.project_id, payload.channel)
+    if pref is None:
+        # A first save waits for another one of the same subscription (a double
+        # click, a second tab), then looks again.
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"notification_preference:{current_user.id}:{payload.project_id}:{payload.channel}"},
         )
-    )
-    pref = result.scalar_one_or_none()
+        pref = await _stored_preference(db, current_user.id, payload.project_id, payload.channel)
 
     values = payload.model_dump()
     await _validate_webhook_destinations(values, pref)

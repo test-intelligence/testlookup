@@ -413,6 +413,7 @@ def _drive_ai_summary(monkeypatch, subs):
     world = SimpleNamespace(
         statements=[], subs=[(sub, f"user{i}@example.com") for i, sub in enumerate(subs)],
         run=SimpleNamespace(id=RUN, project_id=PROJECT, pass_rate=80.0, total_tests=10, failed_tests=2,
+                            broken_tests=0, passed_tests=8, skipped_tests=0,
                             primary_suite_name=None, primary_release_id=REL_A.id),
     )
 
