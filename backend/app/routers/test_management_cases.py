@@ -56,6 +56,7 @@ from app.services.test_management_service import (
 from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
     lifecycle_actions_for,
+    load_acting_role,
     reason_required_actions_for,
     require_lifecycle_v2_enabled,
     transition,
@@ -549,6 +550,7 @@ async def get_allowed_transitions(
     _case: ManagedTestCase = Depends(require_case_access),
 ):
     await require_lifecycle_v2_enabled(db, _case, current_user)
+    await load_acting_role(db, current_user, _case.project_id)
     return transition_availability_for(
         _case,
         current_user,

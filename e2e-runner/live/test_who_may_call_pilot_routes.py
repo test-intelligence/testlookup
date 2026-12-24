@@ -253,7 +253,9 @@ def test_a_pipeline_key_and_an_agent_key_are_admitted_where_their_rules_say(
             response(admin, "PATCH", FLAG, json={**restore, "reason": "Restore the agent switch"})
         elif admin.get(FLAG).status_code == 200:
             response(admin, "DELETE", FLAG, 204)
-        assert admin.delete("keys/" + key["id"]).status_code == 204
+        # The request is made first: an assert must not be the only thing that sends it.
+        deletion = admin.delete("keys/" + key["id"])
+        assert deletion.status_code == 204
 
     assert admin.get(FLAG).status_code == (200 if was_there else 404)
     # The deleted key is refused like any unknown one.
