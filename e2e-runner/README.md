@@ -1,6 +1,6 @@
 # TestLookup release checks
 
-The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 47 case IDs across them: 24 P0 and 23 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 82 cases: 59 P0 and 23 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
+The regression inventory covers thirteen journeys, J01 to J13. `catalogue.yaml` holds 55 case IDs across them: 24 P0 and 31 P1. With the role, format and framework expansions, a regression or full run on the disposable stack records 90 cases: 59 P0 and 31 P1. The disposable suite exercises onboarding, ingestion, triage, AI review, failure investigation, release decisions, quarantine, membership, test management, administration, search and streaming. A separate installation and rollback drill supplies the thirteenth journey. Each case has a stable ID in `catalogue.yaml`. An unexecuted required check remains visible in the release decision.
 
 ## Report ingestion coverage
 
@@ -198,6 +198,48 @@ confirm a queue write inside its limit. Without that directory the case reports
 BLOCKED. During the operator rehearsal on the pilot profile, record the same
 observations with the profile's own controls.
 
+**TL-CLI-007** uses the same hold and asks who else may act on the paused
+upload. One project key sends a report while the worker is held. The lead, a
+QA engineer and a viewer of the project each read the same pending receipt. A
+signed-in tester outside the project is refused it, and a task that does not
+exist answers 404, so the two are told apart. The key is then revoked and is
+refused a new upload, the receipt and a resume. The viewer and the tester are
+refused the resume (`POST ingest/uploads/{task}/retry`), which needs the role
+that may upload. The engineer, who did not send the upload, resumes it while
+it is still held and is answered with the original task and run. After the
+release the receipt settles on that run, stored once although the task was
+queued twice, and a resume of the settled upload starts nothing. A key issued
+afterwards for the same person sends the original request again and gets the
+first receipt, a changed request under the same `Idempotency-Key` gets 409,
+and the project holds one run for the build. It runs after every journey the
+pilot readiness check requires, and the check does not require it. It does
+not cover a resume by a key, a receipt whose stored report has expired, a
+second key that belongs to another person, or the CLI.
+
+**TL-CLI-008** uses the same hold for an upload whose answer never reaches
+the job. The installed CLI uploads a failing producer's report through a
+forwarder in the runner (`e2e-runner/lost_response.py`). The forwarder sends
+every request on to the API unchanged, keeps the API's answer to the upload
+for the test and closes the CLI's connection without a byte. The CLI exits
+1, says the outcome may be uncertain, names its `--idempotency-key` and
+prints no receipt. The receipt the API reserved, which only the forwarder
+saw, reads `pending` for the project's lead. The job's key is then revoked:
+the same command exits 3, and the receipt is the same task and run, still
+pending. After the release a replacement key of the same account runs the
+same command with the same idempotency key and is given the original task
+and run, succeeded. Changed content under that key answers 409. The project
+holds one run with the report's own counts and the Jenkins context, and the
+release decision the lead then records names that run. Five facts are
+asserted apart: the producer's exit code, the exit code of the job that lost
+the answer, the receipt's state, the stored counts and the release verdict.
+It runs after every journey the pilot readiness check requires, and the
+check does not require it. It does not cover a request that never reached
+the API, an answer lost by a real proxy or load balancer, a replacement key
+that belongs to another account (an idempotency key is scoped to the
+project, the account and the route), `upload dir`, or the browser's upload
+form. The forwarder and the CLI's side of it are also checked without a
+stack, against a stand-in API (`e2e-runner/test_lost_response.py`).
+
 For grounded generation, hold the synthetic model response until the pause is
 effective for the pilot project. Confirm a fresh request is refused, then
 release the original response. Read the resulting Draft and its saved citations
@@ -213,6 +255,32 @@ prompt is answered with one Draft per evidence item, citing only that item.
 `POST /_release/semantic-index` turns the fixture's Chroma routes from 503
 into a small in-memory index for ten minutes, and `DELETE` clears it. Only
 the `knowledge_chunks` collections answer queries.
+
+For failure checks the fixture has two more controls, private and off by
+default like the others. `POST /_release/model-fault` changes how the model
+answers a generation prompt: with a status (`{"mode": "status", "status":
+503}`, one of 429, 500, 502, 503 and 504), after a hold (`{"mode": "stall",
+"seconds": 25}`, at most 60) or with text that holds no case list (`{"mode":
+"malformed"}`). `GET` and `DELETE` report `hits`, the number of generation
+prompts the fault answered. `DELETE` clears the fault, and an abandoned one
+clears itself after two minutes. Other prompts, the embedder and the model
+list answer as before. `POST /_release/semantic-index-delay` (`{"seconds":
+50}`, at most 60) holds each query of the `knowledge_chunks` collections that
+long and counts them the same way. A description with no evidence is answered
+with one Draft named after its first line. The private Jira fixture accepts
+an edit of an issue's summary and description (`PUT /rest/api/3/issue/{key}`),
+under the rules of a new issue.
+
+The file handshake of `TL_CONTROL_DIR` also answers one question about the
+stack's logs: which of the `backend`, `worker` and `worker-children` services
+logged a given token (`WorkerBarrier.services_logging`). `ephemeral.py` reads
+the logs of its own Compose project and answers with service names only. No
+log line reaches the test or the report. One request names at most 16 tokens
+of 8 to 120 plain characters. The stack runs the product's development
+profile, in which the database driver echoes every statement and its values
+into the service log. A request therefore says which lines to read: all of
+them, only that echo (lines that name the `sqlalchemy.engine` logger), or
+every other line.
 
 **TL-TCM-003** uses both controls on the disposable stack. It files one
 synthetic requirement on the private Jira fixture, makes the fixture's model
@@ -253,6 +321,103 @@ about a minute to a campaign. It runs after TL-TCM-003 and TL-TCM-002, and the
 pilot readiness check does not require it. It does not cover a source that
 fails on every retry (that takes more than 15 minutes), a failure after the
 fetch, or Confluence and URL sources.
+
+**TL-TCM-006** generates from a selected stored document. The product has no
+upload route, so the journey uses a real object of its own project in the
+knowledge bucket: the stored text of a requirement it synced first. A document
+source with that key must sync to the same text, selected retrieval must
+return only the document's chunks, and the Draft generated from the selection
+must cite the document and nothing else. Four controls follow. Wrong project:
+the same key, and a key that climbs out of its prefix, are refused for a
+second project, and this project's source cannot be selected from there.
+Unavailable: a document whose object does not exist must not sync, must keep
+no stored copy, return no evidence and ground no generation, and a selection
+that names one source that is not there is refused whole. Stale: a second
+requirement is edited on the Jira fixture after a Draft was generated from it;
+its next sync must mark that Draft and no other, a new selection must read
+the new text, and dismissing the mark must leave the citation's own record.
+Withdrawn: the archived document can no longer be selected, and the Draft and
+its citation stay readable. No refusal may save a case or a generation batch.
+It does not cover a file upload, a PDF or a DOCX, or the dialog. A hosted run
+builds the product from `main`, so the journey cannot hold what a change to
+the product adds in the same pull request. Two such rules are pinned by
+regression tests on a real store instead: a missing object ends the sync in
+one attempt, and an archive marks the Drafts that cite the source.
+
+**TL-TCM-007** covers a description a tester typed or pasted, with generation
+from documents off for the project. Without `persist` the proposed case is
+not saved. With it the tester gets one Draft at version 1 with no citation,
+and the queued route used by the dialog saves one more and reports the count.
+A viewer, a person outside the project and a description of two characters
+are refused on both routes. It does not cover what the dialog shows or a
+model that fails on this path.
+
+**TL-TCM-008** checks how a generation from documents fails. After one cited
+Draft is saved, the fixture's model refuses with 503, refuses with 429 and
+answers with no case list. Each request must be refused with its own reason
+inside fifteen seconds, after exactly one model request. With the model
+timeout in Settings set to five seconds, a model that holds its answer for
+twenty-five must be given up on at the bound, and an answer two seconds late
+must still be accepted. An index that answers after fifty seconds must be
+given up on at the product's thirty-second retrieval bound, and an index that
+is gone must be refused at once; in both the model is never asked. After every
+refusal the case and batch counts are unchanged, a fresh sign-in reads the
+stored Draft, its history, its citation and its batch as they were, and a
+person outside the project reads none of them. The journey saves the model
+timeout back to its earlier value. It adds about a minute and a half to a
+campaign. It does not cover a database or object-store outage, or a model
+that fails partway through an answer.
+
+**TL-TCM-009** checks that generation text stays out of the service logs,
+apart from the development profile's statement echo.
+Five unique tokens are put into a pasted description answered in the request,
+one answered by the worker, the prompt of a saved generation, the prompt of a
+generation the model refuses, and the indexed evidence. The orchestrator then
+answers which services logged each one, reading the statement echo apart from
+every other line. A line reaches the engine's log a moment after its service
+wrote it, so the scan is repeated, for up to a minute, until the other lines
+hold the id of the journey's last request: the scan has then read the
+backend's log past every request before it. In those lines the refused
+request's id must be found, and none of the five tokens may be. In the
+statement echo the pasted text the backend stored must be found,
+which shows the scan finds a token that is there. The echo exists because
+this stack runs the development profile (`APP_ENV=development`); a staging or
+production install does not write it, which
+`backend/tests/regression/test_statement_echo_only_in_development.py` pins.
+The journey does not show what a production install logs. It needs
+`TL_CONTROL_DIR` and reports BLOCKED without it, as on the Kubernetes Job. It
+does not cover the logs of the database, the object store or the model
+server, or traces sent elsewhere.
+
+All four run after every journey that the pilot readiness check requires, and
+the check requires none of them.
+
+**TL-TCM-010** reads what the three pilot workflows stored, before and after a
+pause. It gives one project an analysis that a project hint classified (no
+model is called for it) with a person's correction, a release whose one build
+was uploaded by a project key and whose decision the lead recorded, a
+comparison of two runs, and one grounded Draft with its citation, made the
+way TL-TCM-003 makes it. It takes eleven reads as a project member: the
+stored analysis, the triage evidence of the same test in a later run, the
+release decision, its advisory evidence, the run comparison, the uploaded
+run's tests, and the Draft with its citations, history, batch and coverage.
+The pause is grounded generation switched off for the project and the key
+revoked. A fresh generation is then refused with 503 and a fresh upload with
+401. Each of the eleven reads must answer exactly as it did, read twice. A
+viewer of the project reads the decision, the evidence, the Draft and its
+citation. A signed-in tester outside the project is refused each read and
+given only a `detail`; the two analysis reads refuse a tester for the role
+alone, so the engineer's removal below is the check of the project there.
+The project must hold the same runs, cases, analysis,
+correction and decision as before, and the failure that was never analysed
+must still have no analysis, so no read wrote one. A manual case written
+during the pause is then sent for review by its author and claimed and
+approved by the lead, and the generated Draft is unchanged by it. Last, the
+engineer who read the records is removed from the project and is refused
+each of the eleven reads, then added back. It runs after every journey the
+pilot readiness check requires, and the check does not require it. It does
+not cover the browser, legacy report generation, a release decision or a
+Draft made by a real model, or a pause made by any other switch.
 
 Pilot triage and advisory release evidence read existing records and create
 no report jobs. Verify those reads on the paused profile. If the profile
@@ -322,8 +487,16 @@ index. **TL-TCM-004** checks what happens to generated Drafts afterwards:
 acceptance with a correction, rejection, batch acceptance, the separate
 two-person review, activation and re-review after an edit. **TL-TCM-005**
 checks that a failed knowledge-source sync the worker can run again is
-retried, and that one it cannot run again reads `failed`. None of the four
-measures a real model: that needs an approved model lane.
+retried, and that one it cannot run again reads `failed`. **TL-TCM-006**
+checks a selected stored document with wrong-project, unavailable, stale and
+withdrawn controls, **TL-TCM-007** a typed or pasted description,
+**TL-TCM-008** the refusals when the model or the index cannot answer, and
+**TL-TCM-009** that generation text stays out of the service logs outside the
+development profile's statement echo. **TL-TCM-010**
+checks that stored triage, release and Draft records read the same after a
+pause. None of the nine measures a real model: that needs an approved model
+lane. **TL-CLI-007** checks who else in the project may read, resume and
+replay an upload whose key was revoked while it was pending.
 **TL-FLAKY-002** checks that stored runs produce a sourced advisory skip and
 that an incompatible comparison returns insufficient evidence.
 
@@ -351,5 +524,26 @@ does not cover the browser, an agent that is given write grants, or what an
 agent may do on routes outside the three pilot workflows. It runs after
 every journey the pilot readiness check requires, and the check does not
 require it.
+
+A journey that needs a second project asks for the `second_project` fixture
+beside `project` (`e2e-runner/live/conftest.py`). Both belong to the same QA
+lead, and nobody else is a member of either until the journey adds them, so
+a person added to one is outside the other. **TL-AI-002**, **TL-AI-003** and
+**TL-FLAKY-002** use it for the same test name or suite in a project the
+reader is outside of. **TL-ROLE-004** uses it for all three pilot workflows
+at once: one QA engineer is a member of the first project only, and both
+projects hold a failed test, a test case with a requirement key waiting for
+review, and a release, each under the same name. In their own project the
+engineer reads the triage evidence, finds, claims and approves the case, and
+reads the evidence of the release the lead decided. In the other project
+every one of those reads and writes is refused with 403, and the run is
+answered 404 so that it is not said to exist. The first project's upload key
+is refused an upload aimed at the second, and no run is stored there. The
+second project's case, history and evidence are read by its lead before and
+after, and must be what they were. TL-ROLE-004 does not cover the browser,
+generation of a Draft from a requirement (**TL-TCM-003** makes one, in one
+project), or a person whose role in a project is lower than their role on
+the instance. That rule is checked against a real database in
+`backend/tests/integration/test_review_decisions_need_the_project_role_postgres.py`.
 
 The sample XML fixture comes from actual pytest output. Recreate it with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest e2e-runner/fixtures/producer.py --junitxml=e2e-runner/fixtures/pytest-junit.xml`. The producer intentionally returns exit 1 with a failing leaf. That failure is input to TestLookup. It is separate from the release test's own pass or fail.

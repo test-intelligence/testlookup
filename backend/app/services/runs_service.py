@@ -994,7 +994,13 @@ async def list_run_test_cases(
 
 
 #: The order of a run's test listing, by ``TestCase`` attribute name.
-_TEST_LISTING_ORDER = ("status", "test_name")
+#:
+#: It ends in ``id`` because no two rows share one. Tests of one status often
+#: share a name (a method of the same name in several classes), and
+#: PostgreSQL returns rows that tie in any order, a different one for each
+#: ``LIMIT`` / ``OFFSET``: ordered by status and name alone, a run of 60 such
+#: tests read 7 to a page showed one test on four pages and three on none.
+_TEST_LISTING_ORDER = ("status", "test_name", "id")
 
 
 async def _stored_page_total_and_fingerprints(
@@ -1060,13 +1066,20 @@ async def _live_buffer_rows(
     serialises it the same as DB-backed rows. ``id`` is a deterministic
     uuid5 of (run_id, fingerprint) so React keys stay stable across the
     page's 5s polling and rows don't flicker as new events arrive.
+
+    A buffered test is listed as the drainer will store it: one row per test,
+    made from its newest execution, with the status and the suite
+    ``live_session_drainer`` gives that event. The ``status`` and ``suite``
+    filters are applied to that row, so they answer the same tests before the
+    drainer stores them as after.
     """
     import json as _json
 
     try:
         from app.db.redis_client import get_redis
-        from app.streams import LIVE_EVIDENCE_STREAM_KEY, LIVE_TESTCASES_KEY
+        from app.streams import LIVE_EVIDENCE_STREAM_KEY, LIVE_STATE_KEY, LIVE_TESTCASES_KEY
         from app.services.ingestion_sanitization import sanitize_test_result_payload
+        from app.services.live_session_drainer import live_test_status, live_test_suite
     except Exception:
         return None
 
@@ -1183,22 +1196,29 @@ async def _live_buffer_rows(
     if not events:
         return None
 
-    status_filter = set(test_case_status_filter(status))
-    suite_lower = suite.strip().lower() if suite else None
+    # The suite the session was opened with, from the run's live state: the
+    # same value the drainer falls back to. An SDK sends the suite once, when
+    # it opens the session, so most events name none. Read only when there are
+    # buffered events, and never a reason to lose them: without it a test
+    # that names no suite is listed with none, as it was before.
+    session_suite: str | None = None
+    try:
+        state_suite = _text(await redis.hget(LIVE_STATE_KEY.format(run_id=str(run_id)), "suite_name"))
+        if isinstance(state_suite, str):
+            session_suite = state_suite.strip() or None
+    except Exception:
+        session_suite = None
 
-    rows: list[dict] = []
+    # One row per test, keyed by fingerprint. The buffer holds one event per
+    # execution and the drainer leaves the newest one stored, so a later event
+    # replaces an earlier one here BEFORE the filters below are applied.
+    # Filtered per execution, ``status=FAILED`` listed a test whose newer
+    # buffered execution had passed.
+    newest: dict[str, dict] = {}
     for ev in events:
         if ev.get("event_type") and ev.get("event_type") != "test_result":
             # Skip heartbeats / logs / metrics — only test_result rows
             # belong in the per-test table.
-            continue
-        ev_status = (ev.get("status") or "UNKNOWN").upper()
-        if status_filter and ev_status not in status_filter:
-            continue
-        ev_suite = ev.get("suite_name")
-        # Contains, as the stored rows' ILIKE: an exact match here made the
-        # same filter return different tests while a run was still streaming.
-        if suite_lower and suite_lower not in (ev_suite or "").strip().lower():
             continue
         test_name = ev.get("test_name") or ""
         class_name = ev.get("class_name") or ""
@@ -1212,13 +1232,17 @@ async def _live_buffer_rows(
         except Exception:
             created = datetime.now(timezone.utc)
         dur = ev.get("duration_ms")
-        rows.append({
+        newest[fp] = {
             "id": uuid.uuid5(uuid.NAMESPACE_URL, f"{run_id}:{fp}"),
             "test_run_id": run_id,
             "test_name": test_name,
-            "suite_name": ev_suite,
+            # What the drainer will store, not the client's own strings: a
+            # status outside the five known values is UNKNOWN (kept raw, it
+            # failed the route's response model, a 500), and a test that
+            # names no suite is in the session's.
+            "suite_name": live_test_suite(ev, session_suite),
             "class_name": class_name or None,
-            "status": ev_status,
+            "status": live_test_status(ev),
             "duration_ms": int(dur) if isinstance(dur, (int, float)) else None,
             "severity": None,
             "feature": None,
@@ -1226,22 +1250,23 @@ async def _live_buffer_rows(
             "has_attachments": False,
             "created_at": created,
             "assigned_to_user_id": None,
-        })
+        }
 
+    status_filter = set(test_case_status_filter(status))
+    suite_lower = suite.strip().lower() if suite else None
+    rows = [
+        row for row in newest.values()
+        if (not status_filter or row["status"] in status_filter)
+        # Contains, as the stored rows' ILIKE: an exact match here made the
+        # same filter return different tests while a run was still streaming.
+        and (not suite_lower or suite_lower in (row["suite_name"] or "").lower())
+    ]
     if not rows:
         return None
 
-    # Dedup by fingerprint — the buffer holds one entry per execution, but
-    # the per-test table is keyed by logical test. Keep the most recent
-    # execution per fingerprint (later entries in the append-only list win).
-    by_fp: dict = {}
-    for r in rows:
-        by_fp[r["id"]] = r
-    deduped = list(by_fp.values())
-
-    # Stable ordering matches the DB path (status, then name).
-    deduped.sort(key=lambda r: (str(r["status"]), r["test_name"]))
-    return deduped
+    # Status, then name, as the stored rows are ordered.
+    rows.sort(key=lambda r: (str(r["status"]), r["test_name"]))
+    return rows
 
 
 async def get_test_steps_tree(
