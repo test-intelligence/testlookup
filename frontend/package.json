@@ -36,7 +36,7 @@
     "elkjs": "file:./stubs/elkjs",
     "fflate": "^0.8.4",
     "lucide-react": "^1.94.0",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
