@@ -106,6 +106,11 @@ HARNESS_KEYS = {
     "monitored": (lambda: _module_list("monitored_signal_seed.py", "SCOPES"), UserRole.QA_ENGINEER),
     "shadow publisher": (lambda: _factory_shadow_scopes()[0], UserRole.QA_LEAD),
     "shadow reader": (lambda: _factory_shadow_scopes()[1], UserRole.QA_LEAD),
+    # TL-CLI-007 mints two keys from this list: the one it revokes and the one that replays.
+    "paused upload": (lambda: _module_list("live/test_upload_paused_other_readers.py", "SCOPES"), UserRole.QA_LEAD),
+    "stored records": (
+        lambda: _module_list("live/test_unchanged_records_after_pause.py", "PIPELINE_KEY_SCOPES"), UserRole.QA_LEAD,
+    ),
 }
 
 #: key -> the ordinary reads its client makes, as the routes they reach (the table in #780).
@@ -125,16 +130,20 @@ READS = {
     "monitored": ["/api/v1/projects/{project_id}", "/api/v1/runs/{run_id}", "/api/v1/runs/{run_id}/downstream-status"],
     # scripts/release/factory_shadow.py, read_persisted
     "shadow reader": ["/api/v1/runs/{run_id}", "/api/v1/runs/{run_id}/tests"],
+    # The release journeys' upload helper, given this key's client (TL-TCM-010)
+    "stored records": ["/api/v1/runs/{run_id}", "/api/v1/runs/{run_id}/tests"],
 }
 #: The keys whose client uploads a report file and then polls the upload's receipt.
-POLLS_ITS_RECEIPT = ["release", "shadow publisher", "upload"]
+POLLS_ITS_RECEIPT = ["paused upload", "release", "shadow publisher", "stored records", "upload"]
 RECEIPT = "/api/v1/ingest/uploads/{task_id}"
 #: The keys whose client uploads at all, and the route it posts to.
 UPLOADS = {
     "callers": "/api/v1/ingest/file",
     "monitored": "/api/v1/ingest",
+    "paused upload": "/api/v1/ingest/file",
     "release": "/api/v1/ingest/file",
     "shadow publisher": "/api/v1/ingest/file",
+    "stored records": "/api/v1/ingest/file",
     "upload": "/api/v1/ingest/file",
 }
 DECISION = "/api/v1/releases/{release_id}/gate/evaluate"

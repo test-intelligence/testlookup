@@ -44,7 +44,7 @@ def _upload(project, suite, suffix, environment, *, commit_hash, skip=False):
     return run_id, {row["test_name"]: row for row in results}
 
 
-def test_run_compare_advisory_keeps_scope_and_evidence(project, role_client):
+def test_run_compare_advisory_keeps_scope_and_evidence(project, second_project, role_client):
     owner, project_id, project_name = project
     viewer, _ = account(project, role_client, "VIEWER")
     suite = fixture_label(project)
@@ -80,18 +80,13 @@ def test_run_compare_advisory_keeps_scope_and_evidence(project, role_client):
     assert different_environment["reason"] == "environment_mismatch"
     assert different_environment["signals"] == []
 
-    other_name = project_name + "-advisory"
-    other_id = data(owner.post("projects", json={"name": other_name, "slug": other_name}), 201)["id"]
-    try:
-        other_run, _ = _upload(
-            (owner, other_id, other_name), suite, "other", "qa", commit_hash=target_sha, skip=True
-        )
-        denial = data(viewer.get(route, params={**params, "right": other_run}), 403)
-        assert "signals" not in denial
-        authorized = data(owner.get(route, params={**params, "right": other_run}))
-        assert (authorized["state"], authorized["reason"]) == ("insufficient", "different_projects")
-        assert authorized["signals"] == []
-        assert data(viewer.get(route, params=params)) == observed
-    finally:
-        cleanup = owner.delete(f"projects/{other_id}")
-        assert cleanup.status_code == 204
+    # A run of the same suite in a project the viewer is not a member of.
+    other_run, _ = _upload(
+        second_project, suite, "other", "qa", commit_hash=target_sha, skip=True
+    )
+    denial = data(viewer.get(route, params={**params, "right": other_run}), 403)
+    assert "signals" not in denial
+    authorized = data(owner.get(route, params={**params, "right": other_run}))
+    assert (authorized["state"], authorized["reason"]) == ("insufficient", "different_projects")
+    assert authorized["signals"] == []
+    assert data(viewer.get(route, params=params)) == observed

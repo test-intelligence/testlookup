@@ -135,6 +135,26 @@ async def test_the_stored_count_tests_and_page_are_one_statement():
 
 
 @pytest.mark.asyncio
+async def test_the_stored_page_is_ordered_by_a_key_no_two_rows_share():
+    """Tests of one status that share a name tie on ``status, test_name``, and
+    PostgreSQL returns tied rows in any order, a different one per page. The
+    page is cut, and the rows returned, in an order that ends in the row's id.
+    (What the ties did to a run's pages is shown on real PostgreSQL in
+    ``tests/integration/test_run_tests_listing_during_drain_postgres_redis.py``.)"""
+    from sqlalchemy.dialects import postgresql
+
+    db = _db([_StoredRow(0, [], None)])
+    with patch("app.db.redis_client.get_redis", return_value=_redis([_event("releasepass")])):
+        await rs.list_run_test_cases(db, RUN_ID, 2, 7)
+
+    sql = str(db.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
+    cut, returned = (part.split(" LIMIT ")[0].strip() for part in sql.split("ORDER BY ")[1:])
+    assert cut == "test_cases.status, test_cases.test_name, test_cases.id"
+    assert returned == "stored_page.status, stored_page.test_name, stored_page.id"
+    assert rs._TEST_LISTING_ORDER[-1] == "id"
+
+
+@pytest.mark.asyncio
 async def test_an_empty_stored_page_still_carries_the_stored_count():
     """Past the stored rows the page has no row of its own; the count and the
     stored tests still arrive, on a row with no test."""

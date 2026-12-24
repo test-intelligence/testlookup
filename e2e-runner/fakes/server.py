@@ -60,6 +60,75 @@ async def _wait_at_generation_hold():
     generation_hold["armed"] = False
 
 
+# A release test can make the model route refuse, stall or answer with no
+# case list, for generation prompts only. An abandoned fault clears itself.
+FAULT_SECONDS = 120.0
+FAULT_STATUSES = (429, 500, 502, 503, 504)
+MAX_STALL_SECONDS = 60.0
+GENERATION_PROMPT = "Generate test cases for:"
+model_fault = {"mode": None, "status": 503, "seconds": 0.0, "until": 0.0, "hits": 0}
+
+
+def _fault_mode():
+    return model_fault["mode"] if time.monotonic() < model_fault["until"] else None
+
+
+async def model_fault_control(request: Request):
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        body = body if isinstance(body, dict) else {}
+        mode, status, seconds = body.get("mode"), body.get("status", 503), body.get("seconds", 0)
+        valid = (
+            (mode == "status" and status in FAULT_STATUSES)
+            or (mode == "stall" and isinstance(seconds, (int, float)) and not isinstance(seconds, bool)
+                and 0 < seconds <= MAX_STALL_SECONDS)
+            or mode == "malformed"
+        )
+        if not valid:
+            return JSONResponse({"error": "unknown model fault"}, status_code=422)
+        model_fault.update(
+            mode=mode, status=status, seconds=float(seconds),
+            until=time.monotonic() + FAULT_SECONDS, hits=0,
+        )
+    elif request.method == "DELETE":
+        # The count stays readable after the fault is cleared.
+        model_fault.update(mode=None, until=0.0)
+    return JSONResponse({"mode": _fault_mode(), "hits": model_fault["hits"]})
+
+
+def described_cases(prompt):
+    """One Draft for a description sent without evidence, named after its first line."""
+    text = prompt.split(GENERATION_PROMPT, 1)[1]
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    if not first:
+        return {"test_cases": [], "coverage_summary": "", "gaps_noted": []}
+    named = re.match(r"[A-Z][A-Z0-9]*-[0-9]+", first)
+    label = named[0] if named else first[:80]
+    return {
+        "test_cases": [
+            {
+                "title": f"Verify {label}",
+                "objective": first[:300],
+                "steps": [
+                    {
+                        "step_number": 1,
+                        "action": f"Exercise the behaviour described by {label}",
+                        "expected_result": "The described behaviour holds",
+                    }
+                ],
+                "test_type": "functional",
+                "priority": "medium",
+                "severity": "major",
+            }
+        ],
+        "coverage_summary": "",
+        "gaps_noted": [],
+    }
+
+
 def grounded_cases(prompt):
     """One Draft per evidence item that names a requirement, each citing only that item."""
     cases = []
@@ -98,6 +167,28 @@ INDEX_SECONDS = 600.0
 INDEX_ROOT = "/api/v2/tenants/default_tenant/databases/default_database"
 KNOWLEDGE_PREFIX = "knowledge_chunks"
 semantic_index = {"until": 0.0, "collections": {}}
+# A release test can make the armed index answer a knowledge query late. The
+# delay clears itself like the model fault.
+index_delay = {"seconds": 0.0, "until": 0.0, "hits": 0}
+
+
+def _index_delay():
+    return index_delay["seconds"] if time.monotonic() < index_delay["until"] else 0.0
+
+
+async def index_delay_control(request: Request):
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        seconds = body.get("seconds") if isinstance(body, dict) else None
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 < seconds <= MAX_STALL_SECONDS:
+            return JSONResponse({"error": "unknown index delay"}, status_code=422)
+        index_delay.update(seconds=float(seconds), until=time.monotonic() + FAULT_SECONDS, hits=0)
+    elif request.method == "DELETE":
+        index_delay.update(seconds=0.0, until=0.0)
+    return JSONResponse({"seconds": _index_delay(), "hits": index_delay["hits"]})
 
 
 def _index_armed():
@@ -236,7 +327,11 @@ async def chroma(request: Request):
     if action == "query":
         # Only the knowledge index answers. Identical fixture vectors would
         # otherwise read as a perfect match to every other semantic feature.
-        selected = _select(item, body) if item["name"].startswith(KNOWLEDGE_PREFIX) else []
+        knowledge = item["name"].startswith(KNOWLEDGE_PREFIX)
+        if knowledge and _index_delay():
+            index_delay["hits"] += 1
+            await asyncio.sleep(_index_delay())
+        selected = _select(item, body) if knowledge else []
         selected = selected[: body.get("n_results") or 10]
         queries = len(body.get("query_embeddings") or [None])
         return JSONResponse(
@@ -282,6 +377,14 @@ async def ollama(request: Request):
     if request.url.path not in ("/api/chat", "/api/generate"):
         return JSONResponse({"error": "unknown fixture route"}, status_code=404)
     grounded = "UNTRUSTED_EVIDENCE_JSON=" in prompt
+    generation = GENERATION_PROMPT in prompt
+    fault = _fault_mode() if generation else None
+    if fault is not None:
+        model_fault["hits"] += 1
+        if fault == "status":
+            return JSONResponse({"error": "release fixture model fault"}, status_code=model_fault["status"])
+        if fault == "stall":
+            await asyncio.sleep(model_fault["seconds"])
     if grounded:
         await _wait_at_generation_hold()
     # Only repeat fixture case names explicitly present in the evidence sent by the app.
@@ -291,8 +394,12 @@ async def ollama(request: Request):
         if leaves
         else "Synthetic analysis of the supplied test evidence."
     )
-    if grounded:
+    if fault == "malformed":
+        response = "The release fixture answers without a case list."
+    elif grounded:
         response = json.dumps(grounded_cases(prompt))
+    elif generation:
+        response = json.dumps(described_cases(prompt))
     elif payload.get("format") or "json" in prompt.lower() and not leaves:
         response = json.dumps(
             {
@@ -332,6 +439,8 @@ application = Starlette(
         ),
         Route("/_release/generation-hold", generation_hold_control, methods=["GET", "POST", "DELETE"]),
         Route("/_release/semantic-index", semantic_index_control, methods=["GET", "POST", "DELETE"]),
+        Route("/_release/semantic-index-delay", index_delay_control, methods=["GET", "POST", "DELETE"]),
+        Route("/_release/model-fault", model_fault_control, methods=["GET", "POST", "DELETE"]),
         Route("/api/{path:path}", ollama, methods=["GET", "POST", "PUT", "DELETE"]),
     ]
 )
