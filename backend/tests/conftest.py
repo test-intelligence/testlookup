@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
+import structlog
 
 os.environ.setdefault("TESTING", "true")
 os.environ.setdefault("OTEL_ENABLED", "false")
@@ -330,6 +331,21 @@ def _review_gate_date_unset():
     review_gate_setting.pin_snapshot_for_tests(None)
     yield
     review_gate_setting.reset_snapshot_for_tests()
+
+
+@pytest.fixture(autouse=True)
+def _keep_the_logging_setup():
+    """Put structlog's configuration back after a test that replaced it.
+
+    A logger keeps the processor list that was in force when it was first used, and ``capture_logs`` empties the list
+    in force now. After a test that reloads ``app.main`` or calls ``reset_defaults`` those are two lists, and a later
+    test that reads captured log lines finds none. Without a setup there is nothing to keep: the first import of
+    ``app.main`` may then happen inside a test, and what it sets up stays.
+    """
+    before = structlog.get_config() if structlog.is_configured() else None
+    yield
+    if before is not None:
+        structlog.configure(**before)
 
 
 @pytest.fixture(autouse=True)
