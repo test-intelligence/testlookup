@@ -10,7 +10,7 @@ A knowledge source is a document the generator may draw on: a Jira issue or epic
 
 Sources track their own health:
 
-- **Sync status** — shown beside each source in the picker (`pending`, `syncing`, `synced`, `failed`). The sync button beside it indexes the source again. When a sync fails for a reason that can pass (the connection failed or timed out, Jira, Confluence or a URL source's host answered 429 or 5xx, or storing or indexing failed), the worker tries again by itself, five times by default over about 15 minutes. The source stays `syncing` until then, and `sync_error` in the API says why the last attempt failed. `failed` means that no retry is queued.
+- **Sync status** — shown beside each source in the picker (`pending`, `syncing`, `synced`, `failed`). The sync button beside it reads the source again, and indexes it when its content has changed or when its chunks are missing from ChromaDB (after a restore, for example). A job does the same every four hours for the sources that are due and for those whose chunks are missing. When a sync fails for a reason that can pass (the connection failed or timed out, Jira, Confluence or a URL source's host answered 429 or 5xx, or storing or indexing failed), the worker tries again by itself, five times by default over about 15 minutes. The source stays `syncing` until then, and `sync_error` in the API says why the last attempt failed. `failed` means that no retry is queued.
 - **Sync history** — when the source was last (re)indexed (`GET /api/v1/knowledge-sources/{source_id}/sync-history`).
 - **Freshness** — whether the indexed copy is current with its upstream (`GET /api/v1/knowledge-sources/{source_id}/freshness`).
 

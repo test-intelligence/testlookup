@@ -107,6 +107,7 @@ class Worker:
         found.scalar.return_value = 0
         db = AsyncMock()
         db.add = MagicMock(side_effect=lambda row: self.events.append(row.status))
+        db.begin_nested = MagicMock()  # a savepoint: what is raised inside it comes out
         db.execute = AsyncMock(return_value=found)
         db.get = AsyncMock(return_value=self.source)
         db.commit = AsyncMock(side_effect=lambda: self.committed.append(self.source.sync_status))

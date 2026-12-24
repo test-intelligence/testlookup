@@ -431,7 +431,7 @@ Knowledge-grounded test generation is gated by the `knowledge_rag` [feature flag
 | `KNOWLEDGE_CHUNK_TARGET_TOKENS` | int | `400` | Target chunk size. |
 | `KNOWLEDGE_CHUNK_MAX_TOKENS` | int | `800` | Largest chunk. |
 | `KNOWLEDGE_CHUNK_OVERLAP_TOKENS` | int | `50` | Overlap between chunks. |
-| `KNOWLEDGE_RESYNC_BATCH_CAP` | int | `50` | Sources re-synced per run of the four-hourly resync task. |
+| `KNOWLEDGE_RESYNC_BATCH_CAP` | int | `50` | Sources re-synced per run of the four-hourly resync task: up to this many that are due, and up to this many whose chunks ChromaDB has lost. |
 | `KNOWLEDGE_SYNC_STUCK_MINUTES` | int | `45` | A source left in `SYNCING` this long is failed by the reaper. Keep it above the Celery hard limit (31 min). |
 | `CONFLUENCE_ENABLED` | bool | `false` | **Not read.** Confluence sources are available whenever credentials resolve. |
 | `CONFLUENCE_DOMAIN` | str (optional) | unset | Confluence host (for example `example.atlassian.net`). Falls back to `JIRA_DOMAIN`. |

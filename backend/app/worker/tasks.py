@@ -5248,6 +5248,9 @@ def sync_knowledge_source(self, source_id: str, trigger: str = "manual") -> dict
 def resync_stale_knowledge_sources(self) -> dict:
     """Periodic task: find stale/failed sources and enqueue individual sync tasks.
 
+    Sources whose vectors ChromaDB has lost are enqueued too, up to
+    ``KNOWLEDGE_RESYNC_BATCH_CAP`` of each kind per run.
+
     Reaps sources stranded in SYNCING first. ``run_sync`` commits SYNCING
     before a fetch+chunk+embed that can outlive the process, and every terminal
     write sits in an ``except`` block that a kill never runs -- so an OOM,
@@ -5259,6 +5262,7 @@ def resync_stale_knowledge_sources(self) -> dict:
     async def _find_and_enqueue():
         from app.db.postgres import AsyncSessionLocal
         from app.services.knowledge_sync_service import (
+            list_sources_missing_vectors,
             list_stale_sources,
             reap_stuck_syncing_sources,
         )
@@ -5267,25 +5271,27 @@ def resync_stale_knowledge_sources(self) -> dict:
             reaped = await reap_stuck_syncing_sources(db)
             if reaped:
                 await db.commit()
-            stale = await list_stale_sources(db)
+            stale = [source.id for source in await list_stale_sources(db)]
+            lost = await list_sources_missing_vectors(db)
 
         from app.core.config import settings
         cap = getattr(settings, "KNOWLEDGE_RESYNC_BATCH_CAP", 50)
         enqueued = 0
-        for source in stale[:cap]:
+        for source_id in dict.fromkeys([*stale[:cap], *lost[:cap]]):
             sync_knowledge_source.apply_async(
-                kwargs={"source_id": str(source.id), "trigger": "scheduled"},
+                kwargs={"source_id": str(source_id), "trigger": "scheduled"},
                 countdown=enqueued * 2,  # stagger to avoid burst
             )
             enqueued += 1
 
         logger.info(
-            "Knowledge resync scheduled: enqueued=%d, total_stale=%d, reaped=%d",
-            enqueued, len(stale), len(reaped),
+            "Knowledge resync scheduled: enqueued=%d, total_stale=%d, vectors_missing=%d, reaped=%d",
+            enqueued, len(stale), len(lost), len(reaped),
         )
         return {
             "enqueued": enqueued,
             "total_stale": len(stale),
+            "vectors_missing": len(lost),
             "reaped_stuck_syncing": len(reaped),
         }
 
@@ -8256,6 +8262,17 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                     failed_steps["audit_rows_streamed"] = {"status": "failed"}
                     _slog.warning("audit_stream_failed", error_type=type(exc).__name__)
             out = await _retention_purge_sweep(project_id, owner=owner)
+            if project_id is None:
+                from app.services.agent_memory_service import reindex_lost_memories
+
+                try:
+                    # After a restore the memories are back and their vectors are
+                    # not. Last, because embedding them can take minutes.
+                    reindexed_memories = await reindex_lost_memories()
+                    if reindexed_memories:
+                        out["agent_memories_reindexed"] = reindexed_memories
+                except Exception as exc:  # noqa: BLE001 - the purge above is done, and its result still counts
+                    _slog.warning("agent_memory_reindex_failed", error_type=type(exc).__name__)
             if sealed_audit:
                 out["audit_checkpoints_sealed"] = sum(sealed_audit.values())
             if idle_chat:

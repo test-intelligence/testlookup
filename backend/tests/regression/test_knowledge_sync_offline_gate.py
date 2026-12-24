@@ -75,8 +75,9 @@ def sealed_uploaded_source(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_offline_worker_reads_the_uploaded_document_from_platform_storage(sealed_uploaded_source):
+async def test_offline_worker_reads_the_uploaded_document_from_platform_storage(monkeypatch, sealed_uploaded_source):
     source, local, db = sealed_uploaded_source
+    monkeypatch.setattr("app.services.knowledge_chunking_service.must_index_again", AsyncMock(return_value=False))
     body = "Fixture document for the sealed profile"
     await local.put_object(
         key=source.canonical_url, content=body.encode(), bucket=settings.KNOWLEDGE_DOCS_BUCKET,

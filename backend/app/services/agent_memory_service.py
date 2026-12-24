@@ -7,6 +7,7 @@ Provides:
   - get_run_memory_timeline: all memory entries for a run, grouped by entity type
   - recall_similar: semantic similarity search across historical memories via ChromaDB
   - persist_pipeline_memory: extract and store memory from a completed pipeline state
+  - reindex_lost_memories: put back the vectors ChromaDB has lost, e.g. after a restore
 
 The intelligence snapshot service remains the canonical source for full run
 intelligence payloads. This service adds the *relationship graph* layer on top,
@@ -21,6 +22,7 @@ import fnmatch
 import hashlib
 import json
 import logging
+import math
 import re
 import uuid
 from collections import defaultdict
@@ -89,27 +91,33 @@ async def _get_or_create_collection():
     )
 
 
+def _memory_vector(entry_id: str, signature: str, metadata: dict) -> tuple[str, str, dict]:
+    """What ChromaDB holds of a memory entry: its id there, its text and its metadata."""
+    normalized_signature = _normalize_memory_signature(signature)
+    doc_id = hashlib.sha256(
+        f"{entry_id}:{_hash_text(normalized_signature)}".encode()
+    ).hexdigest()[:32]
+    return doc_id, normalized_signature, {
+        "entry_id": str(entry_id),
+        "entity_type": metadata.get("entity_type", ""),
+        "project_id": metadata.get("project_id", ""),
+        "failure_category": metadata.get("failure_category", ""),
+        "signature_sha256": _hash_text(normalized_signature),
+        "retrieval_version": _MEMORY_RETRIEVAL_VERSION,
+        "indexed_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 async def _index_memory_vector(entry_id: str, signature: str, metadata: dict) -> None:
     """Index a single memory entry in ChromaDB for vector recall."""
     try:
         collection = await _get_or_create_collection()
-        normalized_signature = _normalize_memory_signature(signature)
-        doc_id = hashlib.sha256(
-            f"{entry_id}:{_hash_text(normalized_signature)}".encode()
-        ).hexdigest()[:32]
+        doc_id, document, vector_metadata = _memory_vector(entry_id, signature, metadata)
         await asyncio.to_thread(
             collection.upsert,
             ids=[doc_id],
-            documents=[normalized_signature],
-            metadatas=[{
-                "entry_id": str(entry_id),
-                "entity_type": metadata.get("entity_type", ""),
-                "project_id": metadata.get("project_id", ""),
-                "failure_category": metadata.get("failure_category", ""),
-                "signature_sha256": _hash_text(normalized_signature),
-                "retrieval_version": _MEMORY_RETRIEVAL_VERSION,
-                "indexed_at": datetime.now(timezone.utc).isoformat(),
-            }],
+            documents=[document],
+            metadatas=[vector_metadata],
         )
     except Exception as exc:
         logger.debug("Memory vector index failed (non-critical): %s", exc)
@@ -1077,6 +1085,63 @@ async def persist_memory_entries(
         await asyncio.gather(*index_tasks, return_exceptions=True)
     logger.info("Persisted %d memory entries", count)
     return count
+
+
+#: Memories :func:`reindex_lost_memories` looks up per run.
+_REINDEX_BATCH = 2000
+
+
+async def reindex_lost_memories(*, now: datetime | None = None) -> int:
+    """Index again the active memories ChromaDB has lost, and return how many.
+
+    A memory is indexed once, when it is saved, and backups leave ChromaDB out:
+    after a restore the rows are there and :func:`recall_similar` finds none.
+
+    Each hourly run looks up one part of the table, and the next run the next
+    part. Up to ``_REINDEX_BATCH`` memories are one part, looked up every time.
+    When ChromaDB cannot be asked, nothing is indexed.
+    """
+    from app.db.postgres import AsyncSessionLocal
+    from app.services import chroma_collections
+
+    current = now or datetime.now(timezone.utc)
+    searchable = (*_active_memory_filters(current), AgentMemoryEntry.error_signature != "")
+    async with AsyncSessionLocal() as db:
+        total = await db.scalar(select(func.count(AgentMemoryEntry.id)).where(*searchable)) or 0
+        part = int(current.timestamp() // 3600) % max(1, math.ceil(total / _REINDEX_BATCH))
+        entries = (await db.execute(
+            select(
+                AgentMemoryEntry.id, AgentMemoryEntry.error_signature, AgentMemoryEntry.entity_type,
+                AgentMemoryEntry.project_id, AgentMemoryEntry.failure_category,
+            )
+            .where(*searchable)
+            .order_by(AgentMemoryEntry.id)
+            .offset(part * _REINDEX_BATCH)
+            .limit(_REINDEX_BATCH)
+        )).all()
+    # The session is closed: embedding what is missing can take minutes.
+    vectors = {}
+    for entry in entries:
+        doc_id, document, vector_metadata = _memory_vector(str(entry.id), entry.error_signature, {
+            "entity_type": entry.entity_type,
+            "project_id": str(entry.project_id),
+            "failure_category": entry.failure_category,
+        })
+        vectors[doc_id] = (document, vector_metadata)
+    missing = sorted(await chroma_collections.missing_ids(_get_or_create_collection, vectors) or ())
+    if not missing:
+        return 0
+    collection = await _get_or_create_collection()
+    for start in range(0, len(missing), 100):
+        batch = missing[start:start + 100]
+        await asyncio.to_thread(
+            collection.upsert,
+            ids=batch,
+            documents=[vectors[doc_id][0] for doc_id in batch],
+            metadatas=[vectors[doc_id][1] for doc_id in batch],
+        )
+    logger.info("Indexed %d memories again that ChromaDB had lost", len(missing))
+    return len(missing)
 
 
 async def supersede_memory_entry(

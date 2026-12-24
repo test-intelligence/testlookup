@@ -427,16 +427,22 @@ def test_knowledge_resync_commits_the_reaped_rows_and_caps_and_staggers_the_batc
         assert await session.get(AppSetting, "reaped") is not None
         return stale
 
+    without_vectors = uuid.uuid4()
+
+    async def lost(_session: Any) -> list[uuid.UUID]:
+        return [stale[0].id, without_vectors]
+
     sent: list[dict[str, Any]] = []
     monkeypatch.setattr("app.services.knowledge_sync_service.reap_stuck_syncing_sources", reap)
     monkeypatch.setattr("app.services.knowledge_sync_service.list_stale_sources", listed)
+    monkeypatch.setattr("app.services.knowledge_sync_service.list_sources_missing_vectors", lost)
     monkeypatch.setattr("app.core.config.settings.KNOWLEDGE_RESYNC_BATCH_CAP", 3, raising=False)
     monkeypatch.setattr(tasks.sync_knowledge_source, "apply_async", lambda **kw: sent.append(kw))
     assert tasks.resync_stale_knowledge_sources.run() == {
-        "enqueued": 3, "total_stale": 4, "reaped_stuck_syncing": 1}
+        "enqueued": 4, "total_stale": 4, "vectors_missing": 2, "reaped_stuck_syncing": 1}
     assert [r.key for r in db.all(AppSetting)] == ["reaped"]
-    assert [s["kwargs"]["source_id"] for s in sent] == [str(s.id) for s in stale[:3]]
-    assert [s["countdown"] for s in sent] == [0, 2, 4]
+    assert [s["kwargs"]["source_id"] for s in sent] == [*(str(s.id) for s in stale[:3]), str(without_vectors)]
+    assert [s["countdown"] for s in sent] == [0, 2, 4, 6]
 
 
 def test_the_stores_of_a_reset_project_are_purged_and_the_purge_is_audited(db, monkeypatch):
