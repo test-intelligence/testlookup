@@ -41,6 +41,7 @@ function link(overrides: Partial<ShareLink> = {}): ShareLink {
     created_by_name: 'priya',
     access_count: 0,
     is_revoked: false,
+    can_revoke: true,
     created_at: new Date(Date.now() - 60_000).toISOString(),
     ...overrides,
   }
@@ -132,6 +133,29 @@ describe('ShareReportDialog', () => {
     })
     expect(row).toHaveAttribute('data-share-status', 'expired')
     expect(within(row).queryByRole('button', { name: 'Revoke' })).toBeNull()
+  })
+
+  it('shows Revoke only for active links with affirmative permission', async () => {
+    const missingPermission = link({ id: 'missing' })
+    delete missingPermission.can_revoke
+    service.listShareLinks.mockResolvedValue([
+      link({ id: 'allowed', can_revoke: true }),
+      link({ id: 'denied', can_revoke: false }),
+      missingPermission,
+    ])
+    renderDialog()
+
+    const allowed = await waitFor(() => {
+      const row = dialog().querySelector('[data-share-link="allowed"]')
+      if (!row) throw new Error('authorized row not listed yet')
+      return row as HTMLElement
+    })
+    expect(within(allowed).getByRole('button', { name: 'Revoke' })).toBeInTheDocument()
+
+    const denied = dialog().querySelector('[data-share-link="denied"]') as HTMLElement
+    const missingRow = dialog().querySelector('[data-share-link="missing"]') as HTMLElement
+    expect(within(denied).queryByRole('button', { name: 'Revoke' })).toBeNull()
+    expect(within(missingRow).queryByRole('button', { name: 'Revoke' })).toBeNull()
   })
 
   it("shows a refusal in the API's own words", async () => {

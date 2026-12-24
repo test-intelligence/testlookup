@@ -6,7 +6,7 @@ that every scoped route has a guard wired into its dependency chain. That's
 a **structural** check. This file is the **behavioral** half:
 
     * non-members get 403, except opaque run subjects which return 404
-    * owners / project members get through
+    * owners / authorized project members get through
     * admin bypasses
     * missing/invalid path params fail loud
     * missing resources return 404
@@ -335,12 +335,12 @@ class TestRequireLinkAccess:
             created_by_id=creator_id,
         )
         db = _db_returning(_scalar(link_row))  # single query — no membership check needed
-        req = _request(link_id=str(link_row.id))
-        result = await guard(req, db, _user(user_id=creator_id))
+        req = _request(method="DELETE", link_id=str(link_row.id))
+        result = await guard(req, db, _user(role=UserRole.VIEWER, user_id=creator_id))
         assert result is link_row
 
     @pytest.mark.asyncio
-    async def test_project_member_passes(self):
+    async def test_project_qa_lead_passes(self):
         guard = require_link_access()
         link_row = SimpleNamespace(
             id=uuid.uuid4(),
@@ -349,12 +349,49 @@ class TestRequireLinkAccess:
         )
         db = _db_returning(
             _scalar(link_row),
-            _scalar(uuid.uuid4()),  # membership row found
+            _scalar(UserRole.QA_LEAD),
         )
-        req = _request(link_id=str(link_row.id))
-        caller = _user()
+        req = _request(method="DELETE", link_id=str(link_row.id))
+        caller = _user(role=UserRole.QA_LEAD)
         result = await guard(req, db, caller)
         assert result is link_row
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "role", [UserRole.VIEWER, UserRole.TESTER, UserRole.QA_ENGINEER]
+    )
+    async def test_lower_role_project_member_denied(self, role):
+        guard = require_link_access()
+        link_row = SimpleNamespace(
+            id=uuid.uuid4(),
+            project_id=uuid.uuid4(),
+            created_by_id=uuid.uuid4(),
+        )
+        db = _db_returning(
+            _scalar(link_row),
+            _scalar(role),
+        )
+        req = _request(method="DELETE", link_id=str(link_row.id))
+        with pytest.raises(HTTPException) as exc:
+            await guard(req, db, _user(role=role))
+        assert exc.value.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_instance_lead_with_viewer_membership_denied(self):
+        guard = require_link_access()
+        link_row = SimpleNamespace(
+            id=uuid.uuid4(),
+            project_id=uuid.uuid4(),
+            created_by_id=uuid.uuid4(),
+        )
+        db = _db_returning(
+            _scalar(link_row),
+            _scalar(UserRole.VIEWER),
+        )
+        req = _request(method="DELETE", link_id=str(link_row.id))
+        with pytest.raises(HTTPException) as exc:
+            await guard(req, db, _user(role=UserRole.QA_LEAD))
+        assert exc.value.status_code == 403
 
     @pytest.mark.asyncio
     async def test_non_member_non_creator_denied(self):
@@ -368,9 +405,9 @@ class TestRequireLinkAccess:
             _scalar(link_row),
             _scalar(None),  # no membership
         )
-        req = _request(link_id=str(link_row.id))
+        req = _request(method="DELETE", link_id=str(link_row.id))
         with pytest.raises(HTTPException) as exc:
-            await guard(req, db, _user())
+            await guard(req, db, _user(role=UserRole.QA_LEAD))
         assert exc.value.status_code == 403
 
     @pytest.mark.asyncio

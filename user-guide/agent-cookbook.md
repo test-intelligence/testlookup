@@ -13,6 +13,12 @@ The server lives in the repo's `mcp/` directory and supports two transports:
 
 Stdio authenticates to the backend as the user in `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` (JWT auto-login, transparent re-auth on expiry). Network SSE has no configured service identity: each client supplies its own access token. **Create a dedicated user for each agent** and give it exactly the role its job needs — see [Security model](#security-model-rbac-and-audit) below.
 
+> **Agent identities.** TestLookup can also register an agent as its own principal, with the AI Agent role, a human
+> sponsor, chosen permissions and project-bound expiring keys (**Settings › AI agents › Agent identities**; see
+> [Roles and permissions](roles-and-permissions.md#ai-agents)). Those keys work with the REST API (`X-API-Key`).
+> The MCP server does not accept them yet: it signs in with a username and password (stdio) or a bearer token
+> (SSE), and an agent identity never signs in. Until it does, an MCP client uses a dedicated user as above.
+
 ### Claude Code
 
 Add to your project's `.mcp.json` (or run `claude mcp add`):

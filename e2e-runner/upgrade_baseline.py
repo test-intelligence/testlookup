@@ -34,6 +34,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from release_manifest import APPLICATION_COMPONENTS, validate_manifest  # noqa: E402
+from upgrade_locks import validate_previous  # noqa: E402
 
 MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
 MAX_MANIFEST_BYTES = 256 * 1024
@@ -156,7 +157,7 @@ def _unexpired(artifact):
         raise BaselineBlocked("invalidMetadata", "An artifact has no verifiable expiration time.") from None
 
 
-def _archive_manifest(raw, expected_sha):
+def _archive_manifest(raw, expected_sha, candidate_sha=None):
     try:
         from io import BytesIO
         with zipfile.ZipFile(BytesIO(raw)) as archive:
@@ -170,7 +171,8 @@ def _archive_manifest(raw, expected_sha):
                     or mode not in (0, stat.S_IFREG)):
                 raise ValueError("unexpected entry")
             manifest_raw = archive.read(entry)
-        manifest = validate_manifest(json.loads(manifest_raw), expected_source_sha=expected_sha)
+        # An earlier build: held to the image names its own revision locked.
+        manifest = validate_previous(json.loads(manifest_raw), candidate_sha, expected_source_sha=expected_sha)
     except (ValueError, KeyError, UnicodeError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
         raise BaselineBlocked("invalidArchive", "The original ZIP does not contain exactly one valid source-bound release manifest.") from None
     return manifest_raw, manifest
@@ -289,7 +291,7 @@ def resolve(candidate_file, repository, out, api=None):
                 rejected["expired_during_resolution"] += 1
                 continue
             archive_raw = api.download(repository, artifact)
-            manifest_raw, prior = _archive_manifest(archive_raw, source)
+            manifest_raw, prior = _archive_manifest(archive_raw, source, candidate_sha)
             if not _distinct(prior, candidate):
                 rejected["digest_identical"] += 1
                 continue

@@ -19,6 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/release"))
 from release_manifest import validate_manifest  # noqa: E402
+from upgrade_locks import validate_previous  # noqa: E402
 
 
 class KubernetesUpgradeError(RuntimeError):
@@ -41,8 +42,8 @@ class KubernetesUpgrade:
     }
 
     def __init__(self, prior, candidate, out, context="default"):
-        self.prior = validate_manifest(prior)
         self.candidate = validate_manifest(candidate)
+        self.prior = validate_previous(prior, self.candidate["source_sha"])
         if not isinstance(context, str) or not context or context.startswith("-"):
             raise ValueError("An explicit Kubernetes context is required")
         self.context = context
@@ -329,8 +330,14 @@ class KubernetesUpgrade:
             self._write("registry-index-" + reference.rsplit(":", 1)[-1][:16] + ".json", index)
         return self._indexes[reference]
 
+    def _validated(self, manifest):
+        """Validate again at the point of use. The earlier build keeps its own revision's image names."""
+        if isinstance(manifest, dict) and manifest.get("source_sha") == self.prior["source_sha"]:
+            return validate_previous(manifest, self.candidate["source_sha"])
+        return validate_manifest(manifest)
+
     def observe(self, manifest):
-        manifest = validate_manifest(manifest)
+        manifest = self._validated(manifest)
         self._guard()
         health = json.loads(self.exec_python(
             "import json,urllib.request\n"
@@ -603,7 +610,7 @@ asyncio.run(main())
         raise KubernetesUpgradeError("Owned migration Job timed out")
 
     def migrate(self, manifest, negative=False):
-        manifest = validate_manifest(manifest)
+        manifest = self._validated(manifest)
         if not negative:
             self._require_quiesced()
             if self._installed and not self._snapshot:
@@ -637,7 +644,7 @@ asyncio.run(main())
         return succeeded
 
     def activate(self, manifest):
-        manifest = validate_manifest(manifest)
+        manifest = self._validated(manifest)
         expected = manifest["images"]["backend"]["source_ref"]
         if self._migrated_ref != expected or self._failed_migration:
             raise KubernetesUpgradeError("Successful migration or validated restore is required before activation")

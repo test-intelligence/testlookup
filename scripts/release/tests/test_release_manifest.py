@@ -219,3 +219,86 @@ def test_refs_cli_materializes_private_registry_digests(tmp_path: Path):
         f"@sha256:{DIGESTS['versitygw']}"
     )
     assert all("@sha256:" in ref for ref in refs.values())
+
+
+# --- The image names another revision locked ---------------------------------
+#
+# A bundled service image is bumped by changing its name in this module, so a
+# build made before the bump records the name its own revision locked. The
+# upgrade proof reads that revision's names to validate such an earlier build.
+
+NAMES = dict(manifests.EXPECTED_SOURCE_NAMES)
+EARLIER = {**NAMES, "versitygw": "ghcr.io/versity/versitygw:0.0.1-before-the-bump"}
+
+
+def lock(names: object) -> str:
+    return f"EXPECTED_SOURCE_NAMES = {names!r}\n"
+
+
+def test_this_revisions_own_source_states_the_names_it_locks():
+    """If this fails, no later revision can read this one's names, and its builds stop being usable earlier builds."""
+    source = Path(manifests.__file__).read_text(encoding="utf-8")
+
+    assert manifests.locked_source_names(source) == manifests.EXPECTED_SOURCE_NAMES
+
+
+@pytest.mark.parametrize("source", [
+    lock(EARLIER),
+    "import os\n\nOTHER = 1\n" + lock(EARLIER) + "LATER = 2\n",
+    f"EXPECTED_SOURCE_NAMES: dict[str, str] = {EARLIER!r}\n",
+])
+def test_another_revisions_image_names_are_read_from_its_source(source):
+    names = manifests.locked_source_names(source)
+
+    assert names == EARLIER
+    assert list(names) == list(manifests.COMPONENTS)
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("EXPECTED_SOURCE_NAMES = {", "cannot be read"),
+        ("OTHER = 1\n", "exactly once"),
+        ("EXPECTED_SOURCE_NAMES: dict[str, str]\n", "exactly once"),
+        (lock(NAMES) + lock(EARLIER), "exactly once"),
+        ("def names():\n    " + lock(NAMES), "exactly once"),
+        ("EXPECTED_SOURCE_NAMES = dict(postgres='postgres:16-alpine')\n", "not a literal"),
+        ("EXPECTED_SOURCE_NAMES = __import__('os').environ\n", "not a literal"),
+        (lock(sorted(NAMES)), "another set of components"),
+        (lock({name: value for name, value in NAMES.items() if name != "chroma"}), "another set of components"),
+        (lock({**NAMES, "another": "example.invalid/another:1"}), "another set of components"),
+        (lock({**NAMES, "postgres": "postgres:16 alpine"}), "postgres is not an image name"),
+        (lock({**NAMES, "postgres": "postgres:16-alpine@sha256:" + "1" * 64}), "postgres is not an image name"),
+        (lock({**NAMES, "postgres": " postgres:16-alpine"}), "postgres is not an image name"),
+        (lock({**NAMES, "postgres": ""}), "postgres is not an image name"),
+        (lock({**NAMES, "postgres": 16}), "postgres is not an image name"),
+    ],
+)
+def test_another_revisions_image_names_are_read_strictly(source, message):
+    with pytest.raises(manifests.ManifestError, match=message):
+        manifests.locked_source_names(source)
+
+
+def test_another_revisions_source_is_parsed_and_never_run(tmp_path: Path):
+    marker = tmp_path / "ran"
+    source = f"open({str(marker)!r}, 'w').close()\n" + lock(EARLIER) + "raise SystemExit(3)\n"
+
+    assert manifests.locked_source_names(source) == EARLIER
+    assert not marker.exists()
+
+
+def test_a_manifest_is_held_to_the_image_names_it_is_given():
+    earlier = valid_manifest()
+    earlier["images"]["versitygw"] = {"source_ref": f"{EARLIER['versitygw']}@sha256:{DIGESTS['versitygw']}"}
+
+    with pytest.raises(manifests.ManifestError, match="must lock " + NAMES["versitygw"] + "$"):
+        manifests.validate_manifest(earlier)
+    assert manifests.validate_manifest(earlier, source_names=EARLIER) == earlier
+    assert manifests.validate_manifest(earlier, expected_source_sha=SOURCE_SHA, source_names=EARLIER) == earlier
+    # The names given replace this revision's; they do not add to them.
+    with pytest.raises(manifests.ManifestError, match="must lock " + EARLIER["versitygw"] + "$"):
+        manifests.validate_manifest(valid_manifest(), source_names=EARLIER)
+    # Every other rule still applies.
+    earlier["images"]["backend"]["source_ref"] = "ghcr.io/test-intelligence/testlookup/backend:v1.2.3"
+    with pytest.raises(manifests.ManifestError, match="immutable"):
+        manifests.validate_manifest(earlier, source_names=EARLIER)

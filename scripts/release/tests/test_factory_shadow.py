@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import factory_shadow as shadow
+import release_manifest
 
 
 def write(path, value):
@@ -32,7 +33,8 @@ def campaign(tmp_path):
                 "observed",
                 "junit",
             )
-        }
+        },
+        image_lock=None,
     )
     report = b"""<testsuite name="factory" tests="2">
       <testcase name="private-case-a" classname="test_factory"/>
@@ -170,6 +172,191 @@ def test_wrong_runtime_is_refused(campaign, field, value, reason):
     write(paths.observed, observed)
     with pytest.raises(shadow.InputError, match=reason):
         shadow.verify_runtime(paths.manifest, paths.observed, scope)
+
+
+BUMPED = {**release_manifest.EXPECTED_SOURCE_NAMES, "ollama": "ollama/ollama:99.0.0"}
+BUMPED_LOCK = f"EXPECTED_SOURCE_NAMES = {BUMPED!r}\n"
+
+
+@pytest.fixture
+def bumped(campaign):
+    """A candidate whose commit locks a newer service image than this checkout."""
+    paths, scope, _ = campaign
+    images = {
+        component: {"source_ref": f"{name}@sha256:{index:064x}"}
+        for index, (component, name) in enumerate(BUMPED.items(), start=1)
+    }
+    scope["release_sha256"] = write(
+        paths.manifest,
+        {
+            "schema_version": 2,
+            "source_sha": scope["tested_sha"],
+            "version": "0.1.0",
+            "images": images,
+        },
+    )
+    observed = json.loads(paths.observed.read_bytes())
+    observed.update(
+        manifest_sha256=scope["release_sha256"],
+        backend_digest=images["backend"]["source_ref"].rsplit("@", 1)[1],
+    )
+    write(paths.observed, observed)
+    paths.image_lock = paths.manifest.with_name("image_lock")
+    pin_lock(paths, scope, BUMPED_LOCK)
+    return paths, scope
+
+
+def pin_lock(paths, scope, source):
+    """Supply a lock file and pin it as the trusted controller would."""
+    paths.image_lock.write_bytes(source.encode())
+    scope["image_lock_sha256"] = shadow.digest(paths.image_lock.read_bytes())
+    write(paths.candidate, scope)
+
+
+def verify(paths, scope):
+    return shadow.verify_runtime(
+        paths.manifest, paths.observed, scope, paths.image_lock
+    )
+
+
+def test_a_build_with_a_bumped_service_image_passes_with_its_own_lock(bumped):
+    paths, scope = bumped
+    assert shadow.load_scope(paths.candidate) == scope
+    assert verify(paths, scope) == f"sha256:{1:064x}"
+
+
+@pytest.mark.parametrize("names", ["another-revision", "none-supplied"])
+def test_a_bumped_build_is_refused_under_the_wrong_names(bumped, names):
+    paths, scope = bumped
+    if names == "another-revision":
+        own = Path(release_manifest.__file__).read_text(encoding="utf-8")
+        pin_lock(paths, scope, own)
+    else:
+        paths.image_lock = None
+        del scope["image_lock_sha256"]
+    with pytest.raises(shadow.InputError, match="^RELEASE_MANIFEST_INVALID$"):
+        verify(paths, scope)
+
+
+def test_a_lock_does_not_relax_the_backend_identity(bumped):
+    paths, scope = bumped
+    observed = json.loads(paths.observed.read_bytes())
+    write(paths.observed, {**observed, "backend_digest": "sha256:" + "f" * 64})
+    with pytest.raises(shadow.InputError, match="^RUNTIME_IDENTITY_MISMATCH$"):
+        verify(paths, scope)
+
+
+@pytest.mark.parametrize("missing", ["file", "digest"])
+def test_a_lock_and_its_digest_come_together(bumped, missing):
+    paths, scope = bumped
+    if missing == "file":
+        paths.image_lock = None
+    else:
+        del scope["image_lock_sha256"]
+    with pytest.raises(shadow.InputError, match="^IMAGE_LOCK_INCOMPLETE$"):
+        verify(paths, scope)
+
+
+def test_modified_lock_bytes_never_reach_the_publisher(bumped, monkeypatch):
+    paths, _ = bumped
+    paths.image_lock.write_bytes(paths.image_lock.read_bytes() + b"\n")
+    monkeypatch.setattr(
+        shadow, "publish_report", lambda *args: pytest.fail("unexpected upload")
+    )
+    with pytest.raises(shadow.InputError, match="^IMAGE_LOCK_DIGEST_MISMATCH$"):
+        shadow.run_shadow(paths, "https://example.test", "publisher-key", "read-key")
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        "not python (",
+        "EXPECTED_SOURCE_NAMES = dict(backend='x')",
+        "EXPECTED_SOURCE_NAMES = {'backend': 'x'}",
+        "EXPECTED_SOURCE_NAMES = {[]: 'x'}",
+        "EXPECTED_SOURCE_NAMES = " + "(" * 5000 + ")" * 5000,
+    ],
+    ids=["empty", "syntax", "call", "components", "unhashable", "nested"],
+)
+def test_an_unreadable_lock_is_refused(bumped, source):
+    paths, scope = bumped
+    pin_lock(paths, scope, source)
+    with pytest.raises(shadow.InputError, match="^IMAGE_LOCK_INVALID$"):
+        verify(paths, scope)
+
+
+def test_the_lock_is_never_run(bumped, tmp_path):
+    paths, scope = bumped
+    marker = tmp_path / "ran"
+    pin_lock(paths, scope, f"open({str(marker)!r}, 'w').close()\n{BUMPED_LOCK}")
+    verify(paths, scope)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("value", [None, "", "A" * 64, 1])
+def test_a_lock_digest_must_be_a_digest(campaign, value):
+    paths, scope, _ = campaign
+    write(paths.candidate, {**scope, "image_lock_sha256": value})
+    with pytest.raises(shadow.InputError, match="^CANDIDATE_IDENTITY_INVALID$"):
+        shadow.load_scope(paths.candidate)
+
+
+def test_an_unknown_candidate_field_is_still_refused(campaign):
+    paths, scope, _ = campaign
+    write(paths.candidate, {**scope, "image_lock": "a" * 64})
+    with pytest.raises(shadow.InputError, match="^CANDIDATE_IDENTITY_INVALID$"):
+        shadow.load_scope(paths.candidate)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The composite step runs in Linux Bash")
+@pytest.mark.parametrize(
+    ("supplied", "reason"),
+    [(True, "JUNIT_DIGEST_MISMATCH"), (False, "IMAGE_LOCK_INCOMPLETE")],
+)
+def test_the_action_passes_the_lock_to_the_publisher(
+    bumped, tmp_path, supplied, reason
+):
+    """Run the action's own shell step.
+
+    The report check follows the runtime check, so its refusal shows that the
+    lock arrived and was accepted. An empty input must leave the flag out.
+    """
+    yaml = pytest.importorskip("yaml")
+    paths, _ = bumped
+    paths.junit.write_bytes(b"changed")
+    folder = Path(shadow.__file__).parents[2] / "integrations/github/factory-shadow"
+    action = yaml.safe_load((folder / "action.yml").read_text(encoding="utf-8"))
+    step = action["runs"]["steps"][0]
+    inputs = {
+        name: str(getattr(paths, name))
+        for name in action["inputs"]
+        if name != "image_lock" or supplied
+    }
+    environment = {
+        name: inputs.get(value.removeprefix("${{ inputs.").removesuffix(" }}"), "")
+        for name, value in step["env"].items()
+    }
+    output = tmp_path / "output"
+    result = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+        capture_output=True,
+        timeout=20,
+        check=False,
+        env={
+            **os.environ,
+            **environment,
+            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_ACTION_PATH": str(folder),
+            "GITHUB_OUTPUT": str(output),
+            "FACTORY_TESTLOOKUP_ORIGIN": "https://example.test",
+            "FACTORY_PUBLISH_KEY": "private-publish",
+            "FACTORY_READ_KEY": "private-read",
+        },
+    )
+    assert result.returncode == 2, result.stderr
+    evidence = output.read_text(encoding="utf-8").removeprefix("evidence=")
+    assert json.loads(evidence)["reasons"] == [reason]
 
 
 def test_approval_from_a_different_scope_is_refused(campaign):
@@ -451,7 +638,8 @@ def test_command_prints_only_sanitized_insufficient_status(campaign):
     paths.observed.write_bytes(b'{"invalid": "raw protected output"}')
     command = [sys.executable, str(Path(shadow.__file__).resolve())]
     for key, path in vars(paths).items():
-        command.extend([f"--{key}", str(path)])
+        if path is not None:
+            command.extend([f"--{key}", str(path)])
     result = subprocess.run(
         command,
         capture_output=True,

@@ -8,7 +8,7 @@
  *
  *   POST   /reports/runs/{run}/share        layout + expiry_days (1-30)
  *   GET    /reports/runs/{run}/share-links  metadata only (tokens are hashed)
- *   DELETE /reports/share-links/{link}      creator / project member / admin
+ *   DELETE /reports/share-links/{link}      creator / owning-project manager
  *
  * The URL exists only in the create response (the token is not stored), so
  * it is shown once, here. A refusal (a 403/409/422 from the API, e.g. the
@@ -86,7 +86,7 @@ function ShareLinkRow({ link, onRevoke, revoking }: { link: ShareLink; onRevoke:
           {expiry}, {plural(link.access_count ?? 0, 'view')}
         </p>
       </div>
-      {status === 'active' ? (
+      {status === 'active' && link.can_revoke === true ? (
         <button
           type="button"
           onClick={onRevoke}
@@ -95,11 +95,11 @@ function ShareLinkRow({ link, onRevoke, revoking }: { link: ShareLink; onRevoke:
         >
           {revoking ? 'Revoking…' : 'Revoke'}
         </button>
-      ) : (
+      ) : status !== 'active' ? (
         <span className="shrink-0 text-xs uppercase tracking-wider text-[var(--color-text-muted)]">
           {status === 'revoked' ? 'Revoked' : 'Expired'}
         </span>
-      )}
+      ) : null}
     </li>
   )
 }

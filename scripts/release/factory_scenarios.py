@@ -59,7 +59,9 @@ def reject_constant(_constant: str) -> None:
     raise ValueError("invalid JSON constant")
 
 
-def parse_document(raw: bytes, fields: set[str], error: str) -> dict[str, Any]:
+def parse_document(
+    raw: bytes, fields: set[str], error: str, *, optional: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     try:
         document = json.loads(
             raw.decode("utf-8"),
@@ -70,7 +72,7 @@ def parse_document(raw: bytes, fields: set[str], error: str) -> dict[str, Any]:
         raise InputError(error) from None
     if (
         not isinstance(document, dict)
-        or document.keys() != fields
+        or document.keys() - optional != fields
         or type(document["schema_version"]) is not int
         or document["schema_version"] != SCHEMA_VERSION
     ):

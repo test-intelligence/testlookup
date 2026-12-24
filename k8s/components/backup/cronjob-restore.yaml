@@ -107,7 +107,7 @@ spec:
               securityContext: *hardened
           containers:
             - name: minio
-              image: ghcr.io/test-intelligence/testlookup/backend:v0.1.0
+              image: ghcr.io/test-intelligence/testlookup/backend:v0.1.1
               command: ["python", "/scripts/minio_sync.py", "restore", "/staging/minio_data.tar.gz"]
               env:
                 - name: HOME

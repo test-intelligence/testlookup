@@ -178,9 +178,9 @@ async def test_buffered_live_tests_match_a_suite_by_contains(monkeypatch):
     )
     monkeypatch.setattr(redis_client, "get_redis", lambda: redis)
 
-    rows, total, _pages = await runs_service._live_buffer_test_cases(RUN_ID, 1, 50, None, "regression")
+    rows = await runs_service._live_buffer_rows(RUN_ID, None, "regression")
 
-    assert [row["test_name"] for row in rows] == ["test_pay"] and total == 1
+    assert [row["test_name"] for row in rows] == ["test_pay"]
 
 
 # ── O-01: a manual re-proposal keeps the detector's evidence ─────────────────

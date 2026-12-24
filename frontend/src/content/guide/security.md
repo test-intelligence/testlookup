@@ -20,7 +20,9 @@ Treat the contents as you would your source repository.
 
 ## Authorisation
 
-Five roles, least to most: `VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`. Endpoints handling a project resource check access to *that* project, not merely that you are signed in.
+Five ranks, least to most: `VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`; four job roles (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) that count as `VIEWER` wherever a rank is asked for and add named permissions; and `AGENT` for registered AI agents. In a project, a change needs what both your instance roles and your project roles allow. Endpoints handling a project resource check access to *that* project, not merely that you are signed in. See [Roles and permissions](/docs/roles).
+
+An **AI agent** has its own identity and a human sponsor. It never signs in, uses project-bound, scoped keys that expire within 30 days, holds only the permissions it was granted and its sponsor still holds, and can never sign, decide, approve, administer, delete or create keys. The `agent_principals` feature flag turns agents off.
 
 ## API keys
 

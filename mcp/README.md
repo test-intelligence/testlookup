@@ -43,7 +43,7 @@ curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -d "username=${TESTLOOKUP_USERNAME}" -d "password=${TESTLOOKUP_PASSWORD}" | jq -r .access_token
 ```
 
-Create a dedicated user per agent and give it only the role its job needs; see [Security model](../user-guide/agent-cookbook.md#security-model-rbac-and-audit).
+Create a dedicated user per agent and give it only the role its job needs; see [Security model](../user-guide/agent-cookbook.md#security-model-rbac-and-audit). Agent identities (the AI Agent role, registered under **Settings › AI agents › Agent identities**) authenticate only with project-bound API keys, which this server does not accept yet; see [Roles and permissions](../user-guide/roles-and-permissions.md#ai-agents).
 
 ## Client configuration
 

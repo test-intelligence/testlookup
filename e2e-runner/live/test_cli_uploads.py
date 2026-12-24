@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -18,6 +19,8 @@ from conftest import connecting_transport
 
 pytestmark = [pytest.mark.live, pytest.mark.ephemeral]
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+# Terminal styling a console may add to a line; the CLI's text is matched without it.
+STYLING = re.compile(r"\x1b\[[0-9;]*m")
 PYTHON_CASES = {
     "test_report_pass": "PASSED",
     "test_report_failure": "FAILED",
@@ -47,10 +50,26 @@ REPORTS = {
         {"test_report_broken": "BROKEN"},
     ),
 }
+# A scoped key needs project:read for an ordinary GET (docs/api/README.md, "API
+# key scopes"). project:write alone uploads and polls its own upload receipt.
+UPLOAD_KEY_SCOPES = ["project:write"]
+# The release journey's upload key also reads the release's evidence and standing
+# verdict through the CLI, so it is issued as the API guide says to reissue a key
+# that uploads and reads. It still cannot record a decision.
+RELEASE_KEY_SCOPES = ["project:write", "project:read"]
 
 
-@pytest.fixture
-def run_upload(project, role_client, tmp_path):
+def plain(stream):
+    """What the CLI wrote to a stream, without styling and without white space (it wraps a long line)."""
+    return "".join(STYLING.sub("", stream.decode("utf-8", "replace")).split())
+
+
+def cli_with_project_key(project, role_client, tmp_path, scopes, label=""):
+    """Yield a runner for the installed CLI, signed in with a disposable key holding ``scopes``.
+
+    ``label`` tells a second key of one journey from its first. The runner's
+    ``revoke()`` revokes its key before the journey ends.
+    """
     executable = Path(sys.executable).with_name(
         "testlookup.exe" if os.name == "nt" else "testlookup"
     )
@@ -65,11 +84,11 @@ def run_upload(project, role_client, tmp_path):
     created = admin.post(
         "keys",
         json={
-            "name": name,
+            "name": name + label,
             "project_id": project_id,
             "target_user_id": identity.json()["id"],
             "expires_days": 1,
-            "scopes": ["project:write"],
+            "scopes": scopes,
         },
     )
     assert created.status_code == 201, (
@@ -79,17 +98,22 @@ def run_upload(project, role_client, tmp_path):
 
     def invoke(
         arguments, *, ci_environment=None, conflict=False,
-        command=("upload", "file"), exit_code=0, refusal=None,
+        command=("upload", "file"), exit_code=0, refusal=None, url=None, outcome=False,
     ):
         """Run one CLI command as the project's upload key and return its JSON output.
 
         ``exit_code`` is the code the command must exit with. ``refusal`` is the
         text a refused command must print on its error stream; nothing is
         parsed from its output then.
+
+        ``url`` sends the command to another address than the API's own (a
+        forwarder in front of it). ``outcome`` returns what happened without
+        judging it: the exit code, the output stream, and the error stream
+        without white space (the CLI wraps a long line).
         """
         child_environment = {
             **os.environ,
-            "TESTLOOKUP_URL": os.environ["TL_API"],
+            "TESTLOOKUP_URL": url or os.environ["TL_API"],
             "TESTLOOKUP_API_KEY": key["raw_key"],
             "XDG_CONFIG_HOME": str(tmp_path),
             "PYTHONUTF8": "1",
@@ -112,21 +136,50 @@ def run_upload(project, role_client, tmp_path):
         )
         # Never include raw subprocess output or the API key in release evidence.
         observed = result.returncode
+        if outcome:
+            return observed, result.stdout, plain(result.stderr)
         if conflict:
             has_conflict = b"Server error (409)" in result.stderr
             assert observed == 1 and has_conflict, "Changed replay intent must return HTTP 409"
             return None
         label = " ".join(command)
-        assert observed == exit_code, f"CLI {label} exited {observed}, expected {exit_code}"
+        # Name a refusal of the key, and nothing else the CLI printed.
+        denied = " after 'Permission denied'" if b"Permission denied" in result.stderr else ""
+        assert observed == exit_code, (
+            f"CLI {label} exited {observed}, expected {exit_code}{denied}"
+        )
         if refusal is not None:
             assert refusal.encode() in result.stderr, f"CLI {label} did not report: {refusal}"
             return None
         return json.loads(result.stdout)
 
+    revoked = []
+
+    def revoke():
+        # The request is made first: an assert must not be the only thing that sends it.
+        answer = admin.delete("keys/" + key["id"])
+        assert answer.status_code == 204
+        revoked.append(key["id"])
+
+    invoke.revoke = revoke
     try:
         yield invoke
     finally:
-        assert admin.delete("keys/" + key["id"]).status_code == 204
+        if not revoked:
+            answer = admin.delete("keys/" + key["id"])
+            assert answer.status_code == 204
+
+
+@pytest.fixture
+def run_upload(project, role_client, tmp_path):
+    """The installed CLI as a key that only uploads."""
+    yield from cli_with_project_key(project, role_client, tmp_path, UPLOAD_KEY_SCOPES)
+
+
+@pytest.fixture
+def run_release_cli(project, role_client, tmp_path):
+    """The installed CLI as an upload key that may also read its project."""
+    yield from cli_with_project_key(project, role_client, tmp_path, RELEASE_KEY_SCOPES)
 
 
 @pytest.mark.parametrize("fmt", REPORTS)
@@ -274,7 +327,7 @@ def produce(directory, label, failing=None):
     return report, upstream.returncode, (len(cases), len(cases) - failed, failed)
 
 
-def test_jenkins_receipt_to_release_evidence(project, run_upload, tmp_path):
+def test_jenkins_receipt_to_release_evidence(project, run_release_cli, tmp_path):
     """One Jenkins upload is followed from its receipt to the release's advisory evidence."""
     from test_release_decisions import create_release, evaluate, response
 
@@ -287,7 +340,7 @@ def test_jenkins_receipt_to_release_evidence(project, run_upload, tmp_path):
     executed_at = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
 
     def upload(report, build, release_name):
-        return run_upload(
+        return run_release_cli(
             [
                 str(report), "--project", project_id, "--build", build,
                 "--release", release_name, "--commit", CHAIN_COMMIT, "--environment", "ci",
@@ -308,7 +361,7 @@ def test_jenkins_receipt_to_release_evidence(project, run_upload, tmp_path):
                 "suite": [CHAIN_SUITE], "max_age_hours": 24,
             },
         )
-        printed = run_upload(
+        printed = run_release_cli(
             [
                 release["name"], "--project", project_id, "--commit", commit,
                 "--environment", "ci", "--suite", CHAIN_SUITE, "--max-age-hours", "24",
@@ -321,7 +374,7 @@ def test_jenkins_receipt_to_release_evidence(project, run_upload, tmp_path):
 
     def gate(release, exit_code):
         """The standing verdict as the CLI prints it, with the exit code a CI step would see."""
-        return run_upload(
+        return run_release_cli(
             [release["name"], "--project", project_id, "--json", "--profile", name],
             command=("release", "gate"),
             exit_code=exit_code,
@@ -357,7 +410,7 @@ def test_jenkins_receipt_to_release_evidence(project, run_upload, tmp_path):
     assert (run["total_tests"], run["passed_tests"], run["failed_tests"]) == counted
 
     # The key that uploads cannot record the release decision. The lead does.
-    run_upload(
+    run_release_cli(
         [name, "--project", project_id, "--evaluate", "--json", "--profile", name],
         command=("release", "gate"),
         exit_code=2,
