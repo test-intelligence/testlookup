@@ -48,7 +48,9 @@ How a maintainer cuts a release. Users upgrading an install want
 5. **Watch "Promote verified release"** (`.github/workflows/release.yml`). It
    refuses a tag that is not strict semver, not on `main`, or that disagrees
    with `VERSION`; it reuses the CI run that verified that commit
-   (`require-verified-sha.yml`), scans the exact image digests with Trivy,
+   (`require-verified-sha.yml`), scans the exact image digests with Trivy
+   (a fixed HIGH or CRITICAL finding in the backend, frontend or MCP image stops
+   the release; findings in the third-party images are recorded with the scan),
    keeps SBOM evidence for 90 days, and tags the digests `:vX.Y.Z`. An existing
    tag pointing at different digests fails the run instead of being moved.
    The same run starts **Release functional verification**

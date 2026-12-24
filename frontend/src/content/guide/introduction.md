@@ -52,8 +52,11 @@ Throughout the product and this documentation, AI-generated conclusions are labe
 | **QA engineer** | Send results, own API keys, triage failures, manage suites and test cases, correct classifications | `QA_ENGINEER` |
 | **QA lead / manager** | Releases, ownership, quarantine and run-report decisions, gate overrides, team-wide views, most settings | `QA_LEAD` |
 | **Platform administrator** | Users and roles, SSO, feature flags, AI configuration, retention, gate policies | `ADMIN` |
+| **Release, project or product manager** | Read results and reports in their projects; report emails with the release and quality gate sections | `RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER` |
+| **Developer** | Look into failures in their code; generate run comparison reports | `DEVELOPER` |
+| **AI agent** | A CI bot or assistant acting for a sponsor, within the permissions it was granted | `AGENT` |
 
-Roles are defined in `models/postgres.py` as `UserRole`. Higher roles include the abilities of lower ones. Individual pages in this guide name the role a task needs; [Settings and administration](/docs/administration#who-can-open-what) lists who can open each settings page.
+The first five are ranks: higher ranks include the abilities of lower ones. The job roles count as a viewer wherever a rank is asked for and add their own permissions; they are often given as extra roles on top of a rank. See [Roles and permissions](/docs/roles). Individual pages in this guide name the role a task needs; [Settings and administration](/docs/administration#who-can-open-what) lists who can open each settings page.
 
 ## How the pieces fit together
 

@@ -64,7 +64,9 @@ async def _live_refresh_tokens(db, user) -> int:
     return len(rows.scalars().all())
 
 
-@pytest.mark.parametrize("scopes", [[], ["project:write"]], ids=["unscoped", "project-write"])
+@pytest.mark.parametrize(
+    "scopes", [[], ["project:read", "project:write"]], ids=["unscoped", "project-read-write"]
+)
 async def test_an_api_key_is_refused_on_the_password_routes_and_logout(db, client, scopes):
     user = await make_user(db, username="svc-owner", must_change_password=True)
     session = (await login(client, user=user)).json()  # the owner has a live session

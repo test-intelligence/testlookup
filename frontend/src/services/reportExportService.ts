@@ -17,6 +17,8 @@ export interface ShareLink {
   created_by_name: string | null;
   access_count: number;
   is_revoked: boolean;
+  /** Caller-specific permission. Absent from older responses means denied. */
+  can_revoke?: boolean;
   created_at: string;
   /**
    * Create only: whether the run has the intelligence snapshot the recipient

@@ -29,7 +29,12 @@ from sqlalchemy.dialects.sqlite import base as _sqlite_types  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from app.core.deps import get_streaming_api_key_context, require_permission, require_project_role  # noqa: E402
+from app.core.deps import (  # noqa: E402
+    PROJECT_READ_SCOPE_DETAIL,
+    get_streaming_api_key_context,
+    require_permission,
+    require_project_role,
+)
 from app.core.permissions import AGENT_FORBIDDEN, Permission  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.db.postgres import Base, get_db  # noqa: E402
@@ -337,7 +342,12 @@ async def test_agent_key_must_name_a_registered_project_and_expire_within_30_day
     assert r.status_code == 422  # no project: an agent key is always bound
 
 
-async def _agent_with_key(client, world, permissions=("analysis.trigger",), scopes=("project:write",)):
+async def _agent_with_key(
+    client,
+    world,
+    permissions=("analysis.trigger",),
+    scopes=("project:read", "project:write"),
+):
     agent_id = (await _register(client, world["admin"], world["sponsor"], [world["project"]], permissions)).json()["id"]
     raw = (await _mint(client, world["admin"], agent_id, world["project"], scopes)).json()["raw_key"]
     return uuid.UUID(agent_id), raw
@@ -463,6 +473,18 @@ async def test_a_forbidden_grant_written_directly_is_never_effective(client, db,
 async def test_a_read_only_key_cannot_write_even_with_the_permission(client, probe, world):
     _, raw = await _agent_with_key(client, world, scopes=("project:read",))
     assert (await probe.post(f"/probe/{world['project'].id}/analyse", headers=_key(raw))).status_code == 403
+
+
+async def test_a_write_only_agent_writes_but_cannot_read_protected_introspection(client, probe, world):
+    _, raw = await _agent_with_key(client, world, scopes=("project:write",))
+    pid = world["project"].id
+
+    for path in ("/api/v1/auth/me", f"/api/v1/me/permissions?project_id={pid}"):
+        response = await client.get(path, headers=_key(raw))
+        assert response.status_code == 403
+        assert response.json()["detail"] == PROJECT_READ_SCOPE_DETAIL
+
+    assert (await probe.post(f"/probe/{pid}/analyse", headers=_key(raw))).status_code == 200
 
 
 # ── S02 AC4 and the kill switch ──────────────────────────────────────────────

@@ -12,6 +12,19 @@ operator rechecks GitHub metadata, the original ZIP digest and manifest bytes,
 local source ancestry, and distinct component image identities. Missing baseline,
 tooling or isolation is `BLOCKED`, never a synthetic pass.
 
+A bundled service image is bumped by changing its name in
+`scripts/release/release_manifest.py`, so the first candidate after a bump has a
+previous build whose manifest still carries the old name. The previous manifest
+is therefore held to the names `main` locked at the revision that built it,
+read from that revision's copy of the file in the local Git history (parsed,
+never run). The candidate is always held to this checkout's names. When the
+previous revision's names cannot be established (it is not an ancestor of the
+candidate, its file cannot be read, or it locks another set of components),
+the previous manifest is held to this checkout's names as well. Both adapters
+start the data services from the images this harness pins, so the proof shows
+the application upgrade on today's service images; it does not exercise a
+change of a service image itself.
+
 Use a private new output directory and the existing Python test environment with
 PyYAML, Podman/Compose, Git, and authenticated read-only `gh` access. Kubernetes
 also requires `kubectl` and an explicitly selected context with permission to

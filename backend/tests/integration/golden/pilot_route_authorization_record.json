@@ -1,0 +1,1721 @@
+{
+  "agent_flag_off": [
+    {
+      "caller": "agent_read",
+      "detail": "Agent credential is not valid",
+      "route": "run_tests",
+      "status": 401
+    },
+    {
+      "caller": "agent_read",
+      "detail": "Agent credential is not valid",
+      "route": "gate",
+      "status": 401
+    },
+    {
+      "caller": "agent_read",
+      "detail": "Agent credential is not valid",
+      "route": "case_read",
+      "status": 401
+    },
+    {
+      "caller": "agent_read",
+      "detail": "Agent credential is not valid",
+      "route": "upload_status",
+      "status": 401
+    },
+    {
+      "caller": "agent_stream",
+      "detail": "Agent credential is not valid",
+      "route": "stream_ingest",
+      "status": 401
+    }
+  ],
+  "callers": {
+    "admin": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "ADMIN",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "none",
+      "role_in_q": "none",
+      "scopes": null
+    },
+    "agent_read": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "grants": [],
+      "instance_role": "AGENT",
+      "key_state": "active",
+      "principal": "agent",
+      "role_in_p": "AGENT",
+      "role_in_q": "none",
+      "scopes": [
+        "project:read"
+      ],
+      "sponsor": "engineer"
+    },
+    "agent_stream": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "grants": [
+        "run.ingest"
+      ],
+      "instance_role": "AGENT",
+      "key_state": "active",
+      "principal": "agent",
+      "role_in_p": "AGENT",
+      "role_in_q": "none",
+      "scopes": [
+        "stream:write"
+      ],
+      "sponsor": "engineer"
+    },
+    "agent_write": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "grants": [],
+      "instance_role": "AGENT",
+      "key_state": "active",
+      "principal": "agent",
+      "role_in_p": "AGENT",
+      "role_in_q": "none",
+      "scopes": [
+        "project:write"
+      ],
+      "sponsor": "engineer"
+    },
+    "engineer": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "QA_ENGINEER",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": null
+    },
+    "engineer_viewer_here": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "QA_ENGINEER",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "VIEWER",
+      "role_in_q": "none",
+      "scopes": null
+    },
+    "key_bound_elsewhere": {
+      "bound_project": "Q",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "member_of_both",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "QA_ENGINEER",
+      "scopes": [
+        "project:read",
+        "project:write"
+      ]
+    },
+    "key_expired": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "expired",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": [
+        "project:read",
+        "project:write"
+      ]
+    },
+    "key_legacy": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": []
+    },
+    "key_of_removed_member": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "removed_member",
+      "principal": "human",
+      "role_in_p": "none",
+      "role_in_q": "none",
+      "scopes": [
+        "project:read",
+        "project:write"
+      ]
+    },
+    "key_read": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": [
+        "project:read"
+      ]
+    },
+    "key_read_write": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": [
+        "project:read",
+        "project:write"
+      ]
+    },
+    "key_revoked": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "revoked",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": [
+        "project:read",
+        "project:write"
+      ]
+    },
+    "key_stream": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": [
+        "stream:write"
+      ]
+    },
+    "key_write": {
+      "bound_project": "P",
+      "credential": "api_key",
+      "instance_role": "QA_ENGINEER",
+      "key_state": "active",
+      "owner": "engineer",
+      "principal": "human",
+      "role_in_p": "QA_ENGINEER",
+      "role_in_q": "none",
+      "scopes": [
+        "project:write"
+      ]
+    },
+    "lead": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "QA_LEAD",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "QA_LEAD",
+      "role_in_q": "none",
+      "scopes": null
+    },
+    "outsider": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "QA_ENGINEER",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "none",
+      "role_in_q": "QA_ENGINEER",
+      "scopes": null
+    },
+    "tester": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "TESTER",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "TESTER",
+      "role_in_q": "none",
+      "scopes": null
+    },
+    "viewer": {
+      "bound_project": "none",
+      "credential": "session",
+      "instance_role": "VIEWER",
+      "key_state": null,
+      "principal": "human",
+      "role_in_p": "VIEWER",
+      "role_in_q": "none",
+      "scopes": null
+    }
+  },
+  "flags": {
+    "asked_and_answered_off": [
+      "test_case_lifecycle_v2"
+    ],
+    "on": [
+      "agent_principals",
+      "knowledge_rag"
+    ]
+  },
+  "outcomes": {
+    "ai_generate": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least TESTER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least TESTER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "analyze": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this test case's project",
+        "status": 403
+      }
+    ],
+    "case_citations": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "case_read": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "cases_stale": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "compare_advisory": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "dismiss_stale": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 204
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "feedback_correction": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 201
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Correcting an AI analysis requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Correcting an AI analysis requires at least QA_ENGINEER role in this project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "feedback_rating": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy",
+          "agent_write"
+        ],
+        "detail": null,
+        "status": 201
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "gate": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this release",
+        "status": 403
+      }
+    ],
+    "gate_evaluate": [
+      {
+        "callers": [
+          "lead",
+          "admin"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "outsider",
+          "key_write",
+          "key_read_write",
+          "key_legacy",
+          "key_bound_elsewhere",
+          "key_of_removed_member",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_LEAD role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      }
+    ],
+    "gate_evidence": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this release",
+        "status": 403
+      }
+    ],
+    "ingest_file": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_stream",
+          "key_legacy"
+        ],
+        "detail": "Uploaded file is empty",
+        "status": 400
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role in this project to submit test results",
+        "status": 403
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_read",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "Requires at least QA_ENGINEER role to submit test results",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read"
+        ],
+        "detail": "This API key cannot submit test results: it holds none of the scopes 'stream:write', 'project:write' or 'project:admin'. Mint a key with 'stream:write' for a pipeline.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "rag_generate": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "rag_retrieve": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "run_tests": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "Test run not found",
+        "status": 404
+      }
+    ],
+    "source_create": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 201
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here",
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "source_list": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_bound_elsewhere",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ],
+    "source_patch": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "admin",
+          "key_write",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_write"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "engineer_viewer_here"
+        ],
+        "detail": "Requires at least QA_ENGINEER role for this project. Your role in this project is lower; ask a project QA lead or an administrator to raise it.",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_stream",
+          "agent_read",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:write' (or 'project:admin'), which a write through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this knowledge source",
+        "status": 403
+      }
+    ],
+    "source_read": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy",
+          "agent_read"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this knowledge source",
+        "status": 403
+      }
+    ],
+    "stream_ingest": [
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "outsider",
+          "admin"
+        ],
+        "detail": "Streaming requires an X-API-Key header",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_read",
+          "key_write",
+          "key_read_write",
+          "key_bound_elsewhere",
+          "key_of_removed_member",
+          "agent_read",
+          "agent_write"
+        ],
+        "detail": "API key lacks the 'stream:write' scope",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_stream",
+          "key_legacy",
+          "agent_stream"
+        ],
+        "detail": "invalid run_id",
+        "status": 422
+      }
+    ],
+    "triage_evidence": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_read_write",
+          "key_legacy"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "tester",
+          "viewer",
+          "agent_read"
+        ],
+        "detail": "Requires at least QA_ENGINEER role",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "key_write",
+          "key_stream",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": "This API key's scopes do not include 'project:read' (or 'project:admin'), which a read through this endpoint requires. Mint a key with that scope (or use a signed-in session).",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this test case's project",
+        "status": 403
+      }
+    ],
+    "upload_status": [
+      {
+        "callers": [
+          "lead",
+          "engineer",
+          "tester",
+          "viewer",
+          "engineer_viewer_here",
+          "admin",
+          "key_read",
+          "key_write",
+          "key_read_write",
+          "key_stream",
+          "key_legacy",
+          "agent_read",
+          "agent_write",
+          "agent_stream"
+        ],
+        "detail": null,
+        "status": 200
+      },
+      {
+        "callers": [
+          "key_expired"
+        ],
+        "detail": "API key has expired",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_revoked"
+        ],
+        "detail": "API key is inactive",
+        "status": 401
+      },
+      {
+        "callers": [
+          "key_bound_elsewhere"
+        ],
+        "detail": "This API key is restricted to a different project",
+        "status": 403
+      },
+      {
+        "callers": [
+          "outsider",
+          "key_of_removed_member"
+        ],
+        "detail": "You do not have access to this project",
+        "status": 403
+      }
+    ]
+  },
+  "routes": {
+    "ai_generate": {
+      "method": "POST",
+      "path": "/api/v1/test-management/cases/ai-generate",
+      "workflow": "generated_drafts"
+    },
+    "analyze": {
+      "method": "POST",
+      "path": "/api/v1/analyze",
+      "workflow": "failure_triage"
+    },
+    "case_citations": {
+      "method": "GET",
+      "path": "/api/v1/test-management/cases/{case_id}/citations",
+      "workflow": "generated_drafts"
+    },
+    "case_read": {
+      "method": "GET",
+      "path": "/api/v1/test-management/cases/{case_id}",
+      "workflow": "generated_drafts"
+    },
+    "cases_stale": {
+      "method": "GET",
+      "path": "/api/v1/test-management/cases/stale",
+      "workflow": "generated_drafts"
+    },
+    "compare_advisory": {
+      "method": "GET",
+      "path": "/api/v1/runs/compare/advisory",
+      "workflow": "release_evidence"
+    },
+    "dismiss_stale": {
+      "method": "POST",
+      "path": "/api/v1/test-management/cases/{case_id}/dismiss-stale",
+      "workflow": "generated_drafts"
+    },
+    "feedback_correction": {
+      "method": "POST",
+      "path": "/api/v1/feedback/{analysis_id}",
+      "workflow": "failure_triage"
+    },
+    "feedback_rating": {
+      "method": "POST",
+      "path": "/api/v1/feedback/{analysis_id}",
+      "workflow": "failure_triage"
+    },
+    "gate": {
+      "method": "GET",
+      "path": "/api/v1/releases/{release_id}/gate",
+      "workflow": "release_evidence"
+    },
+    "gate_evaluate": {
+      "method": "POST",
+      "path": "/api/v1/releases/{release_id}/gate/evaluate",
+      "workflow": "release_evidence"
+    },
+    "gate_evidence": {
+      "method": "GET",
+      "path": "/api/v1/releases/{release_id}/gate/evidence",
+      "workflow": "release_evidence"
+    },
+    "ingest_file": {
+      "method": "POST",
+      "path": "/api/v1/ingest/file",
+      "workflow": "jenkins_and_results"
+    },
+    "rag_generate": {
+      "method": "POST",
+      "path": "/api/v1/test-management/cases/rag-generate",
+      "workflow": "generated_drafts"
+    },
+    "rag_retrieve": {
+      "method": "POST",
+      "path": "/api/v1/test-management/cases/rag-retrieve",
+      "workflow": "generated_drafts"
+    },
+    "run_tests": {
+      "method": "GET",
+      "path": "/api/v1/runs/{run_id}/tests",
+      "workflow": "jenkins_and_results"
+    },
+    "source_create": {
+      "method": "POST",
+      "path": "/api/v1/knowledge-sources",
+      "workflow": "generated_drafts"
+    },
+    "source_list": {
+      "method": "GET",
+      "path": "/api/v1/knowledge-sources",
+      "workflow": "generated_drafts"
+    },
+    "source_patch": {
+      "method": "PATCH",
+      "path": "/api/v1/knowledge-sources/{source_id}",
+      "workflow": "generated_drafts"
+    },
+    "source_read": {
+      "method": "GET",
+      "path": "/api/v1/knowledge-sources/{source_id}",
+      "workflow": "generated_drafts"
+    },
+    "stream_ingest": {
+      "method": "POST",
+      "path": "/api/v1/stream/ingest",
+      "workflow": "jenkins_and_results"
+    },
+    "triage_evidence": {
+      "method": "GET",
+      "path": "/api/v1/analyze/{test_case_id}/triage-evidence",
+      "workflow": "failure_triage"
+    },
+    "upload_status": {
+      "method": "GET",
+      "path": "/api/v1/ingest/uploads/{task_id}",
+      "workflow": "jenkins_and_results"
+    }
+  }
+}

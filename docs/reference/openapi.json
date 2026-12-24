@@ -24398,6 +24398,7 @@
                 "type": "null"
               }
             ],
+            "description": "How the newest attempt ended, as in the sync history; empty when none has ended yet.",
             "title": "Last Sync Status"
           },
           "source_id": {
@@ -24567,9 +24568,11 @@
                 "type": "null"
               }
             ],
+            "description": "Why the last attempt failed. On a `syncing` source: the reason of the attempt the worker is about to run again. Empty while an attempt runs and after a sync that succeeded.",
             "title": "Sync Error"
           },
           "sync_status": {
+            "description": "`pending`, `syncing`, `synced` or `failed`. A source stays `syncing` while the worker still has a retry of a failed attempt to run; `failed` means that no retry is queued.",
             "title": "Sync Status",
             "type": "string"
           },
@@ -24752,6 +24755,7 @@
             "type": "string"
           },
           "status": {
+            "description": "How the attempt ended: `synced`, `skipped` (the content had not changed), `retrying` (it failed and the worker runs the sync again) or `failed` (it failed and nothing follows).",
             "title": "Status",
             "type": "string"
           },
@@ -44939,6 +44943,11 @@
             "title": "Access Count",
             "type": "integer"
           },
+          "can_revoke": {
+            "default": false,
+            "title": "Can Revoke",
+            "type": "boolean"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -55650,7 +55659,7 @@
   "info": {
     "description": "360° AI-Powered Software Testing Intelligence Platform",
     "title": "TestLookup",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -72686,7 +72695,7 @@
     },
     "/api/v1/ingest/uploads/{task_id}": {
       "get": {
-        "description": "Return the receipt of a file upload or a JSON batch.\n\n`state` is pending, parsing, ingesting, succeeded or failed; the last two are\nfinal. `payload_state` and the three timestamps are null for a task queued\nbefore upload receipts existed.\n\nAny member of the receipt's project may read it. 404: unknown or expired.\n403: not a member, or a key bound to another project (so a leaked or guessed\ntask_id cannot reveal another tenant's run). Revoking the key that sent the\nupload does not remove the receipt.",
+        "description": "Return the receipt of a file upload or a JSON batch.\n\n`state` is pending, parsing, ingesting, succeeded or failed; the last two are\nfinal. `payload_state` and the three timestamps are null for a task queued\nbefore upload receipts existed.\n\nAny member of the receipt's project may read it. 404: unknown or expired.\n403: not a member, or a key bound to another project (so a leaked or guessed\ntask_id cannot reveal another tenant's run). Revoking the key that sent the\nupload does not remove the receipt. A scoped key needs\n``project:read``/``project:admin``, ``project:write``, or a project-bound\n``stream:write`` grant; this polling exception grants no other reads.",
         "operationId": "get_upload_status_api_v1_ingest_uploads__task_id__get",
         "parameters": [
           {
@@ -93947,7 +93956,7 @@
     },
     "/api/v1/reports/runs/{run_id}/share-links": {
       "get": {
-        "description": "List all share links for a run.",
+        "description": "List share-link metadata and the caller's per-link revoke capability.",
         "operationId": "list_share_links_endpoint_api_v1_reports_runs__run_id__share_links_get",
         "parameters": [
           {
@@ -94016,7 +94025,7 @@
     },
     "/api/v1/reports/share-links/{link_id}": {
       "delete": {
-        "description": "Revoke a share link. Creator, project members, and admins can revoke.",
+        "description": "Revoke a link as its creator or an authorized owning-project manager.",
         "operationId": "revoke_share_link_endpoint_api_v1_reports_share_links__link_id__delete",
         "parameters": [
           {
@@ -105397,6 +105406,7 @@
         ]
       },
       "get": {
+        "description": "Return live-session status to readers and explicit ingestion clients.\n\nA scoped key needs ``project:read``/``project:admin``, ``project:write``,\nor a project-bound ``stream:write`` grant. The service then checks the\nresolved session project against the key binding or caller membership.",
         "operationId": "get_session_api_v1_stream_sessions__session_id__get",
         "parameters": [
           {
@@ -108094,7 +108104,7 @@
     },
     "/api/v1/test-management/cases/stale": {
       "get": {
-        "description": "Generated cases of one project whose cited source changed after\ngeneration, with the reason. For members of the project.",
+        "description": "Generated cases of one project whose cited source changed, or was\narchived or deleted, after generation, with the reason. For members of\nthe project.",
         "operationId": "list_stale_cases_api_v1_test_management_cases_stale_get",
         "parameters": [
           {
@@ -108172,7 +108182,7 @@
             "JWT": []
           }
         ],
-        "summary": "List generated cases whose cited source changed after generation",
+        "summary": "List generated cases whose cited source changed or was withdrawn after generation",
         "tags": [
           "RAG Generation"
         ]
@@ -108520,7 +108530,7 @@
     },
     "/api/v1/test-management/cases/{case_id}/citations": {
       "get": {
-        "description": "The citations saved when the case was generated, for members of its\nproject (403 otherwise; 404 for an unknown case). ``is_stale`` is true\nwhen the source's content changed after generation.",
+        "description": "The citations saved when the case was generated, for members of its\nproject (403 otherwise; 404 for an unknown case). ``is_stale`` is true\nwhen the source's content changed, or the source was archived or deleted,\nafter generation.",
         "operationId": "get_case_citations_api_v1_test_management_cases__case_id__citations_get",
         "parameters": [
           {

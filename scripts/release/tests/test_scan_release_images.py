@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pytest  # noqa: E402
 import release_manifest  # noqa: E402
 import scan_release_images as scanner  # noqa: E402
 
@@ -42,7 +43,10 @@ class FakeTrivy:
         if command[1:] == ("--version",):
             return subprocess.CompletedProcess(command, 0, "Version: 0.74.0\n", "")
         image_ref = command[-1]
-        component = image_ref.split("/")[-1].split("@")[0]
+        component = next(
+            name for name, source in release_manifest.EXPECTED_SOURCE_NAMES.items()
+            if image_ref.split("@")[0] == source
+        )
         output = Path(command[command.index("--output") + 1])
         if self.error == component:
             return subprocess.CompletedProcess(
@@ -82,6 +86,47 @@ def test_scan_uses_every_exact_digest_and_writes_complete_evidence(tmp_path: Pat
     assert json.loads((output / "summary.json").read_text())["result"] == "passed"
     assert (output / "release-manifest.json").is_file()
     assert (output / "trivy-version.txt").is_file()
+
+
+@pytest.mark.parametrize("component", release_manifest.APPLICATION_COMPONENTS)
+def test_a_finding_in_an_application_image_blocks_promotion(tmp_path: Path, component: str):
+    manifest_path = tmp_path / "manifest.json"
+    _manifest(manifest_path)
+    output = tmp_path / "evidence"
+
+    assert scanner.scan_release(manifest_path, output, runner=FakeTrivy(blocked=component)) == 1
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["result"] == "failed"
+    assert summary["components"][component]["vulnerability_status"] == "blocked"
+    assert summary["components"][component]["findings_block_promotion"] is True
+
+
+@pytest.mark.parametrize("component", release_manifest.INFRASTRUCTURE_COMPONENTS)
+def test_a_finding_in_a_third_party_image_is_reported_and_does_not_block(tmp_path: Path, capsys, component: str):
+    """Only the publisher can fix it, and the newest tag can still carry it (chromadb/chroma 1.5.9)."""
+    manifest_path = tmp_path / "manifest.json"
+    _manifest(manifest_path)
+    output = tmp_path / "evidence"
+
+    assert scanner.scan_release(manifest_path, output, runner=FakeTrivy(blocked=component)) == 0
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["result"] == "passed"
+    assert summary["components"][component]["vulnerability_status"] == "reported"
+    assert summary["components"][component]["actionable_high_or_critical"] == 1
+    assert summary["components"][component]["findings_block_promotion"] is False
+    assert (output / f"{component}.vulnerabilities.json").is_file()
+    assert f"{component}: reported, 1 fixed HIGH or CRITICAL" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("component", release_manifest.INFRASTRUCTURE_COMPONENTS)
+def test_a_third_party_image_that_cannot_be_scanned_still_blocks(tmp_path: Path, component: str):
+    manifest_path = tmp_path / "manifest.json"
+    _manifest(manifest_path)
+    output = tmp_path / "evidence"
+
+    assert scanner.scan_release(manifest_path, output, runner=FakeTrivy(error=component)) == 1
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["components"][component]["vulnerability_status"] == "scanner_error"
 
 
 def test_one_policy_failure_still_scans_every_component(tmp_path: Path):

@@ -48,6 +48,17 @@ EXPECTED_TRANSITIONS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_membership_row(monkeypatch):
+    """The lifecycle's third database read, stubbed like ``_lock_case`` and ``_open_review``.
+
+    With no membership row the role a test gives its actor decides. What a project role
+    changes is in ``test_test_case_lifecycle_acting_role.py`` and, on real rows, in
+    ``integration/test_review_decisions_need_the_project_role_postgres.py``.
+    """
+    monkeypatch.setattr(lifecycle, "_project_role", AsyncMock(return_value=None))
+
+
 def _actor(*, role: UserRole = UserRole.QA_LEAD, user_id=None):
     return SimpleNamespace(
         id=user_id or uuid.uuid4(),

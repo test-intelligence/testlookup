@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import (
     ensure_ingest_role,
     ensure_ingest_role_in_project,
+    ensure_ingest_status_read_scope,
     get_api_key_context,
     get_db,
     resolve_project_scope,
@@ -814,11 +815,16 @@ async def get_upload_status(
     Any member of the receipt's project may read it. 404: unknown or expired.
     403: not a member, or a key bound to another project (so a leaked or guessed
     task_id cannot reveal another tenant's run). Revoking the key that sent the
-    upload does not remove the receipt.
+    upload does not remove the receipt. A scoped key needs
+    ``project:read``/``project:admin``, ``project:write``, or a project-bound
+    ``stream:write`` grant; this polling exception grants no other reads.
     """
     from app.services import upload_status
 
     from app.services.upload_receipts import get_receipt, status_record
+
+    current_user, bound_project_id = auth
+    ensure_ingest_status_read_scope(current_user, bound_project_id)
 
     receipt = await get_receipt(db, task_id)
     record = status_record(receipt) if receipt is not None else await upload_status.get_status(task_id)
@@ -828,7 +834,6 @@ async def get_upload_status(
             detail="Upload task not found or expired",
         )
 
-    current_user, bound_project_id = auth
     record_project_id = record.get("project_id")
 
     # Project-scoped API key: must match the record's project.

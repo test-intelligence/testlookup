@@ -45,7 +45,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # jsdom 30 needs Node ^22.22.2 || ^24.15 || >=26; mermaid 12 needs >=22.12.
-          node-version: "26"
+          node-version: "26.15.1"
           cache: npm
           cache-dependency-path: scripts/mermaid-check/package-lock.json
 

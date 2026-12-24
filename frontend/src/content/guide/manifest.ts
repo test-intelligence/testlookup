@@ -34,6 +34,7 @@ import {
   Settings,
   Network,
   Route,
+  Shield,
   ShieldCheck,
   LifeBuoy,
   Compass,
@@ -99,6 +100,15 @@ export const DOC_PAGES: DocPage[] = [
     summary:
       'Project, run, test case, fingerprint, suite, defect, release — and how they relate.',
     keywords: ['glossary', 'terminology', 'fingerprint', 'suite', 'definitions'],
+  },
+  {
+    id: 'roles',
+    label: 'Roles and permissions',
+    group: 'Start here',
+    icon: Shield,
+    summary:
+      'The ten roles, extra job roles, what each role can do today, and every permission.',
+    keywords: ['roles', 'permissions', 'access', 'release manager', 'developer', 'agent', 'extra roles', 'rbac'],
   },
 
   {

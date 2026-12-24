@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 import structlog
-from fastapi import FastAPI, Request
+import fastapi
+from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from redis.backoff import NoBackoff
@@ -143,7 +144,7 @@ async def _warn_about_refused_notification_destinations() -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: fastapi.FastAPI):
     """Startup and shutdown lifecycle hooks."""
     logger.info(
         "TestLookup starting",
@@ -273,7 +274,9 @@ async def lifespan(app: FastAPI):
 
 
 # ── Application factory ───────────────────────────────────────
-app = FastAPI(
+# OpenTelemetry replaces fastapi.FastAPI during setup; resolve it here, not
+# before setup_tracing(), so the real API gets HTTP server spans.
+app = fastapi.FastAPI(
     title="TestLookup",
     description="360° AI-Powered Software Testing Intelligence Platform",
     version=settings.APP_VERSION,

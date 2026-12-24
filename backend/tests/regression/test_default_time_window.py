@@ -106,28 +106,31 @@ def test_the_api_default_matches_the_frontend_store():
     assert f"export const DEFAULT_TIME_WINDOW_DAYS = {DEFAULT_WINDOW_DAYS}" in text
 
 
-def test_the_intelligence_page_default_matches_too():
-    """That page kept its own URL-param default ('30d') so deep-links stayed
-    shareable, which is exactly how it could drift from the store unnoticed.
+def test_no_page_keeps_a_private_range_default():
+    """The Intelligence Hub kept its own URL-param default (``params.get('range')
+    ?? '30d'``) so deep-links stayed shareable, which is exactly how it drifted
+    from the store unnoticed. Pages now follow the global store, snapped to
+    their own options (``snapToAllowed``), so they cannot drift.
 
-    Since the UX redesign P2 it has no default of its own: without a
-    ``?range=`` it follows the global store (snapped to its options), so it
-    cannot drift. Hold that shape, and that the old private default is gone."""
+    This test used to read ``IntelligenceHubPage.tsx``. That page was retired
+    (d813b3284) and the test then skipped everywhere, CI included, as
+    "frontend not present". It now holds the property across every source
+    file, so a page that reintroduces a private ``range`` default fails here.
+    """
+    import re
     from pathlib import Path
 
-    page = (
-        Path(__file__).resolve().parents[3]
-        / "frontend"
-        / "src"
-        / "pages"
-        / "IntelligenceHubPage.tsx"
-    )
-    if not page.exists():  # pragma: no cover
+    src = Path(__file__).resolve().parents[3] / "frontend" / "src"
+    if not (src / "store" / "timeWindowStore.ts").exists():  # pragma: no cover
         pytest.skip("frontend not present in this checkout")
-    text = page.read_text(encoding="utf-8")
-    assert "params.get('range') ?? '30d'" not in text
-    assert "useTimeWindowStore(s => s.days)" in text
-    assert "snapToAllowed(storedDays, RANGE_DAYS)" in text
+    private_default = re.compile(r"""\.get\(\s*['"]range['"]\s*\)\s*\?\?""")
+    offenders = [
+        str(path.relative_to(src))
+        for path in sorted(src.rglob("*.ts*"))
+        if "node_modules" not in path.parts
+        and private_default.search(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
 
 
 def test_the_store_migration_reseeds_superseded_defaults():

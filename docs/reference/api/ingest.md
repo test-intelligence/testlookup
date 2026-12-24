@@ -14,7 +14,7 @@ The batch is dispatched to a Celery worker which creates the TestRun,
 upserts test cases, runs post-ingestion tagging, and triggers the
 AI analysis pipeline.
 
-Source: [backend/app/routers/ingest.py:247](../../../backend/app/routers/ingest.py#L247).
+Source: [backend/app/routers/ingest.py:248](../../../backend/app/routers/ingest.py#L248).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -155,7 +155,7 @@ The Cypress and Playwright parsers are gated behind the ``cypress_ingest``
 and ``playwright_ingest`` feature flags respectively — 503 is returned if
 a disabled format is requested.
 
-Source: [backend/app/routers/ingest.py:508](../../../backend/app/routers/ingest.py#L508).
+Source: [backend/app/routers/ingest.py:509](../../../backend/app/routers/ingest.py#L509).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -299,9 +299,11 @@ before upload receipts existed.
 Any member of the receipt's project may read it. 404: unknown or expired.
 403: not a member, or a key bound to another project (so a leaked or guessed
 task_id cannot reveal another tenant's run). Revoking the key that sent the
-upload does not remove the receipt.
+upload does not remove the receipt. A scoped key needs
+``project:read``/``project:admin``, ``project:write``, or a project-bound
+``stream:write`` grant; this polling exception grants no other reads.
 
-Source: [backend/app/routers/ingest.py:798](../../../backend/app/routers/ingest.py#L798).
+Source: [backend/app/routers/ingest.py:799](../../../backend/app/routers/ingest.py#L799).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -388,7 +390,7 @@ Remove a terminal upload's temporary queued payload
 
 
 
-Source: [backend/app/routers/ingest.py:930](../../../backend/app/routers/ingest.py#L930).
+Source: [backend/app/routers/ingest.py:935](../../../backend/app/routers/ingest.py#L935).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -481,7 +483,7 @@ Resume a retained upload using its original identity
 
 
 
-Source: [backend/app/routers/ingest.py:876](../../../backend/app/routers/ingest.py#L876).
+Source: [backend/app/routers/ingest.py:881](../../../backend/app/routers/ingest.py#L881).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 

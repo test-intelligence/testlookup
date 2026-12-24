@@ -9,9 +9,10 @@ from typing import Any, cast
 
 import structlog
 from celery import Task
-from celery.exceptions import Retry
+from celery.exceptions import Reject, Retry
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
+from app.core.config import settings
 from app.worker.celery_app import celery_app
 from app.worker.upload_receipts import UploadTrackedTask
 
@@ -5099,13 +5100,17 @@ def purge_search_usage_events(self) -> dict:
 # ── Knowledge source sync (RAG-4) ────────────────────────────────────────────
 
 
-@celery_app.task(queue="ai_analysis", bind=True, max_retries=3)
+@celery_app.task(queue="ai_analysis", bind=True, max_retries=settings.KNOWLEDGE_SYNC_MAX_RETRIES)
 def sync_knowledge_source(self, source_id: str, trigger: str = "manual") -> dict:
-    """Fetch content for a KnowledgeSource, chunk, index in ChromaDB, and update sync state."""
+    """Fetch content for a KnowledgeSource, chunk, index in ChromaDB, and update sync state.
+
+    A failed attempt is run again up to ``KNOWLEDGE_SYNC_MAX_RETRIES`` times.
+    The source reads ``syncing`` until then and ``failed`` after the last one.
+    """
     async def _run():
         from app.db.postgres import AsyncSessionLocal
         from app.models.postgres import KnowledgeSource
-        from app.services.knowledge_sync_service import run_sync
+        from app.services.knowledge_sync_service import fail_waiting_source, run_sync
         import uuid as _uuid
 
         async with AsyncSessionLocal() as db:
@@ -5116,13 +5121,46 @@ def sync_knowledge_source(self, source_id: str, trigger: str = "manual") -> dict
             source = result.scalar_one_or_none()
             if not source:
                 return {"status": "not_found", "source_id": source_id}
-            return await run_sync(db, source, trigger=trigger)
+            if source.is_archived:
+                # Archived while this sync, or a retry of it, was waiting. Its
+                # chunks were retired then and must not be indexed again.
+                fail_waiting_source(source, "The source was archived before it was synced")
+                await db.commit()
+                return {"status": "skipped", "reason": "archived"}
+            outcome = await run_sync(
+                db, source, trigger=trigger, retry_follows=self.request.retries < self.max_retries,
+            )
+            if outcome.get("reason") == "offline_mode" and source.sync_error:
+                # This was the retry an earlier, failed attempt left the source
+                # waiting for, and it did not run.
+                fail_waiting_source(source, source.sync_error)
+                await db.commit()
+            return outcome
+
+    async def _retry_was_not_queued():
+        from app.db.postgres import AsyncSessionLocal
+        from app.models.postgres import KnowledgeSource
+        from app.services.knowledge_sync_service import fail_waiting_source
+        import uuid as _uuid
+
+        async with AsyncSessionLocal() as db:
+            source = await db.get(KnowledgeSource, _uuid.UUID(source_id))
+            if source is not None:
+                fail_waiting_source(source, "Task queue unavailable")
+                await db.commit()
 
     try:
         return cast(dict[str, Any], _run_async(_run()))
     except Exception as exc:
+        from app.services.knowledge_sync_service import retry_countdown
+
         logger.error("sync_knowledge_source failed: %s (source=%s)", exc, source_id)
-        raise self.retry(exc=exc, countdown=30 * (2 ** self.request.retries))
+        try:
+            raise self.retry(exc=exc, countdown=retry_countdown(self.request.retries))
+        except Reject:
+            # Celery's answer when the broker did not take the retry.
+            _run_async(_retry_was_not_queued())
+            raise
 
 
 # ── Knowledge source scheduled re-sync (RAG-6) ──────────────────────────────

@@ -138,12 +138,25 @@ erDiagram
     USERS ||--o{ IDENTITY_EVENTS : "actor_id"
     USERS ||--o{ ACCESS_AUDIT_LOGS : "actor_user_id"
     USERS ||--o{ ACCESS_AUDIT_LOGS : "target_user_id"
+    USERS ||--o{ USERS : "sponsor_user_id"
+    USERS ||--o{ AGENT_PERMISSION_GRANTS : "agent_user_id"
+    PROJECTS ||--o{ AGENT_PERMISSION_GRANTS : "project_id"
     PROJECTS ||--o{ ACCESS_AUDIT_LOGS : "project_id"
     USERS {
         UUID id PK
         String email
         String role
+        JSONB additional_roles
+        String principal_type
+        UUID sponsor_user_id FK
+        DateTime agent_expires_at
         DateTime created_at
+    }
+    AGENT_PERMISSION_GRANTS {
+        UUID id PK
+        UUID agent_user_id FK
+        UUID project_id FK
+        String permission
     }
     PROJECTS {
         UUID id PK
@@ -158,6 +171,7 @@ erDiagram
         UUID user_id FK
         UUID project_id FK
         String role
+        JSONB additional_roles
         DateTime created_at
     }
     API_KEYS {

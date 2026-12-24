@@ -40,9 +40,46 @@ provider mode, source SHA, applicable flags and outcome for each check.
 
 | Workflow | Focused verification | Candidate evidence |
 |---|---|---|
-| Failure triage | `backend/tests/test_triage_evidence.py`, `TriageEvidencePanel.test.tsx`, `triage-evidence.spec.ts`, `TL-AI-002`, `TL-AI-003` and `TL-AI-004` | Read a failed test from its persisted run, verify scope and provenance, and exercise unavailable history without starting a model call. `TL-AI-003` grades stored history built from hint-classified analyses and corrections. `TL-AI-004` follows feedback identity, a budget stop, cancellation and refused retries. Both recheck access after a membership is removed. |
-| Grounded Draft | RAG project-scope tests, lifecycle review integration, `TL-TCM-002`, `TL-TCM-003`, `TL-TCM-004` and `reviewed-generation-draft.spec.ts` | Read the saved Draft and citations after reload. Use two authorized actors to exercise disposition and the separate case lifecycle. Hold one admitted generation across a pause and confirm a fresh request is refused. `TL-TCM-004` accepts, rejects and batch-accepts generated Drafts, then takes one through review by a second person, activation and re-review after an edit. |
-| Jenkins and releases | CLI upload and release commands, advisory read service tests and `TL-CLI-004`/`TL-CLI-005`/`TL-GATE-003`/`TL-GATE-004` | Reconcile the exact receipt and commit, exercise conflicting replay, revoke the upload key while its receipt is pending, and compare stored release decisions across complete, missing, stale and mismatched evidence. `TL-GATE-004` follows one CLI upload from its receipt to the release evidence and compares the CLI's output with the API's. |
+| Failure triage | `backend/tests/test_triage_evidence.py`, `TriageEvidencePanel.test.tsx`, `triage-evidence.spec.ts`, `TL-AI-002`, `TL-AI-003`, `TL-AI-004` and `backend/tests/integration/test_model_claims_fall_back_to_facts_postgres.py` | Read a failed test from its persisted run, verify scope and provenance, and exercise unavailable history without starting a model call. `TL-AI-003` grades stored history built from hint-classified analyses and corrections. `TL-AI-004` follows feedback identity, a budget stop, cancellation and refused retries. Both recheck access after a membership is removed. At pull-request time, `test_model_claims_fall_back_to_facts_postgres.py` asks for an analysis against a stand-in model on a real socket that answers, refuses, stalls, cannot be reached, has an address the policy refuses, or never answers in the asked form. A category only the model vouches for must be kept for review and not put on the test. An outage must leave the rules engine's answer, labelled as a fallback with a short reason code and none of the error's text. The stored analysis and the evidence panel must read the same through each fault. No release journey shows this on a running stack. |
+| Grounded Draft | RAG project-scope tests, lifecycle review integration, `TL-TCM-002` to `TL-TCM-010` and `reviewed-generation-draft.spec.ts` | Read the saved Draft and citations after reload. Use two authorized actors to exercise disposition and the separate case lifecycle. Hold one admitted generation across a pause and confirm a fresh request is refused. `TL-TCM-004` accepts, rejects and batch-accepts generated Drafts, then takes one through review by a second person, activation and re-review after an edit. `TL-TCM-005` makes a source sync fail once on purpose and reads the source until the worker's retry has synced it. `TL-TCM-006` generates from a selected stored document and refuses a wrong-project, missing, or archived one; a Draft whose source changed is marked stale. `TL-TCM-007` turns a pasted description into a Draft with the documents feature off. `TL-TCM-008` makes the fixture's model and index refuse, stall and disappear, and checks the refusal, its time bound and that stored Drafts read back unchanged. `TL-TCM-009` checks that pasted text, prompts and evidence are in no service log line other than the development profile's statement echo, which a production install does not write. |
+| Jenkins and releases | CLI upload and release commands, advisory read service tests and `TL-CLI-004`/`TL-CLI-005`/`TL-CLI-007`/`TL-GATE-003`/`TL-GATE-004`/`TL-GATE-005`/`TL-GATE-006` | Reconcile the exact receipt and commit, exercise conflicting replay, revoke the upload key while its receipt is pending, and compare stored release decisions across complete, missing, stale and mismatched evidence. `TL-GATE-004` follows one CLI upload from its receipt to the release evidence and compares the CLI's output with the API's. `TL-GATE-005` compares the evidence's suite counts with the report file, the run's stored test list and the decision. `TL-GATE-006` reads one stored decision through the API, the CLI and the MCP server, as a member and as someone outside the project. `TL-CLI-007` has other members of the project read a paused upload's receipt, resume it and replay it with a new key after the sending key was revoked, and ends on one stored run. At pull-request time, `test_release_decision_client_bodies_postgres.py` keeps one file of the API's real answers, and the CLI and MCP tests replay that file. |
+
+### Two projects holding the same names
+
+Each workflow has a positive case and a refusal case on one fixture set: two
+projects of the same QA lead, `project` and `second_project`
+(`e2e-runner/live/conftest.py`). Nobody else is a member of either until a
+journey adds them, so a person added to the first is outside the second. Both
+projects hold the same names, so a read that ignored the project would find
+the wrong row.
+
+| Workflow | Positive case, in the member's own project | Refusal case, for the same name in the other project | Journeys |
+|---|---|---|---|
+| Failure triage | The member reads the triage evidence of a failed test from its stored run. | The same-named failure answers 403 with no evidence, and its run answers 404. Stored history of the same test name in the other project is not read into this project's evidence. | `TL-ROLE-004`, `TL-AI-002`, `TL-AI-003` |
+| Requirement to reviewed test | The member finds the case that carries the requirement key, claims the review and approves it. | The same-titled case answers 403 on its detail, history, allowed transitions, requirement links, list, a new link and a review claim. Its lead reads it unchanged, still waiting for review. | `TL-ROLE-004` |
+| Jenkins upload to advisory release evidence | The project's key uploads a report in Jenkins context, the lead records a decision, and the member reads evidence that names that run. | The same key is refused an upload aimed at the other project (CLI exit 4), which stores no run. The same-named release's evidence and standing verdict answer 403, and its lead still reads it as never evaluated. A run of the other project is refused as one side of a comparison. | `TL-ROLE-004`, `TL-FLAKY-002` |
+
+`TL-ROLE-004` covers the three rows in one journey with one member. It uses a
+manual case for the middle row. The generated path, from an indexed
+requirement and a held valid model response to a saved Draft, is `TL-TCM-003`
+in one project, and `TL-TCM-004` takes generated Drafts through review.
+
+Reviewer membership is checked against a real database at pull-request time
+in `backend/tests/integration/test_review_decisions_need_the_project_role_postgres.py`.
+It gives each person an instance role and a project role and checks that the
+lower of the two decides who claims a review, who withdraws another
+person's request or releases another person's claim, who retires, archives
+or reinstates a case, and who approves their own case. It covers a person
+who is a lead on the instance and a tester in the project, the same person
+in a second project where they are a lead, a project role changed between
+two requests, a lead of the instance who only views the project, and a
+person with no membership. `TL-ROLE-004` does not repeat it: its member
+holds the same role on the instance and in the project.
+
+A lost upload answer has its own journey, `TL-CLI-008`, described in the
+[release runner's README](../../e2e-runner/README.md). It keeps five facts
+apart: the producer's exit code, the exit code of the job that lost the
+answer, the receipt's state, the stored counts and the release verdict.
 
 For advisory run comparison, run the labelled backend cases
 (`backend/tests/test_run_advisory.py`), the brief unit test
@@ -52,6 +89,26 @@ cases (`frontend/tests/ci-e2e/run-compare-advisory.spec.ts`) and `TL-FLAKY-002`
 run `backend/tests/test_pilot_signal_review.py`. The
 [advisory evidence guide](../architecture/advisory-run-evidence.md) records what each
 signal and insufficient result means.
+
+Who may call the pilot's routes is kept as a record.
+`backend/tests/integration/test_pilot_route_authorization_record_postgres.py`
+asks 23 routes of the three workflows as 19 callers, through the real
+application on PostgreSQL: seven people on a session (each rank, a QA engineer
+who is a viewer in the project, a person outside it and an administrator),
+nine API keys (by scope, one bound to another project, a revoked one, an
+expired one and one whose owner left the project) and three AI agents. The
+status and refusal text of all 437 answers are stored in
+`golden/pilot_route_authorization_record.json` with each caller's role,
+membership, credential, scopes and grants and the flags that were on, and a
+changed answer fails the pull request. Further cases check that a refused
+write stored nothing and that a stored one names its caller. The record is of
+this test profile. It does not show which roles, keys and agents a deployment
+has in use; record those for the approved profile itself. `TL-ROLE-003` asks
+the same question on the disposable stack through the API, the CLI and the
+MCP server, for a project key and an AI agent's key. An agent's key that one
+route accepts is not accepted by the next one: of the routes that take test
+results, only `POST /api/v1/stream/ingest` reads the agent's `run.ingest`
+grant, and the MCP server takes no API key at all.
 
 Run focused frontend specs under the CI Playwright configuration. That lane uses
 mocked API data and verifies client behavior. Run the disposable release

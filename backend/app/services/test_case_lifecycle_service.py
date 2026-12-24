@@ -13,6 +13,12 @@ default (``True``) is today's behaviour, so a caller that does not know the
 project's setting keeps the governed flow. A VIEWER changes nothing; a QA lead
 or admin may approve a case they wrote, with a reason. Deprecate, Archive and
 Reinstate stay QA_LEAD or above (the W28 contract's amendment).
+
+The role every check here reads is the role that decides in the CASE'S PROJECT:
+the lower of the actor's instance role and their role in that project
+(:func:`load_acting_role`). The routes' own minimum in a project is TESTER, so
+until this module asked, an instance QA lead who was a TESTER in a project
+claimed, approved, retired and took over reviews there.
 """
 from __future__ import annotations
 
@@ -26,8 +32,10 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.permissions import LADDER, rank_index
 from app.models.postgres import (
     ManagedTestCase,
+    ProjectMember,
     TestCaseLifecycleState,
     TestCaseReview,
     TestCaseVersion,
@@ -188,9 +196,89 @@ class LifecycleTransitionResult:
     review: Optional[TestCaseReview] = None
 
 
-def _role_value(user: User) -> str:
+#: Per request, on the actor the request authenticated: the role that decides
+#: in each project already asked about ({project id: role value}).
+_ACTING_ROLES_ATTR = "_lifecycle_acting_roles"
+#: The instance roles this module gives more than editing to, short of ADMIN.
+#: Only these can be lowered by a project role into something that matters here.
+_LOWERABLE_ROLES = {UserRole.QA_ENGINEER.value, UserRole.QA_LEAD.value}
+
+
+def _instance_role(user: User) -> str:
     role = user.role
     return role.value if isinstance(role, Enum) else str(role)
+
+
+def _role_value(user: User, test_case: object = None) -> str:
+    """The role that decides what ``user`` may do to ``test_case``.
+
+    The lower of the instance role and the role in the case's project, once
+    :func:`load_acting_role` has read it in this request. The instance role
+    when it has not (no case named, or an actor that never came through a
+    request).
+    """
+    instance = _instance_role(user)
+    project_id = getattr(test_case, "project_id", None)
+    held = getattr(user, _ACTING_ROLES_ATTR, None)
+    if project_id is None or not isinstance(held, dict):
+        return instance
+    acting: str = held.get(project_id, instance)
+    return acting
+
+
+async def load_acting_role(
+    db: AsyncSession, actor: User, project_id: Optional[uuid.UUID]
+) -> str:
+    """Read, once per request, the role that decides for ``actor`` in ``project_id``.
+
+    The rule the user guide gives for every change in a project: the lower of
+    the person's instance role and their role in that project decides.
+
+    Not read for an instance ADMIN (the administrator rule), nor for a role
+    this module gives nothing beyond editing: a TESTER cannot be lowered into
+    less here, and the route's own project minimum answers for a member below
+    TESTER. An actor with no membership row keeps the instance role: the
+    caller's access guard has already answered for a person outside the
+    project, and a background actor is a member of nothing.
+    """
+    instance = _instance_role(actor)
+    if project_id is None or instance not in _LOWERABLE_ROLES:
+        return instance
+    held = getattr(actor, _ACTING_ROLES_ATTR, None)
+    if not isinstance(held, dict):
+        held = {}
+        # Not guarded: a role that could not be recorded would be read as the
+        # instance role by every check below, so a failure here fails the request.
+        setattr(actor, _ACTING_ROLES_ATTR, held)
+    if project_id not in held:
+        held[project_id] = _lower_role(instance, await _project_role(db, actor.id, project_id))
+    acting: str = held[project_id]
+    return acting
+
+
+async def _project_role(
+    db: AsyncSession, actor_id: uuid.UUID, project_id: uuid.UUID
+) -> Optional[str]:
+    """The role stored for the actor in the project; None when they are not a member."""
+    return (
+        await db.execute(
+            select(ProjectMember.role).where(
+                ProjectMember.user_id == actor_id,
+                ProjectMember.project_id == project_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+def _lower_role(instance: str, in_project: object) -> str:
+    """The lower of two roles by rank; a project role nobody knows is the lowest."""
+    if in_project is None:
+        return instance
+    try:
+        rank = rank_index(in_project.value if isinstance(in_project, Enum) else str(in_project))
+    except ValueError:
+        rank = 0
+    return LADDER[min(rank_index(instance), rank)].value
 
 
 def _conflict(detail: str | dict[str, object]) -> HTTPException:
@@ -209,11 +297,11 @@ def _policy_snapshot(*, review_required: bool = True, self_approval: bool = Fals
 
 
 def _can_withdraw(test_case: ManagedTestCase, actor: User) -> bool:
-    return test_case.author_id == actor.id or _role_value(actor) in LEAD_ROLES
+    return test_case.author_id == actor.id or _role_value(actor, test_case) in LEAD_ROLES
 
 
 def _can_unclaim(test_case: ManagedTestCase, actor: User) -> bool:
-    return test_case.reviewer_id == actor.id or _role_value(actor) in LEAD_ROLES
+    return test_case.reviewer_id == actor.id or _role_value(actor, test_case) in LEAD_ROLES
 
 
 def transitions_for(
@@ -264,7 +352,7 @@ def is_self_approval(test_case: ManagedTestCase, actor: User) -> bool:
     actor_id = getattr(actor, "id", None)
     if author_id is None or actor_id is None or author_id != actor_id:
         return False
-    if _role_value(actor) not in LEAD_ROLES:
+    if _role_value(actor, test_case) not in LEAD_ROLES:
         return False
     status = getattr(test_case, "status", None)
     if status not in SELF_APPROVAL_SOURCES:
@@ -355,6 +443,7 @@ async def lifecycle_actions_for(
         )
 
         review_required = await project_requires_case_review(db, test_case.project_id)
+    await load_acting_role(db, actor, test_case.project_id)
     return allowed_actions_for(test_case, actor, review_required=review_required)
 
 
@@ -419,7 +508,7 @@ def allowed_actions_for(
     ``review_required`` is the project's setting; the default (True) is the
     governed table every caller had before W28.
     """
-    role = _role_value(actor)
+    role = _role_value(actor, test_case)
     if role not in EDITOR_ROLES:
         return []
     table = _case_table(test_case, review_required)
@@ -477,7 +566,7 @@ def transition_availability_for(
     """Return the direct-array API contract for every lifecycle action."""
     allowed = set(allowed_actions_for(test_case, actor, review_required=review_required))
     table = _case_table(test_case, review_required)
-    is_viewer = _role_value(actor) not in EDITOR_ROLES
+    is_viewer = _role_value(actor, test_case) not in EDITOR_ROLES
     self_approval = is_self_approval(test_case, actor)
     result: list[dict] = []
     for action in LifecycleAction:
@@ -597,6 +686,9 @@ async def transition(
         )
     old_status = test_case.status
     table = _case_table(test_case, review_required)
+    # A read, before the first question a role answers (a lead's approval of
+    # their own case is a move only a lead OF THIS PROJECT has).
+    await load_acting_role(db, actor, test_case.project_id)
     new_status = _target_status(test_case, actor, action, table)
     if new_status is None:
         raise HTTPException(
@@ -610,7 +702,7 @@ async def transition(
             },
         )
 
-    role = _role_value(actor)
+    role = _role_value(actor, test_case)
     if role not in EDITOR_ROLES:
         raise HTTPException(status_code=403, detail=VIEWER_REFUSAL)
     if action in {LifecycleAction.CLAIM_REVIEW, *DECISION_ACTIONS} and role not in REVIEWER_ROLES:

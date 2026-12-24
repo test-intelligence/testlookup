@@ -146,10 +146,13 @@ class AnomalyDetectionAgent(BaseAgent):
 
                 # ── 2. Failure diff: new / reopened / persistent ──────────────────
                 if prior_run_ids:
-                    # prior_run_ids is ordered desc → index 0 = most recent prior run
+                    # prior_run_ids is ordered desc → index 0 = most recent prior
+                    # run, index 1 = the run before it, from the same baseline
+                    # scope (branch or project-wide, pass rate recorded).
                     most_recent_run_id = prior_run_ids[0]
+                    older_run_id = prior_run_ids[1] if len(prior_run_ids) > 1 else None
                     failure_diff = await self._classify_failure_diff(
-                        db, test_run_id, most_recent_run_id
+                        db, test_run_id, most_recent_run_id, older_run_id
                     )
 
                     new_failures = failure_diff["new"]
@@ -389,14 +392,24 @@ class AnomalyDetectionAgent(BaseAgent):
         db: AsyncSession,
         current_run_id: str,
         previous_run_id: str,
+        older_run_id: Optional[str] = None,
     ) -> dict[str, list[dict]]:
         """
         Classifies current-run failures into three categories using
         current-run TestCase IDs throughout (bug-fix: v1 returned previous-run IDs).
 
-          new         — FAILED now, PASSED (or absent) in the previous run
-          reopened    — FAILED now AND in previous run, but PASSED two runs ago
-          persistent  — FAILED in both current and previous run (ongoing)
+          new         — FAILED now; PASSED, SKIPPED or absent in the previous
+                        run, and not failing in the run before that
+          reopened    — FAILED now, PASSED in the previous run, FAILED in the
+                        run before that (fail -> pass -> fail)
+          persistent  — FAILED in both the current and the previous run
+
+        ``older_run_id`` is the run before ``previous_run_id`` from the same
+        baseline list (same project, same branch scope). Without it nothing is
+        reopened. Until 2026-12 the check was inverted: "reopened" held
+        pass -> fail -> fail tests while its anomaly said "passed last run but
+        failed again", and a real fail -> pass -> fail test was reported as a
+        first-time failure. The older run was also looked up across branches.
         """
         # Current run failures
         cur_result = await db.execute(
@@ -426,65 +439,46 @@ class AnomalyDetectionAgent(BaseAgent):
         }
 
         new_failures: list[dict] = []
-        possibly_persistent: list[dict] = []
+        passed_last_run: list[dict] = []
+        persistent: list[dict] = []
 
         for tc_id, (fp, name) in current_fps.items():
+            prev_s = prev_by_fp.get(fp)
             entry = {
                 "current_test_case_id": tc_id,
                 "test_fingerprint": fp,
                 "test_name": name,
-                "prev_status": prev_by_fp.get(fp),
+                "prev_status": prev_s,
             }
-            prev_s = prev_by_fp.get(fp)
-            if prev_s in (None, TestStatus.PASSED.value, TestStatus.SKIPPED.value):
+            if prev_s == TestStatus.PASSED.value:
+                passed_last_run.append(entry)
+            elif prev_s in (None, TestStatus.SKIPPED.value):
                 new_failures.append(entry)
             else:
-                possibly_persistent.append(entry)
+                persistent.append(entry)
 
-        # Resolve reopened: failed in prev, look one run further back
+        # Reopened: passed last run, so look one run further back. A test that
+        # was failing then was fixed and has broken again; otherwise it is new.
         reopened: list[dict] = []
-        persistent: list[dict] = []
-
-        if possibly_persistent:
-            persistent_fps = {e["test_fingerprint"] for e in possibly_persistent}
-
-            older_result = await db.execute(
-                select(TestRun.id)
+        older_by_fp: dict[str, str] = {}
+        if passed_last_run and older_run_id:
+            older_cases = await db.execute(
+                select(TestCase.test_fingerprint, TestCase.status)
                 .where(
-                    TestRun.project_id == (
-                        select(TestRun.project_id)
-                        .where(TestRun.id == previous_run_id)
-                        .scalar_subquery()
-                    ),
-                    TestRun.created_at < (
-                        select(TestRun.created_at)
-                        .where(TestRun.id == previous_run_id)
-                        .scalar_subquery()
+                    TestCase.test_run_id == older_run_id,
+                    TestCase.test_fingerprint.in_(
+                        {e["test_fingerprint"] for e in passed_last_run}
                     ),
                 )
-                .order_by(TestRun.created_at.desc())
-                .limit(1)
             )
-            older_run_id = older_result.scalar_one_or_none()
+            older_by_fp = {r.test_fingerprint: _status_value(r.status) for r in older_cases.all()}
 
-            older_by_fp: dict[str, str] = {}
-            if older_run_id:
-                older_cases = await db.execute(
-                    select(TestCase.test_fingerprint, TestCase.status)
-                    .where(
-                        TestCase.test_run_id == older_run_id,
-                        TestCase.test_fingerprint.in_(persistent_fps),
-                    )
-                )
-                older_by_fp = {r.test_fingerprint: _status_value(r.status) for r in older_cases.all()}
-
-            for entry in possibly_persistent:
-                fp = entry["test_fingerprint"]
-                older_s = older_by_fp.get(fp)
-                if older_s == TestStatus.PASSED.value:
-                    reopened.append(entry)
-                else:
-                    persistent.append(entry)
+        failing = (TestStatus.FAILED.value, TestStatus.BROKEN.value)
+        for entry in passed_last_run:
+            if older_by_fp.get(entry["test_fingerprint"]) in failing:
+                reopened.append(entry)
+            else:
+                new_failures.append(entry)
 
         return {"new": new_failures, "reopened": reopened, "persistent": persistent}
 
