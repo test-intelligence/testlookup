@@ -70,6 +70,7 @@ const go = (name: string) => fireEvent.click(screen.getByRole('link', { name }))
 const set = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const valueOf = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
 const where = () => screen.getByTestId('where').textContent
+const refusal = (status: number, detail: string) => Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: { detail } } })
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 
 beforeEach(() => {
@@ -108,6 +109,7 @@ describe('PolicyEditorPage: saving a draft', () => {
     open('/policies/draft-a')
     expect(await screen.findByRole('heading', { name: 'Edit: Payments gate' })).toBeInTheDocument()
     expect(screen.getByText('Draft · v2 · Project: Payments')).toBeInTheDocument()
+    expect(screen.getByText('Set when the policy was created. For another project, create a new policy.')).toBeInTheDocument()
     expect(valueOf('Description')).toBe('Nightly gate')
     set('Name', 'Payments gate 2')
     set('Description', 'Nightly and release')
@@ -135,9 +137,7 @@ describe('PolicyEditorPage: saving a draft', () => {
     expect(screen.getByRole('button', { name: 'Save Draft' })).toBeEnabled()
   })
 
-  // BUG: Save Draft toasts Axios's "Request failed with status code 409" on top of the server's sentence. D-139
-  // gave every other write on this page `serverError`; Save still reads `err.message`.
-  it.fails('a refused save shows the server\'s sentence, never the status code', async () => {
+  it('a refused save shows the server\'s sentence, never the status code', async () => {
     vi.mocked(updatePolicy).mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
       response: { status: 409, data: { detail: 'Cannot edit a published policy. Create a new version instead.' } },
     }))
@@ -159,9 +159,7 @@ describe('PolicyEditorPage: saving a draft', () => {
     expect(screen.getByText('Draft · v3 · System default')).toBeInTheDocument()
   })
 
-  // BUG: Save does not touch the cached `['release-gate-policy', id]` and the form is filled once per id, from that
-  // cache. Coming back to a saved draft shows the values from before the save; Save Draft then writes them back.
-  it.fails('a saved draft that is opened again shows what was saved', async () => {
+  it('a saved draft that is opened again shows what was saved', async () => {
     open('/policies/draft-a')
     await screen.findByDisplayValue('Payments gate')
     set('GO Threshold', '12')
@@ -175,9 +173,53 @@ describe('PolicyEditorPage: saving a draft', () => {
     expect(valueOf('GO Threshold')).toBe('12')
   })
 
-  // BUG: the Project of a stored draft can be changed, but `updatePolicy` sends name, description and rules only (the
-  // server has no such field either): "Policy saved", and the draft still governs the old project once published.
-  it.fails('the project of a stored draft is either saved or cannot be changed', async () => {
+  it('and shows it at once, not the old values until the server answers', async () => {
+    open('/policies/draft-a')
+    await screen.findByDisplayValue('Payments gate')
+    set('GO Threshold', '12')
+    press('Save Draft')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Policy saved'))
+    go('Releases')
+    vi.mocked(getPolicy).mockReturnValue(new Promise(() => undefined))
+    go('open draft-a')
+    expect(valueOf('GO Threshold')).toBe('12')
+  })
+
+  /** Opens the draft, leaves it, and lets `change` happen on the server before it is opened again. */
+  const reopenAfter = async (change: () => void) => {
+    open('/policies/draft-a')
+    await screen.findByDisplayValue('Payments gate')
+    go('Releases')
+    change()
+    go('open draft-a')
+  }
+
+  it('a draft that someone else saved meanwhile is opened on their values', async () => {
+    await reopenAfter(() => { stored[0] = { ...stored[0], description: 'Changed by a colleague', rules: doc(44) } })
+    await waitFor(() => expect(valueOf('GO Threshold')).toBe('44'))
+    expect(valueOf('Description')).toBe('Changed by a colleague')
+  })
+
+  it.each([
+    { field: 'Name', typed: 'Payments gate 2' },
+    { field: 'Description', typed: 'Nightly and release' },
+    { field: 'GO Threshold', typed: '12' },
+  ])('an answer that arrives after $field was changed leaves the form alone', async ({ field, typed }) => {
+    let answer: () => void = () => undefined
+    await reopenAfter(() => {
+      const theirs = { ...stored[0], version: 3, name: 'Theirs', description: 'Theirs', rules: doc(44) }
+      vi.mocked(getPolicy).mockReturnValueOnce(new Promise((resolve) => { answer = () => resolve(theirs) }))
+    })
+    set(field, typed)
+    await act(async () => answer())
+    // It is in: the header names its version.
+    expect(await screen.findByText('Draft · v3 · Project: Payments')).toBeInTheDocument()
+    expect(valueOf(field)).toBe(typed)
+    expect(screen.getByRole('button', { name: 'Save Draft' })).toBeEnabled()
+  })
+
+  // The API has no way to move a draft to another project.
+  it('the project of a stored draft is either saved or cannot be changed', async () => {
     open('/policies/draft-a')
     await screen.findByDisplayValue('Payments gate')
     const project = screen.getByLabelText('Project') as HTMLSelectElement
@@ -188,14 +230,30 @@ describe('PolicyEditorPage: saving a draft', () => {
     expect(vi.mocked(updatePolicy).mock.calls[0][1]).toMatchObject({ project_id: 'proj-web' })
   })
 
-  // BUG: the form of a policy that could not be read holds the built-in defaults, with Save Draft and Publish live
-  // beside "Policy not found": a name and one click replace the stored draft's rules with the defaults.
-  it.fails('a policy that could not be read offers no Save Draft and no Publish', async () => {
-    vi.mocked(getPolicy).mockRejectedValue(new Error('503'))
+  // Its form would hold the built-in defaults: a name and one click would replace the stored rules with them.
+  it('a policy that could not be read offers no Save Draft and no Publish', async () => {
+    vi.mocked(getPolicy).mockRejectedValue(refusal(404, 'Policy not found'))
     open('/policies/draft-a')
     expect(await screen.findByText('Policy not found')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull()
+  })
+
+  it('a server that failed is not "Policy not found": the page says so, and Retry opens the policy', async () => {
+    vi.mocked(getPolicy).mockRejectedValueOnce(refusal(503, 'Database is busy'))
+    open('/policies/draft-a')
+    expect(await screen.findByText('Database is busy')).toBeInTheDocument()
+    expect(screen.queryByText('Policy not found')).toBeNull()
+    expect(screen.queryByLabelText('Name')).toBeNull()
+    press('Retry')
+    expect(await screen.findByDisplayValue('Payments gate')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save Draft' })).toBeInTheDocument()
+  })
+
+  it('an open policy that cannot be read again keeps its form and says why', async () => {
+    await reopenAfter(() => { vi.mocked(getPolicy).mockRejectedValue(refusal(503, 'Database is busy')) })
+    expect(await screen.findByText('Database is busy')).toBeInTheDocument()
+    expect(valueOf('Name')).toBe('Payments gate')
   })
 })
 
@@ -229,9 +287,7 @@ describe('PolicyEditorPage: a new policy', () => {
     expect(vi.mocked(createPolicy).mock.calls[0][0].project_id).toBeNull()
   })
 
-  // BUG: the list and the editor are one component on two routes, so the state outlives the navigation and "new" is
-  // never seeded. After a published policy, New Policy opens on that policy's values, read-only, with no Save Draft.
-  it.fails('New Policy after viewing a published one is empty and can be filled in', async () => {
+  it('New Policy after viewing a published one is empty and can be filled in', async () => {
     open('/policies/live')
     await screen.findByRole('heading', { name: 'View: Live gate' })
     go('All policies')
@@ -300,5 +356,22 @@ describe('PolicyEditorPage: publishing', () => {
     for (const label of ['Name', 'Project', 'Description', 'GO Threshold', 'Orange ≥ (%)']) expect(screen.getByLabelText(label), label).toBeDisabled()
     expect(screen.queryByLabelText('Add rule')).toBeNull()
     expect(screen.getByRole('button', { name: 'New version from this' })).toBeInTheDocument()
+  })
+
+  // Publish sends the policy's id only.
+  it('a published policy shows what was published, not changes that were never saved', async () => {
+    open('/policies/draft-a')
+    await screen.findByDisplayValue('Payments gate')
+    set('GO Threshold', '12')
+    press('Publish')
+    fireEvent.click(within(document.querySelector('[data-inline-confirm]') as HTMLElement).getByRole('button', { name: 'Publish' }))
+    await screen.findByRole('heading', { name: 'View: Payments gate' })
+    expect(valueOf('GO Threshold')).toBe('20')
+    // Opened again before the server answers, it is still the published one.
+    go('Releases')
+    vi.mocked(getPolicy).mockReturnValue(new Promise(() => undefined))
+    go('open draft-a')
+    expect(screen.getByText('Published (read-only) · v2 · Project: Payments')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save Draft' })).toBeNull()
   })
 })

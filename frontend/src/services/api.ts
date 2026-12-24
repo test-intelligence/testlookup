@@ -1,4 +1,4 @@
-import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios'
+import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../store/authStore'
 import { extractErrorMessage, isDemoReadOnly, isPasswordChangeRequired, shouldToastError } from './apiErrors'
@@ -153,11 +153,22 @@ function processQueue(error: unknown, token: string | null) {
   failedQueue = []
 }
 
+/** A refused download: its request asked for a file, so the API's JSON refusal arrives as one. Read it as JSON. */
+async function readRefusedDownload(response: AxiosResponse | undefined): Promise<void> {
+  if (!(response?.data instanceof Blob)) return
+  try {
+    response.data = JSON.parse(await response.data.text())
+  } catch {
+    // Not the API's answer (a gateway's page): there is no reason to read.
+  }
+}
+
 // Response interceptor: on 401 try to refresh once, then retry original request
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError<{ detail?: unknown }>) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
+    await readRefusedDownload(error.response)
 
     if (
       error.response?.status === 401 &&

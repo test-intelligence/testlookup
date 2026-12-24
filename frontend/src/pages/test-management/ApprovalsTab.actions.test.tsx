@@ -68,7 +68,7 @@ beforeEach(() => {
   act(() => useProjectStore.setState({ activeProjectId: 'project-1' }))
   service.listCases.mockImplementation((_project, params) => {
     const items = queue.filter((tc) => tc.status === params?.status)
-    return Promise.resolve({ items, total: total ?? items.length, page: 1, size: 50, pages: 1 })
+    return Promise.resolve({ items, total: items.length > 0 && total ? total : items.length, page: 1, size: 50, pages: 1 })
   })
 })
 afterEach(() => { act(() => useProjectStore.setState({ activeProjectId: 'all' })) })
@@ -107,16 +107,13 @@ describe('Approvals: the queue', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  // PRODUCT BUG: each list is read once with size 50, without a pager, and the
-  // headline counts the rows it got. With 72 waiting it says 50, and the rest
-  // (the oldest cases: the server sorts by creation, newest first) cannot be
-  // reached from here.
-  it.fails('counts every case that waits, not only the 50 it read', async () => {
+  it('counts every case that waits, not only the 50 it read', async () => {
     queue = Array.from({ length: 50 }, (_, i) => reviewCase({ id: `c-${i}`, title: `Case ${i}` }))
     total = 72
     renderTab()
     await card('Case 0')
     expect(screen.getByText(/72/)).toBeInTheDocument()
+    expect(screen.getByText(/72/)).toHaveTextContent('72 test cases awaiting review · 50 shown. The Cases tab lists them all by status.')
   })
 })
 
@@ -198,10 +195,7 @@ describe('Approvals: claiming and deciding', () => {
     expect(service.transitionCase).not.toHaveBeenCalled()
   })
 
-  // PRODUCT BUG: the answer of a decision is kept in `reviewOverrides` for as
-  // long as the tab is open and always wins over the lists. A case sent back
-  // and submitted again stays out of the reviewer's queue until a reload.
-  it.fails('a case submitted again after its changes is back in the queue', async () => {
+  it('a case submitted again after its changes is back in the queue', async () => {
     queue = [CLAIMED, SSO]
     service.transitionCase
       .mockResolvedValueOnce(reviewCase({ status: 'draft', version: 5 }))
@@ -218,6 +212,27 @@ describe('Approvals: claiming and deciding', () => {
     await waitFor(() => expect(reads()).toBe(3))
     await act(async () => undefined)
     expect(screen.queryByRole('heading', { name: 'Verify refund email' })).not.toBeNull()
+  })
+
+  it('a claimed case that someone else decided leaves the queue', async () => {
+    service.transitionCase
+      .mockResolvedValueOnce(CLAIMED)
+      .mockResolvedValueOnce(reviewCase({ ...SSO, status: 'under_review', version: 6 }))
+    renderTab()
+    const refund = await card('Verify refund email')
+    queue = [CLAIMED, SSO]
+    press(refund, 'Claim review')
+    await waitFor(() => expect(reads()).toBe(2))
+    await act(async () => undefined)
+    expect(buttons(await card('Verify refund email'))).toContain('Approve')
+
+    // A lead approves it; the reviewer's next move re-reads the lists.
+    queue = [{ ...SSO, status: 'under_review', version: 6 }]
+    press(await card('Sign in with SSO'), 'Claim review')
+    await waitFor(() => expect(reads()).toBe(3))
+    await act(async () => undefined)
+    expect(screen.queryByRole('heading', { name: 'Verify refund email' })).toBeNull()
+    expect(screen.getByText('1 test cases awaiting review')).toBeInTheDocument()
   })
 })
 
@@ -250,14 +265,20 @@ describe('Approvals: AI Review', () => {
     expect(reads()).toBe(1)
   })
 
-  // PRODUCT BUG: a model that fails is answered 200 with `error` and a score of
-  // 0. The page says "AI review complete" and locks the button as "AI reviewed".
-  it.fails('a model that did not answer is not a completed review', async () => {
+  // A failed model call is answered 200, with `error` and a score of 0.
+  it('a model that did not answer is not a completed review', async () => {
     service.aiReview.mockResolvedValueOnce({ error: 'LLM unavailable', quality_score: 0 } as unknown as AIReviewResult)
     renderTab()
     press(await card('Verify refund email'), 'AI Review')
     await waitFor(() => expect(vi.mocked(toast.success).mock.calls.length + vi.mocked(toast.error).mock.calls.length).toBe(1))
     expect(toast.success).not.toHaveBeenCalled()
     expect(within(await card('Verify refund email')).getByRole('button', { name: 'AI Review' })).toBeEnabled()
+  })
+
+  it('a failed review that was stored on the case is not shown as its score', async () => {
+    queue = [{ ...REFUND, ai_quality_score: 0, ai_review_notes: { error: 'LLM unavailable', quality_score: 0 } }, { ...SSO, ai_quality_score: 0 }]
+    renderTab()
+    expect(within(await card('Verify refund email')).queryByText(/AI Score/)).toBeNull()
+    expect(within(await card('Sign in with SSO')).getByText(/AI Score/)).toBeInTheDocument()
   })
 })

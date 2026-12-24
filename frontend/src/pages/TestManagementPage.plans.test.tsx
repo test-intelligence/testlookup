@@ -129,9 +129,7 @@ describe('Plans: the list', () => {
     expect(screen.queryByRole('heading', { name: 'Sprint 42 regression' })).toBeNull()
   })
 
-  // BUG: the page number outlives a project switch. From page 2 of one project, a project with a single page of
-  // plans is asked for its page 2, answers none, and the tab says "No test plans" with no pager to go back.
-  it.fails('a project switch starts at the new project\'s first page', async () => {
+  it('a project switch starts at the new project\'s first page', async () => {
     service.listPlans.mockImplementation(async (project, params) => {
       if (project === 'project-1') return pageOf([plan({ name: `Page ${String(params?.page)}` })], { total: 11, page: Number(params?.page), pages: 2 })
       return params?.page === 1
@@ -148,18 +146,19 @@ describe('Plans: the list', () => {
     expect(screen.getByRole('heading', { name: 'Plan of two' })).toBeInTheDocument()
   })
 
-  // BUG: the read's error is ignored, so an outage reads as "No test plans", with a button to create the first one.
-  it.fails('a failed plans read does not say there are none', async () => {
+  it('a failed plans read does not say there are none', async () => {
     service.listPlans.mockRejectedValue(new Error('500'))
     renderPlans()
     await waitFor(() => expect(service.listPlans).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(document.querySelector('.animate-spin')).toBeNull())
     expect(screen.queryByText('No test plans')).toBeNull()
+    service.listPlans.mockResolvedValue(pageOf([plan()]))
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    expect(await card()).toBeInTheDocument()
   })
 
-  // BUG: a planned day is stored as midnight UTC of the day picked and shown in the reader's own time zone, so
-  // everyone west of UTC reads the day before (this suite runs in America/Chicago).
-  it.fails('shows the planned days that were picked', async () => {
+  // The days are stored as midnight UTC; this suite runs in America/Chicago.
+  it('shows the planned days that were picked', async () => {
     service.listPlans.mockResolvedValue(pageOf([
       plan({ planned_start_date: '2026-11-02T00:00:00Z', planned_end_date: '2026-11-13T00:00:00Z' }),
     ]))

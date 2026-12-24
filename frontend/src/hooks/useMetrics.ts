@@ -140,15 +140,20 @@ export function useDefects(resolutionStatus?: string, scope?: DefectScopeQuery) 
  * silently retract the warning — the filter would be hiding an ingestion bug
  * rather than narrowing a result. A comparison must have both halves on the
  * same scope.
+ *
+ * `projectId`: the suite's own project, for a page about one suite. Other
+ * projects can have a suite of the same name, and the selected release is
+ * sent only when it is that project's.
  */
 export function useSuiteDetail(
   suiteName: string | null,
   days = 30,
-  options?: { releaseScoped?: boolean },
+  options?: { releaseScoped?: boolean; projectId?: string | null },
 ) {
-  const projectId = useActiveProjectId()
+  const activeProjectId = useActiveProjectId()
+  const projectId = options?.projectId ?? activeProjectId
   const scopedReleaseId = scopeArg(useReleaseScope())
-  const releaseId = options?.releaseScoped === false ? null : scopedReleaseId
+  const releaseId = options?.releaseScoped === false || projectId !== activeProjectId ? null : scopedReleaseId
   const fetchProjectId = projectId === ALL_PROJECTS_ID ? null : projectId
   return useSWR(
     // This hook builds its key by hand rather than through

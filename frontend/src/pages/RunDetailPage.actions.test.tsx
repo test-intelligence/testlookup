@@ -3,7 +3,7 @@
  * the address the test filters write. The real hooks run over mocked services,
  * so a change shows only when the page reads the run again.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { SWRConfig } from 'swr'
@@ -16,6 +16,7 @@ import { downloadEvidenceBundle, downloadPdf } from '@/services/reportExportServ
 import { runIntelligenceService } from '@/services/runIntelligenceService'
 import { runsService } from '@/services/runsService'
 import { useAuthStore } from '@/store/authStore'
+import { useProjectStore } from '@/store/projectStore'
 import { resetAppMutate } from '@/utils/swrCacheMutate'
 import RunDetailPage from './RunDetailPage'
 
@@ -50,6 +51,7 @@ let verdict: string
 let pipelines: { id: string }[]
 const PREVIOUS = { baseline: { run_id: 'run-0', primary_suite_name: 'Checkout' }, message: null }
 const initialAuth = useAuthStore.getState()
+const initialProject = useProjectStore.getState()
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -72,6 +74,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   useAuthStore.setState(initialAuth)
+  useProjectStore.setState(initialProject)
   resetAppMutate()
 })
 
@@ -98,6 +101,14 @@ const pick = (item: string) => {
   click('More actions')
   fireEvent.click(screen.getByRole('menuitem', { name: item }))
 }
+
+it('the page stays when the run’s own project is picked; another project leaves it for the list', async () => {
+  const { at } = await show()
+  act(() => useProjectStore.setState({ activeProjectId: 'p1' }))
+  expect(at()).toBe('/runs/run-1')
+  act(() => useProjectStore.setState({ activeProjectId: 'p2' }))
+  await waitFor(() => expect(at()).toBe('/runs'))
+})
 
 describe('the run’s release', () => {
   const field = () => screen.getByPlaceholderText(/^Release name/)

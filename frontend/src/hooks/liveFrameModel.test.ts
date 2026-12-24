@@ -7,7 +7,7 @@
  * batch back into one feed row per listed result plus an explicit "N more
  * results not listed" row, and merge it into the sessions table with the same
  * end state as applying every original event one by one with the hook's
- * pre-W25e logic (kept below, verbatim, as the reference).
+ * pre-W25e logic (kept below as the reference, with the times a row carries since).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -48,6 +48,7 @@ function legacyApply(prev: LiveSessionState[], event: LiveEvent): LiveSessionSta
         status: 'running',
         total: 0, passed: 0, failed: 0, skipped: 0, broken: 0,
         pass_rate: 0,
+        started_at: new Date(event.timestamp).toISOString(),
       },
       ...prev,
     ]
@@ -63,6 +64,7 @@ function legacyApply(prev: LiveSessionState[], event: LiveEvent): LiveSessionSta
             total:      event.total   ?? s.total,
             pass_rate:  event.pass_rate ?? s.pass_rate,
             current_test: event.last_test ?? s.current_test,
+            last_event_at: new Date(event.timestamp).toISOString(),
             status: 'running',
           }
         : s,

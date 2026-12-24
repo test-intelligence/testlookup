@@ -55,7 +55,7 @@ export function isDemoReadOnly(detail: unknown): boolean {
 }
 
 function readableDetail(detail: unknown): string | undefined {
-  if (typeof detail === 'string' && detail.trim()) return detail
+  if (typeof detail === 'string' && detail.trim()) return detail.trim()
   if (Array.isArray(detail)) {
     const parts = (detail as ValidationErrorItem[])
       .map((item) => {

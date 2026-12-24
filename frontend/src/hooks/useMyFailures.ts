@@ -2,6 +2,7 @@ import useSWR from 'swr'
 import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
 import { useProjectScopedSWR } from './useProjectScopedSWR'
 import { myFailuresService } from '@/services/myFailuresService'
+import type { MyFailureListResponse } from '@/types/myFailures'
 import { useReleaseScope } from './useReleaseScope'
 import { keyPart, scopeArg } from '@/lib/scopeParams'
 
@@ -11,7 +12,11 @@ import { keyPart, scopeArg } from '@/lib/scopeParams'
  * across every accessible project; a specific UUID narrows. Polls every
  * 30s (POLLING tier) so new ingests appear without a manual refresh.
  */
-export function useMyFailures(params: { days?: number; page?: number; size?: number; scope?: 'mine' | 'team' }) {
+export function useMyFailures(
+  params: { days?: number; page?: number; size?: number; scope?: 'mine' | 'team' },
+  /** Called with each answer of the server, never with a cached one. */
+  onAnswer?: (answer: MyFailureListResponse) => void,
+) {
   // `/me/assigned-failures` has accepted `release_id` since the epic wired it,
   // and nothing was sending it — the picker sat in the header changing nothing
   // on this page. An inert filter is worse than an absent one: it reads as
@@ -20,7 +25,7 @@ export function useMyFailures(params: { days?: number; page?: number; size?: num
   return useProjectScopedSWR(
     'my-failures',
     (projectId) => myFailuresService.list({ project_id: projectId, release_id: release, ...params }),
-    { refreshInterval: REFRESH_INTERVALS.POLLING },
+    { refreshInterval: REFRESH_INTERVALS.POLLING, ...(onAnswer ? { onSuccess: onAnswer } : {}) },
     // In the deps as well as the params, or switching releases serves the
     // previous release's page from cache under the new release's name.
     [params.days, params.page, params.size, params.scope, keyPart(release)],

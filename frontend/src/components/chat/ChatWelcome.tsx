@@ -6,6 +6,7 @@ import { AlertTriangle, Bot, CheckCircle2, MessageSquare } from 'lucide-react'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import type { RunSummary } from '@/types/chat'
 import { buildLabel, type StarterPrompt } from '@/components/chat/chatContent'
+import { describeLoadError } from '@/utils/loadError'
 
 function fromNow(iso: string): string {
   const h = Math.floor((Date.now() - new Date(iso).getTime()) / 3_600_000)
@@ -15,13 +16,15 @@ function fromNow(iso: string): string {
 }
 
 export default function ChatWelcome({
-  projectName, prompts, onAsk, runs, runsLoading,
+  projectName, prompts, onAsk, runs, runsLoading, runsError, onRetryRuns,
 }: {
   projectName: string
   prompts: StarterPrompt[]
   onAsk: (prompt: string) => void
   runs: RunSummary[]
   runsLoading: boolean
+  runsError?: unknown
+  onRetryRuns?: () => void
 }) {
   return (
     <div className="max-w-3xl mx-auto w-full space-y-6 py-2" data-testid="chat-welcome">
@@ -63,6 +66,11 @@ export default function ChatWelcome({
         <h3 className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Recent runs</h3>
         {runsLoading ? (
           <div className="flex justify-center py-6"><LoadingSpinner size="sm" /></div>
+        ) : runsError != null && runs.length === 0 ? (
+          <p role="alert" className="text-sm text-[var(--color-text-muted)]" data-testid="chat-runs-unavailable">
+            {describeLoadError(runsError).message}{' '}
+            <button type="button" onClick={onRetryRuns} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          </p>
         ) : runs.length === 0 ? (
           <p className="text-sm text-[var(--color-text-muted)]">No runs in the last 5 days.</p>
         ) : (

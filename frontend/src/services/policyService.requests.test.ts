@@ -38,9 +38,9 @@ describe('policyService requests', () => {
     { name: 'getEffectivePolicy', call: () => getEffectivePolicy('p1'), is: ['get', `${BASE}/effective/p1`] },
     { name: 'getPolicyHistory', call: () => getPolicyHistory('p1'), is: ['get', `${BASE}/history/p1`] },
     { name: 'getSystemPolicyHistory', call: () => getSystemPolicyHistory(), is: ['get', `${BASE}/system-history`] },
-    { name: 'createPolicy', call: () => createPolicy({ project_id: null, name: 'Gate', rules: DOC }), is: ['post', BASE, { project_id: null, name: 'Gate', rules: DOC }] },
-    { name: 'updatePolicy', call: () => updatePolicy('pol-1', { name: 'Gate', rules: DOC }), is: ['patch', `${BASE}/pol-1`, { name: 'Gate', rules: DOC }] },
-    { name: 'deactivatePolicy', call: () => deactivatePolicy('pol-1'), is: ['post', `${BASE}/pol-1/deactivate`] },
+    { name: 'createPolicy', call: () => createPolicy({ project_id: null, name: 'Gate', rules: DOC }), is: ['post', BASE, { project_id: null, name: 'Gate', rules: DOC }, 'quiet'] },
+    { name: 'updatePolicy', call: () => updatePolicy('pol-1', { name: 'Gate', rules: DOC }), is: ['patch', `${BASE}/pol-1`, { name: 'Gate', rules: DOC }, 'quiet'] },
+    { name: 'deactivatePolicy', call: () => deactivatePolicy('pol-1'), is: ['post', `${BASE}/pol-1/deactivate`, 'quiet'] },
     { name: 'simulatePolicy', call: () => simulatePolicy('run-1', DOC), is: ['post', `${BASE}/simulate`, { run_id: 'run-1', policy_document: DOC }] },
     // The page toasts these two refusals itself: a second toast from the interceptor is off.
     { name: 'publishPolicy', call: () => publishPolicy('pol-1'), is: ['post', `${BASE}/pol-1/publish`, 'quiet'] },

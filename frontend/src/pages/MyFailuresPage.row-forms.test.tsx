@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/authStore'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useTimeWindowStore } from '@/store/timeWindowStore'
 import type { MyFailureItem } from '@/types/myFailures'
+import { appMutate } from '@/utils/swrCacheMutate'
 import MyFailuresPage from './MyFailuresPage'
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
@@ -281,9 +282,7 @@ describe('Inbox: the pager', () => {
     ])
   })
 
-  // BUG: the page number belongs to the window and the scope, not to the project (nor to how many pages are left). Page 2
-  // is asked of a project with one page: "No open team failures" over a tab that counts one, and no pager to go back.
-  it.fails('another project starts at its first page', async () => {
+  it('another project starts at its first page', async () => {
     inbox['project-1'] = many(26)
     inbox['project-2'] = [failure('other')]
     open()
@@ -294,9 +293,10 @@ describe('Inbox: the pager', () => {
     await waitFor(() => expect(service.list.mock.lastCall?.[0].project_id).toBe('project-2'))
     await waitFor(() => expect(screen.queryByText('No open team failures')).toBeNull(), { timeout: 1000 })
     expect(screen.getByText('test other')).toBeInTheDocument()
+    expect(pages().filter(([project]) => project === 'project-2')).toEqual([['project-2', 'team', 1]])
   })
 
-  it.fails('resolving the last failure of the last page goes back to the ones that are left', async () => {
+  it('resolving the last failure of the last page goes back to the ones that are left', async () => {
     inbox['project-1'] = many(26)
     service.updateTriageStatus.mockImplementationOnce(async (id) => { resolve(id); return failure(id) })
     open()
@@ -306,6 +306,15 @@ describe('Inbox: the pager', () => {
     fireEvent.click(inForm('Update status'))
     await waitFor(() => expect(screen.queryByText('test f26')).toBeNull())
     await waitFor(() => expect(screen.getByText('test f1')).toBeInTheDocument(), { timeout: 1000 })
+    expect(pages().slice(-1)).toEqual([['project-1', 'team', 1]])
+
+    // A new failure fills a second page again: Next opens it at the first click.
+    inbox['project-1'].push(failure('late'))
+    await act(async () => { await appMutate((key: unknown) => Array.isArray(key) && key[0] === 'my-failures') })
+    await screen.findByText('Page 1 of 2')
+    next()
+    expect(await screen.findByText('test late')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   })
 })
 

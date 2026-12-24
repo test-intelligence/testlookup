@@ -12,7 +12,7 @@ export type MfaErrorKind =
   | 'invalid_code' // wrong TOTP / recovery code
   | 'challenge_expired' // the short-lived login token lapsed or was already spent
   | 'locked_out' // 429 — account lockout, carries retryAfterSeconds
-  | 'rate_limited' // 429 — per-IP throttle, no Retry-After
+  | 'rate_limited' // 429 — a throttle: per address (no Retry-After) or per account name
   | 'unavailable' // 503 — we cannot verify right now; NOT the user's fault
   | 'already_enrolled' // 409
   | 'not_enrolled' // 409 on a management call
@@ -75,14 +75,17 @@ export function describeMfaError(err: unknown): MfaErrorInfo {
   const retryAfterSeconds = retryAfterOf(err)
 
   if (status === 429) {
-    if (retryAfterSeconds !== undefined) {
+    // The per-name sign-in limit sends Retry-After too: only its words tell it from a lock.
+    if (retryAfterSeconds !== undefined && (!detail || /\blocked\b/i.test(detail))) {
+      const wait = formatRetryAfter(retryAfterSeconds)
       return {
         kind: 'locked_out',
         status,
         retryAfterSeconds,
-        message:
-          detail ||
-          `Too many failed attempts. This account is locked for about ${formatRetryAfter(retryAfterSeconds)}.`,
+        // With the wait, said once: the sign-in answer names it itself, the second step's does not.
+        message: !detail
+          ? `Too many failed attempts. This account is locked for about ${wait}.`
+          : /try again/i.test(detail) ? detail : `${detail} Try again in about ${wait}.`,
       }
     }
     return {

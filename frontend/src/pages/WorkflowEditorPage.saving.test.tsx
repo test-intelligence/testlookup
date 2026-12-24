@@ -145,6 +145,20 @@ describe('Save', () => {
   })
 })
 
+it('Save whose check could not be made is still a save, and opens the new draft', async () => {
+  server.shop = [stored(3, 'published')]
+  vi.mocked(validateWorkflow).mockRejectedValue(refused('The validator is restarting'))
+  await show()
+  write({ ...BODY, deadline_seconds: 900 })
+  click('Save as new draft')
+  expect(await screen.findByText('wf.fast@4')).toBeInTheDocument()
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft version 4 created'))
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('The draft was not validated: The validator is restarting')
+  // Saving again would make a second draft: there is nothing left to save.
+  expect(screen.queryByText('Unsaved')).not.toBeInTheDocument()
+  expect(screen.queryByText(/^Semantic validation/)).not.toBeInTheDocument()
+})
+
 describe('Validate', () => {
   it('checks the stored version and says it passed', async () => {
     await show()
@@ -225,13 +239,26 @@ it.each([[null], ['all']])('with no one project (%s) asks for one and reads noth
   expect(listWorkflows).not.toHaveBeenCalled()
 })
 
-// BUG: WorkflowEditorPage.tsx:274 seeds the editor once per "id@version" (seededRef), without the project. Two projects may each have
-// their own wf.fast@1: after a switch the editor still holds the first project's text under the second project's name, and Save
-// writes the first project's steps over the second project's workflow.
-it.fails('after a project switch the editor holds the new project’s own definition', async () => {
+// Both projects have their own wf.fast@1.
+it('after a project switch the editor holds the new project’s own definition', async () => {
   await show()
   expect(JSON.parse(editor().value).deadline_seconds).toBe(1500)
   act(() => project('bank'))
   await screen.findByRole('heading', { name: 'Bank triage' })
   expect(JSON.parse(editor().value).deadline_seconds).toBe(60)
+})
+
+it('a save that answers after the switch changes nothing in the new project’s editor', async () => {
+  let answer: (saved: unknown) => void = () => {}
+  vi.mocked(updateWorkflow).mockReturnValue(new Promise(resolve => { answer = resolve }) as never)
+  await show()
+  write({ ...BODY, deadline_seconds: 900 })
+  click('Save draft')
+  act(() => project('bank'))
+  await screen.findByRole('heading', { name: 'Bank triage' })
+  await act(async () => answer({ ...stored(1, 'draft', { deadline_seconds: 900 }), created_version: false }))
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft saved'))
+  expect(vi.mocked(updateWorkflow).mock.calls.map(([id]) => id)).toEqual(['shop'])
+  expect(JSON.parse(editor().value).deadline_seconds).toBe(60)
+  expect(screen.queryByText('Semantic validation passed')).not.toBeInTheDocument()
 })

@@ -11,6 +11,7 @@ import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { SwrMutateBridge } from '@/components/SwrMutateBridge'
+import { refreshSuites } from '@/hooks/useSuites'
 import { patchData } from '@/services/http'
 import { suitesService } from '@/services/suitesService'
 import { useAuthStore } from '@/store/authStore'
@@ -36,7 +37,7 @@ const testCase = (id: string, name: string): CanonicalTestCase => ({
   status: 'active', source: 'execution', first_seen_run_id: null, last_seen_run_id: null, deleted_at_run_id: null, managed_test_case_id: null, review_tag: null,
   tags: null, run_count: null, created_at: '2026-10-01T09:00:00Z', updated_at: null,
 })
-const refused = (detail?: string) => ({ response: { status: 400, data: { detail } } })
+const refused = (detail?: string, status = 400) => ({ response: { status, data: { detail } } })
 /** What the server holds; a move changes it, every read answers from it. */
 let suites: TestSuite[]
 let cases: CanonicalTestCase[]
@@ -75,7 +76,7 @@ beforeEach(() => {
   cases = [testCase('c-login', 'test_login'), testCase('c-logout', 'test_logout'), testCase('c-reset', 'test_reset')]
   service.get.mockImplementation(async (id) => {
     const found = suites.find((s) => s.id === id)
-    if (!found) throw refused('Suite not found')
+    if (!found) throw refused('Test suite not found', 404)
     return found
   })
   service.list.mockImplementation(async (projectId) => {
@@ -161,6 +162,25 @@ describe('SuiteCasesPage: where a case may go', () => {
     expect(offered()).toEqual(['Choose a suite', 'Regression', 'All Tests (default)'])
   })
 
+  it('with another project selected, to the other suites of this suite’s own project too', async () => {
+    act(() => useProjectStore.setState({ activeProjectId: 'project-2', activeProject: { id: 'project-2', name: 'Search' } as never }))
+    suites.push(suite('suite-x', 'Search Smoke', { project_id: 'project-2' }))
+    open()
+    await openMove('test_login')
+    await waitFor(() => expect(offered()).toEqual(['Choose a suite', 'Regression', 'All Tests (default)']))
+  })
+
+  it('a list of suites that could not be read is not "no other suites", in either form', async () => {
+    service.list.mockRejectedValue(refused('Database is busy', 503))
+    open()
+    await openMove('test_login')
+    await waitFor(() => expect(offered()).toEqual(['Could not load the suites. Reload the page to try again.']))
+    fireEvent.click(form().getByRole('button', { name: 'Close' }))
+    await tick('test_login')
+    openBulk()
+    expect(offered()).toEqual(['Could not load the suites. Reload the page to try again.'])
+  })
+
   it('with no other suite both forms say so and send nothing, not even on Enter', async () => {
     suites = [suites[0]]
     open()
@@ -198,6 +218,17 @@ describe('SuiteCasesPage: Move the ticked cases', () => {
     await waitFor(() => expect(listed()).toEqual(['test_stays']))
     expect(bar()).toBeNull()
     await formGone()
+  })
+
+  it('sends them in the order in which they were ticked', async () => {
+    service.bulkLinkCanonicals.mockResolvedValueOnce({ moved: 2, skipped_already_in_target: 0, missing_ids: [] })
+    open()
+    await tick('test_reset', 'test_login')
+    openBulk()
+    choose('suite-b')
+    fireEvent.click(submit())
+    await formGone()
+    expect(service.bulkLinkCanonicals.mock.calls).toEqual([['suite-b', ['c-reset', 'c-login']]])
   })
 
   it('names no exception when every one moved', async () => {
@@ -255,9 +286,7 @@ describe('SuiteCasesPage: Move the ticked cases', () => {
     expect(service.bulkLinkCanonicals).not.toHaveBeenCalled()
   })
 
-  // BUG: the ticks are kept by id and nothing drops the one a row's own Move took away. The bar still counts it, and the
-  // next bulk Move takes the case out of the suite it was just given.
-  it.fails('a ticked case that its own Move took away is not moved again with the rest', async () => {
+  it('a ticked case that its own Move took away is not moved again with the rest', async () => {
     service.linkCanonicalToSuite.mockImplementationOnce(async (id, to) => { move([id], to); return cases[0] })
     service.bulkLinkCanonicals.mockImplementationOnce(async (to, ids) => { move(ids, to); return { moved: ids.length, skipped_already_in_target: 0, missing_ids: [] } })
     open()
@@ -272,24 +301,58 @@ describe('SuiteCasesPage: Move the ticked cases', () => {
     fireEvent.click(submit())
     await waitFor(() => expect(service.bulkLinkCanonicals.mock.calls).toEqual([['suite-all', ['c-logout']]]), { timeout: 1000 })
   })
+
+  it('a ticked case that someone else moved away is no longer counted, nor moved with the rest', async () => {
+    service.bulkLinkCanonicals.mockResolvedValueOnce({ moved: 1, skipped_already_in_target: 0, missing_ids: [] })
+    open()
+    await tick('test_login', 'test_logout')
+    expect(screen.getByText('2 selected')).toBeInTheDocument()
+    move(['c-login'], 'suite-b')
+    await act(async () => { await refreshSuites() })
+    await waitFor(() => expect(screen.getByText('1 selected')).toBeInTheDocument())
+    openBulk()
+    choose('suite-all')
+    fireEvent.click(submit())
+    await waitFor(() => expect(service.bulkLinkCanonicals.mock.calls).toEqual([['suite-all', ['c-logout']]]))
+  })
 })
 
 describe('SuiteCasesPage: reads and the header', () => {
-  it('a suite that cannot be read is "not found", with none of the page', async () => {
+  it('a suite that is gone is "not found", with none of the page', async () => {
     open('suite-gone')
     expect(await screen.findByText('Suite not found')).toBeInTheDocument()
     expect(screen.queryByRole('tab')).toBeNull()
   })
 
-  // BUG: the page never looks at the error of the catalog read, so a refused or failed one says the suite is empty and
-  // sends the reader to ingest a run.
-  it.fails('a catalog that could not be read is not called empty', async () => {
+  it('a suite that could not be read is not called deleted: it says why, and Retry opens it', async () => {
+    service.get.mockRejectedValueOnce(refused('Database is busy', 503))
+    open()
+    expect(await screen.findByText('Database is busy')).toBeInTheDocument()
+    expect(screen.queryByText('Suite not found')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Login Suite' })).toBeInTheDocument()
+  })
+
+  it('a failed read of the open suite takes nothing off the page', async () => {
+    open()
+    await screen.findByRole('link', { name: 'test_login' })
+    service.get.mockRejectedValue(refused('Database is busy', 503))
+    await act(async () => { await refreshSuites() })
+    expect(service.get).toHaveBeenCalledTimes(2)
+    expect(listed()).toEqual(['test_login', 'test_logout', 'test_reset'])
+  })
+
+  it('a catalog that could not be read is not called empty', async () => {
     service.listSuiteCases.mockRejectedValue(refused('Database is busy'))
     open()
     const panel = await screen.findByRole('tabpanel', { name: 'Tests' })
     await waitFor(() => expect(panel).not.toBeEmptyDOMElement())
     await waitFor(() => expect(panel.querySelector('.animate-spin')).toBeNull())
     expect(within(panel).queryByText('No test cases in this suite')).toBeNull()
+    expect(within(panel).getByRole('alert')).toHaveTextContent('Database is busy')
+    service.listSuiteCases.mockResolvedValue({ items: cases, total: cases.length })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(listed()).toEqual(['test_login', 'test_logout', 'test_reset']))
   })
 
   it('Edit suite puts the saved name in the header; left unchanged it closes at once', async () => {

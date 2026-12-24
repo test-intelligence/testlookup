@@ -32,6 +32,10 @@ const delivery = (id: string, status: string, over: object = {}) => ({
   created_at: '2026-10-01T12:00:00Z', ...over,
 })
 
+/** What axios rejects with: its own message, and the server's sentence in the body. */
+const refused = (status: number, detail: string) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: { detail } } })
+
 const initialProject = useProjectStore.getState().activeProjectId
 beforeEach(() => {
   vi.resetAllMocks()
@@ -77,6 +81,30 @@ describe('OutboundWebhooksPage: creating', () => {
     fireEvent.click(button('Create'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Target host is not allowed'))
     expect(screen.getByLabelText('Name')).toHaveValue('Slack')
+    await waitFor(() => expect(button('Create')).toBeEnabled())
+  })
+
+  it('a double-click on Create makes one webhook: two would deliver every event twice', async () => {
+    let answer: () => void = () => undefined
+    service.create.mockReturnValue(new Promise((done) => { answer = () => done(hook()) }))
+    show()
+    await fillForm()
+    fireEvent.click(button('Create'))
+    fireEvent.click(button('Create'))
+    await act(async () => answer())
+    expect(service.create).toHaveBeenCalledTimes(1)
+    expect(toast.success).toHaveBeenCalledWith('Webhook created')
+  })
+
+  it('a webhook that was created is not called failed when the list cannot be read again', async () => {
+    service.create.mockResolvedValue(hook({ id: 'wh-2', name: 'Slack' }))
+    show()
+    await fillForm()
+    service.list.mockRejectedValue(refused(503, 'The database is starting.'))
+    fireEvent.click(button('Create'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Webhook created'))
+    expect(vi.mocked(toast.error).mock.calls).toEqual([['Could not load webhooks: The database is starting.']])
+    expect(button('Pager')).toBeInTheDocument()
   })
 
   it('Cancel forgets the draft', async () => {
@@ -117,6 +145,25 @@ describe('OutboundWebhooksPage: a webhook’s row', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'ENABLED' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update: 403'))
     expect(button('ENABLED')).toBeInTheDocument()
+  })
+
+  it.each([
+    { what: 'toggle', says: 'Failed to update', send: () => { service.update.mockRejectedValue(refused(409, 'Paused by an administrator.')); fireEvent.click(button('ENABLED')) } },
+    { what: 'delete', says: 'Failed to delete', send: () => { service.remove.mockRejectedValue(refused(409, 'Paused by an administrator.')); fireEvent.click(button('Delete Pager')); fireEvent.click(button('Delete')) } },
+    { what: 'test', says: 'Test failed', send: () => { service.test.mockRejectedValue(refused(409, 'Paused by an administrator.')); fireEvent.click(button('Test')) } },
+  ])('a refused $what says what the server said, not the status code', async ({ says, send }) => {
+    show()
+    await screen.findByRole('button', { name: 'Pager' })
+    send()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${says}: Paused by an administrator.`))
+  })
+
+  it('so does a refused Re-enable of a paused webhook', async () => {
+    service.list.mockResolvedValue([hook({ enabled: false, disabled_reason: 'circuit_open' })])
+    service.update.mockRejectedValue(refused(409, 'The target host is not allowed.'))
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Re-enable' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not re-enable the webhook: The target host is not allowed.'))
   })
 
   it('a refused delete keeps the webhook', async () => {
@@ -168,6 +215,36 @@ describe('OutboundWebhooksPage: delivery history', () => {
     expect(service.replayDelivery).toHaveBeenCalledWith('wh-1', 'dead')
   })
 
+  it('a refused replay says what the server said', async () => {
+    service.deliveries.mockResolvedValue([delivery('bad', 'FAILED')] as never)
+    service.replayDelivery.mockRejectedValue(refused(409, 'The webhook is paused.'))
+    show()
+    await expand()
+    fireEvent.click(await screen.findByRole('button', { name: /Replay/ }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Replay failed: The webhook is paused.'))
+  })
+
+  it('a history that cannot be read is not called empty; Retry reads it', async () => {
+    service.deliveries.mockRejectedValueOnce(refused(503, 'The database is starting.'))
+    show()
+    await expand()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the deliveries. The database is starting.')
+    expect(screen.queryByText('No deliveries yet.')).toBeNull()
+    let answer: () => void = () => undefined
+    service.deliveries.mockReturnValueOnce(new Promise((done) => { answer = () => done([]) }))
+    fireEvent.click(button('Retry'))
+    expect(screen.queryByRole('alert')).toBeNull()  // gone at once, not only once it is answered
+    await act(async () => answer())
+    expect(screen.getByText('No deliveries yet.')).toBeInTheDocument()
+  })
+
+  it('nothing is claimed while the history is on its way', async () => {
+    service.deliveries.mockReturnValue(new Promise(() => undefined))
+    show()
+    await expand()
+    expect(screen.queryByText('No deliveries yet.')).toBeNull()
+  })
+
   it('closing and reopening the history does not ask again', async () => {
     service.deliveries.mockResolvedValue([delivery('ok', 'SUCCESS')] as never)
     show()
@@ -199,14 +276,52 @@ describe('OutboundWebhooksPage: project scope', () => {
     expect(service.list).toHaveBeenLastCalledWith('proj-2')
   })
 
-  // BUG: the old list survives a failed load, so project 2 shows (and can delete) project 1's webhooks.
-  it.fails('a failed load after a switch does not leave the other project’s webhooks', async () => {
+  it('a failed load after a switch does not leave the other project’s webhooks', async () => {
     show()
     await screen.findByRole('button', { name: 'Pager' })
     service.list.mockRejectedValue(new Error('503'))
     act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load webhooks: 503'))
     await screen.findByText('Signature:')
+    expect(screen.queryByRole('button', { name: 'Pager' })).toBeNull()
+  })
+
+  it('a list that cannot be read is not called empty; Retry reads it', async () => {
+    service.list.mockRejectedValueOnce(refused(503, 'The database is starting.'))
+    show()
+    expect(await screen.findByRole('alert')).toHaveTextContent('The database is starting.')
+    expect(toast.error).toHaveBeenCalledWith('Could not load webhooks: The database is starting.')
+    expect(screen.queryByText('No webhooks configured')).toBeNull()
+    expect(screen.queryByRole('button', { name: /New webhook/ })).toBeNull()
+    fireEvent.click(button('Retry'))
+    expect(await screen.findByRole('button', { name: 'Pager' })).toBeInTheDocument()
+    expect(button(/New webhook/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a half-typed webhook and its secret do not follow into the next project', async () => {
+    service.create.mockResolvedValue(hook())
+    show()
+    await fillForm()
+    fireEvent.change(screen.getByLabelText(/HMAC secret/), { target: { value: 'dummy-secret' } })
+    act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull())
+    await fillForm()
+    expect(screen.getByLabelText(/HMAC secret/)).toHaveValue('')
+    fireEvent.click(button('Create'))
+    await waitFor(() => expect(service.create).toHaveBeenCalledTimes(1))
+    expect(service.create.mock.calls[0][0]).toBe('proj-2')
+    expect(service.create.mock.calls[0][1].secret).toBeUndefined()
+  })
+
+  it('a list that is answered after the switch is not shown', async () => {
+    let answer: () => void = () => undefined
+    service.list.mockReturnValueOnce(new Promise((done) => { answer = () => done([hook()]) }))
+    show()
+    service.list.mockResolvedValue([hook({ id: 'wh-2', project_id: 'proj-2', name: 'Other' })])
+    act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
+    await screen.findByRole('button', { name: 'Other' })
+    await act(async () => answer())
     expect(screen.queryByRole('button', { name: 'Pager' })).toBeNull()
   })
 })

@@ -27,6 +27,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRightLeft } from 'lucide-react'
 import toast from 'react-hot-toast'
 import PageHeader from '@/components/ui/PageHeader'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
@@ -56,6 +57,7 @@ import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import type { SuiteDetailTestCase } from '@/types/analytics'
 import type { CanonicalTestCase, TestSuite } from '@/types/suites'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
+import { describeLoadError } from '@/utils/loadError'
 import SuiteTestsTable from './suite/SuiteTestsTable'
 import { RecentRunsTable, type RunWallClocks } from './suite/SuiteParts'
 import { formatSuiteDuration } from './suite/format'
@@ -110,13 +112,15 @@ interface MoveModalProps {
   canonical: CanonicalTestCase
   currentSuiteId: string
   candidates: TestSuite[]
+  /** What the list says when there is no suite to choose. */
+  noTargets: string
   onClose: () => void
   onMoved: () => void
   /** The tests table's form slot (shared with the bulk Move). */
   slot?: InlineSlot
 }
 
-function MoveModal({ canonical, currentSuiteId, candidates, onClose, onMoved, slot }: MoveModalProps) {
+function MoveModal({ canonical, currentSuiteId, candidates, noTargets, onClose, onMoved, slot }: MoveModalProps) {
   const targets = candidates.filter((s) => s.id !== currentSuiteId)
   // D-56: no target is chosen for the user, so Enter alone cannot submit a move.
   const [targetId, setTargetId] = useState('')
@@ -167,7 +171,7 @@ function MoveModal({ canonical, currentSuiteId, candidates, onClose, onMoved, sl
               className="mt-1 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm text-[var(--color-text)]"
             >
               {targets.length === 0 ? (
-                <option value="">No other suites available</option>
+                <option value="">{noTargets}</option>
               ) : (
                 [
                   <option key="" value="" disabled>Choose a suite</option>,
@@ -207,6 +211,8 @@ interface BulkMoveModalProps {
   selectedIds: string[]
   currentSuiteId: string
   candidates: TestSuite[]
+  /** What the list says when there is no suite to choose. */
+  noTargets: string
   onClose: () => void
   onMoved: (movedCount: number, missingIds: string[]) => void
   /** The tests table's form slot (shared with a row's Move). */
@@ -218,6 +224,7 @@ function BulkMoveModal({
   selectedIds,
   currentSuiteId,
   candidates,
+  noTargets,
   onClose,
   onMoved,
   slot,
@@ -278,7 +285,7 @@ function BulkMoveModal({
               className="mt-1 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm text-[var(--color-text)]"
             >
               {targets.length === 0 ? (
-                <option value="">No other suites available</option>
+                <option value="">{noTargets}</option>
               ) : (
                 [
                   <option key="" value="" disabled>Choose a suite</option>,
@@ -320,14 +327,16 @@ export default function SuiteCasesPage() {
   const [tab, setTab] = useTabParam(SUITE_TABS, 'tests')
   const days = useSuiteWindow()
 
-  const { data: suite, isLoading: suiteLoading, error: suiteError } = useSuite(suiteId)
-  const { data: casesData, isLoading: casesLoading } = useSuiteTestCases(suiteId)
-  const { data: allSuites } = useSuites()
+  const { data: suite, isLoading: suiteLoading, error: suiteError, mutate: mutateSuite } = useSuite(suiteId)
+  const { data: casesData, isLoading: casesLoading, error: casesError, mutate: mutateCases } = useSuiteTestCases(suiteId)
+  const { data: allSuites, error: allSuitesError } = useSuites(suite?.project_id)
   // The window's analytics for this suite (release-scoped like every result
   // on the page): the KPI strip, the Tests tab's per-test columns and the
   // Runs tab read the one response. The Charts tab asks the same key, so SWR
   // sends it once.
-  const { data: detail, isLoading: detailLoading, error: detailError } = useSuiteDetail(suite?.name ?? null, days)
+  const { data: detail, isLoading: detailLoading, error: detailError } = useSuiteDetail(suite?.name ?? null, days, {
+    projectId: suite?.project_id,
+  })
   const cases = useMemo(() => casesData?.items ?? [], [casesData])
   // EXEC-04b: the Runs tab's Wall-clock column — this suite's execution per
   // run, from its execution history (asked only while that tab is open), in
@@ -366,6 +375,7 @@ export default function SuiteCasesPage() {
   // an ingestion bug instead of narrowing a result.
   const { data: suiteSummary } = useSuiteDetail(catalogEmpty ? suite?.name ?? null : null, 30, {
     releaseScoped: false,
+    projectId: suite?.project_id,
   })
   const runLevelExecutions = suiteSummary?.summary?.total_executions ?? 0
   const runLevelUnique = suiteSummary?.summary?.unique_tests ?? 0
@@ -373,7 +383,12 @@ export default function SuiteCasesPage() {
   // Selection lives in a Set keyed by canonical id. Surface as an array
   // to the modal but a Set is the right shape for O(1) "is selected"
   // lookups in the row render.
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [tickedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  // A tick counts only while its case is listed: one that was moved away must not be moved again with the rest.
+  const selectedIds = useMemo(() => {
+    const listed = new Set(cases.map((c) => c.id))
+    return new Set(Array.from(tickedIds).filter((id) => listed.has(id)))
+  }, [cases, tickedIds])
   const [bulkOpen, setBulkOpen] = useState(false)
   // W27b PAN-05: a row's Move opens under its row, the bulk Move right above
   // the tests table; one of them at a time (the table's slot asks before a
@@ -386,6 +401,7 @@ export default function SuiteCasesPage() {
     if (!suite || !allSuites?.items) return []
     return allSuites.items.filter((s) => s.project_id === suite.project_id)
   }, [allSuites, suite])
+  const noTargets = allSuitesError && !allSuites ? 'Could not load the suites. Reload the page to try again.' : 'No other suites available'
 
   const stats = useMemo(() => {
     const byFingerprint = new Map<string, SuiteDetailTestCase>()
@@ -395,7 +411,9 @@ export default function SuiteCasesPage() {
 
   if (suiteLoading) return <LoadingSpinner size="lg" />
   if (suiteError || !suite) {
-    return <EmptyState title="Suite not found" description="It may have been deleted." />
+    const gone = !suiteError || describeLoadError(suiteError).kind === 'not_found'
+    if (gone) return <EmptyState title="Suite not found" description="It may have been deleted." />
+    if (!suite) return <DataUnavailable error={suiteError} onRetry={() => mutateSuite()} />
   }
 
   const summary = detail?.summary
@@ -533,6 +551,8 @@ export default function SuiteCasesPage() {
         {tab === 'tests' && (
           casesLoading ? (
             <LoadingSpinner />
+          ) : casesError && !casesData ? (
+            <DataUnavailable error={casesError} onRetry={() => mutateCases()} />
           ) : cases.length === 0 && (runLevelExecutions > 0 || runLevelUnique > 0) ? (
             <div className="rounded border border-[var(--status-broken-bd)]/30 bg-[var(--status-broken-bg)]/5 px-4 py-3 text-sm text-[var(--status-broken)]">
               <p className="font-medium">
@@ -568,6 +588,7 @@ export default function SuiteCasesPage() {
                   selectedIds={Array.from(selectedIds)}
                   currentSuiteId={suite.id}
                   candidates={siblingSuites}
+                  noTargets={noTargets}
                   slot={moveSlot}
                   onClose={() => setBulkOpen(false)}
                   onMoved={() => {
@@ -596,6 +617,7 @@ export default function SuiteCasesPage() {
                       canonical={moveTarget}
                       currentSuiteId={suite.id}
                       candidates={siblingSuites}
+                      noTargets={noTargets}
                       slot={moveSlot}
                       onClose={() => setMoveTarget((current) => (current?.id === c.id ? null : current))}
                       onMoved={() => refreshSuites()}

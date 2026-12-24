@@ -5,7 +5,7 @@
  * mocked; the 5 s polling semantics are covered in hooks/useFixer.test.ts.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FixAttemptsSection from './FixAttemptsSection'
@@ -114,6 +114,26 @@ describe('FixAttemptsSection', () => {
     expect(screen.getByTestId('attempt-row-a2')).toHaveTextContent('3/5 reruns')
     expect(screen.getByTestId('attempt-status-failed_validation')).toBeInTheDocument()
     expect(screen.getByTestId('attempt-status-diagnosing')).toBeInTheDocument()
+  })
+
+  it('comes into view for a link to #fix-attempts, each time it is followed, and not for the bare page', async () => {
+    await mockHooks({ items: [attempt('a1', 'validated')] })
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolled(this.id) }
+    try {
+      render(
+        <MemoryRouter initialEntries={['/settings/agent-activity']}>
+          <Link to="/settings/agent-activity#fix-attempts">Open details</Link>
+          <FixAttemptsSection projectId="proj-1" />
+        </MemoryRouter>,
+      )
+      expect(scrolled).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('link', { name: 'Open details' }))
+      fireEvent.click(screen.getByRole('link', { name: 'Open details' }))
+      expect(scrolled.mock.calls).toEqual([['fix-attempts'], ['fix-attempts']])
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
   })
 
   it('W40 F-2: the attempts table is the shared dense Table; Attempt # and Created are numeric headers', async () => {

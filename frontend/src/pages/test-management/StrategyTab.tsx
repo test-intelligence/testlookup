@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { BarChart2, CheckCircle2, ChevronRight, ChevronUp, Clock, Download, FileText, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useStrategies } from '@/hooks/useTestManagement'
 import { testManagementService } from '@/services/testManagementService'
 import type { TestStrategy } from '@/types/test-management'
+import type { AiTaskEnd, FollowAiTask } from './aiTasks'
 import { PRIORITY_COLORS, fmtDate } from './format'
 import { ModalWrap, StatusPill } from './tmUi'
 
@@ -15,9 +17,12 @@ import { ModalWrap, StatusPill } from './tmUi'
 // Generate Strategy opens in the page (W27b PAN-05), under the tab's header
 // row, through `ModalWrap`'s in-page section.
 
-interface GenerateStrategyModalProps { projectId: string; onClose: () => void }
+const GENERATION_FAILED = 'Strategy generation failed'
+const GENERATION_UNKNOWN = 'No answer about the new strategy yet. Check this tab again later.'
 
-function GenerateStrategyModal({ projectId, onClose }: GenerateStrategyModalProps) {
+interface GenerateStrategyModalProps { projectId: string; onStarted: (taskId: string) => void; onClose: () => void }
+
+function GenerateStrategyModal({ projectId, onStarted, onClose }: GenerateStrategyModalProps) {
   const [context, setContext] = useState('')
   const [strategyName, setStrategyName] = useState('')
   const [loading, setLoading] = useState(false)
@@ -34,7 +39,7 @@ function GenerateStrategyModal({ projectId, onClose }: GenerateStrategyModalProp
     if (!context.trim()) { toast.error('Project context is required'); return }
     setLoading(true)
     try {
-      await testManagementService.aiGenerateStrategyAsync({
+      const { task_id } = await testManagementService.aiGenerateStrategyAsync({
         project_id: projectId,
         project_context: context.trim(),
         strategy_name: strategyName || undefined,
@@ -43,9 +48,10 @@ function GenerateStrategyModal({ projectId, onClose }: GenerateStrategyModalProp
         'Strategy is being generated in the background and will appear in the list shortly.',
         { duration: 7000 }
       )
+      onStarted(task_id)
       onClose()
     } catch {
-      toast.error('Strategy generation failed')
+      toast.error(GENERATION_FAILED)
       setLoading(false)
     }
   }
@@ -85,7 +91,11 @@ function GenerateStrategyModal({ projectId, onClose }: GenerateStrategyModalProp
   )
 }
 
-interface StrategyTabProps { projectId: string | null }
+interface StrategyTabProps {
+  projectId: string | null
+  /** The page's: a generation is followed on every tab, until the page is left. */
+  followAiTask: FollowAiTask
+}
 
 // Hoisted to module scope (was defined inside StrategyTab) so it isn't a
 // component re-created every render — react-hooks/static-components. The
@@ -120,12 +130,12 @@ function AccordionSection({
   )
 }
 
-export default function StrategyTab({ projectId }: StrategyTabProps) {
+export default function StrategyTab({ projectId, followAiTask }: StrategyTabProps) {
   const [showGenerate, setShowGenerate] = useState(false)
   const [expandedSection, setExpandedSection] = useState<string | null>('objective')
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [downloadingFormat, setDownloadingFormat] = useState<'word' | 'pdf' | null>(null)
-  const { data: strategies, isLoading, mutate } = useStrategies()
+  const { data: strategies, error, isLoading, mutate } = useStrategies()
   // S-D-2: the API's floors (`test_management_strategies.py`): generating
   // spends model budget (QA_ENGINEER); a status is a sign-off (QA_LEAD in the
   // project; the instance role is the closest signal the client has).
@@ -133,6 +143,13 @@ export default function StrategyTab({ projectId }: StrategyTabProps) {
   const canGenerate = Boolean(projectId) && hasRole('QA_ENGINEER')
 
   const strategy = strategies?.[0] as TestStrategy | undefined
+
+  /** The new strategy is read, or the page says why there is none. */
+  const generationEnded = (end: AiTaskEnd) => {
+    if (end.status === 'success') void mutate()
+    else if (end.status === 'failure') toast.error(end.error || GENERATION_FAILED, { duration: 7000 })
+    else toast.error(GENERATION_UNKNOWN)
+  }
 
   const handleStatusChange = async (newStatus: string) => {
     if (!strategy) return
@@ -179,12 +196,15 @@ export default function StrategyTab({ projectId }: StrategyTabProps) {
         {showGenerate && projectId && canGenerate && (
           <GenerateStrategyModal
             projectId={projectId}
+            onStarted={taskId => followAiTask(taskId, generationEnded)}
             onClose={() => { setShowGenerate(false); mutate() }}
           />
         )}
 
         {isLoading ? (
           <div className="flex items-center justify-center h-48"><LoadingSpinner size="lg" /></div>
+        ) : error && !strategies ? (
+          <DataUnavailable error={error} onRetry={() => void mutate()} />
         ) : !strategy ? (
           <EmptyState
             icon={<BarChart2 className="h-10 w-10" />}
@@ -318,7 +338,7 @@ export default function StrategyTab({ projectId }: StrategyTabProps) {
                 </div>
               </AccordionSection>
             )}
-            {(strategy.entry_criteria?.length || strategy.exit_criteria?.length) && (
+            {Boolean(strategy.entry_criteria?.length || strategy.exit_criteria?.length) && (
               <AccordionSection id="criteria" title="Entry / Exit Criteria" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
                 <div className="grid grid-cols-2 gap-4">
                   {strategy.entry_criteria && strategy.entry_criteria.length > 0 && (

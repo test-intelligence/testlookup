@@ -74,11 +74,13 @@ describe('AuditTab', () => {
     expect(lastCall()?.[0]).toBeNull()
   })
 
-  // BUG: the tab ignores the hook's error, so an outage reads as "nothing was ever changed".
-  it.fails('a failed read is not reported as an empty log', async () => {
+  it('a failed read is not reported as an empty log', async () => {
     getAuditLog.mockRejectedValue(new Error('503'))
     show()
     await vi.waitFor(() => expect(document.querySelector('.animate-spin')).toBeNull())
     expect(screen.queryByText('No audit log entries')).toBeNull()
+    getAuditLog.mockResolvedValue(page([entry({ actor_name: 'Alice' })]))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
   })
 })

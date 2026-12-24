@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, GitBranch, Save, TestTube, Trash2, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import ExperimentalBadge from '@/components/ui/ExperimentalBadge'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import PageHeader from '@/components/ui/PageHeader'
@@ -9,6 +10,7 @@ import ProjectRequiredEmptyState from '@/components/ui/ProjectRequiredEmptyState
 import { helpTopicParam } from '@/components/help/helpTopics'
 import { useProjectStore, ALL_PROJECTS_ID } from '@/store/projectStore'
 import { usePermissions } from '@/hooks/usePermissions'
+import { serverReason } from '@/services/apiErrors'
 import {
   githubIntegrationService,
   type GitHubConnectionTestResponse,
@@ -43,12 +45,28 @@ const HELP_TOPIC = helpTopicParam('/settings/github')
  * action row (`InlineConfirm`), never with the browser's prompt.
  */
 export default function GitHubIntegrationPage() {
-  const { canAccessManagement: canEdit, isAdmin } = usePermissions()
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
+
+  if (!activeProjectId || activeProjectId === ALL_PROJECTS_ID) {
+    return (
+      <div className="space-y-4">
+        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub Integration" subtitle="Per-project GitHub Checks API configuration" actions={<ExperimentalBadge />} />
+        <ProjectRequiredEmptyState
+          description="GitHub integration settings are configured per project."
+        />
+      </div>
+    )
+  }
+  // Keyed: a repository or a typed token must never be saved into another project.
+  return <GitHubIntegrationForProject key={activeProjectId} projectId={activeProjectId} />
+}
+
+function GitHubIntegrationForProject({ projectId }: { projectId: string }) {
+  const { canAccessManagement: canEdit, isAdmin } = usePermissions()
   const activeProject = useProjectStore((s) => s.activeProject)
-  const isAllProjects = activeProjectId === ALL_PROJECTS_ID || !activeProjectId
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<unknown>(null)
   const [existing, setExisting] = useState<GitHubIntegrationRead | null>(null)
   const [form, setForm] = useState<GitHubIntegrationWrite>({
     enabled: true,
@@ -69,10 +87,10 @@ export default function GitHubIntegrationPage() {
   useEffect(() => {
     let cancelled = false
     async function load() {
-      if (isAllProjects || !activeProjectId) return
       setLoading(true)
+      setLoadError(null)
       try {
-        const data = await githubIntegrationService.get(activeProjectId)
+        const data = await githubIntegrationService.get(projectId)
         if (cancelled) return
         setExisting(data)
         setForm({
@@ -84,10 +102,12 @@ export default function GitHubIntegrationPage() {
           auth_kind: data.auth_kind ?? 'pat',
         })
       } catch (err: unknown) {
+        if (cancelled) return
         const status = (err as { response?: { status?: number } })?.response?.status
         if (status === 404) {
           setExisting(null)
-        } else if (!cancelled) {
+        } else {
+          setLoadError(err)
           toast.error('Could not load GitHub integration')
         }
       } finally {
@@ -98,58 +118,45 @@ export default function GitHubIntegrationPage() {
     return () => {
       cancelled = true
     }
-  }, [activeProjectId, isAllProjects, reloadKey])
+  }, [projectId, reloadKey])
 
-  useGitHubAppCallback(!isAllProjects && Boolean(activeProjectId), () => setReloadKey((k) => k + 1))
-
-  if (isAllProjects) {
-    return (
-      <div className="space-y-4">
-        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub Integration" subtitle="Per-project GitHub Checks API configuration" actions={<ExperimentalBadge />} />
-        <ProjectRequiredEmptyState
-          description="GitHub integration settings are configured per project."
-        />
-      </div>
-    )
-  }
+  useGitHubAppCallback(true, () => setReloadKey((k) => k + 1))
 
   if (loading) return <LoadingSpinner size="lg" />
 
   async function save() {
-    if (!activeProjectId || isAllProjects) return
     try {
       const payload: GitHubIntegrationWrite = {
         ...form,
         pat: patDraft ? patDraft : undefined,
       }
-      const saved = await githubIntegrationService.upsert(activeProjectId, payload)
+      const saved = await githubIntegrationService.upsert(projectId, payload)
       setExisting(saved)
       setPatDraft('')
       toast.success('GitHub integration saved')
     } catch (err) {
-      toast.error(`Failed to save: ${(err as Error).message}`)
+      toast.error(`Failed to save: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 
   async function test() {
-    if (!activeProjectId || isAllProjects || testing) return
+    if (testing) return
     setTesting(true)
     try {
-      const result = await githubIntegrationService.test(activeProjectId)
+      const result = await githubIntegrationService.test(projectId)
       setLastTest(result)
       if (result.success) toast.success('Connection OK')
       else toast.error(result.message)
     } catch (err) {
-      toast.error(`Test failed: ${(err as Error).message}`)
+      toast.error(`Test failed: ${serverReason(err) ?? (err as Error).message}`)
     } finally {
       setTesting(false)
     }
   }
 
   async function remove() {
-    if (!activeProjectId || isAllProjects) return
     try {
-      await githubIntegrationService.remove(activeProjectId)
+      await githubIntegrationService.remove(projectId)
       setExisting(null)
       setForm({
         enabled: true,
@@ -162,8 +169,18 @@ export default function GitHubIntegrationPage() {
       setLastTest(null)
       toast.success('Integration removed')
     } catch (err) {
-      toast.error(`Failed to remove: ${(err as Error).message}`)
+      toast.error(`Failed to remove: ${serverReason(err) ?? (err as Error).message}`)
     }
+  }
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <PageHeader compact helpTopic={HELP_TOPIC} title="GitHub Integration" subtitle={`Post check runs for ${activeProject?.name || 'this project'}`} />
+        <DataUnavailable error={loadError} onRetry={() => setReloadKey((k) => k + 1)} testId="github-integration-unavailable" />
+        {isAdmin && <GitHubAppAdminCard />}
+      </div>
+    )
   }
 
   return (
@@ -232,17 +249,15 @@ export default function GitHubIntegrationPage() {
           />
         </div>
 
-        {activeProjectId && (
-          <GitHubAuthMethod
-            projectId={activeProjectId}
-            authKind={form.auth_kind ?? 'pat'}
-            installationId={existing?.installation_id ?? null}
-            hasPat={Boolean(existing?.has_pat)}
-            canEdit={canEdit}
-            canInstallApp={isAdmin}
-            onChange={(kind) => setForm({ ...form, auth_kind: kind })}
-          />
-        )}
+        <GitHubAuthMethod
+          projectId={projectId}
+          authKind={form.auth_kind ?? 'pat'}
+          installationId={existing?.installation_id ?? null}
+          hasPat={Boolean(existing?.has_pat)}
+          canEdit={canEdit}
+          canInstallApp={isAdmin}
+          onChange={(kind) => setForm({ ...form, auth_kind: kind })}
+        />
 
         <label className="text-xs flex items-center gap-2">
           <input

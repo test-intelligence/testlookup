@@ -53,6 +53,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { clsx } from 'clsx'
+import toast from 'react-hot-toast'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { usePageSuiteFilter } from '@/hooks/usePageSuiteFilter'
 import { useLiveExecution, computeLiveStats } from '@/hooks/useLiveExecution'
@@ -70,6 +71,7 @@ import { runBuildLabel } from '@/utils/runOption'
 import { LIVE_FRAME_INTERVAL_MS } from '@/types/liveFrames'
 import { useSuiteOptions } from '@/hooks/useSuiteOptions'
 import type { LiveSessionState } from '@/types/live-stream'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import PageShell from '@/components/layout/PageShell'
 import PageHeader from '@/components/ui/PageHeader'
@@ -239,7 +241,11 @@ function sortSessions(sessions: LiveSessionState[], field: SortField, dir: SortD
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   const handleCopy = useCallback(() => {
-    void copyTextToClipboard(text).then(() => {
+    void copyTextToClipboard(text).then((ok) => {
+      if (!ok) {
+        toast.error('Clipboard access denied — copy manually')
+        return
+      }
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     })
@@ -420,6 +426,8 @@ export default function LiveExecutionPage() {
     recentEvents: rawRecentEvents,
     wsStatus,
     isLoading,
+    loadError,
+    mutate,
     // The SETTLED suite scope (250 ms after the last change, VIZ-303): one
     // suite is the scalar `suite_name` it always was, several a repeated
     // `suite_name` — filtered server-side, so the completed-session cap cannot
@@ -676,6 +684,37 @@ export default function LiveExecutionPage() {
     suiteLabel ? `Suite ${suiteLabel}` : null,
   ].filter(Boolean).join(' · ')
 
+  const scopeControls = (
+    <>
+      {/* The window bounds the COMPLETED sessions; active runs always show. */}
+      <span title="Completed sessions window — active runs always show" className="inline-flex">
+        <WindowPicker options={LIVE_WINDOWS} />
+      </span>
+      <SuiteFilterSelect
+        value={selectedSuite}
+        onChange={setSelectedSuite}
+        options={suiteOptions}
+        allLabel="All suites"
+      />
+    </>
+  )
+
+  // The totals, the table and the feed are claims about the sessions: none is made before they were read.
+  if (loadError) {
+    return (
+      <PageShell className="space-y-4">
+        <PageHeader
+          compact
+          title="Live Execution"
+          subtitle={subtitle}
+          helpTopic={HELP_TOPIC}
+          actions={<div data-page-toolbar="" className="flex flex-wrap items-center gap-3 text-xs">{scopeControls}</div>}
+        />
+        <DataUnavailable error={loadError} onRetry={() => void mutate()} testId="live-unavailable" />
+      </PageShell>
+    )
+  }
+
   return (
     <PageShell className="space-y-4">
       {/* ════ Header ════ */}
@@ -686,16 +725,7 @@ export default function LiveExecutionPage() {
         helpTopic={HELP_TOPIC}
         actions={
           <div data-page-toolbar="" className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-text-muted)]">
-            {/* The window bounds the COMPLETED sessions; active runs always show. */}
-            <span title="Completed sessions window — active runs always show" className="inline-flex">
-              <WindowPicker options={LIVE_WINDOWS} />
-            </span>
-            <SuiteFilterSelect
-              value={selectedSuite}
-              onChange={setSelectedSuite}
-              options={suiteOptions}
-              allLabel="All suites"
-            />
+            {scopeControls}
             {/* Pulses while a run is actively streaming (the hero's "active" definition). */}
             <span
               data-live-badge={liveSummary.isLive ? 'live' : 'idle'}

@@ -115,6 +115,7 @@ describe('reportExportService', () => {
     get.mockRejectedValue(new Error('403'))
     await expect(downloadEvidenceBundle('12345678-abcd')).rejects.toThrow('403')
     expect(savedAs).toBeNull()
+    expect(get.mock.calls[0][1]).toMatchObject({ responseType: 'blob', suppressToast: true })
   })
 })
 

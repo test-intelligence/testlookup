@@ -120,15 +120,24 @@ describe('subscribing', () => {
     await waitFor(() => expect(service.createSubscription).toHaveBeenCalledWith(expect.objectContaining({ schedule: 'WEEKLY' })))
   })
 
-  // BUG: DigestsPage.tsx:344 leaves Subscribe pressable while the request is on its way, and the server keeps no
-  // name unique: a double-click makes two subscriptions, so every digest is delivered twice.
-  it.fails('twice in a row (a double-click) makes one subscription', async () => {
+  // The server keeps no name unique: two subscriptions would deliver every digest twice.
+  it('twice in a row (a double-click) makes one subscription', async () => {
     await show()
     set('Digest Name', 'Mine')
     click('Subscribe')
     click('Subscribe')
     await screen.findAllByText('Mine')
     expect(service.createSubscription).toHaveBeenCalledTimes(1)
+  })
+
+  it('that is refused can be sent again', async () => {
+    service.createSubscription.mockRejectedValueOnce(refused)
+    await show()
+    set('Digest Name', 'Mine')
+    click('Subscribe')
+    expect(await screen.findByText('Failed to create subscription')).toBeInTheDocument()
+    click('Subscribe')
+    expect(await screen.findByText('Mine')).toBeInTheDocument()
   })
 })
 
@@ -159,9 +168,16 @@ describe('a subscription', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it('a list that cannot be read is said to have failed', async () => {
-    service.listSubscriptions.mockRejectedValue(refused)
-    await show('Could not load data')
+  it.each([
+    ['subscriptions', service.listSubscriptions, /^No digest subscriptions/, 'Monday summary'],
+    ['saved-views', vi.mocked(listSavedViews), /^No saved views/, 'Checkout only'],
+  ])('a list (%s) that cannot be read is said to have failed, not to be empty; Retry reads it', async (tab, read, empty, first) => {
+    read.mockRejectedValueOnce(refused)
+    await show('Could not load data', tab)
+    expect(screen.queryByText(empty)).not.toBeInTheDocument()
+    click('Retry')
+    expect(await screen.findByText(first)).toBeInTheDocument()
+    expect(screen.queryByText('Could not load data')).not.toBeInTheDocument()
   })
 })
 

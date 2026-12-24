@@ -1589,16 +1589,25 @@ export default function RunsPage() {
   // picked.
   const ANALYTICS_FETCH_SIZE = 500
   const [tablePage, setTablePage] = useState(1)
-  // Reset page + selection whenever the filters change so users aren't stuck
-  // on an empty page after narrowing the window. Done during render via
+  // The global release scope `useRuns` adds to the list's request (its own rule, read the same way here).
+  const releaseScope = useReleaseScope()
+  // W14 AGT-12: the line a bulk answer without a job leaves, and the "Re-trigger all matching" confirmation (open
+  // while it holds the request's client token: a second click, or a retry after a timeout, queues the batch once).
+  const [bulkNote, setBulkNote] = useState<string | null>(null)
+  const [retriggerToken, setRetriggerToken] = useState<string | null>(null)
+  // Reset page, selection and what the bulk actions left whenever another list
+  // is asked for (project, release or filters), so users aren't stuck on an
+  // empty page and nothing acts on runs that are not shown. Done during render via
   // previous-value tracking (the React-recommended way to reset state on a
   // dependency change) rather than a cascading setState-in-effect.
-  const runsFilterKey = `${days}|${statusFilter}|${suiteLabel}|${urlQ}|${branchFilter}|${verdictFilter}`
+  const runsFilterKey = `${activeProjectId}|${releaseScope}|${days}|${statusFilter}|${suiteLabel}|${urlQ}|${branchFilter}|${verdictFilter}`
   const [prevRunsFilterKey, setPrevRunsFilterKey] = useState(runsFilterKey)
   if (prevRunsFilterKey !== runsFilterKey) {
     setPrevRunsFilterKey(runsFilterKey)
     setTablePage(1)
     setSelectedIds(new Set())
+    setBulkNote(null)
+    setRetriggerToken(null)
   }
 
   const { options: suiteOptions } = useSuiteOptions(days)
@@ -1619,15 +1628,9 @@ export default function RunsPage() {
     ...(verdictFilter && { recommendation: verdictFilter }),
   }
   const { data, isLoading, error: runsError, mutate: retryRuns } = useRuns(runsParams)
-  // The global release scope `useRuns` adds to the list's request (its own rule, read the same way here).
-  const releaseScope = useReleaseScope()
-  // W14 AGT-12: the tracked bulk job (`?bulk_job=<id>`; a value that is not an id is never put in a path),
-  // the line a bulk answer without a job leaves, and the "Re-trigger all matching" confirmation (open while it
-  // holds the request's client token: a second click, or a retry after a timeout, queues the batch once).
+  // W14 AGT-12: the tracked bulk job (`?bulk_job=<id>`; a value that is not an id is never put in a path).
   const rawBulkJob = searchParams.get('bulk_job')
   const bulkJobId = isUuid(rawBulkJob) ? rawBulkJob : null
-  const [bulkNote, setBulkNote] = useState<string | null>(null)
-  const [retriggerToken, setRetriggerToken] = useState<string | null>(null)
   const [retriggerBusy, setRetriggerBusy] = useState(false)
   // At the job's finish the list revalidates once (its own 15 s poll is unchanged).
   const revalidateRuns = useCallback(() => { void retryRuns() }, [retryRuns])
@@ -1662,10 +1665,12 @@ export default function RunsPage() {
     )
   }, [runs, datetimeSortDir])
   const tableTotalPages = Math.max(1, Math.ceil(sortedRuns.length / TABLE_PAGE_SIZE))
+  // Runs leave the window while the page is open: never past the last page there is.
+  const shownPage = Math.min(tablePage, tableTotalPages)
   const tableRuns = useMemo<TestRun[]>(() => {
-    const start = (tablePage - 1) * TABLE_PAGE_SIZE
+    const start = (shownPage - 1) * TABLE_PAGE_SIZE
     return sortedRuns.slice(start, start + TABLE_PAGE_SIZE)
-  }, [sortedRuns, tablePage])
+  }, [sortedRuns, shownPage])
   // D-29: a build picked in the Failure signatures panel. The table turns to the page that holds it, marks the
   // row, and scrolls to it once that page is drawn (the old handler did nothing for a row on another page).
   // `seq` re-scrolls when the same build is picked again.
@@ -1790,6 +1795,9 @@ export default function RunsPage() {
     else toast.error(fallback)
   }
 
+  // Only what was sent: others may be ticked, or another project open, by the time the answer comes.
+  const untick = (ids: string[]) => setSelectedIds((now) => new Set([...now].filter((id) => !ids.includes(id))))
+
   async function handleTrigger(id: string) {
     if (id === '__bulk__') {
       setBulkNote(null)
@@ -1797,7 +1805,7 @@ export default function RunsPage() {
         const ids = Array.from(selectedIds)
         const result = await agentService.bulkTriggerPipelines(ids)
         applyBulk(result, ids.length, (n) => `Bulk-triggered ${n} pipelines`)
-        setSelectedIds(new Set())
+        untick(ids)
       } catch (err) {
         bulkRefused(err, 'Bulk trigger failed')
       }
@@ -1819,7 +1827,7 @@ export default function RunsPage() {
         const ids = Array.from(selectedIds)
         const result = await agentService.bulkTriggerPipelines(ids, 'deep')
         applyBulk(result, ids.length, (n) => `Bulk-queued deep investigation for ${n} run${n === 1 ? '' : 's'}`)
-        setSelectedIds(new Set())
+        untick(ids)
       } catch (err) {
         bulkRefused(err, 'Bulk deep failed')
       }
@@ -2125,7 +2133,7 @@ export default function RunsPage() {
           onOpenSignatures={openSignatures}
           isQaEngineer={isQaEngineer}
           deepAvailability={deepAvailability}
-          page={tablePage}
+          page={shownPage}
           pages={tableTotalPages}
           total={runs.length}
           onPageChange={setTablePage}

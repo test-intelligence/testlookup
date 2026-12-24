@@ -201,16 +201,28 @@ describe('Edit Project', () => {
     expect(screen.getByLabelText('Description')).toHaveValue('About Web')
   })
 
-  // BUG: ProjectsPage.tsx:475, 481-482: a cleared field is sent as null, which the PUT drops. "Project updated" is shown and the old value stays
-  // (the Splunk index and the OCP namespace had the same problem, and send "" since W10).
-  it.fails.each([['Description', 'About Web'], ['Start Date', 'Start: 2026-02-01']])('a cleared %s is gone from the card', async (label, text) => {
+  it('a cleared Description is gone from the card', async () => {
     await openEdit()
-    expect(within(card('Web')).getByText(text)).toBeInTheDocument()
-    type(label, '')
+    expect(within(card('Web')).getByText('About Web')).toBeInTheDocument()
+    type('Description', '')
     click('Save Changes')
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Edit Project' })).toBeNull())
     await waitFor(() => expect(svc.list).toHaveBeenCalledTimes(2))
-    expect(within(card('Web')).queryByText(text)).toBeNull()
+    expect(within(card('Web')).queryByText('About Web')).toBeNull()
+  })
+
+  it.each([['Start Date', 'start'], ['End Date', 'end']])('a cleared %s is refused at the field: the server cannot take a date away', async (label, which) => {
+    stored = stored.map(p => ({ ...p, end_date: '2026-06-30T00:00:00Z' }))
+    await openEdit()
+    type(label, '')
+    click('Save Changes')
+    expect(screen.getByLabelText(label)).toHaveAccessibleDescription(`The ${which} date can be changed, not removed. Pick a date.`)
+    expect(svc.update).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    type(label, '2026-07-01')
+    expect(screen.queryByRole('alert')).toBeNull()
+    click('Save Changes')
+    await waitFor(() => expect(svc.update.mock.calls).toEqual([['p1', { [`${which}_date`]: '2026-07-01T00:00:00.000Z' }]]))
   })
 })
 
@@ -271,10 +283,44 @@ describe('the archived projects', () => {
   })
 })
 
-// BUG: ProjectsPage.tsx:105: the read's failure is swallowed, so an outage reads as an empty deployment ("Create your first project").
-it.fails('a failed projects read is not shown as "No projects yet"', async () => {
+it('a failed projects read is not shown as "No projects yet"', async () => {
   svc.list.mockRejectedValue(refusal(503))
   show()
   await act(async () => { await Promise.allSettled(svc.list.mock.results.map(r => r.value)) })
   expect(screen.queryByText('No projects yet')).toBeNull()
+})
+
+it('it says why, and Retry reads the projects; there are none only when the server says so', async () => {
+  svc.list.mockRejectedValueOnce(refusal(503)).mockResolvedValue([])
+  show()
+  expect(screen.queryByText('No projects yet')).toBeNull()
+  click('Retry', await screen.findByTestId('projects-unavailable'))
+  expect(await screen.findByText('No projects yet')).toBeInTheDocument()
+  expect(screen.queryByTestId('projects-unavailable')).toBeNull()
+})
+
+it('the first project, saved but not read back, is not "none" either', async () => {
+  stored = []
+  show()
+  await screen.findByText('No projects yet')
+  click('New Project')
+  svc.list.mockRejectedValue(refusal(503))
+  type('Project Name *', 'Pay')
+  click('Create Project')
+  expect(await screen.findByTestId('projects-unavailable')).toBeInTheDocument()
+  expect(screen.queryByText('No projects yet')).toBeNull()
+})
+
+it.each([
+  ['Edit', 'Edit Web', () => { type('Description', 'The shop'); click('Save Changes') }, 'Project updated'],
+  ['New Project', 'New Project', () => { type('Project Name *', 'Pay'); click('Create Project') }, 'Project created'],
+])('after %s a list that cannot be read again says so over the cards it had', async (_label, open, save, done) => {
+  show()
+  await screen.findByText('Web')
+  click(open)
+  svc.list.mockRejectedValue(refusal(503))
+  save()
+  expect(await screen.findByTestId('projects-unavailable')).toBeInTheDocument()
+  expect(toast.success).toHaveBeenCalledWith(done)
+  expect(card('Web')).toBeInTheDocument()
 })

@@ -28,7 +28,7 @@ vi.mock('@/hooks/useUserManagement', () => ({
   useProjectMembers: (projectId: string | null) => {
     members.asked.push(projectId)
     return {
-      data: [
+      data: projectId === 'project-2' ? [{ user_id: 'u-ben', username: 'ben', full_name: 'Ben Ode' }] : [
         { user_id: 'u-zoe', username: 'zoe', full_name: 'Zoe Quinn' },
         { user_id: 'u-amir', username: 'amir', full_name: null },
         { user_id: 'u-mia', username: 'mia', full_name: 'Mia Lopez' },
@@ -44,14 +44,16 @@ vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: v
 const mutateCases = vi.fn()
 const mutateHealth = vi.fn()
 
+const casesOf = (projectId: string) => (
+  <MemoryRouter initialEntries={['/test-management']}>
+    <Routes>
+      <Route path="/test-management" element={<TestCasesTab followAiTask={vi.fn()} projectId={projectId} lifecycleV2 />} />
+    </Routes>
+  </MemoryRouter>
+)
+
 function openForm() {
-  render(
-    <MemoryRouter initialEntries={['/test-management']}>
-      <Routes>
-        <Route path="/test-management" element={<TestCasesTab projectId="project-1" lifecycleV2 />} />
-      </Routes>
-    </MemoryRouter>,
-  )
+  render(casesOf('project-1'))
   fireEvent.click(screen.getByRole('button', { name: 'New test case from catalog toolbar' }))
   return within(form() as HTMLElement)
 }
@@ -198,10 +200,7 @@ describe('New Test Case', () => {
     await waitFor(() => expect(form()).toBeNull())
   })
 
-  // BUG: a blank step is dropped on save, but the ones after it keep the number they had on the form, and the
-  // server stores the numbers as sent. The saved case then reads "#1, #3" in its pane and "Step 1 … Step 3" in the
-  // Excel export. The edit form numbers the same steps 1, 2 (caseEditModel.normSteps).
-  it.fails('numbers the saved steps 1, 2 when a step in the middle was left blank', async () => {
+  it('numbers the saved steps 1, 2 when a step in the middle was left blank', async () => {
     const ui = openForm()
     type(ui.getByLabelText('Title *'), 'A gap in the steps')
     fireEvent.click(ui.getByRole('button', { name: 'Add Step' }))
@@ -249,6 +248,19 @@ describe('New Test Case', () => {
     expect(createCase).toHaveBeenCalledTimes(1)
     await act(async () => { answer({ id: 'case-new' } as ManagedTestCase) })
     expect(form()).toBeNull()
+  })
+
+  it('typed text survives a switch to another project, but not the assignee, who is no member there', async () => {
+    const view = render(casesOf('project-1'))
+    fireEvent.click(screen.getByRole('button', { name: 'New test case from catalog toolbar' }))
+    const ui = within(form() as HTMLElement)
+    type(ui.getByLabelText('Title *'), 'Refund a partial order')
+    type(ui.getByLabelText('Assignee (optional)'), 'u-mia')
+    view.rerender(casesOf('project-2'))
+    expect(ui.getByLabelText('Assignee (optional)')).toHaveDisplayValue('Unassigned')
+    save()
+    await waitFor(() => expect(form()).toBeNull())
+    expect(createCase.mock.calls[0][0]).toMatchObject({ project_id: 'project-2', title: 'Refund a partial order', assignee_id: undefined })
   })
 
   it('Cancel closes the form and sends nothing', () => {

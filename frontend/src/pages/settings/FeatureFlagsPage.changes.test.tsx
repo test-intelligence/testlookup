@@ -55,7 +55,8 @@ const type = (label: string | RegExp, value: string) => fireEvent.change(screen.
 const rollout = (key: string) => within(row(key)).getByRole('spinbutton')
 /** Type a rollout percentage and leave the box. */
 const setRollout = (key: string, value: string) => { fireEvent.change(rollout(key), { target: { value } }); fireEvent.blur(rollout(key)) }
-const refused = new Error('Not today')
+/** What axios throws for a refused request: a message of its own, and the server's reason in the answer. */
+const refused = Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { detail: 'Not today' } } })
 
 describe('a new flag', () => {
   it('is sent as typed, appears in the table, and the form is blank for the next one', async () => {
@@ -115,13 +116,25 @@ describe('the table', () => {
     expect(service.update).toHaveBeenCalledTimes(1)
   })
 
-  // BUG: FeatureFlagsPage.tsx:388 reads an emptied box as Number('') = 0. Clearing the box and tabbing on sets
-  // the rollout to 0 %, which turns the flag off for everyone, and nothing on the page says so.
-  it.fails('an emptied rollout box does not turn the flag off for everyone', async () => {
+  it('an emptied rollout box does not turn the flag off for everyone', async () => {
     await show()
     setRollout('manual_upload', '')
     await waitFor(() => expect(service.list).toHaveBeenCalled())
     expect(service.update).not.toHaveBeenCalledWith('manual_upload', { rollout_percent: 0 })
+  })
+
+  it.each(['', '101', '-1', '12.5'])('a rollout of “%s” is refused, and the box shows the stored one again', async (value) => {
+    await show()
+    setRollout('manual_upload', value)
+    expect(toast.error).toHaveBeenCalledWith('Rollout must be a whole number from 0 to 100. Nothing was changed.')
+    expect(rollout('manual_upload')).toHaveValue(100)
+    expect(service.update).not.toHaveBeenCalled()
+  })
+
+  it('0 can still be typed: the flag is then off for everyone', async () => {
+    await show()
+    setRollout('manual_upload', '0')
+    await waitFor(() => expect(service.update).toHaveBeenCalledWith('manual_upload', { rollout_percent: 0 }))
   })
 
   it('ON turns to OFF once the server has it', async () => {
@@ -202,9 +215,18 @@ describe('Edit', () => {
     expect(screen.getByLabelText(field)).toHaveValue('[p1')
   })
 
-  // BUG: FeatureFlagsPage.tsx:475-476: JSON that is not a list is read as "no list" and sent as null. An administrator
-  // who types "p1" in quotes but without brackets opens the flag to every project, and is told "Flag updated".
-  it.fails('a single project without the brackets does not open the flag to every project', async () => {
+  it.each<[RegExp, string]>([
+    [/^Enabled projects/, '"p1"'], [/^Enabled projects/, 'null'], [/^Enabled roles/, '"QA_LEAD"'], [/^Enabled roles/, '{"QA_LEAD": true}'],
+  ])('what is not a list is refused (%s: %s), and stays to be corrected', async (field, text) => {
+    await edit()
+    type(field, text)
+    click('Save')
+    expect(toast.error).toHaveBeenCalledWith('Enabled projects and enabled roles must each be a list in square brackets. Nothing was saved.')
+    expect(service.update).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(field)).toHaveValue(text)
+  })
+
+  it('a single project without the brackets does not open the flag to every project', async () => {
     stored = [flag('live_view', { enabled_projects: ['p0'] }), flag('manual_upload')]
     await edit()
     type(/^Enabled projects/, '"p1"')
@@ -238,5 +260,18 @@ describe('History', () => {
     expect(service.history).toHaveBeenCalledWith('live_view')
     click('History of live_view')
     expect(screen.queryByText(sentence)).not.toBeInTheDocument()
+  })
+
+  it('that could not be read is read by Retry, and again when the flag changes while it is open', async () => {
+    const entry = (reason: string) => ({ action: 'update', actor_name: 'sam', changed_fields: ['enabled_global'], reason, created_at: '2026-09-01T00:00:00Z' })
+    service.history.mockRejectedValueOnce(refused).mockResolvedValueOnce([entry('first')]).mockResolvedValue([entry('second'), entry('first')])
+    service.update.mockImplementation(async (key) => { stored = stored.map((f) => (f.key === key ? { ...f, enabled_global: false, updated_at: '2026-09-02T00:00:00Z' } : f)); return stored[0] })
+    await show()
+    click('History of live_view')
+    await screen.findByText('Could not load the history.')
+    click('Retry')
+    expect(await screen.findByText('“first”')).toBeInTheDocument()
+    click('Toggle live_view')
+    expect(await screen.findByText('“second”')).toBeInTheDocument()
   })
 })

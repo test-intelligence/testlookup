@@ -217,7 +217,9 @@ describe('the confirmation stays scoped to the action that can lock people out',
 
 describe('the page reports what it did', () => {
   it('surfaces a failed toggle instead of failing silently', async () => {
-    mockUpdateSSOConfig.mockRejectedValueOnce(new Error('backend refused'))
+    mockUpdateSSOConfig.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { detail: 'backend refused' } } }),
+    )
     renderWith([config({ enforcement_mode: 'OPTIONAL', is_active: false })])
 
     fireEvent.click(toggleButton(/activate/i))
@@ -225,6 +227,28 @@ describe('the page reports what it did', () => {
     // A settings page that swallows the error leaves the operator believing
     // enforcement changed when it did not.
     expect(await screen.findByText(/backend refused/i)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a refused change of account linking', mockUpdateSSOConfig, () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: /Link existing accounts/ }))
+    }],
+    ['a refused new secret', mockUpdateSSOConfig, () => {
+      fireEvent.change(screen.getByLabelText('New client secret for Keycloak'), { target: { value: 'typed' } })
+      fireEvent.click(toggleButton(/^Replace secret$/))
+    }],
+    ['a refused deletion', mockDeleteSSOConfig, () => {
+      fireEvent.click(toggleButton(/^delete$/i))
+      fireEvent.click(within(strip() as HTMLElement).getByRole('button', { name: 'Delete' }))
+    }],
+  ])('%s is said with the reason of the API', async (_what, call, act) => {
+    call.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { detail: 'Another change is running' } } }),
+    )
+    renderWith([config({ display_name: 'Keycloak', provider_type: 'OIDC' })])
+    act()
+    expect(await screen.findByText('Another change is running')).toBeInTheDocument()
+    expect(mockRefresh).not.toHaveBeenCalled()
   })
 
   it('still confirms before deleting a configuration', async () => {

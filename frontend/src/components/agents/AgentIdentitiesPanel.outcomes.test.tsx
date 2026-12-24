@@ -51,7 +51,7 @@ afterEach(() => {
   useProjectStore.setState(initialProject)
 })
 
-const show = async (ready = 'Triage bot') => {
+const show = async (ready: string | RegExp = 'Triage bot') => {
   render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}><AgentIdentitiesPanel /></SWRConfig>)
   await screen.findByText(ready)
 }
@@ -87,6 +87,18 @@ describe('registering', () => {
     await fill()
     type(/^Stops working after/, days)
     expect((button() as HTMLButtonElement).disabled).toBe(!allowed)
+  })
+
+  it('says that the people could not be read, and Retry fills the list', async () => {
+    vi.mocked(userManagementService.listUsers).mockRejectedValueOnce(new Error('no'))
+    await show()
+    click('Register an agent')
+    const sponsor = screen.getByLabelText(/^Sponsor/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The people who can sponsor an agent could not be read\./)
+    expect(within(sponsor).getAllByRole('option')).toHaveLength(1)
+    click('Retry')
+    expect(await within(sponsor).findByRole('option', { name: 'sam' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('needs at least one project', async () => {
@@ -134,12 +146,15 @@ describe('a key', () => {
     expect(row().getByRole('button', { name: 'Create key' })).toBeDisabled()
   })
 
-  it('refused says why and keeps the form; Cancel closes it', async () => {
-    service.mintKey.mockRejectedValue(refusal([{ msg: 'a list, not a sentence' }]))
+  it.each([
+    ['with fields that are wrong', [{ msg: 'should be at most 30' }], 'Validation error: should be at most 30'],
+    ['without a reason', undefined, 'Could not create the key'],
+  ])('refused %s says so and keeps the form; Cancel closes it', async (_what, detail, sentence) => {
+    service.mintKey.mockRejectedValue(refusal(detail))
     await show()
     click('New key', row())
     click('Create key', row())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not create the key'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(sentence))
     click('Cancel', row())
     expect(screen.queryByTestId('agent-key-form')).not.toBeInTheDocument()
   })
@@ -160,12 +175,20 @@ describe('a key', () => {
     }
   })
 
-  // BUG: AgentIdentitiesPanel.tsx:284 announces "Key copied" whatever happened. A browser gives a page served over plain
-  // http no clipboard (this test has none either), so nothing is copied, and the key is never shown again.
-  it.fails('that could not be copied is not announced as copied', async () => {
+  it('still on the screen cannot be replaced by the next one before Done', async () => {
+    await minted()
+    expect(row().queryByRole('button', { name: 'New key' })).not.toBeInTheDocument()
+    click('Done', row())
+    expect(row().getByRole('button', { name: 'New key' })).toBeInTheDocument()
+  })
+
+  // A browser gives a page served over plain http no clipboard; this test has none either.
+  it('that could not be copied is not announced as copied', async () => {
     await minted()
     click('Copy', row())
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Clipboard access denied — copy manually'))
     expect(toast.success).not.toHaveBeenCalledWith('Key copied')
+    expect(row().getByText('made-up-key')).toBeInTheDocument()
   })
 })
 
@@ -219,17 +242,42 @@ describe('the list', () => {
     await show(sentence)
   })
 
-  it('that cannot be read says so', async () => {
-    service.list.mockRejectedValue(new Error('no'))
-    await show('Could not load the agents.')
+  it('that cannot be read says why, and Retry reads it', async () => {
+    service.list.mockRejectedValueOnce({ response: { status: 503, data: { detail: 'The database is down' } } })
+    await show(/^The agents could not be read\./)
+    expect(screen.getByRole('alert')).toHaveTextContent('The database is down')
+    expect(screen.queryByText('No agents are registered yet.')).not.toBeInTheDocument()
+    click('Retry')
+    expect(await screen.findByText('Triage bot')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  // BUG: AgentIdentitiesPanel.tsx:245 reads only is_active, which stays true when an agent runs out: its requests get
-  // 401 (core/agent_principals.py), but the row says Active and offers New key, whose key has expired when it is made.
-  it.fails('an agent past its expiry is not called Active', async () => {
+  it('that cannot be read again keeps what it shows', async () => {
+    await show()
+    service.list.mockRejectedValue(new Error('no'))
+    click('Revoke', row())
+    fireEvent.change(row().getByRole('textbox'), { target: { value: 'left' } })
+    click('Revoke agent', row())
+    await waitFor(() => expect(service.list).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Report bot')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('an agent past its expiry is not called Active', async () => {
     stored = [agent('a1', 'Triage bot', { expires_at: '2020-01-01T00:00:00Z' })]
     await show()
     expect(row().getByText(/^Expires/)).toHaveTextContent('2019')
     expect(row().queryByText('Active')).not.toBeInTheDocument()
+    expect(row().getByText('Expired')).toBeInTheDocument()
+    // A key made now would have expired already.
+    expect(row().queryByRole('button', { name: 'New key' })).not.toBeInTheDocument()
+    expect(row().getByRole('button', { name: 'Revoke' })).toBeInTheDocument()
+  })
+
+  it('an agent without an expiry stays Active', async () => {
+    stored = [agent('a1', 'Triage bot', { expires_at: null })]
+    await show()
+    expect(row().getByText('Active')).toBeInTheDocument()
+    expect(row().getByRole('button', { name: 'New key' })).toBeInTheDocument()
   })
 })

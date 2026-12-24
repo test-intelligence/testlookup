@@ -263,6 +263,8 @@ export function testLibraryWorld(options: TestLibraryOptions = {}) {
       recordIn(writes, request)
       return respond(202, { task_id: 'task-w27b-ai-1', status: 'queued' })
     }, 'POST'],
+    // The page follows that task until it has ended.
+    ['/api/v1/test-management/cases/ai-task/task-w27b-ai-1', () => ({ task_id: 'task-w27b-ai-1', status: 'success', result: { saved: 3 } })],
     // L11
     ['/api/v1/test-management/cases/rag-generate', (request) => {
       recordIn(writes, request)
@@ -356,6 +358,8 @@ export function testLibraryWorld(options: TestLibraryOptions = {}) {
       recordIn(writes, request)
       return respond(202, { task_id: 'task-w27b-strategy-1', status: 'queued' })
     }, 'POST'],
+    // The Strategy tab follows that task until it has ended.
+    ['/api/v1/test-management/cases/ai-task/task-w27b-strategy-1', () => ({ task_id: 'task-w27b-strategy-1', status: 'success' })],
     // The members (L1's assignees, L7's owner candidates)
     [`/api/v1/projects/${PROJECT_ID}/members`, () => tmMembers()],
     // L11: knowledge generation is on

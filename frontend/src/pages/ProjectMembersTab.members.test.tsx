@@ -192,10 +192,28 @@ describe('ProjectMembersTab: the reset password', () => {
   })
 })
 
-// BUG: the read's error only toasts; the table then says the project has no members (and no QA lead).
-it.fails('a failed member read does not claim the project is empty', async () => {
+it('a failed member read does not claim the project is empty', async () => {
   users.listProjectMembers.mockRejectedValue(new Error('503'))
   await show()
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load project members'))
   expect(screen.queryByText(/No members assigned to/)).toBeNull()
+  // Nor that it has no QA lead; and nobody can be added to a list that is not known.
+  expect(screen.queryByText(/No project members have the QA Lead role yet/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add Member' })).toBeNull()
+  users.listProjectMembers.mockResolvedValue([member('ann')])
+  click('Retry')
+  expect(await row('ann')).toBeInTheDocument()
+  expect(screen.getByText(/No project members have the QA Lead role yet/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Add Member' })).toBeInTheDocument()
+})
+
+it('projects that cannot be read are not offered as an empty choice; Retry reads them', async () => {
+  projects.list.mockRejectedValueOnce(new Error('503'))
+  render(<ProjectMembersTab isAdmin canManageUsers />)
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.queryByText('Select a project to view and manage its members.')).toBeNull()
+  click('Retry')
+  expect(await screen.findByRole('option', { name: 'Project p1' })).toBeInTheDocument()
+  expect(screen.getByText('Select a project to view and manage its members.')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).toBeNull()
 })

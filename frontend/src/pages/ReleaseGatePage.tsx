@@ -209,8 +209,7 @@ export default function ReleaseGatePage() {
   // D-102: landing on /release-gate/<id> in All Projects and then picking that
   // run's own project used to jump to the project's newest run. The open run
   // already belongs to the new project, so it stays.
-  const openRunInActiveProject = Boolean(decision?.project_id && decision.project_id === activeProjectId)
-  useProjectChangeRedirect(openRunInActiveProject ? null : '/release-gate', Boolean(runId))
+  useProjectChangeRedirect('/release-gate', Boolean(runId), decision?.project_id)
   // W11 GATE-08a: another release in the top bar (or All releases) re-opens
   // the gate on that scope's newest finished run (the effect below picks it).
   useReleaseChangeRedirect('/release-gate', Boolean(runId))

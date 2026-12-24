@@ -48,6 +48,8 @@ const show = () => render(
     <MemoryRouter><SSOSettingsPage /></MemoryRouter>
   </SWRConfig>,
 )
+/** What axios throws for a refused request: a message of its own, and the server's reason in the answer. */
+const refused = (detail: string) => Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { detail } } })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const type = (placeholder: RegExp, value: string) =>
   fireEvent.change(screen.getByPlaceholderText(placeholder), { target: { value } })
@@ -92,7 +94,7 @@ describe('SSO configuration', () => {
   })
 
   it('a refused create keeps the form open with the reason', async () => {
-    service.createSSOConfig.mockRejectedValue(new Error('Invalid certificate'))
+    service.createSSOConfig.mockRejectedValue(refused('Invalid certificate'))
     await fillSaml()
     type(/^IdP Certificate/, 'not a cert')
     submit()
@@ -103,7 +105,7 @@ describe('SSO configuration', () => {
   it('Test Connection answers in the page; one that cannot run is an error', async () => {
     service.listSSOConfigs.mockResolvedValue([config])
     service.testSSOConnection.mockResolvedValueOnce({ success: false, message: 'Certificate expired' } as never)
-    service.testSSOConnection.mockRejectedValueOnce(new Error('Gateway timeout'))
+    service.testSSOConnection.mockRejectedValueOnce(refused('Gateway timeout'))
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'Test Connection' }))
     expect(await screen.findByText('Certificate expired')).toBeInTheDocument()
@@ -134,7 +136,7 @@ describe('SCIM tokens', () => {
   })
 
   it('a refused create shows the reason and no token', async () => {
-    service.createSCIMToken.mockRejectedValue(new Error('Too many tokens'))
+    service.createSCIMToken.mockRejectedValue(refused('Too many tokens'))
     await openTab()
     type(/Token name/, 'x')
     click('Generate Token')
@@ -144,7 +146,7 @@ describe('SCIM tokens', () => {
 
   it('a revoked token offers no Revoke; a refused revoke is said', async () => {
     service.listSCIMTokens.mockResolvedValue([token(), token({ id: 'tok-2', name: 'Old', is_active: false })])
-    service.revokeSCIMToken.mockRejectedValue(new Error('Not allowed'))
+    service.revokeSCIMToken.mockRejectedValue(refused('Not allowed'))
     await openTab()
     expect(screen.getByText('Revoked')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1)

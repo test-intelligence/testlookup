@@ -152,13 +152,18 @@ describe('PolicyEditorPage: a rule stored without its numbers', () => {
     for (const [label, value] of Object.entries(shows)) expect(valueOf(label), label).toBe(value)
   })
 
-  // BUG (small): the editor shows 70 for a ceiling stored without `max_score`; the
-  // gate applies 100 (`policy_evaluator_service._eval_dimension_ceiling`), so a policy
-  // made through the API reads as blocking above 70 and never blocks.
-  it.fails('dimension_ceiling shows the score the gate applies', async () => {
+  it('dimension_ceiling shows the score the gate applies', async () => {
     stored('dimension_ceiling', { dimension: 'blast_radius' })
     await screen.findByDisplayValue('From the API')
     expect(valueOf('Max Score')).toBe('100')
+    expect(valueOf('Dimension')).toBe('blast_radius')
+    expect(screen.queryByRole('option', { name: 'None (never blocks)' })).toBeNull()
+  })
+
+  it('dimension_ceiling without a dimension does not name one: the gate checks none', async () => {
+    stored('dimension_ceiling', { max_score: 70 })
+    await screen.findByDisplayValue('From the API')
+    expect(screen.getByLabelText('Dimension')).toHaveDisplayValue('None (never blocks)')
   })
 })
 

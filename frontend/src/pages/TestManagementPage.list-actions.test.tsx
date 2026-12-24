@@ -8,13 +8,16 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import toast from 'react-hot-toast'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { SWRConfig } from 'swr'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useLibraryHealth } from '@/hooks/useTestLibrary'
 import { api } from '@/services/api'
+import { onboardingService } from '@/services/onboardingService'
 import { projectsService } from '@/services/projectsService'
+import { suitesService } from '@/services/suitesService'
 import { testCaseEditingService } from '@/services/testCaseEditingService'
 import { testManagementService } from '@/services/testManagementService'
 import { useAuthStore } from '@/store/authStore'
@@ -29,7 +32,6 @@ vi.mock('@/hooks/useFeatureFlags', () => ({
 }))
 vi.mock('@/hooks/useTestLibrary', async () => (await import('@/test/testLibraryMocks')).testLibraryHookMocks())
 vi.mock('@/hooks/useUserManagement', () => ({ useProjectMembers: () => ({ data: [] }) }))
-vi.mock('@/components/testManagement/EvidenceGapLists', () => ({ default: () => null }))
 vi.mock('@/hooks/useNow', () => ({ useNow: () => Date.parse('2026-10-10T12:00:00Z') }))
 vi.mock('@/hooks/useDataFreshness', () => ({ useDataFreshness: () => Date.parse('2026-10-10T12:00:00Z') }))
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
@@ -40,12 +42,17 @@ vi.mock('@/services/testManagementService', async (importOriginal) => {
     testManagementService: {
       ...real.testManagementService,
       listCases: vi.fn(), getCase: vi.fn(), getAuditLog: vi.fn(), getCaseReviews: vi.fn(), transitionCase: vi.fn(), deleteCase: vi.fn(),
+      getEvidenceGaps: vi.fn(), listStrategies: vi.fn(),
     },
   }
 })
 vi.mock('@/services/testCaseEditingService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testCaseEditingService')>()
   return { ...real, testCaseEditingService: { ...real.testCaseEditingService, bulkUpdate: vi.fn() } }
+})
+vi.mock('@/services/suitesService', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/services/suitesService')>()
+  return { suitesService: { ...real.suitesService, listOrphanedCanonicals: vi.fn() } }
 })
 vi.mock('@/services/projectsService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/projectsService')>()
@@ -77,16 +84,22 @@ const pageOf = (items: ManagedTestCase[], { page = 1, pages = 1, total = items.l
 function Where() { return <output data-testid="search">{useLocation().search}</output> }
 const search = () => screen.getByTestId('search').textContent ?? ''
 
+const mount = (query = '', beside: ReactNode = null) => render(
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+    <MemoryRouter initialEntries={[`/test-management${query}`]}>
+      <Where />
+      {beside}
+      <Routes>
+        <Route path="/test-management" element={<TestManagementPage />} />
+        <Route path="/runs/r-7" element={<h1>Run 7</h1>} />
+      </Routes>
+    </MemoryRouter>
+  </SWRConfig>,
+)
+
 /** The page, on its Cases tab, once the list has answered. */
-async function arrive(query = '') {
-  const view = render(
-    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <MemoryRouter initialEntries={[`/test-management${query}`]}>
-        <Where />
-        <Routes><Route path="/test-management" element={<TestManagementPage />} /></Routes>
-      </MemoryRouter>
-    </SWRConfig>,
-  )
+async function arrive(query = '', beside: ReactNode = null) {
+  const view = mount(query, beside)
   await waitFor(() => expect(document.querySelector('[data-cases-footer-count]') ?? screen.queryByText(EMPTY)).not.toBeNull())
   return view
 }
@@ -129,6 +142,9 @@ beforeEach(() => {
   service.listCases.mockResolvedValue(pageOf([REFUND, SSO, CART]))
   service.getAuditLog.mockResolvedValue({ items: [], total: 0, page: 1, size: 5, pages: 0 })
   service.getCaseReviews.mockResolvedValue([])
+  service.getEvidenceGaps.mockResolvedValue({ items: [], total: 0 } as never)
+  service.listStrategies.mockResolvedValue([])
+  vi.mocked(suitesService.listOrphanedCanonicals).mockResolvedValue({ items: [], total: 0 } as never)
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -374,9 +390,7 @@ describe('the Cases list: the last run', () => {
     expect(within(row('c-1') as HTMLElement).getAllByRole('cell')[3].textContent).toBe(text)
   })
 
-  // PRODUCT BUG (small): "ago" is put after every age, so a skipped test that
-  // ran less than a minute ago reads "just now ago".
-  it.fails('a skipped run under a minute old reads "just now"', async () => {
+  it('a skipped run under a minute old reads "just now"', async () => {
     service.listCases.mockResolvedValue(pageOf([{ ...REFUND, last_execution_status: 'skipped', last_executed_at: '2026-10-10T11:59:30Z' }]))
     await arrive()
     expect(within(row('c-1') as HTMLElement).getAllByRole('cell')[3].textContent).toBe('just now')
@@ -459,24 +473,120 @@ describe('the Cases list: another project is chosen in the top bar', () => {
     expect(screen.queryByRole('toolbar', { name: 'Bulk edit' })).toBeNull()
   })
 
-  // PRODUCT BUG: `selectedCase` outlives the project. The first project's case
-  // stays open (and editable) beside the second project's list.
-  it.fails('closes the case of the project that was left', async () => {
+  it('closes the case of the project that was left', async () => {
     service.getCase.mockResolvedValue(REFUND)
     await arrive()
     openCase(REFUND)
     switchTo('project-2')
     await waitFor(() => expect(row('c-9')).not.toBeNull())
     expect(pane('Verify refund email')).toBeNull()
+    expect(search()).toBe('')
   })
 
-  // PRODUCT BUG: `page` outlives the project too. From page 3, a project with
-  // one page answers no rows: "No test cases match your filters", and no pager.
-  it.fails('asks for the first page of the new project', async () => {
+  it('keeps the open case when its own project is chosen, or All Projects', async () => {
+    service.listCases.mockResolvedValue(pageOf([REFUND, OTHER]))
+    act(() => useProjectStore.getState().setAllProjects())
+    await arrive()
+    openCase(OTHER)
+    switchTo('project-2')
+    await waitFor(() => expect(lastRead()?.[0]).toBe('project-2'))
+    expect(pane('Ship an order')).not.toBeNull()
+    act(() => useProjectStore.getState().setAllProjects())
+    await waitFor(() => expect(lastRead()?.[0]).toBeNull())
+    expect(pane('Ship an order')).not.toBeNull()
+    expect(search()).toBe('?case=c-9')
+  })
+
+  it('keeps a linked case that is still being read', async () => {
+    let answer: (tc: ManagedTestCase) => void = () => undefined
+    service.getCase.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    act(() => useProjectStore.getState().setAllProjects())
+    await arrive('?case=c-8')
+    // The top bar chooses the project of a reader who has only one.
+    switchTo('project-2')
+    await act(async () => answer({ ...OTHER, id: 'c-8', title: 'Return an order' }))
+    await waitFor(() => expect(pane('Return an order')).not.toBeNull())
+  })
+
+  it('a case left open under another tab is closed as well', async () => {
+    service.getCase.mockResolvedValue(REFUND)
+    await arrive()
+    openCase(REFUND)
+    fireEvent.click(screen.getByRole('tab', { name: 'Approvals' }))
+    expect(new URLSearchParams(search()).get('case')).toBe('c-1')
+    switchTo('project-2')
+    fireEvent.click(screen.getByRole('tab', { name: 'Cases' }))
+    await waitFor(() => expect(row('c-9')).not.toBeNull())
+    expect(pane('Verify refund email')).toBeNull()
+    expect(search()).toBe('')
+  })
+
+  it('a search result of another project opens, though a case was open here', async () => {
+    // One click in the top bar's search: the project first, then the page.
+    function SearchResult() {
+      const navigate = useNavigate()
+      return <button onClick={() => { useProjectStore.getState().setActiveProject({ id: 'project-2', name: 'Two' } as never); navigate('/runs/r-7') }}>Run 7 of Two</button>
+    }
+    await arrive('', <SearchResult />)
+    openCase(REFUND)
+    fireEvent.click(button('Run 7 of Two'))
+    expect(await screen.findByRole('heading', { name: 'Run 7' })).toBeInTheDocument()
+  })
+
+  it('asks for the first page of the new project', async () => {
     await arrive()
     fireEvent.click(button('Next page'))
     await screen.findByText('Page 2 of 3')
     switchTo('project-2')
     await waitFor(() => expect(lastRead()).toEqual(['project-2', ALL]), { timeout: 1000 })
+  })
+
+  it('asks for the first page of its unconfirmed retirements too', async () => {
+    vi.spyOn(onboardingService, 'trackEvent').mockResolvedValue(undefined as never)
+    const orphans = vi.mocked(suitesService.listOrphanedCanonicals)
+    orphans.mockImplementation((project) => Promise.resolve({ items: [], total: project === 'project-1' ? 60 : 3 } as never))
+    await arrive()
+    fireEvent.click(await screen.findByRole('button', { name: /^Unconfirmed automation retirements/ }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Unconfirmed retirements pages' })).getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(orphans).toHaveBeenLastCalledWith('project-1', { page: 2, size: 25 }))
+    switchTo('project-2')
+    await waitFor(() => expect(orphans).toHaveBeenLastCalledWith('project-2', { page: 1, size: 25 }))
+  })
+})
+
+describe('another project is chosen while Approvals, the Audit log or Strategy is open', () => {
+  it('the strategy form, whose text describes the first project, is closed', async () => {
+    mount('?tab=strategy')
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Generate Strategy' }))[0])
+    fireEvent.change(screen.getByRole('textbox', { name: /Project Context/ }), { target: { value: 'Payments team' } })
+    switchTo('project-2')
+    await waitFor(() => expect(service.listStrategies).toHaveBeenLastCalledWith('project-2'))
+    expect(await screen.findByText('No test strategy')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: /Project Context/ })).toBeNull()
+  })
+
+  it('a review claimed in the first project is not listed in the second', async () => {
+    const waiting = { ...REFUND, status: 'review_requested' as const, allowed_actions: ['claim_review' as const] }
+    service.listCases.mockImplementation((project, params) => Promise.resolve(
+      pageOf(project === 'project-1' && params?.status === 'review_requested' ? [waiting] : []),
+    ))
+    service.transitionCase.mockResolvedValue({ ...waiting, status: 'under_review', version: 4, allowed_actions: ['approve'] })
+    mount('?tab=approvals')
+    fireEvent.click(await screen.findByRole('button', { name: 'Claim review' }))
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeInTheDocument()
+    switchTo('project-2')
+    expect(await screen.findByText('No pending reviews')).toBeInTheDocument()
+  })
+
+  it('the audit log starts at the new project\'s first page', async () => {
+    const entry = { id: 'e-1', entity_type: 'test_case', entity_id: 'c-1', action: 'updated', created_at: '2026-10-01T00:00:00Z' }
+    service.getAuditLog.mockImplementation((_project, params) => Promise.resolve(
+      { items: [entry], total: 60, page: Number(params?.page), size: 25, pages: 3 } as never,
+    ))
+    mount('?tab=audit')
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }))
+    await screen.findByText('Page 2 of 3')
+    switchTo('project-2')
+    await waitFor(() => expect(service.getAuditLog.mock.lastCall).toEqual(['project-2', { page: 1, size: 25, entity_type: undefined }]))
   })
 })

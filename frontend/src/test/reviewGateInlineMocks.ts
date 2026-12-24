@@ -39,6 +39,7 @@ export const REVIEW_PENDING_MESSAGE =
 /** `review_gate_vocab.GATED_CHANNELS`, labels included, in order. */
 export const RG_CHANNELS: GatedChannel[] = [
   { channel: 'report_pdf', label: 'PDF export of a run report' },
+  { channel: 'evidence_bundle', label: 'Evidence bundle of a run (ZIP)' },
   { channel: 'share_link_html', label: 'Shared report link (web page)' },
   { channel: 'share_link_pdf', label: 'Shared report link (PDF)' },
   { channel: 'intelligence_export', label: 'Run intelligence export (JSON)' },

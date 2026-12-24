@@ -46,6 +46,7 @@ import { useProjectStore, ALL_PROJECTS_ID } from '@/store/projectStore'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import { describeEmptyWindow, formatAgeDays } from '@/utils/emptyWindow'
 import { useSummaryReport, useSummaryReportScope } from '@/hooks/useSummaryReport'
+import { serverReason } from '@/services/apiErrors'
 import { summaryReportService } from '@/services/summaryReportService'
 import { validateEnvelopeMeta, type EnvelopeMeta } from '@/lib/viz/contracts'
 import type { SummaryReport, SummaryReportMode, SummarySuiteRow } from '@/types/summaryReport'
@@ -233,7 +234,7 @@ export default function SummaryReportPage() {
       URL.revokeObjectURL(url)
       toast.success(`Summary ${label} downloaded`)
     } catch (err: unknown) {
-      toast.error((err as Error).message || `Failed to download the ${label}`)
+      toast.error(serverReason(err) ?? `Failed to download the ${label}`)
     } finally {
       setDownloading(null)
     }
@@ -262,7 +263,7 @@ export default function SummaryReportPage() {
       URL.revokeObjectURL(url)
       toast.success('Analysis report downloaded')
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to download analysis report')
+      toast.error(serverReason(err) ?? 'Failed to download analysis report')
     } finally {
       setDownloadingReport(null)
     }

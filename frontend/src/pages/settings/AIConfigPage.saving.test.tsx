@@ -106,13 +106,28 @@ describe('Save', () => {
     expect(toast.error).toHaveBeenCalledWith('Failed to save AI configuration: Another change is being saved')
   })
 
-  // BUG: AIConfigPage.tsx:614 (and 623, 685, 694) turns an emptied number into NaN, which goes out as null, and the server
-  // ignores nulls (app_settings.py:817). The page says "saved" beside an empty box while the old limit stays in force.
-  it.fails('does not call an emptied number saved', async () => {
+  // The server ignores a null: an emptied number would leave the old one in force.
+  it('does not call an emptied number saved', async () => {
     await show()
     set('Max Tokens', '')
     await save()
     expect({ said: vi.mocked(toast.success).mock.calls.length, box: field('Max Tokens').value }).not.toEqual({ said: 1, box: '' })
+  })
+
+  it.each<[string | RegExp, string, object]>([
+    [/^Temperature/, '0.7', { llm_temperature: 0.7 }],
+    ['Max Tokens', '8192', { llm_max_tokens: 8192 }],
+    [/^Confidence Threshold/, '65', { ai_confidence_threshold: 65 }],
+    [/^Timeout/, '120', { ai_timeout_seconds: 120 }],
+  ])('sends nothing while %s is empty, and the number typed next', async (label, next, changed) => {
+    await show()
+    set(label, '')
+    await save()
+    expect(field(label)).toBeInvalid()
+    expect(service.updateAIConfig).not.toHaveBeenCalled()
+    set(label, next)
+    await save()
+    expect(service.updateAIConfig).toHaveBeenCalledWith({ ...FORM, ...changed }, undefined)
   })
 })
 

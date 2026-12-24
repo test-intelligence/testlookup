@@ -40,12 +40,19 @@ import { useActiveProjectId } from '@/hooks/useProjectScopedSWR'
  */
 export const EVER_HAD_RUN_PARAMS = ALL_TIME_PROBE
 
-export function useEverHadRun(enabled: boolean): boolean | null {
-  const projectId = useActiveProjectId()
+/** `ofProject`: the project the page is about (a suite's own); default: the active one. */
+export function useEverHadRun(enabled: boolean, ofProject?: string | null): boolean | null {
+  const activeProjectId = useActiveProjectId()
+  const projectId = ofProject ?? activeProjectId
   const [latchedFor, setLatchedFor] = useState<string | null>(null)
   const latched = projectId !== null && latchedFor === projectId
 
-  const { data, error } = useRuns(EVER_HAD_RUN_PARAMS, { ignoreGlobalRelease: true, enabled: enabled && !latched, quiet: true })
+  const { data, error } = useRuns(EVER_HAD_RUN_PARAMS, {
+    ignoreGlobalRelease: true,
+    enabled: enabled && !latched,
+    quiet: true,
+    ...(ofProject && ofProject !== activeProjectId ? { projectId: ofProject } : {}),
+  })
   const hasRun = data === undefined ? undefined : (data.items?.length ?? 0) > 0
   // Latched during render (React's "adjust state while rendering"), not in an
   // effect: the next render already has no key, so no poll is scheduled.

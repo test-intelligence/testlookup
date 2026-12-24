@@ -10,7 +10,7 @@ import {
   packSizeText,
   type CompliancePackVerification,
 } from '@/services/compliancePackService'
-import { extractErrorMessage } from '@/services/apiErrors'
+import { serverReason } from '@/services/apiErrors'
 import { usePermissions } from '@/hooks/usePermissions'
 import { formatCompactDateTime } from '@/utils/formatters'
 import PackLifecycleControls, { PackHoldChip } from './PackLifecycleControls'
@@ -99,8 +99,7 @@ export default function CompliancePackPanel({ releaseId, releaseName }: Props) {
       )
     } catch (err) {
       // D-108: the ONE toast for a refusal (the request opts out of the global one).
-      const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
-      toast.error(extractErrorMessage(detail, `Failed to generate: ${(err as Error).message}`))
+      toast.error(serverReason(err) ?? `Failed to generate: ${(err as Error).message}`)
     } finally {
       setGenerating(false)
     }
@@ -111,7 +110,7 @@ export default function CompliancePackPanel({ releaseId, releaseName }: Props) {
       const fname = `testlookup-compliance-${releaseName || releaseId}-${generatedAt.slice(0, 10)}.zip`
       await compliancePackService.download(packId, fname)
     } catch (err) {
-      toast.error(`Download failed: ${(err as Error).message}`)
+      toast.error(`Download failed: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 

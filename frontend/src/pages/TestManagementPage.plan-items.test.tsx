@@ -135,11 +135,13 @@ describe('an open plan: recording an execution', () => {
     expect(service.getPlanItems).toHaveBeenCalledWith('plan-1')
   })
 
-  // BUG: the read's error is ignored, so an outage reads as a plan nobody put a case in.
-  it.fails('a failed read of the items does not say the plan has none', async () => {
+  it('a failed read of the items does not say the plan has none', async () => {
     service.getPlanItems.mockRejectedValue(refusal(500))
     const card = await openPlan()
     expect(within(card).queryByText(/No test cases in this plan yet/)).toBeNull()
+    service.getPlanItems.mockResolvedValue([item('i-1', 'Pay by card')])
+    fireEvent.click(within(within(card).getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    expect(await within(card).findByText('Pay by card')).toBeInTheDocument()
   })
 })
 
@@ -158,6 +160,7 @@ describe('an open plan: Link Suite', () => {
       ['plan-1', { test_case_id: 'm-1' }], ['plan-1', { test_case_id: 'm-2' }], ['plan-1', { test_case_id: 'm-3' }],
     ])
     expect(toast.success).toHaveBeenCalledWith('Linked 2 test cases from "Checkout"')
+    expect(toast.error).not.toHaveBeenCalled()
     // The plan's items and its counts are read again.
     await waitFor(() => expect(service.getPlanItems).toHaveBeenCalledTimes(2))
     expect(service.listPlans).toHaveBeenCalledTimes(2)
@@ -202,9 +205,7 @@ describe('an open plan: Link Suite', () => {
     expect(within(linkForm() as HTMLElement).getByRole('combobox')).toHaveValue('Cart')
   })
 
-  // BUG: every refusal is passed over as a duplicate, whatever its status. With the server failing, the page says
-  // "Linked 1 test case" as a success and closes the form, though two cases the reader asked for were not added.
-  it.fails('cases refused for another reason than being in the plan already are reported', async () => {
+  it('cases refused for another reason than being in the plan already are reported', async () => {
     service.getSuiteCases.mockResolvedValue(suiteCases([authored('m-1'), authored('m-2'), authored('m-3')]))
     service.addPlanItem.mockResolvedValueOnce({} as TestPlanItem).mockRejectedValue(refusal(500))
     await chooseSuite()
@@ -212,6 +213,17 @@ describe('an open plan: Link Suite', () => {
     await act(async () => undefined)
     const said = [...vi.mocked(toast.error).mock.calls, ...vi.mocked(toast.success).mock.calls].map(([text]) => String(text)).join('\n')
     expect(said).toMatch(/2 .*(not|failed|could)/i)
+    expect(toast.success).toHaveBeenCalledWith('Linked 1 test case from "Checkout"')
+  })
+
+  it('when every case is refused nothing is said to be linked, and the suite can be linked again', async () => {
+    service.getSuiteCases.mockResolvedValue(suiteCases([authored('m-1')]))
+    service.addPlanItem.mockRejectedValue(refusal(500))
+    await chooseSuite()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('1 test case could not be added to the plan. Link the suite again to add what is missing.'))
+    expect(toast.success).not.toHaveBeenCalled()
+    await waitFor(() => expect(linkButton()).toBeEnabled())
+    expect(service.getPlanItems).toHaveBeenCalledTimes(1)
   })
 
   it('a failed list of suites says so and leaves nothing to link', async () => {

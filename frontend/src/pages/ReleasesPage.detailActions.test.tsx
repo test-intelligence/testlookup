@@ -14,6 +14,7 @@ import { releasesService } from '@/services/releasesService'
 import { runsService } from '@/services/runsService'
 import { useAuthStore } from '@/store/authStore'
 import { useProjectStore } from '@/store/projectStore'
+import { useReleaseStore } from '@/store/releaseStore'
 import type { LinkedRun, ReleaseDetail, ReleasePhase } from '@/types/releases'
 import ReleasesPage from './ReleasesPage'
 
@@ -47,6 +48,7 @@ let stored: ReleaseDetail
 const change = (over: Partial<ReleaseDetail>) => { stored = { ...stored, ...over } }
 
 const initial = useProjectStore.getState()
+const initialRelease = useReleaseStore.getState()
 beforeEach(() => {
   vi.resetAllMocks()
   const project = { id: 'proj-1', name: 'Project One' }
@@ -68,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   useAuthStore.setState({ user: null })
   useProjectStore.setState(initial)
+  useReleaseStore.setState(initialRelease)
 })
 
 /** The release's own page, once its detail is there. */
@@ -362,12 +365,18 @@ it.each([['its own page', `/releases/${A}`], ['the pane', `/releases?open=${A}`]
   await waitFor(() => expect(panel.getByRole('button', { name: 'Evaluate gate' })).toBeEnabled())
 })
 
-// BUG: ReleasesPage.tsx:337: the form lists the runs of the project in the top bar, not of the release's project. A release opened by a
-// link into another project offers runs the server then refuses ("Failed to link run").
-it.fails('Link Run offers the runs of the release’s own project', async () => {
+it('Link Run offers the runs of the release’s own project', async () => {
   change({ project_id: 'proj-9' })
   await open()
   click('Link Run')
   await screen.findByRole('option', { name: /^#7/ })
   expect(vi.mocked(runsService.list).mock.lastCall?.[0]).toBe('proj-9')
+})
+
+it('Link Run offers every run of the project, not only those of the release picked in the top bar', async () => {
+  useReleaseStore.setState({ activeReleaseId: A, scopedProjectId: 'proj-1' })
+  await open()
+  click('Link Run')
+  await screen.findByRole('option', { name: /^#7/ })
+  expect(vi.mocked(runsService.list).mock.lastCall).toEqual(['proj-1', {}])
 })

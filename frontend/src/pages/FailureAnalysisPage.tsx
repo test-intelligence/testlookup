@@ -71,6 +71,7 @@ import {
 import toast from 'react-hot-toast'
 import { clsx } from 'clsx'
 import CreateJiraIssueModal, { jiraUnavailableCopy } from '@/components/defects/CreateJiraIssueModal'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import PageShell from '@/components/layout/PageShell'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
@@ -137,13 +138,15 @@ import {
   type FailureCategoryKey,
 } from '@/components/charts/failureTaxonomy'
 import type { PatternDecal } from '@/components/charts/patterns'
-import { utcDayIso } from '@/utils/calendarDay'
+import { shiftDayIso, utcDayIso } from '@/utils/calendarDay'
 import GaugeBar from '@/components/charts/GaugeBar'
 import { useContainerWidth } from '@/components/charts/chartLayout'
 import DayStrip from '@/components/charts/DayStrip'
 import { countTones, dayWindow, type DayStripCell } from '@/components/charts/dayStrip.model'
 import { csvBlob, csvCell } from '@/lib/viz/csv'
 import { downloadBlob } from '@/utils/download'
+import { describeLoadError } from '@/utils/loadError'
+import { appMutate } from '@/utils/swrCacheMutate'
 import LazySection from '@/components/reports/catalogue/LazySection'
 import SavedViewsMenu from '@/components/reports/SavedViewsMenu'
 import { useReportViewsMenu } from '@/components/reports/useReportViewsMenu'
@@ -822,6 +825,10 @@ const NOT_A_FLAKE =
 
 /** W27 PAN-04: the page's own actions, one open at a time in a section under the header. */
 type PageSection = 'correct' | 'hints' | 'classify'
+
+/** The reads that show a failure's category: asked again once a person changed one. */
+const CATEGORY_READS: readonly unknown[] = ['analytics-categories', 'analytics-top-failing', 'failure-groups']
+const refreshCategories = () => appMutate((key: unknown) => Array.isArray(key) && CATEGORY_READS.includes(key[0]))
 
 interface RowActionHandlers {
   onMute: (row: FailingRow) => void
@@ -1749,14 +1756,15 @@ function FailureCategoryCard({ categories, totalFailures, uncategorizedPct, onCo
 // metric rows (failures, total runs, pass rate), no charts. The label on
 // each delta is colourised the way a triager would expect — fewer failures
 // = green, more failures = red; pass rate inverted.
-type ComparisonStats = { failed: number; total: number; passRate: number; days: number }
+/** `days`: those with runs; no pass rate where nothing passed or failed. */
+type ComparisonStats = { failed: number; total: number; passRate: number | null; days: number }
 
 function ComparisonStrip({
   current, prior, windowDays, suiteName,
 }: { current: ComparisonStats; prior: ComparisonStats; windowDays: number; suiteName?: string | null }) {
   const failedDelta = current.failed - prior.failed
   const totalDelta  = current.total  - prior.total
-  const rateDelta   = current.passRate - prior.passRate
+  const rateDelta   = current.passRate === null || prior.passRate === null ? null : current.passRate - prior.passRate
 
   // ``deltaColour`` returns CSS values rather than Tailwind classes so the
   // direction-vs-good logic stays explicit at each call site — a higher
@@ -1766,8 +1774,8 @@ function ComparisonStrip({
   const NEUTRAL = 'var(--color-text-muted)'
   const colourForFailureDelta = (delta: number): string =>
     delta === 0 ? NEUTRAL : (delta > 0 ? RED : GREEN)
-  const colourForRateDelta = (delta: number): string =>
-    Math.abs(delta) < 0.01 ? NEUTRAL : (delta > 0 ? GREEN : RED)
+  const colourForRateDelta = (delta: number | null): string =>
+    delta === null || Math.abs(delta) < 0.01 ? NEUTRAL : (delta > 0 ? GREEN : RED)
 
   // Days of actual data behind each half. The backend returns one
   // trend point per day-with-runs, so a sparse project (only 2 days
@@ -1792,11 +1800,11 @@ function ComparisonStrip({
           {suiteName ? (
             <>
               Filtered to suite <code className="font-mono text-2xs bg-[var(--color-bg-secondary)] border border-[var(--color-border)] px-1 py-px rounded-sm">{suiteName}</code>.
-              {' '}Aggregated from daily trends; prior window = the {prior.days} day{prior.days === 1 ? '' : 's'} immediately before this window.
+              {' '}Aggregated from daily trends; prior window = the {windowDays} day{windowDays === 1 ? '' : 's'} immediately before this window.
             </>
           ) : (
             <>
-              Aggregated from daily trends. Prior window = the {prior.days} day{prior.days === 1 ? '' : 's'} immediately before this window.
+              Aggregated from daily trends. Prior window = the {windowDays} day{windowDays === 1 ? '' : 's'} immediately before this window.
             </>
           )}
         </p>
@@ -1835,23 +1843,25 @@ function ComparisonCell({
   label, current, prior, delta, deltaColor, formatter,
 }: {
   label: string
-  current: number
-  prior: number
-  delta: number
+  /** null: there is none (a pass rate of no runs). */
+  current: number | null
+  prior: number | null
+  delta: number | null
   deltaColor: string
   formatter: (n: number) => string
 }) {
-  const arrow = delta === 0 ? '—' : (delta > 0 ? '↑' : '↓')
+  const show = (n: number | null) => (n === null ? '—' : formatter(n))
+  const arrow = !delta ? '—' : (delta > 0 ? '↑' : '↓')
   // The KPI tile's in-panel size (W29b UIX-09: MetricCard sm, 18 px value); the change against the prior window
   // is its caption, in the direction's colour.
   return (
     <MetricCard
       size="sm"
       title={label}
-      metric={{ value: formatter(current) }}
+      metric={{ value: show(current) }}
       caption={
         <span style={{ color: deltaColor }}>
-          {arrow} {formatter(Math.abs(delta))} <span className="text-[var(--color-text-muted)]">vs prior {formatter(prior)}</span>
+          {delta !== null && <>{arrow} {formatter(Math.abs(delta))} </>}<span className="text-[var(--color-text-muted)]">vs prior {show(prior)}</span>
         </span>
       }
     />
@@ -2176,9 +2186,10 @@ export default function FailureAnalysisPage() {
   const [comparing, setComparing] = useState(false)
 
   const { data: flakyData,    isLoading: flakyLoading    } = useFlakyTests(days, suiteFilter)
-  const { data: categoryData, isLoading: categoryLoading } = useFailureCategories(days, suiteFilter)
-  const { data: topData,      isLoading: topLoading      } = useTopFailing(days, suiteFilter)
-  const { data: trendsData,   isLoading: trendsLoading   } = useTrendData(days, suiteFilter)
+  const { data: categoryData, isLoading: categoryLoading, error: categoryError, mutate: retryCategories } = useFailureCategories(days, suiteFilter)
+  const { data: topData,      isLoading: topLoading,      error: topError,      mutate: retryTop        } = useTopFailing(days, suiteFilter)
+  const { data: trendsData,   isLoading: trendsLoading,   error: trendsError,   mutate: retryTrends     } = useTrendData(days, suiteFilter)
+  const categoriesUnread = Boolean(categoryError) && !categoryData
   // W07 FAIL-02: the measured time to fix (its own tile; the page never waits for it).
   const timeToFix = useTimeToFix(days, suiteFilter)
   // Double-window trend used for prior-vs-current delta computation.
@@ -2188,7 +2199,7 @@ export default function FailureAnalysisPage() {
   // ``days * 2`` and fetches the extended window, which we split into
   // halves to derive the prior-window stats.
   const compareDays = comparing ? days * 2 : days
-  const { data: compareTrendsData, isLoading: compareLoading } = useTrendData(
+  const { data: compareTrendsData, isLoading: compareLoading, error: compareError, mutate: retryCompare } = useTrendData(
     compareDays, suiteFilter,
   )
   // The most recent failing run: its suite is a banner fact. The Suspects
@@ -2239,23 +2250,24 @@ export default function FailureAnalysisPage() {
       (a, b) => a.date.localeCompare(b.date),
     )
     if (points.length < 2) return null
-    // Cut at the midpoint so prior == older half, current == newer half.
-    // Odd counts give the extra day to the current window — feels more
-    // honest when the user is looking at "is it getting worse right now".
-    const mid = Math.floor(points.length / 2)
-    const prior   = points.slice(0, mid)
-    const current = points.slice(mid)
+    // Sparse series contain only days with runs, so splitting by row count can
+    // put days of this window in the prior one. Partition by the UTC calendar
+    // boundary the API promises instead (as /coverage does).
+    const currentStart = shiftDayIso(utcDayIso(), -(days - 1))
+    const priorStart = shiftDayIso(currentStart, -days)
+    const prior   = points.filter(point => point.date >= priorStart && point.date < currentStart)
+    const current = points.filter(point => point.date >= currentStart)
     const summarise = (pts: TrendPoint[]) => {
       const failed = pts.reduce((s, p) => s + (p.failed || 0), 0)
       const passed = pts.reduce((s, p) => s + (p.passed || 0), 0)
       const broken = pts.reduce((s, p) => s + (p.broken || 0), 0)
       const total  = pts.reduce((s, p) => s + (p.total ?? (p.passed + p.failed + p.skipped + p.broken)), 0)
       const denom  = passed + failed + broken
-      const passRate = denom > 0 ? (passed / denom) * 100 : 0
+      const passRate = denom > 0 ? (passed / denom) * 100 : null
       return { failed, total, passRate, days: pts.length }
     }
     return { prior: summarise(prior), current: summarise(current) }
-  }, [comparing, compareTrendsData])
+  }, [comparing, compareTrendsData, days])
 
   const model = useMemo(
     () => computeStabilityModel({
@@ -2482,6 +2494,7 @@ export default function FailureAnalysisPage() {
           : 'No uncategorised failures in this window.',
       )
       closePageSection('classify')
+      void refreshCategories()
     } catch (err: unknown) {
       const detail =
         serverReason(err) ??
@@ -2505,6 +2518,31 @@ export default function FailureAnalysisPage() {
 
   if (isLoading && trend.length === 0 && model.totalRuns === 0) {
     return <div className="flex items-center justify-center h-64"><LoadingSpinner size="lg" /></div>
+  }
+
+  // Unread, the failing tests or the runs would count as none: "every recent run passed".
+  const unread = (!topData && topError) || (!trendsData && trendsError)
+  if (unread) {
+    return (
+      <PageShell className="space-y-4">
+        <PageHeader
+          compact
+          title="Failure Analysis"
+          helpTopic={HELP_TOPIC}
+          actions={
+            <>
+              <WindowPicker options={WINDOWS} />
+              <SuiteFilterSelect value={selectedSuite} onChange={setSelectedSuite} options={suiteOptions} allLabel="All suites" />
+            </>
+          }
+        />
+        <DataUnavailable
+          error={unread}
+          onRetry={() => { void retryTop(); void retryTrends() }}
+          testId="failures-data-unavailable"
+        />
+      </PageShell>
+    )
   }
 
   const refreshedAt = fetchedAt ? shortAgo(fetchedAt) : 'just now'
@@ -2607,6 +2645,7 @@ export default function FailureAnalysisPage() {
           fingerprint={actionTarget.test_fingerprint}
           testName={actionTarget.test_name}
           onClose={() => closePageSection('correct')}
+          onSaved={() => void refreshCategories()}
           slot={pageSlot}
         />
       )}
@@ -2681,7 +2720,7 @@ export default function FailureAnalysisPage() {
         <KpiStrip>
           {[
             <MetricCard key="repeat" title="Repeat failures" metric={{ value: model.repeatCount }} />,
-            <MetricCard key="flaky" title="Flaky tests" metric={{ value: model.flakyCount }} />,
+            <MetricCard key="flaky" title="Flaky tests" metric={{ value: flakyData ? model.flakyCount : '—' }} />,
             <MetricCard
               key="uncategorized"
               title="Uncategorized"
@@ -2717,7 +2756,14 @@ export default function FailureAnalysisPage() {
             <div className="px-4 py-3.5 text-sm text-[var(--color-text-muted)]">
               {compareLoading
                 ? 'Loading prior-window data…'
-                : 'Not enough trend data to compare against the prior window yet.'}
+                : compareError && !compareTrendsData
+                  ? (
+                    <span role="alert">
+                      {describeLoadError(compareError).message}{' '}
+                      <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+                    </span>
+                  )
+                  : 'Not enough trend data to compare against the prior window yet.'}
             </div>
           </Panel>
         )
@@ -2751,7 +2797,10 @@ export default function FailureAnalysisPage() {
                 </Suspense>
               </SectionErrorBoundary>
             )}
-            {tab === 'categories' && (
+            {tab === 'categories' && categoriesUnread && (
+              <DataUnavailable error={categoryError} onRetry={() => void retryCategories()} testId="categories-unavailable" />
+            )}
+            {tab === 'categories' && !categoriesUnread && (
               <>
                 <KindFilterChips byKind={byKind} value={kindFilter} onChange={setKindFilter} />
                 <FailureCategoryCard

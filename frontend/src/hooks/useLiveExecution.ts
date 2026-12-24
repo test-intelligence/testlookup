@@ -167,7 +167,7 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
   // sessions" and then filled in the completed ones. Never reset, so changing
   // the window does not flash the spinner.
   const [polledOnce, setPolledOnce] = useState(false)
-  const { mutate } = useSWR(
+  const { data, error, mutate } = useSWR(
     // `keyPart`: one suite stays the scalar key it always was; several enter
     // as one sorted joined string, never an array rebuilt per render.
     ['live-active', projectId, keyPart(suiteName), days],
@@ -175,6 +175,8 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
     {
       refreshInterval: wsStatus === 'open' ? 10_000 : 5_000,
       revalidateOnFocus: false,
+      // Always a new request: SWR calls `onSuccess`, which fills the page, for none it shares.
+      dedupingInterval: 0,
       onError: () => {
         if (mountedRef.current) setPolledOnce(true)
       },
@@ -214,6 +216,15 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
       },
     },
   )
+
+  // What is held belongs to one project: another one starts empty, and loading.
+  const [heldFor, setHeldFor] = useState(projectId)
+  if (heldFor !== projectId) {
+    setHeldFor(projectId)
+    setSessions([])
+    setRecentEvents([])
+    setPolledOnce(false)
+  }
 
   // ── WebSocket message handler ───────────────────────────────────────────
   const handleWsMessage = useCallback((msg: Record<string, unknown>) => {
@@ -298,8 +309,9 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
     wsRef.current = ws
     setWsStatus('connecting')
 
+    // A socket that was left (page or project) can still report: only the current one is heard.
     ws.onopen = () => {
-      if (!mountedRef.current) return
+      if (wsRef.current !== ws) return
       setWsStatus('open')
       // Send JWT for auth after connection — always pull the freshest token.
       // `protocol` asks for paced `live_batch` frames; an older server ignores it.
@@ -312,7 +324,7 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
     }
 
     ws.onmessage = (evt) => {
-      if (!mountedRef.current) return
+      if (wsRef.current !== ws) return
       try {
         const msg = JSON.parse(evt.data) as Record<string, unknown>
         handleWsMessage(msg)
@@ -320,11 +332,11 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
     }
 
     ws.onerror = () => {
-      if (mountedRef.current) setWsStatus('error')
+      if (wsRef.current === ws) setWsStatus('error')
     }
 
     ws.onclose = () => {
-      if (!mountedRef.current) return
+      if (wsRef.current !== ws) return
       setWsStatus('closed')
       // Reconnect after 5s (auth token will be re-read from tokenRef on the next open).
       // Go through connectRef so we always invoke the latest `connect` and avoid
@@ -376,6 +388,8 @@ export function useLiveExecution(projectId?: string, suiteName?: ScopeValue, day
     stats,
     // D-94: loading until the first poll answers (or fails), see `polledOnce`.
     isLoading: !polledOnce,
+    /** Why the sessions of this project, suite and window are not known; none once a read succeeded. */
+    loadError: data === undefined ? error : undefined,
     mutate,
   }
 

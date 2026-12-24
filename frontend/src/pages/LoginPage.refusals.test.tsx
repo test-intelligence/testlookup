@@ -96,18 +96,22 @@ describe('the password step', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  // BUG: LoginPage.tsx:202: any failure the page does not know falls through to "Invalid username or password", so an outage sends the
-  // user off to reset a password that was right (the page's own comment says it must not).
-  it.fails.each([['does not answer', new Error('Network Error')], ['answers 502', httpError(502)]])('a server that %s is not called a wrong password', async (_label, error) => {
+  it.each([
+    ['does not answer', new Error('Network Error'), 'The server did not answer, so your password was not checked. Check your connection and try again.'],
+    ['answers 502', httpError(502), 'The server could not check your password. This is a problem on our side. Try again shortly.'],
+    ['refuses the request itself', httpError(400, 'The name is too long.'), 'The name is too long.'],
+  ])('a server that %s is not called a wrong password', async (_label, error, notice) => {
     login.mockRejectedValue(error)
     show()
     signIn()
     await screen.findByRole('button', { name: 'Log In' })
     expect(toast.error).not.toHaveBeenCalledWith('Invalid username or password')
+    expect(await screen.findByRole('alert')).toHaveTextContent(notice)
+    expect(toast.error).toHaveBeenCalledWith('Sign-in unavailable right now')
   })
 
-  // BUG: LoginPage.tsx:188-194: the per-name limit (auth.py enforce_login_name_limit) sends Retry-After too, which the page reads as a lock.
-  it.fails('too many attempts for one name is not called a locked account', async () => {
+  // The per-name limit sends Retry-After, as a lock does.
+  it('too many attempts for one name is not called a locked account', async () => {
     login.mockRejectedValue(httpError(429, 'Too many sign-in attempts for this account name. Wait a minute and try again.', { 'retry-after': '60' }))
     show()
     signIn()

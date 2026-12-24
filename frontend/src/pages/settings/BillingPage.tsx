@@ -20,6 +20,7 @@ import {
   type UsageStatus,
 } from '@/services/llmBudgetService'
 import { usePermissions } from '@/hooks/usePermissions'
+import { serverReason } from '@/services/apiErrors'
 import { formatDayIso, shiftDayIso } from '@/utils/calendarDay'
 import { formatNumber } from '@/utils/formatters'
 import { helpTopicParam } from '@/components/help/helpTopics'
@@ -378,7 +379,7 @@ function QuotaEditor({
       toast.success('Quota saved')
       await onSaved()
     } catch (err) {
-      toast.error(`Failed to save: ${(err as Error).message}`)
+      toast.error(`Failed to save: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 

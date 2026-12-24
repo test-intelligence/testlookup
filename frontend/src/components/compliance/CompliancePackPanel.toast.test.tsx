@@ -28,7 +28,9 @@ const REFUSAL = 'Release has no recorded release gate decision — evaluate the 
 
 function refuse(status: number, detail: unknown) {
   api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
-    const response = { status, statusText: 'Conflict', data: { detail }, headers: {}, config } as AxiosResponse
+    // A request for a file gets the refusal as a file too.
+    const data = config.responseType === 'blob' ? new Blob([JSON.stringify({ detail })]) : { detail }
+    const response = { status, statusText: 'Conflict', data, headers: {}, config } as AxiosResponse
     throw new AxiosError(`Request failed with status code ${status}`, 'ERR_BAD_RESPONSE', config, {}, response)
   }
 }
@@ -66,7 +68,7 @@ describe('CompliancePackPanel toasts each failure once (D-108)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /ZIP/ }))
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1))
-    expect(String(toastError.mock.calls[0][0])).toMatch(/^Download failed/)
+    expect(toastError).toHaveBeenCalledWith('Download failed: storage unavailable')
 
     fireEvent.click(screen.getByRole('button', { name: /Public key/ }))
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2))

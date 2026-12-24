@@ -116,3 +116,29 @@ describe('useLiveExecution — the socket bootstrap (D-94)', () => {
     expect(result.current.isLoading).toBe(false)
   })
 })
+
+describe('useLiveExecution — a socket that was left', () => {
+  it('changes nothing with what it still reports once another project is open', () => {
+    vi.useFakeTimers()
+    try {
+      const { result, rerender } = renderHook(({ id }) => useLiveExecution(id), { initialProps: { id: PROJECT } })
+      const [left] = FakeWebSocket.instances
+      rerender({ id: 'zz-project-next' })
+      const [, next] = FakeWebSocket.instances
+
+      act(() => left.open())
+      expect(result.current.wsStatus, 'the new one is not open yet').toBe('connecting')
+      act(() => next.open())
+      act(() => left.deliver({ type: 'initial_state', sequence_id: '1-0', sessions: [session({ run_id: 'of-the-old-project', status: 'running' })] }))
+      expect(result.current.sessions).toEqual([])
+      act(() => left.onerror?.())
+      expect(result.current.wsStatus).toBe('open')
+      act(() => left.onclose?.())
+      expect(result.current.wsStatus).toBe('open')
+      act(() => vi.advanceTimersByTime(10_000))
+      expect(FakeWebSocket.instances, 'nothing connects again').toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

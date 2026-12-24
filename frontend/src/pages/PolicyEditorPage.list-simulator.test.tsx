@@ -99,12 +99,15 @@ describe('PolicyEditorPage: the list', () => {
     expect(screen.queryByText(/No active policy/)).toBeNull()
   })
 
-  // BUG (small): under "Could not load policies" the page also says none are configured and asks for one to be made.
-  it.fails('a list that could not be read is not called empty', async () => {
+  it('a list that could not be read is not called empty', async () => {
     vi.mocked(listPolicies).mockRejectedValue(new Error('503'))
     open()
     await screen.findByText('Could not load policies')
     expect(screen.queryByText(/No policies configured/)).toBeNull()
+    vi.mocked(listPolicies).mockResolvedValue([])
+    press('Retry')
+    expect(await screen.findByText(/No policies configured/)).toBeInTheDocument()
+    expect(screen.queryByText('Could not load policies')).toBeNull()
   })
 })
 

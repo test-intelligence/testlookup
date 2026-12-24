@@ -61,15 +61,14 @@ function signIn(role: string) {
   act(() => useAuthStore.setState({ user }))
 }
 
-function renderTab(projectId: string | null = 'project-1') {
-  return render(
-    <MemoryRouter initialEntries={['/test-management']}>
-      <Routes>
-        <Route path="/test-management" element={<TestCasesTab projectId={projectId} lifecycleV2 />} />
-      </Routes>
-    </MemoryRouter>,
-  )
-}
+const tabOf = (projectId: string | null) => (
+  <MemoryRouter initialEntries={['/test-management']}>
+    <Routes>
+      <Route path="/test-management" element={<TestCasesTab followAiTask={vi.fn()} projectId={projectId} lifecycleV2 />} />
+    </Routes>
+  </MemoryRouter>
+)
+const renderTab = (projectId: string | null = 'project-1') => render(tabOf(projectId))
 
 const importButton = () => screen.queryByRole('button', { name: 'Import' })
 const section = () => screen.queryByRole('region', { name: 'Import test cases' })
@@ -142,5 +141,19 @@ describe('/test-management Cases: Import (W13 TCL-04)', () => {
     await waitFor(() => expect(testLibraryService.importCases).toHaveBeenCalledWith('project-1', expect.any(File), false))
     await waitFor(() => expect(mutateCases).toHaveBeenCalled())
     expect(mutateHealth).toHaveBeenCalled()
+  })
+
+  it('a file checked against one project cannot be imported into the next one unchecked', async () => {
+    signIn('TESTER')
+    vi.mocked(testLibraryService.importCases).mockImplementation(async (_p, _f, dryRun) => answer(dryRun))
+    const view = renderTab()
+    fireEvent.click(importButton() as HTMLElement)
+    const input = section()?.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['Title\nImported case\n'], 'cases.csv', { type: 'text/csv' })] } })
+    await screen.findByRole('button', { name: 'Import 1 case' })
+    view.rerender(tabOf('project-2'))
+    expect(section()).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Import 1 case' })).toBeNull()
+    expect(section()?.querySelector('[data-import-preview]')).toBeNull()
   })
 })

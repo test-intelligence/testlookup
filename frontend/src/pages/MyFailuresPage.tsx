@@ -146,13 +146,17 @@ export default function MyFailuresPage() {
   const canSeeTeam = isQaLead
   const effectiveScope: 'mine' | 'team' = canSeeTeam ? (scopeChoice ?? 'team') : 'mine'
 
-  // The page number belongs to one (window, scope): changing either starts
-  // again at page 1. Derived rather than reset in an effect.
-  const [paging, setPaging] = useState({ days, scope: effectiveScope, page: 1 })
-  const page = paging.days === days && paging.scope === effectiveScope ? paging.page : 1
-  const setPage = (next: number) => setPaging({ days, scope: effectiveScope, page: next })
+  // The page number belongs to one (project, window, scope): changing any of
+  // them starts again at page 1. Derived rather than reset in an effect.
+  const listKey = `${activeProjectId}:${days}:${effectiveScope}`
+  const [paging, setPaging] = useState({ listKey, page: 1 })
+  const page = paging.listKey === listKey ? paging.page : 1
+  const setPage = (next: number) => setPaging({ listKey, page: next })
 
-  const { data, isLoading, error } = useMyFailures({ days, page, size, scope: effectiveScope })
+  const { data, isLoading, error } = useMyFailures({ days, page, size, scope: effectiveScope }, (answer) => {
+    // The page asked for has emptied: show the page that is the last one now.
+    if (page > Math.max(1, answer.pages)) setPage(Math.max(1, answer.pages))
+  })
 
   // D-37: the sidebar badge counts your failures in EVERY project; this list
   // counts one. Asked over this page's window (not the badge's fixed 30 days)

@@ -162,14 +162,22 @@ describe('DefectPromotionModal: while it is sent and afterwards', () => {
     expect(screen.getByText('Defect promoted successfully')).toBeInTheDocument()
   })
 
-  // BUG: the form prints axios's own message ("Request failed with status code 404"), not the server's sentence. For a
-  // 404 (the run was analysed again and the cluster is gone) nothing else says it: the shared toast leaves 404 out.
-  it.fails('a refusal says what the server said', async () => {
+  // For a 404 (the run was analysed again and the cluster is gone) nothing else says it: the shared toast leaves 404 out.
+  it('a refusal says what the server said', async () => {
     service.promote.mockRejectedValueOnce(refused(404, 'Cluster c-1 not found for run r-1'))
     await openDrafted()
     fireEvent.click(promote())
     await waitFor(() => expect(promote()).toBeEnabled())
     expect(screen.getByText(/Cluster c-1 not found for run r-1/)).toBeInTheDocument()
+  })
+
+  it('a cluster that already has an open defect is refused in the form, which stays', async () => {
+    service.promote.mockRejectedValueOnce(refused(409, 'An open defect already covers this cluster.'))
+    await openDrafted()
+    fireEvent.click(promote())
+    expect(await screen.findByText('An open defect already covers this cluster.')).toBeInTheDocument()
+    expect(field(/^Title/)).toHaveValue('NPE in checkout')
+    expect(onSuccess).not.toHaveBeenCalled()
   })
 })
 
@@ -178,20 +186,39 @@ describe('DefectPromotionModal: typing while the draft is on its way', () => {
   /** Whether the title that was typed is taken away once the draft is in. */
   const replaced = () => waitFor(() => expect(field(/^Title/)).not.toHaveValue(TYPED), { timeout: 2000 }).then(() => true, () => false)
 
-  // BUG: the form is open while the server (an LLM, on every read) writes the draft, and a draft that arrives replaces
-  // all six fields: what was typed in those seconds is lost.
-  it.fails('what was typed first is kept', async () => {
+  // The form is open while the server (an LLM, on every read) writes the draft.
+  it('what was typed first is kept', async () => {
     let answer: () => void = () => undefined
     service.getCandidate.mockReturnValue(new Promise((done) => { answer = () => done(draft()) }))
     open()
     type(/^Title/, TYPED)
     await act(async () => answer())
     expect(await replaced()).toBe(false)
+    // The rest comes from the draft.
+    expect(field('Component')).toHaveValue('checkout')
+    expect(field('Description')).toHaveValue('What failed…')
   })
 
-  // BUG (the same): a form that is opened again shows the first draft at once and asks for another behind it, and that
-  // one, in other words, replaces what was typed meanwhile. Nothing on the screen says it is coming.
-  it.fails('what was typed after reopening is kept', async () => {
+  it('every field that was filled in first is kept, the severity too', async () => {
+    let answer: () => void = () => undefined
+    service.getCandidate.mockReturnValue(new Promise((done) => { answer = () => done(draft()) }))
+    open()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Severity' })).getByRole('button', { name: 'HIGH' }))
+    type('Component', 'cart')
+    type('Owner Team', 'web')
+    type(/^Labels/, 'gift-card')
+    type('Description', 'Steps')
+    await act(async () => answer())
+    await waitFor(() => expect(field(/^Title/)).toHaveValue('NPE in checkout'))
+    fireEvent.click(promote())
+    await screen.findByText('Defect promoted successfully')
+    expect(service.promote.mock.calls[0][2]).toMatchObject({
+      title: 'NPE in checkout', severity: 'HIGH', component: 'cart', owner_team: 'web', labels: ['gift-card'], description: 'Steps',
+    })
+  })
+
+  // A form that is opened again shows the first draft at once and asks for another behind it, in other words.
+  it('what was typed after reopening is kept', async () => {
     await openDrafted()
     service.getCandidate.mockResolvedValue(draft({ title: 'Null pointer in the checkout' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

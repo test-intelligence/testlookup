@@ -21,6 +21,9 @@ const stored = (over: Partial<GitHubIntegrationRead> = {}): GitHubIntegrationRea
   created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', ...over,
 })
 const notFound = { response: { status: 404 } }
+/** What axios rejects with: its own message, and the server's sentence in the body. */
+const refused = (status: number, detail: string) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: { detail } } })
 
 const initialProject = useProjectStore.getState().activeProjectId
 beforeEach(() => {
@@ -47,11 +50,16 @@ describe('GitHubIntegrationPage: loading', () => {
     expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull()
   })
 
-  it('any other failure is said', async () => {
-    service.get.mockRejectedValue({ response: { status: 500 } })
+  it('any other failure is said, instead of an empty form that Save would store; Retry reads it', async () => {
+    service.get.mockRejectedValueOnce({ response: { status: 500 } })
     show()
-    await owner()
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 500')
     expect(toast.error).toHaveBeenCalledWith('Could not load GitHub integration')
+    expect(screen.queryByLabelText('Owner / Organization')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    click('Retry')
+    expect(await owner()).toHaveValue('acme')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('shows why the last post failed and that a token is stored', async () => {
@@ -119,6 +127,17 @@ describe('GitHubIntegrationPage: actions', () => {
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeEnabled()
   })
 
+  it.each([
+    { what: 'save', says: 'Failed to save', send: () => { service.upsert.mockRejectedValue(refused(409, 'Another project posts to acme/web.')); click('Save') } },
+    { what: 'test', says: 'Test failed', send: () => { service.test.mockRejectedValue(refused(409, 'Another project posts to acme/web.')); click('Test connection') } },
+    { what: 'removal', says: 'Failed to remove', send: () => { service.remove.mockRejectedValue(refused(409, 'Another project posts to acme/web.')); click('Remove'); click('Delete') } },
+  ])('a refused $what says what the server said, not the status code', async ({ says, send }) => {
+    show()
+    await owner()
+    send()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(`${says}: Another project posts to acme/web.`))
+  })
+
   it('a failed removal keeps the integration', async () => {
     service.remove.mockRejectedValue(new Error('500'))
     show()
@@ -139,8 +158,7 @@ describe('GitHubIntegrationPage: switching project', () => {
     await waitFor(async () => expect(await owner()).toHaveValue('other'))
   })
 
-  // BUG: a 404 clears `existing` but not the form, so Save would point project 2 at project 1's repository.
-  it.fails('a project with no integration does not inherit the last project’s repository', async () => {
+  it('a project with no integration does not inherit the last project’s repository', async () => {
     show()
     expect(await owner()).toHaveValue('acme')
     service.get.mockRejectedValue(notFound)
@@ -148,5 +166,47 @@ describe('GitHubIntegrationPage: switching project', () => {
     await waitFor(() => expect(service.get).toHaveBeenLastCalledWith('proj-2'))
     await waitFor(() => expect(screen.queryByText('ENABLED')).toBeNull())
     expect(await owner()).toHaveValue('')
+  })
+
+  it('a typed token, a test result and a question do not follow into the next project', async () => {
+    service.test.mockResolvedValue({ success: true, message: 'Reached acme/web', repo_html_url: null } as never)
+    service.upsert.mockResolvedValue(stored({ project_id: 'proj-2' }))
+    show()
+    await owner()
+    fireEvent.change(screen.getByLabelText(/Personal Access Token/), { target: { value: 'dummy-token' } })
+    click('Test connection')
+    await screen.findByText(/Reached acme\/web/)
+    click('Remove')
+    service.get.mockResolvedValue(stored({ project_id: 'proj-2', repo_owner: 'other' }))
+    act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
+    await waitFor(async () => expect(await owner()).toHaveValue('other'))
+    expect(screen.queryByText(/Reached acme\/web/)).toBeNull()
+    expect(screen.queryByText('Delete GitHub integration for this project?')).toBeNull()
+    click('Save')
+    await waitFor(() => expect(service.upsert).toHaveBeenCalledWith('proj-2', expect.objectContaining({ repo_owner: 'other', pat: undefined })))
+  })
+
+  it('a read that fails after the switch is not said about the next project', async () => {
+    let fail: () => void = () => undefined
+    service.get.mockReturnValueOnce(new Promise((_done, refuse) => { fail = () => refuse(refused(503, 'The database is starting.')) }))
+    show()
+    act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
+    expect(await owner()).toHaveValue('acme')
+    await act(async () => fail())
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('a save that is answered after the switch does not fill the next project’s form', async () => {
+    let answer: () => void = () => undefined
+    service.upsert.mockReturnValue(new Promise((done) => { answer = () => done(stored({ enabled: false })) }))
+    show()
+    await owner()
+    click('Save')
+    service.get.mockRejectedValue(notFound)
+    act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
+    await waitFor(async () => expect(await owner()).toHaveValue(''))
+    await act(async () => answer())
+    expect(screen.queryByText('DISABLED')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
   })
 })

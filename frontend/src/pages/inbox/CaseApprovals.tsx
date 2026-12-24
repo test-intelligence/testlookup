@@ -52,11 +52,12 @@ export default function CaseApprovals() {
   const notesSlot = useInlineSlot()
 
   // A decision's returned case replaces the row at once (or drops it when it
-  // left review), so the list does not wait on the refetch to agree.
+  // left review), so the list does not wait on the refetch to agree. A list
+  // that is further than the decision (sent for review again since) is right.
   const rows: CaseQueueEntry[] = []
   for (const entry of entries) {
     const updated = overrides.get(entry.caseItem.id)
-    if (!updated) rows.push(entry)
+    if (!updated || entry.caseItem.version > updated.version) rows.push(entry)
     else if (updated.status === 'review_requested') rows.push({ caseItem: updated, source: 'requested' })
     else if (updated.status === 'under_review') rows.push({ caseItem: updated, source: 'claimed' })
   }

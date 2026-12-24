@@ -36,6 +36,11 @@ export function fmtDate(iso?: string) {
   return formatDay(iso)
 }
 
+/** A day picked in a date field: it is stored as midnight UTC, so its own date is read, never the local one. */
+export function fmtPlannedDay(iso?: string) {
+  return formatDay(iso && `${iso.slice(0, 10)}T12:00`)
+}
+
 /** A day and time, "Sep 18, 11:50" (the table stamp, W29a UIX-10); "—" when there is none. */
 export function fmtDateTime(iso?: string) {
   return formatCompactDateTime(iso)

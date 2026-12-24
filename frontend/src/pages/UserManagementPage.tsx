@@ -10,7 +10,7 @@
  * form there asks first. Project access (`ProjectMembersTab`) the same way.
  */
 import { Navigate, useLocation } from 'react-router-dom'
-import { Fragment, useEffect, useLayoutEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { Edit3, FileLock2, KeyRound, Plus, Shield, UserCheck, UserPlus, UserX } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUsersPage, refreshUsers, refreshInvitations } from '@/hooks/useUserManagement'
@@ -24,6 +24,7 @@ import {
 import { projectsService } from '@/services/projectsService'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useAuthStore } from '@/store/authStore'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import PageHeader from '@/components/ui/PageHeader'
 import Tabs, { type TabItem } from '@/components/ui/Tabs'
@@ -35,6 +36,7 @@ import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInline
 import { useSlotCloser } from '@/hooks/useSlotCloser'
 import { ProjectMembersTab } from './ProjectMembersTab'
 import { copyTextToClipboard } from '@/utils/clipboard'
+import { describeLoadError } from '@/utils/loadError'
 import { extractErrorMessage, serverReason } from '@/services/apiErrors'
 import { OneTimeLinkBox, PendingInvitationsTab } from './PendingInvitationsTab'
 import { ErasureRequestsTab } from './ErasureRequestsTab'
@@ -206,7 +208,7 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
     const id = setTimeout(() => { setQuery(search.trim()); setPage(1) }, 300)
     return () => clearTimeout(id)
   }, [search])
-  const { data: usersPage, isLoading } = useUsersPage({
+  const { data: usersPage, isLoading, error, mutate: retryUsers } = useUsersPage({
     page,
     page_size: PAGE_SIZE,
     ...(query ? { q: query } : {}),
@@ -214,8 +216,14 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
     ...(filterActive === 'all' ? {} : { is_active: filterActive === 'active' }),
   })
 
-  const filtered = Array.isArray(usersPage?.items) ? usersPage.items : []
-  const total = usersPage?.total ?? null
+  // The hook keeps the last answer: after a failed read those rows may belong to another page or filter.
+  const question = JSON.stringify([page, query, filterRole, filterActive])
+  const [answered, setAnswered] = useState('')
+  if (usersPage && !isLoading && !error && answered !== question) setAnswered(question)
+  const failed = Boolean(error) && answered !== question
+
+  const filtered = !failed && Array.isArray(usersPage?.items) ? usersPage.items : []
+  const total = failed ? null : usersPage?.total ?? null
   const firstShown = filtered.length ? (page - 1) * PAGE_SIZE + 1 : 0
   const lastShown = (page - 1) * PAGE_SIZE + filtered.length
   // Without a total (an older server) a full page means there may be more.
@@ -474,7 +482,9 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
-                  {query ? `No users match “${query}”` : 'No users found'}
+                  {failed
+                    ? <DataUnavailable error={error} onRetry={() => void retryUsers()} testId="users-unavailable" />
+                    : query ? `No users match “${query}”` : 'No users found'}
                 </td>
               </tr>
             )}
@@ -486,9 +496,11 @@ function UsersTab({ canManageUsers, isAdmin }: { canManageUsers: boolean; isAdmi
       {/* ADM-03: the pager. The count is the server's filtered total. */}
       {(page > 1 || hasNext || filtered.length > 0) && (
         <div className="flex items-center justify-end gap-3 text-xs text-[var(--color-text-muted)]" data-testid="users-pager">
-          <span>
-            {firstShown}–{lastShown}{total != null ? ` of ${total}` : ''}
-          </span>
+          {!failed && (
+            <span>
+              {firstShown}–{lastShown}{total != null ? ` of ${total}` : ''}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => rowSlot.guard(() => { rowSlot.close(); setPage((n) => Math.max(1, n - 1)) })}
@@ -531,6 +543,30 @@ function FormError({ message }: { message: string | null }) {
   )
 }
 
+// ── The projects a person can be added to ───────────────────
+
+function useProjectChoices() {
+  const [projects, setProjects] = useState<Project[]>([])
+  const [projectsError, setProjectsError] = useState<unknown>(null)
+  const loadProjects = useCallback(() => {
+    projectsService.list()
+      .then((list) => { setProjects(Array.isArray(list) ? list : []); setProjectsError(null) })
+      .catch(setProjectsError)
+  }, [])
+  useEffect(loadProjects, [loadProjects])
+  return { projects, projectsError, loadProjects }
+}
+
+/** A read inside a form that failed: what it was, why, and another try. */
+function ReadFailed({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
+  return (
+    <p role="alert" className="text-xs text-[var(--color-text-muted)] mb-3">
+      {what} could not be read. {describeLoadError(error).message}{' '}
+      <button type="button" onClick={onRetry} className="text-[var(--color-accent)] hover:underline">Retry</button>
+    </p>
+  )
+}
+
 // ── Edit User (in the page, under its row) ───────────────────
 
 function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () => void; slot?: InlineSlot }) {
@@ -545,13 +581,14 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
   const [error, setError] = useState<string | null>(null)
 
   // Project assignment
-  const [projects, setProjects] = useState<Project[]>([])
+  const { projects, projectsError, loadProjects } = useProjectChoices()
   const [assignProjectId, setAssignProjectId] = useState('')
   const [assignRole, setAssignRole] = useState<UserRole>('QA_ENGINEER')
-  const [assignedProjects, setAssignedProjects] = useState<Array<{ project_id: string; project_name: string; role: UserRole }>>([])
+  // null: not known (being read, or the read failed).
+  const [assignedProjects, setAssignedProjects] = useState<Array<{ project_id: string; project_name: string; role: UserRole }> | null>(null)
+  const [membershipsError, setMembershipsError] = useState<unknown>(null)
 
-  useEffect(() => {
-    projectsService.list().then(setProjects).catch(() => {})
+  const loadMemberships = useCallback(() => {
     // Load user's memberships in a single call (replaces N+1 per-project fetch)
     userManagementService.getUserMemberships(user.id)
       .then(memberships => setAssignedProjects(memberships.map(m => ({
@@ -559,8 +596,9 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
         project_name: m.project_name,
         role: m.role,
       }))))
-      .catch(() => {})
+      .catch(setMembershipsError)
   }, [user.id])
+  useEffect(loadMemberships, [loadMemberships])
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
@@ -604,7 +642,8 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
     try {
       await userManagementService.addProjectMember(assignProjectId, user.id, assignRole)
       const proj = projects.find(p => p.id === assignProjectId)
-      setAssignedProjects(prev => [...prev, { project_id: assignProjectId, project_name: proj?.name ?? '', role: assignRole }])
+      if (assignedProjects === null) loadMemberships()
+      setAssignedProjects(prev => prev && [...prev, { project_id: assignProjectId, project_name: proj?.name ?? '', role: assignRole }])
       setAssignProjectId('')
       toast.success('Added to project')
     } catch (err: unknown) {
@@ -616,14 +655,14 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
   async function handleRemoveFromProject(projectId: string) {
     try {
       await userManagementService.removeProjectMember(projectId, user.id)
-      setAssignedProjects(prev => prev.filter(p => p.project_id !== projectId))
+      setAssignedProjects(prev => prev && prev.filter(p => p.project_id !== projectId))
       toast.success('Removed from project')
     } catch {
       toast.error('Failed to remove from project')
     }
   }
 
-  const unassignedProjects = projects.filter(p => !assignedProjects.some(a => a.project_id === p.id))
+  const unassignedProjects = projects.filter(p => !assignedProjects?.some(a => a.project_id === p.id))
 
   return (
     <InlineFormSection
@@ -713,7 +752,11 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
           {/* Project memberships */}
           <div className="border-t border-[var(--color-border)] pt-4">
             <p className="text-sm font-medium text-[var(--color-text-secondary)] mb-2">Project Access</p>
-            {assignedProjects.length > 0 ? (
+            {assignedProjects === null ? (
+              membershipsError
+                ? <ReadFailed what="This person’s projects" error={membershipsError} onRetry={loadMemberships} />
+                : <p className="text-xs text-[var(--color-text-muted)] mb-3">Loading projects…</p>
+            ) : assignedProjects.length > 0 ? (
               <div className="space-y-1.5 mb-3">
                 {assignedProjects.map(ap => (
                   <div key={ap.project_id} className="flex items-center justify-between bg-[var(--color-bg-card)]/60 rounded px-3 py-1.5">
@@ -734,6 +777,7 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
             ) : (
               <p className="text-xs text-[var(--color-text-muted)] mb-3">Not assigned to any projects.</p>
             )}
+            {projectsError != null && <ReadFailed what="The list of projects" error={projectsError} onRetry={loadProjects} />}
             {unassignedProjects.length > 0 && (
               <div className="flex items-center gap-2">
                 <select
@@ -782,14 +826,10 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
   const [result, setResult] = useState<{ id: string; username: string; temp_password: string } | null>(null)
 
   // Project assignment after creation
-  const [projects, setProjects] = useState<Project[]>([])
+  const { projects, projectsError, loadProjects } = useProjectChoices()
   const [assignProjectId, setAssignProjectId] = useState('')
   const [assignRole, setAssignRole] = useState<UserRole>('QA_ENGINEER')
   const [assignedProjects, setAssignedProjects] = useState<string[]>([])
-
-  useEffect(() => {
-    projectsService.list().then(setProjects).catch(() => {})
-  }, [])
 
   // The temporary password is shown once, here: while it is, the slot stays dirty, so opening Invite User
   // in its place asks first instead of dropping it.
@@ -868,6 +908,7 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
                   })}
                 </div>
               )}
+              {projectsError != null && <ReadFailed what="The list of projects" error={projectsError} onRetry={loadProjects} />}
               {unassignedProjects.length > 0 && (
                 <div className="flex items-center gap-2">
                   <select
@@ -970,7 +1011,7 @@ function InviteUserModal({ onClose, slot }: { onClose: () => void; slot?: Inline
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<UserRole>('QA_ENGINEER')
   const [extras, setExtras] = useState<JobRole[]>([])
-  const [projects, setProjects] = useState<Project[]>([])
+  const { projects, projectsError, loadProjects } = useProjectChoices()
   const [projectIds, setProjectIds] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -978,10 +1019,6 @@ function InviteUserModal({ onClose, slot }: { onClose: () => void; slot?: Inline
 
   // The invitation link is shown once, here: while it is, opening Add User in its place asks first.
   useSecretHoldsSlot(slot, result !== null)
-
-  useEffect(() => {
-    projectsService.list().then((list) => setProjects(Array.isArray(list) ? list : [])).catch(() => {})
-  }, [])
 
   function toggleProject(id: string) {
     setProjectIds((prev) => (prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]))
@@ -1057,6 +1094,7 @@ function InviteUserModal({ onClose, slot }: { onClose: () => void; slot?: Inline
               </select>
             </div>
             <ExtraRolesPicker idPrefix="invite-extra" value={extras} onChange={setExtras} primary={role} />
+            {projectsError != null && <ReadFailed what="The list of projects" error={projectsError} onRetry={loadProjects} />}
             {projects.length > 0 && (
               <fieldset>
                 <legend className="block text-sm text-[var(--color-text-muted)] mb-1">Projects (optional)</legend>

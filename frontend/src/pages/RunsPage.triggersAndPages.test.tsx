@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/services/api'
 import { useAuthStore } from '@/store/authStore'
 import { useProjectStore } from '@/store/projectStore'
+import { useReleaseStore } from '@/store/releaseStore'
 import { useTimeWindowStore } from '@/store/timeWindowStore'
 import type { TestRun } from '@/types/runs'
 import RunsPage from './RunsPage'
@@ -26,7 +27,7 @@ vi.mock('@/config/refreshIntervals', () => ({ REFRESH_INTERVALS: { REALTIME: 0, 
 
 const get = vi.mocked(api.get)
 const post = vi.mocked(api.post)
-const initial = { project: useProjectStore.getState(), auth: useAuthStore.getState(), days: useTimeWindowStore.getState().days }
+const initial = { project: useProjectStore.getState(), release: useReleaseStore.getState(), auth: useAuthStore.getState(), days: useTimeWindowStore.getState().days }
 const JOB = 'b0000000-0000-4000-8000-000000000001'
 const TRIGGER = '/api/v1/agents/pipelines/bulk-trigger'
 const TOKEN = expect.stringMatching(/^[0-9a-f]{32}$/)
@@ -37,7 +38,7 @@ const run = (n: number, over: Partial<TestRun> = {}): TestRun => ({
   pass_rate: 80, created_at: new Date(Date.now() - (100 - n) * 3_600_000).toISOString(), ...over,
 }) as TestRun
 const runs = (count: number, from = 1) => Array.from({ length: count }, (_unused, i) => run(from + i)).reverse()
-/** What the server holds. */
+/** What the server holds; a release's own runs under `project/release`. */
 let server: { runs: Record<string, TestRun[]>; job: string; signatures: () => Promise<unknown> }
 
 beforeEach(() => {
@@ -48,7 +49,11 @@ beforeEach(() => {
   useTimeWindowStore.setState({ days: 30 })
   server = { runs: { p1: runs(3), p2: [] }, job: 'active', signatures: async () => ({ items: [], unavailable: [], max_ids: 50, rows_per_run_cap: 500 }) }
   get.mockImplementation(async (url: string, config) => {
-    if (url === '/api/v1/runs') { const items = server.runs[(config?.params as { project_id: string }).project_id] ?? []; return { data: { items, total: items.length, page: 1, size: 500, pages: 1 } } }
+    if (url === '/api/v1/runs') {
+      const { project_id, release_id } = config?.params as { project_id: string; release_id?: string }
+      const items = server.runs[release_id ? `${project_id}/${release_id}` : project_id] ?? []
+      return { data: { items, total: items.length, page: 1, size: 500, pages: 1 } }
+    }
     if (url.endsWith('/runs/failure-signatures')) return { data: await server.signatures() }
     if (url.endsWith('/runs/ai-verdicts')) return { data: { items: [], unavailable: [], max_ids: 25 } }
     if (url.endsWith('/runs/branches')) return { data: { items: [], total: 0 } }
@@ -58,6 +63,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   useProjectStore.setState(initial.project, true)
+  useReleaseStore.setState(initial.release, true)
   useAuthStore.setState(initial.auth, true)
   useTimeWindowStore.setState({ days: initial.days })
 })
@@ -158,17 +164,32 @@ describe('the ticked runs', () => {
     expect(ticked()).toBe('0 selected')
   })
 
-  // BUG: RunsPage.tsx:1596 (`runsFilterKey`) leaves out the project. After a switch the ticks of the first project's runs
-  // stay: the page shows the second project with nothing ticked, says "2 selected", and Bulk trigger re-runs the analysis of
-  // the first project's runs.
-  it.fails('are dropped when another project is opened', async () => {
-    server.runs.p2 = runs(2, 50)
+  it.each<[string, () => void]>([
+    ['project is opened', () => open('p2')],
+    ['release is picked', () => useReleaseStore.setState({ activeReleaseId: 'r9', scopedProjectId: 'p1' })],
+  ])('are dropped when another %s', async (_what, change) => {
+    server.runs = { ...server.runs, p2: runs(2, 50), 'p1/r9': runs(2, 50) }
     await show()
     tick('Select #main-3')
     tick('Select #main-2')
-    act(() => open('p2'))
+    act(change)
     await waitFor(() => expect(builds()).toEqual(['main-51', 'main-50']))
     expect(ticked()).toBe('0 selected')
+  })
+
+  it.each(['Bulk trigger', 'Bulk deep'])('“%s” answered after the switch leaves the new project’s ticks', async (button) => {
+    server.runs.p2 = runs(2, 50)
+    let answer: (value: unknown) => void = () => {}
+    post.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    await show()
+    tick('Select #main-3')
+    click(button)
+    act(() => open('p2'))
+    await waitFor(() => expect(builds()).toEqual(['main-51', 'main-50']))
+    tick('Select #main-51')
+    await act(async () => answer(queued(1)))
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    expect(ticked()).toBe('1 selected')
   })
 })
 
@@ -222,6 +243,32 @@ describe('Re-trigger all matching', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Re-triggered 3 matching runs'))
     expect(screen.queryByText('days must be 0 to 365')).not.toBeInTheDocument()
   })
+
+  // The server answers a token it has seen with the first batch, and queues nothing.
+  it('a question left open is not carried into another project, nor is its token', async () => {
+    server.runs.p2 = runs(2, 50)
+    post.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValueOnce(queued(2))
+    fireEvent.click((await ask()).getByRole('button', { name: 'Re-trigger' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Re-trigger failed'))
+    act(() => open('p2'))
+    await waitFor(() => expect(builds()).toEqual(['main-51', 'main-50']))
+    expect(screen.queryByTestId('runs-retrigger-confirm')).not.toBeInTheDocument()
+    menu('Re-trigger all matching (2)')
+    fireEvent.click(within(screen.getByTestId('runs-retrigger-confirm')).getByRole('button', { name: 'Re-trigger' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Re-triggered 2 matching runs'))
+    expect(post).toHaveBeenLastCalledWith(TRIGGER, { run_filter: { project_id: 'p2', days: 30 }, workflow_type: 'offline', client_token: TOKEN }, { suppressToast: true })
+    expect(sent()[1]).not.toBe(sent()[0])
+  })
+
+  it('what the server said about one project’s runs is not shown over another’s', async () => {
+    server.runs.p2 = runs(2, 50)
+    post.mockRejectedValueOnce(refused(422, 'days must be 0 to 365'))
+    fireEvent.click((await ask()).getByRole('button', { name: 'Re-trigger' }))
+    expect(await screen.findByText('days must be 0 to 365')).toBeInTheDocument()
+    act(() => open('p2'))
+    await waitFor(() => expect(builds()).toEqual(['main-51', 'main-50']))
+    expect(screen.queryByText('days must be 0 to 365')).not.toBeInTheDocument()
+  })
 })
 
 it('a cancelled bulk job brings the list up to date', async () => {
@@ -251,16 +298,36 @@ describe('the table’s pages', () => {
     expect(builds()).toHaveLength(25)
   })
 
-  // BUG: RunsPage.tsx:1596 (`runsFilterKey`) leaves out the project here too, and :1666 does not hold the page to the last one
-  // there is. From page 2 of a long list, a project with two runs reads "2 in window · showing 0 on this page" and "No runs in
-  // the window. Try a longer window or check your reporter.", with no pager to turn back.
-  it.fails('start again at the first when another project is opened', async () => {
+  it('start again at the first when another project is opened', async () => {
     server.runs = { p1: runs(30), p2: runs(2, 50) }
     await show()
     click('Next page')
     act(() => open('p2'))
     await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Runs 2 in window'))
     expect(screen.getByRole('table')).toHaveTextContent('main-51')
+  })
+
+  it('start again at the first of a project that has several pages too', async () => {
+    server.runs = { p1: runs(30), p2: runs(30, 50) }
+    await show()
+    click('Next page')
+    act(() => open('p2'))
+    await waitFor(() => expect(screen.getByRole('table')).toHaveTextContent('main-79'))
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+  })
+
+  it('go back to the last one there is when runs left the window meanwhile', async () => {
+    server.runs.p1 = runs(60)
+    post.mockImplementation(async () => { server.job = 'cancelled'; server.runs.p1 = runs(27); return { data: job() } })
+    await show(`/runs?bulk_job=${JOB}`)
+    click('Next page')
+    click('Next page')
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    click('Cancel job')
+    await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent('Runs 27 in window'))
+    expect(builds()).toEqual(['main-2', 'main-1'])
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
   })
 })
 

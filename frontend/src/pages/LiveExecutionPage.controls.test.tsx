@@ -4,6 +4,7 @@
  * is LiveExecutionPage.stream.test.tsx.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import toast from 'react-hot-toast'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,6 +21,7 @@ vi.mock('@/hooks/useEffectivePassRateBands', async () => {
 })
 vi.mock('@/hooks/useSuiteOptions', () => ({ useSuiteOptions: () => ({ options: ['Cart & Pay', 'Search'], isLoading: false }) }))
 vi.mock('@/utils/clipboard', () => ({ copyTextToClipboard: vi.fn() }))
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 
 const NOW = new Date('2026-12-24T12:00:00Z').getTime()
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString()
@@ -188,12 +190,12 @@ describe('Connect a test runner', () => {
     expect(ticked()).toBe(false)
   })
 
-  // BUG: LiveExecutionPage.tsx:242: CopyButton ignores the `false` that copyTextToClipboard answers when nothing was copied, and ticks.
-  it.fails('a copy the browser refused is not ticked', async () => {
+  it('a copy the browser refused is not ticked', async () => {
     vi.mocked(copyTextToClipboard).mockResolvedValue(false)
     show([])
     await act(async () => { fireEvent.click(copyButton()) })
     expect(copyTextToClipboard).toHaveBeenCalledTimes(1)
     expect(ticked()).toBe(false)
+    expect(toast.error).toHaveBeenCalledWith('Clipboard access denied — copy manually')
   })
 })

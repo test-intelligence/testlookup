@@ -145,6 +145,30 @@ describe('useCatalogueParams (K3)', () => {
     expect(result.current).toEqual({ days: 7 })
   })
 
+  it.each([['another project is active', 'proj-1'], ['All Projects is shown', 'all']])(
+    'a page about one project asks for that one when %s, without the release picked for the other',
+    (_when, active) => {
+      activeProjectId = active
+      releaseScope = 'R1'
+      const { result } = renderHook(() => useCatalogueParams(30, 'payments', undefined, { projectId: 'proj-9' }))
+      expect(result.current).toEqual({ project_id: 'proj-9', days: 30, suite_name: 'payments' })
+    },
+  )
+
+  it('a page that goes on to another project asks for that one', () => {
+    const { result, rerender } = renderHook(({ own }) => useCatalogueParams(30, null, undefined, { projectId: own }), {
+      initialProps: { own: 'proj-8' },
+    })
+    rerender({ own: 'proj-9' })
+    expect(result.current).toEqual({ project_id: 'proj-9', days: 30 })
+  })
+
+  it('a page about the active project keeps its release', () => {
+    releaseScope = 'R1'
+    const { result } = renderHook(() => useCatalogueParams(30, null, undefined, { projectId: 'proj-1' }))
+    expect(result.current).toEqual({ project_id: 'proj-1', days: 30, release_id: 'R1' })
+  })
+
   it('keeps its identity across renders while the scope is unchanged', () => {
     const { result, rerender } = renderHook(({ days }) => useCatalogueParams(days, ['b', 'a'], { metric: 'pass_rate' }), {
       initialProps: { days: 30 },

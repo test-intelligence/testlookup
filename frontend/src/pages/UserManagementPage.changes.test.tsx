@@ -239,13 +239,35 @@ describe('Edit user', () => {
     expect(within(form).getByText('Web')).toBeInTheDocument()
   })
 
-  // BUG: UserManagementPage.tsx:562: the failed read is swallowed, and the form then says the person has no projects (and offers to add them to
-  // the ones they are in).
-  it.fails('a failed membership read is not shown as "Not assigned to any projects."', async () => {
-    svc.getUserMemberships.mockRejectedValue(refusal())
+  it('a failed membership read is not shown as "Not assigned to any projects."', async () => {
+    svc.getUserMemberships.mockRejectedValueOnce(refusal('The members are being moved'))
     const form = await edit('ann')
     await within(form).findByRole('option', { name: 'Mobile' })
     expect(within(form).queryByText('Not assigned to any projects.')).toBeNull()
+    expect(await within(form).findByRole('alert')).toHaveTextContent('This person’s projects could not be read. The members are being moved')
+    fireEvent.click(button('Retry', form))
+    expect(await within(form).findByText('Web', { selector: 'span' })).toBeInTheDocument()
+    expect(within(form).queryByRole('alert')).toBeNull()
+  })
+
+  it('adding to a project while the person’s projects are not known reads them all again', async () => {
+    svc.getUserMemberships.mockRejectedValueOnce(refusal())
+    const form = await edit('ann')
+    await within(form).findByRole('option', { name: 'Mobile' })
+    svc.getUserMemberships.mockResolvedValue([{ project_id: 'p1', project_name: 'Web', role: 'TESTER', created_at: '' }, { project_id: 'p2', project_name: 'Mobile', role: 'QA_ENGINEER', created_at: '' }])
+    set('Project to add', 'p2', form)
+    fireEvent.click(button('Add', form))
+    expect(await within(form).findByText('Web', { selector: 'span' })).toBeInTheDocument()
+    expect(within(form).getByText('Mobile', { selector: 'span' })).toBeInTheDocument()
+  })
+
+  it('says "Not assigned to any projects." only once the answer is there', async () => {
+    let answer = (_: never[]) => {}
+    svc.getUserMemberships.mockReturnValue(new Promise(done => { answer = done as typeof answer }) as never)
+    const form = await edit('ann')
+    expect(within(form).queryByText('Not assigned to any projects.')).toBeNull()
+    await act(async () => answer([]))
+    expect(within(form).getByText('Not assigned to any projects.')).toBeInTheDocument()
   })
 })
 
@@ -344,8 +366,82 @@ it('Cancel sends no reset link; a link that was made is shown until Close, and n
   expect(section()).not.toHaveTextContent('one-time-value')
 })
 
-// BUG: UserManagementPage.tsx:209: the page ignores the read's error, so an outage reads as an empty deployment: "No users found".
-it.fails('a failed users read does not claim there are no users', async () => {
+describe('a list of projects that cannot be read', () => {
+  const failed = () => vi.mocked(projectsService.list).mockRejectedValueOnce(refusal('The project list is locked'))
+  const said = 'The list of projects could not be read. The project list is locked'
+  /** The reason, and the choices after Retry. */
+  async function retried(form: HTMLElement, role: 'option' | 'checkbox') {
+    expect(await within(form).findByRole('alert')).toHaveTextContent(said)
+    expect(within(form).queryByRole(role, { name: 'Mobile' })).toBeNull()
+    fireEvent.click(button('Retry', form))
+    expect(await within(form).findByRole(role, { name: 'Mobile' })).toBeInTheDocument()
+    expect(within(form).queryByRole('alert')).toBeNull()
+  }
+
+  it('is said in Edit user', async () => {
+    failed()
+    await show()
+    fireEvent.click(within(row('ann')).getByTitle('Edit user'))
+    await retried(await screen.findByRole('region', { name: 'Edit User' }), 'option')
+  })
+
+  it('is said in Add User once the user is created', async () => {
+    failed()
+    svc.createUser.mockResolvedValue({ id: 'new', username: 'cat', temp_password: 'one-time-value' } as never)
+    await show()
+    fireEvent.click(button('Add User'))
+    const form = screen.getByRole('region', { name: 'Add User' })
+    set('Email address', 'cat@x.test', form)
+    set('Username', 'cat', form)
+    fireEvent.click(button('Create User', form))
+    await within(form).findByText('one-time-value')
+    await retried(form, 'option')
+  })
+
+  it('is said in Invite User', async () => {
+    failed()
+    await show()
+    fireEvent.click(button('Invite User'))
+    await retried(screen.getByRole('region', { name: 'Invite User' }), 'checkbox')
+  })
+})
+
+describe('a users read that failed', () => {
+  it('under a filter does not show the users of the filter before', async () => {
+    await show()
+    svc.listUsersPage.mockRejectedValue(refusal('The directory is busy'))
+    fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'inactive' } })
+    expect(await screen.findByText('The directory is busy')).toBeInTheDocument()
+    expect(screen.queryByText('Name ann')).toBeNull()
+    svc.listUsersPage.mockImplementation(async () => ({ items: [user('bob', { is_active: false })], total: 1 }))
+    fireEvent.click(button('Retry'))
+    expect(await screen.findByText('Name bob')).toBeInTheDocument()
+    expect(screen.queryByText('The directory is busy')).toBeNull()
+  })
+
+  it('on the next page still lets you go back', async () => {
+    svc.listUsersPage.mockImplementation(async ({ page }) => { if (page === 2) throw refusal('The directory is busy'); return { items: stored, total: 51 } })
+    await show()
+    fireEvent.click(button('Next'))
+    expect(await screen.findByText('The directory is busy')).toBeInTheDocument()
+    expect(screen.getByTestId('users-pager')).not.toHaveTextContent(/\d/)
+    expect(button('Next')).toBeDisabled()
+    fireEvent.click(button('Prev'))
+    expect(await screen.findByText('Name ann')).toBeInTheDocument()
+  })
+
+  it('again, for users already on the screen, leaves them there', async () => {
+    await show()
+    svc.listUsersPage.mockRejectedValue(refusal('The directory is busy'))
+    fireEvent.change(roleOf('ann'), { target: { value: 'QA_LEAD' } })
+    await waitFor(() => expect(svc.listUsersPage).toHaveBeenCalledTimes(2))
+    await act(async () => {})
+    expect(screen.getByText('Name ann')).toBeInTheDocument()
+    expect(screen.queryByText('The directory is busy')).toBeNull()
+  })
+})
+
+it('a failed users read does not claim there are no users', async () => {
   svc.listUsersPage.mockRejectedValue(new Error('503'))
   render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
@@ -354,4 +450,5 @@ it.fails('a failed users read does not claim there are no users', async () => {
   )
   await screen.findByRole('table')
   expect(screen.queryByText('No users found')).toBeNull()
+  expect(screen.getByRole('alert')).toHaveTextContent('Can\'t reach the server')
 })

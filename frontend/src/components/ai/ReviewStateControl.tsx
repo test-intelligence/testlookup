@@ -15,6 +15,7 @@ import {
   type TestExecutionReviewUpdate,
 } from '@/services/testExecutionReviewService'
 import { serverReason } from '@/services/apiErrors'
+import { describeLoadError } from '@/utils/loadError'
 
 const STATE_OPTIONS: Array<{
   value: Exclude<TestExecutionReviewState, 'pending_review'>
@@ -59,11 +60,16 @@ interface Props {
   testCaseId: string
 }
 
+/** One instance a test: an open defect form belongs to the test it was opened for. */
 export default function ReviewStateControl({ testCaseId }: Props) {
+  return <ReviewStateOfTest key={testCaseId} testCaseId={testCaseId} />
+}
+
+function ReviewStateOfTest({ testCaseId }: Props) {
   // 404 from the backend = no transition yet → treat as pending_review.
   // SWR's default error retry would spam — disable it here since 404 is
   // the documented "implicit initial state" path.
-  const { data, mutate, isLoading } = useSWR<TestExecutionReviewRead | null>(
+  const { data, error, mutate, isLoading } = useSWR<TestExecutionReviewRead | null>(
     ['test-execution-review', testCaseId],
     async () => {
       try {
@@ -121,6 +127,20 @@ export default function ReviewStateControl({ testCaseId }: Props) {
       <span className={`badge ${PENDING_BADGE} animate-pulse`}>
         ⏳ Loading review…
       </span>
+    )
+  }
+
+  // `null` is an answer ("no review yet"); `undefined` is none.
+  if (error && data === undefined) {
+    return (
+      <button
+        type="button"
+        onClick={() => void mutate()}
+        className={`badge ${PENDING_BADGE} hover:opacity-90 cursor-pointer`}
+        title={describeLoadError(error).message}
+      >
+        Could not load the review. Retry
+      </button>
     )
   }
 

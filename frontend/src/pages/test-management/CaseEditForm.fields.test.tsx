@@ -146,13 +146,41 @@ describe('CaseEditForm: parameters', () => {
     ] })
   })
 
-  // PRODUCT BUG: the server keeps a masked value by the parameter's NAME
-  // (`merge_masked_parameters`), so a renamed row left empty is stored without
-  // a value. The field still promises "Unchanged (masked)".
-  it.fails('a renamed masked parameter does not claim to keep its value', () => {
+  // The server keeps a masked value by the parameter's NAME (`merge_masked_parameters`).
+  it('a renamed masked parameter does not claim to keep its value', () => {
     setup()
     type('Parameter 1 name', 'pin code')
     expect(control('Parameter 1 value')).not.toHaveAttribute('placeholder', 'Unchanged (masked)')
+    expect(control('Parameter 1 value')).toHaveAttribute('placeholder', 'Type the value again')
+    // The name is saved without the spaces around it.
+    type('Parameter 1 name', ' pin ')
+    expect(control('Parameter 1 value')).toHaveAttribute('placeholder', 'Unchanged (masked)')
+  })
+
+  it.each([
+    { change: 'renamed', act: () => type('Parameter 1 name', ' pin code '), name: 'pin code', masked: true },
+    { change: 'unmasked', act: () => fireEvent.click(control('Parameter 1 masked')), name: 'pin', masked: false },
+  ])('a $change masked parameter is not saved without its value, which would be lost', async ({ act: change, name, masked }) => {
+    setup()
+    change()
+    press('Save changes')
+    expect(screen.getByText(`Type the value of "${name}" again. A masked value is kept only while its name and its mask stay the same.`)).toBeInTheDocument()
+    expect(service.updateCase).not.toHaveBeenCalled()
+    type('Parameter 1 value', '0000')
+    expect((await savedChanges()).parameters?.[0]).toEqual({ name, value: '0000', masked })
+    expect(screen.queryByText(/Type the value of/)).toBeNull()
+  })
+
+  it('a new masked parameter may have no value; one without a name is removed', async () => {
+    setup()
+    type('Parameter 1 name', '')
+    press('Add parameter')
+    type('Parameter 3 name', 'token')
+    fireEvent.click(control('Parameter 3 masked'))
+    expect(control('Parameter 3 value')).toHaveAttribute('placeholder', 'Masked value')
+    expect((await savedChanges()).parameters).toEqual([
+      { name: 'region', value: 'eu', masked: false }, { name: 'token', value: null, masked: true },
+    ])
   })
 })
 

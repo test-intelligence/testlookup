@@ -17,7 +17,7 @@ const fx = vi.hoisted(() => ({
   AGENT: {
     id: 'a1', name: 'Triage bot', username: 'agent-triage-bot-abc123', purpose: 'Triage nightly failures',
     sponsor_user_id: 'u-sponsor', sponsor_username: 'sam', sponsor_active: true, is_active: true,
-    expires_at: '2027-02-26T00:00:00Z', created_at: '2026-11-28T00:00:00Z',
+    expires_at: '2099-02-26T00:00:00Z', created_at: '2026-11-28T00:00:00Z',
     projects: [{ project_id: 'p1', project_name: 'Payments', permissions: ['analysis.trigger'] }],
     active_key_count: 1, last_used_at: null,
   } as AgentPrincipal,

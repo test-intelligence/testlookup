@@ -42,21 +42,24 @@ const smoke = (id: string, projectId: string): TestSuite => ({
 const SUITES = [smoke('smoke-web', 'project-1'), smoke('smoke-app', 'project-2')]
 /** Ten executions of the suite in each run. */
 const detailOf = (runs: string[]): SuiteDetailResponse => ({
-  summary: { unique_tests: 10, total_executions: runs.length * 10, passed: runs.length * 10, failed: 0, pass_rate: 100, avg_duration_ms: 1000 },
+  summary: { unique_tests: runs.length ? 10 : 0, total_executions: runs.length * 10, passed: runs.length * 10, failed: 0, pass_rate: 100, avg_duration_ms: 1000 },
   test_cases: [],
   recent_runs: runs.map((id) => ({ test_run_id: id, build_number: id, run_date: '2026-10-05T12:00:00Z', passed: 10, failed: 0, skipped: 0, pass_rate: 100 })),
 })
 
-/** The Runs tab of the web shop's Smoke suite. */
-async function openRuns() {
+/** A tab of the web shop's Smoke suite. */
+async function openTab(name: 'Tests' | 'Runs') {
   render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
-      <MemoryRouter initialEntries={['/suites/smoke-web?tab=runs']}>
+      <MemoryRouter initialEntries={[`/suites/smoke-web?tab=${name.toLowerCase()}`]}>
         <Routes><Route path="/suites/:suiteId" element={<SuiteCasesPage />} /></Routes>
       </MemoryRouter>
     </SWRConfig>,
   )
-  const panel = await screen.findByRole('tabpanel', { name: 'Runs' })
+  return screen.findByRole('tabpanel', { name })
+}
+async function openRuns() {
+  const panel = await openTab('Runs')
   // "Recent Runs (n)", or what stands in their place.
   await within(panel).findByRole('heading')
   return panel
@@ -110,17 +113,29 @@ describe('SuiteCasesPage: whose runs the numbers come from', () => {
     for (const [asked] of readHistory.mock.calls) expect(asked).toMatchObject({ projectId: 'project-1', suiteName: 'Smoke', releaseIds: undefined })
   })
 
-  // BUG: `useSuiteDetail` reads with the project of the top bar, not the suite's. From the Suites list in All Projects
-  // (no project: every "Smoke" the reader can open is added up), or by a link while another project is selected, the
-  // KPI strip, the per-test columns and the Runs tab show other projects' runs under this suite's name.
-  it.fails.each([
+  it.each([
     { bar: 'All Projects', projectId: ALL_PROJECTS_ID },
     { bar: 'another project', projectId: 'project-2' },
   ])('with $bar selected the suite still shows its own project\'s runs only', async ({ projectId }) => {
-    select(projectId)
+    select(projectId, 'rel-9')
     const panel = await openRuns()
     expect(runsOf(panel)).toEqual(['/runs/web-1'])
     expect(executions()).toBe('Executions10')
+    // The selected release is not this project's.
+    expect(readDetail.mock.calls).toEqual([['project-1', 'Smoke', 7, null]])
+  })
+
+  it.each([
+    { bar: 'All Projects', projectId: ALL_PROJECTS_ID },
+    { bar: 'another project', projectId: 'project-2' },
+  ])('with $bar selected, runs of another project\'s "Smoke" do not make an empty suite miss its rows', async ({ projectId }) => {
+    select(projectId)
+    vi.mocked(suitesService.listSuiteCases).mockResolvedValue({ items: [], total: 0 })
+    readDetail.mockImplementation(async (asked) => detailOf(asked === 'project-1' ? [] : ['app-1']))
+    await openTab('Tests')
+    expect(await screen.findByText('No test cases in this suite')).toBeInTheDocument()
+    await waitFor(() => expect(readDetail).toHaveBeenCalledWith('project-1', 'Smoke', 30, null))
+    expect(screen.queryByText(/per-test rows are missing/)).toBeNull()
   })
 })
 

@@ -76,7 +76,7 @@ async function open(caseItem: ManagedTestCase, { lifecycleV2 = true, projectId =
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
       <MemoryRouter initialEntries={['/test-management']}>
         <Routes>
-          <Route path="/test-management" element={<TestCasesTab projectId={projectId} lifecycleV2={lifecycleV2} />} />
+          <Route path="/test-management" element={<TestCasesTab followAiTask={vi.fn()} projectId={projectId} lifecycleV2={lifecycleV2} />} />
         </Routes>
       </MemoryRouter>
     </SWRConfig>,
@@ -191,10 +191,8 @@ describe('the case pane: AI Review', () => {
     expect(service.aiReview).not.toHaveBeenCalled()
   })
 
-  // BUG: when the model call fails, POST …/ai-review still answers 200, with {"error": "…", "quality_score": 0}
-  // (test_case_ai_agent.review_test_quality_tool). The page ignores `error`: the reader is told "AI review complete"
-  // and shown a quality score of 0, the worst there is, for a case nothing reviewed.
-  it.fails('an answer that carries an error is a failed review, not a score of 0', async () => {
+  // A failed model call is answered 200, with `error` and a score of 0.
+  it('an answer that carries an error is a failed review, not a score of 0', async () => {
     service.aiReview.mockResolvedValueOnce({ error: 'Failed to parse AI response', quality_score: 0 })
     const panel = await open(REFUND)
     tab(panel, 'AI Review')
@@ -202,6 +200,15 @@ describe('the case pane: AI Review', () => {
     await waitFor(() => expect(service.aiReview).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(within(panel).getByRole('button', { name: 'Run AI Review' })).toBeEnabled())
     expect(toast.success).not.toHaveBeenCalled()
+    expect(within(panel).queryByText('Quality Score')).toBeNull()
+  })
+
+  it('a failed review that was stored on the case is not shown as its score', async () => {
+    const failed = { ...REFUND, ai_quality_score: 0, ai_review_notes: { error: 'Failed to parse AI response', quality_score: 0 } }
+    service.listCases.mockResolvedValue({ items: [failed], total: 1, page: 1, size: 25, pages: 1 })
+    const panel = await open(failed)
+    tab(panel, 'AI Review')
+    expect(within(panel).getByRole('button', { name: 'Run AI Review' })).toBeEnabled()
     expect(within(panel).queryByText('Quality Score')).toBeNull()
   })
 })
@@ -222,6 +229,8 @@ describe('the case pane: Reviews and Comments', () => {
       review({ id: 'r-2', status: 'approved', ai_review_completed: true, ai_quality_score: 0 }),
       // Not finished: its score is not one yet.
       review({ id: 'r-3', status: 'under_review', ai_quality_score: 55 }),
+      // The model failed: its 0 is not a score.
+      review({ id: 'r-4', status: 'under_review', ai_review_completed: true, ai_quality_score: 0, ai_review_notes: { error: 'timeout' } }),
     ])
     const panel = await open(REFUND)
     expect(service.getCaseReviews).not.toHaveBeenCalled()
@@ -230,7 +239,7 @@ describe('the case pane: Reviews and Comments', () => {
     expect(await within(panel).findByText('Step 2 is missing')).toBeInTheDocument()
     expect(service.getCaseReviews).toHaveBeenCalledWith('c-1')
     expect(within(panel).getByText('rejected')).toBeInTheDocument()
-    // A score of 0 is a score; the unfinished review shows none.
+    // A score of 0 is a score; the unfinished and the failed review show none.
     expect(within(panel).getAllByText('AI Score:')).toHaveLength(1)
     expect(cell(panel, 'AI Score:')).toHaveTextContent('AI Score:0')
     expect(within(panel).queryByText('55')).toBeNull()
@@ -280,10 +289,10 @@ describe('the case pane: Reviews and Comments', () => {
     expect(service.getCaseComments).toHaveBeenCalledTimes(1)
   })
 
-  // BUG: the read's error is ignored, so an outage reads as "nobody has reviewed / commented on this case".
-  it.fails.each([
+  it.each([
     ['Reviews', 'getCaseReviews', 'No reviews'],
     ['Comments', 'getCaseComments', 'No comments yet'],
+    ['History', 'getCaseHistory', 'No history yet'],
   ] as const)('a failed %s read does not say there are none', async (label, read, empty) => {
     service[read].mockRejectedValue(new Error('500'))
     const panel = await open(REFUND)
@@ -291,6 +300,9 @@ describe('the case pane: Reviews and Comments', () => {
     await waitFor(() => expect(service[read]).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(panel.querySelector('.animate-spin')).toBeNull())
     expect(within(panel).queryByText(empty)).toBeNull()
+    service[read].mockResolvedValue([])
+    fireEvent.click(within(within(panel).getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    expect(await within(panel).findByText(empty)).toBeInTheDocument()
   })
 })
 

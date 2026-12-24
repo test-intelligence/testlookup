@@ -30,6 +30,7 @@ import { clsx } from 'clsx';
 import { ArrowLeft, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import DataUnavailable from '@/components/ui/DataUnavailable';
 import Disclosure from '@/components/ui/Disclosure';
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm';
 import { helpTopicParam } from '@/components/help/helpTopics';
@@ -60,9 +61,12 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { extractErrorMessage } from '@/services/apiErrors';
 import { appMutate } from '@/utils/swrCacheMutate';
 import { formatDay } from '@/utils/formatters';
+import { describeLoadError } from '@/utils/loadError';
 
 /** `usePolicies`' SWR key (`hooks/usePolicyEditor.ts`), revalidated after a refused publish. */
 const POLICIES_LIST_KEY = 'release-gate-policies';
+/** `usePolicy`'s: the answer to a save or a publish replaces the cached copy, which the editor opens on. */
+const POLICY_KEY = 'release-gate-policy';
 
 /**
  * Every write here -- create, save, publish, deactivate, and the simulator --
@@ -234,6 +238,11 @@ function PolicySimulator({
 
 export default function PolicyEditorPage() {
   const { policyId } = useParams<{ policyId: string }>();
+  // One form per policy: "new" and the next policy never start on the last one's values.
+  return <PolicyEditor key={policyId ?? 'list'} policyId={policyId} />;
+}
+
+function PolicyEditor({ policyId }: { policyId: string | undefined }) {
   const navigate = useNavigate();
   const projects = useProjectStore((state) => state.projects);
   const { isAdmin } = usePermissions();
@@ -273,10 +282,10 @@ export default function PolicyEditorPage() {
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
   // D-140: "New version from this" creates a draft, so it asks first.
   const [confirmingBranch, setConfirmingBranch] = useState(false);
-  // Tracks which policy id the editable form fields below were seeded from, so
-  // the "adjust state during render" seeding (below) runs once per loaded
-  // policy instead of from a set-state-in-effect.
-  const [seededPolicyId, setSeededPolicyId] = useState<string | null>(null);
+  // The stored policy the editable form fields below were seeded from, for the
+  // "adjust state during render" seeding (below) instead of a
+  // set-state-in-effect.
+  const [seededPolicy, setSeededPolicy] = useState<PolicySummary | null>(null);
 
   // Data fetches are SWR hooks — each owns its loading/data/error state and
   // re-keys on the route params, so the page no longer drives state from a
@@ -288,21 +297,26 @@ export default function PolicyEditorPage() {
     policies,
     isLoading: policiesLoading,
     isError: policiesError,
+    error: policiesFailure,
     mutate: refreshPolicies,
   } = usePolicies(listMode);
   const {
     policy: loadedPolicy,
     isLoading: policyLoading,
-    isError: policyError,
+    error: policyError,
+    mutate: reloadPolicy,
   } = usePolicy(policyId, !isNew);
 
   // Seed the editable form fields from the loaded policy during render (the
-  // "adjust state during render" pattern) — once per loaded policy, tracked by
-  // `seededPolicyId` — instead of from a set-state-in-effect. React re-renders
-  // synchronously with the new state before painting, so the form shows the
-  // loaded values without a flash.
-  if (loadedPolicy && policyId && seededPolicyId !== policyId) {
-    setSeededPolicyId(policyId);
+  // "adjust state during render" pattern), tracked by `seededPolicy`, instead
+  // of from a set-state-in-effect. React re-renders synchronously with the new
+  // state before painting, so the form shows the loaded values without a flash.
+  // It opens on a cached copy, so it follows the answer that comes after it
+  // until a field is changed; a published policy has no edits to keep.
+  const edited = seededPolicy !== null
+    && (name !== seededPolicy.name || description !== (seededPolicy.description || '') || doc !== seededPolicy.rules);
+  if (loadedPolicy && loadedPolicy !== seededPolicy && !(edited && loadedPolicy.is_draft)) {
+    setSeededPolicy(loadedPolicy);
     setName(loadedPolicy.name);
     setDescription(loadedPolicy.description || '');
     setProjectId(loadedPolicy.project_id);
@@ -314,7 +328,7 @@ export default function PolicyEditorPage() {
   const loading = listMode ? policiesLoading : policyLoading;
   const displayError =
     (listMode && policiesError && 'Could not load policies') ||
-    (!isNew && policyError && 'Policy not found') ||
+    (!isNew && policyError && describeLoadError(policyError).message) ||
     null;
 
   const weightsSum = Object.values(doc.dimension_weights).reduce((s, v) => s + v, 0);
@@ -339,11 +353,12 @@ export default function PolicyEditorPage() {
         toast.success('Policy created');
         navigate(`/policies/${created.id}`, { replace: true });
       } else if (policyId) {
-        await updatePolicy(policyId, { name, description, rules: doc });
+        const saved = await updatePolicy(policyId, { name, description, rules: doc });
+        void appMutate([POLICY_KEY, policyId], saved, { revalidate: false });
         toast.success('Policy saved');
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Save failed');
+      toast.error(serverError(err, 'Save failed'));
     } finally {
       setSaving(false);
     }
@@ -352,7 +367,8 @@ export default function PolicyEditorPage() {
   const handlePublish = async () => {
     if (!policyId) return;
     try {
-      await publishPolicy(policyId);
+      const published = await publishPolicy(policyId);
+      void appMutate([POLICY_KEY, policyId], published, { revalidate: false });
       toast.success('Policy published and activated');
       setIsDraft(false);
     } catch (err) {
@@ -554,6 +570,8 @@ export default function PolicyEditorPage() {
 
         {loading ? (
           <div className="text-[var(--color-text-muted)] text-center py-8">Loading…</div>
+        ) : policies.length === 0 && policiesError ? (
+          <DataUnavailable error={policiesFailure} onRetry={() => refreshPolicies()} />
         ) : policies.length === 0 ? (
           <div className="text-center py-12 text-[var(--color-text-muted)]">
             No policies configured. Create one to customize release gate thresholds per project.
@@ -589,6 +607,20 @@ export default function PolicyEditorPage() {
   // ── Editor mode ───────────────────────────────────────────────────────────
 
   if (loading) return <div className="text-[var(--color-text-muted)] text-center py-8">Loading…</div>;
+  // No form without the stored policy: its built-in defaults could be saved over it.
+  if (!isNew && policyError && !loadedPolicy) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          compact
+          title="Release Gate Policy"
+          helpTopic={helpTopicParam('/policies')}
+          overflow={[{ label: 'Back to policies', href: '/policies', icon: <ArrowLeft className="h-4 w-4" /> }]}
+        />
+        <DataUnavailable error={policyError} onRetry={() => reloadPolicy()} />
+      </div>
+    );
+  }
 
   const bands = doc.pass_rate_bands ?? DEFAULT_PASS_RATE_BANDS;
   const bandsValid = bands.orange_min < bands.yellow_min && bands.yellow_min < bands.green_min;
@@ -677,7 +709,7 @@ export default function PolicyEditorPage() {
                 <label htmlFor="policy-project" className={LABEL}>Project</label>
                 <select id="policy-project" value={projectId || ''}
                   onChange={e => setProjectId(e.target.value || null)}
-                  className={FIELD} disabled={!editable}>
+                  className={FIELD} disabled={!editable || !isNew}>
                   <option value="">System default (every project)</option>
                   {projectId && !projects.some(project => project.id === projectId) && (
                     <option value={projectId}>{projectLabel(projectId)}</option>
@@ -686,7 +718,9 @@ export default function PolicyEditorPage() {
                     <option key={project.id} value={project.id}>{project.name}</option>
                   ))}
                 </select>
-                <p className={HINT}>{scope}</p>
+                <p className={HINT}>
+                  {editable && !isNew ? 'Set when the policy was created. For another project, create a new policy.' : scope}
+                </p>
               </div>
             </div>
             <div>
@@ -825,15 +859,16 @@ export default function PolicyEditorPage() {
                     <>
                       <div>
                         <label htmlFor={`policy-rule-${idx}-dimension`} className={LABEL_SM}>Dimension</label>
-                        <select id={`policy-rule-${idx}-dimension`} value={rule.params.dimension as string ?? 'regression_likely'}
+                        <select id={`policy-rule-${idx}-dimension`} value={rule.params.dimension as string ?? ''}
                           onChange={e => updateRuleParam(idx, 'dimension', e.target.value)}
                           className={FIELD_SM} disabled={!editable}>
+                          {!rule.params.dimension && <option value="">None (never blocks)</option>}
                           {DIMENSIONS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
                         </select>
                       </div>
                       <div>
                         <label htmlFor={`policy-rule-${idx}-max-score`} className={LABEL_SM}>Max Score</label>
-                        <input id={`policy-rule-${idx}-max-score`} type="number" value={rule.params.max_score as number ?? 70}
+                        <input id={`policy-rule-${idx}-max-score`} type="number" value={rule.params.max_score as number ?? 100}
                           onChange={e => updateRuleParam(idx, 'max_score', parseFloat(e.target.value) || 0)}
                           className={FIELD_SM} disabled={!editable} />
                       </div>

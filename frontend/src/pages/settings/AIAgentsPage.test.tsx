@@ -135,6 +135,21 @@ describe('AIAgentsPage', () => {
     expect(agentGovernanceService.updatePolicy).not.toHaveBeenCalled()
   })
 
+  it('what was typed for one project is not offered for saving in the next, though both have the same policy', async () => {
+    await mockPolicies()
+    const { useActiveProjectId } = await import('@/hooks/useProjectScopedSWR')
+    const active = useActiveProjectId as ReturnType<typeof vi.fn>
+    active.mockReturnValue('proj-1')
+    const page = () => <MemoryRouter><AIAgentsPage /></MemoryRouter>
+    const { rerender } = render(page())
+    fireEvent.change(screen.getByLabelText('Max runs / day'), { target: { value: '99' } })
+    expect(screen.getByRole('button', { name: /save policy/i })).toBeEnabled()
+    active.mockReturnValue('proj-2')
+    rerender(page())
+    expect(screen.getByLabelText('Max runs / day')).toHaveValue(10)
+    expect(screen.getByRole('button', { name: /save policy/i })).toBeDisabled()
+  })
+
   it('asks for a specific project in all-projects mode', async () => {
     await mockPolicies()
     const { useActiveProjectId } = await import('@/hooks/useProjectScopedSWR')

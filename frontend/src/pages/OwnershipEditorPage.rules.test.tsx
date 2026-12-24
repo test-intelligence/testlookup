@@ -1,5 +1,5 @@
 /** Ownership: creating, switching off and deleting rules, and the CODEOWNERS import. The real rule hooks run. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
@@ -27,6 +27,10 @@ const rule = (over: Partial<ownership.OwnershipRule> = {}) => ({
 const coverage = (pct: number) => ({
   path_rules: 1, codeowners_rules: 0, sampled: 10, located: 10, matched: pct / 10, coverage_pct: pct, lookback_days: 30,
 })
+
+/** What axios rejects with: its own message, and the server's sentence in the body when it sent one. */
+const refused = (status: number, detail?: string) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { response: { status, data: { detail } } })
 
 const initialProject = useProjectStore.getState().activeProjectId
 beforeEach(() => {
@@ -61,6 +65,7 @@ describe('OwnershipEditorPage: a new rule', () => {
   it('is sent trimmed, then the list and the coverage badge both move', async () => {
     service.createOwnershipRule.mockResolvedValue(rule())
     await fill()
+    expect(screen.getByLabelText(/Priority/), 'room for what the CODEOWNERS import recommends').toHaveAttribute('max', '1000000')
     expect(await screen.findByText('10%')).toBeInTheDocument()
     service.listOwnershipRules.mockResolvedValue([rule(), rule({ id: 'r2', match_pattern: 'com.pay.*' })])
     service.getCodeownersCoverage.mockResolvedValue(coverage(60))
@@ -82,11 +87,18 @@ describe('OwnershipEditorPage: a new rule', () => {
   })
 
   it('a refusal keeps the form and what was typed', async () => {
-    service.createOwnershipRule.mockRejectedValue(new Error('Duplicate rule'))
+    service.createOwnershipRule.mockRejectedValue(refused(409, 'Duplicate rule'))
     await fill()
     submit()
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Duplicate rule'))
     expect(screen.getByLabelText(/Team Name/)).toHaveValue(' Payments ')
+  })
+
+  it('a failure without a reason is said in words, not as a status code', async () => {
+    service.createOwnershipRule.mockRejectedValue(refused(502))
+    await fill()
+    submit()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to create rule'))
   })
 })
 
@@ -119,12 +131,15 @@ describe('OwnershipEditorPage: an existing rule', () => {
     expect(await screen.findByTitle('Imported from a CODEOWNERS file')).toHaveTextContent('CODEOWNERS')
   })
 
-  // BUG: the empty state is drawn under the error, so an outage also says there are no rules.
-  it.fails('a failed read does not also claim there are no rules', async () => {
+  it('a failed read does not also claim there are no rules', async () => {
     service.listOwnershipRules.mockRejectedValue(new Error('503'))
     show()
     await screen.findByText('Could not load ownership rules')
     expect(screen.queryByText(/No ownership rules configured/)).toBeNull()
+    service.listOwnershipRules.mockResolvedValue([])
+    click('Retry')
+    expect(await screen.findByText(/No ownership rules configured/)).toBeInTheDocument()
+    expect(screen.queryByText('Could not load ownership rules')).toBeNull()
   })
 })
 
@@ -166,5 +181,41 @@ describe('OwnershipEditorPage: CODEOWNERS import', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Offline mode is on'))
     expect(service.importCodeowners).toHaveBeenCalledWith('proj-1', { source: 'github', text: undefined })
     expect(screen.getByRole('button', { name: 'Import' })).toBeEnabled()
+  })
+
+  it('an import that failed without a reason is said in words, not as a status code', async () => {
+    service.importCodeowners.mockRejectedValue(refused(502))
+    await open()
+    fireEvent.change(box(), { target: { value: text } })
+    click('Import')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Import failed'))
+  })
+})
+
+describe('OwnershipEditorPage: another project is chosen in the top bar', () => {
+  const switchProject = async () => {
+    service.listOwnershipRules.mockResolvedValue([rule({ id: 'r9', project_id: 'proj-2', match_pattern: 'search-*' })])
+    act(() => useProjectStore.setState({ activeProjectId: 'proj-2' }))
+    await screen.findByText('search-*')
+  }
+
+  it('pasted CODEOWNERS text does not come along: an import replaces the rules of the project it is sent to', async () => {
+    show()
+    await screen.findByText('auth-*')
+    click('Import CODEOWNERS')
+    fireEvent.change(screen.getByPlaceholderText(/src\/api/), { target: { value: 'src/api/** @org/backend' } })
+    await switchProject()
+    expect(screen.queryByRole('button', { name: 'Import' })).toBeNull()
+  })
+
+  it('a half-typed rule does not come along either', async () => {
+    show()
+    await screen.findByText('auth-*')
+    click('Add Rule')
+    type(/Match Pattern/, 'com.pay.*')
+    await switchProject()
+    expect(screen.queryByRole('button', { name: 'Create Rule' })).toBeNull()
+    click('Add Rule')
+    expect(screen.getByLabelText(/Match Pattern/)).toHaveValue('')
   })
 })

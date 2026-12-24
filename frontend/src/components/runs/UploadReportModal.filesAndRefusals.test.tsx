@@ -211,6 +211,21 @@ describe('waiting for the result', () => {
     expect(toast.success).toHaveBeenCalledWith('Report processed')
   })
 
+  it.each([
+    [{ unreadable: 1, unreadable_files: ['shard-2.xml'], rejected: 0 }, '1 file could not be read: shard-2.xml. The run is marked incomplete.'],
+    [{ unreadable: 5, unreadable_files: ['a.xml', 'b.xml', 'c.xml', 'd.xml'] }, '5 files could not be read: a.xml, b.xml, c.xml and 2 more. The run is marked incomplete.'],
+    [{ rejected: 2 }, '2 tests could not be stored. The run is marked incomplete.'],
+    [{ unreadable: 1, unreadable_files: ['a.xml'], rejected: 1 }, '1 file could not be read: a.xml. 1 test could not be stored. The run is marked incomplete.'],
+    [{ rejected: 0 }, null],
+  ])('says what of the report did not arrive: %j', async (lost, sentence) => {
+    service.getStatus.mockResolvedValue({ task_id: 't1', run_id: 'run-1', state: 'succeeded', result: { total: 4, passed: 4, failed: 0, ...lost } })
+    await upload()
+    await pass(1500)
+    expect(screen.getByText('Processed 4 tests')).toBeInTheDocument()
+    expect(screen.queryByText(/could not be|incomplete/)?.textContent ?? null).toBe(sentence)
+    expect(document.querySelectorAll('.lucide-triangle-alert'), 'a warning, not a tick').toHaveLength(sentence ? 1 : 0)
+  })
+
   it('leaving stops the asking', async () => {
     const page = await upload()
     await pass(1500)

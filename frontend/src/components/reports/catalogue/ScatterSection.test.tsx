@@ -139,7 +139,8 @@ function renderSection({
   days = 30,
   placement = 'suite',
   url = '/coverage/suite?name=Auth',
-}: { days?: number; placement?: 'suite' | 'project'; url?: string } = {}) {
+  projectId,
+}: { days?: number; placement?: 'suite' | 'project'; url?: string; projectId?: string } = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <MemoryRouter initialEntries={[url]}>
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, revalidateOnFocus: false }}>
@@ -150,7 +151,7 @@ function renderSection({
       </SWRConfig>
     </MemoryRouter>
   )
-  return render(<ScatterSection days={days} suiteFilter={['Auth']} placement={placement} />, { wrapper })
+  return render(<ScatterSection days={days} suiteFilter={['Auth']} projectId={projectId} placement={placement} />, { wrapper })
 }
 
 const settle = () =>
@@ -275,6 +276,16 @@ describe('ScatterSection (VIZ-506)', () => {
     await settle()
     expect(get).not.toHaveBeenCalled()
     expect(probe.enabled.every((enabled) => enabled === false)).toBe(true)
+  })
+
+  it.each([['p1'], ['__ALL__']])('a page about project p9 shows its tests and rows while %s is active', async (active) => {
+    project.id = active
+    const frame = await drawn({ projectId: 'p9' })
+    expect(scatterCalls().map((params) => params.project_id)).toEqual(['p9'])
+    fireEvent.click(within(frame).getByRole('button', { name: 'Select slow and flaky' }))
+    fireEvent.click(screen.getByRole('button', { name: `View rows: ${HOSTILE}` }))
+    await screen.findByTestId('rows-panel')
+    expect(lastPanel().scope).toEqual({ project_id: 'p9', days: 30, suite_name: 'Auth' })
   })
 
   it('a server error is the frame’s error state, not a toast or a crash', async () => {

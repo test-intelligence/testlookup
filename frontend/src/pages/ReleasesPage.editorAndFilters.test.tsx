@@ -186,9 +186,7 @@ describe('Edit', () => {
     expect(vi.mocked(userManagementService.listProjectMembers).mock.calls.map(c => c[0])).toEqual(['proj-7'])
   })
 
-  // BUG: ReleasesPage.tsx:218-221: a cleared field is sent as `undefined`, which JSON drops, so the server keeps the old value while the toast
-  // says "Release updated". Version and Planned Release Date are lost the same way.
-  it.fails('a cleared description is sent as cleared', async () => {
+  it('a cleared description is sent as cleared', async () => {
     svc.update.mockResolvedValue(CHECKOUT)
     show()
     const { form } = await openEdit()
@@ -196,6 +194,26 @@ describe('Edit', () => {
     fireEvent.click(button('Save Changes', form))
     await waitFor(() => expect(svc.update).toHaveBeenCalledTimes(1))
     expect(Object.keys(JSON.parse(JSON.stringify(svc.update.mock.calls[0][1])))).toContain('description')
+  })
+
+  it('so is a cleared version; what the release never had is not sent', async () => {
+    svc.update.mockResolvedValue(BILLING)
+    show('/releases/rel-b')
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    type('Version', '')
+    fireEvent.click(button('Save Changes'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Release updated'))
+    expect(JSON.parse(JSON.stringify(svc.update.mock.calls))).toEqual([['rel-b', { name: 'Billing', version: '', status: 'planning' }]])
+  })
+
+  it('an emptied date is refused, not reported as saved: the server cannot take it away', async () => {
+    show()
+    const { form } = await openEdit()
+    type('Planned Release Date', '')
+    fireEvent.click(button('Save Changes', form))
+    expect(toast.error).toHaveBeenCalledWith('The planned release date can be changed, not removed. Pick a date.')
+    expect(svc.update).not.toHaveBeenCalled()
+    expect(editor('Edit Release')).toBeInTheDocument()
   })
 })
 

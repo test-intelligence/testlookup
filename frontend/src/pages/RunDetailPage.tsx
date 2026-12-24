@@ -215,9 +215,8 @@ export default function RunDetailPage() {
     setPage(urlPage)
   }
 
-  useProjectChangeRedirect('/runs', Boolean(runId))
-
   const { data: run, error: runError } = useRun(runId)
+  useProjectChangeRedirect('/runs', Boolean(runId), run?.project_id)
   // D-0023: the server answers a run that does not exist and a run in a project the user is not a member of with
   // the same 404 (no existence oracle). Such a run opens as Run not found: no tabs, no actions.
   // D-86 (2026-11-21): a 400 is a link that names the test runner's own id (`ci-build-42`), which the

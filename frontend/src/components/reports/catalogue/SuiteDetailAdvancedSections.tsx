@@ -37,7 +37,7 @@ export interface SuiteDetailAdvancedSectionsProps {
   days: number
   /** The page's ONE suite (identity-stable, from the composite). */
   suiteFilter: readonly string[]
-  /** The suite's own project, for the execution-time read (default: the active project). */
+  /** The suite's own project, whatever the top bar shows (default: the active project). */
   projectId?: string | null
 }
 
@@ -46,12 +46,12 @@ export default function SuiteDetailAdvancedSections({ days, suiteFilter, project
     <div data-suite-advanced="" className="grid grid-cols-1 gap-4 min-w-0">
       <SectionErrorBoundary message="Could not load the test x run heatmap">
         <Suspense fallback={<Placeholder minHeight={SUITE_HEATMAP_MIN_HEIGHT} />}>
-          <HeatmapSection days={days} suiteFilter={suiteFilter} kinds={SUITE_HEATMAP_KINDS} />
+          <HeatmapSection days={days} suiteFilter={suiteFilter} projectId={projectId} kinds={SUITE_HEATMAP_KINDS} />
         </Suspense>
       </SectionErrorBoundary>
       <SectionErrorBoundary message="Could not load the test scatter">
         <Suspense fallback={<Placeholder minHeight={SUITE_SCATTER_MIN_HEIGHT} />}>
-          <ScatterSection days={days} suiteFilter={suiteFilter} placement="suite" />
+          <ScatterSection days={days} suiteFilter={suiteFilter} projectId={projectId} placement="suite" />
         </Suspense>
       </SectionErrorBoundary>
       <SectionErrorBoundary message="Could not load the suite execution time">

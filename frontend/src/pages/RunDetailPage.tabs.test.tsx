@@ -85,7 +85,10 @@ vi.mock('@/hooks/usePermissions', () => ({
 }))
 vi.mock('@/store/projectStore', () => ({
   ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) => selector(mockProjectState)),
+  useProjectStore: Object.assign(
+    (selector: (state: typeof mockProjectState) => unknown) => selector(mockProjectState),
+    { subscribe: () => () => {} },
+  ),
 }))
 vi.mock('@/services/runsService', () => ({
   runsService: { setRelease: vi.fn(), get: vi.fn(), list: vi.fn(), listTests: vi.fn(), getTest: vi.fn() },

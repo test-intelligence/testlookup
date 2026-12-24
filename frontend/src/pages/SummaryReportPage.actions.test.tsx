@@ -91,6 +91,8 @@ const pick = (name: string) => {
   fireEvent.click(item(name))
 }
 const asked = () => service.get.mock.lastCall?.[0]
+/** What axios throws for a refused request: a message of its own, and the server's reason in the answer. */
+const refused = (detail: string) => Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { detail } } })
 
 describe('the analysis report', () => {
   it.each([
@@ -112,10 +114,10 @@ describe('the analysis report', () => {
   })
 
   it('a refusal says why and can be tried again', async () => {
-    service.downloadAnalysisReport.mockRejectedValueOnce(new Error('Request failed with status code 503')).mockRejectedValueOnce({})
+    service.downloadAnalysisReport.mockRejectedValueOnce(refused('The report is still being built')).mockRejectedValueOnce(new Error('Network Error'))
     await show()
     pick('Analysis report (1d)')
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Request failed with status code 503'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The report is still being built'))
     pick('Analysis report (1d)')
     await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Failed to download analysis report'))
     expect(saved).toEqual([])
@@ -140,10 +142,10 @@ describe('Export', () => {
   })
 
   it('a failed export says why and can be tried again', async () => {
-    service.requestExport.mockRejectedValueOnce(new Error('Request failed with status code 500')).mockRejectedValueOnce({})
+    service.requestExport.mockRejectedValueOnce(refused('Too many exports')).mockRejectedValueOnce(new Error('Network Error'))
     await show()
     pick('Export PDF')
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Request failed with status code 500'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many exports'))
     pick('Export Excel')
     await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith('Failed to download the Excel workbook'))
     expect(saved).toEqual([])

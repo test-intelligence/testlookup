@@ -66,12 +66,21 @@ describe('the event feed', () => {
     expect(screen.getByText('No workflow events yet')).toBeInTheDocument()
   })
 
-  // BUG: WorkflowTimeline.tsx:534 shows the first 24 events and says nothing of the rest. The Agent page passes the pipeline's
-  // log oldest first (pipeline_event_log.py:148), so on a longer run the newest events, such as the stage that failed, are missing.
-  it.fails('on a long run shows how it ended, or that there is more', () => {
+  // The Agent page passes the pipeline's log oldest first: the newest events, such as the stage that failed, come last.
+  it('on a long run shows how it ended, or that there is more', () => {
     feed(...Array.from({ length: 29 }, () => event('tool_invoked', { tool: 'get_logs' })), event('stage_failed', {}, 'summary'))
     expect(screen.getByText('30 events')).toBeInTheDocument()
     expect(screen.queryByText('Summary failed') ?? screen.queryByText(/show (all|more)|24 of 30/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 30 events' }))
+    expect(screen.getByText('Summary failed')).toBeInTheDocument()
+    expect(screen.getAllByText('get_logs', { selector: 'p' })).toHaveLength(29)
+    expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument()
+  })
+
+  it('offers no more when all of them are shown', () => {
+    feed(...Array.from({ length: 24 }, () => event('tool_invoked', { tool: 'get_logs' })))
+    expect(screen.getAllByText('get_logs', { selector: 'p' })).toHaveLength(24)
+    expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument()
   })
 })
 

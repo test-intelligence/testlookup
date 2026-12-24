@@ -98,15 +98,14 @@ describe('the project', () => {
     expect(await screen.findByText('No configurable agents are registered.')).toBeInTheDocument()
   })
 
-  // BUG: AgentConfigPanel.tsx:445 keys the form on the agent and the version, not the project. Between two projects read
-  // before, whose configurations carry the same version, the form keeps the first one's document: it is shown as the
-  // second project's, and "Save configuration" is ready to write it there.
-  it.fails('switched to is the one the form shows, also when both were read before', async () => {
+  // Both projects' configurations carry the same version.
+  it('switched to is the one the form shows, also when both were read before', async () => {
     const { go } = await show()
     go('p2')
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Suggest' })).toBeChecked())
     go('p1')
     await waitFor(() => expect(service.listAgentConfigs).toHaveBeenCalledTimes(3))
     expect(screen.getByRole('radio', { name: 'Shadow' })).toBeChecked()
+    expect(save()).toBeDisabled()
   })
 })

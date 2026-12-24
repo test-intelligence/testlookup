@@ -137,22 +137,39 @@ describe('choosing what to compare', () => {
     expect(screen.getByText('Pick two runs to compare')).toBeInTheDocument()
   })
 
-  // BUG: RunComparePage.tsx:83: the options are the suites of the newest 100 runs, so a linked suite outside them is applied but not shown.
-  it.fails('a linked suite no recent run has is still the one the page says it is using', async () => {
+  // The options are the suites of the newest 100 runs.
+  it('a linked suite no recent run has is still the one the page says it is using', async () => {
     show(`${MANUAL}&suite=Legacy`)
     await screen.findByText('logs in')
     expect(service.compare).toHaveBeenCalledWith(LEFT, RIGHT, 'Legacy')
     expect(screen.getByLabelText('Suite scope')).toHaveDisplayValue('Legacy')
+    expect(screen.getByLabelText('Suite name')).toHaveDisplayValue('Legacy')
+    // It is one of the choices, not a list of its own.
+    await waitFor(() => expect(options('Suite scope')).toEqual(['All suites', 'Legacy', 'Auth', 'web']))
+    pick('Suite scope', 'Auth')
+    expect(options('Suite scope')).toEqual(['All suites', 'Auth', 'web'])
   })
 
-  // BUG: RunComparePage.tsx:404: RunsInSuiteSummary reads only `data`, so a failed read is shown as a suite without runs.
-  it.fails('a failed read of a suite’s runs is not called "No runs found"', async () => {
+  it('suites that cannot be read are said to be so, and can be asked for again', async () => {
+    vi.mocked(runsService.list).mockRejectedValueOnce({ response: { status: 503, data: { detail: 'The run list is being rebuilt' } } })
+    show()
+    const reason = await screen.findByRole('alert')
+    expect(reason).toHaveTextContent('The list of suites could not be read. The run list is being rebuilt')
+    fireEvent.click(within(reason).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(options('Suite name')).toEqual(['Select suite', 'Auth', 'web']))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a failed read of a suite’s runs is not called "No runs found"', async () => {
     vi.mocked(runListService.searchRuns).mockRejectedValue(new Error('503'))
     show()
     await waitFor(() => expect(options('Suite name')).toContain('Auth'))
     pick('Suite name', 'Auth')
     await waitFor(() => expect(screen.queryByText('Loading runs…')).toBeNull())
     expect(screen.queryByText('No runs found for this suite')).toBeNull()
+    vi.mocked(runListService.searchRuns).mockResolvedValue({ items: [], total: 0, page: 1, size: 20, pages: 0 } as never)
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('No runs found for this suite')).toBeInTheDocument()
   })
 })
 

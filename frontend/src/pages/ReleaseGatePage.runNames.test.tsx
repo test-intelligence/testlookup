@@ -28,8 +28,10 @@ vi.mock('@/hooks/useRuns', () => ({
 
 vi.mock('@/store/projectStore', () => ({
   ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) =>
-    selector(mockProjectState)),
+  useProjectStore: Object.assign(
+    (selector: (state: typeof mockProjectState) => unknown) => selector(mockProjectState),
+    { subscribe: () => () => {} },
+  ),
 }))
 
 // The risk ring is real Recharts; jsdom lays nothing out, so only the

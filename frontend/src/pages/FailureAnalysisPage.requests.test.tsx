@@ -61,10 +61,18 @@ afterEach(() => {
   useTimeWindowStore.setState({ days: initial.days })
 })
 
+const mount = (search = '') => render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}><SwrMutateBridge /><MemoryRouter initialEntries={[`/failures${search}`]}><FailureAnalysisPage /></MemoryRouter></SWRConfig>)
 const show = async (search = '') => {
-  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}><SwrMutateBridge /><MemoryRouter initialEntries={[`/failures${search}`]}><FailureAnalysisPage /></MemoryRouter></SWRConfig>)
+  mount(search)
   await screen.findByRole('link', { name: /Open triage queue/ })
 }
+/** The window a request asked for. */
+const windowOf = (options: unknown) => (options as { params?: { days?: number } } | undefined)?.params?.days
+/** The server answers everything except `path`. */
+const unreadable = (path: string) => get.mockImplementation(async (url) => {
+  if (url.endsWith(path)) throw { response: { status: 504, data: { detail: 'The read took too long.' } } }
+  return reply(url)
+})
 /** The failing test's row is on the screen. */
 const row = (name: string) => screen.findByRole('button', { name: `Mute test ${name}` })
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
@@ -118,9 +126,7 @@ describe('Classify uncategorised failures', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
-  // BUG: FailureAnalysisPage.tsx:2478-2483 (handleClassify) never reads the page's numbers again. After "Tagged 9 failures" the Categories
-  // card still shows 90% uncategorised and offers to classify them, until the next background read a minute later.
-  it.fails('shows the new categories once the failures are tagged', async () => {
+  it('shows the new categories once the failures are tagged', async () => {
     post.mockImplementation(async () => { server.categories = [{ category: 'FLAKY', count: 10 }]; return { data: { updated: 9, category: 'FLAKY' } } })
     await show('?tab=categories')
     fireEvent.click(await screen.findByRole('button', { name: /Classify them so owners can be auto-routed/ }))
@@ -181,6 +187,18 @@ describe('Notify suite owner', () => {
 
 describe('Correct the classification', () => {
   const press = async () => fireEvent.click(await screen.findByRole('button', { name: /Correct the classification/ }))
+
+  it('shows the new categories once the correction is recorded', async () => {
+    get.mockImplementation(async (url) => (url.includes('/lookup') ? { data: { analysis_id: 'an-1', failure_category: 'UNKNOWN' } } : reply(url)))
+    post.mockImplementation(async () => { server.categories = [{ category: 'FLAKY', count: 10 }]; return { data: {} } })
+    await show('?tab=categories')
+    await row('pay by card')
+    expect(screen.getByRole('button', { name: /Classify them so owners can be auto-routed/ })).toBeInTheDocument()
+    await press()
+    fireEvent.click(await screen.findByRole('radio', { name: /^Flaky/ }))
+    click('Record correction')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Classify them so owners can be auto-routed/ })).not.toBeInTheDocument())
+  })
 
   it('across all projects asks for one project instead', async () => {
     everyProject()
@@ -267,6 +285,57 @@ it.each<[string, string, string, string | RegExp]>([
   expect(post).not.toHaveBeenCalled()
 })
 
+describe('a read that failed is not "none"', () => {
+  it.each(['/analytics/top-failing', '/metrics/trends'])('%s: the page says why; the window can be changed, and Retry reads it', async (path) => {
+    server = { ...server, top: [], trend: [] }
+    unreadable(path)
+    mount()
+    const panel = await screen.findByTestId('failures-data-unavailable')
+    expect(panel).toHaveTextContent('HTTP 504')
+    expect(screen.queryByText(/every recent run passed/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: '30d' }))
+    await waitFor(() => expect(get.mock.calls.some(([url, options]) => url.endsWith(path) && windowOf(options) === 30)).toBe(true))
+    get.mockImplementation(reply)
+    fireEvent.click(within(await screen.findByTestId('failures-data-unavailable')).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText(/every recent run passed/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['/analytics/top-failing', () => row('pay by card')],
+    ['/analytics/failure-categories', () => screen.findByText('Failure category distribution')],
+  ])('%s failing later keeps what is on the screen', async (path, there) => {
+    post.mockResolvedValue({ data: { updated: 9, category: 'FLAKY' } })
+    await show('?tab=categories')
+    await there()
+    const before = get.mock.calls.length
+    unreadable(path)
+    menu('Classify uncategorised failures')
+    click(/^Flaky/)
+    await waitFor(() => expect(get.mock.calls.slice(before).some(([url]) => url.endsWith(path))).toBe(true))
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    await there()
+    expect(screen.queryByText('HTTP 504')).not.toBeInTheDocument()
+  })
+
+  it('the flaky count is unknown, not 0', async () => {
+    unreadable('/analytics/flaky-tests')
+    await show()
+    await row('pay by card')
+    const tile = () => within(screen.getByRole('region', { name: 'Failure metrics' })).getByText('Flaky tests').closest('.card') as HTMLElement
+    expect(tile()).toHaveTextContent('Flaky tests—')
+  })
+
+  it('the categories say why, and Retry reads them', async () => {
+    unreadable('/analytics/failure-categories')
+    await show('?tab=categories')
+    const panel = await screen.findByTestId('categories-unavailable')
+    expect(screen.queryByText('Failure category distribution')).not.toBeInTheDocument()
+    get.mockImplementation(reply)
+    fireEvent.click(within(panel).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Failure category distribution')).toBeInTheDocument()
+  })
+})
+
 describe('Compare to previous window', () => {
   const failures = () => screen.getByText('Compare to previous window', { selector: 'h3, h2, span' }).closest('section, [data-panel], .card, div.border') as HTMLElement
 
@@ -277,10 +346,7 @@ describe('Compare to previous window', () => {
     expect(await screen.findByText('Not enough trend data to compare against the prior window yet.')).toBeInTheDocument()
   })
 
-  // BUG: FailureAnalysisPage.tsx:2244 (comparison) halves the days that had runs, not the calendar. A project that
-  // only ran in this window has the first half of this window shown as "the 2 days immediately before this window", and its
-  // failures are missing from the current figure.
-  it.fails('counts every failure of this window as this window’s', async () => {
+  it('counts every failure of this window as this window’s', async () => {
     vi.useFakeTimers({ now: new Date('2026-08-04T17:00:00Z'), toFake: ['Date'] })
     try {
       server.trend = [day('2026-08-01', 1), day('2026-08-02', 2), day('2026-08-03', 4), day('2026-08-04', 8)]
@@ -288,9 +354,55 @@ describe('Compare to previous window', () => {
       click(/Compare to previous window/)
       await screen.findByText(/immediately before this window/)
       expect(failures()).toHaveTextContent(/Failures\D*15/)
+      expect(failures()).toHaveTextContent('Prior window = the 7 days immediately before this window.')
+      // Nothing ran before: no pass rate to compare with, not 0%.
+      expect(failures()).toHaveTextContent(/Pass rate72\.7%vs prior —$/)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('compares one suite with the same days before', async () => {
+    vi.useFakeTimers({ now: new Date('2026-08-04T17:00:00Z'), toFake: ['Date'] })
+    try {
+      server.trend = [day('2026-08-01', 1), day('2026-08-04', 2)]
+      await show()
+      fireEvent.change(await screen.findByLabelText('Test suite'), { target: { value: 'Checkout' } })
+      fireEvent.click(await screen.findByRole('button', { name: /Compare to previous window/ }))
+      await screen.findByText(/immediately before this window/)
+      expect(failures()).toHaveTextContent('Filtered to suite Checkout. Aggregated from daily trends; prior window = the 7 days immediately before this window.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('parts the two windows at the calendar day, however few days had runs', async () => {
+    vi.useFakeTimers({ now: new Date('2026-08-04T17:00:00Z'), toFake: ['Date'] })
+    try {
+      server.trend = [day('2026-07-21', 9), day('2026-07-22', 2, 2), day('2026-07-28', 3, 3), day('2026-07-29', 1), day('2026-08-04', 2)]
+      await show()
+      click(/Compare to previous window/)
+      expect(await screen.findByText('last 2d (of 7d) vs prior 2d')).toBeInTheDocument()
+      expect(failures()).toHaveTextContent('Failures3↓ 2 vs prior 5')
+      expect(failures()).toHaveTextContent('Pass rate87.0%↑ 37.0% vs prior 50.0%')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('that cannot be read says so and can be asked again, not "not enough data"', async () => {
+    await show()
+    await row('pay by card')
+    get.mockImplementation(async (url, options) => {
+      if (url.endsWith('/metrics/trends') && windowOf(options) === 14) throw { response: { status: 504, data: { detail: 'The read took too long.' } } }
+      return reply(url)
+    })
+    click(/Compare to previous window/)
+    expect(await screen.findByText('The read took too long.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Not enough trend data/)).not.toBeInTheDocument()
+    get.mockImplementation(reply)
+    click('Retry')
+    expect(await screen.findByText(/immediately before this window/)).toBeInTheDocument()
   })
 })
 

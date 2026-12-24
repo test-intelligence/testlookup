@@ -135,10 +135,7 @@ describe('Knowledge generation: Preview Evidence', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  // PRODUCT BUG: the evidence list hides while a generation result is on the
-  // page, and nothing ever clears that result but another generation. After one
-  // the preview says "Retrieved 1 chunks" and shows none of them.
-  it.fails('after a generation the evidence of the next prompt is shown', async () => {
+  it('after a generation the evidence of the next prompt is shown', async () => {
     service.generate.mockResolvedValue(GENERATED)
     service.retrieve.mockResolvedValue({ total: 1, chunks: [chunk()] })
     await open()
@@ -149,6 +146,7 @@ describe('Knowledge generation: Preview Evidence', () => {
     press(PREVIEW)
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Retrieved 1 chunks'))
     expect(screen.queryByText('A partial refund returns the tax.')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Partial refund returns the tax' })).toBeInTheDocument()
   })
 })
 
@@ -182,6 +180,28 @@ describe('Knowledge generation: Generate', () => {
     press(GENERATE)
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Daily limit reached'))
     expect(toast.success).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Knowledge generation: the source list', () => {
+  it('a list that could not be read is not called empty, and Retry reads it', async () => {
+    service.listSources.mockRejectedValueOnce({ response: { status: 503, data: { detail: 'The source index is starting.' } } })
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+        <MemoryRouter><KnowledgeGenerationTab /></MemoryRouter>
+      </SWRConfig>,
+    )
+    expect(await screen.findByText('The source index is starting.')).toBeInTheDocument()
+    expect(screen.queryByText(/No knowledge sources registered/)).toBeNull()
+    press('Retry')
+    expect(await screen.findByRole('button', { name: /Refund policy/ })).toBeInTheDocument()
+    expect(screen.queryByText('The source index is starting.')).toBeNull()
+  })
+
+  it('a project without sources says so', async () => {
+    service.listSources.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 })
+    render(<SWRConfig value={{ provider: () => new Map() }}><MemoryRouter><KnowledgeGenerationTab /></MemoryRouter></SWRConfig>)
+    expect(await screen.findByText(/No knowledge sources registered for this project/)).toBeInTheDocument()
   })
 })
 

@@ -101,6 +101,32 @@ describe('RunPicker — the server is searched, not the page\'s 100 runs', () =>
     expect(within(dialog()).queryByRole('button', { name: 'Load older' })).toBeNull()
   })
 
+  it('a search the server did not answer is not "no runs": it says so, counts nothing, and can be asked again', async () => {
+    svc.searchRuns.mockRejectedValue(new Error('Network Error'))
+    renderPicker()
+    openPicker()
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent('The runs could not be read.')
+    expect(dialog()).not.toHaveTextContent(/No runs match|Showing/)
+    serveRuns(3)
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(options()).toHaveLength(3))
+    expect(within(dialog()).queryByRole('alert')).toBeNull()
+  })
+
+  it('an older page that could not be read keeps the runs above it, and can be asked again', async () => {
+    serveRuns(25)
+    renderPicker()
+    openPicker()
+    await waitFor(() => expect(options()).toHaveLength(20))
+    svc.searchRuns.mockRejectedValue(new Error('Network Error'))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Load older' }))
+    expect(await within(dialog()).findByRole('alert')).toBeInTheDocument()
+    expect(options()).toHaveLength(20)
+    serveRuns(25)
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(options()).toHaveLength(25))
+  })
+
   it('narrows to the suite it is given', async () => {
     serveRuns(1)
     renderPicker({ suiteName: 'Auth' })
@@ -168,6 +194,18 @@ describe('RunPicker — Paste run ID is checked by the server', () => {
     expect(error()?.textContent).toBe(notFound)
     expect(notFound).toBe('Run not found or not accessible.')
     expect(svc.getRun).toHaveBeenCalledWith(RUN_UUID, { suppressToast: true })
+  })
+
+  it.each([
+    ['nobody answered', new Error('Network Error')],
+    ['the server failed', Object.assign(new Error('500'), { response: { status: 500 } })],
+  ])('does not call a run missing when %s', async (_why, failure) => {
+    svc.getRun.mockRejectedValue(failure)
+    const { onChange } = renderPicker()
+    openPicker()
+    paste(RUN_UUID)
+    await waitFor(() => expect(error()).toHaveTextContent('The run could not be checked. Try again.'))
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('200: selects the run and closes', async () => {

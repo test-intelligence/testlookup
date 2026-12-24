@@ -3,8 +3,7 @@
  * missing. The page runs with its real hooks and services; only the HTTP
  * client is a stand-in, so each test sees the request that would be sent.
  */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import toast from 'react-hot-toast'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -152,8 +151,39 @@ it('an earlier search that fails late neither says so nor takes the newer rows a
   await screen.findByText('login 1')
   refuse(new Error('timeout'))
   await waitFor(() => expect(screen.queryByText('Searching…')).not.toBeInTheDocument())
-  expect(toast.error).not.toHaveBeenCalled()
+  expect(screen.queryByTestId('search-failed')).not.toBeInTheDocument()
   expect(screen.getByText('login 1')).toBeInTheDocument()
+})
+
+describe('a search that gets no answer', () => {
+  const failOnce = () => get.mockImplementationOnce(async () => { throw { response: { status: 503, data: { detail: 'The database is down' } } } })
+
+  it('says why in place of the rows, and Retry asks the same page again', async () => {
+    await show('/search?q=login')
+    failOnce()
+    click('Next page')
+    const alert = await screen.findByTestId('search-failed')
+    expect(alert).toHaveTextContent('The database is down')
+    expect(screen.queryByText('login 1')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Nothing matched/)).not.toBeInTheDocument()
+    type('cart')
+    click('Retry')
+    expect(await screen.findByText('login 26')).toBeInTheDocument()
+    expect(lastSearch()).toMatchObject({ q: 'login', page: 2 })
+    expect(screen.queryByTestId('search-failed')).not.toBeInTheDocument()
+  })
+
+  it('is forgotten when the next one is answered', async () => {
+    await show()
+    failOnce()
+    type('login')
+    click('Search')
+    await screen.findByTestId('search-failed')
+    type('cart')
+    click('Search')
+    expect(await screen.findByText('cart 1')).toBeInTheDocument()
+    expect(screen.queryByTestId('search-failed')).not.toBeInTheDocument()
+  })
 })
 
 describe('the next page', () => {
@@ -166,32 +196,54 @@ describe('the next page', () => {
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
   })
 
-  // BUG: SearchPage.tsx:868 turns the page of the words in the box, not of the search on the screen (`lastSearch`). With "cart"
-  // typed over the results for "login" and not sent yet, Next page shows matches 26 to 50 for "cart".
-  it.fails('stays with the search on the screen while other words are being typed', async () => {
+  it('stays with the search on the screen while other words are being typed', async () => {
     await show('/search?q=login')
     type('cart')
     click('Next page')
     await waitFor(() => expect(searches()).toHaveLength(2))
     expect(lastSearch()).toMatchObject({ q: 'login', page: 2 })
+    expect(box()).toHaveValue('cart')
   })
 })
 
-// BUG: SearchPage.tsx:883 names the words in the box, not the ones searched for: correcting "logn" to "login" already reads
-// "Nothing matched login." before the search is run.
-it.fails('“Nothing matched” names the words that were searched for', async () => {
+it('another project is asked for the search on the screen, not for words still being typed', async () => {
+  await show('/search?q=login')
+  type('cart')
+  act(() => useProjectStore.setState({ activeProjectId: 'p2', activeProject: { id: 'p2', name: 'Bank' } } as never))
+  await waitFor(() => expect(searches()).toHaveLength(2))
+  expect(lastSearch()).toMatchObject({ q: 'login', project_id: 'p2', page: 1 })
+})
+
+it('“Nothing matched” names the words that were searched for', async () => {
   matches = 0
   await show('/search?q=logn')
   expect(screen.getByText(/^Nothing matched/)).toHaveTextContent('Nothing matched logn.')
   type('login')
   expect(screen.getByText(/^Nothing matched/)).toHaveTextContent('Nothing matched logn.')
+  type('')
+  expect(screen.getByText(/^Nothing matched/)).toHaveTextContent('Nothing matched logn.')
 })
 
-// BUG: SearchPage.tsx:438 drops the failure and entityCounts turns "not known" into 0: when the counts cannot be read, every
-// scope reads 0 (All 0, Tests 0, Runs 0…) above a list of 60 tests, while the headline beside it says "—".
-it.fails('counts that could not be read are not shown as 0', async () => {
+const scopeChip = (name: RegExp) => within(screen.getByRole('radiogroup', { name: 'Entity scope' })).getByRole('radio', { name })
+
+it('typing does not turn the project’s counts into the matches of a search that was not sent', async () => {
+  await show()
+  await waitFor(() => expect(scopeChip(/^Tests/)).toHaveTextContent('84'))
+  type('cart')
+  expect(scopeChip(/^Tests/)).toHaveTextContent('84')
+  click('Search')
+  await waitFor(() => expect(scopeChip(/^Tests/)).toHaveTextContent('60'))
+  type('')
+  expect(scopeChip(/^Tests/)).toHaveTextContent('60')
+})
+
+it('counts that could not be read are not shown as 0', async () => {
   get.mockImplementation(async (url, config) => { if (url.endsWith('/search/entity-counts')) throw new Error('no'); return reply(url, config) })
   await show()
   expect(screen.getByText(/rows searchable across/)).toHaveTextContent('— rows searchable')
   expect(within(screen.getByRole('radiogroup', { name: 'Entity scope' })).getByRole('radio', { name: /^Tests/ })).not.toHaveTextContent('0')
+  expect(scopeChip(/^All/)).toHaveTextContent(/^All$/)
+  // Only Flaky has no stored count at any time, and says so.
+  expect(scopeChip(/^Tests/)).not.toHaveAttribute('title')
+  expect(scopeChip(/^Flaky/)).toHaveAttribute('title', expect.stringContaining('there is no stored count'))
 })

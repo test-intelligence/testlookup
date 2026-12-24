@@ -458,7 +458,7 @@ export default function FixerConfigCard({ projectId }: { projectId: string }) {
     <FixerForm
       // Key on the server state so a successful save (or revalidation) re-seeds
       // the form — no set-state-in-effect syncing (same pattern as PolicyCard).
-      key={JSON.stringify(data)}
+      key={`${projectId}:${JSON.stringify(data)}`}
       config={data}
       projectId={projectId}
       onSaved={() => void mutate()}

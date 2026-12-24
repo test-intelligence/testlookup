@@ -38,7 +38,7 @@ vi.mock('@/store/projectStore', () => {
   const state = { activeProjectId: 'project-1', activeProject: { id: 'project-1', name: 'Project One' }, projects: [] }
   return {
     ALL_PROJECTS_ID: '__ALL__',
-    useProjectStore: (selector: (s: typeof state) => unknown) => selector(state),
+    useProjectStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), { subscribe: () => () => undefined }),
   }
 })
 vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureEnabled: () => true }))
@@ -110,7 +110,7 @@ function renderTab({ lifecycleV2 = true, projectId = 'project-1' as string | nul
   return render(
     <MemoryRouter initialEntries={['/test-management']}>
       <Routes>
-        <Route path="/test-management" element={<TestCasesTab projectId={projectId} lifecycleV2={lifecycleV2} />} />
+        <Route path="/test-management" element={<TestCasesTab followAiTask={vi.fn()} projectId={projectId} lifecycleV2={lifecycleV2} />} />
       </Routes>
     </MemoryRouter>,
   )

@@ -66,6 +66,9 @@ const member = (id: string, role: string, fullName: string | null) => ({
   username: id, email: `${id}@example.com`, full_name: fullName,
 })
 
+/** What axios throws for a refusal: the server's sentence is in the answer, not in `message`. */
+const refusal = (detail: string) => Object.assign(new Error('Request failed with status code 400'), { response: { status: 400, data: { detail } } })
+
 const signIn = (role: string) => act(() => useAuthStore.setState({ user: { id: 'u-me', role } as never }))
 const selectProject = (id: string) => act(() => useProjectStore.setState({
   activeProjectId: id, activeProject: id === 'all' ? null : ({ id, name: id } as never),
@@ -153,7 +156,7 @@ describe('a suite\'s owner', () => {
   })
 
   it('a refusal says why and keeps the owner', async () => {
-    service.setSuiteOwner.mockRejectedValue(new Error('User is not a QA lead on this project'))
+    service.setSuiteOwner.mockRejectedValue(refusal('User is not a QA lead on this project'))
     await renderSuites()
     change()
     await waitFor(() => expect(picker()).not.toBeNull())
@@ -176,9 +179,7 @@ describe('a suite\'s owner', () => {
     expect(service.setSuiteOwner).not.toHaveBeenCalled()
   })
 
-  // BUG: "change" is offered in All Projects too, where no project's members are read. It then says "No QA Leads on this
-  // project" ("Add a project member with the QA Lead role before assigning"), whoever the leads are.
-  it.fails('in All Projects nobody is told that the project has no QA lead', async () => {
+  it('in All Projects nobody is told that the project has no QA lead', async () => {
     selectProject('all')
     await renderSuites()
     const offered = within(card('Checkout')).queryByRole('button', { name: 'change' })
@@ -245,13 +246,13 @@ describe('a suite\'s review', () => {
   })
 
   it('a refusal says why, keeps the state, and only that suite\'s buttons waited', async () => {
-    let refuse: (reason: Error) => void = () => undefined
+    let refuse: (reason: unknown) => void = () => undefined
     service.upsertSuiteReview.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
     await renderSuites()
     fireEvent.click(mark('Checkout', 'Confirmed'))
     expect(mark('Checkout', 'Review later')).toBeDisabled()
     expect(mark('Cart', 'Confirmed')).toBeEnabled()
-    await act(async () => { refuse(new Error('The run is closed')) })
+    await act(async () => { refuse(refusal('The run is closed')) })
     expect(toast.error).toHaveBeenCalledWith('The run is closed')
     expect(toast.success).not.toHaveBeenCalled()
     expect(badge('Checkout')).toHaveTextContent('Pending review')
@@ -362,19 +363,18 @@ describe('an open suite: its cases', () => {
     expect(service.getSuiteCases).toHaveBeenCalledTimes(2)
   })
 
-  // BUG: with the toast gone, the open card blames the run and the SDK ("per-test rows are missing. This happens when
-  // the SDK doesn't emit test_result events … Re-run the suite") for a read that failed.
-  it.fails('a failed read is not blamed on the run', async () => {
+  it('a failed read is not blamed on the run', async () => {
     service.getSuiteCases.mockRejectedValue(new Error('500'))
     await renderSuites()
     toggle()
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load suite cases'))
     expect(within(card('Checkout')).queryByText(/per-test rows are missing/)).toBeNull()
+    service.getSuiteCases.mockResolvedValue(casesPage([row('a')]))
+    fireEvent.click(within(within(card('Checkout')).getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    expect(await within(card('Checkout')).findByText('test_a')).toBeInTheDocument()
   })
 
-  // BUG: the open card and its cases are remembered by the suite's NAME, and nothing forgets them on a project switch.
-  // A suite of the same name in the project switched to stays open on the first project's cases, and is never read.
-  it.fails('after a project switch a suite of the same name does not show the other project\'s cases', async () => {
+  it('after a project switch a suite of the same name does not show the other project\'s cases', async () => {
     service.getSuiteCases.mockImplementation(async (_name, project) => casesPage([row(project === 'project-2' ? 'of_two' : 'of_one')]))
     await renderSuites()
     toggle()
@@ -445,8 +445,7 @@ describe('the suites list', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load test suites'))
   })
 
-  // BUG: with the toast gone, the page says the project has no suite.
-  it.fails('a failed read does not say there are none', async () => {
+  it('a failed read does not say there are none', async () => {
     service.listSuites.mockRejectedValue(new Error('500'))
     render(
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
@@ -455,5 +454,9 @@ describe('the suites list', () => {
     )
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not load test suites'))
     expect(screen.queryByText('No test suites found')).toBeNull()
+    expect(screen.queryByText(/No test suites yet/)).toBeNull()
+    service.listSuites.mockResolvedValue([suite('Checkout')] as never)
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(card('Checkout')).not.toBeNull())
   })
 })

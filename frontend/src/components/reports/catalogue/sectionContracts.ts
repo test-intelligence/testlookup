@@ -39,6 +39,8 @@ export type HeatmapKind = (typeof HEATMAP_KINDS)[number]
 
 /** FK1 `components/reports/catalogue/HeatmapSection.tsx` (VIZ-501). */
 export interface HeatmapSectionProps extends AdvancedSectionScope {
+  /** The project the page is about (a suite's own); default: the active one. */
+  projectId?: string | null
   /** The kinds this host offers, in selector order; the first is the default. Never empty. */
   kinds: readonly HeatmapKind[]
 }
@@ -55,6 +57,8 @@ export type FailureGroupsSectionProps = AdvancedSectionScope
  * `project`: Failure analysis, project-wide top tests (`order=failures`).
  */
 export interface ScatterSectionProps extends AdvancedSectionScope {
+  /** The project the page is about (a suite's own); default: the active one. */
+  projectId?: string | null
   placement: 'suite' | 'project'
 }
 

@@ -118,11 +118,35 @@ describe('ReviewStateControl', () => {
     expect(typeof vi.mocked(toast.error).mock.calls[0][0]).toBe('string')
   })
 
-  // BUG: the read's error is ignored, so an outage reads as "nobody has reviewed this".
-  it.fails('a failed read is not shown as pending', async () => {
+  it('a failed read is not shown as pending', async () => {
     service.get.mockRejectedValue(refusal(500))
     show()
     await waitFor(() => expect(screen.queryByText(/Loading review/)).toBeNull())
     expect(screen.queryByText(/Pending Human Review/)).toBeNull()
+  })
+
+  it('after a failed read no verdict is offered until Retry has read the stored one', async () => {
+    service.get.mockRejectedValueOnce(refusal(500, 'The database is starting.')).mockResolvedValue(review())
+    show()
+    const retry = await screen.findByRole('button', { name: 'Could not load the review. Retry' })
+    expect(retry).toHaveAttribute('title', 'The database is starting.')
+    expect(screen.queryByTitle('Change review state')).toBeNull()
+    fireEvent.click(retry)
+    await openMenu(/Reviewed.*by Alice Doe/)
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+  })
+
+  it('a defect link typed for one test is not carried to the next test', async () => {
+    const at = (testCaseId: string) => (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><ReviewStateControl testCaseId={testCaseId} /></SWRConfig>
+    )
+    const view = render(at('case-1'))
+    await openMenu(/Pending Human Review/)
+    pick(/Defect filed/)
+    fireEvent.change(url(), { target: { value: 'https://jira.test/browse/P-1' } })
+    view.rerender(at('case-2'))
+    await waitFor(() => expect(service.get).toHaveBeenCalledWith('case-2'))
+    await screen.findByRole('button', { name: /Pending Human Review/ })
+    expect(screen.queryByPlaceholderText(/jira\.example\.com/)).toBeNull()
   })
 })

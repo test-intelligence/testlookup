@@ -142,11 +142,26 @@ describe('DuplicatesTab detection', () => {
     expect(toast.error).toHaveBeenCalledWith('Detection failed — please try again')
   })
 
-  // BUG: the tab ignores the hook's error, so a failed read reads as "no duplicates".
-  it.fails('a failed read is not reported as an empty queue', async () => {
+  it('a failed read is not reported as an empty queue', async () => {
     service.getDuplicateCandidates.mockRejectedValue(new Error('503'))
     show()
     await vi.waitFor(() => expect(document.querySelector('.animate-spin')).toBeNull())
     expect(screen.queryByText('No duplicate candidates')).toBeNull()
+    service.getDuplicateCandidates.mockResolvedValue(list(pair('p1')))
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('reason p1')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a queue that cannot be read again stays on the page', async () => {
+    service.runDuplicateDetection.mockResolvedValue({ cases_scanned: 2, candidates_created: 0, sampled: false, note: null } as never)
+    show()
+    await screen.findByText('reason p1')
+    service.getDuplicateCandidates.mockRejectedValue(new Error('503'))
+    fireEvent.click(screen.getByRole('button', { name: 'Detect duplicates' }))
+    await waitFor(() => expect(service.getDuplicateCandidates).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Detect duplicates' })).toBeEnabled())
+    expect(screen.getByText('reason p1')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

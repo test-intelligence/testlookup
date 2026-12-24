@@ -54,6 +54,9 @@ const trail = (over: Partial<DecisionTrailResponse> = {}): DecisionTrailResponse
   ...over,
 })
 
+const outage = Object.assign(new Error('Request failed with status code 503'), {
+  response: { status: 503, data: { detail: 'trail store is down' } },
+})
 const onClose = vi.fn()
 const ui = (open = true, runId: string | null = 'run-1') => (
   <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
@@ -82,11 +85,19 @@ describe('DecisionTrailDrawer', () => {
   })
 
   it('a failed read says so with the reason, not an empty trail', async () => {
-    get.mockRejectedValue(new Error('trail store is down'))
+    get.mockRejectedValue(outage)
     render(ui())
     expect(await screen.findByText('Could not load decision trail')).toBeInTheDocument()
     expect(screen.getByText('trail store is down')).toBeInTheDocument()
     expect(screen.queryByText(/No pipeline has been executed/)).toBeNull()
+  })
+
+  it('Retry after a failed read shows the trail', async () => {
+    get.mockRejectedValueOnce(outage)
+    render(ui())
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('$0.0123')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load decision trail')).toBeNull()
   })
 
   it('shows the totals, the mode mix and each stage with its outcome', async () => {
@@ -192,11 +203,11 @@ describe('DecisionTrailDrawer filters', () => {
     expect(get).toHaveBeenLastCalledWith('run-2')
   })
 
-  // BUG: with stages present but none matching, the section claims the pipeline never ran.
-  it.fails('a filter that matches no stage does not claim the pipeline never ran', async () => {
+  it('a filter that matches no stage does not claim the pipeline never ran', async () => {
     render(ui())
     await screen.findByText('$0.0123')
     fireEvent.change(search(), { target: { value: 'checkout' } })
     expect(screen.queryByText('No pipeline has been executed for this run yet.')).toBeNull()
+    expect(screen.getByText('No stage matches the filter.')).toBeInTheDocument()
   })
 })

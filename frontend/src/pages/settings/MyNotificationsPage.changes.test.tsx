@@ -143,20 +143,30 @@ describe('a channel', () => {
     expect(screen.getByRole('button', { name: 'Send test' })).toBeEnabled()
   })
 
-  // BUG: MyNotificationsPage.tsx:403-404: the alert goes out when the pass rate is BELOW the threshold (the sentence
-  // under the slider and notification/manager.py:505), so 100 % is "any failure" and 10 % "nearly everything failed".
-  // The captions are the other way round: who drags to "Alert at any failure" is told only when 9 of 10 tests fail.
-  it.fails('the slider’s two ends say which one alerts at any failure', async () => {
+  // The alert goes out when the pass rate is BELOW the threshold, so 100 % is "any failure".
+  it('the slider’s two ends say which one alerts at any failure', async () => {
     await show()
     const slider = screen.getByRole('slider')
     expect(slider).toHaveAttribute('max', '100')
-    const [, atTheTop] = slider.nextElementSibling?.children ?? []
-    expect(atTheTop).toHaveTextContent('Alert at any failure')
+    const ends = Array.from(slider.nextElementSibling?.children ?? [], (end) => end.textContent)
+    expect(ends).toEqual(['Only when almost all fail', 'Alert at any failure'])
   })
 
-  // BUG: MyNotificationsPage.tsx:217 keeps "Remove it" on after the save that removed the webhook. When a new one is
-  // saved later, the page says it "will be removed when you save".
-  it.fails('a webhook saved after another was removed is not announced as going away', async () => {
+  it('a webhook to be removed is still to be removed when the save was refused', async () => {
+    prefs = [{ id: 'slack', channel: 'slack', project_id: null, enabled: true, events: ['run_failed'], failure_rate_threshold: 80, slack_webhook_set: true, slack_webhook_host: 'hooks.example.com' }]
+    await show()
+    const slack = card('slack')
+    click('Remove it', slack)
+    service.updatePreference.mockRejectedValueOnce(refused)
+    click('Save', slack)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save Slack settings'))
+    expect(slack.getByTestId('slack-webhook-saved')).toHaveTextContent('will be removed when you save')
+    click('Save', slack)
+    await waitFor(() => expect(slack.queryByTestId('slack-webhook-saved')).not.toBeInTheDocument())
+    expect(service.updatePreference).toHaveBeenLastCalledWith('slack', expect.objectContaining({ slack_webhook_url: '' }))
+  })
+
+  it('a webhook saved after another was removed is not announced as going away', async () => {
     const slack = await openSlack()
     const save = async (url: string, calls: number) => {
       type(slack, 'Webhook URL', url)
@@ -203,12 +213,16 @@ describe('the history', () => {
     expect(await screen.findByText('No notifications yet.')).toBeInTheDocument()
   })
 
-  // BUG: MyNotificationsPage.tsx:475 does not look at the read's error: a history that cannot be read is a spinner
-  // that never ends, with nothing to say what happened.
-  it.fails('that cannot be read says so', async () => {
+  it('that cannot be read says so', async () => {
     service.listHistory.mockRejectedValue(refused)
     await open()
     await waitFor(() => expect(service.listHistory).toHaveBeenCalled())
     await waitFor(() => expect(document.querySelector('.animate-spin')).toBeNull(), { timeout: 500 })
+    const reason = screen.getByRole('alert')
+    expect(reason).toHaveTextContent(/could not load its data/)
+    service.listHistory.mockImplementation(async () => logs as never)
+    click('Retry', within(reason))
+    expect(await screen.findByText('Build 42 failed')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

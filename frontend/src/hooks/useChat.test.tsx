@@ -66,6 +66,7 @@ describe('useChatConversation', () => {
     svc.listSessions.mockResolvedValue([])
     svc.getMessages.mockResolvedValue([])
     svc.createSession.mockResolvedValue({ id: 's-1', project_id: 'p-1', title: null })
+    svc.deleteSession.mockResolvedValue(undefined)
   })
 
   it('shows the question at once, then streams the answer and keeps the saved one', async () => {
@@ -179,6 +180,37 @@ describe('useChatConversation', () => {
     expect(result.current.sessionId).toBeNull()
   })
 
+  it('leaving while the conversation is being created leaves no empty one behind', async () => {
+    let created: (session: unknown) => void = () => {}
+    svc.createSession.mockReturnValueOnce(new Promise((resolve) => { created = resolve }))
+    const { result } = renderHook(() => useChatConversation('p-1'), { wrapper })
+    act(() => { void result.current.send('What failed?') })
+    act(() => result.current.selectSession('s-2'))
+    svc.listSessions.mockClear()
+    await act(async () => created({ id: 's-new', project_id: 'p-1', title: null }))
+    expect(svc.deleteSession.mock.calls).toEqual([['s-new']])
+    await waitFor(() => expect(svc.listSessions).toHaveBeenCalled())
+    expect(stream.streamChatTurn).not.toHaveBeenCalled()
+    expect(result.current.sessionId).toBe('s-2')
+  })
+
+  it('the late end of a turn that was left does not let a second question in beside the new one', async () => {
+    let end: (e: unknown) => void = () => {}
+    stream.streamChatTurn.mockImplementationOnce(() => new Promise((_resolve, reject) => { end = reject }))
+    const { result } = renderHook(() => useChatConversation('p-1'), { wrapper })
+    act(() => { void result.current.send('first question here') })
+    await waitFor(() => expect(stream.streamChatTurn).toHaveBeenCalledTimes(1))
+    act(() => result.current.selectSession('s-2'))
+    controllableStream()
+    act(() => { void result.current.send('second question here') })
+    await waitFor(() => expect(stream.streamChatTurn).toHaveBeenCalledTimes(2))
+    await act(async () => end(new DOMException('aborted', 'AbortError')))
+    let third = true
+    await act(async () => { third = await result.current.send('third question here') })
+    expect(third).toBe(false)
+    expect(stream.streamChatTurn).toHaveBeenCalledTimes(2)
+  })
+
   it('lists the active project’s conversations only', async () => {
     renderHook(() => useChatConversation('p-7'), { wrapper })
     await waitFor(() => expect(svc.listSessions).toHaveBeenCalledWith('p-7'))
@@ -191,5 +223,15 @@ describe('pendingQuestionVisible', () => {
     expect(pendingQuestionVisible(pending, [])).toBe(true)
     expect(pendingQuestionVisible(pending, [{ id: 'q-1' } as ChatMessage])).toBe(false)
     expect(pendingQuestionVisible({ ...pending, retry: true }, [])).toBe(false)
+  })
+
+  it('shows it once when the connection broke after the server had saved it', () => {
+    const broken = { ...pending, userMessageId: null, phase: 'error' as const }
+    const saved = (role: string, content: string) => ({ id: content, role, content }) as ChatMessage
+    expect(pendingQuestionVisible(broken, [saved('user', 'q')])).toBe(false)
+    expect(pendingQuestionVisible(broken, [saved('user', 'q'), saved('assistant', 'an answer')])).toBe(true)
+    expect(pendingQuestionVisible(broken, [saved('user', 'another')])).toBe(true)
+    // The same words asked again are a new question until the server has named it.
+    expect(pendingQuestionVisible({ ...broken, phase: 'sending' }, [saved('user', 'q')])).toBe(true)
   })
 })

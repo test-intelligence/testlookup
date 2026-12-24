@@ -61,7 +61,9 @@ beforeEach(() => {
   })
   chat.deleteSession.mockImplementation(async (id) => { for (const project in sessions) sessions[project] = sessions[project].filter((s) => s.id !== id) })
   stream.mockImplementation((session, body, { signal, onEvent }) => new Promise((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    const stop = () => reject(new DOMException('aborted', 'AbortError'))
+    if (signal.aborted) return stop() // as fetch does: nothing is sent
+    signal.addEventListener('abort', stop)
     turns.push({
       session, body, signal,
       emit: (event, data) => act(() => onEvent({ event, data } as never)),
@@ -202,10 +204,8 @@ describe('asking again', () => {
     expect(screen.getByText('Is the cart flaky?')).toBeInTheDocument()
   })
 
-  // BUG: useChat.ts:278 retry() always asks the server to answer the last question it saved ({ retry: true }). A question that
-  // never got there (no connection, or refused by the hourly limit) is not that one: the server answers "The last question
-  // already has an answer", the question disappears from the screen, and the reader has to type it again.
-  it.fails.each<[string, unknown]>([
+  // { retry: true } answers the last question the server saved, and this one is not that.
+  it.each<[string, unknown]>([
     ['the connection dropped', new TypeError('Failed to fetch')],
     ['the hourly limit refused it', new ChatStreamError({ code: 'http_error', message: 'Try again later.', retryable: true }, 429)],
   ])('Retry sends the question the server never had: %s', async (_why, failure) => {
@@ -217,6 +217,139 @@ describe('asking again', () => {
     await waitFor(() => expect(turns).toHaveLength(2))
     expect(turns[1].body).toEqual({ message: 'And since when?' })
   })
+
+  it('Retry sends it also when an earlier question is still without an answer', async () => {
+    await show()
+    await open('Cart', 'Is the cart flaky?')
+    await ask('Since when?')
+    await lastTurn().fail(new TypeError('Failed to fetch'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(turns[1].body).toEqual({ message: 'Since when?' })
+  })
+
+  it('Regenerate, tried again after the connection dropped, does not ask the question a second time', async () => {
+    history.cart.push(said('a2', 'assistant', 'The cart is', 'stopped'))
+    await show()
+    await open('Cart', 'The cart is')
+    click(/Regenerate/)
+    await waitFor(() => expect(turns).toHaveLength(1))
+    await lastTurn().fail(new TypeError('Failed to fetch'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(turns[1].body).toEqual({ retry: true })
+  })
+
+  it('Retry does not ask twice a question the server saved before the connection dropped', async () => {
+    await show()
+    await open('Login failures', 'The gateway answered 502.')
+    await ask('And since when?')
+    history.login.push(said('q9', 'user', 'And since when?'))
+    const reads = chat.getMessages.mock.calls.length
+    await lastTurn().fail(new TypeError('Failed to fetch'))
+    await waitFor(() => expect(chat.getMessages.mock.calls.length).toBeGreaterThan(reads))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(turns).toHaveLength(2))
+    expect(turns[1].body).toEqual({ retry: true })
+  })
+})
+
+describe('a turn that was stopped or left', () => {
+  /** Ask `question` as a new conversation, which the server takes its time to create. */
+  const askSlowly = async (question: string) => {
+    let created: (session: object) => void = () => {}
+    chat.createSession.mockReturnValueOnce(new Promise((resolve) => { created = resolve as never }))
+    await show()
+    fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: question } })
+    click('Send')
+    return () => act(async () => { created({ id: 'late', title: 'New conversation' }) })
+  }
+
+  it('a conversation still being created when the project changes does not open in the other project', async () => {
+    const created = await askSlowly('What is slow?')
+    switchTo(BANK)
+    await screen.findByText('Wire transfers')
+    await created()
+    expect(screen.getByLabelText('Ask a question')).toHaveValue('')
+    await ask('And in the bank?')
+    expect(lastTurn().session).not.toBe('late')
+    expect(chat.createSession).toHaveBeenLastCalledWith({ project_id: 'bank' })
+  })
+
+  it('nor does it take the place of a conversation opened meanwhile, or of what is typed there', async () => {
+    const created = await askSlowly('What is slow?')
+    await open('Login failures', 'The gateway answered 502.')
+    fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'And since' } })
+    await created()
+    expect(screen.getByText('The gateway answered 502.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ask a question')).toHaveValue('And since')
+    expect(turns).toHaveLength(0)
+    await ask('And since when?')
+    expect(lastTurn().session).toBe('login')
+  })
+
+  it('a conversation that could not be created is not reported in the one opened meanwhile', async () => {
+    let refuse: (why: Error) => void = () => {}
+    chat.createSession.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject }))
+    await show()
+    fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'What is slow?' } })
+    click('Send')
+    await open('Login failures', 'The gateway answered 502.')
+    await ask('And since when?')
+    await act(async () => { refuse(new Error('no')) })
+    expect(screen.queryByText('Could not start a conversation. Try again.')).not.toBeInTheDocument()
+    expect(screen.getByTestId('chat-stop')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ask a question')).toHaveValue('')
+  })
+
+  it('Stop while the conversation is being created keeps the question from being asked, and Regenerate asks it', async () => {
+    const created = await askSlowly('What is slow?')
+    fireEvent.click(screen.getByTestId('chat-stop'))
+    await created()
+    expect(await screen.findByText('Stopped before any answer.')).toBeInTheDocument()
+    expect(turns).toHaveLength(0)
+    click(/Regenerate/)
+    await waitFor(() => expect(turns).toHaveLength(1))
+    expect(turns[0]).toMatchObject({ session: 'late', body: { message: 'What is slow?' } })
+  })
+
+  it('the end of the turn that was left does not end the new one', async () => {
+    let end: (why: Error) => void = () => {}
+    stream.mockReturnValueOnce(new Promise((_resolve, reject) => { end = reject })) // e.g. busy signing in again
+    await show()
+    await open('Login failures', 'The gateway answered 502.')
+    fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'And since when?' } })
+    click('Send')
+    await open('Cart', 'Is the cart flaky?')
+    await ask('Since when?')
+    lastTurn().emit('delta', { text: 'Since Mon' })
+    await act(async () => { end(new DOMException('aborted', 'AbortError')) })
+    expect(screen.queryByTestId('chat-stopped')).not.toBeInTheDocument()
+    lastTurn().emit('delta', { text: 'day.' })
+    expect(transcript()).toHaveTextContent('Since Monday.')
+  })
+})
+
+it('a question that could not be sent does not overwrite what was typed since', async () => {
+  let refuse: (why: Error) => void = () => {}
+  chat.createSession.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject }))
+  await show()
+  fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'What is slow?' } })
+  click('Send')
+  fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'Never mind, what failed?' } })
+  await act(async () => { refuse(new Error('no')) })
+  expect(screen.getByText('Could not start a conversation. Try again.')).toBeInTheDocument()
+  expect(screen.getByLabelText('Ask a question')).toHaveValue('Never mind, what failed?')
+})
+
+it('what is typed while a starter question is answered stays in the box', async () => {
+  await show()
+  fireEvent.click(screen.getAllByTestId('chat-starter')[0])
+  await waitFor(() => expect(turns).toHaveLength(1))
+  fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'And yesterday?' } })
+  lastTurn().emit('done', { message: said('a9', 'assistant', 'Nothing failed.', 'complete') })
+  await lastTurn().end()
+  expect(screen.getByLabelText('Ask a question')).toHaveValue('And yesterday?')
 })
 
 describe('Delete', () => {
@@ -242,6 +375,18 @@ describe('Delete', () => {
     expect(screen.getByText('The gateway answered 502.')).toBeInTheDocument()
   })
 
+  it('answered after another conversation was opened leaves that one open', async () => {
+    let deleted: () => void = () => {}
+    chat.deleteSession.mockReturnValueOnce(new Promise((resolve) => { deleted = resolve as never }))
+    await show()
+    await open('Login failures', 'The gateway answered 502.')
+    remove('Login failures')
+    await open('Cart', 'Is the cart flaky?')
+    await act(async () => { deleted() })
+    expect(screen.queryByTestId('chat-welcome')).not.toBeInTheDocument()
+    expect(screen.getByText('Is the cart flaky?')).toBeInTheDocument()
+  })
+
   it('refused says so and keeps the conversation open', async () => {
     chat.deleteSession.mockRejectedValue(new Error('no'))
     await show()
@@ -253,29 +398,16 @@ describe('Delete', () => {
   })
 })
 
-// BUG: useChat.ts:236 send() opens the conversation it created without looking whether the reader has moved to another project
-// meanwhile. Shop's conversation then opens on Bank's page, and the next question typed there is asked about Shop.
-it.fails('a conversation still being created when the project changes does not open in the other project', async () => {
-  let created: (session: object) => void = () => {}
-  chat.createSession.mockReturnValueOnce(new Promise((resolve) => { created = resolve as never }))
-  await show()
-  fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'What is slow?' } })
-  click('Send')
-  switchTo(BANK)
-  await screen.findByText('Wire transfers')
-  await act(async () => { created({ id: 'new', title: 'New conversation' }) })
-  await ask('And in the bank?')
-  expect(lastTurn().session).not.toBe('new')
-})
-
-// BUG: ChatPage.tsx:77 reads only the data of the two lists: useChatConversation does not hand out the conversations' error, and
-// the runs' error is dropped. During an outage the page says the reader has no conversations and the project no runs.
-it.fails.each<[string, () => void, string]>([
-  ['conversations', () => chat.listSessions.mockRejectedValue(new Error('no')), 'No conversations in this project yet'],
-  ['recent runs', () => chat.getRunSummaries.mockRejectedValue(new Error('no')), 'No runs in the last 5 days.'],
-])('%s that cannot be read are not called none', async (_what, refuse, none) => {
+it.each<[string, () => void, string, string]>([
+  ['conversations', () => chat.listSessions.mockRejectedValueOnce(new Error('no')), 'No conversations in this project yet', 'Login failures'],
+  ['recent runs', () => chat.getRunSummaries.mockRejectedValueOnce(new Error('no')), 'No runs in the last 5 days.', 'shop-7'],
+])('%s that cannot be read are not called none, and Retry reads them', async (_what, refuse, none, found) => {
   refuse()
   render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}><MemoryRouter><ChatPage /></MemoryRouter></SWRConfig>)
   await waitFor(() => expect(document.querySelectorAll('.animate-spin')).toHaveLength(0))
   expect(screen.queryByText(none)).not.toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('This page could not load its data')
+  click('Retry')
+  expect(await screen.findByText(found)).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })

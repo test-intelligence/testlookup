@@ -8,23 +8,25 @@ function usePreviousProjectId() {
   return { activeProjectId, previousProjectIdRef }
 }
 
-export function useProjectChangeRedirect(targetPath: string | null, enabled = true) {
+/**
+ * Leaves the page of one run (or test) for `targetPath` when another project is selected.
+ *
+ * Inside the switch, not in an effect after it: a search result of another project selects that project and then
+ * opens its own page, which an effect would replace with `targetPath`.
+ *
+ * `ownProjectId`: the project of what the page shows, once known. Selecting that one keeps the page (D-102).
+ */
+export function useProjectChangeRedirect(targetPath: string, enabled = true, ownProjectId?: string | null) {
   const navigate = useNavigate()
-  const { activeProjectId, previousProjectIdRef } = usePreviousProjectId()
 
   useEffect(() => {
-    if (!enabled) {
-      previousProjectIdRef.current = activeProjectId
-      return
-    }
-
-    const projectChanged = previousProjectIdRef.current !== activeProjectId
-    previousProjectIdRef.current = activeProjectId
-
-    if (projectChanged && targetPath) {
-      navigate(targetPath, { replace: true })
-    }
-  }, [activeProjectId, enabled, navigate, targetPath, previousProjectIdRef])
+    if (!enabled) return
+    return useProjectStore.subscribe(({ activeProjectId }, before) => {
+      if (activeProjectId !== before.activeProjectId && activeProjectId !== ownProjectId) {
+        navigate(targetPath, { replace: true })
+      }
+    })
+  }, [enabled, navigate, ownProjectId, targetPath])
 }
 
 export function useProjectChangeReset(onChange: () => void, enabled = true) {

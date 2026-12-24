@@ -90,6 +90,16 @@ describe('useRuns: the suite filter and its options', () => {
   })
 })
 
+it('the runs of a named project are its own, whatever the top bar shows', async () => {
+  service.list.mockImplementation(async (project) => ({ items: [{ id: `run-of-${project}` }] }) as never)
+  const { result, rerender } = renderHook(({ projectId }) => useRuns(undefined, { projectId }), {
+    wrapper, initialProps: { projectId: 'project-8' },
+  })
+  await waitFor(() => expect(result.current.data?.items[0].id).toBe('run-of-project-8'))
+  rerender({ projectId: 'project-9' })
+  await waitFor(() => expect(result.current.data?.items[0].id).toBe('run-of-project-9'))
+})
+
 describe('useMostRecentRun', () => {
   it('costs nothing until asked, then looks back a year for one run', async () => {
     const { rerender } = renderHook(({ on }) => useMostRecentRun(on), { wrapper, initialProps: { on: false } })

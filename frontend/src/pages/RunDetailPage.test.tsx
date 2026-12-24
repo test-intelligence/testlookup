@@ -1,16 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAuthStore } from '@/store/authStore'
+import { useProjectStore } from '@/store/projectStore'
+import type { Project } from '@/types/projects'
 import RunDetailPage from './RunDetailPage'
 
-const { mockProjectState } = vi.hoisted(() => ({
-  mockProjectState: {
-    activeProjectId: 'proj-1',
-    activeProject: { id: 'proj-1', name: 'Project One' },
-  },
-}))
+const selectProject = (id: string) =>
+  act(() => useProjectStore.getState().setActiveProject({ id, name: id } as Project))
+
+beforeEach(() => selectProject('proj-1'))
 
 vi.mock('@/hooks/useRuns', () => ({
   useRun: vi.fn(),
@@ -21,12 +21,6 @@ vi.mock('@/hooks/useRuns', () => ({
   // Phase 4 verdicts. Returns empty so these tests assert the page renders
   // identically WITHOUT attribution — the annotation must never be load-bearing.
   useRunAttribution: vi.fn(() => ({ data: { items: [], total: 0 } })),
-}))
-
-vi.mock('@/store/projectStore', () => ({
-  ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) =>
-    selector(mockProjectState)),
 }))
 
 vi.mock('@/services/runsService', () => ({
@@ -75,7 +69,7 @@ describe('RunDetailPage', () => {
     })
     useSWR.mockReturnValue({ data: undefined, isLoading: false })
 
-    const { rerender } = render(
+    render(
       <MemoryRouter initialEntries={['/runs/run-1']}>
         <Routes>
           <Route path="/runs" element={<div>Runs List</div>} />
@@ -86,17 +80,7 @@ describe('RunDetailPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Build 42' })).toBeInTheDocument()
 
-    mockProjectState.activeProjectId = 'proj-2'
-    mockProjectState.activeProject = { id: 'proj-2', name: 'Project Two' }
-
-    rerender(
-      <MemoryRouter initialEntries={['/runs/run-1']}>
-        <Routes>
-          <Route path="/runs" element={<div>Runs List</div>} />
-          <Route path="/runs/:runId" element={<RunDetailPage />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    selectProject('proj-2')
 
     expect(await screen.findByText(/Runs List/i)).toBeInTheDocument()
   })

@@ -5,6 +5,7 @@ import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Tabs from '@/components/ui/Tabs'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { testManagementService } from '@/services/testManagementService'
+import type { AiTaskEnd, FollowAiTask } from './aiTasks'
 import KnowledgeGenerationTab from './KnowledgeGenerationTab'
 import { ModalWrap } from './tmUi'
 
@@ -31,26 +32,49 @@ interface AIGenerateModalProps {
   initialSource?: GenerateSource
   /** The Cases tab's form slot (shared with New test case: one form at a time, asking before a replace). */
   slot?: InlineSlot
+  followAiTask: FollowAiTask
+  /** The drafts of a generation are in the library now. */
+  onGenerated: () => void
 }
 
-export default function AIGenerateModal({ projectId, onClose, initialSource = 'description', slot }: AIGenerateModalProps) {
+const FAILED = 'The test cases could not be generated. Try again later.'
+const UNKNOWN = 'No answer about the generated test cases yet. Check the list again later.'
+const NONE = 'The model wrote no test cases for this description. Say more about what to test and try again.'
+
+export default function AIGenerateModal({ projectId, onClose, initialSource = 'description', slot, followAiTask, onGenerated }: AIGenerateModalProps) {
   const [source, setSource] = useState<GenerateSource>(initialSource)
   const [requirements, setRequirements] = useState('')
   const [loading, setLoading] = useState(false)
+
+  /** The form has closed by then. */
+  const sayEnd = (end: AiTaskEnd) => {
+    if (end.status !== 'success') {
+      toast.error(end.status === 'failure' ? end.error || FAILED : UNKNOWN, { duration: 7000 })
+      return
+    }
+    const saved = end.result?.saved
+    if (saved === 0) {
+      toast.error(NONE, { duration: 7000 })
+      return
+    }
+    toast.success(saved ? `${saved} generated test case${saved === 1 ? ' was' : 's were'} saved as drafts.` : 'The generated test cases were saved as drafts.')
+    onGenerated()
+  }
 
   const handleGenerate = async () => {
     if (requirements.trim().length < 3) { toast.error('Please enter at least 3 characters'); return }
     setLoading(true)
     try {
-      await testManagementService.aiGenerateAsync({
+      const { task_id } = await testManagementService.aiGenerateAsync({
         project_id: projectId,
         requirements: requirements.trim(),
         persist: true,
       })
       toast.success(
-        'Test cases are being generated in the background and will be saved as drafts — refresh the list in a moment.',
+        'Test cases are being generated in the background and will be saved as drafts.',
         { duration: 7000 }
       )
+      followAiTask(task_id, sayEnd)
       onClose()
     } catch {
       toast.error('Failed to start AI generation')

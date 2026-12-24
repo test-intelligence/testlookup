@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { History, User } from 'lucide-react'
 import { clsx } from 'clsx'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Pagination from '@/components/ui/Pagination'
@@ -15,7 +16,7 @@ export default function AuditTab({ projectId: _projectId }: AuditTabProps) {
   const [page, setPage] = useState(1)
   const [entityType, setEntityType] = useState('')
 
-  const { data, isLoading } = useAuditLog({
+  const { data, error, isLoading, mutate } = useAuditLog({
     page,
     size: 25,
     entity_type: entityType || undefined,
@@ -47,6 +48,8 @@ export default function AuditTab({ projectId: _projectId }: AuditTabProps) {
       <div className="card p-0">
         {isLoading ? (
           <div className="flex items-center justify-center h-48"><LoadingSpinner size="lg" /></div>
+        ) : error && !data ? (
+          <DataUnavailable error={error} onRetry={() => { void mutate() }} />
         ) : entries.length === 0 ? (
           <EmptyState
             icon={<History className="h-10 w-10" />}

@@ -3,7 +3,7 @@
  * reconnect, token renewal, leaving) and the polling beside it, read off the
  * page. The real hook runs over a fake socket and a mocked service.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -201,18 +201,47 @@ describe('the polling beside it', () => {
     expect(screen.getByRole('link', { name: 'main-9' })).toBeInTheDocument()
   })
 
-  // BUG: useLiveExecution.ts:178-180: the hook keeps no error, so a failed read is shown as an empty window.
-  it.fails('a failed read is not called "no sessions"', async () => {
+  it('a failed read is not called "no sessions"', async () => {
     reads.mockRejectedValue(new Error('503'))
     show()
     await loaded()
     expect(screen.queryByText(/^No sessions in the last 7 days/)).toBeNull()
   })
+
+  it('it says why instead of any count; Retry and another window read again', async () => {
+    reads.mockRejectedValue({ response: { status: 504, data: { detail: 'The read took too long.' } } })
+    show()
+    const panel = await screen.findByTestId('live-unavailable')
+    expect(panel).toHaveTextContent('The read took too long.')
+    expect(screen.queryByText('No active runs')).toBeNull()
+    expect(screen.queryByText(/session/)).toBeNull()
+
+    reads.mockClear()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(reads).toHaveBeenCalledWith('p1', null, 7))
+    expect(screen.getByTestId('live-unavailable')).toBeInTheDocument()
+
+    reads.mockImplementation(async () => ({ sessions: stored.p1, count: 1 }))
+    fireEvent.click(screen.getByRole('radio', { name: '24h' }))
+    expect(await screen.findByRole('link', { name: 'main-9' })).toBeInTheDocument()
+    expect(reads).toHaveBeenLastCalledWith('p1', null, 1)
+    expect(screen.queryByTestId('live-unavailable')).toBeNull()
+  })
+
+  it('a later read that fails leaves the sessions shown', async () => {
+    show()
+    await loaded()
+    reads.mockClear()
+    reads.mockRejectedValue(new Error('503'))
+    await pass(5100)
+    expect(reads).toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'main-9' })).toBeInTheDocument()
+    expect(screen.queryByTestId('live-unavailable')).toBeNull()
+  })
 })
 
 describe('what the page is about', () => {
-  // BUG: liveFrameModel.ts:145-157: the row a start frame adds has no start time, so it counts as silent ("idle") until the next poll.
-  it.fails('a run that has just started is active, not idle', async () => {
+  it('a run that has just started is active, not idle', async () => {
     show()
     await loaded()
     open()
@@ -221,8 +250,19 @@ describe('what the page is about', () => {
     expect(screen.getByText('1 active run')).toBeInTheDocument()
   })
 
-  // BUG: useLiveExecution.ts:146-147: the hook keeps its sessions and events when the project changes.
-  it.fails('after a switch to another project nothing of the first is left', async () => {
+  it('a silent run is active again with its next result', async () => {
+    const silent = new Date(Date.now() - 120_000).toISOString()
+    stored.p1 = [session('main-9', { status: 'running', completed_at: undefined, started_at: silent, last_event_at: silent })]
+    show()
+    await loaded()
+    open()
+    expect(screen.getByText('idle')).toBeInTheDocument()
+    deliver({ type: 'live_test_result', run_id: 'id-main-9', passed: 5, total: 5, sequence_id: '1730460000100-0' })
+    expect(screen.queryByText('idle')).toBeNull()
+    expect(screen.getByText('1 active run')).toBeInTheDocument()
+  })
+
+  it('after a switch to another project nothing of the first is left', async () => {
     show()
     await loaded()
     expect(feed()).toHaveTextContent('main-9')
@@ -231,5 +271,37 @@ describe('what the page is about', () => {
     await pass(1000)
     expect(screen.getByText(/^Real-time test execution stream — Search$/)).toBeInTheDocument()
     expect(screen.queryAllByText('main-9')).toEqual([])
+  })
+
+  it('what still arrives for the project left is ignored: its sessions, and the end of its connection', async () => {
+    let answer!: (value: never) => void
+    reads.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    show()
+    open()
+    const left = socket()
+    project('p2', 'Search')
+    await loaded()
+    open()
+    await act(async () => answer({ sessions: stored.p1, count: 1 } as never))
+    act(() => left.onclose?.())
+    expect(screen.queryAllByText('main-9')).toEqual([])
+    expect(screen.getByText('Live')).toBeInTheDocument()
+    await pass(6000)
+    expect(FakeSocket.all).toHaveLength(2)
+  })
+
+  it('a project opened again at once is read again, not left waiting', async () => {
+    render(
+      <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <MemoryRouter><LiveExecutionPage /></MemoryRouter>
+      </SWRConfig>,
+    )
+    await loaded()
+    project('p2', 'Search')
+    await loaded()
+    project('p1', 'Checkout')
+    await pass(100)
+    expect(screen.getByRole('link', { name: 'main-9' })).toBeInTheDocument()
+    expect(feed()).toHaveTextContent('main-9')
   })
 })
