@@ -20,6 +20,7 @@ from app.models.postgres import (
 )
 from app.models.schemas import RagCaseAcceptEdits
 from app.routers.test_management_shared import apply_model_updates
+from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_case_lifecycle_service import (
     LifecycleAction,
@@ -214,6 +215,7 @@ async def accept_case(
             else RagCaseAcceptEdits.model_validate(edits)
         )
         edit_values = validated_edits.model_dump(exclude_unset=True)
+        refuse_empty_values(ManagedTestCase, edit_values)
         apply_model_updates(case, edit_values)
         changed_fields.extend(edit_values)
     if changed_fields:

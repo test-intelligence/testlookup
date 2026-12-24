@@ -35,6 +35,12 @@ def test_onset_none_for_regression_transition():
     assert _detect_flaky_onset(["PASSED", "PASSED", "PASSED", "FAILED", "FAILED"]) is None
 
 
+def test_onset_none_for_a_test_that_fails_in_two_ways():
+    """FAILED and BROKEN are both failures, so changing between them is no flip."""
+    assert _detect_flaky_onset(["PASSED", "FAILED", "BROKEN", "FAILED", "BROKEN"]) is None
+    assert _detect_flaky_onset(["PASSED", "BROKEN", "FAILED", "PASSED"]) == 1
+
+
 def test_onset_none_for_single_trailing_blip():
     """One recent failure that hasn't flipped back is not (yet) sustained."""
     assert _detect_flaky_onset(["PASSED", "PASSED", "PASSED", "PASSED", "FAILED"]) is None

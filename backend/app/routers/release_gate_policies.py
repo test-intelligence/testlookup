@@ -36,6 +36,7 @@ from app.models.schemas import (
     RuleEvaluationResponse,
 )
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.partial_updates import refuse_empty_values
 
 logger = logging.getLogger("routers.release_gate_policies")
 
@@ -402,7 +403,8 @@ async def update_policy(
         )
 
     update_data = payload.model_dump(exclude_unset=True)
-    if "rules" in update_data and update_data["rules"] is not None:
+    refuse_empty_values(ReleaseGatePolicy, update_data)
+    if "rules" in update_data:
         doc = PolicyDocument(**update_data["rules"]) if isinstance(update_data["rules"], dict) else update_data["rules"]
         _validate_policy_document(doc)
         update_data["rules"] = doc.model_dump() if hasattr(doc, "model_dump") else doc

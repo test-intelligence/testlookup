@@ -36,6 +36,7 @@ from app.services.notification.egress import (
     WebhookEgressBlocked,
     assert_user_webhook_configurable_async,
 )
+from app.services.partial_updates import refuse_empty_values
 
 logger = logging.getLogger("routers.ownership")
 
@@ -116,6 +117,7 @@ async def update_ownership_rule(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not found")
 
     updates = payload.model_dump(exclude_unset=True)
+    refuse_empty_values(ServiceOwnershipRule, updates)
     changed = [field for field, value in updates.items() if getattr(rule, field) != value]
     before = {field: getattr(rule, field) for field in changed}
     for field, value in updates.items():

@@ -284,7 +284,6 @@ async def score_project(
     project_id: Any,
     *,
     window_days: int = 30,
-    limit: int = 500,
     max_rows: int = MAX_SCORING_ROWS,
 ) -> list[FlakinessScore]:
     """Score every fingerprint in a project's recent window.
@@ -301,7 +300,7 @@ async def score_project(
     from sqlalchemy import select
 
     from app.models.postgres import PerfBaseline, TestCase, TestRun
-    from app.services.flaky_signals import compute_intermittency_signals
+    from app.services.flaky_signals import compute_intermittency_signals, has_result
     from app.services.run_environment import resolve_environment
 
     since = datetime.now(timezone.utc) - timedelta(days=window_days)
@@ -350,7 +349,12 @@ async def score_project(
     }
 
     scored: list[FlakinessScore] = []
-    for fingerprint, pairs in list(per_fingerprint.items())[:limit]:
+    for fingerprint, rows_of_test in per_fingerprint.items():
+        # A skipped run is no result: neither a pass nor an observation.
+        pairs = [
+            (case, run) for case, run in rows_of_test
+            if has_result(getattr(case, "status", None))
+        ]
         signals = compute_intermittency_signals(
             [
                 {
@@ -382,7 +386,7 @@ async def score_project(
         scored.append(
             compute_score(
                 test_fingerprint=fingerprint,
-                test_name=getattr(pairs[-1][0], "test_name", None),
+                test_name=getattr(rows_of_test[-1][0], "test_name", None),
                 observation_count=len(pairs),
                 result_volatility=signals.status_volatility,
                 retry_rate=signals.in_run_retry_rate,
@@ -411,20 +415,21 @@ async def store_scores(
 
     from app.models.postgres import FlakyScore
 
+    # One read for the whole project: a query per test does not scale to a
+    # project with tens of thousands of them.
+    stored = {
+        row.test_fingerprint: row
+        for row in (
+            await db.execute(select(FlakyScore).where(FlakyScore.project_id == project_id))
+        ).scalars().all()
+    }
     written = 0
     for result in scores:
         if not result.is_scored:
             continue
-        existing = (
-            await db.execute(
-                select(FlakyScore).where(
-                    FlakyScore.project_id == project_id,
-                    FlakyScore.test_fingerprint == result.test_fingerprint,
-                )
-            )
-        ).scalar_one_or_none()
+        existing = stored.get(result.test_fingerprint)
         if existing is None:
-            existing = FlakyScore(
+            existing = stored[result.test_fingerprint] = FlakyScore(
                 project_id=project_id, test_fingerprint=result.test_fingerprint
             )
             db.add(existing)

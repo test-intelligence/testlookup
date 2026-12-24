@@ -14,6 +14,7 @@ from app.db.redis_client import get_redis
 from app.models.postgres import ManagedTestCase, TestCaseReview, TestStrategy, User
 from app.models.schemas import AICoverageAnalysisRequest, AIGenerateStrategyRequest, AIGenerateTestCasesRequest
 from app.routers.test_management_shared import logger
+from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_service import get_test_case_or_404
 from app.services.test_case_lifecycle_service import stage_test_case_snapshot
@@ -383,6 +384,7 @@ async def update_strategy(
 ) -> TestStrategy:
     strategy = await get_strategy_or_404(db, strategy_id)
     changes = payload.model_dump(exclude_unset=True)
+    refuse_empty_values(TestStrategy, changes)
     old_values = {field: getattr(strategy, field) for field in changes}
     for field, value in changes.items():
         setattr(strategy, field, value)

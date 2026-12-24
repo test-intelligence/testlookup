@@ -115,9 +115,6 @@ async def test_no_plan_is_written_into_a_project_of_others_or_one_that_does_not_
     assert (await _count(world, PlanRow), await _count(world, AuditRow), world.feed) == (0, 0, [])
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: create_test_plan and update_test_plan store any assigned_to_id: a plan can be assigned to a person who is not "
-    "in the project, and an id nobody has ends in a foreign key error. A test case refuses both with 422"))
 @pytest.mark.parametrize("step", ["create", "update"])
 async def test_a_plan_is_not_assigned_to_someone_outside_the_project(world, step):
     plan = await _add(world, PlanRow(project_id=world.project_id, name="Release 4"))
@@ -128,6 +125,15 @@ async def test_a_plan_is_not_assigned_to_someone_outside_the_project(world, step
         else:
             await update_test_plan(world.db, plan.id, PlanChange(assigned_to_id=world.stranger.id), world.member)
     assert refused.value.status_code == 422
+
+
+async def test_a_plan_can_still_be_edited_after_its_assignee_left_the_project(world):
+    plan = await _add(world, PlanRow(project_id=world.project_id, name="Release 4", assigned_to_id=world.stranger.id))
+    change = PlanChange(name="Release 5", assigned_to_id=world.stranger.id)
+    assert (await update_test_plan(world.db, plan.id, change, world.member)).name == "Release 5"
+    assert (await update_test_plan(world.db, plan.id, PlanChange(assigned_to_id=world.member.id), world.member)
+            ).assigned_to_id == world.member.id
+    assert (await update_test_plan(world.db, plan.id, PlanChange(assigned_to_id=None), world.member)).assigned_to_id is None
 
 
 async def test_a_plan_is_read_under_a_row_lock_before_it_is_changed(world):
@@ -359,9 +365,6 @@ async def test_the_same_history_with_changing_errors_is_a_flake(world, no_model)
     assert row.stabilization_actions[0].startswith("Quarantine this test immediately")
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _count_flips reads a skipped run as a pass, so a test that fails every time it runs and is skipped in between "
-    "(one of two browsers, say) counts as flipping, and the board says 'Quarantine this test immediately'"))
 async def test_a_broken_test_that_is_skipped_in_every_other_run_is_not_put_away(world, no_model):
     row = await _verdict(world, "FSFSFP")
     assert row.quarantine_recommendation != "QUARANTINE"

@@ -1158,7 +1158,9 @@ async def _count_flaky_tests(
     # accumulate — a test never "recovered" once flaky.
     # `seq` re-reads the bounded window in ASCENDING run order (rn DESC undoes
     # the newest-first ranking) so LAG() compares each execution with the one
-    # that actually preceded it, and a flip is a genuine adjacent change.
+    # that actually preceded it, and a flip is a genuine adjacent change. A
+    # skipped run is no result, so it is compared with other skipped runs only
+    # and never flips (``flaky_signals.count_flips``).
     query = scoped_text(f"""
         SELECT COUNT(DISTINCT fingerprint) FROM (
             SELECT fingerprint
@@ -1167,12 +1169,13 @@ async def _count_flaky_tests(
                     fingerprint,
                     is_failed,
                     LAG(is_failed) OVER (
-                        PARTITION BY fingerprint ORDER BY rn DESC
+                        PARTITION BY fingerprint, has_result ORDER BY rn DESC
                     ) AS prev_failed
                 FROM (
                     SELECT
                         tch.test_fingerprint AS fingerprint,
                         CASE WHEN tch.status IN ('FAILED', 'BROKEN') THEN 1 ELSE 0 END AS is_failed,
+                        CASE WHEN tch.status IN ('PASSED', 'FAILED', 'BROKEN') THEN 1 ELSE 0 END AS has_result,
                         ROW_NUMBER() OVER (
                             PARTITION BY tch.test_fingerprint
                             ORDER BY {natural_build_key} DESC NULLS FIRST,

@@ -18,6 +18,7 @@ from app.models.schemas import (
 )
 from app.services import saved_view_release
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.partial_updates import refuse_empty_values
 
 logger = logging.getLogger("routers.saved_views")
 
@@ -348,6 +349,7 @@ async def update_saved_view(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the owner can edit")
 
     updates = payload.model_dump(exclude_unset=True)
+    refuse_empty_values(SavedView, updates)
     if "filters" in updates:
         # VIZ-609: a SHALLOW MERGE over the stored object, so neither writer
         # loses the other's keys. ``useAnalyticsView`` sends {page, instances,

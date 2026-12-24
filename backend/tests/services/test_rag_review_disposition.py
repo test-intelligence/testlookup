@@ -108,6 +108,20 @@ async def test_repeat_accept_is_409_and_edits_and_audit_happen_once():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["title", "priority", "severity"])
+async def test_an_edit_cannot_empty_a_field_that_must_have_a_value(field):
+    """A null reached the database as it was sent, and the accept ended in a 500."""
+    db, batch, case, user = _fixtures()
+    access, faithful = _service_patches()
+    with access, faithful, pytest.raises(HTTPException) as refused:
+        await service.accept_case(db, batch.id, case.id, {field: None, "description": "Edited"}, user)
+
+    assert (refused.value.status_code, refused.value.detail) == (422, f"{field} cannot be empty")
+    assert (case.title, case.description, case.version) == ("Generated title", "Original", 1)
+    assert batch.cases_accepted == 0
+
+
+@pytest.mark.asyncio
 async def test_bulk_accept_deduplicates_ids_preserving_first_order():
     db, batch, case, user = _fixtures()
     access, faithful = _service_patches()

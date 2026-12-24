@@ -64,6 +64,7 @@ from app.services.sso_service import (
     validate_saml_issuer,
 )
 from app.services import oidc_service, saml_slo
+from app.services.partial_updates import refuse_empty_values
 from app.services.refresh_token_service import _revoke_family as _revoke_refresh_family
 from app.services.secret_service import expire_secret, has_secret, read_secret, store_secret
 from app.services.user_account_guards import USERNAME_RESERVED_DETAIL, is_erased, is_reserved_identity
@@ -885,6 +886,7 @@ async def update_sso_config(
     for name in required:
         if name in update_data and not update_data[name]:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"{name} cannot be empty")
+    refuse_empty_values(SSOConfiguration, update_data)
     if update_data.get("oidc_issuer"):
         _check_oidc_issuer(update_data["oidc_issuer"])
         update_data["oidc_issuer"] = update_data["oidc_issuer"].rstrip("/")

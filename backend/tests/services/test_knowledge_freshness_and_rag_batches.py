@@ -249,6 +249,12 @@ async def test_requirements_in_pieces_of_their_own_keep_their_ids(world, monkeyp
     assert world.indexed == [_requirement("AC-1", first_words), _requirement("AC-2", 25)]
 
 
+async def test_a_requirement_keeps_its_id_when_plain_steps_follow_it(world, monkeypatch):
+    rows = await _index(world, monkeypatch, 0, _requirement("AC-1", 10), "- pay by card", "- pay by invoice")
+    assert [row.requirement_id for row in rows] == ["AC-1"]
+    assert "pay by invoice" in world.indexed[0]
+
+
 async def test_every_piece_of_a_very_long_requirement_carries_its_id(world, monkeypatch):
     rows = await _index(world, monkeypatch, 3, _requirement("AC-1", 10), _requirement("AC-2", 100), _requirement("AC-3", 10))
     assert [row.requirement_id for row in rows] == ["AC-1", "AC-2", "AC-2", "AC-3"]
@@ -256,10 +262,6 @@ async def test_every_piece_of_a_very_long_requirement_carries_its_id(world, monk
     assert all(row.token_count <= 80 for row in rows)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _split_into_chunks reads the requirement id at the start of the piece, where the repeated words of the one "
-    "before stand: with the default overlap of 50 only the first requirement of a section keeps its id, and the others "
-    "are missing from the known requirements and their gaps"))
 async def test_a_requirement_keeps_its_id_when_the_piece_starts_with_repeated_words(world, monkeypatch):
     rows = await _index(world, monkeypatch, 3, *[_requirement(f"AC-{n}", 25) for n in (1, 2, 3)])
     assert [row.requirement_id for row in rows] == ["AC-1", "AC-2", "AC-3"]

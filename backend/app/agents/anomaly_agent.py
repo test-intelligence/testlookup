@@ -35,6 +35,7 @@ from app.models.agent_contracts import (
     validate_agent_contract,
 )
 from app.models.postgres import TestCase, TestCaseHistory, TestRun, TestStatus
+from app.services.flaky_signals import count_flips
 from app.services.llm_factory import get_llm
 from app.services.prompt_registry import get_prompt_text
 
@@ -653,11 +654,8 @@ class AnomalyDetectionAgent(BaseAgent):
             )
             fail_rate = fail_count / len(statuses)
 
-            # Count status transitions — oscillation is the hallmark of flakiness
-            transitions = sum(
-                1 for i in range(1, len(statuses))
-                if statuses[i] != statuses[i - 1]
-            )
+            # Pass<->fail changes — oscillation is the hallmark of flakiness
+            transitions = count_flips(statuses)
 
             # Not a clean new regression: must alternate (fail_rate band + min 2 transitions)
             if 0.1 <= fail_rate <= 0.9 and transitions >= 2:
