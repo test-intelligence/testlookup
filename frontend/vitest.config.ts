@@ -71,18 +71,16 @@ export default defineConfig({
       reporter: ['text', 'json', 'html'],
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/test/**', 'src/**/*.d.ts'],
-      // The gate (statements / branches / functions / lines) is 60 / 55 / 51 / 61.
-      // Last measured 2026-09-29 (Wave 2.5, full `vitest run --coverage`, 386
-      // files): 76.48 / 68.98 / 68.20 / 77.90. The gate was set 2026-09-15 at
-      // 60.80 / 56.12 / 52.34 / 62.26 with a small margin for V8
-      // instrumentation drift, so that a material loss of exercised frontend
-      // behaviour blocks CI; coverage has grown since and the gate has not been
-      // raised with it.
+      // Measured 2026-12-24 (full `vitest run --coverage`, 1,052 files), in
+      // statements / branches / functions / lines: 94.52 / 88.15 / 92.27 / 95.91.
+      // The gate sits about 1.5 points below for V8 instrumentation drift, so
+      // that a material loss of exercised frontend behaviour blocks CI. Raise it
+      // as coverage grows, never lower it to make a PR pass.
       thresholds: {
-        statements: 60,
-        branches: 55,
-        functions: 51,
-        lines: 61,
+        statements: 93,
+        branches: 86,
+        functions: 90,
+        lines: 94,
       },
     },
   },

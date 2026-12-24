@@ -845,18 +845,18 @@ jobs:
           APP_SECRET_KEY: test-secret-key-for-ci
           JWT_SECRET_KEY: test-jwt-key-for-ci
         run: |
-          # --cov-fail-under (re-audit M24): measured 75.52% line coverage of
-          # app/ on 2026-09-11 (full suite at 6afff4a2: 10275 passed, 229
-          # skipped; 48540 of 64274 statements). This job skips fewer tests
-          # (real Postgres + Redis), so it measures at least that. The floor
-          # sits 1.5 points below to absorb platform skip differences; raise
-          # it as coverage grows, never lower it to make a PR pass.
+          # --cov-fail-under (re-audit M24): about 95.9% line coverage of app/
+          # on 2026-12-24 (128762 of 134196 statements): the lines this job
+          # ran on 2026-12-23 (87.96%) plus those that a full local run of the
+          # tests added since then covers. The floor sits below that to absorb
+          # platform skip differences; raise it as coverage grows, never lower
+          # it to make a PR pass.
           pytest tests/ -v \
             --tb=short \
             --cov=app \
             --cov-report=xml \
             --cov-report=term-missing \
-            --cov-fail-under=74 \
+            --cov-fail-under=94 \
             --junit-xml=test-results.xml
 
       - name: Verify late-ack broker redelivery
@@ -1733,7 +1733,7 @@ jobs:
             --cov=tools \
             --cov-report=term-missing \
             --cov-report=xml:coverage.xml \
-            --cov-fail-under=41
+            --cov-fail-under=93
 
       - name: Render and validate MCP deployment overlays
         shell: bash
@@ -1910,7 +1910,7 @@ jobs:
             --cov=testlookup_cli \
             --cov-report=term-missing \
             --cov-report=xml:cli-coverage.xml \
-            --cov-fail-under=62
+            --cov-fail-under=84
 
   # ─────────────────────────────────────────────────────────────
   java-sdk-test:
