@@ -286,7 +286,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
                   type="text"
                   value={commandTemplate}
                   aria-label="Command template"
-                  placeholder="e.g. pytest {test} -x"
+                  placeholder="e.g. pytest {test_selector} -x"
                   onChange={(e) => setCommandTemplate(e.target.value)}
                   className={clsx(inputClass, 'font-mono')}
                   style={inputBorder}
@@ -301,7 +301,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
                 type="text"
                 value={workflowRef}
                 aria-label="Workflow ref"
-                placeholder="e.g. .github/workflows/fixer-validate.yml@main"
+                placeholder="e.g. fixer-validate.yml"
                 onChange={(e) => setWorkflowRef(e.target.value)}
                 className={clsx(inputClass, 'font-mono')}
                 style={inputBorder}
