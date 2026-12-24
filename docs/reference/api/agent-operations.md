@@ -361,7 +361,7 @@ Run the Defect Commander on a failure cluster.
 Scores the cluster on 7 criticality dimensions, generates a Jira-ready
 defect description, and optionally creates a Jira ticket.
 
-Source: [backend/app/routers/agents.py:1746](../../../backend/app/routers/agents.py#L1746).
+Source: [backend/app/routers/agents.py:1745](../../../backend/app/routers/agents.py#L1745).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1948,7 +1948,7 @@ Run the Regression Watchman on an existing test run.
 Returns classification of each failure cluster as:
   - new_regression | known_flaky_recurrence | environmental_anomaly
 
-Source: [backend/app/routers/agents.py:1798](../../../backend/app/routers/agents.py#L1798).
+Source: [backend/app/routers/agents.py:1797](../../../backend/app/routers/agents.py#L1797).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2169,6 +2169,7 @@ run_id: str, response: Response, db: AsyncSession=Depends(get_db), _: Any=Depend
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
+HTTPException(400, detail='Invalid run ID')
 HTTPException(404, detail='No summary found for this run')
 ```
 

@@ -32498,7 +32498,7 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "priority": {
       "default": 0,
-      "maximum": 1000.0,
+      "maximum": 1000000.0,
       "minimum": 0.0,
       "title": "Priority",
       "type": "integer"
@@ -32681,7 +32681,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "priority": {
       "anyOf": [
         {
-          "maximum": 1000.0,
+          "maximum": 1000000.0,
           "minimum": 0.0,
           "type": "integer"
         },
@@ -33239,6 +33239,8 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Exit Criteria"
     },
     "name": {
+      "maxLength": 255,
+      "minLength": 1,
       "title": "Name",
       "type": "string"
     },
@@ -33373,6 +33375,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "name": {
       "anyOf": [
         {
+          "maxLength": 255,
+          "minLength": 1,
           "type": "string"
         },
         {
@@ -39080,6 +39084,8 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Description"
     },
     "name": {
+      "maxLength": 255,
+      "minLength": 1,
       "title": "Name",
       "type": "string"
     },
@@ -39721,6 +39727,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "name": {
       "anyOf": [
         {
+          "maxLength": 255,
+          "minLength": 1,
           "type": "string"
         },
         {

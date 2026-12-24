@@ -20,7 +20,7 @@ that view would receive. The view is checked for THIS caller in THIS
 project with the subscription rule: another project's view, a teammate's
 private view and a layout row all answer the same 422.
 
-Source: [backend/app/routers/digests.py:299](../../../backend/app/routers/digests.py#L299).
+Source: [backend/app/routers/digests.py:302](../../../backend/app/routers/digests.py#L302).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -141,7 +141,7 @@ List Subscriptions
 
 List current user's digest subscriptions.
 
-Source: [backend/app/routers/digests.py:58](../../../backend/app/routers/digests.py#L58).
+Source: [backend/app/routers/digests.py:59](../../../backend/app/routers/digests.py#L59).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -223,7 +223,7 @@ cannot see it. It is verified explicitly: the delivery task reads
 unvalidated row is a standing instruction to mail another tenant's digest
 on a schedule.
 
-Source: [backend/app/routers/digests.py:70](../../../backend/app/routers/digests.py#L70).
+Source: [backend/app/routers/digests.py:71](../../../backend/app/routers/digests.py#L71).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -310,7 +310,7 @@ Delete Subscription
 
 Delete (unsubscribe from) a digest subscription.
 
-Source: [backend/app/routers/digests.py:253](../../../backend/app/routers/digests.py#L253).
+Source: [backend/app/routers/digests.py:256](../../../backend/app/routers/digests.py#L256).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -384,7 +384,7 @@ Get Subscription
 
 Get a single subscription.
 
-Source: [backend/app/routers/digests.py:177](../../../backend/app/routers/digests.py#L177).
+Source: [backend/app/routers/digests.py:178](../../../backend/app/routers/digests.py#L178).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -465,7 +465,7 @@ Update Subscription
 
 Update a digest subscription (own subscriptions only).
 
-Source: [backend/app/routers/digests.py:189](../../../backend/app/routers/digests.py#L189).
+Source: [backend/app/routers/digests.py:190](../../../backend/app/routers/digests.py#L190).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -556,7 +556,7 @@ Pause Subscription
 
 Pause digest delivery without deleting.
 
-Source: [backend/app/routers/digests.py:266](../../../backend/app/routers/digests.py#L266).
+Source: [backend/app/routers/digests.py:269](../../../backend/app/routers/digests.py#L269).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -637,7 +637,7 @@ Resume Subscription
 
 Resume a paused subscription.
 
-Source: [backend/app/routers/digests.py:280](../../../backend/app/routers/digests.py#L280).
+Source: [backend/app/routers/digests.py:283](../../../backend/app/routers/digests.py#L283).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

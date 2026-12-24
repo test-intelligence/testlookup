@@ -25,7 +25,7 @@ same scope, not the page length, so the Inbox badge never reads
 ``min(n, page_size)``. ``project_id`` pins one project (400 malformed, 403
 not accessible); soft-deleted projects' defects never wait for anyone.
 
-Source: [backend/app/routers/deep_investigation.py:719](../../../backend/app/routers/deep_investigation.py#L719).
+Source: [backend/app/routers/deep_investigation.py:722](../../../backend/app/routers/deep_investigation.py#L722).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -151,7 +151,7 @@ webhook after the last commit.
 Reject (D-11): the defect is also closed as ``INVALID`` with the reason in
 the activity ledger, so a rejected suggestion stops blocking the gate.
 
-Source: [backend/app/routers/deep_investigation.py:531](../../../backend/app/routers/deep_investigation.py#L531).
+Source: [backend/app/routers/deep_investigation.py:534](../../../backend/app/routers/deep_investigation.py#L534).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -552,7 +552,7 @@ Get Ranked Clusters
 
 Return failure clusters ranked by impact score for triage prioritization.
 
-Source: [backend/app/routers/deep_investigation.py:460](../../../backend/app/routers/deep_investigation.py#L460).
+Source: [backend/app/routers/deep_investigation.py:463](../../../backend/app/routers/deep_investigation.py#L463).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -738,7 +738,7 @@ Check if a cluster likely duplicates an existing open defect.
 Returns duplicate info without creating anything.
 P3-9: Business logic extracted to cluster_service.
 
-Source: [backend/app/routers/deep_investigation.py:508](../../../backend/app/routers/deep_investigation.py#L508).
+Source: [backend/app/routers/deep_investigation.py:511](../../../backend/app/routers/deep_investigation.py#L511).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -855,6 +855,7 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='Test run not found')
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 ```
 
 ### Declared wire contract

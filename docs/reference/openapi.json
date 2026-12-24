@@ -30260,7 +30260,7 @@
           },
           "priority": {
             "default": 0,
-            "maximum": 1000.0,
+            "maximum": 1000000.0,
             "minimum": 0.0,
             "title": "Priority",
             "type": "integer"
@@ -30433,7 +30433,7 @@
           "priority": {
             "anyOf": [
               {
-                "maximum": 1000.0,
+                "maximum": 1000000.0,
                 "minimum": 0.0,
                 "type": "integer"
               },
@@ -30956,6 +30956,8 @@
             "title": "Exit Criteria"
           },
           "name": {
+            "maxLength": 255,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -31085,6 +31087,8 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 255,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -36397,6 +36401,8 @@
             "title": "Description"
           },
           "name": {
+            "maxLength": 255,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -36988,6 +36994,8 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 255,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -93715,7 +93723,7 @@
     },
     "/api/v1/reports/runs/{run_id}/evidence-bundle": {
       "get": {
-        "description": "Generate and download a ZIP evidence bundle for the given run.",
+        "description": "Generate and download a ZIP evidence bundle for the given run.\n\nIt holds the same AI report as the PDF, so the same review rule decides it.",
         "operationId": "export_evidence_bundle_api_v1_reports_runs__run_id__evidence_bundle_get",
         "parameters": [
           {
@@ -93726,6 +93734,18 @@
               "format": "uuid",
               "title": "Run Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Export a bundle whose AI report still awaits human review, marked DRAFT. QA_LEAD or ADMIN only; audited.",
+            "in": "query",
+            "name": "include_unreviewed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Export a bundle whose AI report still awaits human review, marked DRAFT. QA_LEAD or ADMIN only; audited.",
+              "title": "Include Unreviewed",
+              "type": "boolean"
             }
           },
           {

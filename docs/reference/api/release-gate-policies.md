@@ -10,7 +10,7 @@ List Policies
 
 List all release gate policies with optional filters.
 
-Source: [backend/app/routers/release_gate_policies.py:182](../../../backend/app/routers/release_gate_policies.py#L182).
+Source: [backend/app/routers/release_gate_policies.py:183](../../../backend/app/routers/release_gate_policies.py#L183).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -121,7 +121,7 @@ Create a new draft policy (ADMIN only).
 A project-bound API key may create drafts for its own project only, never
 for another project or the system default (re-audit N20).
 
-Source: [backend/app/routers/release_gate_policies.py:321](../../../backend/app/routers/release_gate_policies.py#L321).
+Source: [backend/app/routers/release_gate_policies.py:322](../../../backend/app/routers/release_gate_policies.py#L322).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -208,7 +208,7 @@ Get Effective Policy
 
 Get the resolved effective policy for a project (project → system → None).
 
-Source: [backend/app/routers/release_gate_policies.py:219](../../../backend/app/routers/release_gate_policies.py#L219).
+Source: [backend/app/routers/release_gate_policies.py:220](../../../backend/app/routers/release_gate_policies.py#L220).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -297,7 +297,7 @@ Get Policy History
 
 Get all policy versions for a project scope, ordered by version desc.
 
-Source: [backend/app/routers/release_gate_policies.py:267](../../../backend/app/routers/release_gate_policies.py#L267).
+Source: [backend/app/routers/release_gate_policies.py:268](../../../backend/app/routers/release_gate_policies.py#L268).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -382,7 +382,7 @@ Simulate Policy
 
 Simulate a draft policy against a past run's decision data.
 
-Source: [backend/app/routers/release_gate_policies.py:604](../../../backend/app/routers/release_gate_policies.py#L604).
+Source: [backend/app/routers/release_gate_policies.py:606](../../../backend/app/routers/release_gate_policies.py#L606).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -470,7 +470,7 @@ Get System Policy History
 
 Get all system default policy versions, ordered by version desc.
 
-Source: [backend/app/routers/release_gate_policies.py:283](../../../backend/app/routers/release_gate_policies.py#L283).
+Source: [backend/app/routers/release_gate_policies.py:284](../../../backend/app/routers/release_gate_policies.py#L284).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -551,7 +551,7 @@ release decision points at is kept too (409). Records ``policy.updated``
 with ``changed: draft deleted`` in the same transaction, the way
 deactivate records its edit of the active flag.
 
-Source: [backend/app/routers/release_gate_policies.py:543](../../../backend/app/routers/release_gate_policies.py#L543).
+Source: [backend/app/routers/release_gate_policies.py:545](../../../backend/app/routers/release_gate_policies.py#L545).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `governance_by_a_person`, `require_role.<locals>._check`.
 
@@ -633,7 +633,7 @@ Get Policy
 
 Get a single release gate policy by ID.
 
-Source: [backend/app/routers/release_gate_policies.py:297](../../../backend/app/routers/release_gate_policies.py#L297).
+Source: [backend/app/routers/release_gate_policies.py:298](../../../backend/app/routers/release_gate_policies.py#L298).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -720,7 +720,7 @@ Update Policy
 
 Update a draft policy (ADMIN only). Fails if already published.
 
-Source: [backend/app/routers/release_gate_policies.py:382](../../../backend/app/routers/release_gate_policies.py#L382).
+Source: [backend/app/routers/release_gate_policies.py:383](../../../backend/app/routers/release_gate_policies.py#L383).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -819,7 +819,7 @@ Deactivate Policy
 
 Deactivate a policy (falls back to system default or hardcoded).
 
-Source: [backend/app/routers/release_gate_policies.py:507](../../../backend/app/routers/release_gate_policies.py#L507).
+Source: [backend/app/routers/release_gate_policies.py:509](../../../backend/app/routers/release_gate_policies.py#L509).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `governance_by_a_person`, `require_role.<locals>._check`.
 
@@ -906,7 +906,7 @@ Publish Policy
 
 Publish a draft policy: deactivates any previous active policy for the same scope.
 
-Source: [backend/app/routers/release_gate_policies.py:430](../../../backend/app/routers/release_gate_policies.py#L430).
+Source: [backend/app/routers/release_gate_policies.py:432](../../../backend/app/routers/release_gate_policies.py#L432).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `governance_by_a_person`, `require_role.<locals>._check`.
 
