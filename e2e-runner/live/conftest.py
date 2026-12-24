@@ -79,10 +79,10 @@ def role_client():
         yield open_role
 
 
-@pytest.fixture
-def project(role_client):
+def _owned_project(role_client, suffix=""):
+    """Create one project as the QA lead, hand it to the journey, and delete it afterwards."""
     client, _ = role_client("QA_LEAD")
-    name = "e2e-" + uuid.uuid4().hex
+    name = "e2e-" + uuid.uuid4().hex + suffix
     response = client.post("projects", json={"name": name, "slug": name})
     assert response.status_code == 201, f"Create project {response.status_code}"
     owned = response.json()["id"]
@@ -102,3 +102,19 @@ def project(role_client):
             )
         else:
             assert response.status_code == 204, f"Cleanup {response.status_code}"
+
+
+@pytest.fixture
+def project(role_client):
+    yield from _owned_project(role_client)
+
+
+@pytest.fixture
+def second_project(role_client):
+    """A second project of the same QA lead, for "the same name in another project" cases.
+
+    The same shape as ``project``: (the lead's client, project id, name). Nobody else is a
+    member until a journey adds them, so a person a journey added to ``project`` alone is
+    outside this one. Upload the same label to both to get the same test names in each.
+    """
+    yield from _owned_project(role_client, "-second")
