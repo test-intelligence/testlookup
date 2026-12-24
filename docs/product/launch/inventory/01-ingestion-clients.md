@@ -597,7 +597,7 @@ In development mode the login page shows a panel titled "Dev environment — qui
 - **Commit range, run context:** CLI and Python SDK only. **HTTP exchange capture:** Python pytest plugin and Java (RestAssured) only, opt-in.
 - **`POST /api/v1/stream/ingest`** (Python `LiveStream`): project-scoped key only, and only an ADMIN can create a project-scoped key.
 - **MCP:** does not accept API keys, so registered AI-agent identities (which use project-bound keys) cannot use it yet (`mcp/README.md` says so). The server has no rate limiting of its own.
-- **No package registry:** the CLI, the Python/JS/Java SDKs and the MCP server are not on PyPI, npm, Maven Central or an MCP registry. Do not write `pip install testlookup-cli` or `npm install testlookup-reporter` as a registry install.
+- **No package registry:** the CLI, the Python/JS/Java SDKs and the MCP server are not on PyPI, npm, Maven Central or an MCP registry. Do not write an install of the CLI or a reporter by its package name alone, as if it came from a registry. Install from a clone or from the wheel an instance serves.
 - **No general GitHub Action, no Jenkins plugin.** `integrations/github/factory-shadow` is a specialised verifier action.
 - **Sample files:** only JUnit, Allure, Cypress and Playwright have samples; `make quickstart` uploads only the two JUnit files.
 - **Dev quick login** exists only on the clone/development path; the release installer path signs in as `admin` with a generated password.
