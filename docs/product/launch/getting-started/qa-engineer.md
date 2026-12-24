@@ -117,7 +117,7 @@ This step uses a report you upload yourself, so that the analysis you read is on
    - **Suggested root cause**, **Confidence + why**, **Investigation trail**, **All recommended actions** and **Evidence**: what the result rests on. For a rules result, the evidence is the error text that the rule matched.
    - The tabs underneath: **History** (this test across recent runs), **Steps**, **Details** and **Triage evidence**.
 6. If a failed test has no analysis yet, click **Analyse Root Cause** to analyse it now.
-7. If the category is right, click **Confirm**. This records your agreement as a label and clears the review marker. If it is wrong, click **Correct**.
+7. If the category is right, click **Confirm**. This records your agreement as a label for training. The review marker stays until someone corrects the result. If it is wrong, click **Correct**.
 8. In **Correct classification**, choose the right category (**Flaky**, **Product Bug**, **Infrastructure**, **Test Data** or **Automation Defect**), add an optional comment, and click **Record correction**. The example changes Infrastructure to Product Bug.
 
 You see the message "Correction recorded — feeds the next training export." and the panel changes:

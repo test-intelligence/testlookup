@@ -11,7 +11,7 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 | [inventory/](inventory/README.md) | The feature inventory every piece is checked against, the core use cases, and the claims checklist | Done for `main` at `ff9f251` |
 | [getting-started/](getting-started/README.md) | Four getting started guides: developer or SDET, QA engineer, QA lead or release manager, platform administrator | Drafted and reviewed |
 | [diagrams/](diagrams/README.md) | SVG diagrams and their sources | One per guide, plus the index diagram |
-| `guides/` | Use-case guides: test case management, release tracking and Go or No-Go, failure analysis, flaky tests, metrics, reports, LLM setup | Next |
+| [guides/](guides/README.md) | Eight use-case guides: failure analysis, flaky tests, release tracking and Go or No-Go, test case management, quality metrics and execution coverage, reports and sharing, AI and LLM setup, agents and assistants | Drafted and reviewed |
 | `blog/` | Technical blog posts | Planned |
 | `marketing/` | Launch announcement, feature one-pagers, comparison notes, social posts | Planned |
 
@@ -30,8 +30,8 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 Each item is a separate working session with its own review.
 
 1. Feature inventory and claims checklist. Done.
-2. Getting started guides by role. This pull request.
-3. Use-case guides, one per core use case in the [inventory](inventory/README.md#core-use-cases).
+2. Getting started guides by role. Done.
+3. Use-case guides, one per core use case in the [inventory](inventory/README.md#core-use-cases). Done. Collecting results and running it yourself are covered by the developer and administrator getting started guides.
 4. Technical blog posts: how the release gate decides, how flaky tests are scored and quarantined, what happens to a failed test from upload to analysis, running with a local model and no outbound traffic, connecting an AI assistant through the MCP server.
 5. Marketing material: launch announcement, one-pagers by role, comparison notes, social posts.
 6. Port to the website repository, with a fresh set of screenshots from the release being announced.

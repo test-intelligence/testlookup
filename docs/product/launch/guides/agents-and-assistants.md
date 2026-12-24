@@ -1,0 +1,331 @@
+# Automate analysis with agent workflows and AI assistants
+
+TestLookup is an open-source software test intelligence product. This guide shows what it analyses on its own after each upload, which workflows you can start yourself, how a person reviews the output, and how to drive all of it from an AI assistant, a CI job or a script. Most of it works with no language model. Each section says where a model is needed and what you get without one.
+
+![Three columns: an AI assistant uses the MCP server and signs in as a user, a CI job uses the testlookup CLI with an API key, and an integration uses the REST API with an API key or session token. Each column lists what reads and writes are allowed. All three end at the TestLookup API.](../diagrams/agents-and-assistants.svg)
+
+*The three automation surfaces, how each one signs in, and what each one may change.*
+
+## What you need
+
+- A running TestLookup instance and a project with at least one uploaded run. The examples use `https://testlookup.example.com` and `<project-id>`.
+- A role. Reading pipeline runs, reports and agent activity is open to every signed-in role. Starting a workflow needs **QA Engineer** or higher. Accepting or rejecting AI output, approving a quarantine and changing agent policies need **QA Lead** or higher. The **Review gate** page and **Agent identities** need **Admin**.
+- For the command line: the `testlookup` CLI, installed from a clone of the repository, and an API key. Create a key under **Admin**, then **My API keys**. See [the developer guide](../getting-started/developer-sdet.md).
+- For an AI assistant: the MCP server in `mcp/`, run from a clone or as the `mcp` service of the Compose stack, and a TestLookup user account for the assistant.
+- A language model is optional. With none configured, the pipelines run on rules and stored data. Ask AI, model-written summaries, the Fixer and model-drafted test cases do need one. See [Set up AI analysis](ai-and-llm-setup.md).
+
+## How it works
+
+TestLookup has four kinds of automation. They are separate, and it helps to keep them apart:
+
+- **Pipelines** are fixed sequences of analysis stages that run on one test run. The server starts one after every upload. You can start others.
+- **Built-in agents**, the Investigator and the Fixer, work inside TestLookup under a policy that a QA Lead sets per project.
+- **Ask AI** is a chat page that answers questions about a project by reading its data.
+- **Outside callers** are your assistants, CI jobs and scripts. They reach TestLookup through the MCP server, the CLI or the REST API, as the diagram shows.
+
+Every outside caller ends at the same API. The API checks the caller's role, project membership and key scope on each request. The MCP server adds one more step for twelve tools that change data: a person must approve the exact action in the browser.
+
+## 1. See what runs after every upload
+
+When an upload is ingested, TestLookup queues the standard pipeline for the run. The app calls it **Offline Pipeline**. It has five stages, in this order:
+
+| Stage | What it does | Needs a model? |
+|---|---|---|
+| `ingestion` | Counts the stored results and prepares the failed tests for analysis. | No |
+| `anomaly_detection` | Finds new failures and unusual patterns against earlier runs. | No |
+| `root_cause_analysis` | Gives each failure a category, a cause and a confidence. | No. Rules or the trained classifier answer when no model is reachable. |
+| `summary` | Writes the run summary shown on the run page. | No. A template built from the stored results is used when no model is reachable. |
+| `triage` | Opens or updates an internal defect for analysed failures that meet the confidence threshold. | No. It is skipped when no failure qualifies. |
+
+On the demo instance, with no model, this pipeline finished about one second after an 8-test upload. Its summary ended with "This summary was built from the stored results; no language model is in use."
+
+The analysis mode decides which engine the stages use. In **Auto** mode the server picks the best engine that is available and records the reason on the pipeline. An Admin sets the mode under **Admin**, then **AI configuration**.
+
+Two more things can follow the pipeline without anyone asking:
+
+- **The Investigator** starts when a run has newly failing tests or its recommendation is NO_GO. It tests five explanations (infrastructure, commit, environment, known flaky, regression) against the run's evidence and names a primary cause with a confidence. The verdict comes from fixed rules. A model, when one is available, may re-weigh each explanation once and write the narrative.
+- **A quarantine proposal** can be created for a test that flips between pass and fail. A QA Lead still approves it. See [Detect, score and quarantine flaky tests](flaky-tests.md).
+
+To skip all of this for one upload, add `--no-ai` to `testlookup upload file`.
+
+## 2. Start a workflow yourself
+
+Each workflow below is a button in the app. The role is the minimum.
+
+| Workflow | Where | Role | Without a model |
+|---|---|---|---|
+| Re-run the pipeline | Run page, **⋯** menu, **Trigger pipeline**. Or **Admin**, **Pipeline runs**, **Trigger pipeline**. | QA Engineer | Same result as section 1. |
+| Deep investigation | Run page, **⋯** menu, **Deep investigation**, or **Analyze failures** on the run's **Analysis** tab. Or the **Root cause** page, **Run Deep Analysis**. | QA Engineer | Completes. Every stage has a rule-based fallback. |
+| Investigator | **Root cause** page, **Investigate this run**. | QA Engineer | Completes with a rule-based verdict. |
+| One agent on one run | **Pipeline runs**, **Try an agent**. | QA Engineer | Depends on the agent. |
+| Root cause of one failure | A failure's panel, **Analyse Root Cause** or **Re-analyse**. | QA Engineer | Rules or the trained classifier answer. |
+| Draft release phases from a PRD | **Releases**, a release, **Draft from a PRD…** | QA Lead | The heading parser drafts the phases. |
+| Generate test cases | **Test cases**, **AI Generate**. | Tester | Needs a model. |
+| The Fixer | **Admin**, **AI agents**, Fixer card, **Run now**. | QA Engineer to run, QA Lead to configure | Does nothing. |
+
+Notes on each:
+
+- **Deep investigation** runs the **Deep Pipeline**: 20 stages. It adds `failure_clustering`, `contract_validation`, `log_intelligence`, `regression_watchman`, `change_ownership`, `gap_detection`, `test_health`, `release_risk`, `decision_report` and a critic stage that checks the report. On the demo run it finished in two seconds with 18 stages completed and 2 skipped, 0 model calls and a cost of $0.00. It is on by default. An Admin can turn it off under **AI configuration**.
+- **The release recommendation** in that report (GO, CONDITIONAL_GO or NO_GO for the run) is computed by a fixed service from the risk score, pass rate and gate policy. No agents vote on it and no model decides it. See [Track testing progress for a release and decide Go or No-Go](release-go-no-go.md).
+- **Defect commander**, the stage that promotes failure clusters to defects, is off unless its feature flag is turned on for the project.
+- **PRD drafting** and **test case generation** are covered in [Track testing progress for a release and decide Go or No-Go](release-go-no-go.md) and [Manage test cases](test-case-management.md). Every generated test case is saved as a draft.
+- **The Fixer** is disabled by default. It needs a model, the GitHub integration and a runner, and it only ever opens draft pull requests. See [Detect, score and quarantine flaky tests](flaky-tests.md).
+
+The failure views themselves are described in [Find out why tests failed](failure-analysis.md).
+
+## 3. Track a workflow run
+
+Open **Admin**, then **Pipeline runs** (`/agents`). Pick a run in **Test suite & build**. The list shows every pipeline for that run with its type, start time, duration and status.
+
+![The Pipeline runs page for build ag-101. Three pipelines are listed: Investigation Pipeline, completed and awaiting review, and Deep Pipeline and Offline Pipeline, both passed. Below, the Agent stages panel shows cost $0.0000 of a $5.00 budget, 0 LLM calls, 2 fallbacks and 0 stage errors, with Graph, Audit and Compare tabs.](images/agents-and-assistants-pipeline-runs.png)
+
+*One run's pipelines, with the cost, model calls and fallbacks of the selected one.*
+
+Select a pipeline to see two things:
+
+- **Run Report**: the summary, key takeaways, next actions and, for a deep run, the decision section.
+- **Agent stages**: the cost against the run budget, the number of model calls, fallbacks and stage errors, and three tabs. **Graph** shows each stage with its status, duration, tokens and cost. **Audit** shows the recorded decisions and events with input and output checksums for each stage. **Compare** sets two pipelines side by side.
+
+A QA Engineer gets two actions on a pipeline row. **Retry** resumes a failed run from its last completed stage. **Stop** cancels a run that is still in progress.
+
+Each pipeline has limits that are fixed when it starts. The defaults are 30 model calls, 60,000 tokens, $5.00 and 300 seconds of model time per run, a 25-minute deadline, and 5 attempts.
+
+The Investigator and the Fixer have their own ledger under **Admin**, then **Agent activity**. Each row shows the agent, its mode, what triggered it, its status, a summary, tokens, cost and duration.
+
+![The Agent Activity page listing four Investigator runs in Shadow mode. Triggers are auto:gate_no_go and auto:newly_failing. All are Completed with a primary cause and confidence in the summary, 0 tokens and $0.00 cost.](images/agents-and-assistants-agent-activity.png)
+
+*Investigator runs that started on their own. With no model configured they used 0 tokens.*
+
+A QA Lead sets each built-in agent's policy under **Admin**, then **AI agents**, on the **Policies** tab: enabled or not, the autonomy mode (**Shadow**, **Suggest** or **Act**), and budgets for runs per day, model calls, tokens and seconds per run. The Investigator starts in **Shadow**, which records its findings and changes nothing.
+
+## 4. Review what the AI produced
+
+Open **Inbox**, then the **Approvals** tab. It collects everything that waits for a person: run reports, quarantine proposals, test cases, defects and agent actions.
+
+![The Inbox Approvals tab. Source filters show 8 items: 4 run reports, 1 quarantine proposal, 1 test case, 0 defects and 2 agent actions. Four Investigation Reports are listed as Awaiting review with Accept and Reject. One quarantine proposal for testCheckoutCase03 has Approve, Reject and File defect.](images/agents-and-assistants-inbox-approvals.png)
+
+*The Approvals queue. The quarantine proposal on this page was created by a script through the REST API.*
+
+- A QA Lead clicks **Accept** or **Reject** on a report. Until then the report carries the notice "AI-generated. This report is a draft until a human reviewer accepts it."
+- A report that no model wrote is not queued. On the demo instance the rule-based pipelines settled as **PASSED** with no review request, and the Investigator reports were queued.
+- A QA Engineer can **Confirm** or **Correct** the category of a single failure. See [Find out why tests failed](failure-analysis.md).
+
+By default the review is a record, and nothing is held back. An unreviewed report can still be exported, shared and sent. An Admin can change that on **Admin**, then **Review gate**: set a date under **Enforce from**, and from that date unreviewed AI reports stop leaving TestLookup through the 13 channels the page lists. The page also shows how many reports would have been withheld in the last 30 days. The environment setting `REVIEW_GATE_ENFORCED=true` forces enforcement on. Its default is `false`.
+
+## 5. Ask AI about a project
+
+**Ask AI** (`/chat`, in the sidebar under **Assist**) answers questions about the selected project in plain language. It needs a language model. Every role can use it.
+
+- It reads data through ten read-only tools: recent runs, a run's failures, a test's history, a comparison of two builds, flaky tests, quarantine status, failure clusters, the release gate verdict, past failures of the same kind, and counts by failure category.
+- It cannot change anything. When its findings point to a next step, it shows up to three suggested actions, such as proposing a quarantine or creating a Jira issue. You carry them out yourself.
+- It answers about one project at a time. In **Rules** or **ML** analysis mode a question is refused, because those modes use no language model.
+- A turn makes at most 4 rounds of tool calls and is limited to 120 seconds. The default limit is 120 questions per user per hour.
+- Conversations are saved per user and listed on the page. They are kept until you delete them, unless an Admin sets `CHAT_RETENTION_DAYS`.
+- The feature flag `ask_ai_chat` is on by default. The sidebar entry also needs an analysis mode that can use a model.
+
+On the demo instance, which has no model, the page opens with its example prompts and a list of recent runs. No question was sent for this guide.
+
+## 6. Connect an AI assistant with the MCP server
+
+The MCP server lets an assistant or coding agent call TestLookup. It offers 80 tools, 11 resources and 7 prompts. Every tool call becomes a REST call as a TestLookup user, so the assistant sees and changes only what that user may.
+
+**Start it.** From a clone, with Python 3.11:
+
+```bash
+pip install -r mcp/requirements.txt
+python mcp/server.py                          # stdio, for a local client
+python mcp/server.py --transport sse --port 8002   # SSE, for a networked client
+```
+
+The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:8002` with the SSE endpoint at `/sse`.
+
+**Sign in.** The server accepts a TestLookup user and nothing else:
+
+- stdio: set `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. The server signs in on the first call and keeps the session token in memory.
+- SSE: send `Authorization: Bearer <access token>` on every request. The server checks the token with the API each time. Access tokens last 30 minutes.
+- API keys are not accepted, and neither are agent identity keys. Create a dedicated user for each assistant and give it the lowest role that does its job.
+
+**Configure a desktop assistant** (stdio). Most clients take this block:
+
+```json
+{
+  "mcpServers": {
+    "testlookup": {
+      "command": "python",
+      "args": ["/absolute/path/to/testlookup/mcp/server.py"],
+      "env": {
+        "TESTLOOKUP_API_URL": "https://testlookup.example.com",
+        "TESTLOOKUP_USERNAME": "agent-bot",
+        "TESTLOOKUP_PASSWORD": "${TESTLOOKUP_PASSWORD}"
+      }
+    }
+  }
+}
+```
+
+**Configure a coding agent over the network** (SSE):
+
+```json
+{
+  "mcpServers": {
+    "testlookup": {
+      "url": "https://testlookup-mcp.example.com/sse",
+      "headers": { "Authorization": "Bearer ${TESTLOOKUP_ACCESS_TOKEN}" }
+    }
+  }
+}
+```
+
+The file that holds the block depends on the client, and some clients name the top-level key `servers`. `mcp/README.md` lists the common ones. For SSE, set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to your public host name. The default allows loopback only.
+
+**Read tools.** These answer directly:
+
+| Area | Tools |
+|---|---|
+| Session | `login`, `health_check` |
+| Projects and runs | `list_projects`, `get_project`, `list_test_runs`, `get_run_details`, `list_test_cases`, `get_test_case`, `get_test_step_flips`, `get_run_timing` |
+| Metrics | `get_dashboard_metrics`, `get_test_trends`, `get_flaky_tests`, `get_failure_categories`, `get_top_failing_tests`, `get_coverage_report`, `get_chart_data`, `get_execution_metrics` |
+| Analysis | `get_ai_analysis_summary`, `get_run_intelligence`, `get_run_summary`, `get_ai_history`, `diff_ai_versions`, `compare_ai_with_previous`, `get_pipeline_status`, `get_failure_clusters`, `get_deep_findings`, `get_investigation`, `list_investigations` |
+| Agents and reviews | `list_agents`, `get_agent`, `get_agent_invocation`, `list_agent_actions`, `list_pending_reviews` |
+| Search | `search_tests`, `search_test_cases`, `global_search` |
+| Release | `get_release_gate`, `check_release_readiness`, `check_run_release_readiness`, `get_decision_trail`, `list_release_gate_policies` |
+| Quarantine and defects | `list_quarantine_requests`, `get_quarantine_stats`, `get_defects`, `list_defects` |
+| Activity and settings | `list_project_activity`, `get_activity_event`, `list_saved_views`, `list_digest_subscriptions`, `list_ownership_rules`, `list_feature_flags`, `check_feature_flag`, `get_assignment_options`, `get_transition_policy` |
+| Test management | `list_managed_test_cases`, `get_managed_test_case` |
+| Compliance packs | `list_compliance_packs`, `verify_compliance_pack` |
+| Usage | `get_billing_overview`, `get_project_llm_usage`, `get_project_llm_quota` |
+
+`get_coverage_report` reports which tests ran in each suite. It is not code coverage.
+
+**Tools that write directly (6).** `create_project`, `trigger_ai_analysis`, `trigger_deep_analysis`, `refresh_intelligence`, `start_investigation` and `propose_quarantine`. They start analysis or create a proposal. A quarantine proposal still waits for a QA Lead.
+
+**Tools that wait for approval (12).** `invoke_agent`, `assign_failure`, `generate_compliance_pack`, `correct_classification`, `record_fix_outcome`, `set_transition_policy`, `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when `dry_run` is false), `get_release_gate` (only with `evaluate=true`) and `create_share_link`.
+
+The approval works like this:
+
+1. The assistant calls the tool. Nothing changes. It gets back an `approval_id`, a `review_url` and an expiry time 5 minutes ahead.
+2. A person opens the review page in their own signed-in browser session. It shows the action, the project and the exact arguments.
+3. The person enters a fresh code from their authenticator app and clicks **Approve this exact action**, or clicks **Reject**. An account without MFA cannot approve.
+4. The assistant repeats the same call with the same arguments and the `approval_id`. The approval works once. Changed arguments, a second use or an expired approval do nothing.
+
+![The review page for a sensitive MCP action titled Approve quarantine. An amber notice says approval requires MFA and a fresh authenticator code. Fields show status pending, the project, action code quarantine.approve, the expiry time and an argument digest. The exact action data is shown as JSON, followed by an Authenticator code field and the buttons Approve this exact action and Reject.](images/agents-and-assistants-mcp-approval.png)
+
+*The page a person sees before an assistant may approve a quarantine. The proposal was not approved for this guide.*
+
+Proposing needs **QA Engineer** or higher, and the role check of the action itself still applies. Approving a quarantine needs QA Lead, for example.
+
+**`create_defect` only previews.** It returns the defect that would be filed, a link into TestLookup and the status `pending_human_review`. A signed-in person files it in the app. The MCP server never creates a Jira issue.
+
+**Read-only mode.** Set `TESTLOOKUP_MCP_READ_ONLY=true` and the server refuses every call that would change data, with the code `read_only`. `TESTLOOKUP_MCP_DISABLED_TOOLS` removes named tools.
+
+The MCP server was not started for this guide. Everything in this section is taken from the code in `mcp/` and its README. The review page and the approval request were exercised on the running instance through the REST API.
+
+## 7. Give an agent its own identity
+
+An agent identity is an account for a program. It has a person who answers for it, and it expires.
+
+An Admin opens **Admin**, then **AI agents**, then the **Agent identities** tab, and clicks **Register an agent**. The form asks for a **Name**, a **Sponsor**, a **Purpose**, the **Projects** and the **Permissions in those projects**. Then **New key** creates a key for one project with chosen scopes. The key is shown once.
+
+![The Agent identities tab with one registered agent. It is Active, shows its sponsor, expiry date, one active key with its last use, its purpose, and its permissions in the Mobile Banking App project. Buttons are Register an agent, Revoke all agents, New key and Revoke.](images/agents-and-assistants-agent-identities.png)
+
+*A registered agent with one key. The sponsor or an Admin can revoke it at any time.*
+
+- A registration lasts 90 days by default and 365 at most. A key lasts 7 days by default and 30 at most.
+- A key is bound to one project. Its scopes can be `project:read`, `project:write` and `stream:write`. It can never hold `project:admin`.
+- The agent never holds more than its sponsor. If the sponsor loses access to the project or is deactivated, the agent's keys stop working.
+- The agent ranks as a Viewer. It cannot approve, sign, decide a release, administer or create keys.
+- Its calls appear in the project activity log as API key actions under the agent's name.
+- **Revoke** stops one agent. **Revoke all agents** stops every one. The feature flag `agent_principals` is on by default, and turning it off also stops every agent key.
+
+On the demo instance an agent key with `project:read` and `project:write` could read the project's runs, quarantine list and run intelligence, request a run comparison report and open an Ask AI session. Starting a pipeline, a deep investigation or an Investigator run, uploading a result file and proposing a quarantine were refused with a role message, even with the matching permissions granted. Plan on an agent identity for reading today. For a script that must upload or propose, use an API key of a person with the right role. Streaming ingest with a `stream:write` key and the `run.ingest` permission is allowed in code and was not exercised.
+
+## Reading the numbers
+
+- **Cost / budget** on **Pipeline runs**: money spent on model calls by the selected pipeline, against its limit. $0.0000 means no model was called.
+- **LLM calls**: model calls the pipeline made. 0 with a completed pipeline means every stage used rules.
+- **Fallbacks**: stages that could not produce a full answer and returned a rule-based or "not enough evidence" result instead. It is not an error count.
+- **Stage errors**: stages that failed.
+- **Audit · N gaps**: items the audit record does not hold for this pipeline. The run is still listed in full.
+- **Tokens** and **Cost** on **Agent activity**: model usage of one Investigator or Fixer run.
+- **Confidence** in an Investigator summary: a score from 0 to 100 for the primary cause. A value computed by rules alone is recorded with the basis `heuristic_estimate`.
+
+## Automate it
+
+The CLI and the REST API use the same API keys. Send a key as `X-API-Key`, or set `TESTLOOKUP_URL` and `TESTLOOKUP_API_KEY` for the CLI. A key acts with its owner's role, narrowed by its scopes: `project:read` to read, `project:write` to upload and start analysis, `project:admin` for QA Lead actions.
+
+### Recipe 1: upload, wait and gate a CI job
+
+Use a key with `project:read` and `project:write`, owned by a QA Engineer or higher.
+
+```bash
+export TESTLOOKUP_URL=https://testlookup.example.com
+export TESTLOOKUP_API_KEY=qai_your_api_key_here
+
+RUN_ID=$(testlookup upload file results/junit.xml \
+  --project <project-id> --build "$BUILD_NUMBER" \
+  --idempotency-key "$BUILD_NUMBER-junit" --wait -o json \
+  | python3 -c "import sys, json; print(json.load(sys.stdin)['run_id'])")
+
+testlookup ci-verdict --run "$RUN_ID" --project <project-id>
+```
+
+`--wait` returns when the results are stored. The JSON holds `run_id`, `state` and the result counts. Repeating the upload with the same `--idempotency-key` and the same file returns the first run and creates no second one. `ci-verdict` exits 0 when the only failures are quarantined tests, 1 when a real failure remains, and 2 on an error. On the demo run it exited 1 and listed two blocking failures.
+
+To gate on a whole release, use `testlookup release gate "<release name>" --project <project-id>`. It exits 0 for GO, 1 for NO_GO, 3 when the release has no verdict yet, and 2 on an error. To add a deeper analysis, run `testlookup deep start <run-id>` and read it later with `testlookup deep status <run-id>` or `testlookup intelligence show <run-id>`.
+
+### Recipe 2: let an assistant read a release verdict
+
+With the MCP server connected, ask the assistant whether a release is ready. The tools involved are read tools:
+
+- `get_release_gate(release="<release name>", project="<project-id>")` returns the stored verdict (GO, NO_GO or NOT_EVALUATED), the pass rate, the blockers and when it was decided.
+- `check_release_readiness(project_id="<project-id>")` reports each release as evaluated, unevaluated, unavailable or stale.
+- `get_run_intelligence(run_id="<run-id>")` returns one run's summary, clusters and recommendation.
+
+If the assistant asks to record a fresh verdict, it calls `get_release_gate` with `evaluate=true`. That waits for a QA Lead's approval in the browser, as in section 6.
+
+### Recipe 3: propose quarantines from a nightly script
+
+The CLI can list, approve, reject and release quarantines. It has no command to propose one. A script proposes through the REST API with a key that holds `project:admin` and belongs to a QA Lead:
+
+```bash
+curl -s "https://testlookup.example.com/api/v1/analytics/flaky-tests?project_id=<project-id>&days=30&limit=20" \
+  -H "X-API-Key: $TESTLOOKUP_API_KEY"
+
+curl -s -X POST "https://testlookup.example.com/api/v1/quarantine" \
+  -H "X-API-Key: $TESTLOOKUP_API_KEY" -H "Content-Type: application/json" \
+  -d '{"project_id": "<project-id>", "test_fingerprint": "<test_fingerprint from the list>",
+       "test_name": "<test name>", "suite_name": "<suite name>",
+       "rationale": {"reason": "Failed 8 of 22 runs in 30 days", "source": "nightly-script"}}'
+```
+
+The answer has the status `PROPOSED`. The proposal appears in **Inbox**, **Approvals** and on the **Flaky tests** page, where a QA Lead approves or rejects it. `testlookup quarantine list --project <project-id> --status PROPOSED` shows the open ones. On the demo instance a key with only `project:read` and `project:write` was refused with a message naming the missing `project:admin` scope. An assistant can do the same with the MCP tool `propose_quarantine`.
+
+To see what your automation did, run `testlookup activity list --project <project-id> --actor-type api_key`.
+
+## Good to know
+
+- **Offline mode.** `AI_OFFLINE_MODE=true` is the default. While it is on, no hosted model is called and outbound integrations such as Jira, Slack and webhooks do nothing. The pipelines still run on rules.
+- **Human approval is not mandatory by default.** The review gate records reviews and withholds nothing until an Admin sets an enforcement date or `REVIEW_GATE_ENFORCED=true`.
+- **A rule-written report can still show a draft banner.** On the demo instance the deep pipeline's report showed "Draft: awaiting human review" on **Pipeline runs** while no review request existed for it, because no model wrote it.
+- **Text from test reports is treated as data.** Before test names, error text or logs reach a model, the server wraps them in data markers, removes secrets and personal data, and neutralises the marker characters. Output from tools is cut to a length limit, and listed instruction phrases such as "ignore previous instructions" are replaced with `[SANITIZED_INPUT]`. The MCP server wraps report text in `<test-output>` tags with a note that it is data. These measures lower the risk. They do not remove it, so keep the approval step and low-privilege accounts for assistants.
+- **Rate limits.** Defaults per user per hour: 120 Ask AI questions, 60 model generations, 120 agent invocations. Ingest allows 200 batches per project per minute. A refused request answers 429 with a `Retry-After` header. The MCP server sets no limit of its own.
+- **The approval step is an MCP feature.** A plain REST or CLI call is governed by role and key scope only. Give automation keys the narrowest scopes that work.
+- **Audit.** Changes are recorded in the project activity log with the actor: a person, an API key, a built-in agent or the system. An agent identity's calls are listed as API key actions under the agent's name. Pipeline stages keep input and output checksums. Read the log under **Admin**, **Activity log**, or on the **Activity** tab of the Inbox.
+- **An upload can join the active release.** A run that names no release lands in the project's active release when no other rule matches. That marks the release's stored verdict as stale until someone evaluates the gate again. Pass `--release` to choose the release yourself.
+- **Nothing here is installed from a package registry.** The CLI and the MCP server are run from a clone of the repository or from the Compose stack.
+
+## Related
+
+- [Getting started for developers and SDETs](../getting-started/developer-sdet.md)
+- [Getting started for QA engineers](../getting-started/qa-engineer.md)
+- [Find out why tests failed](failure-analysis.md)
+- [Detect, score and quarantine flaky tests](flaky-tests.md)
+- [Track testing progress for a release and decide Go or No-Go](release-go-no-go.md)
+- [Manage test cases](test-case-management.md)
+- [Set up AI analysis](ai-and-llm-setup.md)
+- [Report on testing and share the results](reports-and-sharing.md)
+- [Agent cookbook](../../../../user-guide/agent-cookbook.md)
+- [CLI, SDKs and MCP](../../../../user-guide/cli-sdk-mcp.md)
+- [Roles and permissions](../../../../user-guide/roles-and-permissions.md)
+- [Configuration reference](../../../operations/configuration.md)
+- The in-app guides at `/docs/ai-agents` and `/docs/ask-ai` on your instance

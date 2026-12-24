@@ -1,0 +1,343 @@
+# Manage test cases
+
+This guide is for the people who keep a team's test cases: testers who write and run them, QA engineers who review them, and QA leads who decide the rules. TestLookup is an open-source software test intelligence product. It collects the results of your automated tests, and it also holds the test cases your team writes by hand. This guide covers both kinds of test case and how they relate, the **Test cases** page, writing and editing a case, the review lifecycle, versions, import and export, test plans with manual results, requirement keys, ownership, and what each role can do.
+
+![The review lifecycle of an authored test case: Draft, Review requested, Under review, Approved and Active, with Rejected, Needs update, Deprecated and Archived, and the role that makes each move](../diagrams/test-case-management.svg)
+
+*The nine states of an authored test case and who moves a case between them.*
+
+## What you need
+
+| Part | Role | Flag or setting | Model or outside service |
+|---|---|---|---|
+| Read every page and tab named here, export cases | Any project member, `VIEWER` included | None | None |
+| Write, edit, comment, import, request review, make active, bulk edit | `TESTER` | `test_case_lifecycle_v2`, on for every install | None |
+| Create a plan, link a suite to it, record a manual result | `TESTER` | None | None |
+| Claim and decide a review, promote an observed test, mark duplicates | `QA_ENGINEER` | None | None |
+| Deprecate, archive, reinstate, set a suite owner, turn review on for a project | `QA_LEAD` | **Require review before a test case becomes Active**, off for every project | None |
+| Requirement keys | `TESTER` to add or remove | `test_case_requirement_traceability`: on for a new install, off for an upgraded install | None |
+| **AI Generate**, **Run AI Review** | `TESTER` | None | A language model your instance can reach |
+| Generate from documents, **AI Create Plan**, **Generate Strategy** | `QA_ENGINEER` | Documents need `knowledge_rag`, off by default | A language model |
+
+- **The role in force is the lower of two.** Where your role on the instance and your role in the case's project differ, the lower one decides. An instance administrator is not lowered. The job roles (Release Manager, Project Manager, Product Manager, Developer) count as `VIEWER` here.
+- **One project must be selected** for every write. In **All Projects** the page is read-only.
+- **No model is needed** for anything except the AI actions in the table. A default install has no model for them to call until an administrator configures one. See the [AI and LLM setup guide](ai-and-llm-setup.md).
+
+## How it works
+
+### Two kinds of test case
+
+| | Observed test | Authored test case |
+|---|---|---|
+| Comes from | Your runs. Ingestion creates it. You cannot create one by hand | A person, an import, an AI draft, or a promoted observed test |
+| Identity | A fingerprint of its class name and test name | Its own id. Both rows show a `TC-` id in the list; the **AUTO** badge marks the observed one |
+| Has | Run history, pass rate, flaky score, a suite | Steps, expected results, an owner, a status, versions, reviews, plan results |
+| Where | **Suites** (`/suites`) and an observed test's page | **Test cases** (`/test-management`) |
+| Status | Always shown as Active, with an **AUTO** badge | One of nine lifecycle states |
+
+The **Cases** list shows both when **Automation tests** is ticked, which is the default.
+
+**How the two are linked.** An authored case gets a fingerprint from its title alone. It is set when the case is created and does not change when you rename the case. An observed test gets one from its class name and its test name. So the two match by themselves only when the automated test reports no class name and its name is exactly the case's title. When they match, the case's **Last run** column shows the automated result, and the list shows one row, not two. In every other case you link them with **Promote** on the observed test (`QA_ENGINEER`):
+
+- If exactly one authored case in the project has the same fingerprint, the two are linked and nothing else changes.
+- Otherwise a new Draft is created with the test's name as its title, type `automation`, marked automated, and the test's fingerprint.
+- Promotion is refused when the test is already promoted, when several authored cases share the fingerprint, when the one matching case is deprecated or archived, or when it is already linked to another observed test.
+
+There is no screen that links an observed test to an authored case with a different title. Promote first, then edit the new Draft: its fingerprint, and so its link, stays.
+
+### The lifecycle
+
+An authored case is in one of nine states: `draft`, `review_requested`, `under_review`, `approved`, `active`, `rejected`, `needs_update`, `deprecated`, `archived`. Thirteen actions move it, and the server checks each one.
+
+| Action (button) | From | Who |
+|---|---|---|
+| **Request review** | Draft, Rejected. Also Approved or Active once edited after approval | `TESTER` |
+| **Withdraw review** | Review requested | The author, or a QA lead |
+| **Claim review** | Review requested | `QA_ENGINEER` |
+| **Unclaim** | Under review | The reviewer who claimed it, or a QA lead |
+| **Approve** | Under review | The reviewer who claimed it. Not the author, unless the author is a QA lead or administrator (**Approve my case…**, with a reason). The page asks for review notes. The API does not require them |
+| **Reject**, **Request changes** | Under review | The reviewer who claimed it. The page asks for review notes. The API does not require them |
+| **Make active** | Approved. With review off: also Draft and Needs update | `TESTER` |
+| **Needs update…** | Approved, Active | `TESTER`, with a reason |
+| **Back to draft** | Rejected, Needs update. With review off: also Active | `TESTER` |
+| **Deprecate…** | Draft, Rejected, Approved, Active, Needs update | `QA_LEAD`, with a reason |
+| **Archive…** | Deprecated | `QA_LEAD`, with a reason |
+| **Reinstate…** | Deprecated, Archived. The case returns to Draft | `QA_LEAD`, with a reason |
+
+Each project decides whether a case needs an approved review before it becomes Active. The setting is **Require review before a test case becomes Active** in **Projects**, **Edit** (`QA_LEAD`). It is off for every project until someone turns it on.
+
+- **Off:** a case moves straight between Draft and Active. **Request review** is still there for a team that wants a second reader on one case.
+- **On:** a Draft reaches Active only through a review.
+
+With either setting, a QA engineer cannot approve a case they wrote. A QA lead or administrator who wrote the case can approve it themselves with a reason (**Approve my case…**), from Review requested or from a review they claimed.
+
+Three more rules:
+
+- **Editing never changes the status.** An Active case stays Active when you edit it.
+- **With review on, editing the steps, the overall expected result or the preconditions of an Approved or Active case marks it "edited after approval".** The case keeps its status, and **Request review** sends the new definition to a reviewer. Editing only the title, tags, priority, owner or suite marks nothing.
+- **Every save and every move writes a new version.** A case that was created, sent to review, claimed, approved and made active is at version 5.
+
+## 1. Read the Test cases page
+
+Open **Test cases** in the sidebar. The page title is **Test Case Management**. It has four tabs and a **More** menu.
+
+| Tab | What it holds |
+|---|---|
+| **Cases** | The list, the health banner, filters, views, **Export**, **Import**, **AI Generate**, **New test case** |
+| **Suites** | A card for each suite: executions, authored cases, passed, failed, pass rate, runs, the suite owner, and a review chip for its latest run |
+| **Plans** | Test plans and their results |
+| **Approvals** | Authored cases waiting for review |
+| **More** | **Strategy**, **Duplicates**, **Audit log**, **Knowledge** |
+
+![The Cases tab filtered to one suite: the Library health banner, the filter bar, the views row, three authored cases in Under review, Review and Active, and one observed test with the AUTO badge and a Promote button](images/test-case-management-cases-list.png)
+
+*The Cases tab for one suite, as a QA engineer. The last row is an observed test.*
+
+**Columns.** **Test case** shows the title, the `TC-` id, the priority as P0 to P3 (P0 is critical), **Manual** or **Automated**, the type, the suite and the tags. **Status** shows the lifecycle state. A case in Review requested reads **Review**. **Owner** is the assignee, or the author when nobody is assigned. **Last run** is the latest result of the linked automated test. A result recorded in a test plan does not appear in this column.
+
+**Filters.** The bar holds the search (title, description, tags, id, and requirement key when the flag is on), **Automation tests**, and **Status**, **Type** and **Priority** (several values each), **Suite** and **Owner** (one each). Filters are kept in the page address, for example `?status=active&priority=critical,high`, so a bookmark or a link opens the same list. When a filter can only be answered from authored cases, the observed tests are left out and a line under the bar says so. Deprecated and archived cases are hidden until you pick those statuses.
+
+**Views.** **My drafts**, **My P0/P1**, **Unautomated** and **AI drafts** apply a set of filters in one click. **Save view** stores the current filters under a name, for you or for every member of the project.
+
+**Insights.** The **Insights** link at the right end of the health banner opens a section under it with the health score and its parts, the review queue, strategy gaps, recent activity, automation coverage and requirement coverage.
+
+**Under the list.** Three counters: **Authored cases never executed**, **Authored cases whose automation vanished**, and **Unconfirmed automation retirements**. The first counts cases that have no promoted observed test. A result recorded in a plan does not take a case out of it.
+
+**Bulk edit.** Tick cases (the header box ticks the page) and a bar opens above the list. Choose **Change status**, **Owner**, **Priority**, **Add tags**, **Remove tags** or **Move to suite**, then **Apply**. **Ctrl+E** (**⌘E** on a Mac) opens the bar. Each case is changed on its own, with its own version and audit entry, and the bar reports the result, for example `7 changed` or `2 changed · 1 skipped` with the reason for each skipped case. One request takes up to 200 cases. **Deprecate**, **Archive** and **Reinstate** are offered only to QA leads and administrators. Changing the page, a filter or the view clears the selection.
+
+## 2. Write and edit a case
+
+Press **New test case** (`TESTER`). The form opens in the page.
+
+| Field | Notes |
+|---|---|
+| **Title** | Required, 3 to 500 characters |
+| **Test Type** | Functional, Integration, E2e, Regression, Smoke, Performance, Security, Usability, Accessibility, Api |
+| **Priority** | Critical, High, Medium, Low |
+| **Assignee (optional)** | A member of the project. This is the case's owner |
+| **Feature Area**, **Suite Name** | Free text. A new suite name creates the suite |
+| **Objective**, **Preconditions** | Free text |
+| **Test Steps** | **Add Step** adds a row with **Action** and **Expected result**. The expected result of a step is optional |
+| **Overall Expected Result**, **Test Data** | Free text |
+| **Estimated Duration (min)** | A number |
+
+**Create Test Case** saves the case as a Draft at version 1 and shows "Test case created". The short form has no severity field and saves the severity as Medium. Choose one of the five severities in **Edit**.
+
+Click a case to open it beside the list. It has seven tabs: **Details**, **Timeline**, **Lifecycle**, **History**, **Reviews**, **Comments** and **AI Review**.
+
+![The Details tab of an active case: the Request review and Needs update buttons, the Edited after approval note, objective, preconditions, four steps with expected results, test data, and one requirement key](images/test-case-management-case-details.png)
+
+*A case that was edited after it was approved, in a project that requires review.*
+
+**Edit** in **Details** opens the full form. It adds the fields the short form does not have: **Description**, **Parameters** (a value can be masked, and a masked value is never shown again), **Severity** (Blocker, Critical, Major, Minor, Trivial), **Tags**, **Owner**, **Automated**, **Automation status** (Not automated, In progress, Automated, Broken) and **Change summary (optional)**. **Save changes** sends only what you changed and saves a new version. A step with no action is dropped.
+
+If someone else saved the case after you opened it, nothing is overwritten. The form says who changed what, and you choose **Reload theirs** or **Keep editing**. Deprecated and archived cases cannot be edited until a QA lead reinstates them.
+
+The other tabs:
+
+- **Timeline** lists everything that happened to the case, newest first: versions, review requests and decisions, comments, plan results, runs of the linked automated test, defects raised on those runs, and requirement links. The chips **All**, **Changes**, **Reviews**, **Comments**, **Executions** and **Defects** narrow it.
+- **History** lists the newest 100 versions with who saved it and what changed, field by field. **Compare with current** shows the difference. **Restore this version** (`TESTER`) saves that version's content as a new version. The status and the owner are not restored, and no version is removed.
+- **Lifecycle** shows the current state and all thirteen actions. A disabled action says why. Some labels differ from the buttons: **Activate** is Make active, **Revise** is Back to draft, **Flag stale** is Needs update. Claim, Unclaim, Approve, Reject and Request changes are here, on **Approvals** and in **Inbox**, not on the **Details** toolbar.
+- **Comments** takes `@username` mentions of project members. A mention sends a notification in the app only, never by email.
+- **AI Review** asks a model to score the case. Its result is stored as advice and never counts as a human review.
+
+## 3. Review a case
+
+This section applies when the project requires review, or when someone asks for a review anyway.
+
+1. **Ask for the review.** As a tester, open the case and press **Request review**, or select several cases and use **Change status**, **Request review**. The status becomes Review requested.
+2. **Find the queue.** Reviewers see the case in two places: the **Approvals** tab of **Test cases**, and **Inbox**, **Approvals**, **Test cases**. Each row shows the priority, the review state (**Requested** or **Claimed**) and the date.
+3. **Claim it.** As a QA engineer or higher, press **Claim review**. The status becomes Under review and the row now offers **Unclaim**, **Approve**, **Reject** and **Request changes**.
+4. **Decide.** Each decision opens a form that asks for **Review notes**. **Approve** moves the case to Approved. **Reject** moves it to Rejected. **Request changes** sends it back to Draft.
+5. **Make it active.** A tester opens the approved case and presses **Make active**.
+
+![The Test cases section of Inbox, Approvals: two cases with Claim review, one claimed case with Unclaim, Approve, Reject and Request changes, and the Approve form with its required review notes](images/test-case-management-inbox-review.png)
+
+*Inbox, Approvals, as a QA engineer who has claimed one review.*
+
+The notes are stored with the version and shown in **History**, **Reviews**, **Timeline** and the **Audit log** tab. Only the reviewer who claimed a review can decide it. The author of a case is the person who created it, whoever the owner is. An author can approve their own case only as a QA lead or administrator, with a reason.
+
+To retire a case, a QA lead presses **Deprecate…** and gives a reason. A deprecated case leaves the list, the duplicate queue and the health score, and **Archive…** is the step after it. **Reinstate…** brings either back as a Draft. Nothing is deleted.
+
+## 4. Import and export cases
+
+**Import** (`TESTER`, one project selected) reads a CSV file or the first sheet of an Excel workbook (`.xlsx`).
+
+| Limit | Value |
+|---|---|
+| File size | 5 MB |
+| Rows | 2,000 |
+| Workbook size once unpacked | 50 MB |
+| CSV encoding and separators | UTF-8. Comma, semicolon or tab |
+
+**Download the CSV template** gives the fifteen columns the import reads. Headers are matched without regard to case.
+
+| Column | Rule |
+|---|---|
+| **Title** | Required, 3 to 500 characters |
+| **Type** | Up to 50 letters, digits, spaces, `-` or `_`. Blank is functional |
+| **Priority** | critical, high, medium or low, or P0 to P3. Blank is medium |
+| **Severity** | blocker, critical, major, minor or trivial. Blank is major. Another value of up to 20 characters is kept as written, with a warning |
+| **Feature Area**, **Objective**, **Preconditions**, **Expected Result**, **Description**, **Test Data** | Text |
+| **Steps** | `Step 1: open the basket; Step 2: pay`, or one step per line. Steps are imported as actions, without an expected result for each step |
+| **Automated** | Yes or No |
+| **Automation Status** | not_automated, in_progress, automated or broken |
+| **Tags** | Separated by commas or semicolons. At most 20 |
+| **Suite** | A suite name. A new name creates the suite |
+
+Choosing a file runs a check and writes nothing. You see a summary and every row with what would happen to it.
+
+![The import check for a CSV file: 14 rows, 12 to create, 1 duplicate, 1 invalid, the Status column listed as ignored, and a table of rows with their outcome](images/test-case-management-import-preview.png)
+
+*The check before an import. Nothing is saved until you press **Import 12 cases**.*
+
+- **Every imported case is a Draft at version 1.** A **Status** column is listed as ignored, and a row that named another status says so.
+- **Duplicates are skipped.** A row with the same title, objective, steps and expected result as a case in the project, or as an earlier row, is not created.
+- **Invalid rows are reported and the rest are still created.**
+- **Formulas stay text.** A cell that starts with `=`, `+`, `-` or `@` is stored as typed.
+
+**Export** downloads the project's authored cases as an Excel workbook with 21 columns. It applies the search and the **Status**, **Type**, **Priority** and **Owner** filters. It does not apply the **Suite** filter or the **AI drafts** view, it leaves out observed tests, and with no **Status** filter it includes deprecated and archived cases. Every project member sees the button and can export, a Viewer included.
+
+An exported file can be imported: the columns the import does not read (**Status**, **AI Generated**, **AI Quality Score**, **Last Execution Status**, **Version**, **Created At**, **ID**) are ignored. Test data and the expected result of each step are not in the export. In the same project the rows are skipped as duplicates.
+
+There is no import of test plans and no import from another test management tool's own format.
+
+## 5. Plan a round of testing and record manual results
+
+A test plan is a named set of authored cases with one current result for each. It is the only place where a manual result is recorded.
+
+1. Open the **Plans** tab and press **New Plan** (`TESTER`). Fill in **Plan Name** (required), **Description**, **Objective**, **Planned Start** and **Planned End**, then press **Create Plan**.
+2. Click the plan to open it and press **Link Suite**. Pick a suite. This adds the suite's Approved and Active authored cases. Tick **Also add cases that are not Approved or Active** to add its Draft and in-review cases too. Deprecated and archived cases are never added. The message says how many were linked and how many were left out. One link reads at most 500 cases of a suite and warns when the suite has more.
+3. On each row press **passed**, **failed** or **blocked**. The row's **Status** changes, and **Ran against** shows the version of the case the result was recorded against, for example `v2`. When the case has changed since, it reads `v3 · case now v5`.
+4. Set the plan's status with the list beside its name: draft, active, in progress, completed or archived. The status does not change by itself.
+5. **Word** and **PDF** export the plan.
+
+![A test plan in progress: three passed, one failed, one blocked and three not run out of eight cases, with the version each result ran against and the passed, failed and blocked buttons](images/test-case-management-plan.png)
+
+*A plan with five of eight results recorded.*
+
+**AI Create Plan** (`QA_ENGINEER`) asks a model to order the project's Approved and Active cases into a new plan. It needs a model and saves nothing when the model does not answer.
+
+What a manual result does and does not do:
+
+- It updates the plan's counts and the row. It appears in the case's **Timeline** and under the version in **History**, and in the **Audit log** tab.
+- It does not create a run. It does not appear on **Runs**, **Trends** or **Failures**, and it does not change a pass rate, a flaky score, the **Last run** column or a release gate.
+- A plan item holds one current result. Recording again replaces it. Earlier results stay in the timeline and the audit log.
+
+## 6. Link requirement keys
+
+With the `test_case_requirement_traceability` flag on, the **Details** tab of a case ends with **Requirements**.
+
+1. Press **Add requirement**. Type a key such as `REQ-PAY-07`, an optional title, and choose the link type: **Verifies**, **Partly verifies** or **Related**.
+2. To remove a link, press the cross on its row.
+
+Keys are free text, 1 to 200 characters. They are compared after one pair of surrounding brackets is dropped, spaces are collapsed and letters are upper-cased, so `[req-12]` and `REQ-12` are the same key. A case links each key once. Adding a link does not create a new version of the case.
+
+On **Insights** the **Requirement coverage** card reads, for example, **Requirements verified 7 of 9**, and lists the gaps with the reason: "No case links it.", "Only "related" links: no case verifies it." or "Only partly verified.". A requirement counts as verified when at least one case that is not deprecated or archived has a **Verifies** link to it. The status of that case does not matter: a Draft counts.
+
+This is all there is. A project's known requirements are the keys typed on its cases, the requirement ids of its AI generation batches, and the ids found in its knowledge sources. There is no requirement record, no traceability matrix, no export of requirements and no look-up in Jira.
+
+**The flag.** It is on for a new install and off for an install that was upgraded from a version without it. An administrator turns it on under **Settings**, **Feature flags**. While it is off the page shows none of this and the API routes answer 404.
+
+## 7. Set owners
+
+- **Case owner.** The **Assignee** or **Owner** field. The list falls back to the author when it is empty. **Insights** lists cases with **No owner**.
+- **Suite owner.** On the **Suites** tab press **change** beside the owner (`QA_LEAD`). The owner must be a QA lead of the project or an administrator. A suite with no owner shows the project's default QA lead, an account that is created with every project so that failures always have somewhere to go.
+- **Why it matters.** When a run finishes, each failed test with no assignee goes to the suite's owner, else to the owner from an ownership rule, else to one of the project's QA leads. It then appears in that person's **Inbox**. Ownership rules are on the **Ownership** page (`/ownership`, `QA_LEAD`). See [test catalog governance and ownership](../../../../user-guide/test-management.md).
+
+## 8. Generate cases with a model
+
+This part needs a language model. A default install has none until an administrator configures one.
+
+- **AI Generate**, **From a description** (`TESTER`): type a requirement, a module or a defect and press **Generate & Save**. The work runs in the background.
+- **AI Generate**, **From documents**, and the **Knowledge** tab (`QA_ENGINEER`): choose registered knowledge sources, press **Preview Evidence**, then **Generate Test Cases**. This needs the `knowledge_rag` flag, which is off unless your administrator turned it on. Knowledge sources are registered through the API. See the [knowledge base guide](../../../../user-guide/knowledge-base.md).
+- **Every generated case is a Draft**, marked as AI-generated and listed under the **AI drafts** view. For cases generated from documents, a QA engineer sees **Accept draft** (the case stays a Draft) and **Reject draft** (it moves to Rejected). From there a case follows the same lifecycle as any other, review included.
+- Each user can start 60 AI generations an hour by default (`AI_GENERATIONS_PER_USER_PER_HOUR`).
+
+## Reading the numbers
+
+The **Library health** banner on **Cases** and the cards on **Insights** are computed on the server for one project, over every authored case that is not deprecated or archived. There is no time window.
+
+| Figure | What it counts |
+|---|---|
+| **Cases** | Authored cases in the project that are not deprecated or archived |
+| **Awaiting review** | Cases in Review requested or Under review |
+| **Automated** | Share of non-retired cases whose **Automated** field is Yes. A person, an import or a promotion sets the field. It is not measured from runs |
+| **Stale drafts** | Drafts not changed for 30 days or more |
+| **Library health** | A score from 0 to 100, from the four parts below |
+| **Requirements verified** | Known requirement keys with a **verifies** link from a non-retired case, out of all known keys |
+
+| Part of the score | Weight | Value |
+|---|---|---|
+| **Automated** | 35% | The automated share divided by the project's target, at most 100. The target is 60% unless a QA lead changes it with **Change target** |
+| **Stale drafts** | 20% | 100 minus 400 times the share of stale drafts |
+| **Review freshness** | 20% | 100 minus 100 times the oldest review's wait in days, divided by 14 |
+| **Retired cases in open plans** | 25% | 100 minus 400 times the share of deprecated or archived cases still in a plan that is not completed or archived |
+
+No part goes below 0. A score of 85 or more reads **HEALTHY**, 70 or more **NEEDS ATTENTION**, and below that **AT RISK**. A project with fewer than 10 non-retired cases reads **GETTING STARTED** instead. A project with no authored case has no score.
+
+**The Coverage page is a different measure.** **Coverage** (under **Trends**, `/coverage`) shows which observed tests and suites ran in a time window, how many executions each suite had, its pass rate, and on how many days runs arrived. It reads runs only. Authored cases and plan results are not in it. TestLookup has no code coverage of any kind.
+
+## Automate it
+
+Every route below is under `/api/v1/test-management` and takes an `X-API-Key` header or a signed-in session.
+
+| Job | Route |
+|---|---|
+| List, with filters | `GET /cases?project_id=&status=&priority=&owner=&include_automation=` |
+| Create, read, edit | `POST /cases`, `GET /cases/{id}`, `PATCH /cases/{id}` with `expected_version` |
+| Move a case | `POST /cases/{id}/transition` with `action`, `expected_version`, and `reason` or `notes` |
+| Actions open to you | `GET /cases/{id}/allowed-transitions` |
+| Versions, restore, timeline | `GET /cases/{id}/history`, `POST /cases/{id}/restore`, `GET /cases/{id}/timeline` |
+| Bulk edit | `POST /cases/bulk`, up to 200 ids |
+| Import, export | `POST /cases/import?project_id=&dry_run=`, `GET /cases/export/excel` |
+| Requirement keys | `GET`, `POST /cases/{id}/requirements`, `GET /traceability/gaps?project_id=` |
+| Plans | `POST /plans`, `POST /plans/{id}/items`, `PATCH /plans/{id}/items/{item_id}/execute` |
+| Health | `GET /health?project_id=` |
+| Promote an observed test | `POST /api/v1/canonical-test-cases/{id}/promote` |
+
+Record a manual result from a script:
+
+```bash
+curl -s -X PATCH "$TESTLOOKUP_URL/api/v1/test-management/plans/<plan-id>/items/<item-id>/execute" \
+  -H "X-API-Key: $TESTLOOKUP_API_KEY" -H "Content-Type: application/json" \
+  -d '{"execution_status": "passed", "execution_notes": "Checked on staging", "actual_duration_minutes": 6}'
+```
+
+A project-scoped key needs the `project:write` scope for this call. A personal key needs the QA Engineer role or higher, so a Tester records results on the page.
+
+The API accepts more than the page offers: `skipped` as a result, notes and a duration on a result, and adding one case to a plan. An import through the API is a check only unless you send `dry_run=false`. A save or a move with an old `expected_version` answers 409 and changes nothing. The API does not require notes on `approve`, `reject` or `request_changes`. The link type **Partly verifies** is `partially_verifies` in the API.
+
+**CLI.** The `testlookup cases` commands are read-only:
+
+```bash
+testlookup cases list --project "Checkout Service" --status review_requested --status under_review
+testlookup cases get TC-1A2B3C --project "Checkout Service"
+testlookup cases history TC-1A2B3C --project "Checkout Service"
+testlookup cases export --project "Checkout Service" --priority P0 -o p0-cases.xlsx
+```
+
+**MCP.** The MCP server has two read-only tools for an AI assistant: `list_managed_test_cases` and `get_managed_test_case`. There is no CLI command and no MCP tool that creates, edits, reviews or runs a test case.
+
+## Good to know
+
+- **Manual results stay in plans.** There is no test run or test cycle for manual execution, no result for each step, no evidence attachment on a result, and no scheduling.
+- **A plan is filled a suite at a time.** The page has no button to add one case to a plan. The API has.
+- **The page records passed, failed or blocked only**, with no notes.
+- **Linking is by fingerprint.** An automated test and an authored case with different names are linked only through **Promote**, which creates a new Draft.
+- **Renaming an automated test breaks its link.** The renamed test is a new observed test with a new fingerprint.
+- **Review is off by default.** Until a QA lead turns the project setting on, any tester can make a Draft active.
+- **An AI review is advice.** It does not approve anything, and an AI draft never becomes Active by itself.
+- **Nothing is deleted.** Retired cases are deprecated or archived (the API's `DELETE /cases/{id}` deprecates too), and observed tests that stop running keep their history.
+- **Requirement keys are typed text.** There is no traceability matrix.
+- **Coverage means tests that ran.** There is no code coverage.
+
+## Related
+
+- [Getting started for QA engineers](../getting-started/qa-engineer.md) and [for QA leads and release managers](../getting-started/qa-lead-release-manager.md), which covers the other Inbox approvals.
+- [Test catalog governance and ownership](../../../../user-guide/test-management.md): ownership rules, automatic assignment, the default QA lead.
+- [Roles and permissions](../../../../user-guide/roles-and-permissions.md) and [feature flags](../../../operations/feature-flags.md).
+- [Knowledge base](../../../../user-guide/knowledge-base.md): registering sources for generated cases.
+- [CLI, SDK and MCP](../../../../user-guide/cli-sdk-mcp.md).
+- Other guides: [find out why tests failed](failure-analysis.md), [flaky tests](flaky-tests.md), [release Go or No-Go](release-go-no-go.md), [quality metrics](quality-metrics.md), [reports and sharing](reports-and-sharing.md), [agents and assistants](agents-and-assistants.md).
+- The in-app guide at `/docs/test-management` and `/docs/inbox` on your instance.

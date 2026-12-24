@@ -79,7 +79,7 @@ The release gate only reads runs that are linked to the release. A run arrives i
 4. **A cut-off window** on a release contains the time the tests ran.
 5. **The active release** takes every run that nothing above matched.
 
-To add a run by hand, open the release, find **Linked Test Runs** and press **Link Run**. Linking by hand moves the run: it becomes that release's run and stops counting for the release it was in before. Only an administrator can unlink a run.
+To add a run by hand, open the release, find **Linked Test Runs** and press **Link Run**. Linking by hand makes that release the run's primary release: the gate of the release it was in before stops reading it, but that release still lists the run and counts it in its tiles until an administrator unlinks it. Only an administrator can unlink a run.
 
 The CLI is installed from your own instance or from a clone of the repository, not from a package registry. See the [CLI, SDK and MCP guide](../../../../user-guide/cli-sdk-mcp.md).
 
@@ -183,7 +183,7 @@ Release gate: NO_GO
 | `3` | No verdict: `NOT_EVALUATED`, or the release was never evaluated |
 | `2` | Error, including an unknown release name |
 
-The command reads the stored verdict. Add `--evaluate` to record a fresh one first (QA lead or a project API key), `--json` for the full body, and `--fail-open` to turn an error into exit 0 with a warning. The command's help text also mentions `CONDITIONAL_GO` and a `--fail-on` option. The release gate never returns that value, so you can ignore both. An AI assistant connected to the TestLookup MCP server can read the same stored verdict with the tools `get_release_gate` and `check_release_readiness`.
+The command reads the stored verdict. Add `--evaluate` to record a fresh one first (QA lead rights; an API key needs the `project:admin` scope), `--json` for the full body, and `--fail-open` to turn an error into exit 0 with a warning. The command's help text also mentions `CONDITIONAL_GO` and a `--fail-on` option. The release gate never returns that value, so you can ignore both. An AI assistant connected to the TestLookup MCP server can read the same stored verdict with the tools `get_release_gate` and `check_release_readiness`.
 
 **Compliance pack.** On the release, press **Generate pack** to store a ZIP of the evidence behind the decision, with a SHA-256 manifest and a signature made with your deployment's own key. It records what was decided and on what evidence. It does not make a release compliant with any standard, and TestLookup holds no certification.
 
@@ -205,7 +205,7 @@ The command reads the stored verdict. Add `--evaluate` to record a fresh one fir
 - **Phase exit criteria are stored, not checked.** With the `release_phase_gate_enforcement` flag on (on for a new install, off on an upgraded install unless an administrator changed it), completing a phase whose gate is not Go, or skipping a phase, asks for a written reason. **Mark as Released** needs every phase completed or skipped.
 - **Quarantine needs the `flaky_auto_quarantine` flag.** It is on for a new install. A quarantine starts only when an account with the QA Lead role approves it.
 - **Compliance packs need the `release_compliance_pack` flag** (on for a new install). The signing key is stored encrypted in the same database, so the signature does not protect against someone who controls the database and the application secret.
-- **Outbound integrations are off by default.** Jira, Slack, Teams, GitHub, GitLab and webhooks do nothing while `AI_OFFLINE_MODE=true`. GitHub and GitLab receive results for each run, not the release verdict.
+- **Outbound integrations are off by default.** Jira, GitHub, GitLab and outbound webhooks do nothing while `AI_OFFLINE_MODE=true`. Email, Slack and Teams reach only a mail server or webhook on your own network, or a host an administrator has put on the offline allow-list. GitHub and GitLab receive results for each run, not the release verdict.
 
 ## Next steps
 
