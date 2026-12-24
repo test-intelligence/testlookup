@@ -939,6 +939,30 @@ def _classify_ml(
         return _classify_rules(test_case, history, run_context)
 
 
+def _carry_agent_fallback(result: Any, routing: dict | None) -> None:
+    """Record in ``routing`` that the triage agent answered without the model.
+
+    The agent does not raise when the model refuses, stalls or cannot be
+    reached: it answers with the rules engine (or a canned stub when that
+    fails too) and says so in its own ``_routing``. ``classify_test`` then
+    replaces that record with ``routing``, which still read ``mode_used:
+    "llm"`` with no fallback, so a rules answer was stored and shown as the
+    model's. The agent's reason is a short code (``llm_error: <type>``,
+    ``llm_model_not_available``, ``context_window_exceeded``) and never the
+    error text.
+    """
+    if routing is None or not isinstance(result, dict):
+        return
+    agent_routing = result.get("_routing")
+    if not isinstance(agent_routing, dict) or agent_routing.get("mode_used") == AnalysisMode.LLM:
+        return
+    if not agent_routing.get("fallback_from"):
+        return
+    routing["mode_used"] = agent_routing.get("mode_used")
+    routing["fallback_from"] = agent_routing.get("fallback_from")
+    routing["fallback_reason"] = str(agent_routing.get("fallback_reason") or "llm_error")[:200]
+
+
 async def _classify_llm(
     test_case: dict,
     history: dict | None,
@@ -958,7 +982,7 @@ async def _classify_llm(
         # Re-audit R-B45-1: charged to the test's project, also when this
         # runs outside a pipeline graph.
         with cost_budget_scope(_pid):
-            return await run_triage_agent(
+            result = await run_triage_agent(
                 test_case_id=test_case.get("test_case_id", ""),
                 test_name=test_case.get("test_name", ""),
                 service_name=test_case.get("suite_name"),
@@ -973,6 +997,8 @@ async def _classify_llm(
                 test_fingerprint=test_case.get("test_fingerprint"),
                 history=history,
             )
+        _carry_agent_fallback(result, routing)
+        return result
     except Exception as exc:  # noqa: BLE001
         reason = f"llm_error: {type(exc).__name__}: {exc}"
         logger.warning(

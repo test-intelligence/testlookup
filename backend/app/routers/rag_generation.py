@@ -341,7 +341,8 @@ async def get_case_citations(
 ):
     """The citations saved when the case was generated, for members of its
     project (403 otherwise; 404 for an unknown case). ``is_stale`` is true
-    when the source's content changed after generation."""
+    when the source's content changed, or the source was archived or deleted,
+    after generation."""
     await _require_case_project_access(db, current_user, case_id)
     from sqlalchemy import select
     from app.models.postgres import GenerationCaseSource
@@ -365,7 +366,10 @@ async def get_case_citations(
 # ── RAG-12: Stale cases ──────────────────────────────────────────────────────
 
 
-@router.get("/cases/stale", summary="List generated cases whose cited source changed after generation")
+@router.get(
+    "/cases/stale",
+    summary="List generated cases whose cited source changed or was withdrawn after generation",
+)
 async def list_stale_cases(
     project_id: uuid.UUID = Query(...),
     page: int = Query(1, ge=1),
@@ -373,8 +377,9 @@ async def list_stale_cases(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """Generated cases of one project whose cited source changed after
-    generation, with the reason. For members of the project."""
+    """Generated cases of one project whose cited source changed, or was
+    archived or deleted, after generation, with the reason. For members of
+    the project."""
     await resolve_project_scope(db, current_user, str(project_id))
     from app.services.rag_staleness_service import get_stale_cases
     items, total = await get_stale_cases(db, project_id, page, size)
