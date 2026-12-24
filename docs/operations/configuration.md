@@ -238,10 +238,10 @@ The backend talks to any S3-compatible endpoint through `aioboto3` (signature v4
 | `LIVE_INGEST_SHARD_COUNT` | int | `8` | Number of `ingestion.shard.<i>` Celery queues; projects route by hash. `0` = legacy single queue (Compose sets `0`). Changing it remaps projects: follow [Changing the shard count](ingestion-shard-count-change.md) and keep the worker queue list in step. |
 | `LIVE_SESSION_DRAIN_ENABLED` | bool | `true` | Persist buffered live events every 30 s during a session, so the buffer cap only evicts events already stored. |
 | `LIVE_SESSION_DRAIN_BATCH_SIZE` | int | `5000` | Events drained per run per tick. |
-| `HIGH_VOLUME_AUTO_DETECT_ENABLED` | bool | `true` | Flag a project `high_volume` when it sustains the rate below; flagged projects store sampled test rows (aggregates stay exact). |
+| `HIGH_VOLUME_AUTO_DETECT_ENABLED` | bool | `true` | Flag a project `high_volume` when it sustains the rate below. The flag is information only: every test row is stored. |
 | `HIGH_VOLUME_TESTS_PER_MINUTE` | int | `1000` | Events per minute that count as high volume. |
 | `HIGH_VOLUME_CONSECUTIVE_MINUTES` | int | `3` | Consecutive minutes above the rate before flagging. |
-| `HIGH_VOLUME_SAMPLE_EVERY_N` | int | `2` | Store one test row in N for flagged projects. `1` disables sampling. |
+| `HIGH_VOLUME_SAMPLE_EVERY_N` | int | `2` | Without effect since live ingestion stores every test row. It used to store one row in N for flagged projects. |
 | `INGESTION_DLQ_ENABLED` | bool | `true` | Write a dead-letter record when live-session persistence exhausts its retries. See the [DLQ runbook](integrations.md#operator-runbook-dead-letters-outbox-and-backfills). |
 | `CANONICAL_DELETION_WINDOW_RUNS` | int | `5` | A canonical test case is marked deleted when it is absent from this many of the project's latest runs. `0` disables deletion detection. |
 | `WS_MAX_CONNECTIONS_PER_PROJECT` | int | `500` | Live-view WebSocket connections per project per API process. |
