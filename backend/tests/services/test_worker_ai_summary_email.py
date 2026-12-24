@@ -175,24 +175,20 @@ def test_an_old_queued_message_that_does_not_name_its_pipeline_is_withheld_while
 # ── runs that failed without a FAILED test ───────────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: tasks.py dispatch_ai_summary_email reads failed_tests alone for the 'Failed Only' filter. A run with "
-    "broken tests has status FAILED, but its 'Failed Only' subscribers are never told"))
 def test_a_run_whose_tests_broke_reaches_the_readers_who_asked_for_failures(world):
+    """'Failed only' looked at failed tests alone; a run with broken tests has failed too."""
     _run(world, passed_tests=7, failed_tests=0, broken_tests=3, pass_rate=70.0, status="FAILED")
     ana = _reader(world, "ana", trigger="failed_only")
     _send(world)
     assert set(_staged(world)) == {ana}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: notification/manager.py dispatch_ai_summary_notifications says 'All N tests passed ... No issues detected.' "
-    "whenever failed_tests is 0, so also when tests broke or when every test was skipped; the AI text is dropped"))
 @pytest.mark.parametrize("counts", [
     {"passed_tests": 7, "broken_tests": 3, "pass_rate": 70.0, "status": "FAILED"},
     {"passed_tests": 0, "skipped_tests": 10, "pass_rate": 0.0},
 ], ids=["three broke", "all skipped"])
 def test_nobody_is_told_that_all_tests_passed_when_they_did_not(world, counts):
+    """'All tests passed' was sent whenever no test had FAILED, so also when tests broke or were all skipped."""
     _run(world, failed_tests=0, **counts)
     reader = _reader(world, "slack-reader", trigger=None)
     _send(world)

@@ -1,11 +1,11 @@
 """Auto-detection of high-volume projects (Phase 4.1).
 
 A project is flagged ``high_volume`` when it sustains ≥ 1000 test
-events per minute for ≥ 3 consecutive minutes. The flag drives the
-Phase 4.2 sampler, which stores only 1-of-2 ``test_cases`` rows for
-flagged projects (aggregates remain accurate because they're sourced
-from the ``HINCRBY`` counters in the live-state hash, not from
-per-test rows).
+events per minute for ≥ 3 consecutive minutes. The flag was made for
+the Phase 4.2 sampler, which stored only 1-of-2 ``test_cases`` rows
+for flagged projects. Live ingestion is lossless since #1040: the
+drainer stores every row, so today the flag changes nothing that is
+stored.
 
 Why auto-detection and not an explicit operator setting?
 ---------------------------------------------------------
@@ -30,12 +30,11 @@ backfill.
 The flag itself lives under
 ``testlookup:high_volume:flagged:<project_id>`` with a 10-minute
 TTL. Each detector check refreshes the TTL when the project is
-still over budget; when it drops, the flag auto-expires and the
-project goes back to full-fidelity persistence on the next run.
+still over budget; when it drops, the flag auto-expires.
 
-A read-side helper (``is_high_volume``) lets the persister consult
-the flag without re-running the detection logic. Falls back to
-``False`` on Redis errors (fail OPEN — fidelity over throughput).
+A read-side helper (``is_high_volume``) reads the flag without
+re-running the detection logic. Falls back to ``False`` on Redis
+errors (fail OPEN — fidelity over throughput).
 """
 from __future__ import annotations
 

@@ -157,10 +157,8 @@ async def test_a_repository_that_cannot_be_used_leaves_nothing_on_the_worker(ans
 
 
 @needs_git
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: generate_candidate_patch (pipeline.py:273) strips the patch, so it loses its last line end and git refuses it as "
-    "'corrupt patch': with the Docker runner no patch written by the model is ever run, every attempt ends as an error"))
 async def test_a_patch_written_by_the_model_is_run(sandbox, monkeypatch):
+    """The patch lost its last line end, and git refused every one of them as corrupt."""
     async def model(**_kw: Any) -> Any:
         async def ainvoke(_prompt: str) -> Any:
             return SimpleNamespace(content=json.dumps({"can_fix": True, "patch": PATCH, "reasoning": "Wait."}), usage_metadata=None)

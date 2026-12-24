@@ -11,7 +11,7 @@ import base64
 import json
 import re
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -154,10 +154,8 @@ async def test_a_run_that_skipped_a_test_did_not_use_up_one_of_its_attempts(worl
     assert (await world.outcomes())["tried"] == "pr_opened" and len(world.asked) == 1
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: select_candidates (pipeline.py:105-106) cuts the list to max_tests_per_run before the attempts are counted, so "
-    "tests that used up their attempts keep the places: once the shakiest three have had two tries, no other test ever gets one"))
 async def test_a_test_that_used_up_its_attempts_does_not_keep_the_place_of_another(world):
+    """The list was cut before the attempts were counted: three hopeless tests kept every place."""
     await world.policy(max_tests_per_run=1, max_attempts_per_test=2)
     await world.quarantine("tried", 0.9)
     await world.quarantine("waiting", 0.5)
@@ -166,10 +164,8 @@ async def test_a_test_that_used_up_its_attempts_does_not_keep_the_place_of_anoth
     assert (await world.outcomes()).get("waiting") == "pr_opened"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: 'rejected_globs' is missing from _ATTEMPT_CONSUMED_STATUSES (pipeline.py:72), so a test for which the model keeps "
-    "proposing product code is sent to the model in every run, without a limit"))
 async def test_a_patch_refused_for_touching_product_code_counts_as_an_attempt(world):
+    """It did not count, so the model was asked about the same test in every run."""
     await world.policy(max_attempts_per_test=2)
     await world.quarantine("tried", 0.9)
     world.answer = json.dumps({**GOOD, "patch": PATCH.replace("tests/test_pay.py", "src/pay.py")})
@@ -212,7 +208,7 @@ async def test_the_patch_is_found_however_the_model_wraps_it(answer, world):
     world.answer = answer
     await world.run()
     [attempt] = await world.rows(FixAttempt)
-    assert (attempt.status, attempt.patch.strip()) == ("validated", PATCH.strip())
+    assert (attempt.status, attempt.patch) == ("validated", PATCH)
     assert world.github.pulls == [], "shadow mode opens nothing"
 
 
@@ -353,10 +349,8 @@ async def test_an_attempt_deleted_during_a_run_does_not_stop_the_run(meanwhile, 
     assert await world.outcomes() == {"second": "pr_opened"}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: when run_fixer_run (workflow.py:519) catches a crash, the attempt it was working on keeps its status "
-    "('generating' or 'validating') for good: the page shows it as running, and for an hour the next run is refused as already running"))
 async def test_after_a_crash_nothing_is_shown_as_running_and_the_next_run_may_start(world):
+    """The attempt it was working on stayed 'generating', and the next run was refused for an hour."""
     async def crash(**_kw):
         raise MemoryError("patch too large")
 
@@ -368,13 +362,28 @@ async def test_after_a_crash_nothing_is_shown_as_running_and_the_next_run_may_st
     assert (await world.run())["status"] == "completed"
 
 
+async def test_what_a_dead_worker_left_behind_is_closed_by_the_next_run(world):
+    """The attempt read as running for good: nothing but the worker that held it ever ended it."""
+    long_ago = datetime.now(timezone.utc) - timedelta(hours=2)
+    of = {"fixer_run_id": uuid.uuid4(), "created_at": long_ago}
+    await world.save(FixAttempt(project_id=world.project, test_fingerprint="cut off", status="validating", **of),
+                     FixAttempt(project_id=world.project, test_fingerprint="no pull request yet", status="validated", **of),
+                     FixAttempt(project_id=world.other, test_fingerprint="elsewhere", status="validating", **of),
+                     FixAttempt(project_id=world.project, test_fingerprint="at work", status="validating", fixer_run_id=uuid.uuid4(),
+                                created_at=datetime.now(timezone.utc)))
+    await world.policy()
+    await workflow.run_fixer_run(str(world.project), str(uuid.uuid4()), "scheduled:daily", runner_override=FakeRunner())
+    found = {row.test_fingerprint: (row.status, row.reason, row.completed_at is not None) for row in await world.rows(FixAttempt)}
+    assert found == {"cut off": ("error", "the worker stopped during this attempt", True),
+                     "no pull request yet": ("validated", None, True),
+                     "elsewhere": ("validating", None, False), "at work": ("validating", None, False)}
+
+
 # ── the way back to the run ──────────────────────────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: run_fixer_run (workflow.py:491) gives the pull request the path '/fixer/runs/<id>' without the address of this "
-    "installation, so whoever reviews it on GitHub has no way to the run"))
 async def test_a_reviewer_on_github_can_follow_the_link_to_the_run(world):
+    """The link was a path without the address of this installation."""
     await world.policy()
     await world.quarantine("a", 0.5)
     await world.run()
@@ -382,11 +391,9 @@ async def test_a_reviewer_on_github_can_follow_the_link_to_the_run(world):
 
 
 @pytest.mark.skipif(not ROUTES.is_file(), reason="frontend not present in this checkout")
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: 'Open details' on Settings > Agent activity follows details_path, but the page has no route for '/fixer/runs/<id>' "
-    "(fixer_service.py:308) nor for '/investigations/<id>' (agent_investigation_service.py:529): it ends at 'Page not found'"))
 @pytest.mark.parametrize("agent", ["fixer", "investigator"])
 async def test_the_details_of_an_entry_in_the_ledger_are_a_page_that_exists(agent, world):
+    """'Open details' on Settings > Agent activity ended at 'Page not found'."""
     if agent == "fixer":
         await world.policy()
         await world.run()
@@ -408,10 +415,8 @@ async def test_the_details_of_an_entry_in_the_ledger_are_a_page_that_exists(agen
 # ── the end of a pull request ────────────────────────────────────────────────
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: poll_open_fixer_prs (pipeline.py:936-943) keeps a finished pull request 'open' while no feedback can be stored; for a "
-    "test without an AI analysis that is for ever, so it takes one of the project's max_concurrent_open_prs places for good"))
 async def test_a_merged_pull_request_frees_its_place_also_when_the_test_was_never_analysed(world):
+    """It stayed 'open' for good while no feedback could be stored for it."""
     await world.policy(max_concurrent_open_prs=1)
     await world.quarantine("first", 0.9)
     await world.run()
@@ -502,12 +507,9 @@ async def test_a_patch_that_cannot_be_delivered_as_it_was_run_is_refused_without
     assert (await open_pr(patch=patch))["error"].startswith(reason) and github.requests == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: open_draft_pr (pipeline.py:694) decodes the file with errors='replace' and apply_unified_diff splits it wherever Python "
-    "sees a line end, so a file in another encoding or with a form feed also changes in places the patch never touched: the "
-    "pull request that says 'validated 5/5' is not what was run"))
 @pytest.mark.parametrize("comment", ["# f\u00fcr K\u00e4ufer".encode("latin-1"), b"# part 1\x0c# part 2"], ids=["latin-1", "form feed"])
 async def test_the_pull_request_changes_only_the_lines_of_the_patch(comment, github):
+    """A file in another encoding, or with a form feed, was also changed where the patch did not touch it."""
     stored, wanted = BEFORE.encode() + comment + b"\n", AFTER.encode() + comment + b"\n"
     github.fail["GET /contents"] = httpx.Response(200, json={
         "sha": github.sha(BEFORE), "content": base64.b64encode(stored).decode()})

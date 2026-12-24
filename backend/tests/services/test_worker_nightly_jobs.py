@@ -86,17 +86,17 @@ def test_a_switched_off_duration_job_changes_nothing_and_is_not_recorded_as_a_su
     assert (seen.last_attempt_slot_at, seen.last_success_slot_at) == (slot, None)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: services/perf_regression_service.py refresh_baselines reads 5000 results ordered by created_at and then goes "
-    "on with 'created_at > last one'. The results of one run share created_at, so the rest of the run at the cut is "
-    "never counted: after the feature is switched on, those tests are missing history for ever"))
 def test_a_backlog_larger_than_one_batch_is_counted_completely(db, monkeypatch):
+    """The results of one run share a time: when a batch ended inside a run, the rest of it was never read."""
     monkeypatch.setattr("app.services.perf_regression_service._REFRESH_BATCH_SIZE", 2)
     db.add(FeatureFlag(key="perf_regression_detection", enabled_global=True, rollout_percent=100))
-    _run_with(db, db.project("shop"), basket=10, checkout=20, login=30)
+    project = db.project("shop")
+    _run_with(db, project, basket=10, checkout=20, login=30)
+    _run_with(db, project, EARLIER + timedelta(hours=1), basket=30)
     for _night in range(3):
         tasks.refresh_perf_baselines.apply().get()
-    assert {baseline.test_fingerprint for baseline in db.all(PerfBaseline)} == {"basket", "checkout", "login"}
+    found = {baseline.test_fingerprint: (baseline.sample_count, baseline.mean_ms) for baseline in db.all(PerfBaseline)}
+    assert found == {"basket": (2, 20.0), "checkout": (1, 20.0), "login": (1, 30.0)}, "each result once"
 
 
 # ── authored test cases that say the same ────────────────────────────────────

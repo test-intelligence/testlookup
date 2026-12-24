@@ -274,6 +274,10 @@ def test_surefire_still_parses_after_the_native_branch_was_added():
     }
 
 
-def test_malformed_xml_returns_empty_rather_than_raising():
-    """A corrupt upload must not take the ingest worker down."""
-    assert _parse("testng", "<testng-results><suite>") == []
+def test_malformed_xml_is_reported_as_unreadable_not_as_a_report_without_tests():
+    """The worker ends such an upload as ``parse_error``; it used to say that the file holds no tests."""
+    from app.services.upload_limits import UnreadableReport
+
+    with pytest.raises(UnreadableReport, match="cut off or damaged"):
+        _parse("testng", "<testng-results><suite>")
+    assert _parse("testng", "<testng-results/>") == []

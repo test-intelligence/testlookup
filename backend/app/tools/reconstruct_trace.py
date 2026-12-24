@@ -25,6 +25,9 @@ logger = logging.getLogger("tools.reconstruct_trace")
 
 INVALID_INDEX_SUMMARY = "Splunk index is not valid — cannot reconstruct the distributed trace."
 NOT_ALLOWED_SUMMARY = f"Splunk lookup refused: {TARGET_NOT_ALLOWED}."
+NOT_ANSWERED_SUMMARY = (
+    "Splunk refused or did not answer the trace search — the distributed trace was not reconstructed."
+)
 
 
 async def _query_splunk(
@@ -32,19 +35,20 @@ async def _query_splunk(
     earliest: str = "-10m",
     latest: str = "now",
     cfg: Optional[IntegrationRuntimeConfig] = None,
-) -> list[dict]:
-    """One export search. ``cfg`` is the config the tool already gated (index,
-    egress host); without one (a direct caller) the environment of this
+) -> Optional[list[dict]]:
+    """One export search; ``None`` when Splunk did not answer it, which is not
+    the same as "no events". ``cfg`` is the config the tool already gated
+    (index, egress host); without one (a direct caller) the environment of this
     module's settings is used and the host is checked here."""
     gated = cfg is not None
     if cfg is None:
         cfg = IntegrationRuntimeConfig.from_settings(settings)
     if settings.AI_OFFLINE_MODE or not cfg.splunk_enabled or not cfg.splunk_base_url:
-        return []
+        return None
     if not gated and await egress_block_reason(
         cfg.splunk_base_url, scope=IntegrationScope.SPLUNK
     ) is not None:
-        return []
+        return None
     try:
         client = get_http_client(IntegrationScope.SPLUNK)
         search_url = f"{cfg.splunk_base_url.rstrip('/')}/services/search/jobs/export"
@@ -62,13 +66,14 @@ async def _query_splunk(
             timeout=20.0,
         )
         if resp.status_code != 200:
-            return []
+            logger.info("Splunk refused the trace search: HTTP %s", resp.status_code)
+            return None
         lines = [ln for ln in resp.text.strip().split("\n") if ln.strip()]
         import json
         return [json.loads(ln).get("result", {}) for ln in lines if ln]
     except Exception as exc:
-        logger.debug("Splunk query failed: %s", type(exc).__name__)
-        return []
+        logger.info("Splunk query failed: %s", type(exc).__name__)
+        return None
 
 
 @tool
@@ -144,6 +149,11 @@ async def reconstruct_distributed_trace(params_json: str) -> str:
         spl = f'index={cfg.splunk_index} {service_filter}(ERROR OR WARN OR Exception OR Timeout) earliest="{earliest}" latest="{latest}" | sort _time | fields _time, service, level, message, host'
 
     raw_events = await _query_splunk(spl, earliest=earliest, latest=latest, cfg=cfg)
+    if raw_events is None:
+        return json.dumps({
+            "error": "splunk_not_answered", "trace_steps": [],
+            "causal_summary": NOT_ANSWERED_SUMMARY, "services_queried": [],
+        })
 
     trace_steps = []
     for event in raw_events[:40]:

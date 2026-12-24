@@ -58,6 +58,19 @@ COMMIT_RANGE_NO_USABLE_COMMITS = "ignored_malformed"
 COMMIT_RANGE_STORE_FAILED = "store_failed"
 
 
+def note_unreadable_files(run: TestRun, files: int) -> None:
+    """Mark ``run`` incomplete when ``files`` of its report files could not be read.
+
+    Called after the rows are written, which records the outcome of the rows
+    alone. The names are not kept: like a test's name they can hold customer data.
+    """
+    if files:
+        run.ingestion_complete = False
+        run.ingestion_rejection_reasons = [
+            *(run.ingestion_rejection_reasons or []), {"error_type": "UnreadableReport", "files": files},
+        ]
+
+
 def _safe_rejection_reason(
     row_index: int,
     fingerprint: str,

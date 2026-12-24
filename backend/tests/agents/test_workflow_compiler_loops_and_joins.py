@@ -139,9 +139,6 @@ async def test_a_loop_on_the_last_step_ends_the_run_when_it_is_done(used, turns,
     assert await ran(definition, fallback_used=used) == ["ingest", "summary"] * rounds
 
 
-@pytest.mark.xfail(strict=True, raises=KeyError, reason=(
-    "BUG: compile_workflow (workflow_compiler.py:746) takes the 'else' of the LOOP for a way on, so the graph has no way "
-    "to its end: the definition is accepted, every step runs, then the run fails with KeyError '__end__'"))
 async def test_a_loop_that_always_repeats_ends_the_run_when_its_turns_are_used_up():
     definition = with_steps(edges=[PLAIN], loops=(loop("summary", "ingest", {"op": "else"}),))
     assert errors_of(lambda d: d.update(definition)) == ""

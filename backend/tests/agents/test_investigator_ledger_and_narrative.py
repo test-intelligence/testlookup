@@ -85,11 +85,8 @@ async def test_a_lost_call_is_charged_in_full_and_its_late_answer_not_at_all(des
     assert list((await desk.row()).spend["reservations"]) == ["commit"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _reserve_budget_ledger charges a reservation whose lease ran out, but on a refusal it returns before it moves the "
-    "receipt to the settled ones; the receipt stays open and is charged again by every later request (and at the end), so "
-    "the investigation reports tokens and cost nobody used and refuses calls it can still afford"))
 async def test_a_refusal_after_a_lost_call_does_not_charge_it_again(desk):
+    """Every later request charged the lost call once more."""
     await desk.reserve("infra", tokens=400, cost=0.2)
     await desk.lose("infra")
     for _ in range(2):

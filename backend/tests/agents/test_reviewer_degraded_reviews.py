@@ -18,7 +18,9 @@ import pytest
 from app.agents import reviewer_agent as module
 from app.agents import workflow as wf
 from app.models import postgres as m
-from app.models.agent_contracts import AnalysisAgentOutput, SummaryAgentOutput, validate_agent_contract
+from app.models.agent_contracts import (
+    AnalysisAgentOutput, AnomalyDetectionAgentOutput, SummaryAgentOutput, validate_agent_contract,
+)
 from app.services import agent_config_resolver
 from app.services import workflow_definition_service as definitions
 from app.services.agent_config_resolver import freeze_for_invocation
@@ -265,11 +267,13 @@ DONE = {
     "summary": validate_agent_contract(
         SummaryAgentOutput, {"executive_summary": "One test failed.", "completed_stages": ["summary"]},
         agent_name="summary", confidence=90),
-    "anomaly_detection": {"anomalies": [], "is_regression": False},
+    "anomaly_detection": validate_agent_contract(
+        AnomalyDetectionAgentOutput, {"anomalies": [], "is_regression": False, "completed_stages": ["anomaly_detection"]},
+        agent_name="anomaly_detection", confidence=90),
 }
 
 
-async def run_with_review(world: Any, reviewed: str, stage: str) -> Any:
+async def run_with_review(world: Any, reviewed: str, stage: str, *, answer: Any = None) -> Any:
     """A published workflow ingestion -> ``reviewed`` (does ``stage``) -> review, run once with a healthy step."""
     item = deepcopy(definitions.builtin("offline"))
     item["definition"].update(
@@ -282,7 +286,7 @@ async def run_with_review(world: Any, reviewed: str, stage: str) -> Any:
         body = definitions.WorkflowForkV1(workflow_id="wf.reviewed", name="Reviewed")
         await definitions.publish_definition(db, await definitions.fork_definition(db, world.project, item, body, actor_id=None))
         await db.commit()
-    world.answers.update(deepcopy(DONE))
+    world.answers.update(deepcopy({**DONE, stage: answer or DONE[stage]}))
     await wf.run_offline_pipeline(**world.fresh, workflow_id="wf.reviewed")
     [run] = await world.pipelines()
     return run
@@ -294,14 +298,21 @@ async def test_a_step_that_passes_its_review_lets_the_run_finish(world):
     assert world.ran == ["ingestion", "root_cause_analysis"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: a workflow that reviews one of these steps can never finish, however good the step's output is, and ends with "
-    "'validation_failed'. summary: the workflow puts _workflow_step_llm_budgets into the output it hands to the reviewer, "
-    "and PreliminarySummary forbids extra fields. A step with its own name: review_node passes the step id as step_name, "
-    "which _schema_check looks up as a stage. anomaly_detection: its registered output schema names no model (true for "
-    "nine more stages)"))
 @pytest.mark.parametrize(("reviewed", "stage"), [
     ("summary", "summary"), ("first_look", "root_cause_analysis"), ("anomaly_detection", "anomaly_detection"),
 ])
 async def test_a_healthy_step_passes_its_review_whatever_stage_it_is(reviewed, stage, world):
-    assert (await run_with_review(world, reviewed, stage)).error is None
+    """The reviewer looked the schema up by the step's own name, got the runtime's notes as part of the answer, or
+    knew no model for the stage: such a workflow ended with 'validation_failed' on every run."""
+    run = await run_with_review(world, reviewed, stage)
+    assert run.error is None and run.status in ("completed", "passed", "pending_review")
+    assert world.ran == ["ingestion", stage]
+
+
+async def test_a_step_that_lost_its_contract_is_still_refused(world):
+    healthy = DONE["anomaly_detection"]
+    broken = {key: value for key, value in healthy.items() if key != "agent_contracts"}
+    with pytest.raises(ValueError, match="validation_failed"):
+        await run_with_review(world, "anomaly_detection", "anomaly_detection", answer=broken)
+    [run] = await world.pipelines()
+    assert run.status == "failed"

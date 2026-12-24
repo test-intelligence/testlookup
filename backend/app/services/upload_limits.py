@@ -166,11 +166,31 @@ _STRING_REST = re.compile(r'[^"\\]*+(?:\\.[^"\\]*+)*+"', re.DOTALL)
 
 
 class UnreadableReport(ValueError):
-    """The report cannot be JSON: refused before any parse.
+    """The report is not the JSON or XML it should be: cut off, damaged or crafted.
 
     A ValueError on purpose, unlike :class:`TooManyResults`: it is a parse
-    error, and the archive loop skips an entry that raises one.
+    error, and the archive loop goes on after an entry that raises one.
     """
+
+
+def refuse_unreadable(content: str, fmt: str) -> None:
+    """Raise when the text is not the JSON or XML its format is written in.
+
+    A parser finds "no results" in a file it cannot read, as it does in a suite
+    without tests; this tells the two apart. Asked only about a file that gave
+    no results, so a report is not read twice.
+    """
+    import json
+
+    from defusedxml import ElementTree
+
+    try:
+        if fmt in _JSON_FORMATS:
+            json.loads(content)
+        else:
+            ElementTree.fromstring(content)
+    except (ValueError, SyntaxError, RecursionError) as exc:
+        raise UnreadableReport(f"the file is cut off or damaged ({exc})") from exc
 
 
 def structural_results(content: str, fmt: str, *, stop_after: int | None = None) -> int:

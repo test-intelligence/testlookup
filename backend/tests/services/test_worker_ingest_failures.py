@@ -170,11 +170,12 @@ def upload(db, monkeypatch):
         await session.flush()
         if box.create_error:
             raise box.create_error
-        return SimpleNamespace(id=uuid.UUID(str(kwargs["run_id"])), ingestion_attempted_tests=None,
-                               ingestion_rejected_tests=0, ingestion_complete=None, ingestion_rejection_reasons=None)
+        box.run = SimpleNamespace(id=uuid.UUID(str(kwargs["run_id"])), ingestion_attempted_tests=None,
+                                  ingestion_rejected_tests=0, ingestion_complete=None, ingestion_rejection_reasons=None)
+        return box.run
 
-    async def store(_session: Any, _run: Any, results: list[dict]) -> int:
-        box.results = results
+    async def store(_session: Any, run: Any, results: list[dict]) -> int:
+        box.results, run.ingestion_complete = results, True
         return len(results)
 
     async def nothing(*_a: Any, **_kw: Any) -> None:
@@ -222,6 +223,12 @@ JUNIT = '<testsuite name="s"><testcase classname="c" name="{name}" time="0.1"/><
 @pytest.mark.parametrize("name, fmt, content, code", [
     ("a-result.json", "allure", "{broken", "parse_error"),
     ("report.xml", "junit", '<testsuite name="empty"/>', "empty_report"),
+    # A cut-off file has no results either, and "no tests found, check the format" sends the person the wrong way.
+    ("report.xml", "junit", '<testsuite name="s"><testcase name="a"/><testcase', "parse_error"),
+    ("results.trx", "trx", "<TestRun><Results>", "parse_error"),
+    ("results.json", "playwright", '{"config": {}, "suites": [{"title": "s", "specs"', "parse_error"),
+    ("results.json", "playwright", '{"config": {}, "suites": []}', "empty_report"),
+    ("results.json", "allure", '["not a result"]', "empty_report"),
 ])
 def test_a_report_the_person_must_fix_fails_once_with_its_reason(name, fmt, content, code, upload, db):
     assert _upload(name, fmt, file_content=content).successful(), "a bad file is not retried"

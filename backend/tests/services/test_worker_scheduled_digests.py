@@ -147,18 +147,19 @@ def test_where_the_retro_is_switched_off_its_subscriber_gets_the_plain_weekly_di
     assert _log(world).status == "sent"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: digest_content_service.render_digest_text never reads retro_narrative / released_flaky, so a 'Weekly Retro' "
-    "sent to Slack or Teams is the plain weekly digest. Settings > Digests offers the retro on both channels"))
 @pytest.mark.parametrize("channel", ["slack", "teams"])
 def test_a_retro_sent_to_a_chat_channel_contains_the_week_in_review(world, channel):
+    """The retro offered for Slack and Teams was the plain weekly digest."""
+    _a_week_of_results(world)
     user = _user(world, "ana")
     world.db.add(NotificationPreference(user_id=user, project_id=world.project, channel=channel, enabled=True, events=[],
                                         **{f"{channel}_webhook_url": "https://chat.example.test/ana"}))
     _subscribe(world, user, schedule="WEEKLY_RETRO", channel=channel)
     _dispatch()
     [post] = world.posts
-    assert "checkout is stable again" in post["body"]
+    assert ("Week in review:\nA calm week: checkout is stable again.\n"
+            "1 flaky tests recovered · 1 new regressions vs. last week\n\n") in post["body"]
+    assert "Totals: " in post["body"], "followed by the week's figures"
 
 
 # ── who gets what ────────────────────────────────────────────────────────────
@@ -188,16 +189,13 @@ def test_a_subscription_whose_account_is_gone_is_closed_without_costing_the_othe
     assert row.next_delivery_at > _now()
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: tasks.py dispatch_scheduled_digests writes 'Skipped - no changes since last digest' for EVERY skipped "
-    "digest. GET /notifications/history returns that text without error_detail, so somebody who was removed from "
-    "the project is told that nothing changed"))
 def test_somebody_who_lost_the_project_is_not_told_that_nothing_changed(world):
+    """Every skipped digest was recorded as 'no changes', whatever the reason was."""
     _subscribe(world, _user(world, "ana", member=False))
     _dispatch()
     log = _log(world)
     assert log.status == "skipped" and "can no longer access" in log.error_detail
-    assert "no changes" not in log.body
+    assert log.body == "Skipped — digest owner can no longer access this project"
 
 
 # ── deliveries that fail ─────────────────────────────────────────────────────

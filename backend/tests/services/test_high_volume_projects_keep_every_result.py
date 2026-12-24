@@ -1,8 +1,8 @@
-"""How many test rows of a live run are kept when its project is flagged as high volume.
+"""How many test rows of a live run are kept when its project is flagged as high volume: every one.
 
-``docs/operations/configuration.md`` promises one row in ``HIGH_VOLUME_SAMPLE_EVERY_N`` and exact totals. Real: the drainer,
-which stores the results of every live session, on the doubles of ``tests/test_live_session_drainer.py``. Who is flagged is
-covered by ``tests/test_high_volume_detector.py``.
+Live ingestion is lossless (#1040), so ``HIGH_VOLUME_SAMPLE_EVERY_N`` has no effect, as ``docs/operations/configuration.md``
+says. Real: the drainer, which stores the results of every live session, on the doubles of
+``tests/test_live_session_drainer.py``. Who is flagged is covered by ``tests/test_high_volume_detector.py``.
 """
 from __future__ import annotations
 
@@ -36,13 +36,7 @@ async def kept(monkeypatch: Any, *, flagged: bool, every: int) -> int:
     return sum(len(rows) for kind, rows in session.executes if kind == "insert" and "test_fingerprint" in rows[0])
 
 
-@pytest.mark.parametrize(("flagged", "every"), [(False, 3), (True, 1)], ids=["not flagged", "sampling switched off"])
-async def test_every_result_is_kept_while_sampling_does_not_apply(flagged, every, monkeypatch):
+@pytest.mark.parametrize(("flagged", "every"), [(False, 3), (True, 1), (True, 3)],
+                         ids=["not flagged", "sampling switched off", "flagged"])
+async def test_every_result_of_a_live_run_is_kept(flagged, every, monkeypatch):
     assert await kept(monkeypatch, flagged=flagged, every=every) == 12
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: only persist_live_session samples (tasks.py:1004-1011), and since the drainer stores the results (#1040) it has none left to "
-    "sample: a flagged project keeps every row, and HIGH_VOLUME_SAMPLE_EVERY_N and an operator's override do nothing"))
-async def test_a_flagged_project_keeps_one_result_in_n(monkeypatch):
-    assert await kept(monkeypatch, flagged=True, every=3) == 4

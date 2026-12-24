@@ -162,10 +162,8 @@ def test_a_run_cancelled_during_its_failing_attempt_is_not_brought_back(pipeline
     assert pipeline.resumes == [] and pipeline.rows()[row].status == "failed"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: tasks.py _schedule_pipeline_retry commits retry_wait before it queues the resume. When the broker "
-    "refuses the resume nothing is queued and no sweep reads retry_wait rows, so the run stays in progress"))
 def test_a_run_whose_resume_could_not_be_queued_does_not_stay_in_progress(pipeline):
+    """Parked before its resume was queued, it waited for a message that was never sent."""
     row = pipeline.failed_attempt()
     pipeline.broker = ConnectionError("broker unavailable")
     assert tasks.run_agent_pipeline.apply(kwargs=ARGS).failed()

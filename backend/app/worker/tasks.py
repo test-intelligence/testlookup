@@ -1605,6 +1605,7 @@ def ingest_uploaded_file(
         create_run_from_payload,
         finalize_run,
         ingest_test_results,
+        note_unreadable_files,
     )
     from app.services import upload_status
 
@@ -1669,8 +1670,10 @@ def ingest_uploaded_file(
         try:
             # EXEC-01: the result dicts carry each test's own timing keys; the
             # report's run and suite timing comes back beside them.
+            unreadable_files: list[str] = []
             results, report_timings = _parse_file_to_results_with_timings(
                 file_content, file_format, file_name, run_id, disabled_formats=disabled_formats,
+                unreadable=unreadable_files,
             )
             # Re-audit M5: the exact cap, on what was actually parsed.
             enforce_result_limit(len(results))
@@ -1753,6 +1756,7 @@ def ingest_uploaded_file(
                 if archive_prefix:
                     run.minio_prefix = archive_prefix  # link the archived raw upload (dir prefix)
                 count = await ingest_test_results(db, run, results)
+                note_unreadable_files(run, len(unreadable_files))
                 await db.commit()
                 # VIZ-212: as in ingest_uploaded_results.
                 from app.services.cache_service import bump_analytics_epoch
@@ -1805,6 +1809,7 @@ def ingest_uploaded_file(
             rejected=run.ingestion_rejected_tests,
             status_counts=getattr(run, "_ingestion_accepted_status_counts", {}),
             commit_range=_commit_range_status(run, truncated=commit_range_truncated),
+            unreadable_files=unreadable_files,
         )
         await upload_status.set_status(
             task_id, run_id=run_id, project_id=project_id,
@@ -1883,11 +1888,20 @@ def _parse_archive_to_results_with_timings(
     )
 
 
+#: An archive entry with one of these endings that cannot be parsed is a lost
+#: report. The other files of a results folder (logs, pictures, pages) are not.
+_REPORT_FILE_ENDINGS = (".xml", ".json", ".trx")
+
+
 def _parse_archive(
     b64_content: str, filename: str, run_id: str, disabled_formats: list | None = None,
-    *, with_timings: bool,
+    *, with_timings: bool, unreadable: list[str] | None = None,
 ) -> tuple[list[dict], "ReportTimings"]:
-    """The one archive dispatch behind ``_parse_archive_to_results`` and its twin."""
+    """The one archive dispatch behind ``_parse_archive_to_results`` and its twin.
+
+    ``unreadable``, when given, receives the names of the reports in the archive
+    that could not be read: their tests are missing from the results.
+    """
     import base64
     import posixpath
 
@@ -1917,12 +1931,13 @@ def _parse_archive(
 
     gated_hit: set = set()  # formats skipped purely because their flag is off
     timings = empty_timings()
+    lost = unreadable if unreadable is not None else []
 
     # Tier 1 — Allure results directory.
     if any(_basename(n).lower().endswith("-result.json") for n in files):
         zip_twin = getattr(allure_parser, "parse_allure_zip_with_timings", None) if with_timings else None
         if zip_twin is not None:
-            results, timings = zip_twin(files, run_id, s3_prefix=f"uploads/{run_id}")
+            results, timings = zip_twin(files, run_id, s3_prefix=f"uploads/{run_id}", unreadable=lost)
         else:
             results = allure_parser.parse_allure_zip(files, run_id, s3_prefix=f"uploads/{run_id}")
     else:
@@ -1955,6 +1970,8 @@ def _parse_archive(
                 raise
             except Exception as exc:  # noqa: BLE001 — one bad entry must not fail all
                 logger.warning("archive_entry_parse_failed entry=%s error=%s", base, exc)
+                if base.lower().endswith(_REPORT_FILE_ENDINGS):
+                    lost.append(name)
                 continue
         # One upload, many files: earliest start, latest finish, every suite.
         timings = merge_timings(entry_timings)
@@ -2041,6 +2058,7 @@ def _summarize_upload(
     rejected: int,
     status_counts: dict[str, int],
     commit_range: str | None = None,
+    unreadable_files: list[str] | None = None,
 ) -> dict:
     """Build the SUCCEEDED-status result summary.
 
@@ -2050,12 +2068,15 @@ def _summarize_upload(
 
     ``commit_range`` (S-C-5) is present only when the upload supplied one:
     ``stored``, ``truncated``, ``ignored_malformed`` or ``store_failed``.
+
+    ``unreadable`` and ``unreadable_files`` (the first names) are present only
+    when the archive held reports nobody could read: their tests are in no count.
     """
     summary: dict[str, Any] = {
         "total": ingested,
         "attempted": attempted,
         "rejected": rejected,
-        "complete": rejected == 0,
+        "complete": rejected == 0 and not unreadable_files,
         "passed": status_counts.get("PASSED", 0),
         "failed": status_counts.get("FAILED", 0),
         "skipped": status_counts.get("SKIPPED", 0),
@@ -2064,6 +2085,9 @@ def _summarize_upload(
     }
     if commit_range:
         summary["commit_range"] = commit_range
+    if unreadable_files:
+        summary["unreadable"] = len(unreadable_files)
+        summary["unreadable_files"] = [name[:200] for name in unreadable_files[:20]]
     return summary
 
 
@@ -2098,15 +2122,19 @@ def _parse_file_to_results(
 
 def _parse_file_to_results_with_timings(
     content: str, fmt: str, filename: str, run_id: str, disabled_formats: list | None = None,
+    *, unreadable: list[str] | None = None,
 ) -> tuple[list[dict], "ReportTimings"]:
     """``_parse_file_to_results`` plus the report's run and suite timing (EXEC-01).
 
     The same dispatch, through each parser's ``parse_*_with_timings`` twin, so
     the result dicts are identical; the ``ReportTimings`` beside them is what
     the report said about the run and its suites (an archive's files merged by
-    ``report_timings.merge_timings``). ``ingest_uploaded_file`` uses this one.
+    ``report_timings.merge_timings``). ``ingest_uploaded_file`` uses this one,
+    and gets the names of an archive's unreadable reports in ``unreadable``.
     """
-    return _parse_report(content, fmt, filename, run_id, disabled_formats, with_timings=True)
+    return _parse_report(
+        content, fmt, filename, run_id, disabled_formats, with_timings=True, unreadable=unreadable,
+    )
 
 
 #: Single-file formats: ``fmt`` -> (parser module, its ``parse_*`` returning
@@ -2130,9 +2158,13 @@ _REPORT_PARSERS: dict[str, tuple[str, str]] = {
 
 def _parse_report(
     content: str, fmt: str, filename: str, run_id: str, disabled_formats: list | None = None,
-    *, with_timings: bool,
+    *, with_timings: bool, unreadable: list[str] | None = None,
 ) -> tuple[list[dict], "ReportTimings"]:
-    """The one dispatch behind ``_parse_file_to_results`` and its ``_with_timings`` twin."""
+    """The one dispatch behind ``_parse_file_to_results`` and its ``_with_timings`` twin.
+
+    Raises ``UnreadableReport`` for a single file that is cut off or damaged. An
+    archive goes on without such a file and names it in ``unreadable``.
+    """
     import importlib
     import json as _json
 
@@ -2141,11 +2173,12 @@ def _parse_report(
     if fmt == "archive":
         return _parse_archive(
             content, filename, run_id, disabled_formats=disabled_formats, with_timings=with_timings,
+            unreadable=unreadable,
         )
 
     # Re-audit M5: a report so far over the result cap that parsing it would
     # itself exhaust the worker is refused on a cheap count, unparsed.
-    from app.services.upload_limits import refuse_before_parsing
+    from app.services.upload_limits import UnreadableReport, refuse_before_parsing, refuse_unreadable
 
     refuse_before_parsing(content, fmt)
 
@@ -2156,11 +2189,11 @@ def _parse_report(
         except _json.JSONDecodeError as exc:
             # Surface as a parse error (the upload task turns this into a
             # 'parse_error' status) instead of a silent empty run.
-            raise ValueError(f"invalid JSON in Allure file '{filename}': {exc}") from exc
+            raise UnreadableReport(f"invalid JSON in Allure file '{filename}': {exc}") from exc
         items = raw if isinstance(raw, list) else [raw]
         results = []
         for item in items:
-            parsed = parse_allure_result(item, run_id, filename)
+            parsed = parse_allure_result(item, run_id, filename) if isinstance(item, dict) else None
             if parsed:
                 results.append(parsed)
         # A lone result file states no suite or run timing: each result's own
@@ -2169,11 +2202,15 @@ def _parse_report(
 
     module_name, function_name = _REPORT_PARSERS.get(fmt, _REPORT_PARSERS["junit"])
     module = importlib.import_module(module_name)
-    if with_timings:
-        twin = getattr(module, f"{function_name}_with_timings", None)
-        if twin is not None:
-            return cast("tuple[list[dict], ReportTimings]", twin(content, run_id))
-    return getattr(module, function_name)(content, run_id), empty_timings()
+    twin = getattr(module, f"{function_name}_with_timings", None) if with_timings else None
+    if twin is not None:
+        results, timings = cast("tuple[list[dict], ReportTimings]", twin(content, run_id))
+    else:
+        results, timings = getattr(module, function_name)(content, run_id), empty_timings()
+    if not results:
+        # The parsers log a file they cannot read and answer "no results".
+        refuse_unreadable(content, fmt)
+    return results, timings
 
 
 @celery_app.task(
@@ -2932,9 +2969,10 @@ async def _schedule_pipeline_retry(
     """Move a just-failed pipeline to ``retry_wait`` and queue its same-id resume.
 
     Returns the scheduling facts (``pipeline_run_id``, ``attempt``,
-    ``next_retry_at``, ``delay_seconds``) or ``None`` when no further attempt is
-    allowed (attempt ceiling reached, row not found, or already moved on by
-    another writer). The caller then treats the run as failed.
+    ``next_retry_at``, ``delay_seconds``) or ``None`` when there is no further
+    attempt (attempt ceiling reached, row not found, already moved on by another
+    writer, or the resume could not be queued). The caller then treats the run
+    as failed.
 
     The dedup lock is EXTENDED to cover the wait, not released: releasing it
     would let a manual trigger or a webhook redelivery start a second
@@ -3008,8 +3046,28 @@ async def _schedule_pipeline_retry(
         except IllegalTransition:
             return None
         row.next_retry_at = next_retry_at
-        await db.commit()
         row_id = str(row.id)
+        # Queued before the commit: a committed ``retry_wait`` whose resume was
+        # never queued reads as in progress for good. The resume takes the row
+        # lock we hold, so it cannot run ahead of the commit; when the broker
+        # refuses it the row stays ``failed`` and the caller reports the failure.
+        try:
+            resume_agent_pipeline.apply_async(
+                kwargs={
+                    "pipeline_run_id": row_id,
+                    "build_number": build_number,
+                    "expected_attempt": attempt + 1,
+                },
+                countdown=int(delay),
+                queue="ai_analysis",
+            )
+        except Exception as exc:  # noqa: BLE001 -- the transport decides what a refused publish raises
+            logger.error(
+                "[pipeline %s] retry could not be queued (%s)", row_id, type(exc).__name__
+            )
+            await db.rollback()
+            return None
+        await db.commit()
 
     # Keep the admission lock alive until the resume has had its chance.
     try:
@@ -3020,15 +3078,6 @@ async def _schedule_pipeline_retry(
             "[pipeline %s] dedup lock extend failed (%s)", row_id, type(exc).__name__
         )
 
-    resume_agent_pipeline.apply_async(
-        kwargs={
-            "pipeline_run_id": row_id,
-            "build_number": build_number,
-            "expected_attempt": attempt + 1,
-        },
-        countdown=int(delay),
-        queue="ai_analysis",
-    )
     logger.info(
         "[pipeline %s] attempt %d failed; retry %d/%d scheduled in %ds",
         row_id, attempt, attempt + 1, policy.max_attempts, int(delay),
@@ -6097,8 +6146,9 @@ def dispatch_scheduled_digests(self):
                         channel=channel,
                         event_type="digest_delivery",
                         title=f"{period.title()} Quality Digest",
+                        # The history shows the body and not ``error_detail``.
                         body=(
-                            "Skipped — no changes since last digest"
+                            f"Skipped — {error_detail or 'no changes since last digest'}"
                             if status == "skipped"
                             else f"Digest for {digest.get('project_name', 'All Projects')}"
                         ),
@@ -6326,6 +6376,12 @@ def close_stale_live_sessions(self, idle_minutes: int = 15) -> dict:
     return result
 
 
+#: A retry this long past its due time has lost its message; it is queued again.
+_RETRY_OVERDUE_MINUTES = 10
+#: ... unless its last attempt began longer ago than this: then the run is failed.
+_RETRY_GIVEN_UP_HOURS = 24
+
+
 @celery_app.task(
     name="app.worker.tasks.reap_stuck_agent_pipelines",
     bind=True,
@@ -6349,7 +6405,12 @@ def reap_stuck_agent_pipelines(self, stale_minutes: int = 30) -> dict:
       next attempt;
     * the row moves to ``retry_wait`` when attempts remain -- the lapse counts
       as a failed attempt and the run is rescheduled under its own id -- or to
-      ``failed`` at the ceiling.
+      ``failed`` at the ceiling, and when somebody had cancelled it.
+
+    A row that waits in ``retry_wait`` long after its retry was due has lost its
+    message (the broker refused or dropped it): it is queued again, and given up
+    a day after its last attempt began. A second message for one attempt does
+    nothing: the claim takes one of them.
 
     ``stale_minutes`` is retained for callers and for rows that predate the
     lease columns (no ``lease_expires_at``), which still fall back to age.
@@ -6416,18 +6477,12 @@ def reap_stuck_agent_pipelines(self, stale_minutes: int = 30) -> dict:
                         else f"no heartbeat within {stale_minutes}m"
                     )
                     error = f"Worker stopped heartbeating ({lapsed})"
-
-                    # Rotate the token FIRST: from here the old holder's writes
-                    # are refused even if the transition below is contended.
-                    _token, lease_fields = acquire_lease_fields(now=now)
-                    pipeline.fencing_token = lease_fields["fencing_token"]
-                    pipeline.lease_owner = None
-                    pipeline.lease_expires_at = None
-
-                    if policy.can_retry(attempt):
-                        apply_transition(pipeline, PipelineRunStatus.RETRY_WAIT, error=error)
-                        delay = policy.delay(attempt)
-                        pipeline.next_retry_at = now + timedelta(seconds=delay)
+                    cancelled = bool(getattr(pipeline, "cancel_requested", False))
+                    delay = policy.delay(attempt) if policy.can_retry(attempt) and not cancelled else None
+                    if delay is not None:
+                        # Before the row is touched: a refused broker leaves it
+                        # as it is, for the next sweep. A row parked without a
+                        # queued resume would read as in progress for good.
                         resume_agent_pipeline.apply_async(
                             kwargs={
                                 "pipeline_run_id": str(pipeline.id),
@@ -6437,7 +6492,22 @@ def reap_stuck_agent_pipelines(self, stale_minutes: int = 30) -> dict:
                             countdown=int(delay),
                             queue="ai_analysis",
                         )
+
+                    # Rotate the token FIRST: from here the old holder's writes
+                    # are refused even if the transition below is contended.
+                    _token, lease_fields = acquire_lease_fields(now=now)
+                    pipeline.fencing_token = lease_fields["fencing_token"]
+                    pipeline.lease_owner = None
+                    pipeline.lease_expires_at = None
+
+                    if delay is not None:
+                        apply_transition(pipeline, PipelineRunStatus.RETRY_WAIT, error=error)
+                        pipeline.next_retry_at = now + timedelta(seconds=delay)
                         reaped_to_retry += 1
+                    elif cancelled:
+                        # E7.4: its resume would be refused, so it ends here.
+                        apply_transition(pipeline, "cancelled")
+                        reaped_to_failed += 1
                     else:
                         apply_transition(pipeline, PipelineRunStatus.FAILED, error=error)
                         reaped_to_failed += 1
@@ -6457,6 +6527,48 @@ def reap_stuck_agent_pipelines(self, stale_minutes: int = 30) -> dict:
                     errors += 1
                     logger.warning(
                         "reap_stuck_agent_pipelines: failed for %s (%s)",
+                        pipeline.id, type(exc).__name__,
+                    )
+
+            overdue = (
+                await db.execute(
+                    select(AgentPipelineRun)
+                    .where(
+                        AgentPipelineRun.status == PipelineRunStatus.RETRY_WAIT.value,
+                        AgentPipelineRun.next_retry_at < now - timedelta(minutes=_RETRY_OVERDUE_MINUTES),
+                    )
+                    .with_for_update(skip_locked=True)
+                )
+            ).scalars().all()
+            given_up = now - timedelta(hours=_RETRY_GIVEN_UP_HOURS)
+            for pipeline in overdue:
+                try:
+                    if pipeline.cancel_requested:
+                        apply_transition(pipeline, "cancelled")
+                        pipeline.next_retry_at = None
+                        reaped_to_failed += 1
+                    elif (pipeline.started_at or pipeline.created_at) < given_up:
+                        apply_transition(
+                            pipeline, PipelineRunStatus.FAILED,
+                            error=f"The retry due at {pipeline.next_retry_at.isoformat()} was never started",
+                        )
+                        pipeline.next_retry_at = None
+                        reaped_to_failed += 1
+                    else:
+                        resume_agent_pipeline.apply_async(
+                            kwargs={
+                                "pipeline_run_id": str(pipeline.id),
+                                "build_number": "reaper",
+                                "expected_attempt": int(pipeline.attempt or 1) + 1,
+                            },
+                            queue="ai_analysis",
+                        )
+                        pipeline.next_retry_at = now
+                        reaped_to_retry += 1
+                except Exception as exc:  # noqa: BLE001 -- one row must not stop the others
+                    errors += 1
+                    logger.warning(
+                        "reap_stuck_agent_pipelines: overdue retry of %s not handled (%s)",
                         pipeline.id, type(exc).__name__,
                     )
 

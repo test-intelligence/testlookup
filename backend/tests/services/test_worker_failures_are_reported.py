@@ -162,27 +162,53 @@ def test_the_fixture_time_of_a_zipped_allure_folder_reaches_the_run(upload, monk
     assert (suite["name"], suite["setup_ms"], suite["teardown_ms"]) == ("Cart", 700, 50)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: a zip in which the report of the shard that crashed is cut off answers 'complete': true and names no file, and the release "
-    "gate takes the run as fully measured. _parse_archive (tasks.py:1961) only logs an entry that raises, does not see that a parser "
-    "gave up (testng_parser.py:361 logs and returns nothing), and allure_parser.py:323 skips a result file without a word"))
-@pytest.mark.parametrize("entries", [
-    {"shard-1.xml": uploads.JUNIT.format(name="kept"), "shard-2.xml": "<testsuite><testcase"},
-    {"shard-1.xml": uploads.JUNIT.format(name="kept"), "shard-2.json": '{"uuid": "2", "name": "lost", "status": "fai'},
-    {"1-result.json": _allure("kept"), "2-result.json": _allure("lost")[:40]},
-], ids=["junit", "allure file", "allure folder"])
-def test_an_upload_with_an_unreadable_report_is_not_called_complete(entries, upload, monkeypatch):
-    answers: list[dict[str, Any]] = []
+@pytest.fixture
+def answers(upload, monkeypatch) -> list[dict[str, Any]]:
+    """What the page that waits for the upload is told, last."""
+    told: list[dict[str, Any]] = []
 
     async def set_status(_task_id: str, *, result: dict[str, Any] | None = None, **_kw: Any) -> bool:
-        answers.append(result or {})
+        told.append(result or {})
         return True
 
     monkeypatch.setattr("app.services.upload_status.set_status", set_status)
+    return told
+
+
+@pytest.mark.parametrize(("entries", "lost"), [
+    ({"shard-1.xml": uploads.JUNIT.format(name="kept"), "out/shard-2.xml": "<testsuite><testcase"}, "out/shard-2.xml"),
+    ({"shard-1.xml": uploads.JUNIT.format(name="kept"), "shard-2.XML": ""}, "shard-2.XML"),
+    ({"shard-1.xml": uploads.JUNIT.format(name="kept"), "2.json": '{"uuid": "2", "name": "lost", "status": "fai'}, "2.json"),
+    ({"1-result.json": _allure("kept"), "2-result.json": _allure("lost")[:40]}, "2-result.json"),
+    ({"1-result.json": _allure("kept"), "2-result.json": "null"}, "2-result.json"),
+], ids=["cut-off junit", "empty junit", "cut-off allure file", "cut-off in an allure folder", "nothing in an allure folder"])
+def test_an_upload_with_an_unreadable_report_is_not_called_complete(entries, lost, upload, answers):
+    """The shard that crashed left half a report: the upload said 'complete' and the gate took the run as fully measured."""
     upload.stored = uploads._zip(entries)
     assert uploads._upload("shards.zip", "archive", file_storage_key="queued/4").successful()
     assert answers[-1]["total"] == 1, "the readable report is stored"
-    assert answers[-1]["complete"] is False
+    assert (answers[-1]["complete"], answers[-1]["unreadable"], answers[-1]["unreadable_files"]) == (False, 1, [lost])
+    assert upload.run.ingestion_complete is False
+    assert upload.run.ingestion_rejection_reasons == [{"error_type": "UnreadableReport", "files": 1}]
+
+
+@pytest.mark.parametrize("entries", [
+    {"junit.xml": uploads.JUNIT.format(name="kept"), "run.log": "<testsuite", "page.html": "<html><br>", "screen.png": "\x89PNG",
+     "testng-failed.xml": "<suite name='again'/>", "package.json": '["not", "a", "result"]'},
+    {"1-result.json": _allure("kept"), "c-container.json": "{cut", "environment.properties": "os=linux", "a-attachment.json": "{cut"},
+], ids=["junit", "allure folder"])
+def test_the_other_files_of_a_results_folder_do_not_make_it_incomplete(entries, upload, answers):
+    upload.stored = uploads._zip(entries)
+    assert uploads._upload("results.zip", "archive", file_storage_key="queued/5").successful()
+    assert (answers[-1]["total"], answers[-1]["complete"], "unreadable" in answers[-1]) == (1, True, False)
+    assert (upload.run.ingestion_complete, upload.run.ingestion_rejection_reasons) == (True, None)
+
+
+def test_the_upload_names_the_first_twenty_unreadable_reports():
+    summary = tasks._summarize_upload(ingested=1, attempted=1, rejected=0, status_counts={},
+                                      unreadable_files=[f"{shard}-{'x' * 300}.xml" for shard in range(25)])
+    assert (summary["complete"], summary["unreadable"], len(summary["unreadable_files"])) == (False, 25, 20)
+    assert {len(name) for name in summary["unreadable_files"]} == {200}
 
 
 def test_a_lock_that_cannot_be_released_does_not_lose_a_build_from_the_bucket(monkeypatch):

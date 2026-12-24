@@ -12,7 +12,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Callable
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs
 
@@ -59,6 +59,7 @@ class Splunk:
     def __init__(self) -> None:
         self.lines: list[tuple[datetime, str, str, str]] = []
         self.status, self.unreachable = 200, False
+        self.refuses: Callable[[str], bool] = lambda _search: False
         self.searches: list[str] = []
 
     def log(self, when: datetime, count: int = 1, level: str = "ERROR", service: str = "checkout", text: str = "boom") -> None:
@@ -69,8 +70,8 @@ class Splunk:
         self.searches.append(search)
         if self.unreachable:
             raise httpx.ConnectError("connection refused")
-        if self.status != 200:
-            return httpx.Response(self.status, text="refused", request=request)
+        if self.status != 200 or self.refuses(search):
+            return httpx.Response(self.status if self.status != 200 else 503, text="refused", request=request)
         start, end = (datetime.fromisoformat(re.findall(rf'{edge}="([^"]+)"', search)[0]) for edge in ("earliest", "latest"))
         services, levels = (re.findall(rf'{term}="([^"]+)"', search) for term in ("service", "level"))
         found = [{"_time": when.isoformat(), "level": level, "service": service, "message": text, "host": "app-1"}
@@ -99,9 +100,9 @@ def splunk(monkeypatch):
     return world
 
 
-async def ask(tool: Any, params: Any) -> str:
+async def ask(tool: Any, params: Any, cfg: Any = None) -> str:
     """One call of a tool that takes a JSON text, with the project's saved Splunk settings bound."""
-    token = bind_runtime_integrations(config())
+    token = bind_runtime_integrations(cfg or config())
     try:
         return await tool.ainvoke({"params_json": params if isinstance(params, str) else json.dumps(params)})
     finally:
@@ -135,15 +136,43 @@ async def test_errors_are_compared_with_the_same_ten_minutes_of_the_last_seven_d
         assert told["assessment"] == "No anomaly detected in service 'checkout'. Log rates are within normal range."
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _count_splunk_events answers 0 when Splunk refuses the search, so 0 against 0 reads as 'Log rates are within "
-    "normal range' and _query_splunk's empty list as 'No log events found'; the log stage then reports 'complete'"))
 @pytest.mark.parametrize("trouble", [{"status": 401}, {"status": 503}, {"unreachable": True}], ids=["401", "503", "down"])
 async def test_a_splunk_that_refuses_every_search_is_not_a_clean_bill_of_health(trouble, splunk, monkeypatch):
+    """Nothing found and nothing asked both read as 0 errors, so the rates were 'within normal range'."""
     vars(splunk).update(trouble)
     findings = await log_stage(monkeypatch)
     assert splunk.searches and findings["status"] == "failed"
     assert "within normal range" not in findings["log_summary"]
+
+
+async def test_a_day_that_splunk_did_not_answer_is_no_day_without_errors(splunk):
+    """Six refused days counted as days with 0 errors, so the usual nine looked like a spike."""
+    splunk.log(FAILED_AT - timedelta(minutes=5), 9)
+    for day in range(1, 8):
+        splunk.log(FAILED_AT - timedelta(days=day, minutes=5), 9)
+    splunk.refuses = lambda search: not re.search('earliest="2026-10-(19|20)', search)
+    errors = (await rates())["levels"]["ERROR"]
+    assert (errors["current_count"], errors["baseline_avg"], errors["anomaly_detected"]) == (9, 9.0, False)
+
+
+@pytest.mark.parametrize("refused", ['level="WARN" earliest="2026-10-20', 'level="WARN" earliest="2026-10-1'],
+                         ids=["the time of the failure", "every day before"])
+async def test_a_level_that_was_not_measured_is_named_beside_the_one_that_was(refused, splunk):
+    splunk.log(FAILED_AT - timedelta(minutes=5), 8)
+    splunk.refuses = lambda search: refused in search
+    told = await rates()
+    assert (told["anomalous_levels"], list(told["levels"])) == (["ERROR"], ["ERROR"])
+    assert told["assessment"].endswith("Not measured, because Splunk refused or did not answer: WARN.")
+
+
+@pytest.mark.parametrize(("tool", "said"), [
+    (detect_log_anomaly.detect_log_rate_anomaly, {"assessment": detect_log_anomaly.NOT_ANSWERED_ASSESSMENT}),
+    (reconstruct_trace.reconstruct_distributed_trace, {"causal_summary": reconstruct_trace.NOT_ANSWERED_SUMMARY}),
+], ids=["rates", "trace"])
+async def test_splunk_switched_on_without_an_address_measures_nothing(tool, said, splunk):
+    told = json.loads(await ask(tool, {"service_name": "checkout", "timestamp_utc": STAMP}, config(splunk_base_url=None)))
+    assert told["error"] == "splunk_not_answered" and said.items() <= told.items()
+    assert splunk.searches == []
 
 
 async def log_stage(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
@@ -321,12 +350,32 @@ async def test_a_dropped_allure_result_is_stored_as_a_test_and_as_it_was_written
     assert document["raw_result"]["steps"][1] == {"name": "press pay", "status": "broken"}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: ingestion files the raw result under the uuid of the Allure result, and fetch_stacktrace.py:28 looks it up by the "
-    "id of the TestCase row, which is what the investigation is bound to: the first step the model is told to take always "
-    "answers 'No Allure result found' (an HTTP upload stores no raw result at all, so there is nothing to find either)"))
 async def test_the_first_step_of_an_investigation_finds_the_trace_that_was_ingested(dropped):
+    """Filed under the id of the Allure result, looked up by the id of the test's row: never found."""
     assert "PaymentError at pay.py:41" in await stack_trace(str(dropped.id), str(dropped.test_run_id))
+
+
+@pytest.mark.parametrize("raw_result", ["never stored", "out of reach"])
+async def test_without_its_raw_result_a_test_answers_with_what_its_row_keeps(raw_result, dropped, raw_results, monkeypatch):
+    """An upload over HTTP and a live session store no raw result; the document store may also be down."""
+    if raw_result == "never stored":
+        raw_results.clear()
+    else:
+        monkeypatch.setattr(fetch_stacktrace, "get_mongo_db", document_store_down)
+    told = await stack_trace(str(dropped.id), str(dropped.test_run_id))
+    assert "Test: pays by card\nStatus: broken\nDuration: 3500ms\n\nError Message:\ncard service did not answer\n" in told
+    assert "PaymentError at pay.py:41" in told and "x" * 3000 not in told, "a long trace is cut"
+
+
+def document_store_down() -> Any:
+    raise ConnectionError("document store unreachable")
+
+
+async def test_a_trace_that_could_not_be_looked_up_is_no_missing_trace_and_no_evidence(raw_results, monkeypatch):
+    monkeypatch.setattr(fetch_stacktrace, "get_mongo_db", document_store_down)
+    told = await stack_trace("tc-1")
+    assert told == "Stack trace lookup unavailable: the stored test results could not be read."
+    assert _tool_observation_references([(SimpleNamespace(tool="fetch_allure_stacktrace"), told)]) == []
 
 
 # ── what changed between the last good and the first flaky build ─────────────
@@ -407,9 +456,6 @@ async def test_a_gitlab_that_cannot_be_read_gives_unavailable_commits_and_not_no
     assert "commits unavailable for this project" in told["change_summary"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _fetch_github_commits answers [] when GitHub refuses the request, and with a usable target that reads "
-    "'No GitHub commits were found in this window', in the flaky finding the user sees"))
 async def test_a_github_that_refuses_the_token_is_not_a_window_without_commits(hosts):
     hosts.fake.revoked_github_tokens.add("fake-gh-pat")
     await hosts.connect(m.GitHubIntegration(project_id=hosts.project, enabled=True, api_base_url="https://ghe.fake.test/api/v3",
@@ -417,3 +463,21 @@ async def test_a_github_that_refuses_the_token_is_not_a_window_without_commits(h
     told = await changes(hosts.project)
     assert [call["auth"] for call in hosts.fake.requests] == ["bad"]
     assert "No GitHub commits were found" not in told["change_summary"]
+    assert (told["github_status"], told["commits"]) == ("github_not_answered", [])
+
+
+@pytest.mark.parametrize("host", ["GitHub", "GitLab"])
+async def test_a_window_that_was_read_and_is_empty_has_no_commits(host, hosts):
+    """A GitLab project without commits in the window was told that it has no GitHub integration."""
+    if host == "GitHub":
+        hosts.fake.github_commits.clear()
+        await hosts.connect(m.GitHubIntegration(project_id=hosts.project, enabled=True, api_base_url="https://ghe.fake.test/api/v3",
+                                                repo_owner="acme", repo_name="payments", has_pat=True))
+    else:
+        hosts.fake.gitlab_commits.clear()
+        await hosts.connect(m.GitLabIntegration(project_id=hosts.project, enabled=True, base_url="https://gitlab.fake.test",
+                                                project_path="group/api-gateway"))
+    told = await changes(hosts.project)
+    assert [call["auth"] for call in hosts.fake.requests] == ["ok"]
+    assert (told["github_status"], told["commits"]) == (None, [])
+    assert told["change_summary"].startswith(f"No {host} commits were found in this window. ")

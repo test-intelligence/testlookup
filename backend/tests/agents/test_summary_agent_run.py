@@ -217,11 +217,8 @@ async def test_without_an_extra_call_left_nothing_is_escalated(budget, stage):
     assert answer["step_llm_budget"]["remaining"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: summary_agent.py _generate_tiered_report raises SummaryLLMUnavailable without a fallback_kind when an "
-    "escalation is refused, so a used-up budget reads 'the configured LLM was unavailable' and the reader is sent to "
-    "check a model that works. _BUDGET_REASONS lists 'step_llm_budget', which only that refusal can give"))
 async def test_an_escalation_refused_by_the_budget_says_so(stage):
+    """It said that the model was unavailable, and sent the reader to check a model that works."""
     stage.slm = Model(incident=UNPARSEABLE)
     answer = await stage.run(step_llm_budget=StepLLMBudget(limit=0).as_state())
     assert FALLBACK_SENTENCES["budget"] in answer["executive_summary"]
@@ -261,10 +258,8 @@ async def test_a_degraded_run_says_which_stages_were_incomplete(stage):
     assert not any("DEGRADED" in prompt for _, prompt in stage.slm.prompts)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: summary_agent.py _build_context counts its own '(N further analysed failure(s) omitted ...)' line as a "
-    "root cause, so a run with one confident and one unsure analysis tells the model '2 above threshold'"))
 async def test_the_stated_number_of_confident_root_causes_is_the_number_listed(stage):
+    """The line '(N further analysed failures omitted)' was counted as a root cause."""
     unsure = {**ANALYSES["t-2"], "confidence_score": 20}
     await stage.run(analyses={"t-1": ANALYSES["t-1"], "t-2": unsure})
     assert "Top failure root causes (1 above threshold)" in stage.slm.prompts[0][1]
@@ -385,11 +380,8 @@ def test_the_severity_of_a_run_follows_its_pass_rate(failed, pass_rate, critical
     assert report["layer2_incident_view"]["criticality"] == criticality
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: summary_agent.py _build_fallback_structured_report and executive_panel_builder.py read failed_tests only. A "
-    "run whose tests BROKE (status BROKEN, not FAILED) is summarised as 'All 10 tests passed' with LOW criticality "
-    "beside a 60% pass rate"))
 def test_a_run_whose_tests_broke_is_not_summarised_as_passed():
+    """'All 10 tests passed', beside a pass rate of 60%."""
     report = _fallback(total_tests=10, failed_tests=0, broken_tests=4, passed_tests=6, pass_rate=60.0)
     assert "passed" not in report["executive_panel"]["headline"]
     assert report["layer2_incident_view"]["criticality"] != "LOW"
