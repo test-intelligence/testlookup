@@ -76,6 +76,41 @@ def pull_infrastructure(directory, engine, run=subprocess.run):
     return used
 
 
+#: The services whose logs a journey may scan (``scan_logs``).
+SCANNED_SERVICES = ("backend", "worker", "worker-children")
+
+
+def file_logged(services, engine):
+    """Keep the scanned services' lines in a log file of the engine's own.
+
+    The stack otherwise takes the engine's default log driver. This stack runs
+    the product's development profile, whose statement echo writes several
+    lines for every statement. A driver that hands lines to the host's journal
+    is subject to the journal's rate limit, and a line dropped there is in no
+    later scan. Podman's file driver writes every line. Docker's default
+    already writes a file and is left as it is.
+    """
+    if engine == "podman":
+        for name in SCANNED_SERVICES:
+            services[name]["logging"] = {"driver": "k8s-file"}
+    return services
+
+
+def default_log_driver(engine, run=subprocess.run):
+    """The engine's default log driver, for the job log. ``unknown`` when it does not say."""
+    if engine != "podman":
+        return "unknown"
+    try:
+        answer = run(
+            [engine, "info", "--format", "{{.Host.LogDriver}}"],
+            check=False, capture_output=True, text=True, timeout=60,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    name = answer.stdout.strip() if answer.returncode == 0 else ""
+    return name if name.replace("-", "").isalnum() else "unknown"
+
+
 def prepare(directory, manifest, project, engine="podman", *, host_runner=False, with_fixtures=True):
     config = yaml.safe_load(
         (ROOT / "docker-compose.release.yml").read_text(encoding="utf-8")
@@ -108,6 +143,7 @@ def prepare(directory, manifest, project, engine="podman", *, host_runner=False,
     # This one-shot computes a connection budget without opening a DB connection.
     # Avoid silently attaching it to a second, external default bridge.
     services["db-budget-check"]["network_mode"] = "none"
+    file_logged(services, engine)
     services["backend"]["depends_on"]["minio-setup"] = {
         "condition": "service_completed_successfully"
     }
@@ -177,6 +213,7 @@ def main():
         directory = Path(name)
         settings = prepare(directory, manifest, project, args.engine, host_runner=not args.runner_image)
         pull_infrastructure(directory, args.engine)
+        print(f"Engine default log driver: {default_log_driver(args.engine)}", file=sys.stderr)
         compose = [
             args.engine,
             "compose",
