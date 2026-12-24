@@ -18,6 +18,7 @@ import structlog
 from typing import Any, Optional
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.base import BaseAgent
 from app.core.config import settings
@@ -33,6 +34,7 @@ from app.services.criticality_service import get_scoring_model_info, score_clust
 from app.services.pipeline_lease import LeaseLost
 from app.services.tool_call_idempotency import JIRA_TICKET_TOOL, ToolCallFailed, run_once
 from app.services.defect_promotion_service import (
+    DEFECT_TITLE_MAX,
     _build_evidence_bundle,
     _composite_to_severity,
     _create_jira_ticket,
@@ -41,6 +43,7 @@ from app.services.defect_promotion_service import (
     _generate_jira_content,
 )
 from app.services.cluster_snapshot import is_current_snapshot
+from app.services.defect_status import ACTIVE_STATUSES
 
 logger = structlog.get_logger("agents.defect_commander")
 
@@ -156,8 +159,10 @@ class DefectCommander(BaseAgent):
             # instead of being recorded as an ordinary promotion failure.
             raise
         except Exception as exc:
+            # A timeout often has no text of its own.
+            message = str(exc) or type(exc).__name__
             logger.error(
-                "defect_commander_failed", error=str(exc), exc_info=True,
+                "defect_commander_failed", error=message, exc_info=True,
             )
             await self.log_decision(
                 pipeline_run_id,
@@ -167,22 +172,27 @@ class DefectCommander(BaseAgent):
                 alternatives=["promoted"],
                 context={"error_type": type(exc).__name__},
             )
-            await self.mark_stage_done(pipeline_run_id, error=str(exc))
+            await self.mark_stage_done(pipeline_run_id, error=message)
             return {
                 "defect_promotion": None,
                 "completed_stages": ["defect_commander"],
                 "current_stage": "gap_detection",
-                "errors": [str(exc)],
+                "errors": [message],
             }
 
         # Promotion creates a tracked defect and assigns a severity -- a
         # mutating, externally-visible outcome, which is exactly the kind the
         # trail exists to explain.
+        already_open = result.get("duplicate_defect_id") == result.get("defect_id")
         await self.log_decision(
             pipeline_run_id,
             decision_point="defect_promotion",
-            chosen=str(result.get("severity") or "promoted"),
-            rationale=f"cluster promoted to defect {result.get('defect_id')}",
+            chosen="already_open" if already_open else str(result.get("severity") or "promoted"),
+            rationale=(
+                f"cluster already has open defect {result.get('defect_id')}; no second one was created"
+                if already_open
+                else f"cluster promoted to defect {result.get('defect_id')}"
+            ),
             context={
                 "defect_id": str(result.get("defect_id") or ""),
                 "severity": result.get("severity"),
@@ -227,6 +237,13 @@ class DefectCommander(BaseAgent):
                 raise ValueError(f"Cluster {cluster_id} not found for run {test_run_id}")
 
             member_ids = cluster.member_test_ids or []
+
+            # The database allows one open defect per test case. Running this
+            # again for the same run (a retry, the command endpoint) names the
+            # defect the first run made, before any model call is paid for.
+            existing = await self._active_defect_of(db, project_id, member_ids)
+            if existing is not None:
+                return self._already_open(existing, cluster_id)
 
             # Load analyses for cluster members
             analyses_result = await db.execute(
@@ -395,6 +412,49 @@ class DefectCommander(BaseAgent):
             "jira_blocked_reason": jira_blocked_reason,
         }
 
+    @staticmethod
+    async def _active_defect_of(db: AsyncSession, project_id: str, member_ids: list) -> Optional[Defect]:
+        """The open defect on the test case a promotion would link, if there is one."""
+        import uuid as _uuid
+
+        try:
+            test_case_id = _uuid.UUID(str(member_ids[0]))
+        except (IndexError, ValueError):
+            return None
+        return (
+            await db.execute(
+                select(Defect)
+                .where(
+                    Defect.project_id == project_id,
+                    Defect.test_case_id == test_case_id,
+                    Defect.resolution_status.in_(ACTIVE_STATUSES),
+                )
+                .order_by(Defect.created_at.asc(), Defect.id.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+    @staticmethod
+    def _already_open(defect: Defect, cluster_id: str) -> dict:
+        """``_promote``'s answer when the defect exists: it, named as the duplicate."""
+        return {
+            "defect_id": str(defect.id),
+            "cluster_id": cluster_id,
+            "severity": defect.severity,
+            "criticality_scores": defect.criticality_scores or {},
+            "composite_score": defect.ai_confidence_score,
+            "title": defect.title,
+            "owner_team": defect.owner_team,
+            "component": defect.component,
+            "duplicate_detected": True,
+            "duplicate_defect_id": str(defect.id),
+            "jira_ticket": None,
+            "approval_status": defect.approval_status,
+            "requires_approval": defect.approval_status == ActionStatus.PENDING_REVIEW.value,
+            "policy_reasons": [],
+            "jira_blocked_reason": "duplicate_detected",
+        }
+
     # ── Persistence ───────────────────────────────────────────────────────────
 
     async def _persist_defect(
@@ -436,7 +496,7 @@ class DefectCommander(BaseAgent):
                 test_case_id=tc_id,
                 project_id=project_id,
                 cluster_id=cluster.cluster_id,
-                title=jira_content.get("title", cluster.label[:80]),
+                title=jira_content.get("title", cluster.label[:80])[:DEFECT_TITLE_MAX],
                 description=jira_content.get("description", ""),
                 severity=severity,
                 component=jira_content.get("component", "Unknown"),

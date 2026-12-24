@@ -135,7 +135,8 @@ class _Collection:
         from chromadb.api.types import validate_where
 
         validate_where(where)
-        hits = [(d, m) for d, m in self.entries if all(m.get(k) == v for k, v in where.items())][:n_results]
+        wanted = {k: v for part in where.get("$and", [where]) for k, v in part.items()}
+        hits = [(d, m) for d, m in self.entries if wanted.items() <= m.items()][:n_results]
         return {"distances": [[d for d, _ in hits]], "metadatas": [[m for _, m in hits]]}
 
     def upsert(self, *, ids, documents, metadatas):
@@ -179,9 +180,6 @@ async def test_recall_keeps_close_matches_of_this_project_only(db, index):
     assert [(m["memory"].id, m["similarity"]) for m in found] == [(close.id, 0.95), (edge.id, 0.7)]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "_query_similar_vectors passes a two-key 'where'; Chroma requires one operator ($and), so every recall by "
-    "entity type raises, is swallowed, and finds nothing"))
 async def test_recall_by_entity_type_uses_the_index(db, index):
     project = uuid.uuid4()
     entry = await _remember(db, project)
@@ -433,13 +431,14 @@ async def test_the_pack_lists_the_defects_of_its_run(db):
     assert [d["title"] for d in await pack._gather_defects(db, project, run.id)] == ["linked"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "_gather_defects promises the project's open defects too, but returns only the run-linked ones"))
 async def test_the_pack_lists_the_projects_open_defects(db):
     project = uuid.uuid4()
-    await _add(db, Defect, project_id=project, title="open", resolution_status="OPEN")
+    for title, status in (("open", "OPEN"), ("being fixed", "IN_PROGRESS"), ("closed", "RESOLVED")):
+        await _add(db, Defect, project_id=project, title=title, resolution_status=status)
     await _add(db, Defect, project_id=uuid.uuid4(), title="foreign", resolution_status="OPEN")
-    assert [d["title"] for d in await pack._gather_defects(db, project, None)] == ["open"]
+    run = await _run(db, project)
+    for run_id in (None, run.id):
+        assert {d["title"] for d in await pack._gather_defects(db, project, run_id)} == {"open", "being fixed"}
 
 
 async def test_the_pack_audit_is_scoped_to_the_release_and_its_project(db):

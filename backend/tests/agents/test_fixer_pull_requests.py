@@ -25,6 +25,7 @@ from app.models.postgres import (
     AIAnalysis,
     AIFeedback,
     FixAttempt,
+    FlakyQuarantineRequest,
     GitHubIntegration,
     TestCase,
     TestRun,
@@ -78,9 +79,14 @@ class GitHub:
                 return httpx.Response(409, json={"message": f"{name} does not match"})
             files[name] = base64.b64decode(body["content"]).decode()
             return httpx.Response(200, json={})
+        if path == "/pulls" and request.method == "GET":
+            head = request.url.params["head"].removeprefix("acme:")
+            assert request.url.params["state"] == "open"
+            return httpx.Response(200, json=[p for p in self.pulls if p["head"] == head and p.get("state") != "closed"])
         if path == "/pulls":
             self.pulls.append(body)
-            return httpx.Response(201, json={"html_url": "https://gh.example/pr/7", "number": 7})
+            number = 6 + len(self.pulls)
+            return httpx.Response(201, json={"html_url": f"https://gh.example/pr/{number}", "number": number})
         return httpx.Response(200, json=self.pulls[0] if self.pulls else {})
 
 
@@ -151,14 +157,47 @@ async def test_a_blocked_address_is_never_contacted(github, monkeypatch):
     assert github.requests == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: a branch left by an earlier attempt is reused, but the file is replaced by the default branch's "
-    "blob id, which GitHub refuses (409); the test can never get a second pull request"
-))
-async def test_a_second_attempt_can_reuse_the_branch_of_the_first(github):
+BRANCH = "testlookup/fix-flaky-" + "f" * 12
+SECOND_PATCH = PATCH.replace("wait_for(paid)", "wait_for(paid, 30)")
+
+
+async def test_a_second_attempt_gets_a_branch_and_a_pull_request_of_its_own(github):
     await open_pr()
-    again = await open_pr(patch=PATCH.replace("wait_for(paid)", "wait_for(paid, 30)"))
-    assert again.get("pr_number") == 7, again
+    github.pulls[0]["state"] = "closed"
+    github.branches[BRANCH]["notes.txt"] = "a person's commit"
+
+    assert await open_pr(patch=SECOND_PATCH) == {"pr_url": "https://gh.example/pr/8", "pr_number": 8}
+    assert github.pulls[1]["head"] == f"{BRANCH}-2"
+    assert github.branches[f"{BRANCH}-2"] == {PATH: AFTER.replace("wait_for(paid)", "wait_for(paid, 30)")}
+    assert github.branches[BRANCH] == {PATH: AFTER, "notes.txt": "a person's commit"}, "the first branch was rewritten"
+
+
+async def test_a_fix_still_in_review_is_left_alone(github):
+    await open_pr()
+    writes = len([r for r in github.requests if r.method == "PUT"])
+    assert "still open" in (await open_pr(patch=SECOND_PATCH))["skipped"]
+    assert len(github.pulls) == 1 and list(github.branches) == ["trunk", BRANCH]
+    assert len([r for r in github.requests if r.method == "PUT"]) == writes
+
+
+@pytest.mark.parametrize("step, response, reason", [
+    ("POST /git/refs", httpx.Response(422, json={"message": "Object does not exist"}), "branch create HTTP 422"),
+    ("GET /pulls", httpx.Response(502), "pull list HTTP 502"),
+])
+async def test_an_unclear_answer_about_the_branch_opens_nothing(github, step, response, reason):
+    await open_pr()
+    github.fail[step] = response
+    assert (await open_pr(patch=SECOND_PATCH))["error"] == reason
+    assert len(github.pulls) == 1
+
+
+async def test_the_search_for_a_free_branch_ends(github, monkeypatch):
+    monkeypatch.setattr(pipeline, "_MAX_FIX_BRANCHES", 2)
+    for _ in range(2):
+        await open_pr()
+        github.pulls[-1]["state"] = "closed"
+    assert "2 earlier fix branches" in (await open_pr())["error"]
+    assert list(github.branches) == ["trunk", BRANCH, f"{BRANCH}-2"]
 
 
 @pytest.mark.parametrize("response, expected", [
@@ -183,8 +222,8 @@ async def db(monkeypatch, github):
     accept_str_uuids(monkeypatch)
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
     monkeypatch.setattr("app.services.github_auth.get_github_token", token)
-    async with sqlite_sessions(AgentInvestigation, AIAnalysis, AIFeedback, FixAttempt, GitHubIntegration, TestCase,
-                               TestRun) as sessions:
+    async with sqlite_sessions(AgentInvestigation, AIAnalysis, AIFeedback, FixAttempt, FlakyQuarantineRequest,
+                               GitHubIntegration, TestCase, TestRun) as sessions:
         for module in (postgres, workflow):
             monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
         async with sessions() as session:
@@ -262,6 +301,18 @@ async def test_the_github_context_belongs_to_the_project_and_needs_an_enabled_in
 
     monkeypatch.setattr("app.services.github_auth.get_github_token", no_token)
     assert await workflow._github_ctx(P) is None
+
+
+# ── Which tests are tried ────────────────────────────────────────────────────
+
+
+async def test_a_test_whose_fix_is_in_review_is_not_tried_again_until_it_is_closed(db):
+    names = ("in review", "closed", "in review elsewhere", "never tried")
+    db.add_all([FlakyQuarantineRequest(project_id=P, test_fingerprint=name, status="QUARANTINED") for name in names])
+    db.add_all([attempt("in review"), attempt("closed", pr_state="closed"), attempt("in review elsewhere", project=Q)])
+    await db.commit()
+    assert {c.test_fingerprint: c.prior_attempts for c in await pipeline.select_candidates(db, P)} == {
+        "closed": 1, "in review elsewhere": 0, "never tried": 0}
 
 
 # ── The diagnosis ────────────────────────────────────────────────────────────

@@ -211,10 +211,6 @@ async def test_a_failed_stage_is_never_checkpointed(db):
     assert (await stage_row(db, pipeline_id)).checkpoint_data is None
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: workflow.py _safe_serialize probes with json.dumps(default=str) but returns the ORIGINAL "
-    "dict; the JSON column has no default=str, so one datetime/UUID in a stage output loses the checkpoint"
-))
 async def test_an_output_holding_a_datetime_is_still_checkpointed(db):
     pipeline_id = await seed(db)
     await node({"completed_stages": [STAGE], "seen_at": datetime(2026, 1, 2, tzinfo=timezone.utc)})(
@@ -324,15 +320,37 @@ async def test_a_lease_lost_mid_stage_stops_the_stage(db, monkeypatch):
     assert (await stage_row(db, pipeline_id)).status == "pending", "the new holder owns this row"
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: _mark_stage_failed takes no fencing token (the wrapper's `except LeaseLost: "
-    "mark_stage_failed_fenced_out` can never fire), so a superseded worker marks the new attempt's stage failed"
-))
 async def test_a_superseded_worker_cannot_fail_the_new_attempts_stage(db):
     pipeline_id = await seed(db, stages=[{"stage_name": STAGE, "status": "completed"}], fencing_token="new-attempt")
     with pytest.raises(RuntimeError):
         await node(raises=RuntimeError("late"))({"pipeline_run_id": pipeline_id, "_fencing_token": "old-attempt"})
     assert (await stage_row(db, pipeline_id)).status == "completed"
+
+
+@pytest.mark.parametrize("state", [
+    lambda: {"pipeline_deadline_ts": time.monotonic() - 1},
+    lambda: {"initial_workflow_plan": {"stages": [{"stage": STAGE, "planned": False}]}},
+    lambda: {"_checkpoint_stages": [STAGE]},
+], ids=["past its deadline", "stage not planned", "restoring a checkpoint"])
+async def test_a_superseded_worker_cannot_close_the_new_attempts_stage(db, state):
+    pipeline_id = await seed(db, fencing_token="new-attempt")
+    with pytest.raises(LeaseLost):
+        await node()({"pipeline_run_id": pipeline_id, "_fencing_token": "old-attempt", **state()})
+    assert (await stage_row(db, pipeline_id)).status == "pending"
+
+
+@pytest.mark.parametrize("run, state", [
+    (wf.analysis_node, {}), (wf.cluster_node, {}), (wf.gap_detection_node, {}), (wf.report_refinement_node, {}),
+], ids=["analysis", "clustering", "gap detection", "report refinement"])
+async def test_a_stage_that_skips_itself_checks_the_lease_first(db, monkeypatch, run, state):
+    async def off(*_a, **_k):
+        return False
+
+    monkeypatch.setattr("app.services.feature_flags.is_enabled", off)
+    pipeline_id = await seed(db, fencing_token="new-attempt")
+    with pytest.raises(LeaseLost):
+        await run({"pipeline_run_id": pipeline_id, "_fencing_token": "old-attempt", "test_run_id": str(uuid.uuid4()),
+                   "project_id": str(uuid.uuid4()), "failed_test_ids": [], **state})
 
 
 # ── The bookkeeping itself failing ───────────────────────────────────────────

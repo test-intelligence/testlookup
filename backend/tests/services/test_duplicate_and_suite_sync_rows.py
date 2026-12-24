@@ -419,17 +419,25 @@ async def test_a_run_is_tagged_by_its_counts_and_an_empty_run_is_not_all_passed(
     assert await auto_tag_test_run(db, uuid.uuid4()) == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "auto_tag_test_run only merges tags: a run finalized green and then given a failing report keeps "
-    "'all_passed' beside 'has_failures'"))
 async def test_a_run_that_gains_a_failure_is_no_longer_all_passed(db):
-    run_id = await _run(db, uuid.uuid4(), total_tests=3, pass_rate=100.0)
+    run_id = await _run(db, uuid.uuid4(), total_tests=3, pass_rate=100.0, tags=["nightly"])
     await auto_tag_test_run(db, run_id)
     run = await db.get(RunRow, run_id)
+    assert run.tags == ["nightly", "all_passed"]
     run.total_tests, run.failed_tests, run.pass_rate = 4, 1, 75.0
     await db.flush()
     await auto_tag_test_run(db, run_id)
-    assert run.tags == ["has_failures"]
+    assert run.tags == ["nightly", "has_failures"]
+
+
+async def test_a_test_whose_status_changes_keeps_one_outcome_tag(db):
+    run_id = await _run(db, uuid.uuid4())
+    case = await _case(db, run_id, "pay", status="FAILED", tags=["smoke", "failed", "flaky"])
+    assert await auto_tag_test_cases(db, run_id) == 0  # nothing changed, nothing written
+    case.status = "PASSED"
+    await db.flush()
+    assert await auto_tag_test_cases(db, run_id) == 1
+    assert case.tags == ["smoke", "flaky", "passed"]
 
 
 # ── the default release ──────────────────────────────────────────────────────

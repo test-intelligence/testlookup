@@ -621,6 +621,10 @@ async def _create_stage_rows(
                 "eval_manifest_checksum": current_eval_manifest_checksum(),
                 "initial_workflow_plan": initial_plan,
                 "run_budget": run_budget,
+                # Each model call reserves in AgentInvestigation.spend. Without
+                # this the pipeline ledger reserved the whole run budget for
+                # one stage and refused every other call.
+                "budget_authority": "investigator_ledger",
                 "investigation_id": investigation_id,
                 "failure_cluster_id": (
                     str(investigation.failure_cluster_id)

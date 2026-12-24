@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import MissingGreenlet
 
 from app.models.postgres import (
     AgentConfig,
@@ -91,9 +90,6 @@ async def test_a_created_workflow_is_a_draft_of_this_project_only(client, sessio
     assert await _events(sessions) == ["workflow.created", "workflow.created"]
 
 
-@pytest.mark.xfail(strict=True, raises=MissingGreenlet, reason=(
-    "update_definition flushes an UPDATE, which expires updated_at (onupdate=now()); serialize() then lazy-loads "
-    "it outside the greenlet, so saving a changed draft is a 500 and nothing is stored"))
 async def test_editing_a_draft_keeps_its_version(client, sessions, project, lead):
     await client.post(_url(project), headers=auth(lead), json=BODY)
     draft = await client.put(

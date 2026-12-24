@@ -252,19 +252,38 @@ async def test_a_second_run_edits_the_first_runs_comment(maker, host, api):
     assert api.wire.methods() == ["GET", "POST", "GET", host.edit_method]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_request_with_retry re-sends a POST after a ReadTimeout without searching for the marker again: "
-    "a lost response leaves two TestLookup comments, and later runs only ever update the first",
-)
 async def test_a_lost_response_does_not_leave_two_comments(maker, host, api):
     pid = await add_project(maker)
     await _connect(maker, host, pid)
     lost = httpx.ReadTimeout("no response")
     lost.after_write = True  # type: ignore[attr-defined]
     api.fail["POST"] = [lost]
-    await host.post(await _pr_run(maker, pid, RED))
+    assert (await host.post(await _pr_run(maker, pid, RED)))["posted"] is True
     assert len(api.ours()) == 1
+    assert api.wire.methods() == ["GET", "POST", "GET", host.edit_method]
+
+
+async def test_a_create_that_left_nothing_behind_is_sent_once_more(maker, host, api):
+    pid = await add_project(maker)
+    await _connect(maker, host, pid)
+    api.fail["POST"] = [httpx.Response(502, text="bad gateway")]
+    assert (await host.post(await _pr_run(maker, pid, RED)))["posted"] is True
+    assert len(api.ours()) == 1 and api.wire.methods() == ["GET", "POST", "GET", "POST"]
+
+
+async def test_a_create_is_not_repeated_when_the_comments_cannot_be_read_again(maker, host, api):
+    pid = await add_project(maker)
+    await _connect(maker, host, pid)
+    api.fail["POST"] = [httpx.Response(502, text="bad gateway")]
+
+    def only_the_first_listing_works(request):
+        if request.method == "GET" and "POST" in api.wire.methods():
+            return httpx.Response(503, text="down")
+        return api.answer(request)
+
+    api.wire.handler = only_the_first_listing_works
+    result = await host.post(await _pr_run(maker, pid, RED))
+    assert "HTTP 503" in result["error"] and api.wire.methods().count("POST") == 1
 
 
 async def test_nothing_is_written_when_the_existing_comments_cannot_be_listed(maker, host, api):

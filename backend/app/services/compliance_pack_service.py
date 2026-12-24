@@ -17,7 +17,7 @@ GO/NO_GO, and by what policy?":
   * ``policy_snapshot.json`` — the exact ReleaseGatePolicy that was in force
   * ``decision_trail.json``  — full AI decision trail from Tier 0B
   * ``clusters.json``        — failure clusters with member test IDs
-  * ``defects.json``         — defect rows + Jira ticket links
+  * ``defects.json``         — the run's defects and the project's open ones + Jira ticket links
   * ``audit_events.json``    — release overrides, settings changes, access events
   * ``ai_history.json``      — every stored version of the run's AI analysis, the
                                diffs between them and the per-test versions (AIH-06)
@@ -74,7 +74,7 @@ from datetime import datetime, timedelta, timezone
 from typing import IO, Any, AsyncIterator, Collection, Mapping, Optional, cast
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import (
@@ -391,16 +391,16 @@ async def _gather_defects(
     project (so reviewers see both the run-scoped chain and outstanding
     open issues)."""
     from app.models.postgres import TestCase
-    rows: list[Defect] = []
+    from app.services.defect_status import ACTIVE_STATUSES
+
+    wanted = and_(
+        Defect.project_id == project_id, Defect.resolution_status.in_(ACTIVE_STATUSES)
+    )
     if run_id is not None:
-        stmt = (
-            select(Defect)
-            .join(TestCase, TestCase.id == Defect.test_case_id)
-            .where(TestCase.test_run_id == run_id)
-        )
-        result = await db.execute(stmt)
-        rows.extend(result.scalars().all())
-    return [_to_jsonable(d) for d in rows]
+        run_tests = select(TestCase.id).where(TestCase.test_run_id == run_id)
+        wanted = or_(wanted, Defect.test_case_id.in_(run_tests))
+    result = await db.execute(select(Defect).where(wanted).order_by(Defect.created_at, Defect.id))
+    return [_to_jsonable(d) for d in result.scalars().all()]
 
 
 async def _gather_audit_events(
@@ -547,7 +547,7 @@ def _build_readme(
     lines.append("| `policy_snapshot.json` | The exact `ReleaseGatePolicy` version in force at decision time. |")
     lines.append("| `decision_trail.json` | AI decision trail (stages + per-test routing + workflow events). |")
     lines.append("| `clusters.json` | Failure clusters identified in the run. |")
-    lines.append("| `defects.json` | Defects linked to the run's failed tests with Jira ticket references. |")
+    lines.append("| `defects.json` | Defects linked to the run's failed tests, and every open defect of the project, with Jira ticket references. |")
     lines.append("| `audit_events.json` | Settings + access audit events scoped to the release project. |")
     lines.append(
         "| `ai_history.json` | Every stored version of the run's AI analysis (analysis digests and "

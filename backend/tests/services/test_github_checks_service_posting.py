@@ -151,11 +151,6 @@ async def test_an_unreachable_github_is_an_error_after_retries_never_an_exceptio
     assert row.last_error == "ConnectError: connection refused" and row.last_posted_at is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="POST /check-runs is not idempotent but async_retry re-sends it after a ReadTimeout: "
-    "a lost response leaves duplicate check runs on the commit",
-)
 async def test_a_lost_response_does_not_create_a_second_check_run(maker, online, monkeypatch):
     created = []
 
@@ -169,8 +164,9 @@ async def test_a_lost_response_does_not_create_a_second_check_run(maker, online,
     pid = await add_project(maker)
     await _connect(maker, pid)
     run = await add_run(maker, pid, {"a": ("PASSED", None)}, commit_hash=SHA)
-    await svc.post_check_run_for_run(run)
+    assert await svc.post_check_run_for_run(run) == {"error": "no response"}
     assert created == [1]
+    assert (await _row(maker, pid)).last_error == "ReadTimeout: no response"  # shown in Integration Health
 
 
 async def test_offline_mode_sends_nothing_and_opens_no_session(maker, online, monkeypatch):

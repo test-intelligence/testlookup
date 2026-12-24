@@ -163,14 +163,24 @@ async def test_a_bad_action_is_dropped_and_the_good_one_still_filed(db, bad):
 
 async def seed_done(db, project, status="QUARANTINED", resolution="OPEN"):
     db.add(FlakyQuarantineRequest(project_id=project, test_fingerprint="fpAbC3d4", status=status))
-    db.add(Defect(project_id=project, cluster_id="cl_001", resolution_status=resolution, title="open"))
+    db.add(Defect(project_id=project, cluster_id="cl_001", resolution_status=resolution, title="open",
+                  test_case_id=uuid.UUID(CASE)))
     await db.flush()
 
 
-async def test_a_quarantined_test_and_an_open_defect_are_not_proposed_again(db):
-    await seed_done(db, P)
+@pytest.mark.parametrize("resolution", ["OPEN", "IN_PROGRESS"])
+async def test_a_quarantined_test_and_a_live_defect_are_not_proposed_again(db, resolution):
+    await seed_done(db, P, resolution=resolution)
     assert await file(db, quarantine(), promote()) == []
     assert await ledger(db) == []
+
+
+async def test_a_defect_without_a_test_case_is_still_known_by_the_run_it_came_from(db):
+    db.add(Defect(project_id=P, cluster_id="cl_001", title="open", policy_evaluation={"source_run_id": str(RUN)}))
+    db.add(Defect(project_id=P, cluster_id="cl_002", title="open", policy_evaluation={"source_run_id": str(P)}))
+    await db.flush()
+    await file(db, promote("cl_001"), promote("cl_002"))
+    assert [row.target_id for row in await ledger(db)] == ["cl_002"]
 
 
 async def test_what_another_project_did_does_not_count(db):
@@ -203,10 +213,6 @@ async def test_a_test_case_of_another_project_is_never_reassigned(db):
     assert await ledger(db) == []
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: cluster ids are per-run ordinals (cl_001, cluster_agent.py), but _already_done matches "
-    "Defect.cluster_id project-wide, so one open defect for any earlier run's cl_001 blocks this run's"
-))
 async def test_an_open_defect_for_an_earlier_runs_cluster_does_not_block_this_runs(db):
     other_run = uuid.uuid4()
     case = TestCase(id=uuid.uuid4(), test_run_id=other_run, test_name="test_search", status="FAILED", test_fingerprint="fp")
@@ -220,7 +226,9 @@ async def test_an_open_defect_for_an_earlier_runs_cluster_does_not_block_this_ru
 
 
 async def test_a_newer_investigation_replaces_only_the_pending_proposal_for_the_same_target(db):
-    [old] = await file(db, quarantine())
+    earlier_run = investigation()
+    earlier_run.run_id = uuid.uuid4()
+    [old] = await file(db, quarantine(), inv=earlier_run)
     [other_target] = await file(db, quarantine("fpOther9z"))
     [other_project] = await file(db, quarantine(), inv=investigation(project=Q))
     [new] = await file(db, quarantine())
@@ -248,12 +256,11 @@ async def test_the_same_pipeline_does_not_supersede_its_own_proposal(db):
     assert [row.status for row in await ledger(db)] == ["pending_review"]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: the same per-run cluster ordinal makes _supersede reject another run's pending promotion"
-))
-async def test_a_proposal_for_another_runs_cluster_is_not_superseded(db):
+async def test_a_promotion_is_superseded_only_within_its_own_run(db):
     earlier = investigation()
     earlier.run_id = uuid.uuid4()
-    await file(db, promote("cl_001"), inv=earlier)
-    await file(db, promote("cl_001"))
-    assert [row.status for row in await ledger(db)] == ["pending_review", "pending_review"]
+    [other_run] = await file(db, promote("cl_001"), inv=earlier)
+    [first] = await file(db, promote("cl_001"))
+    [second] = await file(db, promote("cl_001"))
+    rows = {row.id: row.status for row in await ledger(db)}
+    assert rows == {other_run: "pending_review", first: "rejected", second: "pending_review"}

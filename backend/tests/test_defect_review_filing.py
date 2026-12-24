@@ -100,7 +100,8 @@ def world(monkeypatch, fake_redis):
         cfg_calls.append(1)
         return dict(ONLINE_CFG)
 
-    async def _pref(session, project_id, *, fingerprint=None, cluster_id=None):
+    async def _pref(session, project_id, *, fingerprint=None, cluster_id=None, run_id=None):
+        assert run_id == RUN  # the cluster of the run the defect was promoted from
         return _prefill()
 
     async def _bump(project_id):

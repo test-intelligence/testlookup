@@ -613,6 +613,7 @@ async def test_single_retry_on_5xx():
     responses = [
         FakeResponse(200, json_data=[]),          # GET notes
         FakeResponse(502, text="bad gateway"),    # POST attempt 1 → 5xx
+        FakeResponse(200, json_data=[]),          # GET again: it was not created
         FakeResponse(201, json_data={"id": 12}),  # POST retry succeeds
     ]
     request_mock = AsyncMock(side_effect=responses)
@@ -624,7 +625,7 @@ async def test_single_retry_on_5xx():
         result = await svc.post_mr_note_for_run(RUN_ID)
 
     assert result["posted"] is True and result["status_code"] == 201
-    assert _http_methods(request_mock) == ["GET", "POST", "POST"]
+    assert _http_methods(request_mock) == ["GET", "POST", "GET", "POST"]
 
 
 # ── Commit status ────────────────────────────────────────────────────────────

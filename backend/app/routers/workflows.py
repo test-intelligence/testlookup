@@ -243,6 +243,7 @@ async def update_workflow(
         raise HTTPException(status_code=404, detail="Workflow definition not found") from None
     except svc.WorkflowConflict as exc:
         raise _conflict(exc) from None
+    await db.refresh(row)  # the update's flush expired updated_at (see evaluate_workflow)
     item = svc.serialize(row)
     await _activity(db, project_id=project_id, event_type="workflow.updated", user=current_user, item=item)
     await db.commit()

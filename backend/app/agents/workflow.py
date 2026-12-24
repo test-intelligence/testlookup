@@ -323,6 +323,7 @@ async def analysis_node(state: WorkflowState) -> dict:
             "root_cause_analysis",
             skipped_reason="No failed tests detected — analysis not required",
             execution_path=ExecutionPath.ALL_GREEN_SKIP,
+            fencing_token=state.get("_fencing_token"),
         )
         return {
             "completed_stages": ["root_cause_analysis"],
@@ -441,6 +442,7 @@ async def cluster_node(state: WorkflowState) -> dict:
             "failure_clustering",
             skipped_reason="No failed tests detected — clustering not required",
             execution_path=ExecutionPath.ALL_GREEN_SKIP,
+            fencing_token=state.get("_fencing_token"),
         )
         return {
             "completed_stages": ["failure_clustering"],
@@ -661,6 +663,7 @@ async def gap_detection_node(state: WorkflowState) -> dict:
                 "aiq_gap_refinement feature flag is off for this project — gap detection not run"
             ),
             execution_path=ExecutionPath.CONDITIONAL_SKIP,
+            fencing_token=state.get("_fencing_token"),
         )
         return {
             "completed_stages": ["gap_detection"],
@@ -681,6 +684,7 @@ async def report_refinement_node(state: WorkflowState) -> dict:
                 "aiq_gap_refinement feature flag is off for this project — report refinement not run"
             ),
             execution_path=ExecutionPath.CONDITIONAL_SKIP,
+            fencing_token=state.get("_fencing_token"),
         )
         return {
             "completed_stages": ["report_refinement"],
@@ -2225,17 +2229,22 @@ async def _complete_cost_budget_block(
 
 
 def _safe_serialize(data: dict) -> dict:
-    """Ensure checkpoint data is JSON-serializable (strip non-serializable values)."""
+    """The checkpoint as plain JSON values: a datetime or UUID becomes text.
+
+    The converted copy is returned, not ``data``: the JSON column has no
+    ``default=str`` of its own, and one datetime lost the whole checkpoint.
+    """
+    def plain(value: Any) -> Any:
+        return json.loads(json.dumps(value, default=str))
+
     try:
-        json.dumps(data, default=str)
-        return data
+        return cast(dict, plain(data))
     except (TypeError, ValueError):
-        # Fallback: convert everything through str
+        # Fallback: keep what JSON takes, and the rest as text
         cleaned = {}
         for k, v in data.items():
             try:
-                json.dumps(v, default=str)
-                cleaned[k] = v
+                cleaned[k] = plain(v)
             except (TypeError, ValueError):
                 cleaned[k] = str(v)
         return cleaned
@@ -2353,6 +2362,7 @@ def _make_checkpointed_node(
     """Wrap a node function so its output is checkpointed after successful execution."""
     async def execute(state: WorkflowState) -> dict[str, Any]:
         pipeline_run_id = state.get("pipeline_run_id", "")
+        fencing_token = cast(Optional[str], state.get("_fencing_token") or None)
         input_checksum = _stage_input_checksum(state)
 
         # E7.4: a cancelled run stops at its next stage boundary. Checked here,
@@ -2386,6 +2396,7 @@ def _make_checkpointed_node(
                 skipped_reason=reason,
                 execution_path=ExecutionPath.DEADLINE_SKIP,
                 stop_reason="pipeline_deadline_exceeded",
+                fencing_token=fencing_token,
             )
             await emit_event(
                 pipeline_run_id,
@@ -2415,6 +2426,7 @@ def _make_checkpointed_node(
                 skipped_reason=f"Planner did not select stage: {selection_reason}",
                 execution_path=ExecutionPath.CONDITIONAL_SKIP,
                 stop_reason="planner_not_selected",
+                fencing_token=fencing_token,
             )
             await emit_event(
                 pipeline_run_id,
@@ -2446,11 +2458,10 @@ def _make_checkpointed_node(
                     "input_checksum_sha256": input_checksum,
                 },
             )
-            await _mark_stage_restored(pipeline_run_id, stage_name)
+            await _mark_stage_restored(pipeline_run_id, stage_name, fencing_token)
             return {"completed_stages": [stage_name], "current_stage": stage_name}
 
         stage_started_at = datetime.now(timezone.utc)
-        fencing_token = cast(Optional[str], state.get("_fencing_token") or None)
         try:
             # E7.3: renew the lease from INSIDE the stage. A single long model
             # call must not look dead to the reaper, and a stage that never
@@ -2503,7 +2514,7 @@ def _make_checkpointed_node(
                 exc_info=True,
             )
             try:
-                await _mark_stage_failed(pipeline_run_id, stage_name, error_msg)
+                await _mark_stage_failed(pipeline_run_id, stage_name, error_msg, fencing_token)
             except LeaseLost:
                 logger.warning("mark_stage_failed_fenced_out", stage_name=stage_name)
             except Exception:
@@ -3234,10 +3245,15 @@ async def _write_stage_skipped(
     skipped_reason: str,
     execution_path: ExecutionPath,
     stop_reason: str | None = None,
+    fencing_token: str | None = None,
 ) -> None:
     """
     Update an AgentStageResult row to record why a stage was skipped.
     Called from fast-path guards inside node functions.
+
+    Fenced like the checkpoint: a worker that was paused until its lease was
+    reclaimed wakes up past its deadline, and would mark every remaining stage
+    of the attempt that replaced it as skipped.
     """
     if not pipeline_run_id:
         return
@@ -3245,6 +3261,7 @@ async def _write_stage_skipped(
         async with AsyncSessionLocal() as db:
             from sqlalchemy import select as sa_select  # noqa: PLC0415
 
+            await fence_or_raise(db, pipeline_run_id, fencing_token)
             result = await db.execute(
                 sa_select(AgentStageResult).where(
                     AgentStageResult.pipeline_run_id == pipeline_run_id,
@@ -3259,6 +3276,8 @@ async def _write_stage_skipped(
                 if stop_reason:
                     stage.stop_reason = stop_reason
                 await db.commit()
+    except LeaseLost:
+        raise
     except Exception as exc:
         logger.warning(
             "skipped_stage_write_failed",
@@ -3320,14 +3339,20 @@ async def _mark_stage_failed(
     pipeline_run_id: str,
     stage_name: str,
     error: str,
+    fencing_token: str | None = None,
 ) -> None:
-    """Mark an AgentStageResult as failed when a node raises an unhandled exception."""
+    """Mark an AgentStageResult as failed when a node raises an unhandled exception.
+
+    Raises ``LeaseLost`` and writes nothing when another worker took over the
+    pipeline: the row then belongs to that attempt.
+    """
     if not pipeline_run_id:
         return
     try:
         async with AsyncSessionLocal() as db:
             from sqlalchemy import select as sa_select  # noqa: PLC0415
 
+            await fence_or_raise(db, pipeline_run_id, fencing_token)
             result = await db.execute(
                 sa_select(AgentStageResult).where(
                     AgentStageResult.pipeline_run_id == pipeline_run_id,
@@ -3345,6 +3370,8 @@ async def _mark_stage_failed(
             stage_name=stage_name,
             detail={"error": error[:500]},
         )
+    except LeaseLost:
+        raise
     except Exception as exc:
         logger.warning(
             "mark_stage_failed_error",
@@ -3354,7 +3381,9 @@ async def _mark_stage_failed(
         )
 
 
-async def _mark_stage_restored(pipeline_run_id: str, stage_name: str) -> None:
+async def _mark_stage_restored(
+    pipeline_run_id: str, stage_name: str, fencing_token: str | None = None
+) -> None:
     """Mark a stage row as completed from checkpoint for audit visibility."""
     if not pipeline_run_id:
         return
@@ -3362,6 +3391,7 @@ async def _mark_stage_restored(pipeline_run_id: str, stage_name: str) -> None:
         async with AsyncSessionLocal() as db:
             from sqlalchemy import select as sa_select  # noqa: PLC0415
 
+            await fence_or_raise(db, pipeline_run_id, fencing_token)
             result = await db.execute(
                 sa_select(AgentStageResult).where(
                     AgentStageResult.pipeline_run_id == pipeline_run_id,
@@ -3402,6 +3432,8 @@ async def _mark_stage_restored(pipeline_run_id: str, stage_name: str) -> None:
                 }
                 stage.route_rationale = "Restored from previous pipeline checkpoint"
                 await db.commit()
+    except LeaseLost:
+        raise
     except Exception as exc:
         logger.warning(
             "mark_stage_restored_error",

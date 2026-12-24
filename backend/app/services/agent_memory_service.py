@@ -126,15 +126,16 @@ async def _query_similar_vectors(
         collection = await _get_or_create_collection()
         normalized_signature = _normalize_memory_signature(signature)
 
+        # Chroma takes one condition per level: two need an explicit $and.
         where_filter: dict[str, Any] = {"project_id": project_id}
         if entity_type:
-            where_filter["entity_type"] = entity_type
+            where_filter = {"$and": [where_filter, {"entity_type": entity_type}]}
 
         results = await asyncio.to_thread(
             collection.query,
             query_texts=[normalized_signature],
             n_results=min(limit * 2, 100),  # over-fetch to filter
-            where=where_filter if len(where_filter) > 1 else {"project_id": project_id},
+            where=where_filter,
             include=["distances", "metadatas"],
         )
 

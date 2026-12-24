@@ -134,9 +134,6 @@ class _Mongo:
             yield document
 
 
-@pytest.mark.xfail(strict=True, raises=(AttributeError, TypeError), reason=(
-    "BUG: _export_reasoning builds Defect.test_case_id.cast(str); str is not a SQLAlchemy type, so the query raises "
-    "and the weekly export fails after the classifier track, on every run"))
 def test_verified_reasoning_traces_are_exported(db, storage, monkeypatch):
     pid = db.project("a")
     resolved, open_case = _case(db, "a", "PRODUCT_BUG", project=pid), _case(
@@ -162,9 +159,6 @@ def test_embedding_pairs_need_two_categories(db, storage):
     assert (pair["negative"], pair["label"]) == ("flaky1: error of flaky1", "PRODUCT_BUG")
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: _export_embedding fills negatives for examples[-100:], which still holds the previous category's pairs, "
-    "so those pairs get a 'negative' from their own category and teach the model the opposite"))
 def test_a_negative_never_comes_from_the_pairs_own_category(db, storage):
     pid = db.project("a")
     for category in ("PRODUCT_BUG", "FLAKY"):
@@ -298,9 +292,6 @@ def test_a_missing_adapter_is_skipped_and_a_failed_create_is_an_error(ollama, st
     assert _create() == {"provider_job_id": None, "model_name": "base", "status": "skipped"}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: _submit_ollama wraps the process start in the same FileNotFoundError handler as the adapter download, so a "
-    "missing 'ollama' program is reported as 'adapter not found' and the job is quietly skipped"))
 def test_a_missing_ollama_program_is_an_error_not_a_missing_adapter(ollama):
     ollama.error = FileNotFoundError("ollama")
     with pytest.raises(Exception, match="ollama"):
@@ -402,13 +393,11 @@ def test_a_failed_job_and_an_endless_job_are_errors(db, job):
     assert sum(job.waits) == 90 * 60 and db.all(ModelVersion) == []
 
 
-@pytest.mark.xfail(strict=True, raises=TimeoutError, reason=(
-    "BUG: _run_pipeline only knows 'succeeded' and 'failed'; a job cancelled at OpenAI is polled for 90 more minutes, "
-    "holding a worker slot, and then reported as a timeout"))
 def test_a_cancelled_job_is_not_waited_for(db, job):
     job.polls = [{"status": "cancelled", "fine_tuned_model": None}]
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="cancelled"):
         _pipeline(db)
+    assert sum(job.waits) == 60
 
 
 @pytest.mark.parametrize("status", ["skipped", "manual_required"])

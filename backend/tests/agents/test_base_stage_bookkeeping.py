@@ -17,12 +17,6 @@ from app.models.postgres import AgentPipelineRun, AgentStageResult
 from app.services import pipeline_budget_service as budget
 from tests.agents.agent_sqlite import EventLog, accept_str_uuids, sqlite_sessions
 
-LOST_RECEIPT = pytest.mark.xfail(strict=True, reason=(
-    "product bug: base.py mark_stage_done queues the settlement receipt into the SAME dict it read from "
-    "pipeline.execution_metadata and assigns it back; SQLAlchemy sees no change, so the receipt is never "
-    "written, the stage's real usage is never booked and its reservation is never returned"
-))
-
 BUDGET = {"max_llm_calls": 10, "max_tokens": 10_000, "max_cost_usd": 1.0, "max_seconds": 600}
 STAGE_BUDGET = {"max_llm_calls": 4, "max_tokens": 4_000, "max_cost_usd": 0.4}
 
@@ -129,17 +123,15 @@ async def test_a_failed_stage_is_failed_never_completed(db, events):
     assert len(events[-1][2]["error"]) == 500
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: base.py mark_stage_done tests the truth of `error`, so error='' (str() of an exception "
-    "raised without a message, e.g. TimeoutError()) records the failed stage as completed"
-))
 async def test_an_error_without_a_message_is_still_a_failure(db, events):
     pipeline_id = await seed(db)
     agent = Summary()
     await agent.mark_stage_running(pipeline_id)
     await agent.mark_stage_done(pipeline_id, error=str(TimeoutError()))
 
-    assert (await read(db, pipeline_id))[0].status == "failed"
+    stage, _ = await read(db, pipeline_id)
+    assert (stage.status, stage.error) == ("failed", "The stage failed without an error message.")
+    assert events.types()[-1] == "stage_failed"
 
 
 async def test_decisions_belong_to_the_pipeline_that_took_them(db):
@@ -186,6 +178,19 @@ async def test_a_stage_over_the_run_budget_starts_blocked_and_says_why(db):
     assert pipeline.execution_metadata["budget_spend"]["reservations"] == {}
 
 
+async def test_a_stage_whose_budget_another_ledger_holds_is_not_blocked(db):
+    pipeline_id = await seed(db, metadata={"run_budget": BUDGET, "budget_authority": "investigator_ledger"},
+                             allocated=STAGE_BUDGET)
+    agent = Summary()
+    await agent.mark_stage_running(pipeline_id)
+    assert budget.get_pipeline_budget_context()["blocked"] is False
+    await agent.mark_stage_done(pipeline_id, input_tokens=5, llm_calls_count=1, cost_usd=0.01)
+
+    stage, pipeline = await read(db, pipeline_id)
+    assert (stage.status, stage.stop_reason) == ("completed", None)
+    assert not {"budget_spend", "pending_settlements"} & set(pipeline.execution_metadata)
+
+
 async def test_a_stage_that_calls_no_model_reserves_nothing(db):
     class Ingestion(Summary):
         stage_name = "ingestion"
@@ -195,18 +200,29 @@ async def test_a_stage_that_calls_no_model_reserves_nothing(db):
     assert "budget_spend" not in (await read(db, pipeline_id, "ingestion"))[1].execution_metadata
 
 
-@LOST_RECEIPT
 async def test_a_finished_stage_returns_its_reservation_and_books_what_it_used(db):
     pipeline_id = await seed(db, metadata={"run_budget": BUDGET}, allocated=STAGE_BUDGET)
     agent = Summary()
     await agent.mark_stage_running(pipeline_id)
     await agent.mark_stage_done(pipeline_id, input_tokens=100, output_tokens=50, llm_calls_count=1, cost_usd=0.02)
 
-    metadata = (await read(db, pipeline_id))[1].execution_metadata
+    stage, pipeline = await read(db, pipeline_id)
+    metadata = pipeline.execution_metadata
     spend = metadata["budget_spend"]
     assert (spend["llm_calls"], spend["tokens"], spend["cost_usd"]) == (1, 150, 0.02)
     assert (spend["reserved_llm_calls"], spend["reserved_tokens"], spend["reservations"]) == (0, 0, {})
     assert not metadata.get("pending_settlements")
+    assert (stage.stop_reason, stage.fallback_reason) == (None, None), "nothing is pending any more"
+
+
+async def test_a_stage_that_spent_more_than_it_reserved_says_so(db):
+    pipeline_id = await seed(db, metadata={"run_budget": BUDGET}, allocated=STAGE_BUDGET)
+    agent = Summary()
+    await agent.mark_stage_running(pipeline_id)
+    await agent.mark_stage_done(pipeline_id, input_tokens=20_000, llm_calls_count=1, cost_usd=0.02)
+    stage, pipeline = await read(db, pipeline_id)
+    assert (stage.status, stage.stop_reason) == ("completed", "budget_overrun")
+    assert pipeline.execution_metadata["budget_spend"]["tokens"] == 20_000
 
 
 def refuse(*_a, **_k):
@@ -224,9 +240,9 @@ async def test_a_settlement_that_fails_does_not_change_the_stage_outcome(db, mon
     assert (stage.status, stage.total_tokens) == ("completed", 100)
 
 
-@LOST_RECEIPT
-async def test_a_settlement_that_fails_leaves_a_receipt_for_the_reaper(db, monkeypatch):
-    pipeline_id = await seed(db, metadata={"run_budget": BUDGET}, allocated=STAGE_BUDGET)
+@pytest.mark.parametrize("earlier", [{}, {"pending_settlements": {}}], ids=["first receipt", "a later one"])
+async def test_a_settlement_that_fails_leaves_a_receipt_for_the_reaper(db, monkeypatch, earlier):
+    pipeline_id = await seed(db, metadata={"run_budget": BUDGET, **earlier}, allocated=STAGE_BUDGET)
     agent = Summary()
     await agent.mark_stage_running(pipeline_id)
     monkeypatch.setattr(budget, "retry_pending_stage_settlements", refuse)

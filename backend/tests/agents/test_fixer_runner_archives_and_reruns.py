@@ -230,13 +230,13 @@ async def test_no_docker_or_no_image_is_an_error_before_any_command(docker, monk
     assert (result.status, docker.commands) == ("error", [])
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "product bug: `docker run` exits 125 when the container never started (image missing, daemon down); that is "
-    "recorded as a fix that failed its reruns instead of an error"
-))
-async def test_a_container_that_never_started_says_nothing_about_the_fix(docker):
-    docker.results = {1: 125, 2: 125, 3: 125}
-    assert (await docker.run_validation(spec())).status == "error"
+@pytest.mark.parametrize("code", [125, 126, 127])
+async def test_a_command_that_never_ran_says_nothing_about_the_fix(docker, code):
+    docker.results = {2: code}
+    result = await docker.run_validation(spec())
+    assert result.status == "error"
+    assert f"exit {code}" in result.error and "output 2" in result.error, "docker's own reason must be kept"
+    assert [r.passed for r in result.runs] == [True] and len(reruns_of(docker)) == 2
 
 
 @pytest.mark.parametrize("config, kind", [

@@ -240,8 +240,10 @@ class BaseAgent(ABC):
                         tokens=int(stage.allocated_budget.get("max_tokens") or 0),
                         cost_usd=float(stage.allocated_budget.get("max_cost_usd") or 0.0),
                     )
-                    if reservation.allowed and reservation.reservation_id:
-                        self._budget_reservations[pipeline_run_id] = reservation.reservation_id
+                    if reservation.allowed:
+                        # No id: another ledger holds this pipeline's budget.
+                        if reservation.reservation_id:
+                            self._budget_reservations[pipeline_run_id] = reservation.reservation_id
                     else:
                         context["blocked"] = True
                         context["stop_reason"] = reservation.stop_reason or "budget_reservation_failed"
@@ -303,6 +305,9 @@ class BaseAgent(ABC):
     ) -> None:
         if not self._has_stage_identity(pipeline_run_id, "mark_stage_done"):
             return
+        # str() of an exception raised without a message is "": still a failure.
+        if error is not None and not error.strip():
+            error = "The stage failed without an error message."
         from app.services.pipeline_budget_service import get_pipeline_budget_context
 
         budget_context = get_pipeline_budget_context() or {}
@@ -494,8 +499,10 @@ class BaseAgent(ABC):
             reservation_id = self._budget_reservations.pop(pipeline_run_id, None)
             settlement_reason = None
             if pipeline is not None:
+                # A copy: assigning the loaded dict back is no change to
+                # SQLAlchemy, and the receipt below was never written.
                 pipeline_metadata = (
-                    pipeline.execution_metadata
+                    dict(pipeline.execution_metadata)
                     if isinstance(pipeline.execution_metadata, dict)
                     else {}
                 )
@@ -581,6 +588,7 @@ class BaseAgent(ABC):
     async def _retry_pipeline_settlement(
         self, pipeline_run_id: str, reservation_id: str
     ) -> None:
+        """Settle one stage's receipt and take the "pending" mark off its row."""
         from sqlalchemy import select  # noqa: PLC0415
         from app.services.pipeline_budget_service import retry_pending_stage_settlements
 
@@ -593,9 +601,24 @@ class BaseAgent(ABC):
             if pipeline is None:
                 return
             metadata = dict(pipeline.execution_metadata or {})
-            retry_pending_stage_settlements(metadata, reservation_id=reservation_id)
+            outcome = retry_pending_stage_settlements(
+                metadata, reservation_id=reservation_id
+            ).get(reservation_id)
             pipeline.execution_metadata = metadata
+            stage = (await db.execute(
+                select(AgentStageResult).where(
+                    AgentStageResult.pipeline_run_id == pipeline_run_id,
+                    AgentStageResult.stage_name == runtime_stage_name(type(self).stage_name),
+                )
+            )).scalar_one_or_none()
+            if outcome is not None and stage is not None:
+                reason = None if outcome == "settled" else outcome
+                if stage.stop_reason == "budget_settlement_pending":
+                    stage.stop_reason = reason
+                if stage.fallback_reason == "budget_settlement_pending":
+                    stage.fallback_reason = reason
             await db.commit()
+
     def track_active(self, workflow_type: str, delta: float) -> None:
         """Increment or decrement the active-pipeline-runs Prometheus gauge."""
         active_pipeline_runs.labels(workflow_type=workflow_type).inc(delta)

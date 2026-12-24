@@ -326,9 +326,6 @@ def test_a_live_session_that_cannot_be_stored_is_tried_four_times_and_fails(db, 
     assert outcome.failed() and "still pending" in str(outcome.result) and live.drains == 4
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "BUG: persist_live_session writes its dead-letter record only on MaxRetriesExceededError, but Celery's "
-    "self.retry(exc=exc) re-raises exc itself when the retries are spent, so the record is never written"))
 def test_a_live_session_that_ran_out_of_retries_is_in_the_dead_letter_list(db, live):
     live.error = RuntimeError("live evidence is still pending")
     run_id = uuid.uuid4()

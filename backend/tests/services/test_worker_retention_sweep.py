@@ -141,23 +141,14 @@ def test_one_failing_step_keeps_nothing_of_itself_and_stops_nothing_else(name, w
 @pytest.mark.parametrize("name, key", [
     ("memory", "agent_memory"), ("credentials", "expired_credentials"),
     ("identity", "identity_security_events"), ("uploads", "upload_receipts"),
+    *[(name, STEPS[name][2])
+      for name in ("webhooks", "ledger", "chat", "operational", "overrides", "seal", "stream")],
 ])
-def test_these_steps_say_they_failed(name, key, world):
+def test_a_failed_step_says_so_and_does_not_read_as_nothing_to_do(name, key, world):
     world.broken = {name}
     assert _run()[key]["status"] == "failed"
-
-
-@pytest.mark.parametrize("name", ["webhooks", "ledger", "chat", "operational", "overrides", "seal", "stream"])
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: run_retention_purges resets these seven steps to None when they raise and then omits the key, so the "
-    "result of a broken step equals the result of a step with nothing to do"))
-def test_a_failed_step_does_not_read_as_nothing_to_do(name, world):
-    world.empty = True
-    quiet = _run()
-    world.empty = False
-    world.broken = set(STEPS)
-    key = STEPS[name][2]
-    assert _run().get(key) != quiet.get(key)
+    world.broken, world.empty = set(), True
+    assert "failed" not in str(_run().get(key))
 
 
 def test_purge_now_for_one_project_touches_no_instance_wide_data(world):

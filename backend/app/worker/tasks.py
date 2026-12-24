@@ -1206,29 +1206,24 @@ def persist_live_session(
         logger.error("[Task %s] persist_live_session failed: %s", self.request.id, exc)
         # Phase 4.3 — when retries are exhausted, write a structured
         # dead-letter record so operators can inspect what blew up
-        # without grepping logs. ``self.retry`` raises ``MaxRetriesExceededError``
-        # when the retry budget is exhausted; we catch that to write
-        # the DLQ entry, then re-raise so Celery marks the task FAILED.
-        try:
-            raise self.retry(exc=exc, countdown=_exponential_backoff(self.request.retries))
-        except Exception as final_exc:
-            from celery.exceptions import MaxRetriesExceededError
-            if isinstance(final_exc, MaxRetriesExceededError):
-                try:
-                    from app.services.ingestion_dlq import record_persist_failure
-                    _run_async(record_persist_failure(
-                        run_id=run_id,
-                        project_id=project_id,
-                        task_id=self.request.id,
-                        retry_count=self.request.retries,
-                        error=str(exc),
-                    ))
-                except Exception as dlq_exc:  # pragma: no cover - DLQ is best-effort
-                    logger.error(
-                        "[Task %s] DLQ write failed for run=%s: %s",
-                        self.request.id, run_id, dlq_exc,
-                    )
-            raise
+        # without grepping logs. The retry count decides, not the exception:
+        # ``self.retry(exc=exc)`` raises ``exc`` itself once none is left.
+        if self.request.retries >= self.max_retries:
+            try:
+                from app.services.ingestion_dlq import record_persist_failure
+                _run_async(record_persist_failure(
+                    run_id=run_id,
+                    project_id=project_id,
+                    task_id=self.request.id,
+                    retry_count=self.request.retries,
+                    error=str(exc),
+                ))
+            except Exception as dlq_exc:  # noqa: BLE001 - DLQ is best-effort
+                logger.error(
+                    "[Task %s] DLQ write failed for run=%s: %s",
+                    self.request.id, run_id, dlq_exc,
+                )
+        raise self.retry(exc=exc, countdown=_exponential_backoff(self.request.retries))
 
 
 @celery_app.task(
@@ -3504,7 +3499,7 @@ def run_fixer_run_task(self, project_id: str, fixer_run_id: str, triggered_by: s
     time_limit=300,
 )
 def dispatch_scheduled_fixer_runs(self, schedule: str):
-    """Beat: enqueue a Fixer run for every project whose fixer policy is
+    """Beat: enqueue a Fixer run for every live project whose fixer policy is
     enabled with ``schedule == <schedule>`` (daily|weekly). Each run re-checks
     its own gate; already-running projects are skipped. The gate also takes
     the cross-process dispatch lock (released in workflow._finalize), closing
@@ -3514,7 +3509,7 @@ def dispatch_scheduled_fixer_runs(self, schedule: str):
     from sqlalchemy import select
 
     from app.db.postgres import AsyncSessionLocal
-    from app.models.postgres import AgentConfig
+    from app.models.postgres import AgentConfig, Project
     from app.services import fixer_service
 
     _bind_task_context(self, schedule=schedule)
@@ -3525,7 +3520,10 @@ def dispatch_scheduled_fixer_runs(self, schedule: str):
             # Schedule filter stays in SQL over the typed compatibility extension.
             project_ids = (
                 await db.execute(
-                    select(AgentConfig.project_id).where(
+                    select(AgentConfig.project_id)
+                    .join(Project, Project.id == AgentConfig.project_id)
+                    .where(
+                        Project.is_active.is_(True),
                         AgentConfig.agent_id == "fixer",
                         AgentConfig.enabled.is_(True),
                         AgentConfig.config["extensions"]["fixer"]["schedule"].astext == schedule,
@@ -4317,19 +4315,26 @@ def generate_ai_test_cases_task(self, requirements: str, project_id: str, author
             generate_test_cases_tool, {"requirements": requirements}, project_id,
         ))
         result = json.loads(raw) if isinstance(raw, str) else raw
+        _raise_model_error(result, no_answer=AI_CASES_NO_ANSWER)
         saved = _run_async(_persist(result))
         logger.info("[Task %s] AI generation complete, saved %d cases", self.request.id, saved)
         return {"saved": saved}
     except json.JSONDecodeError:
         logger.error("[Task %s] Failed to parse AI response", self.request.id)
         return {"saved": 0, "error": "Failed to parse AI response"}
+    except AIPlanNotBuilt as exc:
+        logger.warning("[Task %s] AI test cases not generated: %s", self.request.id, exc)
+        raise
+    except AIPlanModelBusy as exc:
+        logger.warning("[Task %s] AI test case model call failed, retrying: %s", self.request.id, exc)
+        raise self.retry(exc=AIPlanNotBuilt(AI_CASES_BUSY), countdown=30)
     except Exception as exc:
         logger.error("[Task %s] AI generation failed: %s", self.request.id, exc, exc_info=True)
         raise self.retry(exc=exc, countdown=30)
 
 
 class AIPlanNotBuilt(RuntimeError):
-    """D-58: the AI test plan task settled without a plan.
+    """D-58: an AI test plan, strategy or test-case task settled without a result.
 
     Its message is a fixed, plain sentence: the ONLY failure text the status
     route passes to the page (any other failure is a generic sentence there,
@@ -4348,6 +4353,10 @@ class AIPlanModelBusy(RuntimeError):
 AI_PLAN_NO_CASES = "No approved test cases found for this project"
 AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check Settings › AI and try again."
 AI_PLAN_BUSY = "The model was busy or did not answer in time, so no test plan was built. Try again later."
+AI_STRATEGY_NO_ANSWER = "The model did not answer, so no strategy was written. Check Settings › AI and try again."
+AI_STRATEGY_BUSY = "The model was busy or did not answer in time, so no strategy was written. Try again later."
+AI_CASES_NO_ANSWER = "The model did not answer, so no test cases were saved. Check Settings › AI and try again."
+AI_CASES_BUSY = "The model was busy or did not answer in time, so no test cases were saved. Try again later."
 
 #: Words in the tool's ``{"error": ...}`` text that mark a definite refusal: a
 #: policy or credentials answer, or a model the server does not have. Anything
@@ -4363,6 +4372,20 @@ _AI_PLAN_REFUSAL_MARKERS = (
 def _plan_model_error_is_refusal(error: object) -> bool:
     text = str(error or "").lower()
     return any(marker in text for marker in _AI_PLAN_REFUSAL_MARKERS)
+
+
+def _raise_model_error(answer: Any, *, no_answer: str) -> None:
+    """Raise when a tool's answer is no JSON object, or the ``{"error": ...}`` of a failed model call.
+
+    Saving such an answer stored an empty result and reported success. A
+    definite refusal settles now; anything else may pass on retry.
+    """
+    if not isinstance(answer, dict):
+        raise AIPlanNotBuilt(no_answer)
+    if answer.get("error"):
+        if _plan_model_error_is_refusal(answer["error"]):
+            raise AIPlanNotBuilt(no_answer)
+        raise AIPlanModelBusy(str(answer["error"]))
 
 
 @celery_app.task(
@@ -4426,16 +4449,7 @@ def create_ai_test_plan_task(
             optimization = json.loads(raw) if isinstance(raw, str) else raw
         except json.JSONDecodeError:
             optimization = None
-        if not isinstance(optimization, dict):
-            # An answer that is not a JSON object: the model answered, badly.
-            raise AIPlanNotBuilt(AI_PLAN_NO_ANSWER)
-        if optimization.get("error"):
-            # The tool answers {"error": ...} when the model call fails; that
-            # used to save a plan with no order at all and report success. A
-            # definite refusal settles now; anything else may pass on retry.
-            if _plan_model_error_is_refusal(optimization["error"]):
-                raise AIPlanNotBuilt(AI_PLAN_NO_ANSWER)
-            raise AIPlanModelBusy(str(optimization["error"]))
+        _raise_model_error(optimization, no_answer=AI_PLAN_NO_ANSWER)
 
         async with AsyncSessionLocal() as db:
             plan = TestPlan(
@@ -4511,6 +4525,7 @@ def generate_ai_strategy_task(
             generate_test_strategy_tool, {"project_context": project_context}, project_id,
         )
         result = json.loads(raw) if isinstance(raw, str) else raw
+        _raise_model_error(result, no_answer=AI_STRATEGY_NO_ANSWER)
 
         async with AsyncSessionLocal() as db:
             strategy = TestStrategy(
@@ -4543,6 +4558,12 @@ def generate_ai_strategy_task(
         result = cast(dict[str, Any], _run_async(_build_and_save()))
         logger.info("[Task %s] AI strategy generation complete: %s", self.request.id, result)
         return result
+    except AIPlanNotBuilt as exc:
+        logger.warning("[Task %s] AI strategy not written: %s", self.request.id, exc)
+        raise
+    except AIPlanModelBusy as exc:
+        logger.warning("[Task %s] AI strategy model call failed, retrying: %s", self.request.id, exc)
+        raise self.retry(exc=AIPlanNotBuilt(AI_STRATEGY_BUSY), countdown=30)
     except Exception as exc:
         logger.error("[Task %s] AI strategy generation failed: %s", self.request.id, exc, exc_info=True)
         raise self.retry(exc=exc, countdown=30)
@@ -7677,7 +7698,7 @@ def run_scheduled_agent_eval(self, change_id: str | None = None) -> dict:
             "reviewer_quality_runs_written": len(reviewer_rows),
             "evaluated_at": stamp,
         }
-        logger.info("scheduled_agent_eval_complete", **summary)
+        _slog.info("scheduled_agent_eval_complete", **summary)
         return summary
 
     return _run_async(_run())
@@ -7699,7 +7720,7 @@ def run_weekly_agent_quality_drift(self) -> dict:
         async with AsyncSessionLocal() as db:
             result = await run_weekly_online_drift(db)
             await db.commit()
-        logger.info("weekly_agent_quality_drift_complete", **{
+        _slog.info("weekly_agent_quality_drift_complete", **{
             key: value for key, value in result.items() if key != "reports"
         })
         return result
@@ -8001,6 +8022,9 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
                     credentials = {"status": "failed"}
                     _slog.warning("expired_credential_cleanup_failed", error_type=type(exc).__name__)
+            # Result key -> outcome, for a step below that failed: without it the
+            # result would read as if the step had found nothing to do.
+            failed_steps: dict[str, dict[str, str]] = {}
             sealed_webhooks = None
             if project_id is None:
                 from app.services import notification_webhook_secret
@@ -8014,7 +8038,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         sealed_webhooks = await notification_webhook_secret.seal_stored_plaintext(webhooks_db)
                         await webhooks_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    sealed_webhooks = None
+                    failed_steps["notification_webhooks_sealed"] = {"status": "failed"}
                     _slog.warning("notification_webhook_sealing_failed", error_type=type(exc).__name__)
             restored_accounts = None
             if project_id is None:
@@ -8030,7 +8054,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         restored_accounts = len(await erasure_ledger.lock_out_pending(ledger_db))
                         await ledger_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    restored_accounts = None
+                    failed_steps["erased_accounts_locked_out_after_restore"] = {"status": "failed"}
                     _slog.warning("erasure_ledger_check_failed", error_type=type(exc).__name__)
             idle_chat = None
             if project_id is None:
@@ -8045,7 +8069,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         idle_chat = await chat_retention.purge_idle_conversations(chat_db)
                         await chat_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    idle_chat = None
+                    failed_steps["chat_conversations_deleted"] = {"status": "failed"}
                     _slog.warning("chat_retention_failed", error_type=type(exc).__name__)
             operational = None
             if project_id is None:
@@ -8061,7 +8085,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         operational = await operational_retention.purge(operational_db)
                         await operational_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    operational = None
+                    failed_steps["operational_rows_deleted"] = {"status": "failed"}
                     _slog.warning("operational_retention_failed", error_type=type(exc).__name__)
             expired_override_requests = None
             if project_id is None:
@@ -8077,7 +8101,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         expired_override_requests = await release_override_requests.expire_stale(override_db)
                         await override_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    expired_override_requests = None
+                    failed_steps["release_override_requests_expired"] = {"status": "failed"}
                     _slog.warning("release_override_request_expiry_failed", error_type=type(exc).__name__)
             sealed_audit = None
             from app.core.config import settings as _seal_settings
@@ -8094,7 +8118,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         sealed_audit = await audit_seal.seal(seal_db)
                         await seal_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    sealed_audit = None
+                    failed_steps["audit_checkpoints_sealed"] = {"status": "failed"}
                     _slog.warning("audit_seal_failed", error_type=type(exc).__name__)
             streamed_audit = None
             if project_id is None and (_seal_settings.AUDIT_STREAM_URL or _seal_settings.AUDIT_STREAM_SECRET):
@@ -8109,7 +8133,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                         streamed_audit = await audit_stream.forward(stream_db)
                         await stream_db.commit()
                 except Exception as exc:  # noqa: BLE001 - preserve the independent project sweep
-                    streamed_audit = None
+                    failed_steps["audit_rows_streamed"] = {"status": "failed"}
                     _slog.warning("audit_stream_failed", error_type=type(exc).__name__)
             out = await _retention_purge_sweep(project_id, owner=owner)
             if sealed_audit:
@@ -8126,6 +8150,7 @@ def run_retention_purges(self, project_id: str | None = None) -> dict:
                 out["erased_accounts_locked_out_after_restore"] = restored_accounts
             if sealed_webhooks:
                 out["notification_webhooks_sealed"] = sealed_webhooks
+            out.update(failed_steps)
             if credentials is not None:
                 out["expired_credentials"] = credentials
             if identity is not None:

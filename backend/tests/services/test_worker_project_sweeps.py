@@ -402,9 +402,6 @@ def test_a_dead_broker_frees_the_dispatch_lock_so_the_next_run_is_not_refused(db
     assert redis.data == {}
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BUG: dispatch_scheduled_fixer_runs selects agent_configs without Project.is_active, so a deleted (archived) "
-    "project keeps getting scheduled Fixer runs"))
 def test_a_deleted_project_gets_no_scheduled_fixer_run(db, fixer):
     sent, _redis = fixer
     db.add(_policy(db.project("gone", active=False), "daily"))

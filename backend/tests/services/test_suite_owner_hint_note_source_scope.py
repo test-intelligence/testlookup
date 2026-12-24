@@ -215,9 +215,6 @@ async def test_a_test_without_a_suite_reaches_the_project_manager(db):
     assert (found["owner"].id, found["is_fallback"], found["suite_name"]) == (boss.id, True, None)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "resolve_test_to_suite_owner falls back to manager_user_id only for a suite-less test: "
-    "default_qa_lead_user_id (preferred everywhere else since 0079) is ignored, so nobody is notified"))
 async def test_a_test_without_a_suite_reaches_the_default_qa_lead(db):
     lead = await _user(db, "lead")
     project = await _project(db, lead=lead)
@@ -226,16 +223,13 @@ async def test_a_test_without_a_suite_reaches_the_default_qa_lead(db):
     assert found["owner"] is not None and found["owner"].id == lead.id
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "resolve_test_to_suite_owner reads test_cases.suite_name only: a live-stream row without one belongs to its "
-    "run's primary_suite_name, whose explicit owner is skipped"))
 async def test_a_test_without_its_own_suite_belongs_to_the_runs_primary_suite(db):
     ann, boss = await _user(db, "ann"), await _user(db, "boss")
     project = await _project(db, manager=boss)
     await _own(db, project, "checkout", ann)
     await _failure(db, project, suite=None, primary="checkout")
     found = await owners.resolve_test_to_suite_owner(db, project, "test_pay", 7)
-    assert found["owner"].id == ann.id
+    assert (found["owner"].id, found["suite_name"], found["is_fallback"]) == (ann.id, "checkout", False)
 
 
 # ── classification hints ─────────────────────────────────────────────────────

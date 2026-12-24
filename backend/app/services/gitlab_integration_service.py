@@ -281,7 +281,9 @@ async def _request_with_retry(
 ) -> httpx.Response:
     """Single retry on network error or 5xx — GitLab etiquette, mirroring the
     GitHub PR-comment service (best-effort cosmetic post, not the full
-    ``resilience`` backoff)."""
+    ``resilience`` backoff).
+
+    For reads and edits only. A create goes through ``_write_note``."""
     try:
         resp = await _request(
             method, url, headers=headers, json_body=json_body, params=params,
@@ -712,6 +714,38 @@ async def _find_existing_note(
     return None
 
 
+async def _write_note(
+    ctx: _MRNoteContext,
+    notes_url: str,
+    headers: dict[str, str],
+    existing_id: Optional[int],
+) -> tuple[Optional[int], httpx.Response]:
+    """Edit our note, or create it. ``(id of the edited note, response)``.
+
+    The twin of ``github_pr_comment_service._write_comment``: a create whose
+    answer is lost may still have worked, so the notes are read again and the
+    create is repeated only when ours is not there.
+    """
+    body = {"body": ctx.body}
+    if existing_id is None:
+        try:
+            resp = await _request("POST", notes_url, headers=headers, json_body=body)
+            if resp.status_code < 500:
+                return None, resp
+        except httpx.HTTPError as exc:
+            logger.info("mr_note create got no answer", error_type=type(exc).__name__)
+        existing_id = await _find_existing_note(
+            ctx.api_root, ctx.project_ref, ctx.mr_iid, headers, ctx.marker,
+        )
+        if existing_id is None:
+            return None, await _request(
+                "POST", notes_url, headers=headers, json_body=body,
+            )
+    return existing_id, await _request_with_retry(
+        "PUT", f"{notes_url}/{existing_id}", headers=headers, json_body=body,
+    )
+
+
 # ── MR-note public entry point ───────────────────────────────────────────────
 
 
@@ -784,18 +818,7 @@ async def post_mr_note_for_run(run_id: uuid.UUID) -> Optional[dict[str, Any]]:
             return {"skipped": "green_run_no_prior_comment"}
 
         try:
-            if existing_id is not None:
-                resp = await _request_with_retry(
-                    "PUT",
-                    f"{notes_url}/{existing_id}",
-                    headers=headers,
-                    json_body={"body": ctx.body},
-                )
-            else:
-                resp = await _request_with_retry(
-                    "POST", notes_url, headers=headers,
-                    json_body={"body": ctx.body},
-                )
+            existing_id, resp = await _write_note(ctx, notes_url, headers, existing_id)
         except Exception as exc:
             await _record_outcome(
                 ctx.integration_id,

@@ -80,14 +80,15 @@ def _stable_keys(baseline_docs: list[dict]) -> tuple[dict[str, Optional[str]], s
     return types, seen
 
 
-def _parsed_body(doc: Mapping[str, Any]) -> dict:
+def _parsed_body(doc: Mapping[str, Any]) -> Optional[dict]:
+    """The body as an object (``{}`` included), or ``None`` when it is not one."""
     response = doc.get("response") if isinstance(doc.get("response"), Mapping) else {}
     body = response.get("body") if isinstance(response, Mapping) else None
     try:
         parsed = json.loads(body) if isinstance(body, str) else None
     except (json.JSONDecodeError, TypeError):
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
+        return None
+    return parsed if isinstance(parsed, dict) else None
 
 
 def _missing_scope() -> str:
@@ -186,7 +187,7 @@ async def validate_api_contract(params_json: str) -> str:
         found: list[dict] = []
         if expected_fields and isinstance(expected_fields, dict):
             body = _parsed_body(doc)
-            if body:
+            if body is not None:
                 found += [{**v, "method": method, "endpoint": endpoint} for v in _check_schema(body, expected_fields)]
         if check_drift:
             drift, build, drift_note, extra = await _drift_for(doc, project_id=project_id, test_run_id=test_run_id)

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy import JSON, Column, DateTime, MetaData, Table, UniqueConstraint, event, func, select
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -187,11 +187,6 @@ async def test_a_finished_job_starts_over_with_a_new_snapshot(db):
     assert (await _job(db)).completed_at is None
 
 
-@pytest.mark.xfail(
-    strict=True, raises=DBAPIError,
-    reason="_claim_full_reindex_job reads job.state_version AFTER its rollback expired the row: "
-           "MissingGreenlet hides the 'unsupported state version' message",
-)
 async def test_an_unsupported_state_version_is_named_in_the_error(db):
     await _case(db, await _project(db))
     await _claim(db)

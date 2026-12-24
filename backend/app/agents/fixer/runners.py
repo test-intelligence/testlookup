@@ -80,6 +80,9 @@ _SHA_LIKE_RE = re.compile(r"^[0-9a-f]{7,40}$")
 # poisoned allowlist entry like ``-e`` smuggling extra docker flags).
 _ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
+# 125: docker (or the ``timeout`` wrapper) failed before the command, e.g. a
+# missing image; 126 / 127: the image cannot run it or does not have it.
+_DOCKER_DID_NOT_RUN = frozenset({125, 126, 127})
 _ARCHIVE_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _MAX_ARCHIVE_REDIRECTS = 5
 _MAX_ARCHIVE_DOWNLOAD_SECONDS = 120.0
@@ -866,6 +869,13 @@ class DockerEphemeralRunner(ValidationRunner):
                 started = time.monotonic()
                 rc, out = await self._run(argv, timeout_s=spec.timeout_s + 30)
                 duration_ms = int((time.monotonic() - started) * 1000)
+                if rc in _DOCKER_DID_NOT_RUN:
+                    # The test never ran, so this says nothing about the fix.
+                    safe_out = redact_secrets(out, spec.clone_token)
+                    return ValidationResult(
+                        status=RESULT_ERROR, runs=runs,
+                        error=f"docker could not run the test command (exit {rc}): {safe_out[-300:]}",
+                    )
                 if rc == 124:
                     # Killing the docker CLI client leaves the container
                     # running — remove it by name (best-effort).

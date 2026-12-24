@@ -88,14 +88,27 @@ async def select_candidates(
     capped set come from ONE GROUP BY query — no per-row COUNT round-trips.
     The workflow still enforces ``max_attempts_per_test`` from
     ``prior_attempts``.
+
+    A test whose fix is still an open pull request is left out: another attempt
+    would spend its budget on a change that competes with the one in review.
     """
     from sqlalchemy import func
 
+    fix_in_review = (
+        select(FixAttempt.id)
+        .where(
+            FixAttempt.project_id == project_id,
+            FixAttempt.test_fingerprint == FlakyQuarantineRequest.test_fingerprint,
+            FixAttempt.pr_state == "open",
+        )
+        .exists()
+    )
     stmt = (
         select(FlakyQuarantineRequest)
         .where(
             FlakyQuarantineRequest.project_id == project_id,
             FlakyQuarantineRequest.status.in_(_ACTIVE_QUARANTINE_STATES),
+            ~fix_in_review,
         )
         .order_by(
             FlakyQuarantineRequest.flip_rate.desc().nulls_last(),
@@ -552,6 +565,8 @@ def split_per_file_diffs(patch: str) -> dict[str, str]:
 # ── Draft-PR opener (suggest mode only; validated only) ───────────────────────
 
 FIX_BRANCH_PREFIX = "testlookup/fix-flaky-"
+#: Branches of earlier attempts looked past before giving up on one test.
+_MAX_FIX_BRANCHES = 20
 
 _GH_HEADERS_ACCEPT = "application/vnd.github+json"
 
@@ -637,8 +652,7 @@ async def open_draft_pr(
     if not file_diffs:
         return {"error": "patch names no file to change"}
 
-    fp12 = candidate.test_fingerprint[:12]
-    branch = FIX_BRANCH_PREFIX + fp12
+    first_branch = FIX_BRANCH_PREFIX + candidate.test_fingerprint[:12]
     base = api_base_url.rstrip("/")
     headers = {
         "Authorization": f"Bearer {pat}",
@@ -669,13 +683,31 @@ async def open_draft_pr(
             if not base_sha:
                 return {"error": "no base sha"}
 
-            # Create the fix branch (idempotent — reuse if it already exists).
-            created = await client.post(
-                f"{repo_url}/git/refs", headers=headers,
-                json={"ref": f"refs/heads/{branch}", "sha": base_sha},
-            )
-            if created.status_code not in (200, 201, 422):
-                return {"error": f"branch create HTTP {created.status_code}"}
+            # Each attempt gets a branch of its own, cut from the default branch
+            # the patch was run on. One left by an earlier attempt holds other
+            # changes, perhaps a person's: it is never written to, and if its
+            # pull request is still open this attempt opens no second one.
+            branch = first_branch
+            for number in range(2, _MAX_FIX_BRANCHES + 2):
+                created = await client.post(
+                    f"{repo_url}/git/refs", headers=headers,
+                    json={"ref": f"refs/heads/{branch}", "sha": base_sha},
+                )
+                if created.status_code in (200, 201):
+                    break
+                if created.status_code != 422 or "already exists" not in created.text:
+                    return {"error": f"branch create HTTP {created.status_code}"}
+                in_review = await client.get(
+                    f"{repo_url}/pulls", headers=headers,
+                    params={"state": "open", "head": f"{repo_owner}:{branch}"},
+                )
+                if in_review.status_code != 200:
+                    return {"error": f"pull list HTTP {in_review.status_code}"}
+                if in_review.json():
+                    return {"skipped": f"an earlier fix for this test is still open ({branch})"}
+                branch = f"{first_branch}-{number}"
+            else:
+                return {"error": f"{_MAX_FIX_BRANCHES} earlier fix branches exist for this test"}
 
             # Reconstruct + commit each touched (test) file on the branch.
             for path, file_diff in file_diffs.items():

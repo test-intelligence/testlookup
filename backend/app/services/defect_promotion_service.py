@@ -17,7 +17,8 @@ import re
 import uuid as _uuid
 from typing import Any, Optional, cast
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import (
@@ -42,6 +43,9 @@ from app.services.cluster_snapshot import is_current_snapshot
 
 logger = logging.getLogger("services.defect_promotion")
 
+#: ``defects.title`` is VARCHAR(255); a drafted title may be longer.
+DEFECT_TITLE_MAX = 255
+
 # Prompt text lives in the prompt registry (AI-F2) — edit there, with a
 # manifest bump + eval-gate attestation.
 _DEFECT_PROMPT = get_prompt_text("defect_promotion_ticket")
@@ -52,6 +56,23 @@ async def get_llm(*args, **kwargs):
     from app.services.llm_factory import get_llm as _factory_get_llm
 
     return await _factory_get_llm(*args, **kwargs)
+
+
+def defect_from_run(run_id: _uuid.UUID) -> ColumnElement[bool]:
+    """SQL condition: the defect was promoted from this run.
+
+    Needed wherever a defect is looked up by ``cluster_id``: that id is an
+    ordinal of its run ("cl_001" exists in every one), so matching it across a
+    project finds defects of unrelated failures.
+    """
+    return or_(
+        Defect.policy_evaluation["source_run_id"].as_string() == str(run_id),
+        Defect.test_case_id.in_(select(TestCase.id).where(TestCase.test_run_id == run_id)),
+    )
+
+
+class DefectAlreadyOpen(Exception):
+    """The cluster's test case already has an open defect; the database allows one."""
 
 
 def _failure_category_value(category: Any) -> str:
@@ -226,6 +247,9 @@ async def promote_cluster(
     the ``defect.promoted`` ledger row on this session (DEF-07); the router
     sends the webhook after its commit.
 
+    Raises :class:`DefectAlreadyOpen` when the cluster's test case already has
+    an open defect.
+
     A Jira project key in the request is checked first, before anything is
     read or staged: it must be one ``actor`` may use from this project
     (``defect_jira_service.resolve_jira_project_key``; no ``actor``: the
@@ -364,7 +388,7 @@ async def promote_cluster(
         test_case_id=tc_id,
         project_id=_uuid.UUID(project_id),
         cluster_id=cluster_id,
-        title=request.get("title", cluster.label[:80]),
+        title=request.get("title", cluster.label[:80])[:DEFECT_TITLE_MAX],
         description=request.get("description", ""),
         severity=severity,
         component=request.get("component", "Unknown"),
@@ -386,7 +410,12 @@ async def promote_cluster(
         },
     )
     db.add(defect)
-    await db.flush()  # materialize defect.id so jira ticket writes can reference it
+    try:
+        await db.flush()  # materialize defect.id so jira ticket writes can reference it
+    except IntegrityError as exc:
+        if "ix_defects_test_case_open_unique" not in str(getattr(exc, "orig", exc)):
+            raise
+        raise DefectAlreadyOpen("An open defect already covers this cluster.") from exc
 
     # Only create Jira ticket if approved (not pending review).
     # Jira is an *external* side effect, so we commit the defect record
