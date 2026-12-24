@@ -38,7 +38,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping
+from typing import Any, Awaitable, Callable, Iterable, Mapping
 
 import structlog
 
@@ -64,6 +64,7 @@ REBUILD_KINDS = ("postgres", "copy", "drop", "ephemeral")
 GENERATION_SLICE_SECONDS = 480        # one task invocation's work budget; it re-enqueues itself after
 RETIRE_GRACE_SECONDS = 600            # >= every cache TTL below: the old generation is dropped this long after the switch
 COPY_PAGE = 500
+LOOKUP_TIMEOUT_SECONDS = 30           # how long ChromaDB is given to say which ids it holds
 STATE_CACHE_KEY = "config:embedding_index:v1"
 STATE_CACHE_TTL_SECONDS = 60
 STATE_MEMO_SECONDS = 15
@@ -641,6 +642,35 @@ async def catch_up_family(
         await _upsert_items(tgt, _page_items(payload, with_embeddings=with_embeddings),
                             with_embeddings=with_embeddings)
     return len(missing)
+
+
+async def missing_ids(open_collection: Callable[[], Awaitable[Any]], ids: Iterable[str]) -> set[str] | None:
+    """Those of ``ids`` that a collection of the ACTIVE generation does not hold.
+
+    For rebuilding what was lost with ChromaDB: backups leave it out, so after
+    a restore PostgreSQL names vectors that are not there. ``open_collection``
+    is the owner's own helper.
+
+    ``None`` when that cannot be told: ChromaDB did not answer, or not in time,
+    or the generation in use could not be read. That is not "all of them": a
+    caller must not rebuild on it.
+    """
+    wanted = sorted(set(ids))
+    if not wanted:
+        return set()
+    found: set[str] = set()
+    try:
+        async with asyncio.timeout(LOOKUP_TIMEOUT_SECONDS):
+            if not (await current_generations()).known:
+                raise RuntimeError("the generation in use could not be read")
+            collection = await open_collection()
+            for page in _chunks(wanted, COPY_PAGE):
+                payload = await asyncio.to_thread(collection.get, ids=page, include=[])
+                found.update(payload["ids"])
+    except Exception as exc:  # noqa: BLE001 - whatever stopped the lookup, nothing is known to be missing
+        logger.warning("chroma_lookup_failed", error_type=type(exc).__name__)
+        return None
+    return set(wanted) - found
 
 
 def generation_owns(name: str, generation: Generation) -> bool:
