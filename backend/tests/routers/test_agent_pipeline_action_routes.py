@@ -6,17 +6,21 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import bson
 import pytest
 from sqlalchemy import select
 
 from app.models.postgres import (
+    AIAnalysis,
     AgentInvocation,
     AgentPipelineRun,
     AgentStageResult,
     LiveSession,
     PipelineEventOutbox,
     ProjectActivityEvent,
+    ReleaseDecision,
     ReviewRequest,
+    TestCase as CaseRow,
     TestRun as RunRow,
     UserRole,
     WorkflowDefinition,
@@ -26,6 +30,7 @@ from app.services import bulk_pipeline_job_service as bulk, runs_service
 from app.services.stream_service import canonical_test_run_uuid
 from app.streams import live_run_state
 from app.worker import tasks
+from tests.agents.agent_sqlite import accept_str_uuids
 from tests.routers.deployed_app import deployed_app
 from tests.routers.router_app import auth, database, make_project, make_user, save
 
@@ -35,8 +40,8 @@ START = datetime(2026, 5, 1, 12, tzinfo=timezone.utc)
 
 @pytest.fixture
 async def sessions():
-    async with database(RunRow, LiveSession, AgentPipelineRun, AgentStageResult, AgentInvocation, ReviewRequest,
-                        WorkflowDefinition, PipelineEventOutbox) as maker:
+    async with database(RunRow, CaseRow, AIAnalysis, LiveSession, AgentPipelineRun, AgentStageResult, AgentInvocation,
+                        ReviewRequest, ReleaseDecision, WorkflowDefinition, PipelineEventOutbox) as maker:
         yield maker
 
 
@@ -273,17 +278,18 @@ def summaries(monkeypatch):
 
     class _Collection:
         async def find_one(self, query):
+            bson.encode(query)  # the driver's own encoder: it refuses a native UUID with a ValueError
             return next((dict(d) for d in stored if d["test_run_id"] == query["test_run_id"]), None)
 
     monkeypatch.setattr("app.db.mongo.get_mongo_db", lambda: {"run_summaries": _Collection()})
     return stored
 
 
-async def test_a_summary_stored_under_a_binary_id_is_found_and_marked_as_unreviewed_ai_text(
+async def test_a_stored_summary_is_marked_as_unreviewed_ai_text(
     client, sessions, team, summaries,
 ):
     run = await _run(sessions, team.ours)
-    summaries.append({"_id": 1, "test_run_id": run.id, "executive_summary": "Two checks fail.", "anomaly_count": 2})
+    summaries.append({"_id": 1, "test_run_id": str(run.id), "executive_summary": "Two checks fail.", "anomaly_count": 2})
 
     response = await client.get(f"{AGENTS}/runs/{run.id}/summary", headers=auth(team.viewer))
 
@@ -292,6 +298,21 @@ async def test_a_summary_stored_under_a_binary_id_is_found_and_marked_as_unrevie
     assert (body["test_run_id"], body["executive_summary"], body["anomaly_count"]) == (
         str(run.id), "Two checks fail.", 2)
     assert body["requires_human_review"] is True and response.headers["X-TestLookup-AI-Generated"] == "true"
+
+
+async def test_a_run_no_model_has_summarised_answers_with_the_counted_summary(
+    client, sessions, team, summaries, monkeypatch,
+):
+    """The usual case before an analysis. A lookup under a native UUID made every such run a 500."""
+    accept_str_uuids(monkeypatch)
+    run = await _run(sessions, team.ours)
+
+    response = await client.get(f"{AGENTS}/runs/{run.id}/summary", headers=auth(team.viewer))
+
+    assert response.status_code == 200, response.text
+    assert response.json()["test_run_id"] == str(run.id) and response.json()["executive_summary"]
+    assert response.json()["requires_human_review"] is False
+    assert response.headers["X-TestLookup-AI-Generated"] == "false"
 
 
 async def test_a_run_with_neither_a_summary_nor_results_is_a_404(client, team, summaries, monkeypatch):

@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.agents import base, ingestion_agent
 from app.agents.ingestion_agent import IngestionAgent
@@ -58,6 +59,24 @@ async def test_failed_and_broken_tests_of_this_run_go_to_the_later_stages(db):
     assert out["ingestion_enriched"] is True and out["errors"] == []
     row = await stage(db)
     assert (row.status, row.result_data) == ("completed", {"total_tests": 3, "failed_count": 2})
+
+
+async def test_the_failures_are_read_in_one_order_whatever_order_the_database_returns(db):
+    """A capped analysis takes the first ones, so a second read of the run has to give the same first ones."""
+    early, late = uuid.UUID(int=99 << 98), uuid.UUID(int=1 << 98)
+    async with db() as session:
+        for case_id, minute in ((late, 9), (early, 1)):
+            session.add(TestCase(id=case_id, test_run_id=OTHER_RUN, test_name="t", status="FAILED",
+                                 test_fingerprint=str(case_id)[:32], created_at=datetime(2026, 5, 1, 12, minute)))
+        await session.execute(update(TestCase).where(TestCase.id == ELSEWHERE).values(created_at=datetime(2026, 5, 1, 12, 5)))
+        same_minute = uuid.UUID(int=16 << 98)
+        session.add(TestCase(id=same_minute, test_run_id=OTHER_RUN, test_name="t", status="BROKEN",
+                             test_fingerprint="same-minute", created_at=datetime(2026, 5, 1, 12, 5)))
+        await session.commit()
+
+    out = await run(OTHER_RUN)
+
+    assert out["failed_test_ids"] == [str(early), str(same_minute), str(ELSEWHERE), str(late)]
 
 
 async def test_a_configured_subset_narrows_the_tests_not_the_run_fingerprint(db):

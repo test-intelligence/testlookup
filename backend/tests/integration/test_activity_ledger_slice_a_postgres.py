@@ -248,6 +248,7 @@ async def test_a_live_session_records_start_and_finalize(world, monkeypatch):
     import app.services.cache_service as cache
 
     monkeypatch.setattr(stream_service, "create_session", _create)
+    monkeypatch.setattr(stream_service, "register_opened_session", _noop)
     monkeypatch.setattr(stream_service, "close_session", _close)
     monkeypatch.setattr(stream_service, "finalize_closed_session_redis", _noop)
     monkeypatch.setattr(cache, "bump_analytics_epoch", _noop)
