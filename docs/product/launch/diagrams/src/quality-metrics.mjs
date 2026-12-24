@@ -43,8 +43,8 @@ d.box(814, FY, 346, FH, 'A failure is failed or broken', [
 const CY = 418, CH = 124;
 d.box(40, CY, 733, CH, 'Pass rate = passed ÷ (passed + failed + broken)', [
   '105 ÷ (105 + 6 + 3) = 92.1%. Skipped results are left out: they are neither a pass nor a fail.',
-  'Counted per execution on Home, Runs, Trends, Coverage and Explorer. A window is the sum of its runs,',
-  'so a small run cannot pull the figure down as much as a large one.',
+  'Counted per execution on Home, each row on Runs, Trends, Coverage and Explorer.',
+  'A window is the sum of its runs, so a small run weighs less than a large one.',
 ], { tone: 'blue', titleSize: 17 });
 d.box(814, CY, 346, CH, 'Suites list: the latest result', [
   'Each test counts once, by its latest result.',
