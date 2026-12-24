@@ -1,0 +1,73 @@
+# Feature inventory
+
+[Launch content](../README.md)
+
+The fact base for the launch content. Every guide, blog post and piece of marketing copy in this folder is checked against these five files, and the files were checked against the code, not against the website or the older narrative pages.
+
+- **Checked against:** `main` at commit `ff9f251` (`VERSION` 0.1.1 plus the Unreleased section of the changelog), on 24 December 2026.
+- **How:** each file was written by reading source code, with a repository path and line for each claim. Nothing in these five files was run. The getting started guides were then walked on a running instance of the same commit.
+- **Each file ends with** "Doc/code disagreements and things not to claim". Read that section before writing about its subject.
+
+| File | Covers |
+|---|---|
+| [01 Getting results in, and the clients](01-ingestion-clients.md) | Report formats, REST ingest, upload receipts, UI upload, live streaming, reporter SDKs, the CLI, CI context, API authentication, the MCP server, first-run install paths |
+| [02 Analytics and reports](02-analytics-reports.md) | Navigation, Home dashboard, Runs, Run compare, Suites, Live, Trends, Explorer, Coverage, Search, Failures, Inbox, metrics, reports and exports, Value metrics, notifications |
+| [03 Flaky tests and releases](03-flaky-release.md) | Flaky detection and scores, quarantine, `ci-verdict`, the Fixer, releases and phases, the per-run recommendation, the release gate, gate policies, overrides, compliance packs |
+| [04 AI analysis and agents](04-ai-agents.md) | Analysis modes and fallback, the confidence gate, corrections, LLM providers, offline mode, the agent workflows, Ask AI, AI agent identities, knowledge sources and generated test cases, AI evaluation |
+| [05 Test management, administration and deployment](05-testmgmt-admin-deploy.md) | Observed and authored test cases, review lifecycle, traceability, ownership, defects and Jira, integrations, roles and permissions, SSO, SCIM, MFA, retention, backup, deployment modes, release verification |
+
+## Core use cases
+
+The use cases the launch content is organised around, with where each is described.
+
+| Use case | What a user does | Inventory |
+|---|---|---|
+| Collect results from every pipeline | Upload report files (11 formats, auto-detected), post a JSON batch, or stream live from a reporter SDK; follow the upload receipt | 01 §1–8 |
+| See quality over time | Home dashboard, Runs, Suites, Trends, Explorer, Search | 02 §2–11 |
+| Find out why tests failed | Failures grouped by error and classified into six stored categories; analysis by rules, the ML classifier and an optional language model; corrections that are reused | 02 §12, 04 §1, §9 |
+| Deal with flaky tests | Flaky tests page, scores, quarantine with a QA lead's approval, CI that fails only on real failures | 03 Part A |
+| Track a release and decide Go or No-Go | Releases and phases, evidence, the release gate, the per-run recommendation, gate policies, decision history for runs | 03 Part B |
+| Manage test cases | Observed tests from runs and authored cases with a review lifecycle, import, bulk edit, test plans with manual results, typed requirement keys | 05 §1 |
+| Report and share | Summary report (PDF, Excel), run PDF, evidence ZIP, digests, chart export, Value metrics | 02 §15–17 |
+| Use AI on your terms | No model needed for rules and ML; a local model by default; eight provider values; offline mode on by default | 04 §2 |
+| Automate with agents and assistants | Agent workflows, Ask AI, AI agent identities, the MCP server with approved writes | 04 §3–5, 01 §13 |
+| Run it yourself | Compose, Kubernetes, OpenShift, managed clouds, air-gapped; roles, SSO, retention, backup | 05 §4–6 |
+
+## Claims checklist
+
+Short version of the "things not to claim" sections. A piece of launch content that says any of these is wrong today.
+
+**Results and clients**
+- The CLI, SDKs and MCP server are not on PyPI, npm, Maven Central or an MCP registry. A deployment serves the CLI wheel and SDK downloads; otherwise install from a clone.
+- There is no general GitHub Action and no Jenkins plugin. Jenkins, GitHub Actions and GitLab pipelines upload results with the CLI or `curl`.
+- GitHub checks, pull request comments, GitLab notes and statuses post nothing while `AI_OFFLINE_MODE=true`, which is the default.
+- The MCP server does not accept API keys, and its `create_defect` tool only previews. Twelve MCP write tools need approval in the browser with a fresh MFA code.
+
+**Analytics and reports**
+- There is no code coverage. "Coverage" means which tests ran.
+- There is no requirements traceability matrix: only typed requirement keys on test cases, behind a flag.
+- Failure groups on the Failures page come from the normalised first error line, not from a model.
+- Stored failure categories are six: `PRODUCT_BUG`, `INFRASTRUCTURE`, `TEST_DATA`, `AUTOMATION_DEFECT`, `FLAKY`, `UNKNOWN`.
+- Share links exist only on the Release gate page. Email needs SMTP, which is off by default.
+- Value metrics is an estimate from default minutes per task. It is not a measured saving and has no currency figure.
+
+**Flaky tests and releases**
+- A release or phase verdict is `GO`, `NO_GO` or `NOT_EVALUATED`. `CONDITIONAL_GO` exists only for a run.
+- The release gate uses a fixed rule, not the gate policy, and cannot be overridden. Gate policies drive the per-run recommendation, and only an administrator can change them.
+- The "council" is a deterministic service that assembles a run's decision inputs. It is not a group of agents voting.
+- Quarantine always needs a QA lead's approval.
+- The Fixer is disabled by default, has `shadow` and `suggest` modes only, and generates nothing in offline mode.
+- A compliance pack is a signed bundle of evidence for one run. The product holds no SOC 2, GDPR or HIPAA certification.
+
+**AI**
+- No tracked file states a measured accuracy figure. Do not quote one.
+- In `auto` mode the order is ML classifier, then language model, then rules.
+- The provider values are `ollama`, `lmstudio`, `localai`, `vllm`, `openai`, `gemini`, `anthropic` and `openrouter`. There is no Azure value and no generic OpenAI-compatible value.
+- Human approval of AI output is not mandatory by default: the review gate records, and blocks only when an administrator enforces it.
+- Ask AI needs a language model. Knowledge sources are registered through the API, and the flags behind them are off by default.
+
+**Test management and administration**
+- There are no test cycles, per-step manual results or UAT features. Manual results exist on test plan items.
+- Jira one-click issues need Jira Cloud and offline mode off. Automatic defect promotion is off on every install.
+- SSO, SCIM, required MFA, retention and audit sealing are off until an administrator turns them on.
+- Images are published for linux/amd64. Release verification uses `gh attestation verify` and needs release 0.1.1 or later.
