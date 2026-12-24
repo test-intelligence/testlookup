@@ -25,6 +25,7 @@ from app.services.flaky_classifier_calibration import CalibrationResult
 from app.services.flaky_score_service import FlakinessScore
 from app.services.flaky_screening_service import ScreeningCandidate
 from app.worker import tasks
+from tests.session_factory_fakes import use_sessions
 from tests.worker_task_fakes import LockRedis, TaskDb
 
 SEEN = datetime(2026, 11, 1, tzinfo=timezone.utc)
@@ -451,7 +452,7 @@ def test_the_stores_of_a_reset_project_are_purged_and_the_purge_is_audited(db, m
     assert (row.setting_key, row.action) == ("project_reset.stores", "purge")
     assert row.changed_fields == {"project_id": str(pid), "runs": 2, "objects": 9, "vectors": 4}
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", _no_database)
+    use_sessions(monkeypatch, _no_database)
     assert tasks.purge_reset_run_stores.run(str(pid), ["r1", "r2"], ["uploads/r1/"])["objects"] == 9
 
 

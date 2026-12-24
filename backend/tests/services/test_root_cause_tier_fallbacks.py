@@ -22,6 +22,7 @@ from app.services.agent_config_service import default_config
 from app.services.rules_engine import RulesEngine
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 PROJECT = uuid.UUID("5f0c2a51-0000-4000-8000-000000000002")
 FAILURE = {"test_case_id": "tc-1", "test_name": "test_total", "error_message": "Connection refused by payments-db"}
@@ -35,7 +36,7 @@ def nothing_outside(monkeypatch):
 
     monkeypatch.setattr("app.db.redis_client.get_redis", refuse)
     monkeypatch.setattr("app.db.mongo.get_mongo_db", refuse)
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", refuse)
+    use_sessions(monkeypatch, refuse)
 
 
 def settings_for_root_cause(**model) -> ResolvedAgentConfig:

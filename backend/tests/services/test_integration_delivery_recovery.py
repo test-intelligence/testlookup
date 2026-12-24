@@ -33,12 +33,13 @@ from app.services import (
     webhook_service,
 )
 from tests.integration_world_fakes import T0, Wire, add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 
 @pytest.fixture
 async def maker(monkeypatch):
     async with open_world() as sessions:
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         for module in (webhook_service, supersession):
             monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
         yield sessions

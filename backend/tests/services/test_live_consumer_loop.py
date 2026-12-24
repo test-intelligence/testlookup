@@ -12,6 +12,7 @@ import pytest
 from app.models.postgres import LaunchStatus, TestRun as RunRow
 from app.streams import DLQ_STREAM, LIVE_PROCESSOR_LEADER_KEY, MAX_DELIVERY_ATTEMPTS, live_consumer
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 ME = live_consumer._CONSUMER_NAME
 
@@ -292,7 +293,7 @@ def epochs(monkeypatch):
 @pytest.fixture
 async def maker(monkeypatch, epochs):
     async with open_world() as sessions:
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         yield sessions
 
 

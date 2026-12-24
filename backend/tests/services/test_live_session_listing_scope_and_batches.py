@@ -32,6 +32,7 @@ from app.services.run_deletion_service import live_session_ids_for_run
 from app.streams.live_run_state import RedisLiveRunState
 from tests.agents.agent_sqlite import aware_datetimes, sqlite_sessions
 from tests.regression.test_live_protocol_cutover import _MemoryRedis
+from tests.session_factory_fakes import use_sessions
 
 HOUR = timedelta(hours=1)
 
@@ -221,7 +222,7 @@ def admitted(factory, fake_redis, monkeypatch):
 
     monkeypatch.setattr(stream_service, "get_redis", lambda: fake_redis)
     monkeypatch.setattr(stream_service, "_persist_event_batch", persist)
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", factory)
+    use_sessions(monkeypatch, factory)
     return batches
 
 
@@ -306,7 +307,7 @@ async def test_a_session_whose_start_time_cannot_be_read_counts_as_expired(admit
         async def __aexit__(self, *_exc):
             return False
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", Lookup)
+    use_sessions(monkeypatch, Lookup)
 
     with pytest.raises(HTTPException) as refused:
         await stream_service.ingest_event_batch(_batch(session_id), token)

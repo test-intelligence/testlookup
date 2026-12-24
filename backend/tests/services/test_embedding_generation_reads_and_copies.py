@@ -17,6 +17,7 @@ from app.services import embedding_function
 from app.services.embedding_function import DEFAULT_EMBEDDER, OPENAI_OFFLINE_REFUSED, EmbedderRefused, EmbedderSpec
 from app.services.embedding_index_state import DEFAULT_STATE, stage_state
 from tests.integration_world_fakes import open_world
+from tests.session_factory_fakes import use_sessions
 
 OLLAMA = cc.Generation("", EmbedderSpec("ollama", "nomic-embed-text"))
 OPENAI = cc.Generation("", EmbedderSpec("openai", "text-embedding-3-small"))
@@ -55,7 +56,7 @@ async def index(monkeypatch):
     monkeypatch.setattr("app.db.redis_client.get_redis", lambda: cache)
     cc.reset_generations_memo()
     async with open_world() as maker:
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", maker)
+        use_sessions(monkeypatch, maker)
 
         async def switch_to(generation):
             from app.models.postgres import AppSetting

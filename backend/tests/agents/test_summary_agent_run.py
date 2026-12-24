@@ -19,6 +19,7 @@ from app.models.llm_schemas import IncidentView
 from app.services.agent_config_resolver import ResolvedAgentConfig, ResolvedEndpoint
 from app.services.agent_config_service import default_config
 from app.services.step_llm_budget import StepLLMBudget
+from tests.session_factory_fakes import use_sessions
 
 RUN, PIPELINE, PROJECT = (str(uuid.UUID(int=n)) for n in (0x61, 0x62, 0x63))
 LAYERS = {"structured incident view": "incident", "evidence pack": "evidence", "action plan": "action"}
@@ -141,7 +142,7 @@ def stage(monkeypatch):
     monkeypatch.setattr(module, "get_mongo_db", lambda: {"run_summaries": Summaries()})
     monkeypatch.setattr("app.services.ai_history_service.record_run_summary_version", version)
     monkeypatch.setattr("app.services.tier_comparison_service.enqueue_shadow_pair", lambda **kw: box.pairs.append(kw))
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", session)
+    use_sessions(monkeypatch, session)
     monkeypatch.setattr("app.services.agent_memory_service.recall_similar", recall)
     monkeypatch.setattr("app.services.semantic_search.semantic_search", search)
 

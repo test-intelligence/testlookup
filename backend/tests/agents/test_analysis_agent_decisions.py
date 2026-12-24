@@ -15,12 +15,12 @@ import pytest
 from sqlalchemy import select, text, update
 
 from app.agents import analysis_agent as module
-from app.db import postgres
 from app.models import postgres as m
 from app.services.ml.classifier import MLClassifier
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.fakes import fake_ai_history_store as documents
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 REFUSED = "ConnectException: Connection refused: payments:8443"
 UNCLEAR = "the cart total is wrong"
@@ -100,8 +100,7 @@ async def stage(monkeypatch):
     monkeypatch.setattr("app.db.mongo.get_mongo_db", documents.FakeMongo)
     monkeypatch.setattr(documents._Cursor, "__aiter__", one_by_one, raising=False)
     async with open_world() as maker:
-        monkeypatch.setattr(postgres, "get_session_factory", lambda: maker)
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", postgres._session_factory_proxy)
+        use_sessions(monkeypatch, maker)
         here.maker, here.project, here.other = maker, await add_project(maker), await add_project(maker, "Other")
         yield here
     module._METADATA_CACHE.clear()

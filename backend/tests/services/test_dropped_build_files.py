@@ -9,12 +9,12 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import select
 
-from app.db import postgres
 from app.models.postgres import TestCase as CaseRow
 from app.models.postgres import TestRun as RunRow
 from app.models.schemas import SentinelFile
 from app.services import ingestion
 from tests.integration_world_fakes import add_project, open_world
+from tests.session_factory_fakes import use_sessions
 
 PREFIX = "shop/runs/101/"
 A, B, XML = "allure/a-result.json", "allure/b-result.json", "testng/results.xml"
@@ -47,8 +47,7 @@ async def drop(monkeypatch):
                         "services.feature_flags.is_enabled"):
         monkeypatch.setattr(f"app.{needs_redis}", AsyncMock(return_value=False))
     async with open_world() as sessions:
-        monkeypatch.setattr(postgres, "get_session_factory", lambda: sessions)
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", postgres._session_factory_proxy, raising=False)
+        use_sessions(monkeypatch, sessions)
         project = await add_project(sessions)
 
         async def take_in(dropped: dict[str, bytes | None]) -> tuple[RunRow, set[str]]:

@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.worker.tasks as worker_tasks
 from app.core.config import settings
-from app.db import postgres
 from app.models.postgres import (
     AccessAuditLog,
     AgentPipelineRun,
@@ -32,6 +31,7 @@ from app.models.postgres import (
 from app.services import release_decision_webhook
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
+from tests.session_factory_fakes import use_sessions
 
 GO = {"override_recommendation": "GO", "reason": "Known environment outage."}
 
@@ -73,7 +73,7 @@ async def ledger():
 async def client(sessions, ledger, monkeypatch, fake_redis, announced):
     monkeypatch.setattr(settings, "RELEASE_OVERRIDE_REQUIRED_APPROVALS", 0)
     async with running_app(sessions, monkeypatch, fake_redis) as ac:
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", ledger)
+        use_sessions(monkeypatch, ledger)
         yield ac
 
 

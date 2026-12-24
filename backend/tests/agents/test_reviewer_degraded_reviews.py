@@ -28,6 +28,7 @@ from app.services.pipeline_budget_service import reset_pipeline_budget_context, 
 from tests.agents.agent_sqlite import accept_str_uuids, sqlite_sessions
 from tests.agents.test_reviewer_model_supervisor import _payload, _resolved
 from tests.agents.test_workflow_frozen_definition_runs import world  # noqa: F401
+from tests.session_factory_fakes import use_sessions
 
 PROJECT = uuid.UUID(int=0xA1)
 REVIEWER = "agent.reviewer.v1"
@@ -68,7 +69,7 @@ async def desk(monkeypatch):
     for name in ("mark_stage_running", "mark_stage_done"):
         monkeypatch.setattr(box.agent, name, nothing)
     async with sqlite_sessions(m.AgentPipelineRun, m.ReviewRequest) as sessions:
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
 
         async def pipeline(settings: Any = None, agent_id: str = REVIEWER) -> str:
             """A run whose row holds the reviewer's settings as they were when it started."""
@@ -131,7 +132,7 @@ async def test_without_readable_settings_the_fixed_checks_still_decide(trouble, 
         def unreachable() -> Any:
             raise ConnectionError("connection refused")
 
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", unreachable)
+        use_sessions(monkeypatch, unreachable)
     invented = _payload()
     invented["reviewed_steps"][0]["output"]["analyses"]["tc-1"]["test_case_id"] = "tc-404"
     assert outcome(await desk.review(**changes)) == ("pass", "continue")

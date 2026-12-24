@@ -17,6 +17,7 @@ from app.agents import log_intelligence_agent as module
 from app.models import postgres as m
 from app.services import prometheus_vocab as pv
 from tests.agents.agent_sqlite import aware_datetimes, sqlite_sessions
+from tests.session_factory_fakes import use_sessions
 
 NOON = datetime(2026, 5, 1, 12, tzinfo=timezone.utc)
 RUN, OTHER_RUN = uuid.UUID(int=0xB1), uuid.UUID(int=0xB2)
@@ -50,7 +51,7 @@ async def desk(monkeypatch):
     for name in ("mark_stage_running", "mark_stage_done", "log_decision"):
         monkeypatch.setattr(box.agent, name, quiet)
     async with sqlite_sessions(m.TestCase) as sessions:
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
 
         async def failure(number: int, service: str | None, minutes: int | None = 0, *, run: uuid.UUID = RUN) -> str:
             row = m.TestCase(
@@ -128,7 +129,7 @@ async def test_nothing_is_asked_when_no_failure_of_this_run_names_a_service(why,
         def unreachable() -> Any:
             raise ConnectionError("connection refused")
 
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", unreachable)
+        use_sessions(monkeypatch, unreachable)
     found = await desk.findings(failed, **state)
     assert desk.asked == [] and "evidence_refs" not in found
     assert found["metrics_summary"] == found["app_metrics"]["sentence"] == pv.OUTCOME_SENTENCES["no_context"]

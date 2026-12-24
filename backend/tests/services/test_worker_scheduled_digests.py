@@ -24,7 +24,8 @@ from app.models.postgres import (
 from app.models.postgres import TestCase as CaseRow
 from app.models.postgres import TestRun as RunRow
 from app.worker import tasks
-from tests.worker_session_fakes import WorkerDb
+from tests.session_factory_fakes import use_sessions
+from tests.worker_task_fakes import TaskDb
 
 TABLES = [
     "users", "projects", "project_members", "digest_subscriptions", "notification_logs", "notification_preferences",
@@ -36,7 +37,7 @@ FIGURES = {"project_name": "Shop", "total_runs": 12, "avg_pass_rate": 91.5, "is_
 
 @pytest.fixture
 def world(monkeypatch):
-    db = WorkerDb(TABLES, monkeypatch)
+    db = TaskDb(TABLES, monkeypatch)
     box = SimpleNamespace(db=db, project=db.project("shop"), mails=[], posts=[], built=[], retro=True, while_building=None)
 
     async def generate(_db: Any, project_id: Any, period: str = "weekly", **options: Any) -> dict[str, Any]:
@@ -255,7 +256,7 @@ def test_a_dispatch_that_cannot_read_the_subscriptions_fails_the_task(world, mon
     def unavailable() -> Any:
         raise ConnectionError("database is starting up")
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", unavailable)
+    use_sessions(monkeypatch, unavailable)
     assert isinstance(tasks.dispatch_scheduled_digests.apply().result, ConnectionError)
 
 

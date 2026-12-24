@@ -18,13 +18,14 @@ from app.models.postgres import AgentPipelineRun
 from app.services.pipeline_budget_service import reserve_stage_in_metadata
 from app.services.workflow_run_state import public_status
 from app.worker import tasks
-from tests.worker_session_fakes import WorkerDb
+from tests.session_factory_fakes import use_sessions
+from tests.worker_task_fakes import TaskDb
 
 
 @pytest.fixture
 def world(monkeypatch):
     """A database of pipeline runs and a broker that records (or refuses) each queued resume."""
-    db = WorkerDb(["agent_pipeline_runs"], monkeypatch)
+    db = TaskDb(["agent_pipeline_runs"], monkeypatch)
     box = SimpleNamespace(db=db, resumes=[], refuse=set(), investigator=None)
 
     async def investigations() -> dict[str, int]:
@@ -131,8 +132,7 @@ def test_a_sweep_that_cannot_commit_reports_it_and_leaves_every_run_for_the_next
 
     run = world.add()
     with monkeypatch.context() as broken:
-        broken.setattr("app.db.postgres.AsyncSessionLocal", async_sessionmaker(
-            world.db.engine, class_=CommitFails, expire_on_commit=False, autoflush=False))
+        use_sessions(broken, async_sessionmaker(world.db.engine, class_=CommitFails, expire_on_commit=False, autoflush=False))
         assert tasks.reap_stuck_agent_pipelines.run()["errors"] == 1
     row = world.rows()[run]
     assert (row.status, row.fencing_token, row.next_retry_at) == ("running", "old-holder", None)

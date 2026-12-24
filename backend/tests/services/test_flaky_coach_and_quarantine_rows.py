@@ -18,7 +18,6 @@ from sqlalchemy import JSON, Column, DateTime, MetaData, Table, UniqueConstraint
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from app.db import postgres as pg
 from app.models.postgres import (
     FlakyCoachResult,
     FlakyQuarantineRequest,
@@ -36,6 +35,7 @@ from app.services import flaky_quarantine_service as quarantine
 from app.services import test_health_coach_service as coach
 from app.services.ml import flaky_confidence as ml
 from app.services.ml import model_store
+from tests.session_factory_fakes import use_sessions
 
 MODELS = (
     FlakyCoachResult, FlakyQuarantineRequest, Project, ServiceOwnershipRule, SettingsAuditLog, User, CaseRow,
@@ -177,7 +177,7 @@ def test_the_model_line_says_how_sure_the_model_is(confidence, words):
 
 
 async def test_a_first_read_fills_the_cache_in_its_own_transaction(db, factory, monkeypatch):
-    monkeypatch.setattr(pg, "AsyncSessionLocal", factory)
+    use_sessions(monkeypatch, factory)
     project = await _project(db)
     await _history(db, project, "flake", "FPFPFP")
     await _history(db, await _project(db), "foreign", "FPFPFP")
@@ -193,7 +193,7 @@ async def test_a_first_read_fills_the_cache_in_its_own_transaction(db, factory, 
 
 
 async def test_a_failing_refresh_shows_an_empty_board_and_stores_nothing(db, factory, monkeypatch):
-    monkeypatch.setattr(pg, "AsyncSessionLocal", factory)
+    use_sessions(monkeypatch, factory)
 
     async def half_done(project_id, session, **_kw):
         session.add(FlakyCoachResult(id=uuid.uuid4(), project_id=project_id, test_fingerprint="half", test_name="h",
@@ -280,7 +280,7 @@ async def _request(db, project, fingerprint="fp", status="APPROVED", **kw) -> Fl
 
 
 async def test_each_decision_is_labelled_with_its_own_projects_history(db, factory, monkeypatch):
-    monkeypatch.setattr(pg, "AsyncSessionLocal", factory)
+    use_sessions(monkeypatch, factory)
     flaky, stable, opted_out = await _project(db), await _project(db), await _project(
         db, exclude_from_model_training=True)
     await _history(db, flaky, "fp", "FPFP")
@@ -302,7 +302,7 @@ async def test_a_database_failure_trains_on_nothing(monkeypatch):
     def refuse():
         raise ConnectionError("no database")
 
-    monkeypatch.setattr(pg, "AsyncSessionLocal", refuse)
+    use_sessions(monkeypatch, refuse)
     result = await ml.train_flaky_confidence_model()
     assert (result["status"], result["sample_count"]) == ("insufficient_data", 0)
 
@@ -433,7 +433,7 @@ async def test_an_empty_or_repeated_batch_is_invalid(db):
 
 
 async def test_a_published_batch_is_audited_per_test_and_announced(db, factory, monkeypatch):
-    monkeypatch.setattr(pg, "AsyncSessionLocal", factory)
+    use_sessions(monkeypatch, factory)
     bumped, announced = AsyncMock(), AsyncMock()
     monkeypatch.setattr(cache_service, "bump_analytics_epoch", bumped)
     monkeypatch.setattr(notification_transitions, "dispatch_quarantine_transitions", announced)

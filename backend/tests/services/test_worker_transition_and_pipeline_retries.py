@@ -16,8 +16,7 @@ from app.services.notification_transitions import TransitionOrderPending
 from app.services.workflow_run_state import public_status
 from app.worker import tasks
 from tests.services.test_worker_ingest_failures import Fence
-from tests.worker_session_fakes import WorkerDb
-from tests.worker_task_fakes import LockRedis
+from tests.worker_task_fakes import LockRedis, TaskDb
 
 RUN, PROJECT = str(uuid.UUID(int=0x51)), str(uuid.UUID(int=0x52))
 
@@ -98,7 +97,7 @@ class BrokenRedis(LockRedis):
 
 @pytest.fixture
 def pipeline(monkeypatch):
-    db = WorkerDb(["agent_pipeline_runs"], monkeypatch)
+    db = TaskDb(["agent_pipeline_runs"], monkeypatch)
     box = SimpleNamespace(db=db, redis=BrokenRedis(), error=None, started=[], resumes=[], broker=None, activity=[])
 
     async def run(**kwargs: Any) -> dict[str, Any]:

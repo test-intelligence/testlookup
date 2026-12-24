@@ -16,7 +16,6 @@ from sqlalchemy import select
 
 from app.agents import workflow as wf
 from app.agents.base import BaseAgent
-from app.db import postgres as pg
 from app.models.postgres import AgentConfig, AgentInvocation, AgentPipelineRun, AgentStageResult
 from app.services import workflow_definition_service as definitions
 from app.services.agent_config_resolver import freeze_for_invocation, resolve
@@ -25,6 +24,7 @@ from app.services.inline_invocation import prepare
 from app.services.llm_cost_budget import CapDecision
 from tests.agents.agent_sqlite import EventLog, accept_str_uuids, one_at_a_time
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 MODE = {"requested": "rules", "resolved": "rules", "resolution_reason": "configured"}
 RUN = {"offline": wf.run_offline_pipeline, "deep": wf.run_deep_pipeline}
@@ -46,8 +46,7 @@ async def world(monkeypatch):
             await raw.create_function("hashtextextended", 2, lambda _key, _seed: 0)
             await raw.create_function("pg_advisory_xact_lock", 1, lambda _key: None)
         one = one_at_a_time(sessions)
-        monkeypatch.setattr(pg, "get_session_factory", lambda: one)
-        monkeypatch.setattr(pg, "AsyncSessionLocal", pg._session_factory_proxy)
+        use_sessions(monkeypatch, one)
         project = await add_project(sessions)
         run = await add_run(sessions, project, {"ok": ("PASSED", None), "bad": ("FAILED", "boom")})
         box = SimpleNamespace(sessions=sessions, project=project, run=run, events=EventLog(), ran=[], states={},

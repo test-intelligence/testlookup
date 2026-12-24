@@ -24,6 +24,7 @@ from app.services import agent_memory_service, chroma_collections, run_intellige
 from app.services import defect_promotion_service as svc
 from tests.agents.agent_sqlite import accept_str_uuids
 from tests.integration_world_fakes import T0, add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 RELEASE = uuid.UUID(int=77)
 
@@ -366,7 +367,7 @@ async def test_a_sure_diagnosis_is_not_held_back_for_low_confidence(world, sure,
 
 async def test_the_runs_report_shows_a_proposal_with_a_confidence_of_at_most_100(world, monkeypatch):
     """A score from 0 to 100 was multiplied by 100."""
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", world.maker)
+    use_sessions(monkeypatch, world.maker)
     (saved,) = await run_intelligence_service._build_and_persist_defect_candidates(world.run, [{"cluster_id": "cl_1", "label": "x"}])
     async with world.maker() as db:
         (row,) = (await db.execute(select(DefectCandidate))).scalars().all()

@@ -17,6 +17,7 @@ from app.models.postgres import AgentConfig, AgentInvestigation
 from app.services import agent_config_service
 from app.services import agent_investigation_service as svc
 from tests.integration_world_fakes import add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 
 @pytest.fixture
@@ -32,7 +33,7 @@ async def world(monkeypatch):
                 raise ConnectionError("broker is down")
             queue.ids.append(investigation_id)
 
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", maker)
+        use_sessions(monkeypatch, maker)
         monkeypatch.setattr("app.worker.tasks.run_agent_investigation", SimpleNamespace(delay=delay))
         yield SimpleNamespace(maker=maker, project=project, run=run, queue=queue)
 
@@ -98,7 +99,7 @@ async def test_an_unknown_run_or_a_database_that_is_down_never_stops_the_caller(
     def down():
         raise ConnectionError("database is down")
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", down)
+    use_sessions(monkeypatch, down)
     assert await svc.maybe_auto_trigger(world.run, "auto:gate_no_go") is None
     assert (await rows(world), world.queue.ids) == ([], [])
 

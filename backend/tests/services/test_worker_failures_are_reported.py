@@ -22,13 +22,12 @@ from tests.services import test_worker_ingest_failures as uploads
 from tests.services.test_worker_ingest_failures import live, upload  # noqa: F401
 from tests.services.test_worker_run_followups import _keys, _precompute, suites  # noqa: F401
 from tests.test_drop_folder_watcher_sweep import PID, T0, _result, env  # noqa: F401
-from tests.worker_session_fakes import WorkerDb
-from tests.worker_task_fakes import LockRedis
+from tests.worker_task_fakes import LockRedis, TaskDb
 
 
 @pytest.fixture
 def db(monkeypatch):
-    database = WorkerDb(["projects", "app_settings", "test_runs", "test_cases", "run_tombstones", "knowledge_sources"], monkeypatch)
+    database = TaskDb(["projects", "app_settings", "test_runs", "test_cases", "run_tombstones", "knowledge_sources"], monkeypatch)
     yield database
     database.close()
 

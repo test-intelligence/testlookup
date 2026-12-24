@@ -14,6 +14,7 @@ import pytest
 
 from app.models.postgres import AppSetting, ManagedTestCase, TestCase, TestStrategy
 from app.worker import tasks
+from tests.session_factory_fakes import use_sessions
 from tests.worker_task_fakes import LockRedis, TaskDb
 
 
@@ -76,7 +77,7 @@ def test_live_analysis_still_runs_when_the_failure_text_cannot_be_read(classifie
     def refuse() -> Any:
         raise ConnectionError("database down")
 
-    monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", refuse)
+    use_sessions(monkeypatch, refuse)
     assert tasks.run_live_test_analysis.apply(args=[str(uuid.uuid4()), "t", "r", "p"]).successful()
     assert classifier.calls[0]["test_case"]["test_name"] == "t"
     assert not classifier.calls[0]["test_case"].get("error_message")

@@ -15,10 +15,10 @@ import pytest
 from sqlalchemy import select
 
 from app.agents import workflow as wf
-from app.db import postgres as pg
 from app.models.postgres import AgentInvocation, AgentPipelineRun, AgentStageResult
 from app.services.pipeline_lease import LeaseLost
 from tests.agents.agent_sqlite import EventLog, accept_str_uuids, sqlite_sessions
+from tests.session_factory_fakes import use_sessions
 
 STAGE = "summary"
 
@@ -35,7 +35,7 @@ async def db(monkeypatch, events):
     accept_str_uuids(monkeypatch)
     async with sqlite_sessions(AgentPipelineRun, AgentStageResult, AgentInvocation) as sessions:
         monkeypatch.setattr(wf, "AsyncSessionLocal", sessions)
-        monkeypatch.setattr(pg, "AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         yield sessions
 
 

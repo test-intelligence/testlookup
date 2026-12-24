@@ -23,7 +23,6 @@ from sqlalchemy import select
 from app.agents.decision_report_agent import build_decision_intelligence
 from app.agents.log_intelligence_agent import LogIntelligenceAgent
 from app.core.config import settings
-from app.db import postgres
 from app.models import postgres as m
 from app.models.schemas import SentinelFile
 from app.services import ingestion, secret_service
@@ -40,6 +39,7 @@ from app.tools.investigation_context import (
 from tests.agents.agent_sqlite import aware_datetimes, sqlite_sessions
 from tests.fakes.fake_integrations import FakeState, create_app
 from tests.integration_world_fakes import add_project, open_world
+from tests.session_factory_fakes import use_sessions
 
 FAILED_AT = datetime(2026, 10, 20, 10, 0)
 STAMP = "2026-10-20T10:00:00Z"
@@ -353,8 +353,7 @@ async def dropped(raw_results, monkeypatch):
                         "services.feature_flags.is_enabled"):
         monkeypatch.setattr(f"app.{needs_redis}", AsyncMock(return_value=False))
     async with open_world() as sessions:
-        monkeypatch.setattr(postgres, "get_session_factory", lambda: sessions)
-        monkeypatch.setattr(postgres, "AsyncSessionLocal", postgres._session_factory_proxy, raising=False)
+        use_sessions(monkeypatch, sessions)
         project = await add_project(sessions)
         await ingestion.process_sentinel(SentinelFile(project_id=str(project), build_number="101"), "drops/101/")
         async with sessions() as db:

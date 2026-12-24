@@ -21,6 +21,7 @@ from app.services import github_checks_service, resilience, secret_service
 from app.services import github_pr_comment_service as gh
 from app.services import gitlab_integration_service as gl
 from tests.integration_world_fakes import T0, Wire, add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 
 TOKEN = "stored-token-for-tests"
 REVIEWED = "Reviewed by Dana"
@@ -114,7 +115,7 @@ async def maker(monkeypatch):
     async with open_world() as sessions:
         for module in (gh, gl):
             monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
-        monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         yield sessions
 
 

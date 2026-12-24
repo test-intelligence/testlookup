@@ -16,8 +16,7 @@ import pytest
 from app.models.postgres import LiveSession
 from app.services import ai_history_service, suite_execution_service
 from app.worker import tasks
-from tests.worker_session_fakes import WorkerDb
-from tests.worker_task_fakes import LockRedis
+from tests.worker_task_fakes import LockRedis, TaskDb
 
 
 @pytest.fixture
@@ -37,7 +36,7 @@ def _ago(minutes: float) -> datetime:
 @pytest.fixture
 def close_stale(monkeypatch):
     """Sweeps one open session whose heartbeat reads ``heartbeat``; returns the status its row ends with."""
-    db = WorkerDb(["projects", "live_sessions"], monkeypatch)
+    db = TaskDb(["projects", "live_sessions"], monkeypatch)
 
     async def close(session: Any, session_id: str) -> uuid.UUID:
         row = await session.get(LiveSession, uuid.UUID(session_id))
@@ -97,7 +96,7 @@ MEMORY_CAP = suite_execution_service.BACKFILL_RSS_GROWTH_CAP_BYTES
 @pytest.fixture(params=["suite timing", "AI history"])
 def backfill(request, redis, monkeypatch):
     """One of the two backfills over ``RUNS``, two runs to a chunk."""
-    db = WorkerDb(["projects"], monkeypatch)
+    db = TaskDb(["projects"], monkeypatch)
     box = SimpleNamespace(done=[], memory=[], redis=redis)
 
     def chunk_of(kind: Any) -> Any:

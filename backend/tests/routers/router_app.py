@@ -42,6 +42,7 @@ from app.models.postgres import (
     User,
     UserRole,
 )
+from tests.session_factory_fakes import use_sessions
 
 #: What a signed-in request reads or writes whatever the route.
 CORE = (
@@ -162,7 +163,6 @@ async def running_app(sessions: Any, monkeypatch: Any, fake_redis: Any):
     """An HTTP client on the real app, reading and writing ``sessions``."""
     import app.db.redis_client as redis_client
     from app.core import deps, token_revocation
-    from app.db import postgres
     from app.main import app, limiter
     from app.services import auth_session_tokens
 
@@ -173,7 +173,7 @@ async def running_app(sessions: Any, monkeypatch: Any, fake_redis: Any):
         return datetime.now(timezone.utc)
 
     monkeypatch.setattr(redis_client, "get_redis", lambda: fake_redis)
-    monkeypatch.setattr(postgres, "AsyncSessionLocal", sessions)  # work done in a session of its own
+    use_sessions(monkeypatch, sessions)  # work done in a session of its own
     monkeypatch.setattr(deps, "invalidate_membership_cache", _uncached)
     monkeypatch.setattr(auth_session_tokens, "_database_issued_at", _issued_at)
     monkeypatch.setattr(token_revocation, "_durable_execute", _durable_store(sessions))

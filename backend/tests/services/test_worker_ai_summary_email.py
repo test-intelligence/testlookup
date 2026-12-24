@@ -17,7 +17,7 @@ from app.models.postgres import TestRun as RunRow
 from app.services.notification import manager
 from app.services.report_distribution_policy import REVIEW_PENDING_NOTICE
 from app.worker import tasks
-from tests.worker_session_fakes import WorkerDb
+from tests.worker_task_fakes import TaskDb
 
 AI_TEXT = "Checkout regressed because the payment stub timed out."
 PANEL = {"headline": "2 failures", "status_signal": "NO_GO", "risk_score": 81}
@@ -25,7 +25,7 @@ PANEL = {"headline": "2 failures", "status_signal": "NO_GO", "risk_score": 81}
 
 @pytest.fixture
 def world(monkeypatch):
-    db = WorkerDb(["users", "projects", "project_members", "test_runs", "notification_preferences", "digest_subscriptions",
+    db = TaskDb(["users", "projects", "project_members", "test_runs", "notification_preferences", "digest_subscriptions",
                  "notification_logs", "app_settings", "release_test_run_links"], monkeypatch)
     box = SimpleNamespace(db=db, project=db.project("shop"), run=uuid.uuid4(), summary=None)
 
