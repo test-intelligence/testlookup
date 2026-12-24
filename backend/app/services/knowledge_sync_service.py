@@ -246,8 +246,14 @@ async def run_sync(
             fetch_kwargs["project_id"] = source.project_id
         content = await connector.fetch_content(source.canonical_url, source.external_id, **fetch_kwargs)
 
-        # Check for unchanged content (skip if not initial sync)
-        if content.content_hash == previous_hash and trigger != "on_create":
+        from app.services.knowledge_chunking_service import chunk_and_index, must_index_again
+
+        # Check for unchanged content (skip if not initial sync, and if ChromaDB still has it)
+        if (
+            content.content_hash == previous_hash
+            and trigger != "on_create"
+            and not await must_index_again(db, source.id)
+        ):
             duration_ms = int((time.monotonic() - t_start) * 1000)
             source.sync_status = KnowledgeSyncStatus.SYNCED.value
             source.last_synced_at = datetime.now(timezone.utc)
@@ -286,9 +292,10 @@ async def run_sync(
         max_ver = max_ver_result.scalar() or 0
         sync_version = max_ver + 1
 
-        # Chunk and index
-        from app.services.knowledge_chunking_service import chunk_and_index
-        chunk_count = await chunk_and_index(db, source, content, sync_version)
+        # Chunk and index. When that fails, the savepoint leaves the chunks the
+        # source had on record, so that a later sync still finds them missing.
+        async with db.begin_nested():
+            chunk_count = await chunk_and_index(db, source, content, sync_version)
 
         duration_ms = int((time.monotonic() - t_start) * 1000)
         content_changed = content.content_hash != previous_hash
@@ -567,6 +574,38 @@ async def list_stale_sources(
     results.extend(result.scalars().all())
 
     return results
+
+
+async def list_sources_missing_vectors(db: AsyncSession) -> list[uuid.UUID]:
+    """Ids of the sources whose chunks ChromaDB has lost (for re-sync scheduling).
+
+    ``list_stale_sources`` goes by age, and an uploaded document is never
+    stale: after a restore nothing would sync one again. One chunk of each
+    source is looked up here; its sync looks up all of them. The source left
+    alone for longest comes first, so sources that keep failing do not hold up
+    the others. Empty when ChromaDB cannot be asked.
+    """
+    from app.services import chroma_collections
+    from app.services.knowledge_chunking_service import _get_or_create_knowledge_collection
+
+    stmt = (
+        select(KnowledgeSource.id, func.min(KnowledgeChunk.vector_id))
+        .join(KnowledgeChunk, KnowledgeChunk.source_id == KnowledgeSource.id)
+        .where(
+            KnowledgeChunk.is_active.is_(True),
+            KnowledgeSource.is_archived.is_(False),
+            KnowledgeSource.sync_status != KnowledgeSyncStatus.SYNCING.value,
+        )
+        .group_by(KnowledgeSource.id)
+        .order_by(KnowledgeSource.updated_at)
+    )
+    if settings.AI_OFFLINE_MODE:  # these are not fetched while it is on, see run_sync
+        stmt = stmt.where(KnowledgeSource.source_type.not_in(_EXTERNAL_FETCH_TYPES))
+    rows = (await db.execute(stmt)).all()
+    missing = await chroma_collections.missing_ids(
+        _get_or_create_knowledge_collection, [vector_id for _, vector_id in rows],
+    )
+    return [source_id for source_id, vector_id in rows if vector_id in (missing or ())]
 
 
 # -- Stuck-SYNCING reaper -----------------------------------------------------

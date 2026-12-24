@@ -536,7 +536,14 @@ Day-2 operations on Docker Compose are one command each — the scripts live in 
 
 ### Backup — `make backup`
 
-Produces **one timestamped archive** under `./backups/` (gitignored) containing a `pg_dump` of PostgreSQL, a `mongodump` of MongoDB, a tar of the object-storage data volume (the `minio` service), and a `manifest.json` recording the app version, git SHA and Alembic migration head. **The cache/queue broker (Valkey) and ChromaDB are excluded by design** — the broker holds queue entries that must not be replayed into a restored database (it also holds each user's recent searches, which are not carried over), and ChromaDB is not a copy of the database. After a restore, its test-result index is rebuilt from PostgreSQL by **Re-index now** on the Search page (one project at a time; or `POST /api/v1/search/reindex?full=true` as an administrator for all of them) — the hourly job only adds results newer than what it last indexed. Knowledge chunks and agent memory exist only in ChromaDB: they survive a restore only if ChromaDB's volume is kept (back that volume up separately if you depend on them).
+Produces **one timestamped archive** under `./backups/` (gitignored) containing a `pg_dump` of PostgreSQL, a `mongodump` of MongoDB, a tar of the object-storage data volume (the `minio` service), and a `manifest.json` recording the app version, git SHA and Alembic migration head. **The cache/queue broker (Valkey) and ChromaDB are excluded by design** — the broker holds queue entries that must not be replayed into a restored database (it also holds each user's recent searches, which are not carried over), and ChromaDB holds search indexes of data that is in the archive.
+
+What is in the archive is back as soon as the restore is done. What ChromaDB held is indexed again by scheduled jobs, so its volume needs no backup of its own:
+
+- **Test results** (search): the hourly job starts again from the oldest result and adds up to 5,000 a run (`SEARCH_INDEX_INCREMENTAL_LIMIT`). To have them sooner, press **Re-index now** on the Search page (one project at a time), or send `POST /api/v1/search/reindex?full=true` as an administrator for all of them. Do the same when only ChromaDB's volume was lost and nothing was restored: the hourly job then goes on from the last result it indexed.
+- **Knowledge sources**: every four hours, the sources whose chunks are missing are synced again, up to 50 a run (`KNOWLEDGE_RESYNC_BATCH_CAP`). To have one sooner, press the sync button beside it in the [source list](knowledge-base.md#registering-knowledge-sources). An uploaded document is read from the restored object storage. A Jira, Confluence or URL source is fetched again from where it is, so it stays missing while offline mode is on or its host cannot be reached.
+- **Agent memories** (similar past failures): the hourly maintenance run indexes the missing ones again. It checks 2,000 memories a run, so a large install needs several runs.
+- **The cache of AI analyses** starts empty and fills again as analyses run.
 
 ```bash
 make backup                      # → backups/testlookup-backup-<UTC>.tar.gz
@@ -552,7 +559,7 @@ The database dumps are transactionally consistent even while the stack is live. 
 make restore FILE=backups/testlookup-backup-<ts>.tar.gz
 ```
 
-Restore stops the app containers, replaces the PostgreSQL, MongoDB and object-storage data, flushes the broker, restarts the stack (the backend applies any pending migrations on boot), waits for readiness, runs the smoke check, and prints a verdict plus a post-restore checklist (ChromaDB reindexes itself within the hour; the checklist includes the command to trigger it immediately).
+Restore stops the app containers, replaces the PostgreSQL, MongoDB and object-storage data, flushes the broker, restarts the stack (the backend applies any pending migrations on boot), waits for readiness, runs the smoke check, and prints a verdict plus a post-restore checklist. The checklist includes the command that indexes all test results again at once; [Backup](#backup--make-backup) lists what else comes back by itself, and when.
 
 **The migration-safety gate:** restore *refuses to run* when the deployed code's migration head is **newer** than the backup's, and when the backup's head is unknown to the deployed code (a backup from a newer version — upgrade first). Both refusals explain themselves and can be overridden with `FORCE=1` when the rollback is intentional:
 
