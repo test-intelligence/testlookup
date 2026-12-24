@@ -318,6 +318,10 @@ def _reserve_budget_ledger(
 
     if stop_reason is not None:
         _append_reason(next_spend, stop_reason)
+        # A lease charged above stays charged once: its receipt has to leave the
+        # open ones here too, or the next request charges it again.
+        _recompute_reserved(next_spend, reservations)
+        next_spend["completed_reservations"] = completed
         return BudgetReservation(
             reservation_id=reservation_id,
             allowed=False,

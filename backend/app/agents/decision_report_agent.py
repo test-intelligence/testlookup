@@ -14,6 +14,7 @@ from typing import Any
 import structlog
 
 from app.agents.base import BaseAgent
+from app.core.pass_rate import failing_count
 from app.models.agent_contracts import (
     DecisionClaimV1,
     DecisionReportAgentOutput,
@@ -147,7 +148,7 @@ def _build_typed_claims(
         claims.append(DecisionClaimV1(
             claim_id="fact.metrics.test_outcome",
             kind="fact",
-            text=f"{int(failed)} of {int(total)} tests failed.",
+            text=f"{failing_count(metrics)} of {int(total)} tests failed.",
             confidence=1.0,
             confidence_basis="deterministic_run_metrics",
             # The metric snapshot IS the evidence for a metric claim.

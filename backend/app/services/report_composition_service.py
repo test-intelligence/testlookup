@@ -124,6 +124,7 @@ class ReportData:
     passed_tests: int
     failed_tests: int
     skipped_tests: int
+    broken_tests: int = 0
 
     # Sections (populated based on layout)
     executive_summary: str = ""
@@ -215,6 +216,7 @@ async def compose_report(
         passed_tests=int(_first_number(run_data.get("passed_tests"), run.passed_tests if run else None) or 0),
         failed_tests=int(_first_number(run_data.get("failed_tests"), run.failed_tests if run else None) or 0),
         skipped_tests=int(_first_number(run_data.get("skipped_tests"), run.skipped_tests if run else None) or 0),
+        broken_tests=int(_first_number(run_data.get("broken_tests"), run.broken_tests if run else None) or 0),
     )
 
     # ── Extract structured summary ──────────────────────────────────────

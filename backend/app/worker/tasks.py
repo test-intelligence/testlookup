@@ -2334,6 +2334,7 @@ def dispatch_run_notifications(
     failed_tests: int,
     project_name: str,
     dashboard_url: str = "",
+    broken_tests: int = 0,
 ):
     """Background task: fan-out run-completion notifications to all subscribed users.
 
@@ -2359,6 +2360,7 @@ def dispatch_run_notifications(
             pass_rate=pass_rate,
             total_tests=total_tests,
             failed_tests=failed_tests,
+            broken_tests=broken_tests,
             project_name=project_name,
             dashboard_url=dashboard_url,
             delivery_scope=(
@@ -3966,6 +3968,8 @@ def dispatch_ai_summary_email(
         _pass_rate = float(run.pass_rate or 0) if run else 0.0
         _total_tests = int(run.total_tests or 0) if run else 0
         _failed_tests = int(run.failed_tests or 0) if run else 0
+        # A run fails on its broken tests too; "Failed Only" readers want those runs.
+        _broken_tests = int(run.broken_tests or 0) if run else 0
 
         # E8.4: the AI summary goes out once here -- to preference subscribers
         # and to event-driven digests -- so it is gated once, before both. A
@@ -4031,6 +4035,9 @@ def dispatch_ai_summary_email(
             pass_rate=_pass_rate,
             total_tests=_total_tests,
             failed_tests=_failed_tests,
+            broken_tests=_broken_tests,
+            passed_tests=int(run.passed_tests or 0),
+            skipped_tests=int(run.skipped_tests or 0),
             dashboard_url=f"{settings.public_base_url}/runs/{test_run_id}/intelligence",
             delivery_scope=f"{delivery_scope}:preferences",
             original_executive_summary=(
@@ -4095,7 +4102,7 @@ def dispatch_ai_summary_email(
                 ):
                     continue
                 # Trigger filter: failed_only skips all-green runs
-                if sub.trigger_filter == "failed_only" and _failed_tests == 0:
+                if sub.trigger_filter == "failed_only" and _failed_tests + _broken_tests == 0:
                     continue
                 if sub.trigger_filter == "degraded_only" and _pass_rate >= 90:
                     continue
@@ -4133,6 +4140,7 @@ def dispatch_ai_summary_email(
                             "pass_rate": _pass_rate,
                             "total_tests": _total_tests,
                             "failed_tests": _failed_tests,
+                            **({"broken_tests": _broken_tests} if _broken_tests else {}),
                             "dashboard_url": f"{settings.public_base_url}/runs/{test_run_id}/intelligence",
                             "executive_panel": executive_panel,
                             **(

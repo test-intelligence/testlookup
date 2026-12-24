@@ -585,7 +585,8 @@ class TestOnDemandVariantFromPostgres:
                     branch="release/2026.12",
                     status="FAILED",
                     total_tests=120,
-                    failed_tests=3,
+                    failed_tests=2,
+                    broken_tests=1,
                     passed_tests=117,
                     pass_rate=97.5,
                 )
@@ -653,7 +654,8 @@ class TestOnDemandVariantFromPostgres:
             "build_number": "142",
             "branch": "release/2026.12",
             "total_tests": 120,
-            "failed_tests": 3,
+            "failed_tests": 2,
+            "broken_tests": 1,
             "pass_rate": 97.5,
         }
         # The real analysis wins; the Mongo cause/trace fallbacks are not mixed in.

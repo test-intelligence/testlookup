@@ -849,16 +849,22 @@ async def get_run_mode_summary(
     For developer/manager modes: checks mode_variants cache in MongoDB.
     If not cached, assembles context from stored layers and renders on-demand, then caches.
 
-    Falls back to a deterministic summary from PostgreSQL when MongoDB has no document.
+    Falls back to a deterministic summary from PostgreSQL when MongoDB has no document
+    or cannot be read.
     """
     valid_modes = {"developer", "manager", "executive"}
     if mode not in valid_modes:
         mode = "executive"
 
-    # Try MongoDB first
-    summary_doc = await mongo_db[Collections.RUN_SUMMARIES].find_one(
-        {"test_run_id": str(run_id)}
-    )
+    # Try MongoDB first. The fallback below needs PostgreSQL only, so a document
+    # store that is down costs the written summary and not the whole answer.
+    summary_doc = None
+    try:
+        summary_doc = await mongo_db[Collections.RUN_SUMMARIES].find_one(
+            {"test_run_id": str(run_id)}
+        )
+    except Exception as exc:  # noqa: BLE001 - as in get_run_intelligence
+        logger.warning("Failed to fetch summary from MongoDB: %s", exc)
 
     if summary_doc:
         summary_doc.pop("_id", None)
@@ -1018,6 +1024,7 @@ async def _generate_and_cache_mode_variant(
                     "branch": run.branch or "unknown",
                     "total_tests": run.total_tests or 0,
                     "failed_tests": run.failed_tests or 0,
+                    "broken_tests": run.broken_tests or 0,
                     "pass_rate": run.pass_rate or 0.0,
                 }
         except Exception as exc:

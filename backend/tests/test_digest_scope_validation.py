@@ -400,6 +400,7 @@ def _drive_loop(monkeypatch, subs, links=()):
         link_reads=0,
         run=SimpleNamespace(
             id=run_id, project_id=P, pass_rate=50.0, total_tests=10, failed_tests=5,
+            broken_tests=0, passed_tests=5, skipped_tests=0,
             primary_suite_name="checkout", primary_release_id=R2.id,
         ),
     )

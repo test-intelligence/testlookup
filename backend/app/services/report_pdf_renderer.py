@@ -116,17 +116,17 @@ def render_report_pdf(report: Any) -> bytes:
     story.append(Spacer(1, 4 * mm))
 
     # ── Test Summary ────────────────────────────────────────────────────
-    summary_data = [
-        ["Pass Rate", "Total", "Passed", "Failed", "Skipped"],
-        [
-            f"{_float(report.pass_rate):.1f}%",
-            str(report.total_tests),
-            str(report.passed_tests),
-            str(report.failed_tests),
-            str(report.skipped_tests),
-        ],
+    # A broken test is neither passed, failed nor skipped: without it the counts do not add up.
+    counts = [
+        ("Total", report.total_tests), ("Passed", report.passed_tests), ("Failed", report.failed_tests),
+        *([("Broken", report.broken_tests)] if report.broken_tests else []),
+        ("Skipped", report.skipped_tests),
     ]
-    tbl = Table(summary_data, colWidths=[80, 60, 60, 60, 60])
+    summary_data = [
+        ["Pass Rate", *(label for label, _count in counts)],
+        [f"{_float(report.pass_rate):.1f}%", *(str(count) for _label, count in counts)],
+    ]
+    tbl = Table(summary_data, colWidths=[80, *([60] * len(counts))])
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(_HEADER_BG)),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -167,8 +167,8 @@ def render_report_pdf(report: Any) -> bytes:
     if report.executive_panel:
         panel = report.executive_panel
         headline = _safe(panel.get("headline", ""), 200)
-        signal = _safe(panel.get("status_signal", "N/A"), 100).replace("_", " ")
-        story.append(Paragraph(f"{headline} — <b>{signal}</b>", h2_style))
+        signal = _safe(panel.get("status_signal"), 100).replace("_", " ")
+        story.append(Paragraph(f"{headline} — <b>{signal}</b>" if signal else headline, h2_style))
 
         # Key takeaways
         for t in panel.get("key_takeaways", []):
