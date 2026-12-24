@@ -82,10 +82,12 @@ LIVE_CLIENT_JOURNEYS = {
     "test_description_becomes_a_draft_without_the_documents_feature": "TL-TCM-007",
     "test_generation_refuses_plainly_and_keeps_stored_drafts_through_model_and_index_faults": "TL-TCM-008",
     "test_generation_logs_hold_no_pasted_text_prompt_or_evidence": "TL-TCM-009",
+    "test_stored_records_read_the_same_after_a_pause": "TL-TCM-010",
     "test_project_memberships": "TL-ROLE-001",
     "test_jenkins_upload_receipt_replay": "TL-CLI-004",
     "test_factory_shadow_advisory_receipt": "TL-CLI-006",
     "test_revoked_jenkins_writer_preserves_accepted_receipt": "TL-CLI-005",
+    "test_paused_upload_is_read_resumed_and_replayed_by_others": "TL-CLI-007",
     "test_jenkins_release_advisory_evidence": "TL-GATE-003",
     "test_jenkins_receipt_to_release_evidence": "TL-GATE-004",
     "test_release_evidence_counts_follow_the_report_the_rows_and_the_decision": "TL-GATE-005",
@@ -94,6 +96,8 @@ LIVE_CLIENT_JOURNEYS = {
     "test_triage_evidence_scoped_without_inference": "TL-AI-002",
     "test_triage_evidence_grades_history_and_rechecks_access": "TL-AI-003",
     "test_feedback_budget_cancel_and_retry_keep_their_records": "TL-AI-004",
+    "test_a_member_of_one_project_is_answered_there_and_refused_in_its_namesake": "TL-ROLE-004",
+    "test_a_lost_upload_response_is_found_again_under_the_same_key": "TL-CLI-008",
 }
 
 

@@ -362,6 +362,7 @@ jobs:
           e2e-runner/test_release_image_copies_spec_imports.py e2e-runner/test_worker_barrier.py
           e2e-runner/test_fixture_server.py e2e-runner/test_runner_settle.py
           e2e-runner/test_source_sync.py e2e-runner/test_key_scopes.py
+          e2e-runner/test_lost_response.py
           e2e-runner/test_run_listing.py
       - name: Build the reporter loaded by the Playwright fixture config
         working-directory: client/js
@@ -1303,6 +1304,7 @@ jobs:
           tests/integration/test_quarantine_policy_postgres.py
           tests/integration/test_migration_0222_postgres.py
           tests/integration/test_test_case_lifecycle_review_postgres.py
+          tests/integration/test_review_decisions_need_the_project_role_postgres.py
           tests/integration/test_test_case_editing_postgres.py
           tests/integration/test_plan_counts_follow_the_change_postgres.py
           tests/integration/test_retired_cases_postgres.py
@@ -1410,6 +1412,7 @@ jobs:
           tests/integration/test_perf_runs_statement_counts_postgres.py
           tests/integration/test_perf_search_count_shortcut_postgres.py
           tests/integration/test_perf_same_build_concurrent_ingest_postgres.py
+          tests/integration/test_model_claims_fall_back_to_facts_postgres.py
           tests/integration/test_pilot_route_authorization_record_postgres.py
 
       - name: Validate Compose queue delivery evidence
