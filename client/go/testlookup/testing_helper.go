@@ -74,7 +74,6 @@ func NewTestReporter(session *Session, suiteName string) *TestReporter {
 // after the test body returns.
 func (tr *TestReporter) RecordTest(t testing.TB, testName string, start time.Time) {
 	t.Helper()
-	durationMs := time.Since(start).Milliseconds()
 
 	status := Passed
 	var errMsg string
@@ -87,7 +86,11 @@ func (tr *TestReporter) RecordTest(t testing.TB, testName string, start time.Tim
 		errMsg = fmt.Sprintf("test %s failed", testName)
 	}
 
-	tr.session.Record(context.Background(), testName, status, durationMs, RecordOptions{
+	tr.record(testName, status, errMsg, start)
+}
+
+func (tr *TestReporter) record(testName string, status TestStatus, errMsg string, start time.Time) {
+	tr.session.Record(context.Background(), testName, status, time.Since(start).Milliseconds(), RecordOptions{
 		SuiteName: tr.suiteName,
 		Error:     errMsg,
 		StartedAt: start,
@@ -108,8 +111,18 @@ func (tr *TestReporter) RecordTest(t testing.TB, testName string, start time.Tim
 func (tr *TestReporter) RunTest(t testing.TB, testName string, fn func()) {
 	t.Helper()
 	start := time.Now()
+	returned := false
+	// Deferred: t.Fatal and t.Skip end the goroutine inside fn, and the result
+	// must be recorded all the same. A panic is a failure t does not know yet.
+	defer func() {
+		if !returned && !t.Failed() && !t.Skipped() {
+			tr.record(testName, Failed, fmt.Sprintf("test %s panicked", testName), start)
+			return
+		}
+		tr.RecordTest(t, testName, start)
+	}()
 	fn()
-	tr.RecordTest(t, testName, start)
+	returned = true
 }
 
 // Flush flushes buffered events and closes the session on the server.
@@ -183,8 +196,6 @@ func RunSuite(m *testing.M, suiteName string) {
 	opts := SessionOptionsFromEnv()
 	if opts.BuildNumber == "" {
 		opts.BuildNumber = fmt.Sprintf("go-test-%d", time.Now().Unix())
-	}
-	if suiteName != "" {
 		// Use the last two path components as build label if no build number set
 		parts := strings.Split(suiteName, "/")
 		if len(parts) >= 2 {

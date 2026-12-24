@@ -165,7 +165,8 @@ function parseYaml(content: string): ResolvedConfig {
     }
     if (cur && typeof cur === 'object') {
       const leaf = (cur as Record<string, unknown>)[key]
-      if (typeof leaf === 'string' && leaf) (out as Record<string, string>)[field] = leaf
+      // An unquoted `build_number: 77` parses as a number; the other SDKs send it too.
+      if ((typeof leaf === 'string' && leaf) || typeof leaf === 'number') (out as Record<string, string>)[field] = String(leaf)
     }
   }
   return out
