@@ -23,7 +23,6 @@
 5 app/routers/duplicates.py
 1 app/routers/flaky_quarantine.py
 2 app/routers/gitlab_integration.py
-3 app/routers/health.py
 1 app/routers/integration_health.py
 1 app/routers/my_failures.py
 1 app/routers/ownership.py
@@ -68,7 +67,7 @@
 2 app/services/knowledge_source_service.py
 1 app/services/knowledge_sync_service.py
 2 app/services/llm_cost_budget.py
-2 app/services/llm_factory.py
+1 app/services/llm_factory.py
 1 app/services/local_embedder_guard.py
 1 app/services/ml/classifier.py
 1 app/services/ml/flaky_confidence.py
