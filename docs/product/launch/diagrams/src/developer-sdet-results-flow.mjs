@@ -1,5 +1,5 @@
 // Developer / SDET guide: how results get from a test run into TestLookup, and how CI is gated.
-import { Diagram, C } from './lib.mjs';
+import { Diagram } from './lib.mjs';
 const d = new Diagram(1200, 712, {
   title: 'How test results reach TestLookup',
   desc: 'Three ways to send results: a report file through the Upload report button, POST /api/v1/ingest/file or testlookup upload file; a JSON batch through POST /api/v1/ingest; or a live stream from a reporter SDK. Files and batches return 202 with an upload receipt, a worker parses them, and the run appears on the Runs page. A live stream shows on the Live page while it runs. In CI, testlookup ci-verdict then exits 0, 1 or 2.',
