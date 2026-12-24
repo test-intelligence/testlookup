@@ -91,36 +91,19 @@ async def sessions(monkeypatch):
         yield made
 
 
-class Mongo:
-    """One collection; ``find`` honours ``$in`` as Mongo does."""
-
-    def __init__(self, docs):
-        self.docs = docs
-
-    def __getitem__(self, _name):
-        return self
-
-    async def _matching(self, wanted):
-        for doc in self.docs:
-            if doc["test_case_id"] in wanted:
-                yield doc
-
-    def find(self, query, _projection):
-        return self._matching(query["test_case_id"]["$in"])
-
-
-async def seed_case(sessions, project, name="t"):
+async def seed_case(sessions, project, name="t", **values):
     run, case = uuid.uuid4(), uuid.uuid4()
     async with sessions() as db:
         db.add_all([TestRun(id=run, project_id=project, build_number="1", status="FAILED"),
                     TestCase(id=case, test_run_id=run, test_name=name, suite_name="s", status="BROKEN",
-                             test_fingerprint=f"fp-{name}", error_message="boom", severity="critical")])
+                             test_fingerprint=f"fp-{name}", error_message="boom", severity="critical", **values)])
         await db.commit()
     return str(case)
 
 
-async def test_metadata_joins_the_case_its_history_and_its_stack_trace(agent, sessions, monkeypatch):
-    case = await seed_case(sessions, P)
+async def test_metadata_joins_the_case_and_its_history_and_says_whether_there_is_a_stack_trace(
+        agent, sessions, monkeypatch):
+    case = await seed_case(sessions, P, stack_trace="at pay()")
     asked = []
 
     async def history(_db, project_id, fingerprints):
@@ -128,29 +111,22 @@ async def test_metadata_joins_the_case_its_history_and_its_stack_trace(agent, se
         return {"fp-t": {"pass_count": 3, "fail_count": 2}}
 
     monkeypatch.setattr("app.services.test_history_service.load_test_history", history)
-    monkeypatch.setattr("app.db.mongo.get_mongo_db", lambda: Mongo([
-        {"test_case_id": case, "analysis": {"stack_trace": "at pay()"}},
-        {"test_case_id": "someone-else", "analysis": {"stack_trace": "at other()"}}]))
     meta = await agent._fetch_test_metadata([case], P)
     assert list(meta) == [case]
     row = meta[case]
-    assert (row["test_name"], row["status"], row["stack_trace"]) == ("t", "BROKEN", "at pay()")
+    assert (row["test_name"], row["status"], row["has_stack_trace"]) == ("t", "BROKEN", True)
     assert (row["historical_failure_count"], row["flakiness_data"]["pass_count"]) == (2, 3)
     assert asked == [(P, ["fp-t"])]
 
 
-async def test_broken_history_and_mongo_still_give_the_error_message(agent, sessions, monkeypatch):
+async def test_a_history_that_cannot_be_read_still_gives_the_error_message(agent, sessions, monkeypatch):
     async def broken(*_a, **_k):
         raise ConnectionError("down")
 
-    def no_mongo():
-        raise ConnectionError("down")
-
     monkeypatch.setattr("app.services.test_history_service.load_test_history", broken)
-    monkeypatch.setattr("app.db.mongo.get_mongo_db", no_mongo)
     case = await seed_case(sessions, P)
     row = (await agent._fetch_test_metadata([case], P))[case]
-    assert (row["error_message"], row["stack_trace"]) == ("boom", None)
+    assert (row["error_message"], row["has_stack_trace"]) == ("boom", False)
 
 
 async def test_cached_metadata_is_a_private_copy_and_expires(agent, monkeypatch):

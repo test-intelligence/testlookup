@@ -5,7 +5,10 @@ from copy import deepcopy
 
 import pytest
 
+from app.agents.reviewer_agent import _schema_check
 from app.agents.workflow_compiler import WorkflowCompileError, compile_workflow, evaluate_condition, validate_workflow
+from app.models import agent_contracts as contracts
+from app.services.agent_capability_registry import WORKFLOW_ELIGIBLE
 from app.services.agent_config_service import default_config
 from app.services.workflow_definition_service import WorkflowBodyV1
 
@@ -119,6 +122,42 @@ def step(**fields):
 ])
 def test_steps_and_loops_that_break_a_rule_are_refused(change, reason):
     assert reason in errors_of(change)
+
+
+def reviewed(*agents):
+    """A review of one step per agent, each with a name of its own."""
+    steps = [{"id": f"step_{number}", "agent_id": f"agent.{agent}.v1"} for number, agent in enumerate(agents)]
+    return lambda document: document["steps"].extend(
+        [*steps, {"id": "check", "agent_id": "agent.reviewer.v1", "reviews": [item["id"] for item in steps]}])
+
+
+# What each agent validates its own answer with. A stage missing here is one that a review cannot check.
+ANSWERS = {
+    "anomaly_detection": contracts.AnomalyDetectionAgentOutput, "change_ownership": contracts.ChangeOwnershipAgentOutput,
+    "contract_validation": contracts.ContractAgentOutput, "decision_report_critic": contracts.DecisionReportCriticAgentOutput,
+    "failure_clustering": contracts.ClusterAgentOutput, "flaky_sentinel": contracts.FlakySentinelAgentOutput,
+    "gap_detection": contracts.GapDetectionAgentOutput, "log_intelligence": contracts.LogIntelligenceAgentOutput,
+    "regression_watchman": contracts.RegressionWatchmanAgentOutput, "release_risk": contracts.ReleaseRiskAgentOutput,
+    "report_refinement": contracts.ReportRefinementAgentOutput, "root_cause_analysis": contracts.AnalysisAgentOutput,
+    "summary": contracts.SummaryAgentOutput, "test_health": contracts.TestHealthAgentOutput,
+    "triage": contracts.DefectTriageAgentOutput,
+}
+
+
+@pytest.mark.parametrize("stage", sorted(WORKFLOW_ELIGIBLE))
+def test_a_step_can_be_reviewed_or_its_review_is_refused(stage):
+    """A review of a step whose output the reviewer has no model for refused every run, after it had been paid for."""
+    refused = "cannot be reviewed" in errors_of(reviewed(stage))
+    assert refused == (stage not in ANSWERS)
+    if not refused:
+        answer = contracts.validate_agent_contract(ANSWERS[stage], {}, agent_name=stage, confidence=90)
+        check = _schema_check(contracts.ReviewedStepV1(step_name=stage, output=answer))
+        assert check.passed, check.detail
+
+
+def test_a_review_of_two_steps_that_do_the_same_is_refused():
+    assert "reviews more than one step of 'agent.summary.v1'" in errors_of(reviewed("summary", "summary"))
+    assert "reviews more than one step" not in errors_of(reviewed("summary", "triage"))
 
 
 def test_a_config_of_another_agent_or_an_invalid_one_is_refused():

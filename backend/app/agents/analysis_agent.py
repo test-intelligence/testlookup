@@ -30,7 +30,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.agents.base import BaseAgent
@@ -557,6 +557,14 @@ class AnalysisAgent(BaseAgent):
                 if analysis.get("confidence_score", 0) < low_confidence_threshold:
                     low_confidence += 1
 
+        # Batch persist all analyses in chunked upserts (single session)
+        unsaved = len(await self._batch_upsert_analyses(
+            analyses,
+            eval_manifest_checksum=state.get("eval_manifest_checksum"),
+            project_id=project_id,
+            pipeline_run_id=pipeline_run_id,
+        ))
+
         # P2-4: Explicit error propagation — determine stage quality
         total_analysed = len(prioritized_ids)
         error_ratio = error_count / max(total_analysed, 1)
@@ -577,17 +585,15 @@ class AnalysisAgent(BaseAgent):
                 "analysed: the pipeline wall-clock budget was exhausted"
             )
             stage_quality = "degraded"
+        if unsaved:
+            # The answers exist, but every page reads them from the database.
+            errors.append(
+                f"{unsaved} of {total_analysed} analyses could not be saved, so the run does not show them"
+            )
+            stage_quality = "degraded"
         stage_errors: dict[str, list[str]] = {}
         if errors:
             stage_errors["root_cause_analysis"] = errors
-
-        # Batch persist all analyses in chunked upserts (single session)
-        await self._batch_upsert_analyses(
-            analyses,
-            eval_manifest_checksum=state.get("eval_manifest_checksum"),
-            project_id=project_id,
-            pipeline_run_id=pipeline_run_id,
-        )
 
         # Summarise routing across all analyses — the dominant mode is what
         # ran for the majority; fallbacks are tallied separately so degradation
@@ -630,6 +636,7 @@ class AnalysisAgent(BaseAgent):
                 "adaptive_concurrency": concurrency_policy,
                 "budget_skipped": len(budget_skipped),
                 "config_skipped": len(threshold_skipped),
+                "not_saved": unsaved,
             },
             analysis_mode=stage_mode,
             fallback_reason=stage_fallback_reason,
@@ -647,6 +654,7 @@ class AnalysisAgent(BaseAgent):
                 + (f", {timed_out} timed out" if timed_out else "")
                 + (f", {retried} retried" if retried else "")
                 + (f", {len(threshold_skipped)} skipped by config" if threshold_skipped else "")
+                + (f", {unsaved} could not be saved" if unsaved else "")
                 + quality_msg,
             },
         )
@@ -805,7 +813,7 @@ class AnalysisAgent(BaseAgent):
             return False
         if result.get("timed_out") or result.get("error"):
             return False
-        if not (meta.get("error_message") or meta.get("stack_trace")):
+        if not (meta.get("error_message") or meta.get("stack_trace") or meta.get("has_stack_trace")):
             return False
 
         audit = result.get("_audit") or {}
@@ -858,6 +866,8 @@ class AnalysisAgent(BaseAgent):
                 test_case_id=tc_id,
                 test_name=meta.get("test_name", ""),
             )
+            if meta.get("has_stack_trace") and not meta.get("stack_trace"):
+                meta = {**meta, "stack_trace": await self._stack_trace_of(tc_id)}
 
             # Check analysis mode — dispatch to ML/Rules if LLM is disabled.
             # If the LLM cost budget (checked once at the top of run()) forced
@@ -1094,11 +1104,14 @@ class AnalysisAgent(BaseAgent):
                         tier_routing.get("explanation_tier")
                         or tier_routing.get("tier_used")
                     ),
-                    rationale=str(
-                        tier_routing.get("escalation_trigger")
-                        or tier_routing.get("model_tier_reason")
-                        or "SLM classification accepted"
-                    ),
+                    rationale=": ".join(
+                        str(part)
+                        for part in (
+                            tier_routing.get("escalation_trigger"),
+                            tier_routing.get("model_tier_reason"),
+                        )
+                        if part
+                    ) or "SLM classification accepted",
                     test_case_id=tc_id,
                     context={
                         key: tier_routing.get(key)
@@ -1358,6 +1371,8 @@ class AnalysisAgent(BaseAgent):
                         TestCase.severity,
                         TestCase.test_fingerprint,
                         TestCase.status,
+                        TestCase.duration_ms,
+                        TestCase.stack_trace.is_not(None).label("has_stack_trace"),
                     ).where(TestCase.id.in_(tc_ids))
                 )
                 rows = result.all()
@@ -1375,7 +1390,10 @@ class AnalysisAgent(BaseAgent):
                         # FAILED-vs-BROKEN feeds the kind-evidence status_signal
                         # check (AI-4).
                         "status": getattr(row.status, "value", row.status),
-                        "stack_trace": None,  # fetched from MongoDB if available
+                        "duration_ms": row.duration_ms,
+                        # The trace itself is read when the test's turn comes:
+                        # a run can have thousands of failures (_stack_trace_of).
+                        "has_stack_trace": bool(row.has_stack_trace),
                     }
                     if row.test_fingerprint:
                         fingerprints[str(row.id)] = row.test_fingerprint
@@ -1383,9 +1401,6 @@ class AnalysisAgent(BaseAgent):
                 # Fetch historical failure counts for prioritization
                 if fingerprints:
                     await self._enrich_historical_counts(db, meta, fingerprints, project_id)
-
-                # Fetch stack traces from MongoDB (best-effort)
-                await self._enrich_stack_traces(meta, tc_ids)
 
                 _metadata_cache_set(cache_key, meta)
                 return meta
@@ -1457,25 +1472,27 @@ class AnalysisAgent(BaseAgent):
         except Exception as exc:
             logger.debug("historical_count_enrichment_failed", error=str(exc))
 
-    async def _enrich_stack_traces(
-        self, meta: dict[str, dict], tc_ids: list[str]
-    ) -> None:
-        """Fetch stack traces from MongoDB for test cases that have them."""
+    async def _stack_trace_of(self, tc_id: str) -> str | None:
+        """The stack trace the report carried for one test, as far as a prompt can hold it.
+
+        Best-effort: a test can be analysed by its message alone, and the audit
+        record says whether there was a trace.
+        """
+        from app.services.input_sanitizer import MAX_STACK_TRACE
+
         try:
-            from app.db.mongo import Collections, get_mongo_db
-            mongo_db = get_mongo_db()
-            cursor = mongo_db[Collections.AI_ANALYSIS_PAYLOADS].find(
-                {"test_case_id": {"$in": tc_ids}},
-                {"test_case_id": 1, "analysis.stack_trace": 1},
+            async with AsyncSessionLocal() as db:
+                # One character more than the limit, so the cut is still marked.
+                return await db.scalar(
+                    select(func.substr(TestCase.stack_trace, 1, MAX_STACK_TRACE + 1)).where(
+                        TestCase.id == tc_id
+                    )
+                )
+        except Exception as exc:  # noqa: BLE001 - see the docstring
+            logger.warning(
+                "stack_trace_read_failed", test_case_id=tc_id, error_type=type(exc).__name__
             )
-            async for doc in cursor:
-                tc_id = doc.get("test_case_id")
-                if tc_id and tc_id in meta:
-                    trace = (doc.get("analysis") or {}).get("stack_trace")
-                    if trace:
-                        meta[tc_id]["stack_trace"] = trace
-        except Exception as exc:
-            logger.debug("stack_trace_enrichment_failed", error=str(exc))
+            return None
 
     @staticmethod
     def _engine_label(analysis: dict) -> str:
@@ -1762,8 +1779,11 @@ class AnalysisAgent(BaseAgent):
         eval_manifest_checksum: str | None = None,
         project_id: str | None = None,
         pipeline_run_id: str | None = None,
-    ) -> None:
+    ) -> list[str]:
         """Batch upsert all analysis results in chunked commits (single session per chunk).
+
+        Returns the ids of the tests whose analysis could not be saved. A
+        refused chunk does not stop the others, so the caller has to say it.
 
         VIZ-212: once any chunk has committed, the project's analytics epoch
         is bumped — new ai_analysis rows feed the cached hours-saved model.
@@ -1778,10 +1798,15 @@ class AnalysisAgent(BaseAgent):
             stage_analysis_versions,
         )
 
-        items = list(analyses.items())
+        # An entry that holds only an error has no answer to save.
+        items = [
+            (tc_id, analysis) for tc_id, analysis in analyses.items()
+            if analysis.get("root_cause_summary") or not analysis.get("error")
+        ]
         if not items:
-            return
+            return []
 
+        not_saved: list[str] = []
         now = datetime.now(timezone.utc)
         pipeline_key: uuid.UUID | None = None
         if pipeline_run_id:
@@ -1796,8 +1821,6 @@ class AnalysisAgent(BaseAgent):
                 async with AsyncSessionLocal() as db:
                     snapshots = []
                     for tc_id, analysis in chunk:
-                        if analysis.get("error") and not analysis.get("root_cause_summary"):
-                            continue  # Skip error-only entries with no useful data
                         # Persist the per-test decision audit so the trail UI
                         # can show "why did the AI route this test to engine X"
                         # without hitting the Mongo event log.
@@ -1900,6 +1923,7 @@ class AnalysisAgent(BaseAgent):
                     await db.commit()
                     committed = True
             except Exception as exc:
+                not_saved += [tc_id for tc_id, _ in chunk]
                 logger.error(
                     "batch_upsert_failed",
                     chunk_start=i,
@@ -1910,3 +1934,4 @@ class AnalysisAgent(BaseAgent):
             from app.services.cache_service import bump_analytics_epoch
 
             await bump_analytics_epoch(project_id)
+        return not_saved

@@ -17,6 +17,7 @@ import importlib.metadata
 import json
 import time
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Any, Optional, cast
@@ -57,7 +58,7 @@ from app.agents.ingestion_agent import IngestionAgent
 from app.agents.release_risk_agent import ReleaseRiskAgent
 from app.agents.report_refinement_agent import ReportRefinementAgent
 from app.agents.state import WorkflowState
-from app.models.agent_contracts import degraded_contract
+from app.models.agent_contracts import RegressionWatchmanAgentOutput, degraded_contract
 from app.services.run_input_fingerprint import detect_run_input_drift
 from app.agents.summary_agent import SummaryAgent
 from app.agents.test_health_agent import TestHealthAgent
@@ -610,8 +611,17 @@ async def regression_watchman_node(state: WorkflowState) -> dict:
             "errors": [],
         }
     if not state.get("failure_clusters"):
+        # Nothing to classify is a result: without a contract the decision
+        # report's check reads the stage as a lost record and holds the report.
+        contracted = _degraded_contract(
+            RegressionWatchmanAgentOutput,
+            {"regression_classification": {}},
+            agent_name="regression_watchman",
+            decision_reason="no_failure_clusters",
+        )
         return {
             "regression_classification": {},
+            "agent_contracts": contracted.get("agent_contracts", {}),
             "completed_stages": ["regression_watchman"],
             "current_stage": "gap_detection",
             "errors": [],
@@ -1036,9 +1046,18 @@ def _workflow_runtime_executors(
                 reviewed_steps = []
                 for target_id in review_step.reviews:
                     target = steps[target_id]
-                    target_output = dict(outputs.get(target_id) or {})
+                    target_stage = target.agent_id.removeprefix("agent.").removesuffix(".v1")
+                    # What the runtime adds for itself is no part of the step's answer.
+                    target_output = {
+                        key: value for key, value in dict(outputs.get(target_id) or {}).items()
+                        if not key.startswith("_workflow_")
+                    }
+                    if {target_id, target_stage} & set(target_output.get("skipped_stages") or []):
+                        continue  # Switched off or not selected: it gave no answer to review.
                     reviewed_steps.append({
-                        "step_name": target_id,
+                        # The reviewer looks the output's schema up by stage, and
+                        # the step may have a name of its own.
+                        "step_name": target_stage,
                         "output": target_output,
                         "mode": str(configs.get(target.agent_id, {}).get("mode") or "shadow"),
                         "tools_used": list(target_output.get("tools_used") or []),
@@ -1051,6 +1070,19 @@ def _workflow_runtime_executors(
                             resolved_agent_configs=resolved_configs,
                         ),
                     })
+                if not reviewed_steps:
+                    await _write_stage_skipped(
+                        state.get("pipeline_run_id", ""),
+                        review_step.id,
+                        skipped_reason="Every step this review covers was skipped",
+                        execution_path=ExecutionPath.CONDITIONAL_SKIP,
+                        fencing_token=state.get("_fencing_token"),
+                    )
+                    return {
+                        "completed_stages": [review_step.id],
+                        "skipped_stages": [review_step.id],
+                        "current_stage": "reviewer",
+                    }
                 reviewer_input = {
                     "reviewed_steps": reviewed_steps,
                     "references": {
@@ -1661,6 +1693,31 @@ def _merge_checkpoint_stage_state(merged: dict, data: dict) -> None:
             merged[key] = value
 
 
+def _stages_after_a_failed_one(definition: Any, stages: Sequence[AgentStageResult]) -> set[str]:
+    """The steps of the frozen workflow that run after a stage that failed.
+
+    A run can finish although one of its stages failed. What came after that
+    stage was built without its result, so it runs again together with it.
+    """
+    def failed(stage: AgentStageResult) -> bool:
+        if stage.status != "pending":
+            return bool(stage.status == "failed")
+        # The claim of a resume has already set the failed stage to pending.
+        resume = stage.result_data.get("_resume") if isinstance(stage.result_data, dict) else None
+        return isinstance(resume, dict) and resume.get("previous_status") == "failed"
+
+    reached = {stage.stage_name for stage in stages if failed(stage)}
+    edges = definition.get("edges") or [] if isinstance(definition, dict) else []
+    later: set[str] = set()
+    while reached:
+        reached = {
+            edge["to"] for edge in edges
+            if reached & set(edge["from"] if isinstance(edge["from"], list) else [edge["from"]])
+        } - later
+        later |= reached
+    return later
+
+
 async def _load_checkpoint(
     test_run_id: str,
     workflow_type: str,
@@ -1728,21 +1785,26 @@ async def _load_checkpoint(
                     )
                     return None
             prev_status = getattr(prev_run, "status", None)
-            if prev_status is not None and not is_resumable(
+            if pipeline_run_id is None and prev_status is not None and not is_resumable(
                 prev_status, getattr(prev_run, "execution_metadata", None)
             ):
                 # completed but NOT degraded: nothing failed, nothing to resume.
+                # A same-pipeline resume is past this question: its claim found
+                # the row resumable and has set it to running since.
                 return None
 
             # Load completed stage checkpoints
             stages_result = await db.execute(
-                sa_select(AgentStageResult)
-                .where(
-                    AgentStageResult.pipeline_run_id == prev_run.id,
-                    AgentStageResult.status == "completed",
-                )
+                sa_select(AgentStageResult).where(AgentStageResult.pipeline_run_id == prev_run.id)
             )
-            completed_stages = stages_result.scalars().all()
+            stages = stages_result.scalars().all()
+            stale = _stages_after_a_failed_one(
+                (getattr(prev_run, "execution_metadata", None) or {}).get("workflow_definition"), stages
+            )
+            completed_stages = [
+                stage for stage in stages
+                if stage.status == "completed" and stage.stage_name not in stale
+            ]
 
             if not completed_stages:
                 return None
@@ -1917,6 +1979,7 @@ async def _claim_pipeline_resume(
                 continue
             prior_attempt = stage.attempt if isinstance(stage.attempt, int) and stage.attempt >= 1 else 1
             prior_key = stage.idempotency_key
+            prior_status = stage.status
             stage.attempt = prior_attempt + 1
             stage.status = "pending"
             stage.started_at = None
@@ -1932,6 +1995,7 @@ async def _claim_pipeline_resume(
                 "_resume": {
                     "resume_attempt": resume_attempt,
                     "previous_attempt": prior_attempt,
+                    "previous_status": prior_status,
                     "previous_idempotency_key": prior_key,
                 },
             }
@@ -2851,6 +2915,8 @@ async def run_offline_pipeline(
             workflow_type=workflow_type,
             state=cast(dict[str, Any], initial_state),
         )
+        # Refused when the project's settings no longer allow the workflow.
+        app = None if blocked_state is not None else _compile_frozen_workflow(pipeline_setup)
     except Exception as exc:
         # Anything failing between creating (or claiming) this pipeline and
         # starting its graph left it 'running': the handler below wraps only
@@ -2873,7 +2939,6 @@ async def run_offline_pipeline(
         raise
     if blocked_state is not None:
         return blocked_state
-    app = _compile_frozen_workflow(pipeline_setup)
 
     try:
         logger.info(
@@ -3143,6 +3208,8 @@ async def run_deep_pipeline(
             workflow_type="deep",
             state=cast(dict[str, Any], initial_state),
         )
+        # Refused when the project's settings no longer allow the workflow.
+        app = None if blocked_state is not None else _compile_frozen_workflow(pipeline_setup)
     except Exception as exc:
         # As run_offline_pipeline (re-audit N27): a setup failure after the
         # pipeline was created left it 'running' for the 30-minute reaper
@@ -3162,7 +3229,6 @@ async def run_deep_pipeline(
         raise
     if blocked_state is not None:
         return blocked_state
-    app = _compile_frozen_workflow(pipeline_setup)
 
     try:
         logger.info(
@@ -3400,10 +3466,12 @@ async def _mark_stage_restored(
             )
             stage = result.scalar_one_or_none()
             if stage:
-                now = datetime.now(timezone.utc)
+                if stage.status != "completed" or stage.completed_at is None:
+                    now = datetime.now(timezone.utc)
+                    stage.started_at = stage.started_at or now
+                    stage.completed_at = now
+                # else: a resume of the same run, whose row says when the stage ran.
                 stage.status = "completed"
-                stage.started_at = stage.started_at or now
-                stage.completed_at = now
                 prior_result = stage.result_data if isinstance(stage.result_data, dict) else {}
                 replay = prior_result.get("_replay")
                 if isinstance(replay, dict):

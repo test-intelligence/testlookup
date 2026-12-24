@@ -255,6 +255,8 @@ class BaseAgent(ABC):
             if stage is not None:
                 stage.status = "running"
                 stage.started_at = datetime.now(timezone.utc)
+                # A stage can run twice: the end of its first run is not this one's.
+                stage.completed_at = None
             await db.commit()
 
     async def _estimate_stage_cost(self, input_tokens: int, output_tokens: int):

@@ -40,6 +40,21 @@ logger = structlog.get_logger("agents.triage")
 _HIGH_PRIORITY_CATEGORIES = {"PRODUCT_BUG", "INFRASTRUCTURE"}
 
 
+# What a failure's outcome counts as in the stage result and the decision trail.
+_COUNTED_AS = {
+    "created": "created",
+    "skipped": "skipped",
+    "error": "errors",
+    "pending_review": "held",
+    "existing": "tracked",
+    # A defect from an earlier run: its missing ticket was filed now, or Jira is off.
+    "jira_retry": "tracked",
+    "created_jira_failed": "not_filed",
+    "jira_retry_jira_failed": "not_filed",
+    "jira_outcome_unknown": "not_filed",
+}
+
+
 def _triage_threshold(state: dict) -> int:
     """The frozen pipeline threshold, else the scope's, else the env default."""
     from app.services.pipeline_ai_scope import state_confidence_threshold
@@ -210,8 +225,11 @@ class DefectTriageAgent(BaseAgent):
                 errors.append(err)
                 triage_results.append({"test_case_id": tc_id, "action": "error", "error": str(exc)})
 
-        created = sum(1 for r in triage_results if r["action"] == "created")
-        skipped = sum(1 for r in triage_results if r["action"] == "skipped")
+        # Every failure is in exactly one count.
+        counts = dict.fromkeys(_COUNTED_AS.values(), 0)
+        for result in triage_results:
+            counts[_COUNTED_AS[result["action"]]] += 1
+        created, skipped = counts["created"], counts["skipped"]
 
         # Ticket creation is a mutating, externally-visible action, and the gate
         # that decides it is a threshold nobody can see from the result. Record
@@ -222,15 +240,15 @@ class DefectTriageAgent(BaseAgent):
             decision_point="triage_gate",
             chosen=f"created_{created}",
             rationale=(
-                f"{created} ticket(s) created, {skipped} skipped, {len(errors)} error(s) "
+                f"{created} ticket(s) created, {counts['held']} held for approval, "
+                f"{counts['tracked']} already tracked, {counts['not_filed']} not filed, "
+                f"{skipped} skipped, {len(errors)} error(s) "
                 f"across {len(analyses)} analysis/analyses; gate is confidence >= "
                 f"{auto_triage_confidence}, or >= 50 for "
                 f"{sorted(_HIGH_PRIORITY_CATEGORIES)}, and never for flaky"
             ),
             context={
-                "created": created,
-                "skipped": skipped,
-                "errors": len(errors),
+                **counts,
                 "confidence_threshold": auto_triage_confidence,
                 "confidence_threshold_source": threshold_source,
             },
@@ -238,13 +256,17 @@ class DefectTriageAgent(BaseAgent):
 
         await self.mark_stage_done(
             pipeline_run_id,
-            result_data={"created": created, "skipped": skipped, "errors": len(errors)},
+            result_data=counts,
         )
         await self.broadcast_progress(
             project_id,
             {
                 "status": "completed",
-                "message": f"Triage complete: {created} ticket(s) created, {skipped} skipped",
+                "message": (
+                    f"Triage complete: {created} ticket(s) created, "
+                    + (f"{counts['held']} held for approval, " if counts["held"] else "")
+                    + f"{skipped} skipped"
+                ),
             },
         )
 
@@ -378,7 +400,7 @@ class DefectTriageAgent(BaseAgent):
         # Step 2: Create Jira ticket AFTER successful DB insert, or retry it
         # for an existing open defect that was left ticketless by a prior
         # transient Jira failure.
-        ticket_key = ticket_url = ticket_id = None
+        ticket_key = ticket_url = None
         jira_error = None
         if jira_cfg is None:
             jira_cfg = await self._jira_config()
@@ -392,7 +414,19 @@ class DefectTriageAgent(BaseAgent):
                 source="defect_triage_agent",
             )
             if policy_result["initial_status"] == ActionStatus.PENDING_REVIEW:
-                await self._mark_defect_pending_review(defect_id, policy_result)
+                held = await self._mark_defect_pending_review(defect_id, {
+                    # The review route links this run and, once a person approves,
+                    # files the ticket in this Jira project (as for the defect commander).
+                    **policy_result,
+                    "source_run_id": str(state["test_run_id"]),
+                    "jira_project_key": await self._project_key(project_id, jira_cfg),
+                })
+                if not held:
+                    return {
+                        "test_case_id": tc_id,
+                        "action": "existing",
+                        "reason": "Open defect already tracked; a person has decided on its ticket",
+                    }
                 return {
                     "test_case_id": tc_id,
                     "action": "pending_review",
@@ -403,12 +437,7 @@ class DefectTriageAgent(BaseAgent):
                     "reason": "Jira ticket creation requires approval before execution",
                 }
             try:
-                jira_project_key = await self._get_jira_key(project_id)
-                resolved_project_key = (
-                    jira_project_key
-                    or jira_cfg.get("default_project_key")
-                    or settings.JIRA_DEFAULT_PROJECT_KEY
-                )
+                resolved_project_key = await self._project_key(project_id, jira_cfg)
                 ticket_cfg = jira_cfg
 
                 async def _file_ticket() -> dict:
@@ -448,7 +477,6 @@ class DefectTriageAgent(BaseAgent):
                 if outcome.status == "outcome_unknown":
                     return _outcome_unknown_result(tc_id)
                 ticket = outcome.result
-                ticket_id = ticket.get("ticket_id")
                 ticket_key = ticket.get("ticket_key")
                 ticket_url = ticket.get("ticket_url")
             except LeaseLost:
@@ -464,12 +492,13 @@ class DefectTriageAgent(BaseAgent):
         # Step 3: Update defect row with Jira info (if ticket was created)
         if ticket_key:
             async with AsyncSessionLocal() as db:
-                from sqlalchemy import update
                 await db.execute(
                     update(Defect)
                     .where(Defect.id == defect_id)
                     .values(
-                        jira_ticket_id=ticket_id,
+                        # The key (QA-1), not Jira's internal number: the Jira
+                        # webhook looks the defect up by it, and people read it.
+                        jira_ticket_id=ticket_key,
                         jira_ticket_url=ticket_url,
                         jira_status="Open",
                         approval_status=ActionStatus.EXECUTED.value,
@@ -496,20 +525,26 @@ class DefectTriageAgent(BaseAgent):
             "ticket_url": ticket_url,
         }
 
-    async def _mark_defect_pending_review(self, defect_id, policy_result: dict) -> None:
-        """Persist a policy hold before any external Jira side effect."""
-        async with AsyncSessionLocal() as db:
-            from sqlalchemy import update
+    async def _mark_defect_pending_review(self, defect_id, policy_result: dict) -> bool:
+        """Persist a policy hold before any external Jira side effect.
 
-            await db.execute(
+        False when a person has already decided on this defect (``approved_at``;
+        the status alone reads "approved" on every new row): the next failing run
+        must not put it back in the review queue.
+        """
+        async with AsyncSessionLocal() as db:
+            held = await db.execute(
                 update(Defect)
-                .where(Defect.id == defect_id)
+                .where(Defect.id == defect_id, Defect.approved_at.is_(None))
                 .values(
                     approval_status=ActionStatus.PENDING_REVIEW.value,
                     policy_evaluation=policy_result,
                 )
+                .returning(Defect.id)
             )
+            marked = held.first() is not None
             await db.commit()
+        return marked
 
     async def _jira_config(self) -> dict:
         """The Jira config saved in Settings > Integrations (W10 INT-01).
@@ -523,6 +558,14 @@ class DefectTriageAgent(BaseAgent):
         except Exception as exc:  # noqa: BLE001 -- the environment is the documented fallback
             logger.warning("triage_jira_config_unavailable", error_type=type(exc).__name__)
             return env_jira_config()
+
+    async def _project_key(self, project_id: str, jira_cfg: dict) -> str | None:
+        """The Jira project a ticket goes to: the project's own, then the instance default."""
+        return (
+            await self._get_jira_key(project_id)
+            or jira_cfg.get("default_project_key")
+            or settings.JIRA_DEFAULT_PROJECT_KEY
+        )
 
     async def _get_jira_key(self, project_id: str) -> str | None:
         from app.models.postgres import Project

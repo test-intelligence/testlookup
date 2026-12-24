@@ -82,41 +82,62 @@ def _auth_header(cfg: Optional[dict] = None) -> str:
     return f"Basic {base64.b64encode(raw.encode()).decode()}"
 
 
+# Jira refuses an issue whose summary is longer.
+_SUMMARY_LIMIT = 255
+
+
 def _adf_description(ai_summary: str, stack_trace: str, recommended_action: str, dashboard_link: str) -> dict:
-    """Build an Atlassian Document Format (ADF) description payload."""
-    return {
-        "type": "doc",
-        "version": 1,
-        "content": [
-            {
-                "type": "panel",
-                "attrs": {"panelType": "warning"},
-                "content": [
-                    {"type": "paragraph", "content": [
-                        {"type": "text", "text": "🤖 AI Triage Summary", "marks": [{"type": "strong"}]},
-                    ]},
-                    {"type": "paragraph", "content": [
-                        {"type": "text", "text": ai_summary},
-                    ]},
-                ],
-            },
-            {"type": "heading", "attrs": {"level": 3},
-             "content": [{"type": "text", "text": "Recommended Action"}]},
+    """Build an Atlassian Document Format (ADF) description payload.
+
+    A part without text is left out whole. A text node must hold text: Jira
+    answers 400 to the issue otherwise, and most callers have no stack trace.
+    """
+    def heading(text: str) -> dict:
+        return {"type": "heading", "attrs": {"level": 3}, "content": [{"type": "text", "text": text}]}
+
+    content: list[dict] = []
+    if ai_summary:
+        content.append({
+            "type": "panel",
+            "attrs": {"panelType": "warning"},
+            "content": [
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "🤖 AI Triage Summary", "marks": [{"type": "strong"}]},
+                ]},
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": ai_summary},
+                ]},
+            ],
+        })
+    if recommended_action:
+        content += [
+            heading("Recommended Action"),
             {"type": "paragraph", "content": [{"type": "text", "text": recommended_action}]},
-            {"type": "heading", "attrs": {"level": 3},
-             "content": [{"type": "text", "text": "Stack Trace"}]},
+        ]
+    if stack_trace:
+        content += [
+            heading("Stack Trace"),
             {
                 "type": "codeBlock",
                 "attrs": {"language": "text"},
                 "content": [{"type": "text", "text": stack_trace[:3000]}],
             },
-            {"type": "paragraph", "content": [
-                {"type": "text", "text": "🔗 "},
-                {"type": "text", "text": "View in TestLookup",
-                 "marks": [{"type": "link", "attrs": {"href": dashboard_link}}]},
-            ]},
-        ],
-    }
+        ]
+    if dashboard_link:
+        content.append({"type": "paragraph", "content": [
+            {"type": "text", "text": "🔗 "},
+            {"type": "text", "text": "View in TestLookup",
+             "marks": [{"type": "link", "attrs": {"href": dashboard_link}}]},
+        ]})
+    return {"type": "doc", "version": 1, "content": content}
+
+
+def _issue_summary(test_name: str, run_id: str) -> str:
+    """One line within Jira's limit. A long test name is cut, never the run it failed in."""
+    before, after = "[Auto] Test Failure: ", f" (Run: {run_id})"
+    name = " ".join(str(test_name).split())
+    room = _SUMMARY_LIMIT - len(before) - len(after)
+    return f"{before}{name if len(name) <= room else name[:room - 1] + '…'}{after}"
 
 
 async def create_jira_issue(
@@ -152,7 +173,7 @@ async def create_jira_issue(
     payload = {
         "fields": {
             "project": {"key": project_key},
-            "summary": f"[Auto] Test Failure: {test_name} (Run: {run_id})",
+            "summary": _issue_summary(test_name, run_id),
             "issuetype": {"name": "Bug"},
             "description": _adf_description(ai_summary, stack_trace, recommended_action, dashboard_link),
             "labels": ["qa-insight-ai", "automated-triage"],
