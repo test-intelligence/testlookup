@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import { serverReason } from '@/services/apiErrors'
 import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import WorkflowDefaultSwitch from '@/components/workflow/WorkflowDefaultSwitch'
 
@@ -146,14 +147,12 @@ function parseBody(text: string): WorkflowBody {
 }
 
 function errorMessage(error: unknown): string {
-  const responseDetail = (error as {
-    response?: { data?: { detail?: string | { message?: string; errors?: string[] } } }
-  })?.response?.data?.detail
-  if (typeof responseDetail === 'string') return responseDetail
-  if (responseDetail && typeof responseDetail === 'object') {
-    return [responseDetail.message, ...(responseDetail.errors ?? [])].filter(Boolean).join(': ')
+  const detail = (error as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail
+  const errors = (detail as { errors?: unknown } | null | undefined)?.errors
+  if (Array.isArray(errors)) {
+    return [(detail as { message?: unknown }).message, ...errors].filter(Boolean).join(': ')
   }
-  return error instanceof Error ? error.message : 'Workflow operation failed'
+  return serverReason(error) ?? (error instanceof Error ? error.message : 'Workflow operation failed')
 }
 
 function formatCoverage(coverage: number | null): string {

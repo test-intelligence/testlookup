@@ -164,9 +164,7 @@ describe('SuitesPage: New suite', () => {
     await waitFor(() => expect(create()).toBeEnabled())
   })
 
-  // BUG (small): the description has no limit here (Edit stops at the server's 50,000 characters), and a 422 names its
-  // fields in a list. The page hands that list to the toaster as it is, which can draw words but not objects.
-  it.fails('a description the server finds too long is refused in words', async () => {
+  it('a description the server finds too long is refused in words', async () => {
     service.create.mockRejectedValueOnce({ response: { status: 422, data: { detail: [{ loc: ['body', 'description'], msg: 'String should have at most 50000 characters', type: 'string_too_long' }] } } })
     await openForm()
     type('Name', 'Regression')

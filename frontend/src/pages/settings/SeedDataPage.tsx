@@ -5,6 +5,7 @@ import { Database, Loader2, Plus, RefreshCw, Trash2, AlertTriangle, CheckCircle2
 import toast from 'react-hot-toast'
 import PageHeader from '@/components/ui/PageHeader'
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
+import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
 import { useSeedStatus } from '@/hooks/useSeedStatus'
 import { helpTopicParam } from '@/components/help/helpTopics'
@@ -47,7 +48,7 @@ function SeedDataPageBody() {
       setLastOutput(res.data.output || null)
       await refresh()
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const detail = serverReason(err)
       toast.error(detail ?? 'Operation failed')
     } finally {
       setRunning(null)

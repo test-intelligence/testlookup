@@ -17,6 +17,7 @@ import { useAIConfig } from '@/hooks/useAIConfig'
 import ReviewBanner from '@/components/reviews/ReviewBanner'
 import { useRuns } from '@/hooks/useRuns'
 import { usePermissions } from '@/hooks/usePermissions'
+import { serverReason } from '@/services/apiErrors'
 import agentService from '@/services/agentService'
 import {
   cancelOutcomeText,
@@ -1361,7 +1362,7 @@ export default function AgentStatusPage() {
       toast.success(PIPELINE_QUEUED)
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to trigger pipeline'
       toast.error(detail)

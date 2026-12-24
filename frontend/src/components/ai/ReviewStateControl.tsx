@@ -14,6 +14,7 @@ import {
   type TestExecutionReviewState,
   type TestExecutionReviewUpdate,
 } from '@/services/testExecutionReviewService'
+import { serverReason } from '@/services/apiErrors'
 
 const STATE_OPTIONS: Array<{
   value: Exclude<TestExecutionReviewState, 'pending_review'>
@@ -98,7 +99,7 @@ export default function ReviewStateControl({ testCaseId }: Props) {
       setDefectLink('')
       setNote('')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to update review')
     } finally {
       setSaving(false)

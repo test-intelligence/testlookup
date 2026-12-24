@@ -64,6 +64,7 @@ import ApprovalsTab, { ApprovalsCountBadge } from './inbox/ApprovalsTab'
 import ChipFilter from './inbox/ChipFilter'
 import InsightsTab from './inbox/InsightsTab'
 import { insightsSubtitle } from '@/components/insights/insightsModel'
+import { serverReason } from '@/services/apiErrors'
 
 // Time-window chips. The backend allows 1-365; surface the most useful four
 // (14d since WIN-01, so a fortnight picked on another page stays a fortnight).
@@ -586,8 +587,7 @@ function ReassignModal({
     useReassignOptions(failure.id)
   const options = data ?? null
   const error = loadError
-    ? ((loadError as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail || 'Could not load reassignment options.')
+    ? (serverReason(loadError) || 'Could not load reassignment options.')
     : null
 
   // Default selection: suite owner if present, otherwise the first QA
@@ -611,8 +611,7 @@ function ReassignModal({
       toast.success('Failure reassigned')
       onReassigned()
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail
+      const detail = serverReason(err)
       toast.error(detail || 'Failed to reassign')
     } finally {
       setSubmitting(false)
@@ -771,8 +770,7 @@ function TriageStatusModal({
       toast.success(`Status updated to ${selected.replace(/_/g, ' ').toLowerCase()}`)
       onUpdated()
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail
+      const detail = serverReason(err)
       toast.error(detail || 'Failed to update status')
     } finally {
       setSubmitting(false)

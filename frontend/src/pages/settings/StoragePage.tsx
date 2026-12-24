@@ -3,6 +3,7 @@ import { Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import PageHeader from '@/components/ui/PageHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import { serverReason } from '@/services/apiErrors'
 import { appSettingsService, type StorageConfigRead, type StorageConfigUpdate } from '@/services/appSettingsService'
 import { usePermissions } from '@/hooks/usePermissions'
 import Field from '@/components/ui/Field'
@@ -70,8 +71,7 @@ export default function StoragePage() {
       // "Failed to save storage configuration", so a rejected bucket name or a
       // 422 on a specific field gave the operator nothing to act on. The
       // sibling settings pages (SeedDataPage) already read response.data.detail.
-      const detail = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail
+      const detail = serverReason(err)
       toast.error(
         detail
           ? `Failed to save storage configuration: ${detail}`

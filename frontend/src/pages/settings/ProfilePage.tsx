@@ -10,6 +10,7 @@ import MyDataCard from '@/components/subjectRights/MyDataCard'
 import { newestExport } from '@/components/subjectRights/myDataModel'
 import { useMyExports } from '@/hooks/useSubjectRights'
 import { useAuthStore } from '@/store/authStore'
+import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
 import { AVATAR_COLOR_KEYS, AVATAR_COLORS, avatarColor as avatarColorOf } from '@/components/ui/avatarColors'
 
@@ -138,7 +139,7 @@ export default function ProfilePage() {
       setNewPw('')
       setConfirmPw('')
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const detail = serverReason(err)
       toast.error(detail ?? 'Failed to change password')
     } finally {
       setSavingPw(false)

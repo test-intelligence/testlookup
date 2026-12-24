@@ -47,6 +47,7 @@ import {
   streakLabel,
   validThreshold,
 } from './webhookBreakerModel'
+import { serverReason } from '@/services/apiErrors'
 
 const EMPTY_FORM: WebhookSubscriptionWrite = {
   name: '',
@@ -137,7 +138,7 @@ export default function OutboundWebhooksPage() {
       await refresh()
       toast.success('Webhook created')
     } catch (err) {
-      const detail = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail
+      const detail = serverReason(err)
       toast.error(detail || `Failed to create: ${(err as Error).message}`)
     }
   }

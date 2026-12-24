@@ -21,6 +21,7 @@ import { useProjectStore, ALL_PROJECTS_ID } from '../store/projectStore';
 import { useCodeownersCoverage, useOwnershipRules } from '../hooks/useOwnershipRules';
 import { usePermissions } from '../hooks/usePermissions';
 import SourceRootsSection from '../components/ownership/SourceRootsSection';
+import { serverReason } from '@/services/apiErrors';
 
 const HELP_TOPIC = helpTopicParam('/ownership');
 
@@ -400,7 +401,7 @@ function ImportCodeownersDialog({
       );
       onImported();
     } catch (err) {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      const detail = serverReason(err);
       toast.error(detail || (err instanceof Error ? err.message : 'Import failed'));
     } finally {
       setSubmitting(false);
