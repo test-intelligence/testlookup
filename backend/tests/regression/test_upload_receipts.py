@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.core import deps
-from app.core.deps import get_api_key_context, get_db
+from app.core.deps import ApiKeyGrant, get_api_key_context, get_db
 from app.models.postgres import ApiKey, UploadDispatchReceipt, User
 from app.routers import api_keys, ingest
 from app.services import upload_receipts as service
@@ -308,6 +308,72 @@ async def test_independent_manual_uploads_and_scoped_keys_remain_independent(wor
     world.auth_value[1] = None
     world.user.role = "VIEWER"
     assert (await call(world, f"/api/v1/ingest/uploads/{task_id}/retry", "POST")).status_code == 403
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "scopes,bound",
+    [
+        (("project:read",), None),
+        (("project:admin",), None),
+        (("project:write",), None),
+        (("stream:write",), "project"),
+    ],
+    ids=["reader", "admin", "upload-writer", "bound-stream-writer"],
+)
+async def test_upload_status_accepts_only_readers_and_explicit_ingestion_scopes(
+    world, monkeypatch, scopes, bound,
+):
+    monkeypatch.setattr(tasks.ingest_uploaded_file, "apply_async", lambda **_message: None)
+    task_id = (await post(world, "file")).json()["task_id"]
+    deps._bind_api_key_grant(
+        world.user,
+        ApiKeyGrant(key_id=uuid.uuid4(), scopes=scopes, expires_at=None),
+    )
+    world.auth_value[1] = world.project_id if bound == "project" else None
+
+    response = await call(world, f"/api/v1/ingest/uploads/{task_id}")
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "scopes,bound",
+    [(("ai",), "project"), (("stream:write",), None)],
+    ids=["unrelated-ai", "unbound-stream-writer"],
+)
+async def test_upload_status_denies_unrelated_or_unbound_stream_scopes(
+    world, monkeypatch, scopes, bound,
+):
+    monkeypatch.setattr(tasks.ingest_uploaded_file, "apply_async", lambda **_message: None)
+    task_id = (await post(world, "file")).json()["task_id"]
+    deps._bind_api_key_grant(
+        world.user,
+        ApiKeyGrant(key_id=uuid.uuid4(), scopes=scopes, expires_at=None),
+    )
+    world.auth_value[1] = world.project_id if bound == "project" else None
+
+    response = await call(world, f"/api/v1/ingest/uploads/{task_id}")
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == deps.PROJECT_READ_SCOPE_DETAIL
+
+
+@pytest.mark.asyncio
+async def test_upload_status_keeps_project_binding_for_ingestion_scope(world, monkeypatch):
+    monkeypatch.setattr(tasks.ingest_uploaded_file, "apply_async", lambda **_message: None)
+    task_id = (await post(world, "file")).json()["task_id"]
+    deps._bind_api_key_grant(
+        world.user,
+        ApiKeyGrant(key_id=uuid.uuid4(), scopes=("stream:write",), expires_at=None),
+    )
+    world.auth_value[1] = uuid.uuid4()
+
+    response = await call(world, f"/api/v1/ingest/uploads/{task_id}")
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "This API key is restricted to a different project"
 
 
 @pytest.mark.asyncio

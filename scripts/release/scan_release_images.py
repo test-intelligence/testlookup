@@ -4,6 +4,13 @@
 The release manifest is untrusted input until ``release_manifest`` validates
 it.  Every image is scanned by digest, and all components are attempted even
 when one violates policy so the retained evidence describes the whole release.
+
+A fixed HIGH or CRITICAL finding blocks promotion only in the images this
+repository builds. The manifest also pins third-party images (PostgreSQL,
+MongoDB, Chroma and others), whose findings only their publishers can fix; they
+are scanned, recorded and printed, the same policy as
+``.github/workflows/third-party-images.yml``. An image of either kind that
+cannot be scanned still blocks.
 """
 
 from __future__ import annotations
@@ -83,6 +90,7 @@ def scan_release(
     components: dict[str, dict[str, object]] = {}
     for component in manifest["images"]:
         image_ref = manifest["images"][component]["source_ref"]
+        findings_block = component in release_manifest.APPLICATION_COMPONENTS
         vulnerability_path = output_dir / f"{component}.vulnerabilities.json"
         sbom_path = output_dir / f"{component}.cyclonedx.json"
 
@@ -97,7 +105,7 @@ def scan_release(
         if vulnerability.returncode == 0 and vulnerability_report is not None:
             vulnerability_status = "passed"
         elif vulnerability.returncode == 1 and vulnerability_report is not None and finding_count:
-            vulnerability_status = "blocked"
+            vulnerability_status = "blocked" if findings_block else "reported"
         else:
             vulnerability_status = "scanner_error"
 
@@ -111,14 +119,19 @@ def scan_release(
         components[component] = {
             "image_ref": image_ref,
             "actionable_high_or_critical": finding_count,
+            "findings_block_promotion": findings_block,
             "vulnerability_status": vulnerability_status,
             "sbom_status": sbom_status,
         }
-        if vulnerability_status != "passed" or sbom_status != "generated":
+        if vulnerability_status not in ("passed", "reported") or sbom_status != "generated":
             failed = True
+        print(f"{component}: {vulnerability_status}, {finding_count} fixed HIGH or CRITICAL, SBOM {sbom_status}")
 
     summary = {
-        "policy": "fixed HIGH or CRITICAL vulnerabilities block promotion",
+        "policy": (
+            "fixed HIGH or CRITICAL vulnerabilities in application images block promotion; "
+            "those in third-party images are reported"
+        ),
         "source_sha": manifest["source_sha"],
         "version": manifest["version"],
         "components": components,

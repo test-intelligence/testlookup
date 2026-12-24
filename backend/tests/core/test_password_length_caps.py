@@ -1,11 +1,12 @@
-"""Every password-accepting schema carries the same length cap.
+"""Every password schema carries the shared 128-character resource cap.
 
 ``UserCreate`` was capped at 128 (bcrypt DoS, audit item S4) but
 ``ChangePasswordRequest`` / ``FirstTimeResetRequest`` were not — so the exact
 same unbounded value that registration rejected sailed into ``bcrypt.hashpw``
 via /auth/change-password and /auth/first-time-reset.
 
-The cap is a resource guard, not a password policy: no complexity rules here.
+New credentials are hashed in full with Argon2id, so ASCII and multibyte
+passwords may both use the complete character range.
 """
 from __future__ import annotations
 
@@ -21,8 +22,7 @@ from app.models.schemas import (
 )
 
 _OVER = "a" * (MAX_PASSWORD_LENGTH + 1)
-# Varied characters: a password of one repeated character is refused for being guessable, not for its length.
-_AT_CAP = ("ab12" * (MAX_PASSWORD_LENGTH // 4 + 1))[:MAX_PASSWORD_LENGTH]
+_AT_CAP = "ab12" * 32
 
 
 def test_cap_is_the_documented_value():
@@ -84,8 +84,7 @@ def test_over_cap_password_is_rejected(build):
         ),
     ],
 )
-def test_exactly_at_cap_is_accepted(build):
-    """Behaviour-preserving: the cap rejects only what is strictly longer."""
+def test_exactly_at_character_cap_is_accepted(build):
     assert build(_AT_CAP) is not None
 
 

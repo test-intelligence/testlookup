@@ -215,8 +215,8 @@ make offline-bundle
 Output:
 
 ```
-dist/testlookup-offline-0.1.0.tar.gz
-dist/testlookup-offline-0.1.0.tar.gz.sha256
+dist/testlookup-offline-0.1.1.tar.gz
+dist/testlookup-offline-0.1.1.tar.gz.sha256
 ```
 
 A locally built tarball is not covered by TestLookup's release attestation.
@@ -345,7 +345,7 @@ choose a rendered-manifest path; both must be outside the bundle directory.
 
 ```
 --registry registry.internal
-    → registry.internal/testlookup/backend:0.1.0
+    → registry.internal/testlookup/backend:0.1.1
     → registry.internal/postgres:16-alpine
     → registry.internal/valkey/valkey:8.1-alpine
     → registry.internal/ghcr.io/versity/versitygw:v1.12.0
@@ -375,7 +375,7 @@ bash scripts/gen-dev-env.sh --release  # or copy .env.example and fill it in
 
 cat >> .env <<'ENV'
 TESTLOOKUP_REGISTRY=registry.internal
-TESTLOOKUP_VERSION=0.1.0
+TESTLOOKUP_VERSION=0.1.1
 TESTLOOKUP_MONGO_IMAGE=registry.internal/mongo@sha256:<release-approved-digest>
 ENV
 
@@ -681,7 +681,7 @@ including how to verify the result from TestLookup, is the
 
 ```bash
 # connected host — the exact tags TestLookup's defaults name (both Apache-2.0)
-docker run -d --name ollama-pack -v ollama_models:/root/.ollama ollama/ollama:0.40.21
+docker run -d --name ollama-pack -v ollama_models:/root/.ollama ollama/ollama:0.40.25
 docker exec ollama-pack ollama pull qwen2.5:7b-instruct
 docker exec ollama-pack ollama pull nomic-embed-text:v1.5
 docker rm -f ollama-pack

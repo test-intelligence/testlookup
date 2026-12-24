@@ -161,7 +161,14 @@ class _Session:
         return None
 
 
-def _run_create_admin(monkeypatch, capsys, *, terminal: bool, environ: dict[str, str]):
+def _run_create_admin(
+    monkeypatch,
+    capsys,
+    *,
+    terminal: bool,
+    environ: dict[str, str],
+    expected_exit: int | None = None,
+):
     import app.core.security as security
     import app.db.postgres as postgres
 
@@ -174,39 +181,87 @@ def _run_create_admin(monkeypatch, capsys, *, terminal: bool, environ: dict[str,
         monkeypatch.delenv(key, raising=False)
     for key, value in environ.items():
         monkeypatch.setenv(key, value)
-    asyncio.run(module.main())
+    if expected_exit is None:
+        asyncio.run(module.main())
+        exit_code = 0
+    else:
+        with pytest.raises(SystemExit) as raised:
+            asyncio.run(module.main())
+        exit_code = raised.value.code
     sys.modules.pop("create_admin_tl08", None)
-    return session, capsys.readouterr().out
+    captured = capsys.readouterr()
+    return session, captured.out, captured.err, exit_code
 
 
 def test_without_a_password_and_without_a_terminal_no_admin_is_created(monkeypatch, capsys):
     """The release stack's db-migrate with INITIAL_ADMIN_PASSWORD empty: its output is a log."""
-    session, out = _run_create_admin(monkeypatch, capsys, terminal=False, environ={})
+    session, out, err, exit_code = _run_create_admin(
+        monkeypatch, capsys, terminal=False, environ={}
+    )
 
     assert session.added == [] and session.committed is False
+    assert exit_code == 0 and err == ""
     assert out.startswith("admin user not created")
     assert "password:" not in out.lower().replace("no password was given", "")
 
 
 def test_without_a_password_on_a_terminal_the_generated_one_is_shown_once(monkeypatch, capsys):
-    session, out = _run_create_admin(monkeypatch, capsys, terminal=True, environ={})
+    session, out, err, exit_code = _run_create_admin(
+        monkeypatch, capsys, terminal=True, environ={}
+    )
 
     (admin,) = session.added
+    assert exit_code == 0 and err == ""
     assert out.startswith("admin user created")
     shown = re.search(r"password: (\S+)", out).group(1)
     assert admin.hashed_password == "hashed:" + shown
     assert admin.must_change_password is True
 
 
+def test_generated_password_satisfies_a_128_character_minimum(monkeypatch, capsys):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "PASSWORD_MIN_LENGTH", 128)
+    session, out, err, exit_code = _run_create_admin(
+        monkeypatch, capsys, terminal=True, environ={}
+    )
+
+    (admin,) = session.added
+    assert exit_code == 0 and err == ""
+    shown = re.search(r"password: (\S+)", out).group(1)
+    assert len(shown) == 128
+    assert admin.hashed_password == "hashed:" + shown
+    assert admin.must_change_password is True
+
+
+@pytest.mark.parametrize("supplied", ["x" * 129, "password1"])
+def test_invalid_supplied_password_fails_before_account_write(monkeypatch, capsys, supplied):
+    session, out, err, exit_code = _run_create_admin(
+        monkeypatch,
+        capsys,
+        terminal=True,
+        environ={"ADMIN_PASSWORD": supplied},
+        expected_exit=2,
+    )
+
+    assert session.added == [] and session.committed is False
+    assert exit_code == 2 and out == ""
+    assert err.startswith("admin user not created - ADMIN_PASSWORD does not meet the password policy")
+    assert supplied not in err
+    assert "choose a different ADMIN_PASSWORD" in err
+
+
 @pytest.mark.parametrize("terminal", [True, False])
 def test_a_supplied_password_creates_the_admin_and_is_never_printed(monkeypatch, capsys, terminal):
     supplied = "supplied-Pw-7f3a91"
-    session, out = _run_create_admin(
+    session, out, err, exit_code = _run_create_admin(
         monkeypatch, capsys, terminal=terminal,
         environ={"ADMIN_PASSWORD": supplied, "ADMIN_PASSWORD_GENERATED": "true"},
     )
 
     (admin,) = session.added
+    assert exit_code == 0 and err == ""
     assert admin.hashed_password == "hashed:" + supplied
+    assert admin.must_change_password is True
     assert out.startswith("admin user created")
     assert supplied not in out

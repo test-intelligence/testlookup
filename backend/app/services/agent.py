@@ -439,7 +439,7 @@ async def run_triage_agent(
             agent=agent,
             tools=tools,
             verbose=settings.is_development,
-            max_iterations=6,
+            max_iterations=_REACT_MAX_ITERATIONS,
             handle_parsing_errors=True,
             return_intermediate_steps=True,
             max_execution_time=max_execution_seconds,
@@ -585,6 +585,15 @@ async def run_triage_agent(
                 result = await executor.ainvoke({"input": model_question})
                 raw_output = result.get("output", "{}")
                 executor_steps = list(result.get("intermediate_steps", []) or [])
+                if _stopped_on_the_time_limit(raw_output, executor_steps):
+                    # The executor does not raise when its time runs out: it
+                    # answers with a fixed sentence. Read as the model's answer,
+                    # that became the canned "could not parse structured
+                    # output" stub, stored and shown as the model's, and the
+                    # rules engine was never asked. A model that is stalled,
+                    # unreachable or refused for the whole limit is a model
+                    # failure like any other: the except branch answers it.
+                    raise TimeoutError("the model gave no final answer within the time limit")
                 # The server-side lookups first: they ran before the model.
                 intermediate_steps = server_steps + executor_steps
 
@@ -776,6 +785,17 @@ async def run_triage_agent(
     return analysis
 
 
+#: Steps langchain's executor records for its own bookkeeping, not for a tool
+#: that ran: ``_Exception`` when it could not read the model's text (the
+#: "observation" is its own format complaint) and ``invalid_tool`` when the
+#: model named a tool that does not exist (the "observation" repeats the name
+#: the model wrote). Neither looked anything up, so neither is a tool that was
+#: used nor evidence. Counted as both, a model that never once answered in the
+#: asked form was stored with six "evidence references" and a trust bonus for
+#: having several.
+_NOT_A_TOOL = frozenset({"_Exception", "invalid_tool"})
+
+
 def _extract_tools_used(intermediate_steps: list) -> list[str]:
     """Extract deduplicated list of tool names actually invoked during ReAct execution."""
     seen: list[str] = []
@@ -784,6 +804,8 @@ def _extract_tools_used(intermediate_steps: list) -> list[str]:
         try:
             action = step[0] if isinstance(step, (tuple, list)) else step
             tool_name = getattr(action, "tool", None)
+            if tool_name in _NOT_A_TOOL:
+                continue
             if tool_name and tool_name not in seen:
                 seen.append(tool_name)
         except Exception:
@@ -811,6 +833,8 @@ def _tool_observation_references(
                 if isinstance(step, (tuple, list)) and len(step) > 1
                 else ""
             )
+            if getattr(action, "tool", None) in _NOT_A_TOOL:
+                continue
             tool_name, _, _ = sanitize_reference_text(
                 str(getattr(action, "tool", "unknown")), limit=100
             )
@@ -881,6 +905,29 @@ def _record_tool_spans(parent_span: Any, intermediate_steps: list) -> None:
             )
         except Exception:
             pass
+
+
+#: How many steps the ReAct loop may take.
+_REACT_MAX_ITERATIONS = 6
+#: The sentences langchain's executor returns as its answer when it stops
+#: itself (``return_stopped_response`` with ``early_stopping_method="force"``).
+_EXECUTOR_STOPPED = frozenset({
+    "Agent stopped due to iteration limit or time limit.",
+    "Agent stopped due to max iterations.",
+})
+
+
+def _stopped_on_the_time_limit(raw_output: Any, executor_steps: list) -> bool:
+    """Whether the executor gave up on ``max_execution_time`` and not on its step count.
+
+    Both stops return the same sentence. A loop that used all its steps has at
+    least ``_REACT_MAX_ITERATIONS`` of them; one cut short by the clock has fewer.
+    """
+    return (
+        isinstance(raw_output, str)
+        and raw_output.strip() in _EXECUTOR_STOPPED
+        and len(executor_steps) < _REACT_MAX_ITERATIONS
+    )
 
 
 def _parse_agent_output(raw: str) -> dict:

@@ -125,6 +125,7 @@ async def world(monkeypatch):
 
     app.dependency_overrides[get_db] = _get_db
     monkeypatch.setattr("app.db.redis_client.get_redis", lambda: redis)
+    monkeypatch.setattr("app.streams.live_run_state.get_redis", lambda: redis)
     monkeypatch.setattr("app.db.postgres.AsyncSessionLocal", sessions, raising=False)
 
     storage = _Storage()
@@ -176,7 +177,7 @@ async def world(monkeypatch):
                     name=f"secb1 {name}",
                     key_hash=hashlib.sha256(raw[name].encode()).hexdigest(),
                     key_hint=raw[name][:8] + "...",
-                    scopes=["stream:write"],
+                    scopes=["project:read", "stream:write"],
                     project_id=project,
                     expires_at=now + timedelta(days=days),
                     is_active=active,

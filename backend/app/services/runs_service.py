@@ -1,12 +1,31 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import ARRAY, Integer, Numeric, case, cast, false, func, literal_column, or_, select, text
+from sqlalchemy import (
+    ARRAY,
+    Integer,
+    Numeric,
+    String,
+    any_,
+    bindparam,
+    case,
+    cast,
+    false,
+    func,
+    literal,
+    literal_column,
+    or_,
+    select,
+    text,
+    true,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.postgres import (
     CanonicalTestCase,
@@ -930,43 +949,109 @@ async def list_run_test_cases(
     if suite:
         from app.services.sql_utils import like_contains
         query = query.where(TestCase.suite_name.ilike(like_contains(suite), escape="\\"))
-    items, total, pages = await paginate_query(
-        db, query.order_by(TestCase.status, TestCase.test_name), page, size
+    ordered = query.order_by(*(getattr(TestCase, name) for name in _TEST_LISTING_ORDER))
+
+    # While a live-stream run is in progress its tests are in two stores: the
+    # rows the drainer has projected into PostgreSQL, and the per-run durable
+    # evidence Stream (with a legacy LIST mirror during cutover) that holds the
+    # batches it has not. The run's counters already include both, and so must
+    # this list, or the run-detail page shows fewer tests than the run reports.
+    #
+    # The order of the reads is what makes the list complete. The drainer
+    # commits a batch to PostgreSQL first and removes it from the buffer
+    # second, so a test that is missing from a buffer read was already
+    # committed and is in every stored read made after it. Read the other way
+    # round (stored rows, then the buffer), a batch committed and removed
+    # between the two reads was in neither, and a run of 2 listed 1 or 0
+    # (release journey TL-SDK-002). So: the buffer first, then the stored rows.
+    buffered = await _live_buffer_rows(run_id, status, suite)
+    if not buffered:
+        # Nothing is waiting, so the stored rows are the whole run. Redis being
+        # unreachable also lands here: the stored rows, never a 500.
+        return await paginate_query(db, ordered, page, size)
+
+    by_fingerprint = {
+        hashlib.md5(f"{row['test_name']}:{row['class_name'] or ''}".encode()).hexdigest(): row
+        for row in buffered
+    }
+    stored_page, total, stored = await _stored_page_total_and_fingerprints(
+        db, ordered, run_id, page, size, list(by_fingerprint)
     )
 
-    # Live-buffer fallback. While a live-stream run is in progress, its
-    # per-test rows live in the per-run durable evidence Stream (with a
-    # legacy LIST mirror during cutover) and are materialised by the
-    # drainer (every 30s) or at close_session. If the drainer hasn't
-    # ticked yet — or Celery delivery is degraded — the run-detail page
-    # and the summary report show an empty table even though /live shows
-    # live counts (those read the HINCRBY hash directly). Bridge the gap
-    # by reading the buffer here so /runs/{id}/tests reflects the same
-    # real-time per-test data the /live page does. Only fires when
-    # Postgres has nothing yet; once the drainer/persist lands real rows
-    # this branch is skipped. (Bug 2026-05-20.)
-    if total == 0:
-        live = await _live_buffer_test_cases(run_id, page, size, status, suite)
-        if live is not None:
-            return live
-        return items, total, pages
-
-    # Part of the run is stored and part is still buffered: the drainer
-    # projects one batch per commit, and a closed session's last batches wait
-    # for the persist task. The run's counters already include those tests, so
-    # a listing of the stored rows alone showed fewer tests than the run
-    # reports (release journey TL-SDK-002: a run of 2 listed 1). The buffered
-    # tests with no stored row follow the stored rows, so each stored page is
-    # the page it was before, and the total covers both.
-    unprojected = await _unprojected_live_rows(db, run_id, status, suite)
-    if not unprojected:
-        return items, total, pages
-    room = size - len(items)
+    # A buffered event whose test is already stored is left out whatever the
+    # filters say: it is either the same event waiting to be removed or a newer
+    # execution of a stored test, and the stored row is the one listed until
+    # the drainer updates it. The buffered tests with no stored row follow the
+    # stored rows, so each stored page is the page it was before.
+    unprojected = [row for fingerprint, row in by_fingerprint.items() if fingerprint not in stored]
+    room = size - len(stored_page)
+    waiting: list[dict] = []
     if room > 0:
         start = max(0, (page - 1) * size - total)
-        items = [*items, *unprojected[start:start + room]]
+        waiting = unprojected[start:start + room]
     total += len(unprojected)
-    return items, total, -(-total // size)
+    return [*stored_page, *waiting], total, -(-total // size)
+
+
+#: The order of a run's test listing, by ``TestCase`` attribute name.
+#:
+#: It ends in ``id`` because no two rows share one. Tests of one status often
+#: share a name (a method of the same name in several classes), and
+#: PostgreSQL returns rows that tie in any order, a different one for each
+#: ``LIMIT`` / ``OFFSET``: ordered by status and name alone, a run of 60 such
+#: tests read 7 to a page showed one test on four pages and three on none.
+_TEST_LISTING_ORDER = ("status", "test_name", "id")
+
+
+async def _stored_page_total_and_fingerprints(
+    db: AsyncSession,
+    ordered,
+    run_id: uuid.UUID,
+    page: int,
+    size: int,
+    fingerprints: list[str],
+) -> tuple[list[TestCase], int, set[str]]:
+    """One page of the stored rows ``ordered`` selects, how many it selects in all,
+    and which of ``fingerprints`` the run has stored.
+
+    All three come from ONE statement, so from one snapshot. As separate
+    statements, a batch the drainer committed between two of them was seen by
+    one and not the other. A test stored between the count and the lookup was
+    in neither. A test stored between the count and the page was on the page
+    and still among the buffered tests to add, so a page held more items than
+    its total allowed; a stored rerun that changed a test's status left the
+    total counting a row the page no longer had.
+
+    Whether a test is stored is asked by fingerprint alone, without the
+    listing's status and suite filters.
+    """
+    matching = select(func.count()).select_from(ordered.order_by(None).subquery()).scalar_subquery()
+    stored = (
+        select(func.array_agg(TestCase.test_fingerprint))
+        .where(
+            TestCase.test_run_id == run_id,
+            TestCase.test_fingerprint == any_(
+                bindparam("buffered_fingerprints", value=fingerprints, type_=ARRAY(String()))
+            ),
+        )
+        .scalar_subquery()
+    )
+    page_rows = ordered.offset((page - 1) * size).limit(size).subquery("stored_page")
+    stored_case = aliased(TestCase, page_rows)
+    # The page is joined to a one-row anchor, so one row always comes back and
+    # the count and the stored tests are known when the page itself is empty.
+    anchor = select(literal(1).label("anchor")).subquery("anchor")
+    statement = (
+        select(matching.label("total"), stored.label("stored"), stored_case)
+        .select_from(anchor.outerjoin(page_rows, true()))
+        .order_by(*(getattr(stored_case, name) for name in _TEST_LISTING_ORDER))
+    )
+    rows = (await db.execute(statement)).all()
+    return (
+        [row[2] for row in rows if row[2] is not None],
+        int(rows[0].total or 0),
+        set(rows[0].stored or ()),
+    )
 
 
 async def _live_buffer_rows(
@@ -981,14 +1066,20 @@ async def _live_buffer_rows(
     serialises it the same as DB-backed rows. ``id`` is a deterministic
     uuid5 of (run_id, fingerprint) so React keys stay stable across the
     page's 5s polling and rows don't flicker as new events arrive.
+
+    A buffered test is listed as the drainer will store it: one row per test,
+    made from its newest execution, with the status and the suite
+    ``live_session_drainer`` gives that event. The ``status`` and ``suite``
+    filters are applied to that row, so they answer the same tests before the
+    drainer stores them as after.
     """
-    import hashlib
     import json as _json
 
     try:
         from app.db.redis_client import get_redis
-        from app.streams import LIVE_EVIDENCE_STREAM_KEY, LIVE_TESTCASES_KEY
+        from app.streams import LIVE_EVIDENCE_STREAM_KEY, LIVE_STATE_KEY, LIVE_TESTCASES_KEY
         from app.services.ingestion_sanitization import sanitize_test_result_payload
+        from app.services.live_session_drainer import live_test_status, live_test_suite
     except Exception:
         return None
 
@@ -1105,22 +1196,29 @@ async def _live_buffer_rows(
     if not events:
         return None
 
-    status_filter = set(test_case_status_filter(status))
-    suite_lower = suite.strip().lower() if suite else None
+    # The suite the session was opened with, from the run's live state: the
+    # same value the drainer falls back to. An SDK sends the suite once, when
+    # it opens the session, so most events name none. Read only when there are
+    # buffered events, and never a reason to lose them: without it a test
+    # that names no suite is listed with none, as it was before.
+    session_suite: str | None = None
+    try:
+        state_suite = _text(await redis.hget(LIVE_STATE_KEY.format(run_id=str(run_id)), "suite_name"))
+        if isinstance(state_suite, str):
+            session_suite = state_suite.strip() or None
+    except Exception:
+        session_suite = None
 
-    rows: list[dict] = []
+    # One row per test, keyed by fingerprint. The buffer holds one event per
+    # execution and the drainer leaves the newest one stored, so a later event
+    # replaces an earlier one here BEFORE the filters below are applied.
+    # Filtered per execution, ``status=FAILED`` listed a test whose newer
+    # buffered execution had passed.
+    newest: dict[str, dict] = {}
     for ev in events:
         if ev.get("event_type") and ev.get("event_type") != "test_result":
             # Skip heartbeats / logs / metrics — only test_result rows
             # belong in the per-test table.
-            continue
-        ev_status = (ev.get("status") or "UNKNOWN").upper()
-        if status_filter and ev_status not in status_filter:
-            continue
-        ev_suite = ev.get("suite_name")
-        # Contains, as the stored rows' ILIKE: an exact match here made the
-        # same filter return different tests while a run was still streaming.
-        if suite_lower and suite_lower not in (ev_suite or "").strip().lower():
             continue
         test_name = ev.get("test_name") or ""
         class_name = ev.get("class_name") or ""
@@ -1134,13 +1232,17 @@ async def _live_buffer_rows(
         except Exception:
             created = datetime.now(timezone.utc)
         dur = ev.get("duration_ms")
-        rows.append({
+        newest[fp] = {
             "id": uuid.uuid5(uuid.NAMESPACE_URL, f"{run_id}:{fp}"),
             "test_run_id": run_id,
             "test_name": test_name,
-            "suite_name": ev_suite,
+            # What the drainer will store, not the client's own strings: a
+            # status outside the five known values is UNKNOWN (kept raw, it
+            # failed the route's response model, a 500), and a test that
+            # names no suite is in the session's.
+            "suite_name": live_test_suite(ev, session_suite),
             "class_name": class_name or None,
-            "status": ev_status,
+            "status": live_test_status(ev),
             "duration_ms": int(dur) if isinstance(dur, (int, float)) else None,
             "severity": None,
             "feature": None,
@@ -1148,75 +1250,23 @@ async def _live_buffer_rows(
             "has_attachments": False,
             "created_at": created,
             "assigned_to_user_id": None,
-        })
+        }
 
+    status_filter = set(test_case_status_filter(status))
+    suite_lower = suite.strip().lower() if suite else None
+    rows = [
+        row for row in newest.values()
+        if (not status_filter or row["status"] in status_filter)
+        # Contains, as the stored rows' ILIKE: an exact match here made the
+        # same filter return different tests while a run was still streaming.
+        and (not suite_lower or suite_lower in (row["suite_name"] or "").lower())
+    ]
     if not rows:
         return None
 
-    # Dedup by fingerprint — the buffer holds one entry per execution, but
-    # the per-test table is keyed by logical test. Keep the most recent
-    # execution per fingerprint (later entries in the append-only list win).
-    by_fp: dict = {}
-    for r in rows:
-        by_fp[r["id"]] = r
-    deduped = list(by_fp.values())
-
-    # Stable ordering matches the DB path (status, then name).
-    deduped.sort(key=lambda r: (str(r["status"]), r["test_name"]))
-    return deduped
-
-
-async def _live_buffer_test_cases(
-    run_id: uuid.UUID,
-    page: int,
-    size: int,
-    status: str | Sequence[str] | None = None,
-    suite: str | None = None,
-) -> tuple[list[dict], int, int] | None:
-    """One page of the live buffer's rows, or ``None`` when there is no buffer."""
-    deduped = await _live_buffer_rows(run_id, status, suite)
-    if deduped is None:
-        return None
-    total = len(deduped)
-    pages = -(-total // size) if size else 1
-    start = (page - 1) * size
-    page_items = deduped[start:start + size]
-    return page_items, total, pages
-
-
-async def _unprojected_live_rows(
-    db: AsyncSession,
-    run_id: uuid.UUID,
-    status: str | Sequence[str] | None,
-    suite: str | None,
-) -> list[dict]:
-    """Buffered tests of a run that have no stored row yet.
-
-    A buffered event whose test is already stored is left out whatever the
-    filters say: it is either the same event waiting to be trimmed or a newer
-    execution of a stored test, and the stored row is the one listed until the
-    drainer updates it.
-    """
-    import hashlib
-
-    buffered = await _live_buffer_rows(run_id, status, suite)
-    if not buffered:
-        return []
-    by_fingerprint = {
-        hashlib.md5(f"{row['test_name']}:{row['class_name'] or ''}".encode()).hexdigest(): row
-        for row in buffered
-    }
-    fingerprints = list(by_fingerprint)
-    stored: set[str] = set()
-    for start in range(0, len(fingerprints), 1000):
-        result = await db.execute(
-            select(TestCase.test_fingerprint).where(
-                TestCase.test_run_id == run_id,
-                TestCase.test_fingerprint.in_(fingerprints[start:start + 1000]),
-            )
-        )
-        stored.update(result.scalars().all())
-    return [row for fingerprint, row in by_fingerprint.items() if fingerprint not in stored]
+    # Status, then name, as the stored rows are ordered.
+    rows.sort(key=lambda r: (str(r["status"]), r["test_name"]))
+    return rows
 
 
 async def get_test_steps_tree(

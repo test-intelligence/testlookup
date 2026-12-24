@@ -40,10 +40,10 @@ API endpoint, a pipeline agent, a UI page and a migration.
 
 ## 1. Quality gates — the invariant ratchets
 
-`make quality-gate` runs `scripts/quality_gate.py`, which enforces **70 guards**.
+`make quality-gate` runs `scripts/quality_gate.py`, which enforces **71 guards**.
 26 are *ratchets*: pre-existing violations are baselined in
 `scripts/quality-gate-baselines/` and the count can only shrink. New violations
-fail CI. The other 44 ship at zero with **no baseline file at all** — those are
+fail CI. The other 45 ship at zero with **no baseline file at all** — those are
 absolute rules, not ratchets, and are marked **†** in the tables below. Know
 these before you write code.
 
@@ -195,6 +195,7 @@ reason in `_NO_PAGE_MODALS_ALLOWED`.
 | `ci.every-test-suite-runs` † | every tracked test suite — a `tests/`/`test/` directory, or a test file outside one — is executed by a step in `.github/workflows/` | Add a step that runs it (`pytest <path>`, `npm test`, `go test ./...`, `mvn test`). The MCP server's 100+ tests, including the auth gate that became its security boundary, were collected by nothing (re-audit N2); the SDK, CLI, Java and Go suites each shipped the same gap before. A suite that genuinely cannot run in CI (live-deployment e2e, user-facing sample projects) goes in `_SUITES_NOT_RUN_IN_CI` in `scripts/quality_gate.py` with its reason |
 
 | `ci.dependabot-covers-every-manifest` † | every tracked package manifest (`requirements*.txt`/`pyproject.toml`, `package.json`, `pom.xml`, `go.mod`, `Dockerfile`, `docker-compose*.yml`) and the workflows have a `.github/dependabot.yml` entry | Add `- package-ecosystem: <eco>` + `directory: /<dir>`. Only backend pip, frontend npm and the Actions were covered until re-audit M23: `mcp/`, `cli/`, every SDK and every base image got no update PRs, silently. The compose files' service images (Ollama 0.5.4, Grafana 11.3.0 behind known advisories) were outside it until the 2026-11-12 review. Sample projects are exempt in `_DEPENDABOT_EXEMPT`, with the reason |
+| `ci.release-runner-browsers-match-playwright-lock` † | the Playwright image `e2e-runner/Dockerfile` builds from carries the same release in its tag (`vX.Y.Z-noble`) as `@playwright/test`, `playwright` and `playwright-core` in `frontend/package-lock.json` | Move both in one pull request: set the `FROM` line to `mcr.microsoft.com/playwright:v<locked version>-noble@sha256:<digest>` (`docker buildx imagetools inspect <image>:<tag>` prints the digest), or hold the lock at the image's release. The image holds the browser builds of one Playwright release and then runs `npm ci` in `frontend/`; Dependabot updates the two separately. With the lock at 1.66.0 and the image at v1.65.2, CI was green and every browser journey of the next hosted release run failed at launch |
 
 ### AI
 

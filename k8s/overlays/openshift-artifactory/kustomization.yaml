@@ -386,7 +386,7 @@ images:
     newTag: 1.5.9
   - name: ollama/ollama
     newName: ARTIFACTORY_REGISTRY_PLACEHOLDER/ollama/ollama
-    newTag: 0.40.21
+    newTag: 0.40.25
   - name: busybox
     newName: ARTIFACTORY_REGISTRY_PLACEHOLDER/busybox
     newTag: "1.36"

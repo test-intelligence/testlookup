@@ -10,9 +10,9 @@ Postgres even though ``/live`` reads the HINCRBY hash directly and
 showed counts. See ``live-run-inprogress-display`` in memory and
 commit "improved test coverage and bug fixes" (c8717a3).
 
-Fix: ``runs_service.list_run_test_cases`` falls back to
-``_live_buffer_test_cases`` when Postgres has zero rows for the run.
-The helper reads the Redis buffer and synthesises ``TestCaseSummary``-
+Fix: ``runs_service.list_run_test_cases`` reads the run's live buffer
+(``_live_buffer_rows``) and lists the buffered tests that have no stored
+row. The helper reads the Redis buffer and synthesises ``TestCaseSummary``-
 shaped rows so the run-detail page reflects the same real-time data
 the /live page does.
 
@@ -30,14 +30,21 @@ What this file pins:
   * Empty buffer ⇒ ``None`` (caller keeps the empty DB result).
   * Buffer rows ⇒ deterministic uuid5 id, ``TestCaseSummary`` shape.
   * Dedup by fingerprint (md5(test_name:class_name)); latest wins.
-  * ``status`` + ``suite`` filters honoured.
+  * ``status`` + ``suite`` filters honoured, on the row the drainer will
+    store: the newest execution only, a status outside the five known values
+    as UNKNOWN, and a test that names no suite under the session's suite
+    (2026-12; each is shown on real stores in the integration module named
+    below).
   * Non-``test_result`` events (heartbeats/logs) excluded.
   * Pagination slices the deduped set; ``total`` is the deduped count.
   * Redis-down / malformed JSON degrade to ``None``/skip (never 500).
-  * ``list_run_test_cases`` replaces the list with the buffer only when
-    the DB has zero rows, and does so via a Redis read (no Celery
-    dispatch). With stored rows it adds the buffered tests that are not
-    stored yet (``test_run_tests_listing_includes_unprojected_rows.py``).
+  * With nothing stored, ``list_run_test_cases`` answers the buffer's rows,
+    via a Redis read (no Celery dispatch). With stored rows it adds the
+    buffered tests that are not stored yet
+    (``test_run_tests_listing_includes_unprojected_rows.py``). The buffer is
+    read before the stored rows; what goes wrong the other way round is
+    shown on real stores in
+    ``tests/integration/test_run_tests_listing_during_drain_postgres_redis.py``.
 """
 from __future__ import annotations
 
@@ -46,7 +53,7 @@ import inspect
 import json
 import uuid
 from datetime import datetime
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -83,18 +90,43 @@ def _ev(
     return json.dumps(d)
 
 
-def _redis_returning(entries):
+def _redis_returning(entries, *, session_suite=None):
+    """A buffer of ``entries`` for a session opened with ``session_suite``."""
     redis = AsyncMock()
     redis.lrange = AsyncMock(return_value=entries)
+    redis.hget = AsyncMock(return_value=session_suite)
     return redis
 
 
-async def _call(entries, *, page=1, size=50, status=None, suite=None):
-    from app.services.runs_service import _live_buffer_test_cases
+def _db_with_nothing_stored():
+    """A session whose page of stored rows is empty."""
+    page = MagicMock()
+    page.scalars.return_value.all.return_value = []
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=page)
+    return db
 
-    with patch("app.db.redis_client.get_redis", return_value=_redis_returning(entries)):
-        return await _live_buffer_test_cases(
-            RUN_ID, page, size, status=status, suite=suite,
+
+async def _buffer_rows(redis=None, *, get_redis=None, status=None, suite=None):
+    import app.services.runs_service as rs
+
+    patched = (
+        patch("app.db.redis_client.get_redis", side_effect=get_redis)
+        if get_redis is not None
+        else patch("app.db.redis_client.get_redis", return_value=redis)
+    )
+    with patched:
+        return await rs._live_buffer_rows(RUN_ID, status, suite)
+
+
+async def _call(entries, *, page=1, size=50, status=None, suite=None):
+    """What the listing answers for a run with these buffered events and no stored row."""
+    import app.services.runs_service as rs
+
+    with patch("app.db.redis_client.get_redis", return_value=_redis_returning(entries)), \
+         patch.object(rs, "_stored_page_total_and_fingerprints", new=AsyncMock(return_value=([], 0, set()))):
+        return await rs.list_run_test_cases(
+            _db_with_nothing_stored(), RUN_ID, page, size, status=status, suite=suite,
         )
 
 
@@ -105,32 +137,26 @@ async def _call(entries, *, page=1, size=50, status=None, suite=None):
 async def test_empty_buffer_returns_none():
     """No buffered events ⇒ ``None`` so the caller keeps the (empty) DB
     result rather than fabricating an empty live response."""
-    assert await _call([]) is None
+    assert await _buffer_rows(_redis_returning([])) is None
 
 
 @pytest.mark.asyncio
 async def test_redis_unavailable_returns_none_not_500():
     """``get_redis()`` raising must degrade to ``None``, never bubble a
     500 to the run-detail page."""
-    from app.services.runs_service import _live_buffer_test_cases
-
     def _boom():
         raise RuntimeError("redis down")
 
-    with patch("app.db.redis_client.get_redis", side_effect=_boom):
-        assert await _live_buffer_test_cases(RUN_ID, 1, 50) is None
+    assert await _buffer_rows(get_redis=_boom) is None
 
 
 @pytest.mark.asyncio
 async def test_lrange_error_returns_none():
     """A Redis read error (not just an empty list) also degrades to
     ``None`` instead of 500ing."""
-    from app.services.runs_service import _live_buffer_test_cases
-
     redis = AsyncMock()
     redis.lrange = AsyncMock(side_effect=ConnectionError("boom"))
-    with patch("app.db.redis_client.get_redis", return_value=redis):
-        assert await _live_buffer_test_cases(RUN_ID, 1, 50) is None
+    assert await _buffer_rows(redis) is None
 
 
 @pytest.mark.asyncio
@@ -237,6 +263,143 @@ async def test_suite_filter_is_honoured():
     assert items[0]["test_name"] == "a"
 
 
+def _listed(rows) -> list[tuple[str, str, str | None]]:
+    """(test name, status, suite) of each buffered row, in the order listed."""
+    return [(row["test_name"], row["status"], row["suite_name"]) for row in rows or []]
+
+
+@pytest.mark.asyncio
+async def test_a_test_that_names_no_suite_is_listed_under_the_sessions_suite():
+    """An SDK sends the suite once, when it opens the session. The drainer
+    stores a test that names none under the session's suite, so that is the
+    suite the listing shows and filters on while the test is buffered. Matched
+    on the event's own suite, the run listed nothing under its own suite."""
+    entries = [
+        _ev("pays by card", suite_name=None),
+        _ev("pays by voucher", suite_name="  "),
+        _ev("refunds", suite_name="Refunds"),
+    ]
+
+    def buffer():
+        return _redis_returning(entries, session_suite=" Checkout ")
+
+    assert _listed(await _buffer_rows(buffer(), suite="checkout")) == [
+        ("pays by card", "PASSED", "Checkout"),
+        ("pays by voucher", "PASSED", "Checkout"),
+    ]
+    assert _listed(await _buffer_rows(buffer(), suite="refunds")) == [("refunds", "PASSED", "Refunds")]
+    assert _listed(await _buffer_rows(buffer())) == [
+        ("pays by card", "PASSED", "Checkout"),
+        ("pays by voucher", "PASSED", "Checkout"),
+        ("refunds", "PASSED", "Refunds"),
+    ]
+    # The suite is read from the run's live state, the drainer's own fallback.
+    redis = buffer()
+    await _buffer_rows(redis)
+    redis.hget.assert_awaited_once_with(f"testlookup:live:state:{RUN_ID}", "suite_name")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", [None, "", b"Checkout", ConnectionError("state unreadable")],
+                         ids=["no suite", "blank suite", "bytes", "read fails"])
+async def test_a_session_suite_that_cannot_be_read_costs_no_buffered_test(state):
+    """The session's suite is a fallback for one column. A session opened
+    without one, or a live state that cannot be read, leaves a test that names
+    no suite with none, and every buffered test still listed."""
+    redis = _redis_returning([_ev("a", suite_name=None), _ev("b", suite_name="Orders")])
+    redis.hget = AsyncMock(side_effect=state) if isinstance(state, Exception) else AsyncMock(return_value=state)
+
+    expected = "Checkout" if state == b"Checkout" else None
+    assert _listed(await _buffer_rows(redis)) == [("a", "PASSED", expected), ("b", "PASSED", "Orders")]
+
+
+@pytest.mark.asyncio
+async def test_status_filter_sees_only_the_newest_execution_of_a_test():
+    """A test fails, is retried and passes, both still buffered. The drainer
+    leaves the newest execution stored, so it is a PASSED test. Filtered
+    before the older execution was dropped, it was listed under FAILED too."""
+    entries = [
+        _ev("retried", status="FAILED", class_name="C"),
+        _ev("steady", status="FAILED", class_name="C"),
+        _ev("retried", status="PASSED", class_name="C"),
+    ]
+
+    assert _listed(await _buffer_rows(_redis_returning(entries), status="FAILED")) == [
+        ("steady", "FAILED", "API Regression"),
+    ]
+    assert _listed(await _buffer_rows(_redis_returning(entries), status="PASSED")) == [
+        ("retried", "PASSED", "API Regression"),
+    ]
+    assert await _buffer_rows(_redis_returning(entries[::2]), status="FAILED") is None
+
+
+@pytest.mark.asyncio
+async def test_suite_filter_sees_only_the_newest_execution_of_a_test():
+    """The same rule for ``suite``: a rerun reported under another suite moves
+    the test there, as the drainer's upsert does."""
+    entries = [
+        _ev("moved", suite_name="Auth", class_name="C"),
+        _ev("moved", suite_name="Orders", class_name="C"),
+    ]
+
+    assert await _buffer_rows(_redis_returning(entries), suite="auth") is None
+    assert _listed(await _buffer_rows(_redis_returning(entries), suite="orders")) == [("moved", "PASSED", "Orders")]
+
+
+@pytest.mark.asyncio
+async def test_a_status_outside_the_vocabulary_is_listed_as_unknown():
+    """The client's status is a free string. Kept as sent, a value that is not
+    one of the five failed the route's response model: a 500 for an unfiltered
+    listing of the run. The drainer stores such a value as UNKNOWN."""
+    from app.models.schemas import TestCaseSummary
+
+    entries = [
+        _ev("errored", status="ERROR"),
+        _ev("padded", status=" passed "),
+        _ev("lower", status="failed"),
+    ]
+
+    rows = await _buffer_rows(_redis_returning(entries))
+    assert _listed(rows) == [
+        ("lower", "FAILED", "API Regression"),
+        ("errored", "UNKNOWN", "API Regression"),
+        ("padded", "UNKNOWN", "API Regression"),
+    ]
+    # Every row fits the response model, which is what answers 200.
+    assert [TestCaseSummary.model_validate(row).status.value for row in rows] == ["FAILED", "UNKNOWN", "UNKNOWN"]
+    assert [name for name, _, _ in _listed(await _buffer_rows(_redis_returning(entries), status="UNKNOWN"))] == [
+        "errored", "padded",
+    ]
+    assert await _buffer_rows(_redis_returning(entries), status="ERROR") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("session_suite", [None, "Checkout"], ids=["no session suite", "session suite"])
+async def test_a_buffered_row_shows_the_status_and_suite_the_drainer_stores(session_suite):
+    """The listing and the drainer read one event two ways. Whatever the
+    client sent, the buffered row's status and suite are the stored row's."""
+    from app.services import live_session_drainer
+
+    events = [
+        {"test_name": f"t{number}", "class_name": "C", "status": status, "suite_name": suite}
+        for number, (status, suite) in enumerate(
+            (status, suite)
+            for status in ("PASSED", "failed", "Broken", "SKIPPED", "UNKNOWN", None, "", "ERROR", " passed ", "passed\n")
+            for suite in (None, "", "   ", "Auth", "  Auth  ", "x" * 600)
+        )
+    ]
+
+    rows = await _buffer_rows(_redis_returning([json.dumps(event) for event in events], session_suite=session_suite))
+
+    listed = {row["test_name"]: (row["status"], row["suite_name"]) for row in rows}
+    stored = {}
+    for event in events:
+        row = live_session_drainer._event_to_row(event, run_uuid=RUN_ID, default_suite=session_suite)
+        stored[row["test_name"]] = (row["status"], row["suite_name"])
+    assert len(stored) == len(events) == 60
+    assert listed == stored
+
+
 @pytest.mark.asyncio
 async def test_non_test_result_events_excluded():
     """Heartbeats / logs / metrics carry an explicit ``event_type`` that
@@ -283,31 +446,33 @@ async def test_list_run_test_cases_keeps_stored_rows_when_nothing_is_buffered():
     import app.services.runs_service as rs
 
     db_rows = ([{"test_name": "real"}], 1, 1)
+    db = AsyncMock()
     with patch.object(rs, "paginate_query", new=AsyncMock(return_value=db_rows)), \
-         patch.object(rs, "_live_buffer_rows", new=AsyncMock(return_value=None)) as buf, \
-         patch.object(rs, "_live_buffer_test_cases", new=AsyncMock()) as replaced:
-        out = await rs.list_run_test_cases(AsyncMock(), RUN_ID, 1, 50)
+         patch.object(rs, "_live_buffer_rows", new=AsyncMock(return_value=None)) as buf:
+        out = await rs.list_run_test_cases(db, RUN_ID, 1, 50)
 
     assert out == db_rows
     buf.assert_awaited_once_with(RUN_ID, None, None)
-    # The whole-list replacement is only for a run with no stored row.
-    replaced.assert_not_called()
+    # With nothing buffered the stored result is not rebuilt from other reads.
+    db.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_list_run_test_cases_falls_back_to_buffer_when_db_empty():
     import app.services.runs_service as rs
 
-    live = (["synthesised"], 7, 1)
-    with patch.object(rs, "paginate_query", new=AsyncMock(return_value=([], 0, 0))), \
-         patch.object(rs, "_live_buffer_test_cases", new=AsyncMock(return_value=live)) as buf:
+    live = [
+        {"test_name": f"synthesised-{n}", "class_name": "Auth", "status": "FAILED"} for n in range(7)
+    ]
+    with patch.object(rs, "_stored_page_total_and_fingerprints", new=AsyncMock(return_value=([], 0, set()))), \
+         patch.object(rs, "_live_buffer_rows", new=AsyncMock(return_value=live)) as buf:
         out = await rs.list_run_test_cases(
-            AsyncMock(), RUN_ID, 1, 50, status="FAILED", suite="Auth",
+            _db_with_nothing_stored(), RUN_ID, 1, 50, status="FAILED", suite="Auth",
         )
 
-    assert out == live
+    assert out == (live, 7, 1)
     # Filters propagate into the buffer read so /runs?status=&suite= match.
-    buf.assert_awaited_once_with(RUN_ID, 1, 50, "FAILED", "Auth")
+    buf.assert_awaited_once_with(RUN_ID, "FAILED", "Auth")
 
 
 @pytest.mark.asyncio
@@ -318,7 +483,7 @@ async def test_list_run_test_cases_returns_empty_db_result_when_buffer_also_empt
 
     empty = ([], 0, 0)
     with patch.object(rs, "paginate_query", new=AsyncMock(return_value=empty)), \
-         patch.object(rs, "_live_buffer_test_cases", new=AsyncMock(return_value=None)):
+         patch.object(rs, "_live_buffer_rows", new=AsyncMock(return_value=None)):
         out = await rs.list_run_test_cases(AsyncMock(), RUN_ID, 1, 50)
 
     assert out == empty
@@ -330,22 +495,19 @@ def test_list_run_test_cases_fallback_is_a_redis_read_not_celery_dispatch():
     asyncio event loop (synchronous broker call) and caused a
     120000ms axios timeout. Pin that the list path never dispatches
     Celery and routes through the buffer helper instead."""
-    from app.services.runs_service import (
-        _live_buffer_test_cases,
-        list_run_test_cases,
-    )
+    import app.services.runs_service as rs
 
-    list_src = inspect.getsource(list_run_test_cases)
-    buf_src = inspect.getsource(_live_buffer_test_cases)
+    list_src = inspect.getsource(rs.list_run_test_cases)
+    buf_src = inspect.getsource(rs._live_buffer_rows)
     combined = list_src + buf_src
 
     assert "apply_async" not in combined, (
-        "list_run_test_cases / _live_buffer_test_cases must not dispatch "
+        "list_run_test_cases / _live_buffer_rows must not dispatch "
         "Celery inline — apply_async is a blocking broker call on the "
         "asyncio event loop (120s timeout regression)."
     )
     assert ".delay(" not in combined
-    assert "_live_buffer_test_cases" in list_src, (
-        "list_run_test_cases must route its empty-DB fallback through the "
+    assert "_live_buffer_rows" in list_src, (
+        "list_run_test_cases must read a run's buffered tests through the "
         "inline Redis-read helper."
     )

@@ -61,7 +61,7 @@ spec:
               drop: [ALL]
       containers:
         - name: worker
-          image: ghcr.io/test-intelligence/testlookup/backend:v0.1.0
+          image: ghcr.io/test-intelligence/testlookup/backend:v0.1.1
           imagePullPolicy: IfNotPresent
           command:
             - python

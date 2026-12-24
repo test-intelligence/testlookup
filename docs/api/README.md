@@ -29,12 +29,15 @@ Every project-scoped action must satisfy membership, role and key binding. Do no
 
 | Scope | Allows |
 |---|---|
-| `stream:write` | The streaming ingest endpoints (`/api/v1/stream/*`), which also require a project-bound key |
-| `project:write` | Write requests below the QA_LEAD level (runs, triage, suites, feedback) |
-| `project:admin` | QA_LEAD and ADMIN routes for the key's project; implies `project:write` |
+| `project:read` | Ordinary protected `GET`/`HEAD` requests for project data; does not allow writes |
+| `stream:write` | Streaming ingestion. A project-bound key may also poll `GET /api/v1/stream/sessions/{session_id}` and `GET /api/v1/ingest/uploads/{task_id}` |
+| `project:write` | Write requests below the QA_LEAD level (runs, triage, suites, feedback), plus the two ingestion-status polling routes above; does not imply ordinary read access |
+| `project:admin` | QA_LEAD and ADMIN routes for the key's project; implies `project:read` and `project:write` |
 | `ai` | The routes that send work to a language model (chat, generation, agent invocation). Lets a key without `project:write` ask questions in chat; with `API_KEY_AI_SCOPE_REQUIRED=true` a scoped key needs it on all of them |
 
-A key with an empty scope list is a legacy full-access key. A key created with a scoped key can only receive a subset of that key's scopes and cannot outlive it; an unknown scope name is refused with 422. Instance-administration routes (`/api/v1/admin/*`) refuse project-bound keys.
+A non-empty scope list is restrictive: ordinary protected reads require `project:read` or `project:admin`; `stream:write`, `project:write`, and `ai` do not grant those reads. The two polling exceptions in the table are limited to their status routes and retain project-binding and membership checks; the `stream:write` exception requires a project-bound key. A key with an empty scope list is a legacy full-access key. A key created with a scoped key can only receive a subset of that key's scopes and cannot outlive it; an unknown scope name is refused with 422. Instance-administration routes (`/api/v1/admin/*`) refuse project-bound keys.
+
+For rollout, reissue automation credentials that both upload and call ordinary read APIs with both capabilities: for example, `stream:write` plus `project:read`, or `project:write` plus `project:read`. A credential that only uploads and polls its ingestion status does not need `project:read`.
 
 **Precedence.** When a request carries both headers, the bearer token is tried first; only a 401 from it falls through to `X-API-Key`. Sending an API key as `Authorization: Bearer` does not work: send it as `X-API-Key`.
 
@@ -49,19 +52,20 @@ The commands below are Bash examples using placeholder values. Use an existing a
 ```bash
 export TL_URL='http://localhost:8000'
 export TL_PROJECT='00000000-0000-0000-0000-000000000001'
-export TL_API_KEY='replace-with-your-project-key'
+export TL_INGEST_KEY='replace-with-your-project-bound-ingestion-key'
+export TL_READ_KEY='replace-with-your-project-read-key'
 
 curl --fail-with-body "$TL_URL/api/v1/projects" \
-  -H "X-API-Key: $TL_API_KEY"
+  -H "X-API-Key: $TL_READ_KEY"
 
 curl --fail-with-body "$TL_URL/api/v1/ingest" \
-  -H "X-API-Key: $TL_API_KEY" -H 'Content-Type: application/json' \
+  -H "X-API-Key: $TL_INGEST_KEY" -H 'Content-Type: application/json' \
   --data-binary @- <<JSON
 {"project_id":"$TL_PROJECT","build_number":"docs-example-1","framework":"pytest","environment":"staging","results":[{"test_name":"test_checkout","status":"FAILED","duration_ms":120,"error_message":"Expected 200, received 500"}]}
 JSON
 
 curl --fail-with-body "$TL_URL/api/v1/ingest/file" \
-  -H "X-API-Key: $TL_API_KEY" \
+  -H "X-API-Key: $TL_INGEST_KEY" \
   -F "project_id=$TL_PROJECT" -F 'build_number=docs-example-2' \
   -F 'format=junit' -F 'file=@results.xml'
 ```
@@ -76,9 +80,9 @@ Accepted ingestion response shape (IDs below are illustrative):
 
 ```bash
 curl --fail-with-body "$TL_URL/api/v1/ingest/uploads/$TL_TASK_ID" \
-  -H "X-API-Key: $TL_API_KEY"
+  -H "X-API-Key: $TL_INGEST_KEY"
 curl --fail-with-body "$TL_URL/api/v1/runs/$TL_RUN_ID" \
-  -H "X-API-Key: $TL_API_KEY"
+  -H "X-API-Key: $TL_READ_KEY"
 
 # Human session login: inspect MFA/challenge fields before using the response.
 curl --fail-with-body "$TL_URL/api/v1/auth/login" \

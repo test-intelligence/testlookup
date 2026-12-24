@@ -39,10 +39,21 @@ def _proof_requested() -> bool:
 
 
 def _run(command: list[str], *, cwd: Path = ROOT) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        command, cwd=cwd, check=True, text=True, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, timeout=600,
-    )
+    """Run ``command``; on a non-zero exit, fail with the last lines of its output.
+
+    The output is captured, so without this a failed ``docker build`` reached the CI log as a bare
+    ``CalledProcessError`` with nothing saying which step broke.
+    """
+    try:
+        return subprocess.run(
+            command, cwd=cwd, check=True, text=True, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, timeout=600,
+        )
+    except subprocess.CalledProcessError as exc:
+        tail = "\n".join((exc.output or "").splitlines()[-60:])
+        raise AssertionError(
+            f"{' '.join(command)} exited with {exc.returncode}; its last output lines:\n{tail}"
+        ) from exc
 
 
 @pytest.fixture(scope="session")
@@ -51,7 +62,10 @@ def h07_backend_image() -> str:
         pytest.skip("H07 Compose queue proof not selected")
     source_sha = os.environ.get("GITHUB_SHA", "local")
     image = f"testlookup-h07-backend:{source_sha[:12]}"
-    _run(["docker", "build", "--target", "production", "-t", image, "."],
+    # `docker buildx build`, not `docker build`: in CI the selected builder is a buildx container builder
+    # (docker.io through mirror.gcr.io, see ci.yml), and plain `docker build` always uses the default docker
+    # builder, which pulled Docker Hub directly. --load puts the image where `docker compose` finds it.
+    _run(["docker", "buildx", "build", "--load", "--target", "production", "-t", image, "."],
          cwd=ROOT / "backend")
     return image
 

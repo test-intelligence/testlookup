@@ -32,7 +32,7 @@ from factory_scenarios import (
     reject_constant,
     unique_object,
 )
-from release_manifest import validate_manifest
+from release_manifest import locked_source_names, validate_manifest
 
 _GIT_SHA = re.compile(r"[0-9a-f]{40}", re.ASCII)
 _GITHUB_REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", re.ASCII)
@@ -60,6 +60,8 @@ _SCOPE_FIELDS = {
     "release_sha256",
     "junit_sha256",
 }
+# Present only with the --image-lock file it pins.
+_OPTIONAL_SCOPE_FIELDS = frozenset({"image_lock_sha256"})
 _APPROVAL_FIELDS = {
     "schema_version",
     "repository_id",
@@ -117,7 +119,12 @@ def is_uuid(value: object) -> bool:
 
 def load_scope(path: Path) -> dict[str, Any]:
     invalid = "CANDIDATE_IDENTITY_INVALID"
-    scope = parse_document(read_input(path, "CANDIDATE"), _SCOPE_FIELDS, invalid)
+    scope = parse_document(
+        read_input(path, "CANDIDATE"),
+        _SCOPE_FIELDS,
+        invalid,
+        optional=_OPTIONAL_SCOPE_FIELDS,
+    )
     sha_fields = ("head_sha", "tested_sha", "verifier_revision")
     run_fields = (
         "repository_id",
@@ -126,7 +133,12 @@ def load_scope(path: Path) -> dict[str, Any]:
         "verifier_run_id",
         "verifier_attempt",
     )
-    hashes = ("approval_sha256", "release_sha256", "junit_sha256")
+    hashes = (
+        "approval_sha256",
+        "release_sha256",
+        "junit_sha256",
+        *(_OPTIONAL_SCOPE_FIELDS & scope.keys()),
+    )
     if not (
         all(matches(scope[field], _GIT_SHA) for field in sha_fields)
         and all(matches(scope[field], DIGEST) for field in hashes)
@@ -201,7 +213,34 @@ def load_approval(
     return approval
 
 
-def verify_runtime(manifest: Path, observed: Path, scope: dict[str, Any]) -> str:
+def tested_image_names(
+    image_lock: Path | None, scope: dict[str, Any]
+) -> dict[str, str] | None:
+    """The service image names the tested commit locks, or None for this revision's.
+
+    The action is pinned by commit, so its own names fall behind each time a
+    bundled service image is bumped. The lock is release_manifest.py from the
+    tested commit. It is parsed for one literal mapping and never run.
+    """
+    expected = scope.get("image_lock_sha256")
+    if image_lock is None and expected is None:
+        return None
+    if image_lock is None or expected is None:
+        raise InputError("IMAGE_LOCK_INCOMPLETE")
+    raw = pinned(image_lock, expected, "IMAGE_LOCK")
+    try:
+        return locked_source_names(raw.decode("utf-8"))
+    except (ValueError, TypeError, RecursionError, MemoryError):
+        raise InputError("IMAGE_LOCK_INVALID") from None
+
+
+def verify_runtime(
+    manifest: Path,
+    observed: Path,
+    scope: dict[str, Any],
+    image_lock: Path | None = None,
+) -> str:
+    source_names = tested_image_names(image_lock, scope)
     raw = pinned(manifest, scope["release_sha256"], "RELEASE_MANIFEST")
     try:
         parsed = json.loads(
@@ -209,7 +248,11 @@ def verify_runtime(manifest: Path, observed: Path, scope: dict[str, Any]) -> str
             object_pairs_hook=unique_object,
             parse_constant=reject_constant,
         )
-        release = validate_manifest(parsed, expected_source_sha=scope["tested_sha"])
+        release = validate_manifest(
+            parsed,
+            expected_source_sha=scope["tested_sha"],
+            source_names=source_names,
+        )
     except (ValueError, RecursionError):
         raise InputError("RELEASE_MANIFEST_INVALID") from None
     running = parse_document(
@@ -566,7 +609,7 @@ def run_shadow(
         raise InputError("PUBLISHER_CREDENTIALS_NOT_DISTINCT")
     scope = load_scope(paths.candidate)
     approval = load_approval(paths.approval, scope, paths.inventory)
-    backend = verify_runtime(paths.manifest, paths.observed, scope)
+    backend = verify_runtime(paths.manifest, paths.observed, scope, paths.image_lock)
     report = pinned(paths.junit, scope["junit_sha256"], "JUNIT")
     cases = junit_cases(report, approval)
     key = upload_key(scope, approval)
@@ -620,6 +663,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("candidate", "approval", "inventory", "manifest", "observed", "junit"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument(
+        "--image-lock",
+        type=Path,
+        help="scripts/release/release_manifest.py from the tested commit, pinned by"
+        " image_lock_sha256 in the candidate. It is read, never run.",
+    )
     parser.add_argument(
         "--disposable",
         action="store_true",
