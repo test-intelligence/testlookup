@@ -104,7 +104,7 @@ The complete candidate-tree scan reads raw Git blobs in bounded batches and veri
 
 ### Running semantic alert verification
 
-The existing `backend-test` CI job downloads official Prometheus 3.16.0, verifies the reviewed archive SHA-256 before extraction, and runs the source rules and semantic fixtures. It adds no job or matrix. The version matches the reference Compose monitoring profile; update the version and reviewed official checksum together when that profile changes.
+The existing `backend-test` CI job downloads official Prometheus 3.17.0, verifies the reviewed archive SHA-256 before extraction, and runs the source rules and semantic fixtures. It adds no job or matrix. The version matches the reference Compose monitoring profile; update the version and reviewed official checksum together when that profile changes.
 
 With the matching `promtool` installed, run from the repository root:
 

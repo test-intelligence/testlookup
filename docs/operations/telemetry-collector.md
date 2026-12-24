@@ -7,7 +7,7 @@ OTLP/HTTP. It forwards logs to `http://loki:3100/otlp/v1/logs` and traces to
 collector metrics as well as the separate MCP metric projection.
 
 [`config.yml`](../../infra/monitoring/otel-collector/config.yml) is validated
-against the official Collector Contrib 0.166.0 distribution. The separate
+against the official Collector Contrib 0.167.0 distribution. The separate
 [`image-lock.json`](../../infra/monitoring/otel-collector/image-lock.json)
 records its immutable image index, non-root identity and release archive
 checksums. The optional `--with-telemetry` bundle includes this image.
@@ -183,8 +183,8 @@ and memory/disk budgets, store readback, restart and retention evidence for
 the selected deployment profile.
 
 Configuration and limits follow the official
-[OTLP receiver](https://github.com/open-telemetry/opentelemetry-collector/tree/v0.166.0/receiver/otlpreceiver),
-[exporter queue/retry helper](https://github.com/open-telemetry/opentelemetry-collector/tree/v0.166.0/exporter/exporterhelper),
-[file storage extension](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.166.0/extension/storage/filestorage)
+[OTLP receiver](https://github.com/open-telemetry/opentelemetry-collector/tree/v0.167.0/receiver/otlpreceiver),
+[exporter queue/retry helper](https://github.com/open-telemetry/opentelemetry-collector/tree/v0.167.0/exporter/exporterhelper),
+[file storage extension](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.167.0/extension/storage/filestorage)
 and [Collector resiliency guidance](https://opentelemetry.io/docs/collector/resiliency/).
-The scrape uses the pinned [Prometheus exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.166.0/exporter/prometheusexporter).
+The scrape uses the pinned [Prometheus exporter](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/v0.167.0/exporter/prometheusexporter).

@@ -12,7 +12,7 @@
  * fast-check is also what OpenSSF Scorecard's Fuzzing check looks for in a
  * TypeScript project.
  */
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { isSafeExternalUrl, safeExternalUrl } from './safeUrl'

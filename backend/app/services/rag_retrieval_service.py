@@ -168,13 +168,14 @@ async def _retrieve_vector_chunks(
 
 async def _query_collection(collection, query_text: str, top_k: int, where: dict) -> dict:
     try:
-        return await asyncio.to_thread(
+        results: dict = await asyncio.to_thread(
             collection.query,
             query_texts=[query_text],
             n_results=top_k,
             where=where,
             include=["documents", "distances", "metadatas"],
         )
+        return results
     except Exception:
         logger.warning("chromadb_query_unavailable_for_retrieval", reason="retrieval_unavailable")
         raise RagRetrievalUnavailable() from None

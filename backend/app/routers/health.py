@@ -202,7 +202,7 @@ _CRITICAL_BUDGET_SECONDS = 3.0
 async def _critical(coro, label: str) -> dict[str, Any]:
     """Run a critical probe under a budget, preserving a failure as a failure."""
     try:
-        return await asyncio.wait_for(coro, timeout=_CRITICAL_BUDGET_SECONDS)
+        return cast(dict[str, Any], await asyncio.wait_for(coro, timeout=_CRITICAL_BUDGET_SECONDS))
     except asyncio.TimeoutError:
         return {
             "status": "error",
@@ -223,7 +223,7 @@ async def _with_budget(coro, label: str) -> dict[str, Any]:
     passed into httpx.
     """
     try:
-        return await asyncio.wait_for(coro, timeout=_PROBE_BUDGET_SECONDS + 0.5)
+        return cast(dict[str, Any], await asyncio.wait_for(coro, timeout=_PROBE_BUDGET_SECONDS + 0.5))
     except asyncio.TimeoutError:
         return {"status": "degraded", "detail": f"{label} probe timed out after {_PROBE_BUDGET_SECONDS + 0.5}s"}
     except Exception as exc:
@@ -425,21 +425,21 @@ async def health_ingestion() -> dict:
     # but the three fields driving ``status`` did not.
     redis_reachable = True
 
-    ingest_count: int | None = 0
-    project_count: int | None = 0
+    ingest_count: int | None = None
+    project_count: int | None = None
     try:
+        projects = ingested = 0
         async for key in redis.scan_iter(match=f"testlookup:rate:ingest:*:{bucket}", count=200):
-            project_count += 1
+            projects += 1
             try:
                 val = await redis.get(key)
-                ingest_count += int(val or 0)
+                ingested += int(val or 0)
             except Exception:
                 continue
+        ingest_count, project_count = ingested, projects
     except Exception as exc:
         logger.warning("health_ingestion_scan_failed: %s", exc)
         redis_reachable = False
-        ingest_count = None
-        project_count = None
 
     # Global reject counter for this minute.
     reject_count: int | None = 0
@@ -460,14 +460,15 @@ async def health_ingestion() -> dict:
 
     # Active live sessions — count of state-key hashes. Same pattern as
     # the per-project scan; bounded by live-run count.
-    active_sessions: int | None = 0
+    active_sessions: int | None = None
     try:
+        sessions = 0
         async for _ in redis.scan_iter(match="testlookup:live:state:*", count=200):
-            active_sessions += 1
+            sessions += 1
+        active_sessions = sessions
     except Exception:
         # Was ``-1`` for "unknown", which every other field in this payload
         # spells ``None``. Nothing consumes the numeric sentinel.
-        active_sessions = None
         redis_reachable = False
 
     # AI pipeline backlog (BUG-010). This used to report the debouncer's

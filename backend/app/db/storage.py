@@ -419,8 +419,8 @@ class LocalStorageProvider(StorageProvider):
         if not bucket_dir.exists():
             return []
 
-        def _list():
-            objects = []
+        def _list() -> list[dict]:
+            objects: list[dict] = []
             for root, _, files in os.walk(bucket_dir):
                 for file in files:
                     full_path = Path(root) / file
