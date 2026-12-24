@@ -57,7 +57,7 @@ d.arrow([[a3 + AW / 2, AY + AH], [a3 + AW / 2, FY - 22], [1178, FY - 22], [1178,
 // Row D: how the rate is judged
 const DY = 590, DH = 144;
 d.frame(40, DY, 1120, DH, 'How a pass rate is judged when no gate policy is published');
-const jy = DY + 26, jh = 104;
+const jy = DY + 26;
 d.text(58, jy + 12, 'Trends chart', { size: 13, weight: 700 });
 const pw = 168, pg = 10, py = jy + 24, ph = 76;
 d.box(58, py, pw, ph, 'Under 90%', ['No-Go zone, shaded'], { tone: 'red', titleSize: 14 });
