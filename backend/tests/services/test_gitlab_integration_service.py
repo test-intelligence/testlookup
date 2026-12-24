@@ -16,6 +16,7 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from app.services import gitlab_integration_service as svc
@@ -237,10 +238,13 @@ async def test_connection_no_token_configured():
 
 
 @pytest.mark.asyncio
-async def test_connection_failure_never_leaks_pat_into_result():
+@pytest.mark.parametrize("resp", [
+    httpx.Response(401, text="401 Unauthorized"), httpx.Response(200, text="<html>Unauthorized: sign in</html>"),
+], ids=["refused", "a sign-in page answers instead"])
+async def test_connection_failure_never_leaks_pat_into_result(resp):
+    """The page with status 200 was reported as "OK: project '?' reachable"."""
     from app.core.config import settings
     pat = "glpat_supersecret_value"
-    resp = FakeResponse(401, text="401 Unauthorized")
     with patch.object(settings, "AI_OFFLINE_MODE", False), \
          patch.object(svc, "get_integration", AsyncMock(return_value=_fake_integration())), \
          patch("app.services.secret_service.read_secret", AsyncMock(return_value=pat)), \

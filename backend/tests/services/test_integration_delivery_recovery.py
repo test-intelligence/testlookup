@@ -273,6 +273,8 @@ async def test_a_renamed_milestone_renames_its_release_and_keeps_the_teams_edits
         ({}, {"flag": False}, "flag is off", 0),
         ({}, {"block": "blocked_target:10.0.0.5"}, "not allowed", 0),
         ({}, {"answer": httpx.Response(401, text="bad")}, "returned 401", 1),
+        ({}, {"answer": httpx.Response(200, text="<html>Sign in</html>")}, "answer could not be read", 1),
+        ({}, {"answer": httpx.Response(200, json={"message": "moved"})}, "answer could not be read", 1),
         ({}, {"answer": httpx.ConnectError("refused by 10.0.0.5")}, r"could not be reached \(ConnectError\)", 1),
     ],
 )

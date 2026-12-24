@@ -290,8 +290,13 @@ async def _second_model(sessions):
     return row.config["review"]["second_model_check"], row.config_version, row.updated_by
 
 
-async def test_a_second_model_that_finds_nothing_new_is_switched_off_with_the_evidence(client, sessions, team, configured):
+@pytest.mark.parametrize("lowered", [False, True], ids=["as stored", "after a ceiling was lowered"])
+async def test_a_second_model_that_finds_nothing_new_is_switched_off_with_the_evidence(
+    client, sessions, team, configured, monkeypatch, lowered,
+):
     url = f"{EVAL}/reviewer-quality"
+    if lowered:
+        monkeypatch.setattr(settings, "AGENT_MAX_TIMEOUT_CEILING", 10)
 
     kept_on = await client.post(url, json={**_observed(team.project), "auto_disable": False}, headers=auth(team.lead))
     assert (kept_on.json()["auto_disable_eligible"], kept_on.json()["auto_disable_applied"]) == (True, False)

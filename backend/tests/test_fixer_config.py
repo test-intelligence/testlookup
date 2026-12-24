@@ -94,6 +94,19 @@ def test_config_roundtrip_from_policy_row():
     assert cfg["schedule"] == "daily"
 
 
+@pytest.mark.parametrize("stored", [None, {"timeout_seconds": 900, "retry": {"max_attempts": 5}}], ids=["defaults", "stored"])
+def test_a_lowered_ceiling_leaves_the_policy_readable(monkeypatch, stored):
+    """Every page and job that reads the Fixer's policy failed until somebody saved it anew."""
+    row = stored and AgentConfig(id=uuid.uuid4(), project_id=PROJECT_ID, agent_id="fixer", enabled=True, mode="suggest",
+                                 config={**stored, "extensions": {"fixer": {"schedule": "daily"}}}, config_version=1)
+    monkeypatch.setattr(config_svc.settings, "AGENT_MAX_ATTEMPTS_CEILING", 1)
+    monkeypatch.setattr(config_svc.settings, "AGENT_MAX_TIMEOUT_CEILING", 30)
+
+    policy = svc.serialize_fixer_config(row)
+
+    assert (policy["enabled"], policy["schedule"]) == ((True, "daily") if row else (False, "off"))
+
+
 def test_validation_reruns_floored_at_one():
     row = AgentConfig(
         id=uuid.uuid4(), project_id=PROJECT_ID, agent_id="fixer",

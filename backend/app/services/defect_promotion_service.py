@@ -36,7 +36,7 @@ from app.services.action_policy import (
     ActionStatus,
     check_defect_promotion_policy,
 )
-from app.services.criticality_service import get_scoring_model_info, score_cluster
+from app.services.criticality_service import diagnosis_confidence, get_scoring_model_info, score_cluster
 from app.services.defect_status import ACTIVE_STATUSES
 from app.services.prompt_registry import get_prompt_text
 from app.services.cluster_snapshot import is_current_snapshot
@@ -316,18 +316,12 @@ async def promote_cluster(
 
     # Compute criticality scores
     all_dim_scores = _dim_scores_from_analyses(analyses)
-    model_info = get_scoring_model_info()
     dim_scores = score_cluster(
         cluster={"member_test_ids": member_ids},
         all_dim_scores=all_dim_scores,
         total_analyses=max(len(member_ids), 1),
         member_count=len(member_ids),
     )
-    composite = sum(
-        dim_scores.get(d["name"], 0) * d["weight"]
-        for d in model_info["dimensions"]
-    )
-    composite = round(composite, 1)
 
     memory_ownership = await _resolve_defect_owner_from_memory(
         db,
@@ -367,12 +361,13 @@ async def promote_cluster(
     project_key = request.get("project_key")
 
     # Phase 4: Policy check — determine if human approval is required
+    confidence = diagnosis_confidence(dim_scores)
     policy_result = await check_defect_promotion_policy(
         db,
         project_id=project_id,
         severity=severity,
         has_jira_key=bool(project_key),
-        confidence_score=int(composite),
+        confidence_score=confidence,
         is_duplicate=duplicate_detected,
     )
 
@@ -396,7 +391,7 @@ async def promote_cluster(
         labels=request.get("labels", []),
         criticality_scores=dim_scores,
         evidence_bundle=evidence_bundle,
-        ai_confidence_score=int(composite),
+        ai_confidence_score=confidence,
         failure_category=failure_cat,
         release_id=run_release_id,
         resolution_status="OPEN",
@@ -719,6 +714,37 @@ def _normalize_jira_content(parsed: Any, cluster: FailureCluster) -> dict[str, A
     return content
 
 
+async def _still_open(db: AsyncSession, project_id: Any, defect_ids: list[str]) -> set[str]:
+    """Which of ``defect_ids`` are open defects of the project, and no duplicates themselves.
+
+    The memory and the vector collection keep what they were given. A defect
+    they name can have been fixed since, or be a proposal that never became one.
+    """
+    wanted: list[_uuid.UUID] = []
+    for value in defect_ids:
+        try:
+            wanted.append(_uuid.UUID(str(value)))
+        except ValueError:
+            continue
+    if not wanted:
+        return set()
+    rows = await db.scalars(
+        select(Defect.id).where(
+            Defect.id.in_(wanted),
+            Defect.project_id == _uuid.UUID(str(project_id)),
+            Defect.resolution_status.in_(ACTIVE_STATUSES),
+            Defect.is_duplicate.is_(False),
+        )
+    )
+    return {str(row) for row in rows}
+
+
+#: How many of the closest entries one search looks at, and how many searches
+#: follow each other while everything close is a defect that is no longer open.
+_NEAREST_DEFECTS = 10
+_DEFECT_SEARCHES = 5
+
+
 async def _find_duplicate_semantic(
     project_id: str,
     duplicate_hint: str,
@@ -738,9 +764,10 @@ async def _find_duplicate_semantic(
             duplicate_hint,
         )
         if memory_match.get("found"):
-            return str(memory_match.get("duplicate_defect_id")), True
-        audit = memory_match.get("retrieval_audit") or {}
-        if audit.get("memory_entry_count"):
+            remembered = str(memory_match.get("duplicate_defect_id"))
+            if remembered in await _still_open(db, project_id, [remembered]):
+                return remembered, True
+        elif (memory_match.get("retrieval_audit") or {}).get("memory_entry_count"):
             return None, False
     except Exception as exc:
         logger.debug("Canonical memory duplicate check skipped: %s", exc)
@@ -784,7 +811,7 @@ async def _find_duplicate_semantic(
         # resolved BEFORE the thread (the local bundled one on the legacy generation).
         target = await chroma_collections.resolve("open_defects", project_id=str(project_id))
 
-        def _chroma_dedup() -> Optional[str]:
+        def _index_open_defects() -> Any:
             from app.db.chroma import get_chroma_client
             client = get_chroma_client(
                 host=str(chroma_config["chroma_host"]),
@@ -796,18 +823,26 @@ async def _find_duplicate_semantic(
             docs = [d.title or d.cluster_id or "" for d in open_defects if d.title]
             if ids and docs:
                 coll.upsert(ids=ids, documents=docs)
-            # Query for similar
-            results = coll.query(query_texts=[duplicate_hint[:200]], n_results=1)
-            ids_list = results.get("ids", [[]])[0]
-            distance_rows = cast(list[list[float]], results.get("distances") or [[]])
-            distances = distance_rows[0] if distance_rows else []
-            if ids_list and distances and distances[0] < 0.4:
-                return ids_list[0]
-            return None
+            return coll
 
-        match_id = await asyncio.to_thread(_chroma_dedup)
-        if match_id:
-            return match_id, True
+        def _close_ones(coll: Any) -> list[str]:
+            results = coll.query(query_texts=[duplicate_hint[:200]], n_results=_NEAREST_DEFECTS)
+            ids_list = cast(list[list[str]], results.get("ids") or [[]])[0]
+            distances = cast(list[list[float]], results.get("distances") or [[]])[0]
+            return [found for found, distance in zip(ids_list, distances) if distance < 0.4]
+
+        collection = await asyncio.to_thread(_index_open_defects)
+        for _search in range(_DEFECT_SEARCHES):
+            close = await asyncio.to_thread(_close_ones, collection)
+            if not close:
+                break
+            still_open = await _still_open(db, project_id, close)
+            match_id = next((found for found in close if found in still_open), None)
+            if match_id:
+                return match_id, True
+            # All fixed, deleted or marked duplicate since. They leave the
+            # collection here, or they would hide the open one behind them.
+            await asyncio.to_thread(collection.delete, ids=close)
     except Exception as exc:
         logger.debug(
             "ChromaDB duplicate check failed, falling back to difflib: %s", exc

@@ -131,8 +131,9 @@ def serialize_policy(
 ) -> dict[str, Any]:
     """AgentPolicy wire shape (pinned API contract)."""
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
-    config = config_svc.AgentConfigV1.model_validate(config_svc.serialize(agent_id, row)["config"])
+    config = config_in_force(agent_id, row)
     extension = config.extensions.investigator or config_svc.InvestigatorConfigExtension()
     return {
         "agent_id": agent_id,
@@ -183,9 +184,10 @@ async def upsert_policy(
     if mode not in VALID_MODES:
         raise ValueError(f"invalid mode {mode!r} — expected one of {VALID_MODES}")
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
     row = await get_policy_row(db, project_id, agent_id)
-    current = config_svc.AgentConfigV1.model_validate(config_svc.serialize(agent_id, row)["config"])
+    current = config_in_force(agent_id, row)
     existing = current.extensions.investigator or config_svc.InvestigatorConfigExtension()
     extension = config_svc.InvestigatorConfigExtension(
         budgets=config_svc.InvestigatorPolicyBudgets.model_validate(_effective_budgets(budgets)),

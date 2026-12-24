@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from app.services import github_checks_service as svc
@@ -537,7 +538,8 @@ async def test_test_connection_refuses_blocked_target_without_calling_httpx():
 
 
 @pytest.mark.asyncio
-async def test_test_connection_hides_upstream_failure_details():
+@pytest.mark.parametrize("status", [401, 200], ids=["refused", "a sign-in page answers instead"])
+async def test_test_connection_hides_upstream_failure_details(status):
     from app.core.config import settings
     from app.services import github_auth
     from app.services.url_safety import IntegrationScope
@@ -545,11 +547,7 @@ async def test_test_connection_hides_upstream_failure_details():
     row = SimpleNamespace(
         api_base_url="https://api.github.com", repo_owner="o", repo_name="n",
     )
-    response = SimpleNamespace(
-        status_code=401,
-        text="internal service banner",
-        content=b"internal service banner",
-    )
+    response = httpx.Response(status, text="internal service banner")
     client = AsyncMock()
     client.__aenter__.return_value = client
     client.get.return_value = response

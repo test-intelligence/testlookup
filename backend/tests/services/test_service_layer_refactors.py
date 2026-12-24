@@ -71,6 +71,7 @@ class FakeAsyncDB:
         self.delete = AsyncMock()
         self.flush = AsyncMock()
         self.refresh = AsyncMock()
+        self.scalar = AsyncMock(return_value=None)
         # Default identity-load for project-existence guards (e.g.
         # ``create_manual_defect`` does ``db.get(Project, project_id)``
         # before staging). Returns a truthy stub so the guard passes;

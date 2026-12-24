@@ -114,8 +114,9 @@ def serialize_fixer_config(row: Optional[AgentConfig]) -> dict[str, Any]:
     """FixerConfig wire shape (pinned API contract). Missing row → defaults:
     disabled, shadow, runner type none, default globs, budgets 3/2/5/2, off."""
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
-    config = config_svc.AgentConfigV1.model_validate(config_svc.serialize(FIXER_AGENT_ID, row)["config"])
+    config = config_in_force(FIXER_AGENT_ID, row)
     extension = config.extensions.fixer or config_svc.FixerConfigExtension()
     stored = extension.model_dump(mode="json")
     return {
@@ -158,9 +159,10 @@ async def upsert_fixer_config(
     if schedule not in VALID_SCHEDULES:
         schedule = "off"
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
     row = await get_fixer_policy_row(db, project_id)
-    current = config_svc.AgentConfigV1.model_validate(config_svc.serialize(FIXER_AGENT_ID, row)["config"])
+    current = config_in_force(FIXER_AGENT_ID, row)
     extension = config_svc.FixerConfigExtension(
         runner=config_svc.FixerRunnerExtension.model_validate(runner),
         test_globs=_coerce_globs(test_globs),

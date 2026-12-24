@@ -10,10 +10,10 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import PendingRollbackError
 
 from app.models.postgres import Project, ProjectMember, TestSuiteOwner, User
 from app.models.postgres import TestCase as CaseRow
+from app.services import codeowners_service
 from app.services import default_qa_lead_service as leads
 from app.services import failed_test_assignment_service as assignment
 from tests.integration_world_fakes import T0, add_project, add_run, open_world
@@ -156,9 +156,6 @@ async def test_a_failure_with_no_suite_goes_to_the_owner_of_the_default_suite(ma
     assert await owners(maker, run) == {"a": keeper}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: failed_test_assignment_service._resolve_qa_lead_pool does not look at User.is_active, so failures "
-    "keep going to a QA lead whose account was turned off, and nothing reassigns them"))
 async def test_a_lead_whose_account_is_off_gets_no_new_failures(maker):
     """The Assign dialog does not offer a deactivated user; the automatic assignment must not pick one either."""
     project = await add_slug(maker, "shop", id=FIXED)
@@ -169,6 +166,31 @@ async def test_a_lead_whose_account_is_off_gets_no_new_failures(maker):
     await backfill(maker, project)
 
     assert set((await owners(maker, run)).values()) == {here}
+
+
+@pytest.mark.parametrize("was", ["default_qa_lead_user_id", "manager_user_id", "suite owner"])
+async def test_a_failure_is_nobodys_rather_than_a_person_whose_account_is_off(maker, was):
+    project = await add_project(maker)
+    gone = await add_member(maker, project, "QA_ENGINEER", is_active=False)
+    async with maker() as db:
+        if was == "suite owner":
+            db.add(TestSuiteOwner(project_id=project, suite_name="checkout", owner_user_id=gone))
+        else:
+            await db.execute(update(Project).where(Project.id == project).values({was: gone}))
+        await db.commit()
+    run = await add_run(maker, project, {"a": ("FAILED", "x")}, primary_suite_name="checkout")
+
+    assert await backfill(maker, project) == {"runs": 1, "assigned": 0, "unassigned": 1}
+    assert await owners(maker, run) == {"a": None}
+
+
+async def test_a_codeowners_line_names_only_members_whose_account_is_on(maker):
+    project = await add_project(maker)
+    here = await add_member(maker, project, "QA_ENGINEER", username="Kim")
+    await add_member(maker, project, "QA_ENGINEER", username="lee", is_active=False)
+    async with maker() as db:
+        found = await codeowners_service.resolve_handles_to_users(db, {"kim", "lee"}, project_id=project)
+    assert found == {"kim": here}
 
 
 # ── Every project gets a lead ────────────────────────────────────────────
@@ -238,9 +260,6 @@ async def test_a_lead_whose_account_was_deleted_is_replaced(maker):
     assert (await lead_of(maker, shop)).username == "qalead-shop"
 
 
-@pytest.mark.xfail(strict=True, raises=PendingRollbackError, reason=(
-    "product bug: default_qa_lead_service.backfill_default_qa_lead_for_all_projects catches a failed INSERT without "
-    "a savepoint, so one project's name clash makes the whole call raise and no project gets a lead"))
 async def test_one_project_whose_lead_cannot_be_created_does_not_cost_the_others(maker):
     """Somebody already uses the login name ``qalead-shop`` under their own address."""
     first = await add_slug(maker, "blog")

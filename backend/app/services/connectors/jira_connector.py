@@ -10,7 +10,7 @@ import httpx
 import structlog
 
 from app.core.config import settings
-from app.core.http_client import get_integration_http_client
+from app.core.http_client import get_integration_http_client, json_body
 from app.services.connectors.base import (
     ConnectorFetchError,
     ConnectorScopeRefused,
@@ -336,73 +336,79 @@ class JiraKnowledgeConnector(KnowledgeConnectorBase):
         return joined
 
     async def _fetch_epic_children(self, epic_key: str, jira_project_key: Optional[str] = None) -> str:
-        """Fetch child issues of an epic via JQL search (inside ``jira_project_key`` when given)."""
+        """Fetch child issues of an epic via JQL search (inside ``jira_project_key`` when given).
+
+        A search that could work the next time raises, like the epic's own
+        request: "no children" would retire the ones indexed before.
+        """
         if jira_project_key is not None and not _PROJECT_KEY_FULL_RE.fullmatch(jira_project_key):
             # It goes into the JQL: anything that is not key-shaped is refused, not quoted.
             raise ConnectorFetchError(f"Not a Jira project key: {jira_project_key!r}")
+        # The key is quoted, and refused outright if it is not key-shaped: the
+        # caller already pattern-checks it, this keeps the JQL safe on its own.
+        if not _ISSUE_KEY_FULL_RE.fullmatch(epic_key):
+            logger.warning("jira_epic_children_error", epic_key=epic_key, error="not a Jira issue key")
+            return ""
+        jql = f'"Epic Link" = "{epic_key}" OR parent = "{epic_key}"'
+        if jira_project_key is not None:
+            # Children can sit in any Jira project the account reads; keep to this one.
+            jql = f'({jql}) AND project = "{jira_project_key}"'
+        params = {
+            "jql": jql,
+            "fields": "summary,description,issuetype,status,priority",
+            "maxResults": 50,
+        }
+        trouble = f"Could not read the child issues of {epic_key}"
         try:
             # /rest/api/3/search answers 410 Gone on Jira Cloud (Atlassian
             # CHANGE-2046); its replacement takes the same jql/fields/maxResults
             # and answers with the same "issues" list.
-            url = f"{self._base_url()}/rest/api/3/search/jql"
-            # The key is quoted, and refused outright if it is not key-shaped:
-            # the caller already pattern-checks it, this keeps the JQL safe on
-            # its own.
-            if not _ISSUE_KEY_FULL_RE.fullmatch(epic_key):
-                raise ConnectorFetchError(f"Not a Jira issue key: {epic_key!r}")
-            jql = f'"Epic Link" = "{epic_key}" OR parent = "{epic_key}"'
-            if jira_project_key is not None:
-                # Children can sit in any Jira project the account reads; keep to this one.
-                jql = f'({jql}) AND project = "{jira_project_key}"'
-            params = {
-                "jql": jql,
-                "fields": "summary,description,issuetype,status,priority",
-                "maxResults": 50,
-            }
             client = get_integration_http_client(IntegrationScope.JIRA)
             resp = await client.get(
-                url, headers=self._headers(), params=params,
+                f"{self._base_url()}/rest/api/3/search/jql", headers=self._headers(), params=params,
                 timeout=float(settings.KNOWLEDGE_SYNC_TIMEOUT_SECONDS),
             )
-            if resp.status_code != 200:
-                logger.warning(
-                    "jira_epic_children_fetch_failed",
-                    epic_key=epic_key, status_code=resp.status_code,
-                )
-                return ""
-            data = resp.json()
-
-            children_parts: list[str] = []
-            for issue in data.get("issues", []):
-                key = issue.get("key", "")
-                # The JQL already keeps to the Jira project; a child whose own
-                # key says otherwise is left out, whatever the search returned.
-                if jira_project_key is not None and (
-                    not isinstance(key, str) or key.rsplit("-", 1)[0].upper() != jira_project_key.upper()
-                ):
-                    logger.warning(
-                        "jira_epic_child_outside_project_skipped",
-                        epic_key=epic_key, jira_project_key=jira_project_key,
-                    )
-                    continue
-                fields = issue.get("fields", {})
-                summary = fields.get("summary", "")
-                status = (fields.get("status") or {}).get("name", "")
-                issue_type = (fields.get("issuetype") or {}).get("name", "")
-                children_parts.append(f"### {key}: {summary}")
-                children_parts.append(f"**Type:** {issue_type} | **Status:** {status}\n")
-
-                description = fields.get("description")
-                if description:
-                    desc_text = self._adf_to_text(description)
-                    if desc_text.strip():
-                        children_parts.append(desc_text[:1000])
-                children_parts.append("")
-
-            return "\n".join(children_parts)
         except Exception as exc:
+            raise ConnectorFetchError(f"{trouble} ({type(exc).__name__})", retryable=True) from exc
+        if status_can_pass(resp.status_code):
+            raise ConnectorFetchError(f"{trouble}: HTTP {resp.status_code}", retryable=True)
+        if resp.status_code != 200:
+            # Jira's answer, asking again will not change it: the epic's own
+            # text is still worth indexing.
             logger.warning(
-                "jira_epic_children_error",
-                epic_key=epic_key, error=str(exc),
+                "jira_epic_children_fetch_failed",
+                epic_key=epic_key, status_code=resp.status_code,
             )
             return ""
+        data = json_body(resp, dict)
+        if data is None:
+            raise ConnectorFetchError(f"{trouble}: Jira's answer could not be read", retryable=True)
+
+        children_parts: list[str] = []
+        for issue in data.get("issues") or []:
+            key = issue.get("key", "")
+            # The JQL already keeps to the Jira project; a child whose own
+            # key says otherwise is left out, whatever the search returned.
+            if jira_project_key is not None and (
+                not isinstance(key, str) or key.rsplit("-", 1)[0].upper() != jira_project_key.upper()
+            ):
+                logger.warning(
+                    "jira_epic_child_outside_project_skipped",
+                    epic_key=epic_key, jira_project_key=jira_project_key,
+                )
+                continue
+            fields = issue.get("fields") or {}
+            summary = fields.get("summary", "")
+            status = (fields.get("status") or {}).get("name", "")
+            issue_type = (fields.get("issuetype") or {}).get("name", "")
+            children_parts.append(f"### {key}: {summary}")
+            children_parts.append(f"**Type:** {issue_type} | **Status:** {status}\n")
+
+            description = fields.get("description")
+            if description:
+                desc_text = self._adf_to_text(description)
+                if desc_text.strip():
+                    children_parts.append(desc_text[:1000])
+            children_parts.append("")
+
+        return "\n".join(children_parts)

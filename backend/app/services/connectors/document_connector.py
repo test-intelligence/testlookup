@@ -305,7 +305,9 @@ def _extract_docx(file_bytes: bytes) -> str:
 
 def _extract_plaintext(file_bytes: bytes, filename: str) -> str:
     """Extract text from plain text, Markdown, or RST files."""
-    for encoding in ("utf-8", "utf-8-sig", "latin-1"):
+    # "utf-8-sig" reads plain UTF-8 too, and leaves out the mark some Windows
+    # editors put first.
+    for encoding in ("utf-8-sig", "latin-1"):
         try:
             return file_bytes.decode(encoding)
         except (UnicodeDecodeError, ValueError):

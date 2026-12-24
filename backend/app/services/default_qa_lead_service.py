@@ -301,24 +301,24 @@ async def backfill_default_qa_lead_for_all_projects(
     ``/my-failures`` flow after this feature lands.
     """
     totals = {"provisioned": 0, "already_set": 0, "errors": 0}
-    projects = (
-        await db.execute(
-            select(Project).where(Project.is_active.is_(True))
-        )
+    project_ids = (
+        await db.execute(select(Project.id).where(Project.is_active.is_(True)))
     ).scalars().all()
-    for project in projects:
-        had_lead = project.default_qa_lead_user_id is not None
+    for project_id in project_ids:
         try:
-            await ensure_default_qa_lead(db, project)
-            if had_lead:
-                totals["already_set"] += 1
-            else:
-                totals["provisioned"] += 1
-        except Exception as exc:  # pragma: no cover - tolerate per-row
+            # A savepoint for each: a login name that is already taken costs
+            # this project its lead, not every other project theirs.
+            async with db.begin_nested():
+                project = await db.get_one(Project, project_id)
+                had_lead = project.default_qa_lead_user_id is not None
+                await ensure_default_qa_lead(db, project)
+        except Exception as exc:  # noqa: BLE001 - one project must not stop the others
             totals["errors"] += 1
             logger.warning(
                 "default_qa_lead_backfill_failed",
-                project_id=str(project.id),
+                project_id=str(project_id),
                 error=str(exc),
             )
+            continue
+        totals["already_set" if had_lead else "provisioned"] += 1
     return totals

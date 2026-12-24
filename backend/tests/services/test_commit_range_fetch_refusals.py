@@ -54,9 +54,6 @@ async def test_a_host_that_does_not_answer_leaves_no_range(host, fetch, target, 
     assert len(host.requests) == 1
 
 
-@pytest.mark.xfail(strict=True, raises=ValueError, reason=(
-    "product bug: resp.json() is outside every try, so a 200 that is a sign-in page raises. resolve_commit_range then stores "
-    "no 'unavailable' row, its 6 h pause never starts, and every view of the run asks the host again"))
 @pytest.mark.parametrize(("fetch", "target"), [(svc._fetch_connector_range, GITHUB), (svc._fetch_gitlab_range, GITLAB)],
                          ids=["github", "gitlab"])
 async def test_a_sign_in_page_instead_of_an_answer_leaves_no_range(host, fetch, target):

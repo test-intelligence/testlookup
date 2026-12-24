@@ -43,7 +43,7 @@ from app.models.schemas import (
     SummaryModes,
 )
 from app.models.constants import DIMENSION_METADATA
-from app.services.criticality_service import score_cluster
+from app.services.criticality_service import diagnosis_confidence, score_cluster
 from app.services.run_diff_service import get_baseline_diff
 from app.services.decision_report_service import load_decision_report
 from app.services.cluster_snapshot import is_current_snapshot
@@ -599,7 +599,7 @@ def _serialize_persisted_candidate(c) -> dict:
         "label": c.title or c.cluster_id,
         "severity_hint": c.severity or "HIGH",
         "failure_category": c.failure_category or "UNKNOWN",
-        "confidence": int(c.composite_score * 100) if c.composite_score else 0,
+        "confidence": diagnosis_confidence(c.criticality_scores),
         "recommended_actions": [],
         "status": c.status,
         "duplicate_detected": c.is_duplicate,
@@ -718,7 +718,7 @@ async def _build_and_persist_defect_candidates(
                         "label": candidate.get("title", cluster.get("label", "")),
                         "severity_hint": candidate.get("severity", "HIGH"),
                         "failure_category": candidate.get("failure_category", "UNKNOWN"),
-                        "confidence": int((candidate.get("composite_score") or 0) * 100),
+                        "confidence": diagnosis_confidence(candidate.get("criticality_scores")),
                         "recommended_actions": [],
                         "status": "pending",
                         "duplicate_detected": candidate.get("duplicate_detected", False),

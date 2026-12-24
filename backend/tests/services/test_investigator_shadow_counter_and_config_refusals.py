@@ -67,6 +67,14 @@ async def test_a_finished_shadow_run_adds_one_and_keeps_every_other_setting():
     assert db.steps == ["lock project", "read", "lock configuration", "write"], "two runs that end together would count as one"
 
 
+async def test_a_shadow_run_is_counted_after_a_ceiling_was_lowered(monkeypatch):
+    """The stored 45 seconds are over the new limit. The run ended all the same."""
+    monkeypatch.setattr(svc.settings, "AGENT_MAX_TIMEOUT_CEILING", 30)
+    written = await svc.increment_investigator_shadow_runs(Store(stored(shadow_runs_completed=4)), PROJECT)
+    assert written["config"]["extensions"]["investigator"]["shadow_runs_completed"] == 5
+    assert (written["config"]["timeout_seconds"], written["mode"]) == (30, "suggest")
+
+
 async def test_the_first_shadow_run_of_a_project_nobody_configured_is_counted():
     written = await svc.increment_investigator_shadow_runs(Store(), PROJECT)
     assert written["config"]["extensions"]["investigator"]["shadow_runs_completed"] == 1

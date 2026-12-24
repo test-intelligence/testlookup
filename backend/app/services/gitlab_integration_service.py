@@ -56,7 +56,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.core.config import settings
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import GitLabIntegration, Project, TestRun, User
@@ -435,12 +435,9 @@ async def test_connection(
             "project_id_resolved": None,
         }
 
-    if resp.status_code == 200:
-        body = {}
-        try:
-            body = resp.json() if resp.content else {}
-        except Exception:
-            body = {}
+    # A sign-in page in front of the server answers 200 as well: that is no connection.
+    body = json_body(resp, dict) if resp.status_code == 200 else None
+    if body is not None:
         resolved = body.get("id")
         return {
             "ok": True,

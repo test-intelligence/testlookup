@@ -120,6 +120,21 @@ def sanitize_free_text(value: str, max_length: int = MAX_FREE_TEXT) -> str:
     return value
 
 
+def sanitize_failure_text(
+    test_name: str, error_message: str | None, stack_trace: str | None
+) -> tuple[str, str | None, str | None]:
+    """A failure's name, error and trace as triage reads them.
+
+    Both analysis caches are keyed by this text, so whatever looks an entry up
+    or takes one out has to clean the stored text the same way first.
+    """
+    return (
+        sanitize_free_text(test_name, max_length=500),
+        sanitize_error_message(error_message) if error_message else error_message,
+        sanitize_stack_trace(stack_trace) if stack_trace else stack_trace,
+    )
+
+
 def sanitize_query_param(value: str) -> str:
     """Sanitise a query parameter for external API calls (Splunk, etc.)."""
     value = value.strip()[:MAX_QUERY_PARAM]

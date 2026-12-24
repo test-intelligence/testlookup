@@ -60,7 +60,7 @@ from sqlalchemy import func as sa_func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.http_client import get_integration_http_client
+from app.core.http_client import get_integration_http_client, json_body
 from app.models.postgres import (
     AccessAuditLog,
     AIAnalysis,
@@ -1899,14 +1899,15 @@ async def sync_external_statuses(
                 issue_key=defect.jira_ticket_id, error=str(exc),
             )
             continue
-        if resp.status_code >= 400:
+        body = json_body(resp, dict) if resp.status_code < 400 else None
+        if body is None:
             errors += 1
             # Still stamp the timestamp so one perpetually-404 issue can't
             # monopolise the cap-limited window every cycle.
             defect.external_status_at = now
             continue
 
-        status_obj = (resp.json().get("fields") or {}).get("status") or {}
+        status_obj = (body.get("fields") or {}).get("status") or {}
         status_name = status_obj.get("name")
         category_key = ((status_obj.get("statusCategory") or {}).get("key") or "").lower()
 

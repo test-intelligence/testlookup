@@ -49,10 +49,8 @@ def test_evidence_is_shown_by_its_type_name_and_text_in_every_stored_form():
     assert len(set(finding.evidence_ids)) == 5
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: _child_findings_and_evidence reads description, statement or value, but the investigator stores the text "
-    "of its evidence as `detail`, so every item of a real investigation is described by the whole record as Python text"))
 def test_the_investigators_own_evidence_is_described_by_its_sentence():
+    """It was described by the whole stored record, as Python text."""
     stored = investigator._ev("metric", "CPU", "97% of the pods were throttled", "/runs/7")
     (item,) = project(child(hypotheses=[{"id": "infra", "evidence": [stored]}])).evidence
     assert (item.kind, item.label, item.description) == ("metric", "CPU", "97% of the pods were throttled")

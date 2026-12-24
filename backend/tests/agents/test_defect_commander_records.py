@@ -77,7 +77,7 @@ async def rows(world, model):
 async def test_the_largest_cluster_becomes_one_open_defect_awaiting_review(world):
     out = await run()
     [defect] = await rows(world, Defect)
-    assert out["defect_promotion"]["defect_id"] == str(defect.id)
+    assert (out["defect_promotion"]["defect_id"], defect.ai_confidence_score) == (str(defect.id), 90)
     assert (str(defect.project_id), defect.test_case_id, defect.cluster_id) == (PROJECT, CASE, "cl_001")
     assert (defect.resolution_status, defect.approval_status) == ("OPEN", "pending_review")
     assert (defect.title, defect.owner_team, defect.failure_category) == (
@@ -93,12 +93,12 @@ async def test_a_cluster_whose_member_is_gone_still_gets_its_defect(world, membe
     async with world.sessions() as db:
         cluster = (await db.execute(select(FailureCluster))).scalar_one()
         out = await module.DefectCommander()._persist_defect(
-            test_run_id=str(RUN), project_id=PROJECT, analyses=[], dim_scores={}, composite=12.7, severity="LOW",
+            test_run_id=str(RUN), project_id=PROJECT, analyses=[], dim_scores={"diagnosis_conf": 12.4}, severity="LOW",
             jira_content={}, cluster=type("C", (), {"cluster_id": "cl_001", "label": cluster.label,
                                                     "member_test_ids": [member]}))
     [defect] = await rows(world, Defect)
     assert defect.id == out and defect.test_case_id is None
-    assert (defect.title, defect.ai_confidence_score) == ("Timeouts in checkout", 12)
+    assert (defect.title, defect.ai_confidence_score) == ("Timeouts in checkout", 88), "it stores the risk, 100 minus how sure"
 
 
 async def test_no_cluster_is_a_result_with_no_defect(world):
@@ -146,7 +146,8 @@ async def test_the_saved_title_fits_its_column(world):
 
 
 async def test_running_the_stage_again_reports_the_existing_defect(world, monkeypatch):
-    first = (await run())["defect_promotion"]["defect_id"]
+    made = (await run())["defect_promotion"]
+    first = made["defect_id"]
 
     async def not_again(_self, _state, _cluster, _analyses):
         raise AssertionError("no ticket text is paid for when nothing will be created")
@@ -160,6 +161,7 @@ async def test_running_the_stage_again_reports_the_existing_defect(world, monkey
     assert (promotion["title"], promotion["approval_status"], promotion["requires_approval"]) == (
         "Checkout times out", "pending_review", True)
     assert (promotion["jira_ticket"], promotion["jira_blocked_reason"]) == (None, "duplicate_detected")
+    assert promotion["composite_score"] == made["composite_score"] > 0
     [stage] = await rows(world, AgentStageResult)
     assert stage.status == "completed" and stage.decision_log[-1]["chosen"] == "already_open"
 

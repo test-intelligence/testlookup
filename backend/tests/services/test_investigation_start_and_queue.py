@@ -9,7 +9,6 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -116,14 +115,10 @@ def test_a_stored_budget_counts_only_when_it_is_an_amount(stored, used):
 # -- A deployment that lowers its ceilings ----------------------------------------
 
 
-@pytest.mark.xfail(strict=True, raises=ValidationError, reason=(
-    "product bug: agent_config_service.default_config builds the investigator and fixer defaults without the clamp it "
-    "gives every other agent, and serialize_policy validates a stored row again, so a deployment that lowers "
-    "AGENT_MAX_ATTEMPTS_CEILING or AGENT_MAX_TIMEOUT_CEILING below the old values cannot read any project's policy: the "
-    "AI pipeline of every run stops at its start, and a new investigation answers 500"))
 @pytest.mark.parametrize(("ceiling", "value"), [("AGENT_MAX_ATTEMPTS_CEILING", 2), ("AGENT_MAX_TIMEOUT_CEILING", 45)])
 @pytest.mark.parametrize("configured", [False, True], ids=["defaults", "a stored row"])
 async def test_a_lowered_ceiling_leaves_the_investigators_policy_readable(world, monkeypatch, ceiling, value, configured):
+    """Every run's AI pipeline stopped at its start, and a new investigation answered 500."""
     if configured:
         await configure(world, mode="suggest")
     monkeypatch.setattr(settings, ceiling, value)

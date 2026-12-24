@@ -432,6 +432,21 @@ class AgentConfigV1(_Strict):
         return self
 
 
+def _limits_in_force(timeout_seconds: int) -> dict[str, Any]:
+    """The default timeout and attempts, clamped to the environment so that defaults always validate.
+
+    A lowered ceiling must not turn "nobody configured this agent" into a 500.
+    """
+    deadline = int(settings.AI_PIPELINE_DEADLINE_SECONDS)
+    timeout = max(1, min(timeout_seconds, int(settings.AGENT_MAX_TIMEOUT_CEILING), deadline))
+    attempts = max(1, min(
+        int(settings.AGENT_PIPELINE_MAX_ATTEMPTS),
+        int(settings.AGENT_MAX_ATTEMPTS_CEILING),
+        deadline // timeout,
+    ))
+    return {"timeout_seconds": timeout, "retry": RetryConfig(max_attempts=attempts)}
+
+
 def default_config(agent_id: str) -> AgentConfigV1:
     """The configuration a project has before anyone writes one.
 
@@ -439,19 +454,18 @@ def default_config(agent_id: str) -> AgentConfigV1:
     ``mutating`` capability is never granted ``act`` by default: it starts in
     ``shadow`` and disabled.
     """
-    if agent_id == "investigator":
+    if agent_id in COMPATIBILITY_AGENT_IDS:
+        fixer = agent_id == FIXER_AGENT_ID
         return AgentConfigV1(
             agent_id=agent_id,
-            enabled=True,
+            enabled=not fixer,
             mode="shadow",
-            extensions=AgentConfigExtensions(investigator=InvestigatorConfigExtension()),
-        )
-    if agent_id == FIXER_AGENT_ID:
-        return AgentConfigV1(
-            agent_id=agent_id,
-            enabled=False,
-            mode="shadow",
-            extensions=AgentConfigExtensions(fixer=FixerConfigExtension()),
+            extensions=(
+                AgentConfigExtensions(fixer=FixerConfigExtension())
+                if fixer
+                else AgentConfigExtensions(investigator=InvestigatorConfigExtension())
+            ),
+            **_limits_in_force(AgentConfigV1.model_fields["timeout_seconds"].default),
         )
     capability = _capability_for(agent_id)
     if capability is None:
@@ -460,22 +474,12 @@ def default_config(agent_id: str) -> AgentConfigV1:
         mode, enabled = "shadow", False
     else:
         mode, enabled = _PERMISSION_MIN_MODE[capability.permission], True
-    # Clamped to the environment so defaults always validate: a lowered ceiling
-    # must not turn "nobody configured this agent" into a 500.
-    deadline = int(settings.AI_PIPELINE_DEADLINE_SECONDS)
-    timeout = max(1, min(int(capability.timeout_seconds), int(settings.AGENT_MAX_TIMEOUT_CEILING), deadline))
-    attempts = max(1, min(
-        int(settings.AGENT_PIPELINE_MAX_ATTEMPTS),
-        int(settings.AGENT_MAX_ATTEMPTS_CEILING),
-        deadline // timeout,
-    ))
     return AgentConfigV1(
         agent_id=agent_id,
         enabled=enabled,
         mode=cast(Mode, mode),
-        timeout_seconds=timeout,
-        retry=RetryConfig(max_attempts=attempts),
         tools=ToolsConfig(allowlist=tools_permitted_by(mode)),
+        **_limits_in_force(int(capability.timeout_seconds)),
     )
 
 
@@ -720,8 +724,10 @@ async def config_versions(db: AsyncSession, project_id: uuid.UUID) -> dict[str, 
 async def increment_investigator_shadow_runs(db: AsyncSession, project_id: uuid.UUID) -> AgentConfig:
     """Atomically increment the server-owned Investigator promotion counter."""
     await db.execute(select(Project.id).where(Project.id == project_id).with_for_update())
+    from app.services.agent_config_resolver import config_in_force  # noqa: PLC0415 - it imports this module
+
     row = await get_config_row(db, project_id, "investigator")
-    current = AgentConfigV1.model_validate(serialize("investigator", row)["config"])
+    current = config_in_force("investigator", row)
     extension = current.extensions.investigator or InvestigatorConfigExtension()
     document = current.model_dump(mode="json")
     document["extensions"]["investigator"] = extension.model_copy(

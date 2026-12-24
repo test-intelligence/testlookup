@@ -30,7 +30,12 @@ from app.services.action_policy import (
 from app.models.postgres import (
     AIAnalysis, Defect, FailureCluster, TestCase,
 )
-from app.services.criticality_service import get_scoring_model_info, score_cluster
+from app.services.criticality_service import (
+    compute_composite,
+    diagnosis_confidence,
+    get_scoring_model_info,
+    score_cluster,
+)
 from app.services.pipeline_lease import LeaseLost
 from app.services.tool_call_idempotency import JIRA_TICKET_TOOL, ToolCallFailed, run_once
 from app.services.defect_promotion_service import (
@@ -305,7 +310,7 @@ class DefectCommander(BaseAgent):
         # defect endpoints.
         policy_result = await check_jira_ticket_creation_policy(
             project_id=project_id,
-            confidence_score=int(composite),
+            confidence_score=diagnosis_confidence(dim_scores),
             failure_category=(analyses[0].failure_category if analyses else None),
             source="defect_commander",
         )
@@ -329,7 +334,6 @@ class DefectCommander(BaseAgent):
             cluster=cluster,
             analyses=analyses,
             dim_scores=dim_scores,
-            composite=composite,
             severity=severity,
             jira_content=jira_content,
             duplicate_id=duplicate_id,
@@ -442,7 +446,7 @@ class DefectCommander(BaseAgent):
             "cluster_id": cluster_id,
             "severity": defect.severity,
             "criticality_scores": defect.criticality_scores or {},
-            "composite_score": defect.ai_confidence_score,
+            "composite_score": compute_composite(defect.criticality_scores or {}),
             "title": defect.title,
             "owner_team": defect.owner_team,
             "component": defect.component,
@@ -464,7 +468,6 @@ class DefectCommander(BaseAgent):
         cluster: FailureCluster,
         analyses: list,
         dim_scores: dict,
-        composite: float,
         severity: str,
         jira_content: dict,
         duplicate_id: Optional[str] = None,
@@ -491,7 +494,6 @@ class DefectCommander(BaseAgent):
                 except Exception:
                     pass
 
-            avg_conf = int(composite)
             defect = Defect(
                 test_case_id=tc_id,
                 project_id=project_id,
@@ -504,7 +506,7 @@ class DefectCommander(BaseAgent):
                 labels=jira_content.get("labels", []),
                 criticality_scores=dim_scores,
                 evidence_bundle=evidence_bundle,
-                ai_confidence_score=avg_conf,
+                ai_confidence_score=diagnosis_confidence(dim_scores),
                 failure_category=analyses[0].failure_category if analyses else None,
                 resolution_status="OPEN",
                 is_duplicate=duplicate_detected,

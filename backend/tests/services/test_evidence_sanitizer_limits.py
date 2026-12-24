@@ -95,9 +95,6 @@ def test_a_link_keeps_its_place_and_loses_its_query(sent, stored):
     assert sanitize_persistence_payload({"reference_urls": [sent]})[0] == {"reference_urls": [stored]}
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "product bug: sanitize_reference_text redacts first, and the [REDACTED] marker this leaves in the host part "
-    "makes urlsplit raise, so a link with a sign-in keeps its whole query (a signature, an access key)"))
 @pytest.mark.parametrize("sign_in", ["reader:word", "reader"])
 def test_a_link_with_a_sign_in_loses_it_and_its_query_too(sign_in):
     stored, changed, _cut = sanitize_reference_text(f"https://{sign_in}@ci.acme.test/job/7?sig=a1b2#top", limit=500)

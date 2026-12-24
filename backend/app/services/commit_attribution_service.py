@@ -69,7 +69,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import (
     FailureCluster,
@@ -658,7 +658,10 @@ async def _fetch_gitlab_range(
     if resp.status_code != 200:
         logger.warning("commit_range gitlab compare rejected", run_id=str(run_id), status_code=resp.status_code)
         return None
-    body = resp.json() if resp.content else {}
+    body = json_body(resp, dict)
+    if body is None:
+        logger.warning("commit_range gitlab compare unreadable", run_id=str(run_id))
+        return None
     metas: list[dict[str, Any]] = []
     for rc in (body.get("commits") or [])[:_MAX_COMMITS]:  # oldest -> newest
         sha = str(rc.get("id") or "").strip()
@@ -684,17 +687,18 @@ async def _fetch_commit_files(
     headers: dict[str, str],
     client: Optional[httpx.AsyncClient],
 ) -> list[str]:
-    """Changed files for one commit; empty list on any network failure."""
+    """Changed files for one commit; empty list when they could not be read."""
     try:
         detail = await _gh_get(
             f"{target.api_base}/repos/{target.repo}/commits/{sha}",
             headers,
             client=client,
         )
-        if detail.status_code == 200 and detail.content:
+        body = json_body(detail, dict) if detail.status_code == 200 else None
+        if body:
             return [
                 str(f.get("filename"))[:_FILE_PATH_CAP]
-                for f in (detail.json().get("files") or [])
+                for f in (body.get("files") or [])
                 if f.get("filename")
             ][:_FILES_PER_COMMIT_CAP]
     except httpx.HTTPError as exc:
@@ -737,7 +741,10 @@ async def _fetch_connector_range(
             logger.warning("commit_range compare rejected", run_id=str(run_id), status_code=resp.status_code)
             return None
 
-        body = resp.json() if resp.content else {}
+        body = json_body(resp, dict)
+        if body is None:
+            logger.warning("commit_range compare unreadable", run_id=str(run_id))
+            return None
         raw_commits = (body.get("commits") or [])[:_MAX_COMMITS]  # oldest→newest
         metas: list[dict[str, Any]] = []
         for rc in raw_commits:

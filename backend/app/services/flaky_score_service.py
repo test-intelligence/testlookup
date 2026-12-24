@@ -279,13 +279,19 @@ def compute_score(
 # already has in memory without a round trip.
 
 
+class ProjectScores(list[FlakinessScore]):
+    """One project's scores. ``complete`` is False when its window held more rows than one read takes."""
+
+    complete = True
+
+
 async def score_project(
     db: "AsyncSession",
     project_id: Any,
     *,
     window_days: int = 30,
     max_rows: int = MAX_SCORING_ROWS,
-) -> list[FlakinessScore]:
+) -> ProjectScores:
     """Score every fingerprint in a project's recent window.
 
     Project-scoped by construction — ``test_fingerprint`` is not globally
@@ -348,7 +354,8 @@ async def score_project(
         ).scalars().all()
     }
 
-    scored: list[FlakinessScore] = []
+    scored = ProjectScores()
+    scored.complete = not truncated
     for fingerprint, rows_of_test in per_fingerprint.items():
         # A skipped run is no result: neither a pass nor an observation.
         pairs = [
@@ -410,8 +417,15 @@ async def store_scores(
 
     Unscored fingerprints (below the evidence floor) are skipped rather than
     written as 0.0: a stored zero would read as "measured, and clean".
+
+    A stored score this window no longer supports goes: its test was renamed,
+    removed or switched off. That is every score missing from a complete
+    ``score_project`` result. Any other list says nothing about the tests it
+    leaves out, so there a score only goes once nobody renewed it for a window.
     """
-    from sqlalchemy import select
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import delete, select
 
     from app.models.postgres import FlakyScore
 
@@ -423,6 +437,8 @@ async def store_scores(
             await db.execute(select(FlakyScore).where(FlakyScore.project_id == project_id))
         ).scalars().all()
     }
+    now = datetime.now(timezone.utc)
+    complete = isinstance(scores, ProjectScores) and scores.complete
     written = 0
     for result in scores:
         if not result.is_scored:
@@ -442,8 +458,15 @@ async def store_scores(
         # column at its default would let a 90-day score claim it was 30 —
         # a stored provenance lie about the number beside it.
         existing.window_days = window_days
+        existing.computed_at = now
         if result.test_name:
             existing.test_name = result.test_name
         written += 1
     await db.flush()
+    await db.execute(
+        delete(FlakyScore).where(
+            FlakyScore.project_id == project_id,
+            FlakyScore.computed_at < (now if complete else now - timedelta(days=window_days)),
+        )
+    )
     return written

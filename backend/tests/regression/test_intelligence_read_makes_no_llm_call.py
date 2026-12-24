@@ -157,12 +157,12 @@ async def test_persisted_candidates_are_the_answer_and_nothing_is_built():
     row = SimpleNamespace(
         cluster_id="cl_0", title="Checkout fails", severity="HIGH", failure_category="PRODUCT",
         composite_score=0.8, status="pending", is_duplicate=False, duplicate_of=None,
-        promoted_defect_id=None, evidence_bundle={},
+        promoted_defect_id=None, evidence_bundle={}, criticality_scores={"diagnosis_conf": 18.0},
     )
     with patch.object(svc, "_build_and_persist_defect_candidates", build):
         candidates, pending = await _read(uuid.uuid4(), _db([row]))
     assert pending is False
-    assert [c["label"] for c in candidates] == ["Checkout fails"]
+    assert [(c["label"], c["confidence"]) for c in candidates] == [("Checkout fails", 82)]
     assert build.calls == []
 
 

@@ -32,20 +32,26 @@ class SanitizationStats:
         }
 
 
-def sanitize_reference_text(value: str, *, limit: int) -> tuple[str, bool, bool]:
-    """Redact text and remove credentials/query/fragment from HTTP(S) references."""
-    original = str(value)
-    redacted = redact_text(original)
+def _address_only(text: str) -> str:
+    """An HTTP(S) address without its sign-in, query and fragment; any other text as it is."""
     try:
-        parsed = urlsplit(redacted)
+        parsed = urlsplit(text)
         if parsed.scheme.lower() in {"http", "https"} and parsed.hostname:
-            host = parsed.hostname
+            host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
             if parsed.port is not None:
                 host = f"{host}:{parsed.port}"
-            redacted = urlunsplit((parsed.scheme.lower(), host, parsed.path, "", ""))
+            return urlunsplit((parsed.scheme.lower(), host, parsed.path, "", ""))
     except ValueError:
         # Malformed URL components are handled as bounded, non-actionable text.
         pass
+    return text
+
+
+def sanitize_reference_text(value: str, *, limit: int) -> tuple[str, bool, bool]:
+    """Redact text and remove credentials/query/fragment from HTTP(S) references."""
+    original = str(value)
+    # The address first: the marker a redaction leaves in it cannot be parsed.
+    redacted = redact_text(_address_only(original))
     truncated = len(redacted) > limit
     return redacted[:limit], redacted != original, truncated
 
