@@ -732,5 +732,31 @@
     "use_case": "UC-002",
     "eligibility": "ephemeral-only",
     "status": "implemented"
+  },
+  {
+    "id": "TL-ROLE-004",
+    "title": "A member of one project is answered there and refused in its namesake",
+    "journey": "J08",
+    "priority": "P1",
+    "role": "QA_LEAD + QA_ENGINEER + ADMIN",
+    "area": "Membership and role policy",
+    "layer": "API",
+    "use_case": "UC-008",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "Two projects of one lead hold the same names: a failed test, a test case with a requirement key waiting for review, and a release. A QA engineer is a member of the first only. In the first project they read the triage evidence, find, claim and approve the case, and read the release evidence the lead decided. In the second the triage evidence, the case and each of its reads, its list, its requirement link and its review, the release evidence and the standing verdict are refused with 403, and the run is answered as not found. The first project's upload key is refused an upload aimed at the second, which stores no run there. Read by its lead, the second project's case, history and evidence are what they were."
+  },
+  {
+    "id": "TL-CLI-008",
+    "title": "A lost upload response is found again under the same key",
+    "journey": "J02",
+    "priority": "P1",
+    "role": "QA_LEAD + ADMIN",
+    "area": "ingestion",
+    "layer": "CLI",
+    "use_case": "UC-002",
+    "eligibility": "ephemeral-only",
+    "status": "implemented",
+    "oracle": "With this run's ingestion worker held, the installed CLI uploads a failing producer's report through a forwarder that sends the request on and loses the API's answer. The CLI exits 1, says the outcome may be uncertain, names its idempotency key and prints no receipt. The receipt the API reserved reads pending for the project's lead. The key is revoked: the same command exits 3 and the receipt is unchanged. After the acknowledged release, a replacement key of the same account runs the same command with the same idempotency key and is given the original task and run, succeeded. Changed content under that key answers 409. The project holds one run with the report's own counts and Jenkins context, and the release decision a lead then records follows that run. The producer's exit code, the job's exit code, the receipt state, the stored counts and the release verdict are asserted apart."
   }
 ]

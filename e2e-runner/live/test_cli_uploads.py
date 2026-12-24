@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -18,6 +19,8 @@ from conftest import connecting_transport
 
 pytestmark = [pytest.mark.live, pytest.mark.ephemeral]
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+# Terminal styling a console may add to a line; the CLI's text is matched without it.
+STYLING = re.compile(r"\x1b\[[0-9;]*m")
 PYTHON_CASES = {
     "test_report_pass": "PASSED",
     "test_report_failure": "FAILED",
@@ -56,8 +59,17 @@ UPLOAD_KEY_SCOPES = ["project:write"]
 RELEASE_KEY_SCOPES = ["project:write", "project:read"]
 
 
-def cli_with_project_key(project, role_client, tmp_path, scopes):
-    """Yield a runner for the installed CLI, signed in with a disposable key holding ``scopes``."""
+def plain(stream):
+    """What the CLI wrote to a stream, without styling and without white space (it wraps a long line)."""
+    return "".join(STYLING.sub("", stream.decode("utf-8", "replace")).split())
+
+
+def cli_with_project_key(project, role_client, tmp_path, scopes, label=""):
+    """Yield a runner for the installed CLI, signed in with a disposable key holding ``scopes``.
+
+    ``label`` tells a second key of one journey from its first. The runner's
+    ``revoke()`` revokes its key before the journey ends.
+    """
     executable = Path(sys.executable).with_name(
         "testlookup.exe" if os.name == "nt" else "testlookup"
     )
@@ -72,7 +84,7 @@ def cli_with_project_key(project, role_client, tmp_path, scopes):
     created = admin.post(
         "keys",
         json={
-            "name": name,
+            "name": name + label,
             "project_id": project_id,
             "target_user_id": identity.json()["id"],
             "expires_days": 1,
@@ -86,17 +98,22 @@ def cli_with_project_key(project, role_client, tmp_path, scopes):
 
     def invoke(
         arguments, *, ci_environment=None, conflict=False,
-        command=("upload", "file"), exit_code=0, refusal=None,
+        command=("upload", "file"), exit_code=0, refusal=None, url=None, outcome=False,
     ):
         """Run one CLI command as the project's upload key and return its JSON output.
 
         ``exit_code`` is the code the command must exit with. ``refusal`` is the
         text a refused command must print on its error stream; nothing is
         parsed from its output then.
+
+        ``url`` sends the command to another address than the API's own (a
+        forwarder in front of it). ``outcome`` returns what happened without
+        judging it: the exit code, the output stream, and the error stream
+        without white space (the CLI wraps a long line).
         """
         child_environment = {
             **os.environ,
-            "TESTLOOKUP_URL": os.environ["TL_API"],
+            "TESTLOOKUP_URL": url or os.environ["TL_API"],
             "TESTLOOKUP_API_KEY": key["raw_key"],
             "XDG_CONFIG_HOME": str(tmp_path),
             "PYTHONUTF8": "1",
@@ -119,6 +136,8 @@ def cli_with_project_key(project, role_client, tmp_path, scopes):
         )
         # Never include raw subprocess output or the API key in release evidence.
         observed = result.returncode
+        if outcome:
+            return observed, result.stdout, plain(result.stderr)
         if conflict:
             has_conflict = b"Server error (409)" in result.stderr
             assert observed == 1 and has_conflict, "Changed replay intent must return HTTP 409"
@@ -134,10 +153,21 @@ def cli_with_project_key(project, role_client, tmp_path, scopes):
             return None
         return json.loads(result.stdout)
 
+    revoked = []
+
+    def revoke():
+        # The request is made first: an assert must not be the only thing that sends it.
+        answer = admin.delete("keys/" + key["id"])
+        assert answer.status_code == 204
+        revoked.append(key["id"])
+
+    invoke.revoke = revoke
     try:
         yield invoke
     finally:
-        assert admin.delete("keys/" + key["id"]).status_code == 204
+        if not revoked:
+            answer = admin.delete("keys/" + key["id"])
+            assert answer.status_code == 204
 
 
 @pytest.fixture

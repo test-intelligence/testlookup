@@ -96,6 +96,8 @@ LIVE_CLIENT_JOURNEYS = {
     "test_triage_evidence_scoped_without_inference": "TL-AI-002",
     "test_triage_evidence_grades_history_and_rechecks_access": "TL-AI-003",
     "test_feedback_budget_cancel_and_retry_keep_their_records": "TL-AI-004",
+    "test_a_member_of_one_project_is_answered_there_and_refused_in_its_namesake": "TL-ROLE-004",
+    "test_a_lost_upload_response_is_found_again_under_the_same_key": "TL-CLI-008",
 }
 
 
