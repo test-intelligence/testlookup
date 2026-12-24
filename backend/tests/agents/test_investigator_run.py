@@ -15,7 +15,6 @@ from sqlalchemy import select
 from app.agents import base
 from app.agents.investigator import persistence, workflow
 from app.core.config import settings
-from app.db import postgres
 from app.models.postgres import (
     AgentChildDispatchOutbox,
     AgentInvestigation,
@@ -31,6 +30,7 @@ from app.models.postgres import (
 )
 from app.services.agent_planner import compute_cluster_scope_sha256
 from tests.agents.agent_sqlite import EventLog, accept_str_uuids, aware_datetimes, one_at_a_time, sqlite_sessions
+from tests.session_factory_fakes import use_sessions
 
 P, Q, RUN = uuid.UUID(int=1 << 99), uuid.UUID(int=2 << 99), uuid.UUID(int=3 << 99)
 STAGES = workflow._INVESTIGATION_STAGES
@@ -99,8 +99,7 @@ async def world(monkeypatch):
         FailureCluster, FlakyCoachResult, TestCase, TestRun, TestSuiteOwner,
     ) as plain:
         sessions = one_at_a_time(plain)
-        for module in (base, workflow, persistence, postgres):
-            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         w = World(sessions, events)
         await w.add(TestRun(id=RUN, project_id=P, build_number="b-1", branch="feature", status="FAILED",
                             total_tests=4, failed_tests=2))

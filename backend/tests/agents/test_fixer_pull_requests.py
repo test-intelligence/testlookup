@@ -19,7 +19,6 @@ from sqlalchemy import select
 from app.agents.fixer import pipeline, workflow
 from app.agents.fixer.state import FixCandidate
 from app.core.config import settings
-from app.db import postgres
 from app.models.postgres import (
     AgentInvestigation,
     AIAnalysis,
@@ -31,6 +30,7 @@ from app.models.postgres import (
     TestRun,
 )
 from tests.agents.agent_sqlite import accept_str_uuids, sqlite_sessions
+from tests.session_factory_fakes import use_sessions
 
 P, Q = uuid.UUID(int=1 << 99), uuid.UUID(int=2 << 99)
 PATH = "tests/test_pay.py"
@@ -237,8 +237,7 @@ async def db(monkeypatch, github):
     monkeypatch.setattr("app.services.github_auth.get_github_token", token)
     async with sqlite_sessions(AgentInvestigation, AIAnalysis, AIFeedback, FixAttempt, FlakyQuarantineRequest,
                                GitHubIntegration, TestCase, TestRun) as sessions:
-        for module in (postgres, workflow):
-            monkeypatch.setattr(module, "AsyncSessionLocal", sessions)
+        use_sessions(monkeypatch, sessions)
         async with sessions() as session:
             yield session
 

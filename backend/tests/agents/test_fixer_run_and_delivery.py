@@ -23,12 +23,12 @@ from sqlalchemy import delete, select, text, update
 from app.agents.fixer import pipeline, workflow
 from app.agents.fixer.runners import FakeRunner
 from app.core.config import settings
-from app.db import postgres
 from app.models import postgres as m
 from app.models.postgres import AgentConfig, AgentInvestigation, AgentRun, FixAttempt, FlakyQuarantineRequest
 from app.services import agent_investigation_service, fixer_service, memory_recall
 from tests.agents.test_fixer_pull_requests import AFTER, BEFORE, PATCH, PATH, github, integration, open_pr  # noqa: F401
 from tests.integration_world_fakes import T0, add_project, add_run, open_world
+from tests.session_factory_fakes import use_sessions
 from tests.worker_task_fakes import LockRedis
 
 GOOD = {"can_fix": True, "patch": PATCH, "reasoning": "Wait for the payment instead of sleeping."}
@@ -62,8 +62,7 @@ async def world(monkeypatch, github):
     monkeypatch.setattr("app.services.memory_recall.recall_failure_history", no_history)
     monkeypatch.setattr("app.db.redis_client.get_redis", lambda: redis)
     async with open_world() as maker:
-        for module in (postgres, workflow):
-            monkeypatch.setattr(module, "AsyncSessionLocal", maker)
+        use_sessions(monkeypatch, maker)
         here = SimpleNamespace(maker=maker, github=github, asked=[], answer=json.dumps(GOOD), redis=redis)
         here.project, here.other = await add_project(maker), await add_project(maker, "Other")
 
