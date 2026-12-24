@@ -70,7 +70,7 @@ import { useReleases, useRelease } from '@/hooks/useReleases'
 import { usePhaseGates } from '@/hooks/useReleaseGate'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { releasesService, type PhaseUpdateResult } from '@/services/releasesService'
-import { extractErrorMessage } from '@/services/apiErrors'
+import { extractErrorMessage, serverReason } from '@/services/apiErrors'
 import { useRuns } from '@/hooks/useRuns'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { LinkedRun, Release, ReleasePhase } from '@/types/releases'
@@ -431,7 +431,7 @@ function AddPhaseRow({ releaseId, existingPhaseNames, onSaved }: {
       onSaved()
       toast.success(`Phase "${trimmedName}" added`)
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to add phase')
     } finally {
       setSaving(false)
@@ -678,7 +678,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
       toast.success('Release marked as Released')
       refetch()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to mark as released')
     } finally {
       setMarkingReleased(false)
@@ -705,7 +705,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
       setOutcomeReason('')
       await refetch()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to record release outcome')
     } finally {
       setMarkingOutcome(null)

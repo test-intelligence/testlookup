@@ -8,6 +8,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { AlertTriangle, KeyRound, ShieldCheck, UserMinus, UserPlus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUsersPage, useProjectMembers } from '@/hooks/useUserManagement'
+import { serverReason } from '@/services/apiErrors'
 import { userManagementService, type ProjectMember, type UserItem, type UserRole } from '@/services/userManagementService'
 import { projectsService } from '@/services/projectsService'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
@@ -128,7 +129,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
       setProjects(prev => prev.map(p => p.id === updated.id ? updated : p))
       toast.success('Default QA Lead updated')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to update default QA Lead')
     } finally {
       setSavingDefault(false)
@@ -161,7 +162,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
         toast.error(`Password reset for ${result.email}, but it could not be copied to the clipboard.`)
       }
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to reset password')
     } finally {
       setResettingDefaultLead(false)
@@ -215,7 +216,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
       setEditingExtrasFor(null)
       toast.success('Extra roles updated')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to update extra roles')
     }
   }
@@ -578,7 +579,7 @@ function AddProjectMemberModal({ projectId, projectName, memberUserIds, isAdmin 
       toast.success('Member added successfully')
       onAdded(member)
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to add member')
     } finally {
       setSaving(false)

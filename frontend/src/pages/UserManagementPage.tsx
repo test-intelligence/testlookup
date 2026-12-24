@@ -35,7 +35,7 @@ import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInline
 import { useSlotCloser } from '@/hooks/useSlotCloser'
 import { ProjectMembersTab } from './ProjectMembersTab'
 import { copyTextToClipboard } from '@/utils/clipboard'
-import { extractErrorMessage } from '@/services/apiErrors'
+import { extractErrorMessage, serverReason } from '@/services/apiErrors'
 import { OneTimeLinkBox, PendingInvitationsTab } from './PendingInvitationsTab'
 import { ErasureRequestsTab } from './ErasureRequestsTab'
 import { TAB_LABEL as ERASURE_REQUESTS_TAB_LABEL } from './erasureRequestsModel'
@@ -608,7 +608,7 @@ function EditUserModal({ user, onClose, slot }: { user: UserItem; onClose: () =>
       setAssignProjectId('')
       toast.success('Added to project')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to add to project')
     }
   }
@@ -823,7 +823,7 @@ function AddUserModal({ onClose, slot }: { onClose: () => void; slot?: InlineSlo
       setAssignProjectId('')
       toast.success('Added to project')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to add to project')
     }
   }
@@ -1102,8 +1102,7 @@ function PasswordResetLinkSection({ user, onClose, slot }: { user: UserItem; onC
       setResult(res)
       toast.success(res.email_sent ? `Reset link emailed to ${user.email}` : 'Reset link created')
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-      toast.error(typeof detail === 'string' && detail ? detail : 'Failed to create a reset link')
+      toast.error(serverReason(err) ?? 'Failed to create a reset link')
     } finally {
       setLoading(false)
     }

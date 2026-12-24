@@ -1,0 +1,302 @@
+/**
+ * What the Failures page asks of the server on the reader's behalf: tagging
+ * every uncategorised failure, writing to the suite owner, muting a test. The
+ * page runs with its real hooks and services; only the HTTP client is a
+ * stand-in, so each test sees the request that would leave the browser.
+ */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import toast from 'react-hot-toast'
+import { MemoryRouter } from 'react-router-dom'
+import { SWRConfig } from 'swr'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { SwrMutateBridge } from '@/components/SwrMutateBridge'
+import { api } from '@/services/api'
+import { useAuthStore } from '@/store/authStore'
+import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
+import { useTimeWindowStore } from '@/store/timeWindowStore'
+import { resetAppMutate } from '@/utils/swrCacheMutate'
+import FailureAnalysisPage from './FailureAnalysisPage'
+
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() } }))
+vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }) }))
+// The lazily loaded chart sections have their own tests.
+vi.mock('@/components/reports/catalogue/FailureGroupsSection', () => ({ default: () => null }))
+vi.mock('@/config/refreshIntervals', () => ({ REFRESH_INTERVALS: { REALTIME: 0, ACTIVE: 0, POLLING: 0, BACKGROUND: 0 } }))
+
+const get = vi.mocked(api.get)
+const post = vi.mocked(api.post)
+const say = vi.mocked(toast)
+const initial = { project: useProjectStore.getState(), auth: useAuthStore.getState(), days: useTimeWindowStore.getState().days }
+
+const top = (test_name: string, fail_count: number, suite_name: string | null = 'Checkout') =>
+  ({ test_name, fail_count, suite_name, test_fingerprint: `fp-${test_name}`, last_failed_run_id: 'run-9' })
+const day = (date: string, failed: number, passed = 10) => ({ date, passed, failed, skipped: 0, broken: 0, total: passed + failed, pass_rate: 90 })
+/** What the server holds. */
+let server: { top: unknown[]; categories: unknown[]; flaky: unknown[]; trend: unknown[] }
+
+const reply = async (url: string): Promise<{ data: unknown }> => {
+  if (url.endsWith('/analytics/top-failing')) return { data: { items: server.top } }
+  if (url.endsWith('/analytics/failure-categories')) return { data: { items: server.categories } }
+  if (url.endsWith('/analytics/flaky-tests')) return { data: { items: server.flaky } }
+  if (url.endsWith('/metrics/trends')) return { data: { data: server.trend } }
+  if (url.endsWith('/runs')) return { data: { items: [{ id: 'r1', primary_suite_name: 'Checkout', suite_names: ['Checkout'] }] } }
+  return { data: undefined }
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  localStorage.clear()
+  useAuthStore.setState({ user: { id: 'me', role: 'QA_LEAD' } as never })
+  useProjectStore.setState({ activeProjectId: 'p1', activeProject: { id: 'p1', name: 'Checkout' } } as never)
+  useTimeWindowStore.setState({ days: 7 })
+  say.loading.mockReturnValue('sending')
+  server = { top: [top('pay by card', 4)], categories: [{ category: 'UNKNOWN', count: 9 }, { category: 'FLAKY', count: 1 }], flaky: [], trend: [day('2026-08-03', 4), day('2026-08-04', 6)] }
+  get.mockImplementation(reply)
+})
+afterEach(() => {
+  resetAppMutate()
+  useProjectStore.setState(initial.project, true)
+  useAuthStore.setState(initial.auth, true)
+  useTimeWindowStore.setState({ days: initial.days })
+})
+
+const show = async (search = '') => {
+  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}><SwrMutateBridge /><MemoryRouter initialEntries={[`/failures${search}`]}><FailureAnalysisPage /></MemoryRouter></SWRConfig>)
+  await screen.findByRole('link', { name: /Open triage queue/ })
+}
+/** The failing test's row is on the screen. */
+const row = (name: string) => screen.findByRole('button', { name: `Mute test ${name}` })
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const menu = (item: string) => { click('More actions'); fireEvent.click(screen.getByRole('menuitem', { name: item })) }
+const refused = (detail?: string) => (detail ? { response: { status: 409, data: { detail } } } : new Error('Network Error'))
+const everyProject = () => useProjectStore.setState({ activeProjectId: ALL_PROJECTS_ID, activeProject: null } as never)
+
+describe('Classify uncategorised failures', () => {
+  const open = async () => { await show(); await row('pay by card'); menu('Classify uncategorised failures') }
+
+  it.each<[number, string]>([
+    [12, 'Tagged 12 failures as product bug.'],
+    [1, 'Tagged 1 failure as product bug.'],
+    [0, 'No uncategorised failures in this window.'],
+  ])('tags the window’s failures in this project; %i changed is said', async (updated, words) => {
+    post.mockResolvedValue({ data: { updated, category: 'PRODUCT_BUG' } })
+    await open()
+    click(/^Product Bug/i)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(words))
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/analytics/classify-uncategorized', { project_id: 'p1', category: 'PRODUCT_BUG', days: 7 }, undefined)
+    expect(screen.queryByText(/has no category yet will be tagged/)).not.toBeInTheDocument()
+  })
+
+  it('touches only the suite on the screen, and names it before anything is sent', async () => {
+    post.mockResolvedValue({ data: { updated: 2, category: 'FLAKY' } })
+    await show()
+    fireEvent.change(await screen.findByLabelText('Test suite'), { target: { value: 'Checkout' } })
+    await row('pay by card')
+    menu('Classify uncategorised failures')
+    expect(screen.getByText(/Every failing test in the last/)).toHaveTextContent('Every failing test in the last 7 days in Checkout that has no category yet will be tagged')
+    click(/^Flaky/)
+    await waitFor(() => expect(post).toHaveBeenCalled())
+    expect(post.mock.calls[0][1]).toEqual({ project_id: 'p1', category: 'FLAKY', days: 7, suite_name: 'Checkout' })
+  })
+
+  it.each([['You do not have access to this project', 'You do not have access to this project'], [undefined, 'Network Error']])('refused (%s) says so and stays open for another try', async (detail, words) => {
+    post.mockRejectedValue(refused(detail))
+    await open()
+    click(/^Infrastructure/)
+    expect(screen.getByRole('button', { name: /^Test Data/i })).toBeDisabled()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(words))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Test Data/i })).toBeEnabled())
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('across all projects asks for one project instead', async () => {
+    everyProject()
+    await open()
+    click(/^Flaky/)
+    expect(toast.error).toHaveBeenCalledWith('Pick a specific project to classify failures.')
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  // BUG: FailureAnalysisPage.tsx:2478-2483 (handleClassify) never reads the page's numbers again. After "Tagged 9 failures" the Categories
+  // card still shows 90% uncategorised and offers to classify them, until the next background read a minute later.
+  it.fails('shows the new categories once the failures are tagged', async () => {
+    post.mockImplementation(async () => { server.categories = [{ category: 'FLAKY', count: 10 }]; return { data: { updated: 9, category: 'FLAKY' } } })
+    await show('?tab=categories')
+    fireEvent.click(await screen.findByRole('button', { name: /Classify them so owners can be auto-routed/ }))
+    click(/^Flaky/)
+    await waitFor(() => expect(toast.success).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Classify them so owners can be auto-routed/ })).not.toBeInTheDocument(), { timeout: 1000 })
+  })
+})
+
+describe('Notify suite owner', () => {
+  it.each<[string, object, string]>([
+    ['the owner by name', { queued: true, sent_to: 'ana@example.com', owner_name: 'Ana', is_fallback_owner: false }, 'Notified Ana'],
+    ['the project manager when the suite has no owner', { queued: true, sent_to: 'pm@example.com', owner_name: null, is_fallback_owner: true }, 'Notified pm@example.com (project manager — no explicit suite owner)'],
+  ])('writes to %s about the test that fails most', async (_who, answer, words) => {
+    server.top = [top('pay by card', 4), top('login', 2)]
+    post.mockResolvedValue({ data: answer })
+    await show()
+    await row('pay by card')
+    menu('Notify suite owner')
+    expect(toast.loading).toHaveBeenCalledWith('Notifying suite owner for "pay by card"…')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(words, expect.anything()))
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/v1/analytics/notify-owner', { project_id: 'p1', test_name: 'pay by card', days: 7, fail_count: 4 }, undefined)
+    expect(toast.dismiss).toHaveBeenCalledWith('sending')
+  })
+
+  it.each<[string | null, string]>([['Email is not set up', 'Email is not set up'], [null, 'Could not notify the owner.']])('not sent (%s) is not called sent', async (reason, words) => {
+    post.mockResolvedValue({ data: { queued: false, reason } })
+    await show()
+    await row('pay by card')
+    menu('Notify suite owner')
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(words, expect.anything()))
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('cannot be asked twice at once; refused, it says why and can be asked again', async () => {
+    let refuse: (why: unknown) => void = () => {}
+    post.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject }))
+    await show()
+    await row('pay by card')
+    menu('Notify suite owner')
+    click('More actions')
+    expect(screen.getByRole('menuitem', { name: 'Notify suite owner' })).toBeDisabled()
+    refuse(refused('Too many messages'))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Too many messages'))
+    expect(toast.dismiss).toHaveBeenCalledWith('sending')
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Notify suite owner' })).toBeEnabled())
+  })
+
+  it('across all projects asks for one project instead', async () => {
+    everyProject()
+    await show()
+    await row('pay by card')
+    menu('Notify suite owner')
+    expect(toast.error).toHaveBeenCalledWith('Pick a specific project to notify the owner.')
+    expect(post).not.toHaveBeenCalled()
+  })
+})
+
+describe('Correct the classification', () => {
+  const press = async () => fireEvent.click(await screen.findByRole('button', { name: /Correct the classification/ }))
+
+  it('across all projects asks for one project instead', async () => {
+    everyProject()
+    await show('?tab=categories')
+    await press()
+    expect(toast.error).toHaveBeenCalledWith('Pick a specific project to correct a classification.')
+  })
+
+  it('of a test that has no identity yet says why it cannot', async () => {
+    server.top = [{ ...top('pay by card', 4), test_fingerprint: null }]
+    await show('?tab=categories')
+    await row('pay by card')
+    await press()
+    expect(toast).toHaveBeenCalledWith('No per-test identity available yet — corrections need a failing test with a fingerprint.', expect.anything())
+  })
+})
+
+it('a refused Mute gives the server’s words and keeps the typed reason', async () => {
+  post.mockRejectedValue(refused('Already proposed'))
+  await show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mute test pay by card' }))
+  const reason = screen.getByPlaceholderText(/Why should this test stop gating runs/)
+  fireEvent.change(reason, { target: { value: 'flaky gateway' } })
+  click('Propose quarantine')
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Already proposed'))
+  expect(reason).toHaveValue('flaky gateway')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Propose quarantine' })).toBeEnabled())
+})
+
+it('Export with nothing to export says so and downloads nothing', async () => {
+  server.top = []
+  server.categories = []
+  URL.createObjectURL = vi.fn()
+  await show()
+  menu('Export CSV')
+  expect(toast).toHaveBeenCalledWith('No failure data to export in this window', expect.anything())
+  expect(URL.createObjectURL).not.toHaveBeenCalled()
+  Reflect.deleteProperty(URL, 'createObjectURL')
+})
+
+describe('the failing tests', () => {
+  it('shows 25, then all of them, then 25 again', async () => {
+    server.top = Array.from({ length: 27 }, (_unused, i) => top(`test ${i + 1}`, 40 - i))
+    await show()
+    await row('test 25')
+    const shown = () => screen.getAllByRole('button', { name: /^Mute test/ })
+    expect(shown()).toHaveLength(25)
+    click('Show all 27')
+    expect(shown()).toHaveLength(27)
+    click('Show the first 25')
+    expect(shown()).toHaveLength(25)
+  })
+
+  it('are read just the same from a server that answers with plain lists', async () => {
+    get.mockImplementation(async (url) => {
+      const { data } = (await reply(url)) as { data?: { items?: unknown } }
+      return { data: data?.items ?? data }
+    })
+    await show()
+    expect(await row('pay by card')).toBeInTheDocument()
+  })
+
+  it('are added up by suite, the worst first and the small ones together', async () => {
+    server.top = [top('a', 1, 'Search'), top('b', 9, 'Cart'), top('c', 2, 'Login'), top('d', 5, 'Login'), top('e', 3, null), top('f', 1, 'Profile'), top('g', 1, 'Export')]
+    await show()
+    await row('a')
+    click(/How this score is computed/)
+    const list = screen.getByText('Suites with failures').closest('.rounded-sm') as HTMLElement
+    expect(within(list).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      'Cart1 test9', 'Login2 tests7', 'Unknown Suite1 test3', 'Search1 test1', '+2 more2 tests2',
+    ])
+  })
+})
+
+it.each<[string, string, string, string | RegExp]>([
+  ['Create Jira issue for pay by card', '', 'Create Jira issue', 'Cancel'],
+  ['Classification hints', '?tab=categories', 'Classification hints', /^Close/],
+])('“%s” opens in the page and can be put away again, with nothing sent', async (button, address, name, away) => {
+  await show(address)
+  fireEvent.click(await screen.findByRole('button', { name: button }))
+  const section = await screen.findByRole('region', { name })
+  fireEvent.click(within(section).getByRole('button', { name: away }))
+  expect(screen.queryByRole('region', { name })).not.toBeInTheDocument()
+  expect(post).not.toHaveBeenCalled()
+})
+
+describe('Compare to previous window', () => {
+  const failures = () => screen.getByText('Compare to previous window', { selector: 'h3, h2, span' }).closest('section, [data-panel], .card, div.border') as HTMLElement
+
+  it('says there is too little to compare when only one day ran', async () => {
+    server.trend = [day('2026-08-04', 6)]
+    await show()
+    click(/Compare to previous window/)
+    expect(await screen.findByText('Not enough trend data to compare against the prior window yet.')).toBeInTheDocument()
+  })
+
+  // BUG: FailureAnalysisPage.tsx:2244 (comparison) halves the days that had runs, not the calendar. A project that
+  // only ran in this window has the first half of this window shown as "the 2 days immediately before this window", and its
+  // failures are missing from the current figure.
+  it.fails('counts every failure of this window as this window’s', async () => {
+    vi.useFakeTimers({ now: new Date('2026-08-04T17:00:00Z'), toFake: ['Date'] })
+    try {
+      server.trend = [day('2026-08-01', 1), day('2026-08-02', 2), day('2026-08-03', 4), day('2026-08-04', 8)]
+      await show()
+      click(/Compare to previous window/)
+      await screen.findByText(/immediately before this window/)
+      expect(failures()).toHaveTextContent(/Failures\D*15/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+it('without a project it asks for one', () => {
+  useProjectStore.setState({ activeProjectId: null, activeProject: null } as never)
+  render(<SWRConfig value={{ provider: () => new Map() }}><MemoryRouter><FailureAnalysisPage /></MemoryRouter></SWRConfig>)
+  expect(screen.getByText('No project selected')).toBeInTheDocument()
+  expect(get).not.toHaveBeenCalledWith('/api/v1/analytics/top-failing', expect.anything())
+})

@@ -50,6 +50,7 @@ import { useSuiteDetail } from '@/hooks/useMetrics'
 import { useSuiteExecutionHistory } from '@/hooks/useExecutionMetrics'
 import { useReleaseScope } from '@/hooks/useReleaseScope'
 import { useActiveProjectId } from '@/hooks/useProjectScopedSWR'
+import { serverReason } from '@/services/apiErrors'
 import { suitesService } from '@/services/suitesService'
 import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import type { SuiteDetailTestCase } from '@/types/analytics'
@@ -134,7 +135,7 @@ function MoveModal({ canonical, currentSuiteId, candidates, onClose, onMoved, sl
       onClose()
     } catch (err: unknown) {
       const message =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        serverReason(err) ||
         'Failed to move test case'
       toast.error(message)
     } finally {
@@ -250,7 +251,7 @@ function BulkMoveModal({
       onClose()
     } catch (err: unknown) {
       const message =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        serverReason(err) ||
         'Failed to move test cases'
       toast.error(message)
     } finally {

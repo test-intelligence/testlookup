@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { extractErrorMessage, shouldToastError } from './apiErrors'
+import { extractErrorMessage, serverReason, shouldToastError } from './apiErrors'
 
 describe('shouldToastError', () => {
   it('surfaces 422 validation errors (the silent "empty page" footgun)', () => {
@@ -104,5 +104,23 @@ describe('extractErrorMessage', () => {
 
   it('uses the generic default when even the fallback is empty', () => {
     expect(extractErrorMessage(undefined, '')).toBe('Request failed')
+  })
+})
+
+describe('serverReason', () => {
+  const refused = (detail: unknown) => ({ response: { data: { detail } }, message: 'Request failed with status code 422' })
+
+  it('is one text, also for the list that a 422 sends', () => {
+    expect(serverReason(refused('Name is taken'))).toBe('Name is taken')
+    expect(serverReason(refused([{ loc: ['body', 'name'], msg: 'Field required', type: 'missing' }]))).toBe(
+      'Validation error: name — Field required',
+    )
+    expect(serverReason(refused({ code: 'held', message: 'The run is on hold.' }))).toBe('The run is on hold.')
+  })
+
+  it('is undefined when the server said nothing, so that the page can say it in its own words', () => {
+    for (const error of [refused(undefined), refused(''), refused([]), refused([{ type: 'x' }]), refused({}), new Error('Network Error'), null, undefined, 'x']) {
+      expect(serverReason(error)).toBeUndefined()
+    }
   })
 })

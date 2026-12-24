@@ -1,0 +1,235 @@
+/**
+ * Registering, keying and revoking an AI agent: what the choices send, what a
+ * refusal leaves open, and what the list says once it has been read again.
+ * The service is a small in-memory server.
+ */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import toast from 'react-hot-toast'
+import { SWRConfig } from 'swr'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { agentPrincipalsService } from '@/services/agentPrincipalsService'
+import { userManagementService } from '@/services/userManagementService'
+import { useAuthStore } from '@/store/authStore'
+import { useProjectStore } from '@/store/projectStore'
+import type { AgentPrincipal } from '@/types/agentPrincipals'
+import AgentIdentitiesPanel from './AgentIdentitiesPanel'
+
+vi.mock('@/services/agentPrincipalsService', () => ({ agentPrincipalsService: { list: vi.fn(), register: vi.fn(), revoke: vi.fn(), mintKey: vi.fn(), revokeAll: vi.fn() } }))
+vi.mock('@/services/userManagementService', () => ({ userManagementService: { listUsers: vi.fn() } }))
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
+
+const service = vi.mocked(agentPrincipalsService)
+const initialAuth = useAuthStore.getState()
+const initialProject = useProjectStore.getState()
+const agent = (id: string, name: string, more: Partial<AgentPrincipal> = {}): AgentPrincipal => ({
+  id, name, username: id, purpose: null, sponsor_user_id: 'u1', sponsor_username: 'sam', sponsor_active: true, is_active: true,
+  expires_at: '2099-01-01T00:00:00Z', created_at: null, active_key_count: 0, last_used_at: null,
+  projects: [{ project_id: 'p1', project_name: 'Payments', permissions: [] }, { project_id: 'p2', project_name: 'Mobile', permissions: [] }], ...more,
+})
+const change = (id: string, more: (a: AgentPrincipal) => Partial<AgentPrincipal>) => { stored = stored.map((a) => (a.id === id ? { ...a, ...more(a) } : a)) }
+let stored: AgentPrincipal[]
+const refusal = (detail?: unknown) => ({ response: { data: { detail } } })
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  useAuthStore.setState({ user: { id: 'me', role: 'ADMIN' } as never })
+  useProjectStore.setState({ projects: [{ id: 'p1', name: 'Payments' }, { id: 'p2', name: 'Mobile' }] as never })
+  stored = [agent('a1', 'Triage bot'), agent('a2', 'Report bot')]
+  vi.mocked(userManagementService.listUsers).mockResolvedValue([{ id: 'u1', username: 'sam', full_name: null }] as never)
+  service.list.mockImplementation(async () => stored)
+  service.register.mockImplementation(async (sent) => { stored = [...stored, agent('a3', sent.name)]; return stored[2] })
+  service.revoke.mockImplementation(async (id) => { change(id, () => ({ is_active: false })); return stored[0] })
+  service.revokeAll.mockImplementation(async () => { stored = stored.map((a) => ({ ...a, is_active: false })); return { revoked_agents: 2, revoked_keys: 3 } })
+  service.mintKey.mockImplementation(async (id, sent) => {
+    change(id, (a) => ({ active_key_count: a.active_key_count + 1 }))
+    return { id: 'k1', name: sent.name, key_hint: 'made', scopes: sent.scopes, project_id: sent.project_id, expires_at: '2026-04-02T00:00:00Z', raw_key: 'made-up-key' }
+  })
+})
+afterEach(() => {
+  useAuthStore.setState(initialAuth)
+  useProjectStore.setState(initialProject)
+})
+
+const show = async (ready = 'Triage bot') => {
+  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}><AgentIdentitiesPanel /></SWRConfig>)
+  await screen.findByText(ready)
+}
+const row = (id = 'a1') => within(screen.getByTestId(`agent-row-${id}`))
+const click = (name: string, scope: Pick<typeof screen, 'getByRole'> = screen) => fireEvent.click(scope.getByRole('button', { name }))
+const type = (label: string | RegExp, value: string, scope: Pick<typeof screen, 'getByLabelText'> = screen) => fireEvent.change(scope.getByLabelText(label), { target: { value } })
+const tick = (label: string) => fireEvent.click(screen.getByLabelText(label))
+
+describe('registering', () => {
+  const fill = async () => {
+    await show()
+    click('Register an agent')
+    await screen.findByRole('option', { name: 'sam' })
+    type('Name', ' Fixer ')
+    type('Purpose', ' Fixes ')
+    type(/^Sponsor/, 'u1')
+    tick('Payments')
+    tick('Mobile')
+    tick('Payments')
+  }
+  const button = () => screen.getByRole('button', { name: 'Register agent' })
+
+  it('sends what is ticked in the end, and the agent joins the list', async () => {
+    await fill()
+    type(/^Stops working after/, '365')
+    click('Register agent')
+    expect(await screen.findByText('Fixer')).toBeInTheDocument()
+    expect(service.register).toHaveBeenCalledWith({ name: 'Fixer', purpose: 'Fixes', sponsor_user_id: 'u1', project_ids: ['p2'], permissions: [], expires_days: 365 })
+    expect(screen.queryByTestId('agent-register-form')).not.toBeInTheDocument()
+  })
+
+  it.each([['0', false], ['1', true], ['365', true], ['366', false]])('for %s days can be sent: %s', async (days, allowed) => {
+    await fill()
+    type(/^Stops working after/, days)
+    expect((button() as HTMLButtonElement).disabled).toBe(!allowed)
+  })
+
+  it('needs at least one project', async () => {
+    await fill()
+    tick('Mobile')
+    expect(button()).toBeDisabled()
+  })
+
+  it('refused keeps the form and says why; Cancel closes it', async () => {
+    service.register.mockRejectedValue(refusal(' Sam has no access to Mobile '))
+    await fill()
+    click('Register agent')
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Sam has no access to Mobile'))
+    expect(screen.getByLabelText('Name')).toHaveValue(' Fixer ')
+    expect(button()).toBeEnabled()
+    click('Cancel')
+    expect(screen.queryByTestId('agent-register-form')).not.toBeInTheDocument()
+  })
+})
+
+describe('a key', () => {
+  it('is for the project, scopes and days chosen, is shown once, and is counted', async () => {
+    await show()
+    click('New key', row())
+    type('Project', 'p2', row())
+    fireEvent.click(row().getByLabelText('project:write'))
+    fireEvent.click(row().getByLabelText('project:read'))
+    type(/^Expires after/, '30', row())
+    click('Create key', row())
+    expect(await row().findByText('made-up-key')).toBeInTheDocument()
+    expect(service.mintKey).toHaveBeenCalledWith('a1', { project_id: 'p2', name: 'Triage bot key', scopes: ['project:write'], expires_days: 30 })
+    expect(await row().findByText(/^1 active key ·/)).toBeInTheDocument()
+    click('Done', row())
+    expect(screen.queryByText('made-up-key')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['no scope', () => fireEvent.click(row().getByLabelText('project:read'))],
+    ['more than 30 days', () => type(/^Expires after/, '31', row())],
+    ['no days', () => type(/^Expires after/, '', row())],
+  ])('with %s cannot be made', async (_what, choose) => {
+    await show()
+    click('New key', row())
+    choose()
+    expect(row().getByRole('button', { name: 'Create key' })).toBeDisabled()
+  })
+
+  it('refused says why and keeps the form; Cancel closes it', async () => {
+    service.mintKey.mockRejectedValue(refusal([{ msg: 'a list, not a sentence' }]))
+    await show()
+    click('New key', row())
+    click('Create key', row())
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not create the key'))
+    click('Cancel', row())
+    expect(screen.queryByTestId('agent-key-form')).not.toBeInTheDocument()
+  })
+
+  const minted = async () => { await show(); click('New key', row()); click('Create key', row()); await row().findByText('made-up-key') }
+  it('is put on the clipboard by Copy', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('isSecureContext', true)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    try {
+      await minted()
+      click('Copy', row())
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Key copied'))
+      expect(writeText).toHaveBeenCalledWith('made-up-key')
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard')
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // BUG: AgentIdentitiesPanel.tsx:284 announces "Key copied" whatever happened. A browser gives a page served over plain
+  // http no clipboard (this test has none either), so nothing is copied, and the key is never shown again.
+  it.fails('that could not be copied is not announced as copied', async () => {
+    await minted()
+    click('Copy', row())
+    expect(toast.success).not.toHaveBeenCalledWith('Key copied')
+  })
+})
+
+describe('revoking', () => {
+  const why = () => screen.getByRole('textbox', { name: /Why/ })
+  const because = (reason: string) => fireEvent.change(why(), { target: { value: reason } })
+
+  it('one agent sends the reason, and only that agent stops', async () => {
+    await show()
+    click('Revoke', row())
+    expect(screen.getByRole('button', { name: 'Revoke agent' })).toBeDisabled()
+    because(' leaked key ')
+    click('Revoke agent')
+    expect(await row().findByText('Revoked')).toBeInTheDocument()
+    expect(service.revoke).toHaveBeenCalledWith('a1', 'leaked key')
+    expect(row().queryByRole('button')).not.toBeInTheDocument()
+    expect(row('a2').getByText('Active')).toBeInTheDocument()
+  })
+
+  it('all of them says how many, and the switch goes away', async () => {
+    await show()
+    click('Revoke all agents')
+    because('incident')
+    fireEvent.click(within(screen.getByRole('group')).getByRole('button', { name: 'Revoke all agents' }))
+    await waitFor(() => expect(screen.getAllByText('Revoked')).toHaveLength(2))
+    expect(service.revokeAll).toHaveBeenCalledWith('incident')
+    expect(toast.success).toHaveBeenCalledWith('Revoked 2 agents and 3 keys')
+    expect(screen.queryByRole('button', { name: 'Revoke all agents' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['one', () => { service.revoke.mockRejectedValue(refusal()); click('Revoke', row()) }, 'Revoke agent', 'Could not revoke the agent'],
+    ['all', () => { service.revokeAll.mockRejectedValue(refusal()); click('Revoke all agents') }, 'Revoke all agents', 'Could not revoke the agents'],
+  ])('%s refused says so, keeps the reason, and leaves the agent active', async (_what, open, action, message) => {
+    await show()
+    open()
+    because('leaked')
+    click(action, within(screen.getByRole('group')))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+    expect(why()).toHaveValue('leaked')
+    expect(row().getByText('Active')).toBeInTheDocument()
+    click('Cancel')
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+  })
+})
+
+describe('the list', () => {
+  it.each([['ADMIN', 'No agents are registered yet.'], ['QA_LEAD', 'You do not sponsor any agents.']])('that is empty for %s says so', async (role, sentence) => {
+    useAuthStore.setState({ user: { id: 'me', role } as never })
+    stored = []
+    await show(sentence)
+  })
+
+  it('that cannot be read says so', async () => {
+    service.list.mockRejectedValue(new Error('no'))
+    await show('Could not load the agents.')
+  })
+
+  // BUG: AgentIdentitiesPanel.tsx:245 reads only is_active, which stays true when an agent runs out: its requests get
+  // 401 (core/agent_principals.py), but the row says Active and offers New key, whose key has expired when it is made.
+  it.fails('an agent past its expiry is not called Active', async () => {
+    stored = [agent('a1', 'Triage bot', { expires_at: '2020-01-01T00:00:00Z' })]
+    await show()
+    expect(row().getByText(/^Expires/)).toHaveTextContent('2019')
+    expect(row().queryByText('Active')).not.toBeInTheDocument()
+  })
+})

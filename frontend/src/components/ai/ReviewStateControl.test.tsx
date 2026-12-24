@@ -109,8 +109,7 @@ describe('ReviewStateControl', () => {
     expect(await screen.findByRole('button', { name: /Pending Human Review/ })).toBeInTheDocument()
   })
 
-  // BUG: a 422's `detail` is a list of objects; handed to the toast it is an invalid React child.
-  it.fails('a validation refusal reaches the toast as text', async () => {
+  it('a validation refusal reaches the toast as text', async () => {
     service.upsert.mockRejectedValue(refusal(422, [{ loc: ['body', 'note'], msg: 'too long', type: 'x' }]))
     show()
     await openMenu(/Pending Human Review/)

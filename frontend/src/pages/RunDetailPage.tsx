@@ -44,6 +44,7 @@ import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import { deepInvestigationAvailability, isLLMAvailable, useAIConfig } from '@/hooks/useAIConfig'
 import { askAboutRunHref } from '@/components/chat/chatContent'
 import RunTimingFigures from '@/components/runs/RunTimingFigures'
+import { serverReason } from '@/services/apiErrors'
 import { runsService } from '@/services/runsService'
 import agentService from '@/services/agentService'
 import WorkflowPicker from '@/components/agents/WorkflowPicker'
@@ -293,7 +294,7 @@ export default function RunDetailPage() {
       setTab('analysis')
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to trigger deep investigation'
       toast.error(detail)

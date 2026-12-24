@@ -38,6 +38,7 @@ import PromotionAction from '@/components/testManagement/PromotionAction'
 import TransitionReasonDialog from '@/components/testManagement/TransitionReasonDialog'
 import { useTableSort } from '@/hooks/useTableSort'
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
+import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
 import { useProjectStore } from '@/store/projectStore'
 import { useAuthStore } from '@/store/authStore'
@@ -3774,7 +3775,7 @@ function AddTestSuiteModal({
       toast.success(`Test suite "${trimmedName}" created`)
       onClose()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to create test suite')
     } finally {
       setSaving(false)

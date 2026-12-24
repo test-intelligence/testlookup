@@ -106,6 +106,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useSlotCloser } from '@/hooks/useSlotCloser'
 import { formatNumber, shortAgo } from '@/utils/formatters'
 import { useSuiteOptions } from '@/hooks/useSuiteOptions'
+import { serverReason } from '@/services/apiErrors'
 import { flakyQuarantineService, quarantineStatusWords } from '@/services/flakyQuarantineService'
 import { postData } from '@/services/http'
 import {
@@ -1996,7 +1997,7 @@ function MuteTestModal({
       onClose()
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to create the quarantine proposal'
       toast.error(detail)
@@ -2433,7 +2434,7 @@ export default function FailureAnalysisPage() {
     } catch (err: unknown) {
       toast.dismiss(loadingId)
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to notify owner'
       toast.error(detail)
@@ -2483,7 +2484,7 @@ export default function FailureAnalysisPage() {
       closePageSection('classify')
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to classify failures'
       toast.error(detail)

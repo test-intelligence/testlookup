@@ -36,6 +36,7 @@ import {
 } from '@/hooks/useNotifications'
 import { useTransitionPolicy } from '@/hooks/useTransitionPolicy'
 import { usePermissions } from '@/hooks/usePermissions'
+import { serverReason } from '@/services/apiErrors'
 import { notificationService } from '@/services/notificationService'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import {
@@ -273,8 +274,7 @@ function ChannelCard({
       await notificationService.sendTest(channel, preference?.id)
       toast.success(`Test ${meta.label} notification sent!`)
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { detail?: string } } }
-      toast.error(axiosErr?.response?.data?.detail ?? `Test notification failed`)
+      toast.error(serverReason(err) ?? `Test notification failed`)
     } finally {
       setTesting(false)
     }

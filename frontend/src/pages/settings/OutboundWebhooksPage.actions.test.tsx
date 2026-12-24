@@ -88,8 +88,7 @@ describe('OutboundWebhooksPage: creating', () => {
     expect(screen.getByRole('checkbox', { name: /run\.completed/ })).not.toBeChecked()
   })
 
-  // BUG: a 422's `detail` is a list of objects; handed to the toast it is an invalid React child.
-  it.fails('a validation refusal reaches the toast as text', async () => {
+  it('a validation refusal reaches the toast as text', async () => {
     service.create.mockRejectedValue({ response: { status: 422, data: { detail: [{ loc: ['body', 'max_retries'], msg: 'too big' }] } } })
     show()
     await fillForm()
