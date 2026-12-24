@@ -5,6 +5,7 @@ Every page in the settings index, who can open it, and what it changes. Settings
 ## Who can open what
 
 - **Your own pages** — **Profile** and **My notifications** — are open to every role, from the account menu. **My API keys** is for `QA_ENGINEER` and above.
+- **Job roles** — release manager, project manager, product manager and developer — open what a viewer opens, unless the person's role is a rank that opens more. What each role may do is in [Roles and permissions](/docs/roles).
 - **Admin** in the sidebar, the settings index (`/settings`), and every other settings page need **`QA_LEAD` or `ADMIN`**. Anyone else who opens one is sent to Home.
 - On several of those pages a QA lead can **look** but only an **administrator** can **change** things: AI configuration, Jira and the other integrations, email (SMTP), data and storage, gate policies, LLM cost budgets, and the audit export. A few pages are **administrator only** altogether: **SSO & identity**, **Feature flags**, **MFA & lockout**, **Retention & purge**, the import and reset of **Project data** (a QA lead can export) and creating streaming API keys.
 
@@ -35,6 +36,8 @@ Once enabled, the section shows how many recovery codes remain. **Regenerate rec
 - Turn a channel on, and optionally give your own email address or your own Slack or Teams webhook URL; blank uses the shared channel an administrator configured.
 - **Notify me when**: run failed or passed, high failure rate (with a threshold, 80% by default), analysis complete, quality gate failed, the state changes (a test newly failing, recovered, newly flaky, quarantined, released from quarantine), the quarantine lifecycle (past its SLA, ready to release) and a test or suite becoming slower.
 - **Save**, then **Send test** to check delivery. **Remove** deletes the channel's settings.
+- **My email report sections** (for the project in the top bar): the report sections your roles allow, and which of them you want in run reports, Trends emails and scheduled digests. **Use role defaults** follows the project's choice for your roles again, including later changes to it.
+- **Consolidated email report**: if you belong to several projects, send yourself one summary across the projects and suites you pick, for a reporting window you choose. Each project contributes only the sections your role there allows.
 
 **Quality gate failed** is sent when a gate's recorded verdict turns into `NO_GO`: a QA lead evaluates a release or phase gate and the verdict recorded before it was not `NO_GO`, or a run's release-readiness decision becomes `NO_GO` (published by the analysis pipeline, or set by a QA lead's override). Evaluating again while the gate stays `NO_GO` sends nothing more, and a preview never sends. The entry names the release (or the build) and the top blocking reason; in the bell it opens the release (for QA leads and administrators) or the run's release gate. It is not ticked for you by default, and the project's notification policy does not govern it.
 
@@ -72,7 +75,7 @@ A value that breaks its rule is refused with the reason under the field, and not
 
 ### Users and roles
 
-Five roles, each including those below it:
+Ten roles: five ranks, four job roles and the AI agent role. [Roles and permissions](/docs/roles) explains each one, how a person's access in a project is worked out, and every permission each role holds. The ranks, each including those below it:
 
 | Role | Can |
 |---|---|
@@ -82,11 +85,13 @@ Five roles, each including those below it:
 | `QA_LEAD` | Everything above, plus releases, ownership, quarantine and run-report decisions, overrides, deprecating, archiving and reinstating test cases, and most settings pages |
 | `ADMIN` | Everything, including user roles, SSO, feature flags and the administrator-only settings |
 
+The **job roles** — **Release Manager**, **Project Manager**, **Product Manager** and **Developer** — count as a viewer wherever a page or action asks for a rank, and add their own permissions where an action names one (today: **Generate comparison report** for release managers and developers, and each role's report email sections). They are usually given as **extra roles** on top of a rank: a QA engineer who is also the release manager. **AI Agent** belongs only to agents registered under [Agent identities](#ai-agents-and-agent-activity); it is never given to a person.
+
 Users see only projects they are a member of. Project membership, not role alone, decides visibility.
 
-**Users** (`/users`): QA leads see the list. Administrators **Add User** (a temporary password is shown once, and the user must change it at first sign-in), change a user's role inline, edit, and activate or deactivate accounts. An account's e-mail must be on an ordinary domain: the server refuses reserved ones such as `.local`, `.test` and `.localhost`, and the form shows its reason.
+**Users** (`/users`): QA leads see the list; extra roles show beside each role, and AI agents are not listed (they are managed under **AI agents**). Administrators **Add User** (a temporary password is shown once, and the user must change it at first sign-in), change a user's role inline, edit (role and **Extra roles**), and activate or deactivate accounts. **Add User** and **Invite User** also take extra roles; an invitation's extra roles, for the instance and for each project, apply when it is accepted. Deactivating someone who sponsors AI agents revokes those agents and their keys. An account's e-mail must be on an ordinary domain: the server refuses reserved ones such as `.local`, `.test` and `.localhost`, and the form shows its reason.
 
-**Members & access** (`/users?tab=project-members`): pick a project to see its members and its **Default QA Lead**. Administrators add and remove members, set each member's project role, and change the default QA lead. **Reset QA Lead password** is for administrators only: it gives the project's shared QA-lead account a new password, and whoever has it signs in as that account, so what they do is recorded under the account rather than their own name. The reset itself is recorded under the administrator.
+**Members & access** (`/users?tab=project-members`): pick a project to see its members and its **Default QA Lead**. Administrators and QA leads add members and set each member's project role, with **Extra roles** under a member for job roles in that project; only administrators remove members and change the default QA lead. A QA lead may give a role only when they hold every permission it carries in that project, and never the release manager, project manager or product manager role (administrators give those); the role list offers a QA lead only what they may give. Nobody changes their own role. **Reset QA Lead password** is for administrators only: it gives the project's shared QA-lead account a new password, and whoever has it signs in as that account, so what they do is recorded under the account rather than their own name. The reset itself is recorded under the administrator.
 
 **Erasure requests** (`/users?tab=erasure-requests`, administrators): the people who asked on their Profile to be erased — **Pending** (the default, oldest first), **Decided** or **All**. A new request puts an in-app bell entry (never an e-mail) in front of every other administrator, linking here. **Review** opens that person's **Personal data** under the row; its erasure preview says *This person asked for erasure on Sep 18, 2026.*, and erasing there (type the username, **Erase permanently**) is the approval — the row then reads **Accepted — erasure started**. Erasing the person from the Users tab closes the request the same way. **Decline** asks for one of four reasons (legal obligation, work in progress, identity not confirmed, other) and shows the sentence the person will read; there is no free text. Your own request offers nothing: *Another administrator must review your own request.* An erasure started by your identity provider reads **Requested by Your identity provider (SCIM)** in Personal data.
 
@@ -241,6 +246,8 @@ A **Base URL**, **API URL** or Jira **Domain** that resolves to a private or oth
 
 **Email (SMTP) & channels** (`/settings/notifications`): the mail server (**Enable SMTP email delivery**, host, port, from address, optional username and password, and **Implicit TLS** or **STARTTLS**; port 465 picks implicit TLS and 587 or 25 STARTTLS, and plain SMTP is not supported). **Send test email** sends to your own address using the **saved** settings, so save first. QA leads can read and test it; saving needs an administrator. The **Shared channels** card shows whether the shared Slack and Teams channels are delivering, with a link to edit them under Integrations. Per-event choices are on each person's **My notifications**.
 
+**Email report sections by role** (for the project in the top bar; QA leads with that project and administrators): pick a role, tick the report sections its members receive by default, and **Save sections**. Each person can narrow their own choice under **My notifications**, and every message is checked against the recipient's roles again when it is sent.
+
 The **Project notification policy** card decides, for the project selected in the top bar, which events are sent at all, whatever each person ticked. A project that never saved one reads `Using defaults: state changes ON, every run OFF.` QA leads and administrators change it and **Save**; each change is recorded in the activity feed (`Notification policy changed: every run`).
 
 | Switch | Governs | Off means |
@@ -298,7 +305,17 @@ Two switches are worth understanding:
 - **Investigator** — investigates failure clusters. On by default, in **Shadow** mode: it reasons and records what it *would* do, without acting or proposing. **Suggest** files typed proposals (quarantine a flaky offender, reassign a failure to its suite owner, promote an internal defect) to **Inbox › Approvals › Agent actions**, where a QA lead approves or rejects each one; nothing runs. **Act** runs an approved proposal, but only of the action types ticked on the card: **Quarantine flaky offenders**, **Reassign failures to the suite owner**, **Promote an internal defect** (never Jira), each off until a QA lead ticks it. A person still approves every action, every run is audited, and **Undo** reverses it. Budgets: runs a day, model calls, tokens and seconds per run. It starts on its own when a test newly fails or the release gate decides NO_GO, within its runs-a-day budget (shared with investigations started by hand), except for a run uploaded with **Skip analysis**. Each investigation makes model calls.
 - **Fixer** — proposes fixes for flaky tests, validated by re-running the test, as draft pull requests that a person must merge. Off by default. Its card sets the mode, a schedule (**Off (manual only)**, **Daily**, **Weekly**) and budgets.
 
-Saving a policy needs `QA_LEAD`. **Agent activity** (`/settings/agent-activity`) lists every agent run: agent, mode, trigger, status, tokens, cost and duration, with the **Actions proposed** and **Actions taken** for each, and the Fixer's attempts. In shadow mode, actions taken is always zero; the gap is the evidence for promoting an agent.
+Saving a policy needs `QA_LEAD`.
+
+**Agent identities** (the second tab, `/settings/ai-agents?tab=identities`) is for AI agents that call TestLookup from outside: a CI bot, a scheduled triage job, an assistant. Each gets its own identity with the AI Agent role instead of a borrowed person's account.
+
+- **Register an agent** (administrators): a name, its purpose, its **sponsor** (the person accountable for it), its projects, the permissions it gets there and when it stops working (90 days by default, at most 365). Permissions an agent may never hold — signing, deciding, approving, administering, deleting, creating keys — are shown disabled, and the server refuses any the sponsor does not hold in a chosen project.
+- **New key** (the sponsor or an administrator): bound to one of the agent's projects, with scopes (`project:read`, `project:write`, `stream:write`; `stream:write` needs the agent to hold `run.ingest` there) and an expiry of at most 30 days. The key is shown once. An agent never signs in and cannot create keys.
+- **Revoke** (the sponsor or an administrator) stops the agent and every key at once, with a reason. **Revoke all agents** (administrators) is the incident switch. Deactivating or erasing a sponsor revokes their agents too.
+- An agent may do only what its permissions allow and its sponsor can still do in that project, checked on every request; when the sponsor loses access to the project, the agent's keys stop working. Every change is recorded with who made it and the permissions before and after.
+- Someone who is not an administrator sees only the agents they sponsor. The `agent_principals` feature flag turns the whole feature off: agent keys are refused and the tab's actions are unavailable.
+
+**Agent activity** (`/settings/agent-activity`) lists every agent run: agent, mode, trigger, status, tokens, cost and duration, with the **Actions proposed** and **Actions taken** for each, and the Fixer's attempts. In shadow mode, actions taken is always zero; the gap is the evidence for promoting an agent.
 
 ### Review gate
 
@@ -342,13 +359,15 @@ QA leads can read every tab and label live pairs (signed in, not with an API key
 - **SSO Configuration** — display name, the identity provider's entity ID, SSO URL and certificate, TestLookup's own entity ID and ACS URL, an optional group attribute for role mapping, the enforcement (**Optional (password login allowed)** or **SSO Required (admin fallback only)**) and the default role for new SSO users. **Test Connection** checks the certificate and reaches the identity provider; **Activate** turns a configuration on.
 - **SCIM Tokens** — tokens your identity provider uses to provision users automatically (shown once; revocable), and **When your identity provider deletes a user**: **Deactivate the account (default)** — the person can no longer sign in, and an administrator can reactivate the account — or **Erase the person's data — cannot be undone**, the same erasure as Users › Personal data, for every SCIM token. Choosing erase shows a warning; tick **I understand an erasure cannot be undone** to **Save**. Only a signed-in administrator can change it (an API key cannot). When a delete cannot erase someone (a service or synthetic account, a running export, the last administrator), the account is deactivated instead and **Identity Events** records the refusal.
 - **Identity Events** — sign-ins, provisioning and role changes from the last 30 days.
+
+Group-to-role mapping (on **SSO Configuration**, and for SCIM groups) can name a rank or a job role. A job-role group adds that job as an extra role; the highest mapped rank still sets the person's role, and the mapping preview lists both.
 - **Sync Status** — federated users, last SSO sign-in, last SCIM sync and recent failures.
 
 SSO also has to be enabled in the deployment's configuration; the operator guide covers it. **Sign in with SSO** sends people to the identity provider and brings them back to the page they started from. Single logout works one way: when the identity provider ends someone's session and the configuration has an IdP SLO URL, their TestLookup sessions end too. Signing out of TestLookup leaves the identity-provider session alone.
 
 ### MFA and lockout
 
-**MFA & lockout** (`/settings/mfa-policy`, administrators) can require MFA for everyone or for a role and above, and configure lockout after repeated failed sign-ins (10 attempts and 15 minutes by default). Sessions established through SSO are exempt from local MFA. Linked accounts using a password must satisfy the local policy.
+**MFA & lockout** (`/settings/mfa-policy`, administrators) can require MFA for everyone or for a role and above (a policy from QA lead up also covers release and product managers, who sign releases; **Also require it from** adds job roles whatever their rank), and configure lockout after repeated failed sign-ins (10 attempts and 15 minutes by default). Sessions established through SSO are exempt from local MFA. Linked accounts using a password must satisfy the local policy.
 
 ### Audit
 

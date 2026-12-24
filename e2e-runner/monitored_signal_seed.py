@@ -6,6 +6,11 @@ import uuid
 
 import httpx
 
+# The signal gate uploads one batch and reads the project, the run and the run's
+# downstream status with this key. A scoped key needs project:read for those
+# reads (docs/api/README.md, "API key scopes").
+SCOPES = ["project:write", "stream:write", "project:read"]
+
 
 def seed(client):
     def request(method, path, expected, *, token=None, **kwargs):
@@ -24,7 +29,7 @@ def seed(client):
     project = request("POST", "projects", 201, token=admin, json={"name": name, "slug": name})
     project_id = str(uuid.UUID(project["id"]))
     request("POST", f"projects/{project_id}/members", 201, token=admin, json={"user_id": identity["id"], "role": "QA_ENGINEER"})
-    scopes = ["project:write", "stream:write"]
+    scopes = SCOPES
     key = request("POST", "keys", 201, token=admin, json={
         "name": name, "project_id": project_id, "target_user_id": identity["id"], "scopes": scopes, "expires_days": 1,
     })

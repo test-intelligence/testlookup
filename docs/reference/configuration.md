@@ -14,7 +14,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `APP_SECRET_KEY` | `str` | `'change-me-in-production'` |
 | `APP_SECRET_KEY_PREVIOUS` | `Optional[str]` | `None` |
 | `APP_DEBUG` | `bool` | `False` |
-| `APP_VERSION` | `str` | `'0.1.0'` |
+| `APP_VERSION` | `str` | `'0.1.1'` |
 | `BUILD_REVISION` | `str` | `''` |
 | `BUILD_DATE` | `str` | `''` |
 | `CORS_ORIGINS_RAW` | `str` | `Field(default='http://localhost:3000,http://localhost:5173', validation_alias=AliasChoices('CORS_ORIGINS_RAW', 'CORS_ORIGINS'))` |
@@ -258,6 +258,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `RELEASE_PASS_RATE_THRESHOLD` | `float` | `90.0` |
 | `KNOWLEDGE_RAG_ENABLED` | `bool` | `False` |
 | `KNOWLEDGE_SYNC_TIMEOUT_SECONDS` | `int` | `60` |
+| `KNOWLEDGE_SYNC_MAX_RETRIES` | `int` | `Field(default=5, ge=0, le=10)` |
 | `KNOWLEDGE_MAX_SOURCES_PER_PROJECT` | `int` | `100` |
 | `KNOWLEDGE_DOCS_BUCKET` | `str` | `'knowledge-docs'` |
 | `KNOWLEDGE_STALE_THRESHOLD_JIRA_HOURS` | `int` | `24` |
@@ -325,7 +326,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `API_KEY_AI_SCOPE_REQUIRED` | `bool` | `False` |
 | `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `USER_DIRECTORY_SCOPE` | `Literal['instance', 'projects']` | `'projects'` |
-| `PASSWORD_MIN_LENGTH` | `int` | `Field(default=8, ge=8, le=128)` |
+| `PASSWORD_MIN_LENGTH` | `int` | `Field(default=MIN_PASSWORD_LENGTH, ge=MIN_PASSWORD_LENGTH, le=MAX_PASSWORD_LENGTH)` |
 | `SECURITY_NOTICE_EMAILS` | `bool` | `True` |
 | `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` | `bool` | `False` |
 | `QUARANTINE_APPROVER_MUST_DIFFER` | `bool` | `False` |

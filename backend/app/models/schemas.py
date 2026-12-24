@@ -21,6 +21,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.config import MAX_RESULTS_PER_INGEST
+from app.core.password_limits import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH
 from app.core.password_policy import check_new_password
 # W30 (ADM-05 phase 2): the project-export caps and sentences (a pure constants module, no app import).
 from app.services import project_export_vocab as _pdv
@@ -155,22 +156,10 @@ class TimestampMixin(BaseModel):
 
 # ── Auth Schemas ─────────────────────────────────────────────
 
-# Every password-accepting schema uses this cap. An unbounded value reaches
-# ``get_password_hash`` → bcrypt, so a multi-MB password is a cheap CPU/memory
-# DoS (audit item S4) — the cap is a resource guard, not a password policy.
-#
-# Why 128 and not something larger: **bcrypt only reads the first 72 bytes.**
-# Every byte past 72 is security theatre — two passwords sharing a 72-byte
-# prefix hash identically — so a generous cap buys the user nothing real. 128
-# is the historical value from ``UserCreate`` and is kept so this change adds
-# no new rejection to the one path that was already capped.
-#
-# Caveat worth knowing (NOT fixed here; an open password-policy decision): the pinned bcrypt
-# does not truncate silently, it raises ``ValueError`` past 72 bytes, so a
-# 73–128 char password still 500s inside ``get_password_hash``. The cap
-# narrows that window but does not close it; closing it is a password-policy
-# decision (reject at 72 vs. truncate vs. pre-hash), not a drive-by.
-MAX_PASSWORD_LENGTH = 128
+# Every password-accepting schema uses the shared character cap as a resource
+# guard, preventing a multi-MB value from reaching password handling. New
+# credentials are hashed in full with Argon2id; current-password fields keep
+# the same cap but do not apply the policy for newly selected passwords.
 
 
 #: What a NEW username may hold: letters, digits, ".", "_" and "-". No "@", so
@@ -215,7 +204,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     username: str = Field(..., min_length=3, max_length=50, json_schema_extra={"pattern": USERNAME_PATTERN})
     full_name: Optional[str] = Field(None, max_length=255)
-    password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
     @field_validator("username")
     @classmethod
@@ -545,14 +534,13 @@ class TokenResponse(BaseModel):
 
 class LoginRequest(BaseModel):
     username: str
-    # Capped like every other password field. No working password can exceed
-    # the cap — bcrypt reads only 72 bytes, so a longer one could never have
-    # been set in the first place — so this rejects nothing that works today.
+    # Capped like every other password field. Existing bcrypt credentials keep
+    # their historical verification semantics; new credentials use Argon2id.
     # NOTE: this schema is currently unreferenced; ``POST /auth/login`` binds
     # ``OAuth2PasswordRequestForm``, whose ``password`` is uncapped. That is
-    # the live unauthenticated bcrypt surface and it is NOT closed here (an
-    # open follow-up); the cap is on the schema so it is right the day the schema
-    # is wired up.
+    # why ``verify_password`` enforces this cap for Argon2id while bounding
+    # legacy bcrypt input at its historical 72-byte boundary. The schema
+    # remains correct if the route is wired to it later.
     password: str = Field(..., max_length=MAX_PASSWORD_LENGTH)
 
 
@@ -561,12 +549,12 @@ class RefreshRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
-    # Both fields reach bcrypt — ``current_password`` via verify, ``new_password``
-    # via hash — so both carry the cap. Only ``new_password`` carries the minimum;
+    # Both fields reach password handling, so both carry the resource cap.
+    # Only ``new_password`` carries the configured new-password policy;
     # ``current_password`` is checked against the stored hash, and rejecting a
     # short one at the schema would leak that no short password can be current.
     current_password: str = Field(..., max_length=MAX_PASSWORD_LENGTH)
-    new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
     # Also revoke every API key the person holds. Off unless asked: a
     # password change has never touched keys, and CI may depend on them.
     revoke_api_keys: bool = False
@@ -579,8 +567,8 @@ class ChangePasswordRequest(BaseModel):
 
 class FirstTimeResetRequest(BaseModel):
     """Used for forced password reset on first login — no current password required."""
-    new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
-    confirm_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
+    confirm_password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
     @field_validator("new_password")
     @classmethod
@@ -7065,7 +7053,7 @@ class AcceptInvitationRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=256)
     username: str = Field(..., min_length=3, max_length=50, json_schema_extra={"pattern": USERNAME_PATTERN})
     full_name: Optional[str] = Field(None, max_length=255)
-    password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
     @field_validator("username")
     @classmethod
@@ -7084,7 +7072,7 @@ class ResetLinkRequest(BaseModel):
 
 class RedeemResetLinkRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=256)
-    new_password: str = Field(..., min_length=8, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
     @field_validator("new_password")
     @classmethod
@@ -9501,9 +9489,21 @@ class KnowledgeSourceResponse(BaseModel):
     canonical_url: str
     external_id: Optional[str] = None
     owner_id: Optional[uuid.UUID] = None
-    sync_status: str
+    sync_status: str = Field(
+        ...,
+        description=(
+            "`pending`, `syncing`, `synced` or `failed`. A source stays `syncing` while the worker still has a "
+            "retry of a failed attempt to run; `failed` means that no retry is queued."
+        ),
+    )
     last_synced_at: Optional[datetime] = None
-    sync_error: Optional[str] = None
+    sync_error: Optional[str] = Field(
+        None,
+        description=(
+            "Why the last attempt failed. On a `syncing` source: the reason of the attempt the worker is about to "
+            "run again. Empty while an attempt runs and after a sync that succeeded."
+        ),
+    )
     content_hash: Optional[str] = None
     classification: str
     is_archived: bool
@@ -9650,7 +9650,13 @@ class KnowledgeSyncEventResponse(BaseModel):
     source_id: uuid.UUID
     project_id: uuid.UUID
     trigger: str
-    status: str
+    status: str = Field(
+        ...,
+        description=(
+            "How the attempt ended: `synced`, `skipped` (the content had not changed), `retrying` (it failed and the "
+            "worker runs the sync again) or `failed` (it failed and nothing follows)."
+        ),
+    )
     content_hash: Optional[str] = None
     previous_hash: Optional[str] = None
     content_changed: bool
@@ -9693,7 +9699,9 @@ class KnowledgeSourceFreshnessResponse(BaseModel):
     staleness_threshold_hours: int
     content_changed_on_last_sync: bool
     active_chunk_count: int
-    last_sync_status: Optional[str] = None
+    last_sync_status: Optional[str] = Field(
+        None, description="How the newest attempt ended, as in the sync history; empty when none has ended yet.",
+    )
     sync_event_count: int
 
 

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import ReleaseGateDecision, TestCase, TestRun, TestStatus
 from app.services import release_gate_decision_service as decisions
+from app.services.release_gate_service import gate_staleness
 from app.services.release_rollup_service import EVIDENCE_STATUSES, MAX_CASES, MAX_RUNS
 
 
@@ -99,6 +100,11 @@ async def advisory_evidence(
     Run scope and suite counts are live reads on those IDs. They can change or
     disappear under retention. The verdict itself always comes from the stored
     decision and neither current membership nor observations can rewrite it.
+
+    The release's runs can also change after the decision: a later run is
+    linked, or a counted run is unlinked. The recorded IDs still match the
+    build then, so the read says so as an issue, the way ``GET /gate`` reports
+    the same decision as stale.
     """
     suites = list(dict.fromkeys(suites))
     decision = await decisions.current_decision(db, release_id)
@@ -155,6 +161,17 @@ async def advisory_evidence(
     ).all()
     if len(runs) != len(run_ids):
         issues.append("unavailable_run")
+    # The decision's own run set can be superseded without any of its rows
+    # changing: a rerun of the same build lands in the release afterwards, or a
+    # counted run is moved out of it. Read with the rule the standing gate uses.
+    membership = await gate_staleness(db, release_id, source_ids)
+    if membership["stale"] is None:
+        issues.append("unknown_release_run_set")
+    else:
+        if membership["runs_added_since"]:
+            issues.append("runs_added_after_decision")
+        if membership["runs_removed_since"]:
+            issues.append("runs_removed_after_decision")
     matches: list[uuid.UUID] = []
     scope_issues: set[str] = set()
     for run in runs:

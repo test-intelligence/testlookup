@@ -189,6 +189,41 @@ def test_resource_scope_link_and_span_name_copies_are_sanitized():
         provider.shutdown()
 
 
+def _caller_value(key: str):
+    if key.endswith("port"):
+        return 51234
+    return "fake-agent/1.0 (synthetic)" if "agent" in key else "203.0.113.77"
+
+
+@pytest.mark.parametrize("key", sorted(tracing.CALLER_ATTRIBUTES))
+def test_a_server_span_is_exported_without_who_called(sinks, key):
+    """Address, port and user agent of the caller, in both spellings of each name."""
+    provider, safe, original = sinks
+    value = _caller_value(key)
+    with provider.get_tracer("test").start_as_current_span("GET /route", kind=SpanKind.SERVER) as span:
+        span.set_attribute(key, value)
+        span.set_attribute("http.route", "/route")
+        span.set_attribute("http.status_code", 200)
+    snapshot, raw = safe.get_finished_spans()[0], original.get_finished_spans()[0]
+    assert key not in snapshot.attributes
+    assert str(value).encode() not in serialized([snapshot])
+    # Nothing else goes with it, and the SDK's own span is left as it was.
+    assert dict(snapshot.attributes) == {"http.route": "/route", "http.status_code": 200}
+    assert raw.attributes[key] == value
+    assert snapshot.kind is SpanKind.SERVER
+
+
+@pytest.mark.parametrize("kind", [SpanKind.CLIENT, SpanKind.PRODUCER, SpanKind.CONSUMER, SpanKind.INTERNAL])
+def test_the_peer_of_any_other_span_is_kept(sinks, kind):
+    """Outside a server span ``net.peer.*`` names the server that was called."""
+    provider, safe, _original = sinks
+    peer = {"net.peer.name": "cache.internal", "net.peer.ip": "203.0.113.77", "net.peer.port": 6379}
+    with provider.get_tracer("test").start_as_current_span("GET", kind=kind) as span:
+        for key, value in peer.items():
+            span.set_attribute(key, value)
+    assert dict(safe.get_finished_spans()[0].attributes) == peer
+
+
 @pytest.mark.parametrize("environment", ["development", "production"])
 @pytest.mark.parametrize("encoded_json", [False, True])
 def test_configured_console_and_otlp_paths_serialize_only_sanitized_spans(monkeypatch, environment, encoded_json):

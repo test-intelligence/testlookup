@@ -15,8 +15,8 @@ authors:
 repository-code: "https://github.com/test-intelligence/testlookup"
 url: "https://testlookup.app"
 license: Apache-2.0
-version: "0.1.0"
-date-released: "2026-11-14"
+version: "0.1.1"
+date-released: "2026-12-17"
 keywords:
   - testing
   - test-results

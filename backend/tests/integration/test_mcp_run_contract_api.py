@@ -221,7 +221,8 @@ async def test_stored_test_cases_are_filtered_by_the_union_before_ordering_and_p
 
     sql = _sql(paginate.await_args.args[1])
     where, _, order = sql.partition("ORDER BY")
-    assert order.strip() == "test_cases.status, test_cases.test_name"
+    # The order ends in the row's id, so rows that tie on status and name keep one order across pages.
+    assert order.strip() == "test_cases.status, test_cases.test_name, test_cases.id"
     if clause is None:
         assert "test_cases.status" not in where.split("WHERE")[1]
     else:
@@ -246,8 +247,8 @@ async def test_buffered_live_test_cases_are_filtered_by_the_same_union(monkeypat
     monkeypatch.setattr(redis_client, "get_redis", lambda: redis)
 
     async def names(status):
-        rows, total, _pages = await runs_service._live_buffer_test_cases(RUN_ID, 1, 200, status)
-        return [row["test_name"] for row in rows], total
+        rows = await runs_service._live_buffer_rows(RUN_ID, status)
+        return [row["test_name"] for row in rows], len(rows)
 
     assert await names(["FAILED", "BROKEN"]) == (["test_setup", "test_pay"], 2)
     assert await names("BROKEN") == (["test_setup"], 1)

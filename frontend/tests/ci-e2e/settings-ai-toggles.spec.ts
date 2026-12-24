@@ -110,7 +110,7 @@ for (const stored of [true, false]) {
     await expect(hint(page, 'finetune_enabled')).toHaveCount(0)
     await expect(page.locator('body')).not.toContainText(/fine[- ]?tun/i)
 
-    const offline = page.getByRole('checkbox', { name: /Offline Mode/ })
+    const offline = page.getByRole('checkbox', { name: /^Offline/ })
     const deep = page.getByRole('checkbox', { name: 'Deep Investigation' })
     await expect(offline).toBeChecked()
     await expect(deep).toBeChecked()

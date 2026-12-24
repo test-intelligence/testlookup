@@ -30,6 +30,7 @@ Examples::
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -61,7 +62,7 @@ EXPECTED_SOURCE_NAMES = {
     "mongo": "mongo:7",
     "versitygw": "ghcr.io/versity/versitygw:v1.12.0",
     "busybox": "busybox:1.36",
-    "ollama": "ollama/ollama:0.40.21",
+    "ollama": "ollama/ollama:0.40.25",
     "chroma": "chromadb/chroma:1.5.9",
 }
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -114,7 +115,48 @@ def _split_immutable_ref(ref: str) -> tuple[str, str]:
     return match.group("name"), match.group("digest")
 
 
-def _validate_images(value: object, components: tuple[str, ...]) -> dict[str, dict[str, str]]:
+def locked_source_names(module_source: str) -> dict[str, str]:
+    """The image names another revision of this module locked.
+
+    ``module_source`` is the text of ``release_manifest.py`` at that revision.
+    It is parsed, never run: only a literal ``EXPECTED_SOURCE_NAMES`` mapping is
+    read. The result must name exactly the components this revision knows, so
+    a revision with another component set is refused, not guessed at.
+
+    For the verifier of an EARLIER build only. A bundled service image is
+    bumped by changing its name here, so a build made before the bump records
+    the name its own revision locked.
+    """
+    try:
+        tree = ast.parse(module_source)
+    except (SyntaxError, ValueError) as exc:
+        raise ManifestError("that revision's image names cannot be read") from exc
+    found = [
+        node.value
+        for node in tree.body
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+        and any(
+            isinstance(target, ast.Name) and target.id == "EXPECTED_SOURCE_NAMES"
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        )
+    ]
+    if len(found) != 1 or found[0] is None:
+        raise ManifestError("that revision does not state its image names exactly once")
+    try:
+        names = ast.literal_eval(found[0])
+    except (ValueError, SyntaxError) as exc:
+        raise ManifestError("that revision's image names are not a literal mapping") from exc
+    if not isinstance(names, dict) or set(names) != set(COMPONENTS):
+        raise ManifestError("that revision locks another set of components")
+    for component, name in names.items():
+        if not isinstance(name, str) or not name or name != name.strip() or re.search(r"[\s@]", name):
+            raise ManifestError(f"that revision's name for {component} is not an image name")
+    return {component: names[component] for component in COMPONENTS}
+
+
+def _validate_images(
+    value: object, components: tuple[str, ...], source_names: Mapping[str, str] = EXPECTED_SOURCE_NAMES,
+) -> dict[str, dict[str, str]]:
     if not isinstance(value, Mapping):
         raise ManifestError("images must be an object keyed by component")
     names = set(value)
@@ -139,10 +181,10 @@ def _validate_images(value: object, components: tuple[str, ...]) -> dict[str, di
         if (
             components == COMPONENTS
             and component in INFRASTRUCTURE_COMPONENTS
-            and source_name != EXPECTED_SOURCE_NAMES[component]
+            and source_name != source_names[component]
         ):
             raise ManifestError(
-                f"images.{component}.source_ref must lock {EXPECTED_SOURCE_NAMES[component]}"
+                f"images.{component}.source_ref must lock {source_names[component]}"
             )
         if digest in seen_digests:
             raise ManifestError("each component must use a distinct immutable image digest")
@@ -151,13 +193,23 @@ def _validate_images(value: object, components: tuple[str, ...]) -> dict[str, di
     return images
 
 
-def validate_manifest(manifest: object, *, expected_source_sha: str | None = None) -> dict[str, Any]:
+def validate_manifest(
+    manifest: object,
+    *,
+    expected_source_sha: str | None = None,
+    source_names: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """Validate and normalize a base release manifest.
 
     The return value contains only fields safe for a deployment workflow to
     consume.  Rejecting unknown fields makes a review-visible manifest the
     complete release identity, rather than an object where a consumer can
     silently interpret an unreviewed extension.
+
+    ``source_names`` are the bundled service image names the manifest is held
+    to. Left out, they are the names this revision locks, which is right for
+    every build of this revision. Only the verifier of an EARLIER build passes
+    the names that build's own revision locked (``locked_source_names``).
     """
 
     if not isinstance(manifest, Mapping):
@@ -184,7 +236,9 @@ def validate_manifest(manifest: object, *, expected_source_sha: str | None = Non
         "schema_version": schema_version,
         "source_sha": source_sha,
         "version": _validate_version(manifest["version"]),
-        "images": _validate_images(manifest["images"], components),
+        "images": _validate_images(
+            manifest["images"], components, EXPECTED_SOURCE_NAMES if source_names is None else source_names,
+        ),
     }
 
 

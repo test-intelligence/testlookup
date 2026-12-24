@@ -45,7 +45,7 @@ def test_a_request_without_a_method_is_refused_as_a_write():
 
 
 @pytest.mark.parametrize("method", ["GET", "head", "OPTIONS"])
-def test_a_read_is_not_refused(method):
+def test_a_safe_method_is_not_refused_as_a_write(method):
     deps._refuse_scoped_key_write(SimpleNamespace(method=method), _scoped_user())
 
 
@@ -53,3 +53,33 @@ def test_a_project_admin_key_is_not_refused():
     deps._refuse_scoped_key_write(
         SimpleNamespace(method="POST"), _scoped_user(("stream:write", "project:admin"))
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["GET", "head"])
+@pytest.mark.parametrize("scopes", [("stream:write",), ("ai",), ("project:write",)])
+async def test_non_read_scopes_are_refused_from_project_reads(method, scopes):
+    request = SimpleNamespace(method=method, path_params={}, scope={})
+
+    with pytest.raises(HTTPException) as refused:
+        await deps.get_current_active_user(request, _scoped_user(scopes))
+
+    assert refused.value.status_code == 403
+    assert refused.value.detail == deps.PROJECT_READ_SCOPE_DETAIL
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scopes", [("project:read",), ("project:admin",), ()])
+async def test_read_admin_and_legacy_keys_keep_project_reads(scopes):
+    request = SimpleNamespace(method="GET", path_params={}, scope={})
+    user = _scoped_user(scopes)
+
+    assert await deps.get_current_active_user(request, user) is user
+
+
+@pytest.mark.asyncio
+async def test_signed_in_sessions_keep_project_reads():
+    request = SimpleNamespace(method="GET", path_params={}, scope={})
+    user = SimpleNamespace(id=uuid.uuid4(), role=UserRole.ADMIN.value, is_active=True)
+
+    assert await deps.get_current_active_user(request, user) is user

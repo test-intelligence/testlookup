@@ -24,7 +24,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 pytest.importorskip("sqlalchemy")
-pytest.importorskip("langchain")
+pytest.importorskip("langchain_core")  # the module imports langchain_core only; "langchain" is not in requirements-lock.txt
 
 from app.tools import chat_read_tools as crt  # noqa: E402
 

@@ -10,6 +10,8 @@ Most API domains inherit `get_current_user_or_api_key` in [bootstrap](../../back
 
 Login is form-encoded and can return an access/refresh pair, MFA challenge or required-enrollment response. Challenge tokens are not access tokens. Refresh rotation/revocation, forced password reset and MFA policy have their own failure paths. SAML and SCIM are implemented but disabled by default settings until configured; SCIM bearer credentials are distinct from normal JWTs. [Auth API](../reference/api/authentication.md), [SSO](../reference/api/sso-saml.md), [SCIM](../reference/api/scim-2-0.md).
 
+Local passwords are 8 to 128 characters; `PASSWORD_MIN_LENGTH` can raise the minimum as high as 128. Every newly selected or rotated local password is stored as an Argon2id PHC string using the complete value and a fresh library-generated salt. Existing bcrypt rows remain readable with their historical 72-byte UTF-8 behavior so an upgrade does not lock out users, but a successful bcrypt sign-in is never treated as proof of any suffix and is not automatically rehashed. Rotate a legacy credential only through an authenticated password change or separately authorized reset, which writes Argon2id. The first-admin bootstrap applies the same policy before adding an account and generates a compliant value even when the configured minimum is raised.
+
 “Public router” includes alternate credential protocols: signed webhooks, share tokens, SCIM auth and single-use invocation stream tickets. WebSocket auth happens after connection with membership validation; the live event POST path applies project-key rules. Browser route visibility is a convenience, not a security boundary.
 
 ## Input and output boundaries

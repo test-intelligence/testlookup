@@ -57,7 +57,7 @@ GCP_RELEASE_IMAGES = {
     "mongo": "mongo:7",
     "redis": "valkey/valkey:8.1-alpine",
     "minio": "ghcr.io/versity/versitygw:v1.12.0",
-    "ollama": "ollama/ollama:0.40.21",
+    "ollama": "ollama/ollama:0.40.25",
     "chromadb": "chromadb/chroma:1.5.9",
     "db-budget-check": "registry.invalid/policy-fixture/backend",
     "minio-setup": "registry.invalid/policy-fixture/backend",
