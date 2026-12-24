@@ -69,8 +69,10 @@ logger = structlog.get_logger("agents.fixer.runners")
 
 # Placeholder the policy's command_template uses for the (untrusted) test
 # selector. Substituted as a SINGLE argv element — never concatenated into a
-# shell string.
+# shell string. ``{test}`` is what the settings form gave as its example, so
+# saved templates carry it.
 _SELECTOR_PLACEHOLDER = "{test_selector}"
+_SELECTOR_PLACEHOLDER_RE = re.compile(r"\{test(?:_selector)?\}")
 
 # A ref that looks like a commit SHA (abbrev or full) — needs an explicit
 # fetch under --depth 1 because shallow clones don't carry arbitrary SHAs.
@@ -141,11 +143,9 @@ def build_command_tokens(command_template: str, test_selector: str) -> list[str]
     tokens = shlex.split(command_template)
     out: list[str] = []
     for tok in tokens:
-        if _SELECTOR_PLACEHOLDER in tok:
-            out.append(_selector_argument(tok.replace(_SELECTOR_PLACEHOLDER, test_selector), tok))
-        else:
-            out.append(tok)
-    if _SELECTOR_PLACEHOLDER not in command_template:
+        filled, places = _SELECTOR_PLACEHOLDER_RE.subn(lambda _match: test_selector, tok)
+        out.append(_selector_argument(filled, tok) if places else tok)
+    if not _SELECTOR_PLACEHOLDER_RE.search(command_template):
         # Template didn't reference the selector — append it as one trailing
         # argument so the command still targets the specific test.
         out.append(_selector_argument(test_selector, _SELECTOR_PLACEHOLDER))
@@ -903,6 +903,15 @@ class DockerEphemeralRunner(ValidationRunner):
 # ── WorkflowDispatchRunner ───────────────────────────────────────────────────
 
 
+def _workflow_file_name(workflow_ref: str) -> str:
+    """The name by which GitHub's API knows a workflow: that of its file.
+
+    People also give it as a ``uses:`` line does (``.github/workflows/check.yml@main``).
+    The part after ``@`` changes nothing: the run is started on ``spec.ref``.
+    """
+    return quote(posixpath.basename(workflow_ref.split("@", 1)[0].strip()), safe="")
+
+
 class WorkflowDispatchRunner(ValidationRunner):
     """GitHub ``workflow_dispatch`` v1: dispatch a reference validation workflow
     and poll its run conclusion. Reuses the GitHub integration's PAT/SSRF/
@@ -947,9 +956,10 @@ class WorkflowDispatchRunner(ValidationRunner):
 
         from app.services.github_checks_service import _ssrf_block_reason
 
+        workflow = _workflow_file_name(spec.workflow_ref)
         dispatch_url = (
             f"{self._api_base_url}/repos/{self._repo_owner}/{self._repo_name}"
-            f"/actions/workflows/{spec.workflow_ref}/dispatches"
+            f"/actions/workflows/{workflow}/dispatches"
         )
         block = await _ssrf_block_reason(
             dispatch_url, scope=IntegrationScope.GITHUB
@@ -992,7 +1002,7 @@ class WorkflowDispatchRunner(ValidationRunner):
             return ValidationResult(status=RESULT_ERROR, runs=[], error=f"dispatch failed: {exc}")
 
         conclusion, last_note = await self._poll_conclusion(
-            headers, spec.workflow_ref,
+            headers, workflow,
             correlation_id=correlation_id, head_branch=spec.ref, since=dispatched_at,
         )
         if conclusion is None:
@@ -1034,7 +1044,7 @@ class WorkflowDispatchRunner(ValidationRunner):
     async def _poll_conclusion(
         self,
         headers: dict[str, str],
-        workflow_ref: str,
+        workflow: str,
         *,
         correlation_id: str,
         head_branch: Optional[str],
@@ -1048,7 +1058,7 @@ class WorkflowDispatchRunner(ValidationRunner):
 
         runs_url = (
             f"{self._api_base_url}/repos/{self._repo_owner}/{self._repo_name}"
-            f"/actions/workflows/{workflow_ref}/runs"
+            f"/actions/workflows/{workflow}/runs"
         )
         params = {
             "event": "workflow_dispatch",

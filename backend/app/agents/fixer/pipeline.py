@@ -37,6 +37,7 @@ from typing import Any, Optional
 from urllib.parse import quote
 
 import structlog
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,7 +72,7 @@ _ACTIVE_QUARANTINE_STATES = (
 # an attempt that reached generation or beyond actually spent budget.
 _ATTEMPT_CONSUMED_STATUSES = (
     "generating", "validating", "validated", "failed_validation",
-    "pr_opened", "error",
+    "rejected_globs", "pr_opened", "error",
 )
 
 
@@ -80,6 +81,7 @@ _ATTEMPT_CONSUMED_STATUSES = (
 
 async def select_candidates(
     db: AsyncSession, project_id: uuid.UUID, max_tests: Optional[int] = None,
+    max_attempts: Optional[int] = None,
 ) -> list[FixCandidate]:
     """Top flaky tests among active quarantines, ordered by flip-rate desc.
 
@@ -88,6 +90,10 @@ async def select_candidates(
     capped set come from ONE GROUP BY query — no per-row COUNT round-trips.
     The workflow still enforces ``max_attempts_per_test`` from
     ``prior_attempts``.
+
+    ``max_tests`` counts the tests that may be tried. One that already had
+    ``max_attempts`` attempts takes no place from them: up to ``max_tests`` such
+    tests follow the others, for the run to record why it skipped them.
 
     A test whose fix is still an open pull request is left out: another attempt
     would spend its budget on a change that competes with the one in review.
@@ -115,9 +121,23 @@ async def select_candidates(
             FlakyQuarantineRequest.last_failure_at.desc().nulls_last(),
         )
     )
-    if max_tests is not None and max_tests >= 0:
-        stmt = stmt.limit(max_tests)
-    rows = (await db.execute(stmt)).scalars().all()
+    groups = [stmt]
+    if max_attempts is not None:
+        used_up = FlakyQuarantineRequest.test_fingerprint.in_(
+            select(FixAttempt.test_fingerprint)
+            .where(
+                FixAttempt.project_id == project_id,
+                FixAttempt.status.in_(_ATTEMPT_CONSUMED_STATUSES),
+            )
+            .group_by(FixAttempt.test_fingerprint)
+            .having(func.count(FixAttempt.id) >= max_attempts)
+        )
+        groups = [stmt.where(~used_up), stmt.where(used_up)]
+    rows: list[FlakyQuarantineRequest] = []
+    for group in groups:
+        if max_tests is not None and max_tests >= 0:
+            group = group.limit(max_tests)
+        rows.extend((await db.execute(group)).scalars().all())
     if not rows:
         return []
 
@@ -283,7 +303,11 @@ async def generate_candidate_patch(
                 "can_fix": False, "patch": None, "tokens": tokens,
                 "reasoning": str((parsed or {}).get("reasoning") or "model declined to propose a test-only fix"),
             }
-        patch = str(parsed.get("patch") or "").strip()
+        patch = str(parsed.get("patch") or "")
+        if not patch.strip():
+            patch = ""
+        elif not patch.endswith("\n"):
+            patch += "\n"  # git refuses a patch without its last line end as corrupt
         return {
             "can_fix": bool(patch),
             "patch": patch or None,
@@ -498,15 +522,29 @@ def summarize_patch(patch: str) -> str:
 # ── Minimal unified-diff applier (for GitHub-side PR file writes) ─────────────
 
 
+def _git_lines(text: str) -> list[str]:
+    """``text`` cut into lines where git cuts it: at line feeds only.
+
+    ``str.splitlines`` also cuts at a carriage return, a form feed and other
+    characters that a source file may hold inside a line, or at the end of one.
+    """
+    lines = text.split("\n")
+    return lines[:-1] if lines[-1] == "" else lines
+
+
 def apply_unified_diff(base_text: str, file_diff: str) -> Optional[str]:
     """Apply a single-file unified diff's hunks to ``base_text``. Returns the
     patched text, or None when a hunk's context does not line up (so the PR
-    opener refuses to commit a mangled file)."""
-    base_lines = base_text.splitlines(keepends=False)
+    opener refuses to commit a mangled file).
+
+    The result is what ``git apply`` writes: nothing outside the hunks changes,
+    not even a line end."""
+    base_lines = _git_lines(base_text)
+    newline_at_end = base_text.endswith("\n")
     out: list[str] = []
     cursor = 0
     hunk_re = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
-    lines = file_diff.splitlines()
+    lines = _git_lines(file_diff)
     idx = 0
     while idx < len(lines):
         line = lines[idx]
@@ -522,7 +560,8 @@ def apply_unified_diff(base_text: str, file_diff: str) -> Optional[str]:
         idx += 1
         while idx < len(lines) and not lines[idx].startswith("@@"):
             hl = lines[idx]
-            if hl.startswith("\\"):  # "\ No newline at end of file"
+            if hl.startswith("\\"):  # "\ No newline at end of file", said of the line above
+                newline_at_end = lines[idx - 1].startswith("-")
                 idx += 1
                 continue
             tag, content = (hl[:1], hl[1:]) if hl else (" ", "")
@@ -539,8 +578,7 @@ def apply_unified_diff(base_text: str, file_diff: str) -> Optional[str]:
                 out.append(content)
             idx += 1
     out.extend(base_lines[cursor:])
-    trailing = "\n" if base_text.endswith("\n") else ""
-    return "\n".join(out) + trailing
+    return "\n".join(out) + ("\n" if newline_at_end and out else "")
 
 
 def split_per_file_diffs(patch: str) -> dict[str, str]:
@@ -548,7 +586,7 @@ def split_per_file_diffs(patch: str) -> dict[str, str]:
     result: dict[str, str] = {}
     current_path: Optional[str] = None
     buf: list[str] = []
-    for line in (patch or "").splitlines():
+    for line in _git_lines(patch or ""):
         if line.startswith("+++ "):
             p = line[4:].strip()
             current_path = p[2:] if p.startswith("b/") else p
@@ -723,7 +761,9 @@ async def open_draft_pr(
                 if content_resp.status_code != 200:
                     return {"error": f"content GET {path} HTTP {content_resp.status_code}"}
                 meta = content_resp.json() or {}
-                base_text = base64.b64decode(meta.get("content", "")).decode("utf-8", "replace")
+                # "surrogateescape" gives every byte back as it was, also in a file
+                # that is not UTF-8.
+                base_text = base64.b64decode(meta.get("content", "")).decode("utf-8", "surrogateescape")
                 new_text = apply_unified_diff(base_text, file_diff)
                 if new_text is None:
                     return {"error": f"patch context mismatch on {path}"}
@@ -731,7 +771,7 @@ async def open_draft_pr(
                     contents_url, headers=headers,
                     json={
                         "message": f"fix(flaky): stabilise {plain_test_label(candidate.test_name or path)}",
-                        "content": base64.b64encode(new_text.encode("utf-8")).decode("ascii"),
+                        "content": base64.b64encode(new_text.encode("utf-8", "surrogateescape")).decode("ascii"),
                         "sha": meta.get("sha"),
                         "branch": branch,
                     },
@@ -854,7 +894,8 @@ async def poll_open_fixer_prs() -> dict[str, int]:
     Three phases so no DB session is ever held across an HTTP call:
     snapshot (read + close) → poll (one shared client, no session) →
     persist (batched commits; ``pr_state`` advances ONLY after
-    ``record_fix_outcome`` succeeds so the feedback row is never lost).
+    ``record_fix_outcome`` succeeds, so the feedback row is never lost, or
+    answers that the test was never analysed, so there is nothing to grade).
 
     Transaction note: this is a Celery-beat-owned unit of work on its own
     ``AsyncSessionLocal`` — the commits here are worker-owned by design
@@ -965,14 +1006,19 @@ async def poll_open_fixer_prs() -> dict[str, int]:
                         reference=pr_url, comment="fixer outcome poll",
                         current_user=_Bot(),
                     )
-                except Exception as exc:  # noqa: BLE001 — missing analysis etc.
-                    # Leave pr_state='open' so the NEXT sweep retries — never
-                    # advance past a lost feedback row. Roll back to keep the
-                    # session usable for the rest of the batch (worker-owned
-                    # session: rolling back our own transaction is fine).
-                    logger.debug("fixer_outcome_record_skipped", error=str(exc))
-                    await db.rollback()
-                    continue
+                except Exception as exc:  # noqa: BLE001 — one row must not end the sweep
+                    if not (isinstance(exc, HTTPException) and exc.status_code == 404):
+                        # Leave pr_state='open' so the NEXT sweep retries — never
+                        # advance past a lost feedback row. Roll back to keep the
+                        # session usable for the rest of the batch (worker-owned
+                        # session: rolling back our own transaction is fine).
+                        logger.debug("fixer_outcome_record_skipped", error=str(exc))
+                        await db.rollback()
+                        continue
+                    # The test was never analysed: nothing to grade, now or later.
+                    # Kept open, the attempt would hold one of the project's pull
+                    # request places for good.
+                    logger.info("fixer_outcome_without_analysis", attempt_id=str(attempt_id))
                 attempt.pr_state = "merged" if merged else "closed"
                 summary["merged" if merged else "closed"] += 1
                 # Worker-owned commit (see docstring transaction note).

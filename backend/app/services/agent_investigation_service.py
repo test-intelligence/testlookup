@@ -49,6 +49,9 @@ logger = structlog.get_logger("services.agent_investigation")
 
 
 AGENT_ID_INVESTIGATOR = "investigator"
+AGENT_ID_FIXER = "fixer"
+#: Where the app lists the Fixer's attempts: below the ledger itself.
+FIX_ATTEMPTS_PAGE = "/settings/agent-activity#fix-attempts"
 KNOWN_AGENT_IDS: tuple[str, ...] = (AGENT_ID_INVESTIGATOR,)
 
 VALID_MODES: tuple[str, ...] = ("shadow", "suggest", "act")
@@ -500,6 +503,11 @@ async def write_agent_run_row(
     return entry
 
 
+def investigation_page(run_id: uuid.UUID) -> str:
+    """Where the app shows the investigations of a run."""
+    return f"/deep-investigate?run={run_id}"
+
+
 async def record_agent_run(
     db: AsyncSession,
     investigation: AgentInvestigation,
@@ -526,7 +534,7 @@ async def record_agent_run(
         trigger=investigation.triggered_by,
         status=status,
         summary=summary,
-        details_path=f"/investigations/{investigation.id}",
+        details_path=investigation_page(investigation.run_id),
         event_source_id=str(investigation.id),
         stage_name="investigator",
         actions_proposed=actions_proposed,
@@ -632,6 +640,12 @@ def serialize_investigation_summary(
 
 def serialize_agent_run(row: AgentRun) -> dict[str, Any]:
     """AgentRunEntry wire shape (ledger endpoint + compliance packs)."""
+    details_path = row.details_path
+    # Entries of these two agents used to be stored with pages that do not exist.
+    if row.agent_id == AGENT_ID_INVESTIGATOR and row.run_id:
+        details_path = investigation_page(row.run_id)
+    elif row.agent_id == AGENT_ID_FIXER:
+        details_path = FIX_ATTEMPTS_PAGE
     return {
         "id": str(row.id),
         "agent_id": row.agent_id,
@@ -648,5 +662,5 @@ def serialize_agent_run(row: AgentRun) -> dict[str, Any]:
         "duration_ms": int(row.duration_ms or 0),
         "prompt_registry_digest": row.prompt_registry_digest,
         "created_at": _iso(row.created_at),
-        "details_path": row.details_path,
+        "details_path": details_path,
     }

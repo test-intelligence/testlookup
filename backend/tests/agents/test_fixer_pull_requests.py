@@ -211,6 +211,19 @@ async def test_the_default_branch_is_unknown_when_github_does_not_say(github, re
         api_base_url="https://api.gh.example", repo_owner="acme", repo_name="app", pat="tok-1") == expected
 
 
+@pytest.mark.parametrize("base, hunks, expected", [
+    ("a\r\nb\r\nc\r\n", "@@ -1,2 +1,2 @@\n a\r\n-b\r\n+B\r\n", "a\r\nB\r\nc\r\n"),
+    ("a\r\nb\r\n", "@@ -1 +1 @@\n-a\n+A\n", None),
+    ("a\nb", "@@ -2 +2 @@\n-b\n\\ No newline at end of file\n+b\n", "a\nb\n"),
+    ("a\nb\n", "@@ -2 +2 @@\n-b\n+B\n\\ No newline at end of file\n", "a\nB"),
+    ("a\nb", "@@ -1,2 +1,2 @@\n-a\n+A\n b\n\\ No newline at end of file\n", "A\nb"),
+    ("a\n", "@@ -1 +0,0 @@\n-a\n", ""),
+], ids=["Windows line ends stay", "other line ends do not match", "a last line end is added", "it is taken away",
+        "it stays missing", "nothing is left"])
+def test_the_line_ends_are_those_git_writes(base, hunks, expected):
+    assert pipeline.apply_unified_diff(base, hunks) == expected
+
+
 # ── With a database ──────────────────────────────────────────────────────────
 
 
@@ -269,6 +282,16 @@ async def test_a_finished_pull_request_teaches_the_classifier_once(db, github, p
         assert str(getattr(feedback[0].rating, "value", feedback[0].rating)).upper() == outcome
 
 
+async def test_a_finished_pull_request_without_an_analysis_frees_its_place(db, github):
+    """There is nothing to grade, so it stayed "open" for good and held one of ``max_concurrent_open_prs``."""
+    github.pulls = [{"state": "closed", "merged_at": None}]
+    db.add_all([integration(), attempt()])
+    await db.commit()
+    assert await pipeline.poll_open_fixer_prs() == {"checked": 1, "merged": 0, "closed": 1}
+    assert (await db.execute(select(FixAttempt.pr_state))).scalars().all() == ["closed"]
+    assert (await db.execute(select(AIFeedback))).scalars().all() == []
+
+
 async def test_each_project_is_polled_with_its_own_token_and_a_disabled_one_is_left_alone(db, github):
     github.pulls = [{"state": "open"}]
     db.add_all([integration(P), integration(Q, enabled=False), attempt(project=P), attempt(project=Q),
@@ -304,6 +327,17 @@ async def test_the_github_context_belongs_to_the_project_and_needs_an_enabled_in
 
 
 # ── Which tests are tried ────────────────────────────────────────────────────
+
+
+async def test_tests_without_attempts_left_come_last_and_take_no_place(db):
+    for name, flip_rate in (("tried a", 0.9), ("tried b", 0.8), ("tried c", 0.7), ("once", 0.6), ("fresh", 0.5), ("calm", 0.1)):
+        db.add(FlakyQuarantineRequest(project_id=P, test_fingerprint=name, status="QUARANTINED", flip_rate=flip_rate))
+        db.add_all([attempt(name, status="failed_validation", pr_state=None)
+                    for _ in range({"tried": 2, "once": 1}.get(name.split()[0], 0))])
+    db.add_all([attempt("fresh", Q, status="error", pr_state=None) for _ in range(2)])
+    await db.commit()
+    chosen = await pipeline.select_candidates(db, P, max_tests=2, max_attempts=2)
+    assert [(c.test_fingerprint, c.prior_attempts) for c in chosen] == [("once", 1), ("fresh", 0), ("tried a", 2), ("tried b", 2)]
 
 
 async def test_a_test_whose_fix_is_in_review_is_not_tried_again_until_it_is_closed(db):
