@@ -311,6 +311,54 @@ def test_ordinary_release_preparation_preserves_fixture_default(tmp_path, monkey
     assert configure.call_args.args[3] == MANIFEST["images"]["backend"]["source_ref"]
 
 
+@pytest.mark.parametrize("engine,expected", [("podman", {"driver": "k8s-file"}), ("docker", None)])
+def test_release_stack_keeps_the_scanned_services_lines_in_a_file_on_podman(tmp_path, monkeypatch, engine, expected):
+    monkeypatch.setattr(harness.ephemeral, "configure_fixtures", lambda *args: None)
+    harness.ephemeral.prepare(tmp_path, MANIFEST, PROJECT, engine)
+    services = json.loads((tmp_path / "compose.json").read_text(encoding="utf-8"))["services"]
+    # The three services a journey's log scan reads, and no other.
+    assert harness.ephemeral.SCANNED_SERVICES == ("backend", "worker", "worker-children")
+    for name, service in services.items():
+        wanted = expected if name in harness.ephemeral.SCANNED_SERVICES else None
+        assert service.get("logging") == wanted, name
+    # A driver the hosted runner's Podman accepts.
+    assert refused_by_podman({"services": services}) == []
+
+
+@pytest.mark.parametrize("code,printed,name", [
+    (0, "journald\n", "journald"),
+    (0, "k8s-file\n", "k8s-file"),
+    (125, "journald\n", "unknown"),
+    (0, "", "unknown"),
+    (0, "Error: no such thing\n", "unknown"),
+])
+def test_default_log_driver_is_one_plain_word_or_unknown(code, printed, name):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return SimpleNamespace(returncode=code, stdout=printed)
+
+    assert harness.ephemeral.default_log_driver("podman", run) == name
+    assert calls == [["podman", "info", "--format", "{{.Host.LogDriver}}"]]
+
+
+def test_default_log_driver_is_not_asked_of_another_engine_and_never_stops_the_run():
+    asked = []
+
+    def answered(command, **kwargs):
+        asked.append(command)
+        return SimpleNamespace(returncode=0, stdout="journald\n")
+
+    def refused(command, **kwargs):
+        raise OSError("no engine")
+
+    # The format string is Podman's; another engine is not asked at all.
+    assert harness.ephemeral.default_log_driver("docker", answered) == "unknown"
+    assert asked == []
+    assert harness.ephemeral.default_log_driver("podman", refused) == "unknown"
+
+
 def test_only_relay_entry_preserves_its_name_interval_and_routing():
     entry = {"task": beat.RELAY_TASK, "schedule": object(), "options": {"queue": "default", "expires": 55}}
     schedule = {"candidate-defined-name": entry, "unrelated-maintenance": {"task": "other.task", "schedule": object()}}
