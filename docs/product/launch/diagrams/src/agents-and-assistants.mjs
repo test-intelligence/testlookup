@@ -1,7 +1,7 @@
 // Use-case guide "Automate analysis with agent workflows and AI assistants":
 // the three automation surfaces, how each signs in, and what each may change.
 import { Diagram } from './lib.mjs';
-const d = new Diagram(1200, 906, {
+const d = new Diagram(1200, 922, {
   title: 'Three ways to automate TestLookup: the MCP server, the CLI and the REST API',
   desc: 'Three columns. An AI assistant or coding agent uses the MCP server, which signs in as a user (username and password on stdio, a bearer access token on SSE port 8002) and does not accept API keys; its read tools answer directly, six tools write directly, twelve tools wait for a person to approve in the browser with a fresh MFA code, and create_defect only previews. A CI job or script uses the testlookup CLI with an API key or a saved login; it writes with the role and scopes of that key. An integration or a registered agent identity uses the REST API with an API key or a session token. All three end at the same API, which checks role, project and key scope on every call and records changes in the activity log.',
 });
@@ -10,7 +10,7 @@ d.heading('Three ways to automate TestLookup', 'Each one signs in differently. A
 const X0 = 40, GAP = 20, W = 360, bx = 16, bw = W - 2 * bx;
 const cx = (i) => X0 + i * (W + GAP);
 const TY = 112, TH = 82;           // who uses it
-const FY = TY + TH + 42, FH = 506; // surface frame
+const FY = TY + TH + 42, FH = 522; // surface frame
 
 // Who uses it
 const who = [
@@ -56,8 +56,9 @@ d.box(cx(2) + bx, r2, bw, h2, 'Reads need project:read', [
 ], { tone: 'green' });
 
 // Row 3: writes
-const r3 = r2 + h2 + 14, h3 = 112;
+const r3 = r2 + h2 + 14, h3 = 128;
 d.box(cx(0) + bx, r3, bw, h3, '6 tools write directly', [
+  'QA Engineer account; QA Lead for the first and the last.',
   'create_project, trigger_ai_analysis, trigger_deep_analysis, refresh_intelligence, start_investigation, propose_quarantine.',
 ], { tone: 'purple' });
 d.box(cx(1) + bx, r3, bw, h3, 'Writes follow the key\'s scopes', [
@@ -84,7 +85,7 @@ d.box(cx(2) + bx, r4, bw, h4, 'No approval step', [
 const AY = FY + FH + 40, AH = 84;
 for (let i = 0; i < 3; i++) d.arrow([[cx(i) + W / 2, FY + FH], [cx(i) + W / 2, AY - 2]]);
 d.box(X0, AY, 1120, AH, 'TestLookup API', [
-  'Every call is checked for role, project membership and key scope.', 'Changes are recorded in the project activity log with the actor: a person, an API key or the system.',
+  'Every call is checked for role, project membership and key scope.', 'Changes are recorded in the project activity log with the actor: a person, an API key, a built-in agent or the system.',
 ], { tone: 'neutral' });
 
 d.footer('TESTLOOKUP_MCP_READ_ONLY=true makes the MCP server refuse every change. Outbound integrations stay off while AI_OFFLINE_MODE=true, the default.');

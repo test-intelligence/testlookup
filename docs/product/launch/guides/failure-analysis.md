@@ -10,7 +10,7 @@ TestLookup is an open-source software test intelligence product. This guide cove
 
 - A TestLookup instance with at least one uploaded run that has failures. See [Getting started for QA engineers](../getting-started/qa-engineer.md).
 - A role. Every role can open the **Failures** page. Reading a stored analysis, **Confirm**, **Correct**, **Re-analyse** and **Analyze failures** need **QA Engineer** or higher. Classification hints, **Mute** and **Reassign** need **QA Lead** or higher. Choosing the analysis engine and training the ML classifier need **Admin**.
-- No language model is needed for the task sections below. The one exception is the hypothesis loop on the Root cause page (section 6). The **Similar failures** tab of a result (section 3) and Semantic and Hybrid search (section 8) need the semantic index, which uses an embedding model and the vector store, not a language model.
+- No language model is needed for the task sections below, including the Investigator on the Root cause page (section 6): its verdict comes from fixed rules, and a model, when one is available, only re-weighs each explanation once and writes the narrative. The **Similar failures** tab of a result (section 3) and Semantic and Hybrid search (section 8) need the semantic index, which uses an embedding model and the vector store, not a language model.
 - No feature flag is needed, with one exception: the **Mute** row action needs the `flaky_auto_quarantine` flag.
 
 ## How it works
@@ -179,7 +179,7 @@ To group the run's failures and look for shared causes, click **Analyze failures
 
 After it finishes, **What failed** lists each cluster with the number of tests in it and the buttons **Open test case**, **Decision trail** and **File defect**. **Proposed clusters** shows up to three clusters with a suggested root cause and a confidence. The tab also shows a composite risk score with its weights, and an **Analysis history** list where each run of the analysis is a version you can compare. With no model, the reasoning line says the recommendation was derived deterministically. The verdict on this tab describes one run. It is not the release decision; that is the release gate, covered in [release-go-no-go.md](release-go-no-go.md).
 
-The **Root cause** page (`/deep-investigate`, linked from the Failures sub-navigation) does the same per run with more control. Pick a run, check the **Pre-scan** (failures grouped by signature) and the cost estimate, optionally limit the run to some groups under **Run configuration**, then click **Run Deep Analysis**. The **Hypothesis loop** section on that page is the one part that needs a language model.
+The **Root cause** page (`/deep-investigate`, linked from the Failures sub-navigation) does the same per run with more control. Pick a run, check the **Pre-scan** (failures grouped by signature) and the cost estimate, optionally limit the run to some groups under **Run configuration**, then click **Run Deep Analysis**. The **Agent Investigation** section on that page (labelled *hypothesis loop*) also runs with no language model: it tests five explanations with fixed rules. With a model it adds one re-weighing call per explanation and a written narrative.
 
 Deep analysis is on by default. An Admin can turn it off under **Admin**, then **AI configuration**. A request is then refused with a message that says so.
 
@@ -282,7 +282,7 @@ testlookup compare-ai <run-id>                     # analysis vs the previous ru
 
 ## Good to know
 
-- **What needs a language model or the semantic index.** The LLM analysis mode, the hypothesis loop on the Root cause page, the **Similar failures** tab, and Semantic and Hybrid search. Everything else in this guide runs on rules, stored data and, once trained, the ML classifier.
+- **What needs a language model or the semantic index.** The LLM analysis mode, the **Similar failures** tab, and Semantic and Hybrid search. The Investigator does not: a model only refines its rule-based verdict. Everything else in this guide runs on rules, stored data and, once trained, the ML classifier.
 - **An unreachable model falls back.** If a provider is configured but does not answer, the rules engine answers and the card says why, for example that the model could not be reached or returned an error, and that the result came from the rules engine.
 - **Groups use the first line only.** Two failures with the same first line and different stack traces are one group. Only the first 80 characters of the normalised line count.
 - **The rules engine reads the message, not the stack trace.** An error whose message is empty or generic comes back as Unknown at 30. A hint on the test name, suite or class is the way to classify those.

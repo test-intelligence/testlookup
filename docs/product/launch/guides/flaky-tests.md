@@ -258,7 +258,7 @@ Be clear about its state before you plan on it:
 - A pull request also needs a configured model, the GitHub integration, and Docker available to the worker.
 - The repository holds no measured figure for how often its changes work.
 
-Its settings are on the **Fixer** card under **Settings**, **AI agents**. See [The Fixer](../../../../user-guide/fixer.md).
+Its settings are on the **Fixer** card under **Admin**, **AI agents**. A QA Lead configures it and can click **Run now** on the card. The API route `POST /api/v1/projects/<project-id>/fixer/run` accepts a project QA Engineer. See [The Fixer](../../../../user-guide/fixer.md).
 
 ## Reading the numbers
 

@@ -112,3 +112,59 @@ The five inventory files were written from the code first. Walking the product a
 - CI records signed build attestations for the backend, frontend and mcp images. It does not sign images.
 - ChromaDB's port 8001 is published only by the source-built stack.
 - The Add Member form starts at Tester. An invitation starts at QA Engineer and gives the role chosen on it.
+
+## Corrections found while writing the use-case guides
+
+The eight [use-case guides](../guides/README.md) went through the same walk and review. These further points are wrong or missing in the inventory files. Where a guide and an inventory file disagree, the guide is right.
+
+**Analysis and agents**
+
+- **Confirm** records agreement as a label. It does not clear the review marker; only a correction does.
+- The rules engine's bands for duration anomaly, suite-level failure and cross-suite failure are never reached: the pipeline does not pass their inputs.
+- **Re-analyse** in Auto mode does not check that the model is reachable. It tries the model and falls back to rules.
+- The Investigator (the *hypothesis loop* on the Root cause page, headed **Agent Investigation**) decides each hypothesis without a model. Its model steps are skipped whenever `AI_OFFLINE_MODE=true`.
+- A deep report made in Rules mode with no model call settles as passed with no review request. Investigator reports are always queued for review.
+- After an upload only the newly-failing Investigator trigger can follow. The No-Go trigger and the automatic quarantine proposal come from a deep run.
+- The grants on an AI agent identity do not widen what its key may write. Plan on agent identities for reading.
+- Semantic and Hybrid search need the embedding model and the vector store, not a language model. A new install uses the bundled embedder until an administrator selects **Re-embed now**.
+- The address of a provider (`base_url`) can be set through the API or the environment, not on the page.
+
+**Flaky tests and releases**
+
+- The Detected list is rebuilt by **Refresh**, or when the project has no stored list. A new upload does not update it. One scoring pass covers at most 500 tests.
+- The "consistent failure" mark means fewer than 2 flips in the newest 10 stored results.
+- The quarantine window is `quarantine_duration_days` (default 14, 1 to 90). The SLA sets the stale date only. The page has no field for the length; the API and `testlookup quarantine approve --days` set it.
+- QA Lead actions with a scoped API key need the `project:admin` scope. That includes `testlookup release gate --evaluate` and the quarantine commands.
+- A quarantine tag is written when a result is stored. Quarantining a test afterwards does not clear a blocker already recorded.
+- Linking a run to another release by hand keeps the old link as a secondary one. The old release still lists and counts the run; the gate, phase gates and baseline read primary links only.
+- The cut-off window step of run attribution does not check the release's status.
+- `stale` and `runs_added_since` are in the API and CLI output only. No page shows them.
+- Release sync also accepts GitLab.
+- A compliance pack needs one linked run and an evaluated release gate. It does not need a run decision.
+
+**Analytics and reports**
+
+- The Failures banner divides by passed, failed and skipped. Any flaky test turns the banner to "Flaky".
+- Home shows change against the previous period as relative percent. Trends shows percentage points.
+- Pages do not share one clock. Home, Trends, Explorer charts and the Runs list count by execution time. Coverage totals, Top failing, the Execution time tab and New failures in 24 hours count by received time.
+- The Coverage pass rate is per execution. The Suites list divides by every test with a latest result, skipped and broken included.
+- With a published gate policy, the Home banner uses the policy's bands. The built-in rule applies only without one.
+- A test absent from the suite's last 5 received runs is marked Deleted. It stays listed.
+- **Export analysis history** calls `/api/v1/runs/{id}/ai-history/export`.
+- The run PDF and the shared page leave broken tests out of their counts.
+- A share link for a run that was never analysed opens and shows counts. It does not return 404.
+- Saving SMTP settings, saving shared Slack or Teams channels and exporting the audit CSV need the Admin role.
+- Accepting or rejecting a review needs a signed-in session. An API key is refused.
+
+**Test management**
+
+- **Export** contains authored cases only and ignores the Suite filter. Every project member can export, a Viewer included.
+- The short New test case form saves severity Medium, which is not one of the five listed severities. Choose one in Edit.
+- The Plans page adds cases a whole suite at a time and offers passed, failed and blocked. Single cases, skipped, notes and duration exist in the API only.
+- Manual plan results do not reach runs, pass rates, **Last run** or the release gate.
+- The automated health part is the share of automated cases against its target, capped at 100.
+
+**Deployment**
+
+- The release installer takes one profile name in `TL_PROFILE`. A comma-separated value starts no profile unless `TL_GCP_VM=1`.
+- `make dev-llm` pulls about 16 GB of models. No default setting reads the 14b tag it pulls.
