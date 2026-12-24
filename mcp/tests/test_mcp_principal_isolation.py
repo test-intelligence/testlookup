@@ -571,10 +571,10 @@ def test_packaged_network_endpoints_use_safe_exposure_defaults():
 
 
 def test_mcp_sdk_is_pinned_to_principal_binding_release():
-    # 1.29.1 was the first release that binds an SSE session to the token that opened it; W46 moved to mcp 2.3.0,
+    # 1.29.1 was the first release that binds an SSE session to the token that opened it; mcp is on 2.4.0,
     # a later release, and test_two_real_sse_clients_remain_bound_to_their_presenting_tokens proves the binding on it.
     requirements = (MCP_DIR / "requirements.txt").read_text(encoding="utf-8")
-    assert "mcp==2.3.0" in requirements
+    assert "mcp==2.4.0" in requirements
 
 
 def test_offline_bundle_smoke_imports_every_mcp_symbol_the_server_imports():
