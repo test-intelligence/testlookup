@@ -677,6 +677,38 @@ def test_triage_history_and_feedback_journeys_are_p1_and_run_after_every_require
         assert position[case] > last_required
 
 
+def test_document_description_and_failure_journeys_are_p1_and_run_after_every_required_journey():
+    """TL-TCM-006 to TL-TCM-009 are recorded on the disposable stack only, and readiness waits for none.
+
+    They turn the generation flag on, change the model timeout and make the
+    fixture's model and index fail. Each puts back what it changed, but one
+    that stopped halfway must not run ahead of a journey readiness requires,
+    so their modules sort after all of those, as TL-AI-003 and TL-AI-004 do.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    last_required = max(
+        position[case] for case in pilot_readiness.REQUIRED_JOURNEYS if case in position
+    )
+    for function, case in (
+        ("test_selected_document_grounds_a_draft_and_unusable_selections_are_refused", "TL-TCM-006"),
+        ("test_description_becomes_a_draft_without_the_documents_feature", "TL-TCM-007"),
+        ("test_generation_refuses_plainly_and_keeps_stored_drafts_through_model_and_index_faults", "TL-TCM-008"),
+        ("test_generation_logs_hold_no_pasted_text_prompt_or_evidence", "TL-TCM-009"),
+    ):
+        assert clients[function] == case
+        assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+        assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+        assert case not in release_inventory("regression", "external")[0]
+        assert case not in release_inventory("smoke", "ephemeral")[0]
+        assert case not in pilot_readiness.REQUIRED_JOURNEYS
+        assert position[case] > last_required
+
+
 def test_sync_retry_journey_is_p1_and_runs_after_the_required_draft_journeys():
     """TL-TCM-005 is recorded on the disposable stack only, and readiness does not wait for it.
 
@@ -723,3 +755,173 @@ def test_key_and_agent_caller_journey_is_p1_and_runs_after_every_required_journe
     assert position[case] > max(
         position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
     )
+
+
+@pytest.mark.parametrize(("case", "function"), [
+    ("TL-CLI-007", "test_paused_upload_is_read_resumed_and_replayed_by_others"),
+    ("TL-TCM-010", "test_stored_records_read_the_same_after_a_pause"),
+])
+def test_pause_journeys_are_p1_and_run_after_every_required_journey(case, function):
+    """TL-CLI-007 and TL-TCM-010 are recorded on the disposable stack only, and readiness waits for neither.
+
+    The first holds the run's ingestion worker, as TL-CLI-005 does. The second
+    switches grounded generation on for its project and off again, as
+    TL-TCM-003 does. One that stopped halfway must not run ahead of a journey
+    readiness requires, so each module sorts after all of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    position = {}
+    for index, module in enumerate(sorted((Path(__file__).parent / "live").glob("test_*.py"))):
+        for node in ast.parse(module.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert clients[function] == case
+    assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+    assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+    assert case not in release_inventory("regression", "external")[0]
+    assert case not in release_inventory("smoke", "ephemeral")[0]
+    assert case not in pilot_readiness.REQUIRED_JOURNEYS
+    assert position[case] > max(
+        position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
+    )
+
+
+@pytest.mark.parametrize(("case", "function", "module"), [
+    ("TL-ROLE-004", "test_a_member_of_one_project_is_answered_there_and_refused_in_its_namesake",
+     "test_two_project_refusals.py"),
+    ("TL-CLI-008", "test_a_lost_upload_response_is_found_again_under_the_same_key",
+     "test_upload_response_lost.py"),
+])
+def test_two_project_and_lost_response_journeys_are_p1_and_run_after_every_required_journey(case, function, module):
+    """TL-ROLE-004 and TL-CLI-008 are recorded on the disposable stack only, and readiness waits for neither.
+
+    TL-CLI-008 holds the run's ingestion worker, as TL-CLI-005 does. One that
+    stopped halfway must not run ahead of a journey readiness requires, so each
+    module sorts after all of those.
+    """
+    inventory, _, clients = release_inventory("regression", "ephemeral")
+    live = Path(__file__).parent / "live"
+    position = {}
+    for index, source in enumerate(sorted(live.glob("test_*.py"))):
+        for node in ast.parse(source.read_text(encoding="utf-8")).body:
+            if isinstance(node, ast.FunctionDef) and node.name in clients:
+                position[clients[node.name]] = index
+    assert clients[function] == case
+    assert inventory[case] == CATALOGUE[case]["priority"] == "P1"
+    assert CATALOGUE[case]["eligibility"] == "ephemeral-only"
+    assert case not in release_inventory("regression", "external")[0]
+    assert case not in release_inventory("smoke", "ephemeral")[0]
+    assert case not in pilot_readiness.REQUIRED_JOURNEYS
+    assert position[case] > max(
+        position[required] for required in pilot_readiness.REQUIRED_JOURNEYS if required in position
+    )
+    # The runner finds a journey by its function name: a renamed function would go unrecorded.
+    text = (live / module).read_text(encoding="utf-8")
+    assert f"def {function}(" in text
+    assert "pytestmark = [pytest.mark.live, pytest.mark.ephemeral]" in text
+
+
+def test_the_second_project_fixture_is_the_only_way_a_journey_builds_a_second_project():
+    """A journey that needs the same name in another project asks for ``second_project``.
+
+    Three journeys used to create and delete a second project by hand, each in
+    its own words. One fixture keeps the cleanup in one place.
+    """
+    live = Path(__file__).parent / "live"
+    conftest = (live / "conftest.py").read_text(encoding="utf-8")
+    assert "def second_project(role_client):" in conftest
+    users = []
+    for source in sorted(live.glob("test_*.py")):
+        text = source.read_text(encoding="utf-8")
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.FunctionDef) and "second_project" in [arg.arg for arg in node.args.args]:
+                users.append(source.name)
+        # ``projects`` is posted to by the fixtures alone. A journey that wants another
+        # project of its own lead takes the fixture.
+        assert '.post("projects", json=' not in text, f"{source.name} creates a project by hand"
+    assert sorted(set(users)) == [
+        "test_run_compare_advisory.py", "test_triage_evidence.py",
+        "test_triage_evidence_history.py", "test_two_project_refusals.py",
+    ]
+
+
+#: The fixtures pytest itself gives every test, as far as the live journeys ask for them.
+PYTEST_FIXTURES = {"monkeypatch", "request", "tmp_path", "tmp_path_factory"}
+
+
+def _fixtures(tree):
+    """The functions a module decorates with ``pytest.fixture``."""
+    return {
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and any(
+            ast.unparse(mark.func if isinstance(mark, ast.Call) else mark) == "pytest.fixture"
+            for mark in node.decorator_list
+        )
+    }
+
+
+def _parametrized(function):
+    """The argument names a test's ``parametrize`` marks supply."""
+    names = set()
+    for mark in function.decorator_list:
+        if isinstance(mark, ast.Call) and ast.unparse(mark.func) == "pytest.mark.parametrize":
+            first = mark.args[0]
+            if isinstance(first, ast.Constant):
+                names.update(part.strip() for part in first.value.split(","))
+            else:
+                names.update(element.value for element in first.elts)
+    return names
+
+
+def test_every_live_journey_can_see_the_fixtures_it_asks_for():
+    """A journey that asks for a fixture its module cannot see is BLOCKED, not failed.
+
+    pytest looks a fixture up in the test's own module and in ``conftest.py``.
+    One that another test module defines is seen only where it is imported by
+    name. Collection does not check this: the test is collected, errors at
+    setup, and its case is recorded as BLOCKED. TL-ROLE-004 and TL-CLI-008 asked
+    for ``run_upload`` without importing it and were BLOCKED on their first
+    hosted run, in both campaigns.
+
+    Read from the source, so it does not need the stack or the journeys'
+    client libraries. It does not know fixtures a plugin would add: the runner
+    starts pytest with plugin loading off.
+    """
+    live = Path(__file__).parent / "live"
+    trees = {
+        source.name: ast.parse(source.read_text(encoding="utf-8"))
+        for source in sorted(live.glob("*.py"))
+    }
+    defined = {name: _fixtures(tree) for name, tree in trees.items()}
+    asked_by_import, unseen, journeys = set(), [], 0
+    for name, tree in trees.items():
+        imported = {
+            alias.asname or alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            for alias in node.names
+            if alias.name in defined.get(f"{node.module}.py", ())
+        }
+        visible = PYTEST_FIXTURES | defined["conftest.py"] | defined[name] | imported
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            if not (node.name.startswith("test_") or node.name in defined[name]):
+                continue
+            journeys += node.name.startswith("test_")
+            asked = {argument.arg for argument in node.args.args} - _parametrized(node)
+            asked_by_import.update((name, fixture) for fixture in asked & imported)
+            unseen += [
+                f"{name}::{node.name} asks for {fixture}, which its module cannot see"
+                for fixture in sorted(asked - visible)
+            ]
+    assert unseen == []
+    # Not vacuous: every mapped journey was read, and the imported fixtures were recognised.
+    assert journeys >= len(LIVE_CLIENT_JOURNEYS)
+    assert {
+        ("test_two_project_refusals.py", "run_upload"),
+        ("test_upload_response_lost.py", "run_upload"),
+        ("test_grounded_draft_review.py", "receiver"),
+    } <= asked_by_import

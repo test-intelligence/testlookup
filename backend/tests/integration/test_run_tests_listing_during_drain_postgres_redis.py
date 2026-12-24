@@ -23,6 +23,12 @@ The stored count, the stored tests and the stored page are one statement for
 the same reason. As separate statements, a batch committed between two of them
 gave a page more items than its total allowed, or a total that counted a row
 the page no longer had.
+
+The last tests are about what a buffered test is listed AS. A test waiting in
+the buffer is listed with the suite and the status the drainer will store for
+it, and only its newest execution counts, so a filter answers the same tests
+before the drainer stores them as after. And a run's pages are ordered by a
+key that no two tests share, so paging shows every test once.
 """
 from __future__ import annotations
 
@@ -294,27 +300,39 @@ async def _stores(monkeypatch):
                 await postgres.dispose_engine_for_loop()
 
 
-async def _deliver(stores, run_id: uuid.UUID, batches) -> None:
-    """Open a live run and deliver one one-test batch per (test name, status), with the product's ingest write."""
+async def _deliver(stores, run_id: uuid.UUID, batches, *, session_suite: str | None = None) -> None:
+    """Open a live run and deliver its batches, with the product's ingest write.
+
+    A batch is a (test name, status) pair: one test of class ``release.Spec``
+    that names its suite, ``Release``. Or it is a list of ``test_result``
+    fields, delivered as they are. ``session_suite`` is the suite the session
+    was opened with, which an SDK sends once and not on every event.
+    """
     from app.services import stream_service
     from app.streams import LIVE_STATE_KEY
 
     stores.run_ids.append(run_id)
-    await stores.client.hset(LIVE_STATE_KEY.format(run_id=run_id), mapping={
+    state = {
         "run_id": str(run_id), "project_id": str(stores.project_id),
         "build_number": "listing-during-drain", "passed": 0, "failed": 0,
         "skipped": 0, "broken": 0, "unknown": 0, "total": 0,
-    })
-    for number, (name, status) in enumerate(batches, start=1):
-        accepted = await stream_service._persist_event_batch(
-            str(run_id), str(run_id),
-            [{
+    }
+    if session_suite:
+        state["suite_name"] = session_suite
+    await stores.client.hset(LIVE_STATE_KEY.format(run_id=run_id), mapping=state)
+    for number, batch in enumerate(batches, start=1):
+        if isinstance(batch, tuple):
+            name, status = batch
+            events = [{
                 "event_type": "test_result", "test_name": name, "status": status,
                 "class_name": "release.Spec", "suite_name": "Release",
-            }],
-            batch_id=f"batch-{number}",
+            }]
+        else:
+            events = [{"event_type": "test_result", **fields} for fields in batch]
+        accepted = await stream_service._persist_event_batch(
+            str(run_id), str(run_id), events, batch_id=f"batch-{number}",
         )
-        assert accepted == 1
+        assert accepted == len(events)
 
 
 async def _list_under(stores, due: tuple[int, ...], batches, settled: int, page: int, size: int, status):
@@ -522,3 +540,225 @@ async def test_a_buffered_rerun_of_a_stored_test_is_listed_as_its_stored_row(mon
             assert await listed("FAILED") == ([], 0)
         finally:
             await drain.abandon()
+
+
+# ── What a buffered test is listed as ──────────────────────────────────────
+
+
+async def _store_everything(stores, run_id: uuid.UUID) -> int:
+    """Run the product's drainer until the run's buffer is empty; return how many events it stored."""
+    from app.services import live_session_drainer
+
+    stores.drainer_redis["client"] = stores.client
+    stored = 0
+    for _ in range(100):
+        outcome = await live_session_drainer.drain_run_buffer(
+            str(run_id), str(stores.project_id), build_number="listing-during-drain"
+        )
+        if not outcome["drained"]:
+            assert await stores.client.xlen(f"testlookup:live:evidence:{run_id}") == 0
+            return stored
+        stored += outcome["drained"]
+    raise AssertionError("the drainer did not empty the buffer")
+
+
+async def _answer(stores, run_id: uuid.UUID, *, page=1, size=50, status=None, suite=None):
+    """What ``GET /runs/{id}/tests`` answers: the listing, through the route's own response model.
+
+    FastAPI validates what the route returns against that model, and answers
+    500 when it does not fit. So a listing this helper cannot validate is a
+    500 for the caller.
+    """
+    from app.routers import runs as runs_router
+    from app.services import runs_service
+
+    route = next(
+        route for route in runs_router.router.routes
+        if getattr(route, "path", "").endswith("/{run_id}/tests") and "GET" in getattr(route, "methods", ())
+    )
+    async with stores.sessions() as db:
+        items, total, pages = await runs_service.list_run_test_cases(db, run_id, page, size, status, suite)
+        return route.response_model.model_validate(
+            {"items": items, "total": total, "page": page, "size": size, "pages": pages},
+            from_attributes=True,
+        )
+
+
+def _rows(answer) -> tuple[list[tuple[str, str, str | None]], int]:
+    """(test name, status, suite) of each listed test, sorted, and the total."""
+    return sorted((item.test_name, item.status.value, item.suite_name) for item in answer.items), answer.total
+
+
+async def _before_and_after_storing(stores, run_id: uuid.UUID, questions) -> tuple[dict, dict]:
+    """Each question's answer while every test is buffered, and again once the drainer has stored them."""
+    assert await stores.client.xlen(f"testlookup:live:evidence:{run_id}") > 0
+    buffered = {name: _rows(await _answer(stores, run_id, **filters)) for name, filters in questions.items()}
+    assert await _store_everything(stores, run_id) > 0
+    stored = {name: _rows(await _answer(stores, run_id, **filters)) for name, filters in questions.items()}
+    return buffered, stored
+
+
+async def test_a_buffered_test_without_a_suite_is_listed_under_its_sessions_suite(monkeypatch):
+    """An SDK names the suite once, when it opens the session, and not on each event.
+
+    The drainer stores such a test under the session's suite. While the test
+    was buffered the listing matched ``suite=`` against the event's own suite
+    alone, so the run listed none of its tests under its own suite until they
+    were stored, and showed them with no suite.
+    """
+    batches = [
+        [{"test_name": "pays by card", "status": "PASSED", "class_name": "checkout.Spec"}],
+        [{"test_name": "pays by voucher", "status": "FAILED", "class_name": "checkout.Spec", "suite_name": "  "}],
+        [{"test_name": "refunds", "status": "PASSED", "class_name": "refund.Spec", "suite_name": "Refunds"}],
+    ]
+    questions = {
+        "the session's suite": {"suite": "checkout"},
+        "a suite an event names": {"suite": "refunds"},
+        "a suite nothing is in": {"suite": "billing"},
+        "no filter": {},
+    }
+
+    async with _stores(monkeypatch) as stores:
+        run_id = uuid.uuid4()
+        await _deliver(stores, run_id, batches, session_suite="Checkout")
+        buffered, stored = await _before_and_after_storing(stores, run_id, questions)
+
+    assert stored == {
+        "the session's suite": ([("pays by card", "PASSED", "Checkout"), ("pays by voucher", "FAILED", "Checkout")], 2),
+        "a suite an event names": ([("refunds", "PASSED", "Refunds")], 1),
+        "a suite nothing is in": ([], 0),
+        "no filter": (
+            [("pays by card", "PASSED", "Checkout"), ("pays by voucher", "FAILED", "Checkout"),
+             ("refunds", "PASSED", "Refunds")],
+            3,
+        ),
+    }
+    assert buffered == stored
+
+
+async def test_only_the_newest_buffered_execution_of_a_test_is_filtered_by_status(monkeypatch):
+    """A test fails, is retried and passes, and both executions are still buffered.
+
+    The drainer leaves the newest execution stored, so the test is a PASSED
+    test. The status filter used to be applied to each buffered execution
+    before the older one was dropped, so the test was listed under
+    ``status=FAILED`` as well, until it was stored.
+    """
+    batches = [
+        [{"test_name": "retried", "status": "FAILED", "class_name": "release.Spec", "suite_name": "Release"}],
+        [{"test_name": "steady", "status": "FAILED", "class_name": "release.Spec", "suite_name": "Release"}],
+        [{"test_name": "retried", "status": "PASSED", "class_name": "release.Spec", "suite_name": "Release"}],
+    ]
+    questions = {
+        "failed": {"status": "FAILED"},
+        "passed": {"status": "PASSED"},
+        "failed or passed": {"status": ["FAILED", "PASSED"]},
+        "no filter": {},
+    }
+
+    async with _stores(monkeypatch) as stores:
+        run_id = uuid.uuid4()
+        await _deliver(stores, run_id, batches)
+        buffered, stored = await _before_and_after_storing(stores, run_id, questions)
+
+    assert stored == {
+        "failed": ([("steady", "FAILED", "Release")], 1),
+        "passed": ([("retried", "PASSED", "Release")], 1),
+        "failed or passed": ([("retried", "PASSED", "Release"), ("steady", "FAILED", "Release")], 2),
+        "no filter": ([("retried", "PASSED", "Release"), ("steady", "FAILED", "Release")], 2),
+    }
+    assert buffered == stored
+
+
+async def test_a_buffered_status_outside_the_vocabulary_is_listed_as_unknown(monkeypatch):
+    """A client may send any status string; the drainer stores one it does not know as UNKNOWN.
+
+    The run's counters count it as unknown too. While it was buffered the
+    listing kept the client's string, which the route's response model does
+    not accept: an unfiltered listing of the run was a 500, and
+    ``status=UNKNOWN`` did not find the test, until it was stored.
+    """
+    batches = [
+        [{"test_name": "errored", "status": "ERROR", "class_name": "release.Spec", "suite_name": "Release"}],
+        [{"test_name": "padded", "status": " passed ", "class_name": "release.Spec", "suite_name": "Release"}],
+        [{"test_name": "lower", "status": "failed", "class_name": "release.Spec", "suite_name": "Release"}],
+    ]
+    questions = {
+        "no filter": {},
+        "unknown": {"status": "UNKNOWN"},
+        "failed": {"status": "FAILED"},
+    }
+
+    async with _stores(monkeypatch) as stores:
+        run_id = uuid.uuid4()
+        await _deliver(stores, run_id, batches)
+        counted = await stores.client.hgetall(f"testlookup:live:state:{run_id}")
+        try:
+            buffered = {name: _rows(await _answer(stores, run_id, **filters)) for name, filters in questions.items()}
+        except Exception as error:  # the response model's refusal, which the caller sees as a 500
+            buffered = f"{type(error).__name__}: the listing does not fit the route's response model"
+        assert await _store_everything(stores, run_id) == 3
+        stored = {name: _rows(await _answer(stores, run_id, **filters)) for name, filters in questions.items()}
+
+    assert (counted["unknown"], counted["failed"]) == ("2", "1")
+    assert stored == {
+        "no filter": (
+            [("errored", "UNKNOWN", "Release"), ("lower", "FAILED", "Release"), ("padded", "UNKNOWN", "Release")],
+            3,
+        ),
+        "unknown": ([("errored", "UNKNOWN", "Release"), ("padded", "UNKNOWN", "Release")], 2),
+        "failed": ([("lower", "FAILED", "Release")], 1),
+    }
+    assert buffered == stored
+
+
+#: Tests that share one name and one status, as a method of the same name does across classes.
+SAME_NAME = 60
+#: Read this many to a page, ordered by status and name alone, PostgreSQL 16 put one
+#: of them on four pages and three on none. (At 25 to a page it happened to show each once.)
+PAGE_SIZE = 7
+
+
+@pytest.mark.parametrize("waiting", [0, 1], ids=["all stored", "one still buffered"])
+async def test_paging_shows_every_test_of_a_run_once(monkeypatch, waiting):
+    """Tests with one name and one status tie on ``status, test_name``, which was the listing's whole order.
+
+    PostgreSQL may return tied rows in any order, and a different one for each
+    page, so a test could be on two pages and another on none. The order ends
+    in a key no two tests of a run share. With nothing buffered the pages are
+    read one way, and with a test still buffered another; both are checked.
+    """
+    size = PAGE_SIZE
+    stored_batch = [
+        {"test_name": "saves", "status": "PASSED", "class_name": f"repository.Spec{number:02d}", "suite_name": "Release"}
+        for number in range(SAME_NAME)
+    ]
+    batches = [stored_batch]
+    if waiting:
+        batches.append([
+            {"test_name": "saves", "status": "PASSED", "class_name": "repository.Late", "suite_name": "Release"}
+        ])
+
+    async with _stores(monkeypatch) as stores:
+        from app.services import live_session_drainer
+
+        run_id = uuid.uuid4()
+        await _deliver(stores, run_id, batches)
+        outcome = await live_session_drainer.drain_run_buffer(
+            str(run_id), str(stores.project_id), build_number="listing-during-drain"
+        )
+        assert outcome["drained"] == SAME_NAME
+        assert await stores.client.xlen(f"testlookup:live:evidence:{run_id}") == waiting
+
+        listed: list[str] = []
+        pages = -(-(SAME_NAME + waiting) // size)
+        for page in range(1, pages + 1):
+            answer = await _answer(stores, run_id, page=page, size=size)
+            assert (answer.total, answer.pages) == (SAME_NAME + waiting, pages)
+            listed.extend(item.class_name for item in answer.items)
+
+    expected = sorted(event["class_name"] for batch in batches for event in batch)
+    repeated = {name: listed.count(name) for name in sorted(set(listed)) if listed.count(name) > 1}
+    missing = sorted(set(expected) - set(listed))
+    assert not repeated and not missing, f"times listed, when more than once: {repeated}; on no page: {missing}"
+    assert sorted(listed) == expected

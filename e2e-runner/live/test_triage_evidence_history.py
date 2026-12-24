@@ -16,7 +16,7 @@ def brief(source):
     return source["kind"], source["category"], source["build_number"]
 
 
-def test_triage_evidence_grades_history_and_rechecks_access(project, role_client):
+def test_triage_evidence_grades_history_and_rechecks_access(project, second_project, role_client):
     lead, pid, name = project
     engineer, person = account(project, role_client, "QA_ENGINEER")
     admin, _ = role_client("ADMIN")
@@ -175,66 +175,58 @@ def test_triage_evidence_grades_history_and_rechecks_access(project, role_client
 
     # Another project runs a test of the same name and analyses it. Its
     # run is older than this project's fifth run and must not be read.
-    other_name = name + "-hist"
-    other_id = data(
-        lead.post("projects", json={"name": other_name, "slug": other_name}), 201
-    )["id"]
-    try:
-        _, foreign = upload((lead, other_id, other_name), label)
-        data(
-            lead.post(
-                f"projects/{other_id}/classification-hints",
-                json={"match_field": "test_name", "pattern": leaf, "category": "FLAKY"},
-            ),
-            201,
-        )
-        outside = data(
-            lead.post("analyze", json={"test_case_id": foreign[leaf]["id"]})
-        )
-        assert outside["failure_category"] == "FLAKY"
+    _, foreign = upload(second_project, label)
+    data(
+        lead.post(
+            f"projects/{second_project[1]}/classification-hints",
+            json={"match_field": "test_name", "pattern": leaf, "category": "FLAKY"},
+        ),
+        201,
+    )
+    outside = data(
+        lead.post("analyze", json={"test_case_id": foreign[leaf]["id"]})
+    )
+    assert outside["failure_category"] == "FLAKY"
 
-        # Only the newest three analyses are read. They agree, so the older
-        # analysis that disagreed no longer makes the history a conflict.
-        analyze("three", "PRODUCT_BUG")
-        record("four")
-        analyze("four", "PRODUCT_BUG")
-        record("five")
-        window = evidence(engineer, "five")
-        assert [brief(item) for item in window["sources"]] == [
-            prior("PRODUCT_BUG", "four"),
-            prior("PRODUCT_BUG", "three"),
-            prior("PRODUCT_BUG", "two"),
-        ]
-        assert window["history_status"] == "available"
-        assert window["current_category"] is None
-        assert {item["run_id"] for item in window["sources"]} <= set(runs.values())
-        assert evidence(engineer, "five") == window
+    # Only the newest three analyses are read. They agree, so the older
+    # analysis that disagreed no longer makes the history a conflict.
+    analyze("three", "PRODUCT_BUG")
+    record("four")
+    analyze("four", "PRODUCT_BUG")
+    record("five")
+    window = evidence(engineer, "five")
+    assert [brief(item) for item in window["sources"]] == [
+        prior("PRODUCT_BUG", "four"),
+        prior("PRODUCT_BUG", "three"),
+        prior("PRODUCT_BUG", "two"),
+    ]
+    assert window["history_status"] == "available"
+    assert window["current_category"] is None
+    assert {item["run_id"] for item in window["sources"]} <= set(runs.values())
+    assert evidence(engineer, "five") == window
 
-        # Access is checked on every request. Removing the reader's
-        # membership refuses the read and both writes, and changes nothing.
-        path = f"analyze/{cases['five']}/triage-evidence"
-        member = f"projects/{pid}/members/{person['id']}"
-        removed = admin.delete(member)
-        assert removed.status_code == 204
-        refusal = data(engineer.get(path), 403)
-        assert "sources" not in refusal
-        data(engineer.post("analyze", json={"test_case_id": cases["five"]}), 403)
-        data(
-            engineer.put(
-                f"feedback/{second}",
-                json={"rating": "incorrect", "corrected_category": "FLAKY"},
-            ),
-            403,
-        )
-        assert evidence(lead, "five") == window
-        data(
-            admin.post(
-                f"projects/{pid}/members",
-                json={"user_id": person["id"], "role": "QA_ENGINEER"},
-            ),
-            201,
-        )
-        assert evidence(engineer, "five") == window
-    finally:
-        deleted = lead.delete(f"projects/{other_id}")
-        assert deleted.status_code == 204
+    # Access is checked on every request. Removing the reader's
+    # membership refuses the read and both writes, and changes nothing.
+    path = f"analyze/{cases['five']}/triage-evidence"
+    member = f"projects/{pid}/members/{person['id']}"
+    removed = admin.delete(member)
+    assert removed.status_code == 204
+    refusal = data(engineer.get(path), 403)
+    assert "sources" not in refusal
+    data(engineer.post("analyze", json={"test_case_id": cases["five"]}), 403)
+    data(
+        engineer.put(
+            f"feedback/{second}",
+            json={"rating": "incorrect", "corrected_category": "FLAKY"},
+        ),
+        403,
+    )
+    assert evidence(lead, "five") == window
+    data(
+        admin.post(
+            f"projects/{pid}/members",
+            json={"user_id": person["id"], "role": "QA_ENGINEER"},
+        ),
+        201,
+    )
+    assert evidence(engineer, "five") == window
