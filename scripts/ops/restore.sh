@@ -242,14 +242,17 @@ fi
 cat <<'EOF'
 
 Post-restore checklist:
-  1. ChromaDB (semantic search) was NOT restored — it rebuilds automatically
-     via the hourly reindex beat. To rebuild immediately:
+  1. ChromaDB (semantic search) was NOT restored. Scheduled jobs index again
+     what it held: knowledge sources, agent memories, and test results (hourly,
+     oldest first, up to 5,000 a run). To index all test results now:
        docker compose exec backend python -c "from app.worker.tasks import reindex_search; reindex_search.apply_async(kwargs={'full': True})"
   2. Redis was flushed: in-flight Celery jobs from before the restore are gone.
      Re-trigger any analyses you were waiting on from the UI.
-  3. If you restored onto a different host, keep the SAME .env secrets the
-     backup's install used only for MinIO service accounts stored in the data
-     volume; root credentials for Postgres/Mongo/MinIO come from your .env.
+  3. If you restored onto a different host, copy APP_SECRET_KEY from the .env of
+     the install the backup came from (and APP_SECRET_KEY_PREVIOUS if it has
+     one), then restart the stack: it decrypts the stored integration
+     credentials, which are unreadable without it. The archive does not contain
+     .env. Postgres/Mongo/MinIO passwords come from this host's .env.
   4. Ollama models are not part of the backup — `make pull-llm` if you use the
      local-LLM profile.
   5. Verify the dashboard (runs, failures, settings) before pointing CI back

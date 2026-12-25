@@ -73,9 +73,9 @@ A production-mode installation has no passwordless login. `scripts/create_admin.
 
 The supplied or generated bootstrap password must satisfy the configured 8-to-128-character password policy. The script reports a policy failure before adding an account and never echoes a rejected value. Generated values expand to satisfy a raised `PASSWORD_MIN_LENGTH` and remain within the shared cap.
 
-- **Release install (`install.sh`)**: the installer prints the admin login once; the password is stored in `.env` as `INITIAL_ADMIN_PASSWORD`, and the `db-migrate` service creates the user `admin` with it on first start. See [release images](deploy-compose.md#release-images-without-a-clone).
+- **Release install (`install.sh`)**: the installer prints where the admin password is, never the value; it is stored in `.env` as `INITIAL_ADMIN_PASSWORD`, and the `db-migrate` service creates the user `admin` with it on first start. See [release images](deploy-compose.md#release-images-without-a-clone).
 - **Source-built Compose**: `make create-admin` runs the script in the backend container. The local/demo stack (`make quickstart`, `make dev`) runs in development mode with passwordless Quick Login instead.
-- **Kubernetes and OpenShift**: `scripts/deploy-k8s.sh` and `openshiftsetup/deploy-openshift-artifactory.sh` create the admin at first install and print the generated password once; `make create-admin-k8s` runs the script by hand.
+- **Kubernetes and OpenShift**: `scripts/deploy-k8s.sh` and `openshiftsetup/deploy-openshift-artifactory.sh` create the admin at first install. A generated password is not printed: it is stored in the Secret `testlookup-initial-admin`; `make create-admin-k8s` runs the script by hand.
 
 ### Argon2id password rollout
 
@@ -103,7 +103,7 @@ Behind any proxy, set `CORS_ORIGINS` and `PUBLIC_BASE_URL` to the URL users open
 4. Start the API, every required worker queue and exactly one scheduler (beat). Confirm `agent_children` and every configured ingestion shard have consumers.
 5. Verify ingress paths, `/health/version`, readiness, metrics, one ingest-to-report flow and external integration behavior under the actual policy.
 
-For Compose, `make preflight TAG=...`, `make backup` and `make upgrade TAG=...` run this sequence; read the [ops scripts](../../scripts/ops) first. `upgrade.sh` pulls (release stack) or rebuilds (source stack), runs `alembic upgrade head` before replacing the app, restarts in dependency order and runs the smoke check. It does not roll back automatically: the pre-upgrade backup is the rollback path. Do not assume downgrading one schema revision is a safe release rollback after data migrations. Keep backups and the previous image digests.
+For Compose, `make preflight TAG=...`, `make backup` and `make upgrade TAG=...` run this sequence; read the [ops scripts](../../scripts/ops) first. `upgrade.sh` pulls (release stack) or rebuilds (source stack), runs `alembic upgrade head` before replacing the app, restarts in dependency order and runs the smoke check. `TAG` works for installs that select images by tag; an `install.sh` install is pinned by digest and is [upgraded by rerunning the installer](deploy-compose.md#upgrading-a-release-install). `upgrade.sh` does not roll back automatically: the pre-upgrade backup is the rollback path. Do not assume downgrading one schema revision is a safe release rollback after data migrations. Keep backups and the previous image digests.
 
 Version-specific steps, such as moving an existing install from Redis to Valkey, are in [UPGRADING.md](../../UPGRADING.md). Changing `LIVE_INGEST_SHARD_COUNT` needs a coordinated producer and worker change: follow [ingestion shard count change](ingestion-shard-count-change.md).
 
@@ -111,11 +111,11 @@ Version-specific steps, such as moving an existing install from Redis to Valkey,
 
 | Mode | Tooling | What it covers |
 |---|---|---|
-| Compose | `make backup` (`QUIESCE=1` stops the app first, `BACKUP_DIR` sets the destination) and `make restore FILE=... [FORCE=1] [CONFIRM=yes]` | PostgreSQL dump, MongoDB archive, object-store data and a manifest with the Alembic head, in one `.tar.gz` |
+| Compose | From a clone, `make backup` (`QUIESCE=1` stops the app first, `BACKUP_DIR` sets the destination) and `make restore FILE=... [FORCE=1] [CONFIRM=yes]`; [other installs](deploy-compose.md#on-an-install-without-a-clone) run the same scripts from a clone of their tag | PostgreSQL dump, MongoDB archive, object-store data and a manifest with the Alembic head, in one `.tar.gz` |
 | Kubernetes | The [backup component](../../k8s/components/backup/README.md): a daily CronJob to a PVC plus an on-demand restore Job | Same three stores; enabled in the K3s and OpenShift + Artifactory overlays, opt-in elsewhere |
 | Managed services | Your provider's snapshots and point-in-time recovery | Back up PostgreSQL, MongoDB and the bucket together |
 
-Valkey/Redis, ChromaDB and Ollama are not in the archive on purpose: they are rebuildable, and replaying a stale broker queue after a restore is dangerous. Back up PostgreSQL, MongoDB and object storage together so their references stay consistent, copy archives off the host, and test a restore. Operator detail: [administration guide](../../user-guide/administration.md#backup-restore--upgrades).
+Valkey/Redis, ChromaDB and Ollama are not in the archive on purpose. Replaying a stale broker queue after a restore is dangerous, models can be pulled again, and scheduled jobs index again what ChromaDB held: test results, knowledge sources and agent memories. Back up PostgreSQL, MongoDB and object storage together so their references stay consistent, copy archives off the host, and test a restore. Operator detail: [administration guide](../../user-guide/administration.md#backup-restore--upgrades).
 
 ## Persistence, capacity and models
 

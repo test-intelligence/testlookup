@@ -139,7 +139,7 @@ def test_the_postgres_role_password_is_converged_to_the_secret():
     # Must be an ALTER USER actually handed to psql. Asserting the bare phrase
     # passed with the statement neutered, because the failure-help text also
     # says "run ALTER USER by hand" — prose satisfied the guard.
-    assert re.search(r"psql[^\n]*ALTER USER", src), (
+    assert re.search(r"ALTER USER[^\n]*\| psql ", src), (
         "regenerated POSTGRES_PASSWORD is never applied to the existing database "
         "role, so the secret describes a password the database does not have"
     )

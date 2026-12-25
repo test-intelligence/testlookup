@@ -18,14 +18,18 @@ patches:
         APP_ENV: "production"
         LOG_LEVEL: "INFO"
         AI_OFFLINE_MODE: "true"
-        CORS_ORIGINS: "https://testlookup.yourdomain.com"
+        # Replace testlookup.example.com with your host in every place it
+        # appears in this file. scripts/deploy-k8s.sh refuses to deploy the example.
+        CORS_ORIGINS: "https://testlookup.example.com"
+        PUBLIC_BASE_URL: "https://testlookup.example.com"
     target:
       kind: ConfigMap
       name: testlookup-config
 
   # ── Production TLS (cert-manager + Let's Encrypt) ─────────────────────────
   # Enabled only in prod; base stays HTTP-friendly for dev/staging/k3s.
-  # Change the host below (and CORS_ORIGINS above) to the real production domain.
+  # The certificate host must equal the rule host, which is set here too: the
+  # two used to differ, and a certificate for another name fails every request.
   - patch: |-
       apiVersion: networking.k8s.io/v1
       kind: Ingress
@@ -37,8 +41,16 @@ patches:
       spec:
         tls:
           - hosts:
-              - testlookup.yourdomain.com
+              - testlookup.example.com
             secretName: testlookup-tls-cert
+    target:
+      kind: Ingress
+      name: testlookup-ingress
+
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: testlookup.example.com
     target:
       kind: Ingress
       name: testlookup-ingress

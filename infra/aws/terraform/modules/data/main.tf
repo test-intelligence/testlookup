@@ -85,9 +85,12 @@ resource "aws_db_subnet_group" "this" {
 }
 
 resource "aws_db_instance" "postgres" {
-  identifier     = "${var.name}-pg"
-  engine         = "postgres"
-  engine_version = "16.4"
+  identifier = "${var.name}-pg"
+  engine     = "postgres"
+  # Major version only: AWS withdraws old minors (16.4 is no longer listed), and
+  # minor upgrades are applied in the maintenance window. The provider allows a
+  # prefix while auto_minor_version_upgrade is on.
+  engine_version = "16"
   instance_class = var.rds_instance_class
 
   allocated_storage     = var.rds_allocated_storage

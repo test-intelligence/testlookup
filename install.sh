@@ -462,6 +462,9 @@ main() {
       || die "TESTLOOKUP_VERSION ($TESTLOOKUP_VERSION) must match the release files in TL_REF ($REF). Nothing was installed or run."
     require_gh_verification_capabilities
   fi
+  # Refuse a malformed profile list here, before any file is installed.
+  PROFILE_ARGS=""
+  [ -z "${TL_PROFILE:-}" ] || append_profile_args "$TL_PROFILE"
   case "${TL_GCP_VM:-0}" in
     0 | 1) ;;
     *) die "TL_GCP_VM must be 0 or 1. Nothing was installed or run." ;;
@@ -554,7 +557,7 @@ main() {
     [ -z "${TL_PROFILE:-}" ] || append_profile_args "$TL_PROFILE"
     COMPOSE_ARGS="$COMPOSE_ARGS -f $GCP_COMPOSE_FILE"
   else
-    [ -n "${TL_PROFILE:-}" ] && PROFILE_ARGS="--profile ${TL_PROFILE}"
+    [ -z "${TL_PROFILE:-}" ] || append_profile_args "$TL_PROFILE"
   fi
   [ -n "$IMAGE_OVERRIDE" ] && COMPOSE_ARGS="$COMPOSE_ARGS -f $IMAGE_OVERRIDE"
   UP_ARGS="-d"
@@ -618,7 +621,7 @@ Useful commands (run from ./$DIR):
   $DC $COMPOSE_ARGS down         # stop (keeps data)
 
 EOF
-  if [ "${TL_PROFILE:-}" = "demo" ]; then
+  if [[ ",${TL_PROFILE:-}," == *,demo,* ]]; then
     echo "Demo projects load in the background once the database is ready:"
     echo "  $DC $COMPOSE_ARGS logs -f seed-init"
   else

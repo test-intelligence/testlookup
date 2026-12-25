@@ -13,9 +13,9 @@ Both build on [`k8s/base`](deploy-kubernetes.md#what-the-base-deploys), so the S
 
 ## What the OpenShift overlays change
 
-- **Routes instead of Ingress.** The base Ingress objects are removed and Routes are added, all with edge TLS termination and an HSTS header: `testlookup` (frontend), `testlookup-mcp` (MCP, one-hour timeout for SSE, connection rate limits) and, on the API host, one Route per path the Ingress sends to the backend: `testlookup-api` (`/api/`), `testlookup-api-webhooks` (`/webhooks/`), `testlookup-api-docs` (`/api-docs`), `testlookup-api-ws` (`/ws/`) and `testlookup-api-health` (`/health/`, to the diagnostics Service). Nothing else on the API host reaches the backend, so `/metrics`, which has no authentication, is not published; Prometheus scrapes the pods directly. The MCP Route redirects HTTP to HTTPS in both overlays; the Artifactory overlay redirects on every Route. The standard overlay's example hosts are `testlookup.apps.example.com`, `testlookup-api.apps.example.com` and `testlookup-mcp.apps.example.com`.
+- **Routes instead of Ingress.** The base Ingress objects are removed and Routes are added, all with edge TLS termination and an HSTS header: `testlookup` (frontend), `testlookup-mcp` (MCP, one-hour timeout for SSE, connection rate limits) and, on the API host, one Route per path the Ingress sends to the backend: `testlookup-api` (`/api/`), `testlookup-api-webhooks` (`/webhooks/`), `testlookup-api-docs` (`/api-docs`), `testlookup-api-ws` (`/ws/`), and four health Routes to the diagnostics Service: `testlookup-api-health-live`, `-ready`, `-version` and `-details`. Nothing else on the API host reaches the backend, so `/metrics`, which has no authentication, is not published; Prometheus scrapes the pods directly. The MCP Route redirects HTTP to HTTPS in both overlays; the Artifactory overlay redirects on every Route. The standard overlay's example hosts are `testlookup.apps.example.com`, `testlookup-api.apps.example.com` and `testlookup-mcp.apps.example.com`.
 - **The router through the network policies.** The base `allow-frontend`, `allow-backend` and `allow-mcp` admit OpenShift's router on each Route's port, both by the `openshift-ingress` namespace name and by the namespace label `policy-group.network.openshift.io/ingress: ""`. The label also matches a router on the host network (`endpointPublishingStrategy: HostNetwork`), which the namespace name alone does not.
-- **Security context constraints.** The standard overlay removes the fixed `runAsUser` from the backend, worker and beat Deployments so the `restricted-v2` SCC can assign a UID from the project range, and annotates pods with `openshift.io/scc: restricted-v2` (remove that annotation if your service account is granted `anyuid`). The Artifactory overlay instead expects the `anyuid` SCC for the stock datastore images, which its deploy script grants by default (`GRANT_ANYUID`).
+- **Security context constraints.** The standard overlay removes the fixed `runAsUser` from every application Deployment so the `restricted-v2` SCC can assign a UID from the project range, moves the Ollama volume to a path that UID can write, and pins the SCC with `openshift.io/required-scc: restricted-v2`. The migration Job must leave its UID out too: `deploy-k8s.sh --cloud=openshift` does that, and by hand you set `MIGRATION_RUN_AS_USER=none`. The Artifactory overlay instead expects the `anyuid` SCC for the stock datastore images, which its deploy script grants by default (`GRANT_ANYUID`).
 - **Trusted proxies.** `TRUSTED_PROXY_IPS` is `10.128.0.0/14`, the OpenShift SDN/OVN-Kubernetes default cluster network. Replace it with your cluster network: `oc get network.config/cluster -o jsonpath='{.spec.clusterNetwork[*].cidr}'`. Too narrow loses the real client IP; too wide lets a caller forge it.
 - **Production defaults.** `APP_ENV=production`, `AI_OFFLINE_MODE=true` (only in-cluster or private model endpoints), and `CORS_ORIGINS` / `TESTLOOKUP_MCP_ALLOWED_HOSTS` set to the Route hosts (example hosts in the standard overlay; the Artifactory script substitutes yours).
 
@@ -23,12 +23,12 @@ Both build on [`k8s/base`](deploy-kubernetes.md#what-the-base-deploys), so the S
 
 `k8s/overlays/openshift` deploys the application only. It does not deploy PostgreSQL, MongoDB, Valkey/Redis or object storage: provide each one and wire it as described under [datastores](deploy-kubernetes.md#datastores).
 
-1. Edit `k8s/overlays/openshift/route.yaml` hosts, the `CORS_ORIGINS` and `TESTLOOKUP_MCP_ALLOWED_HOSTS` patches, the `TRUSTED_PROXY_IPS` patch and the image tags in `kustomization.yaml`.
+1. Edit `k8s/overlays/openshift/route.yaml` hosts, the `CORS_ORIGINS`, `PUBLIC_BASE_URL` and `TESTLOOKUP_MCP_ALLOWED_HOSTS` patches, the `TRUSTED_PROXY_IPS` patch and the image tags in `kustomization.yaml`. The Ollama volume asks for a StorageClass named `standard`; patch it to one your cluster has (`oc get storageclass`).
 2. Create the project and the Secret `testlookup-secrets` ([keys](deploy-kubernetes.md#secret-testlookup-secrets)).
 3. Point `REDIS_URL`, `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND`, plus the database and object-store settings, at your services with a ConfigMap patch, or provide a `testlookup-redis` Service endpoint.
-4. Deploy. `make k8s-deploy-openshift` renders the overlay, runs the migration Job (before the apply on an upgrade, after it on a fresh install) and applies it with `kubectl`. With `oc` only: `KCLI=oc scripts/run-k8s-migrations.sh testlookup <backend-image>` then `oc apply -k k8s/overlays/openshift`.
+4. Deploy. `make k8s-deploy-openshift` runs [`scripts/deploy-k8s.sh`](deploy-kubernetes.md#deploy-with-scriptsdeploy-k8ssh) with `kubectl`: it checks the overlay and the Secret, runs the migration Job, applies, waits for every rollout and creates the first admin. With `oc` only: `KCLI=oc MIGRATION_RUN_AS_USER=none scripts/run-k8s-migrations.sh testlookup <backend-image>`, then `oc apply -k k8s/overlays/openshift`.
 5. Check the Routes: `make k8s-status-openshift`.
-6. Create the first admin: `make create-admin-k8s` prints a generated password once.
+6. If you deployed with `oc` only, create the first admin: `make create-admin-k8s` prints a generated password once.
 
 ### External Valkey or Redis requirements
 
@@ -49,7 +49,7 @@ The committed overlay contains `*_PLACEHOLDER` tokens (registry, tag, storage cl
 
 ### Prerequisites on the build host
 
-- Verified release: `gh`, `python3`, `skopeo`, Kustomize 5.7.1 (the tested version), `oc` (or `kubectl`; Route certificate injection and the `anyuid` grant need `oc`) and `openssl`.
+- Verified release: `gh`, `python3`, `skopeo`, Kustomize 5.7.1 (the tested version), `oc` (or `kubectl`; the `anyuid` and `nonroot-v2` grants need `oc`) and `openssl`.
 - Deliberate non-release local build: `docker`, `curl`, `oc` (or `kubectl`) and `openssl`.
 - `oc login` to the target cluster.
 - Push access to the Artifactory repository.
@@ -62,7 +62,7 @@ cp openshiftsetup/artifactory.env.example openshiftsetup/artifactory.env
 make k8s-deploy-openshift-artifactory
 ```
 
-Every value can also come from the environment (the environment wins). `ARTIFACTORY_ENV_FILE` points the scripts at another config file. Keep the filled-in file out of version control.
+Every value can also come from the environment; a variable that is set there, even to an empty string, wins over the file. `ARTIFACTORY_ENV_FILE` points the scripts at another config file, and `OPENSHIFT_OVERLAY_DIR` points the deploy script at a copy of the overlay (keep the copy inside a `k8s/` tree: it refers to `../../base`). Keep the filled-in file out of version control.
 
 Setting either release input selects verified-release mode and requires both. Omitting both is retained only for deliberate local-image development: pre-seed the infrastructure repositories, pass `--skip-mirror`, and use the build/tag flags below. That mode does not claim release provenance.
 
@@ -74,13 +74,13 @@ Setting either release input selects verified-release mode and requires both. Om
 | `ARTIFACTORY_EMAIL` | no | Email on the pull secret |
 | `APPS_DOMAIN` | yes, unless all three hosts are set | The cluster's apps wildcard domain; hosts become `testlookup.`, `testlookup-api.` and `testlookup-mcp.` under it |
 | `ROUTE_HOST_FRONTEND`, `ROUTE_HOST_API`, `ROUTE_HOST_MCP` | no | Explicit Route hosts; override `APPS_DOMAIN` |
-| `ROUTE_TLS_CERT`, `ROUTE_TLS_KEY`, `ROUTE_TLS_CACERT` | no | PEM files injected into all three Routes. Empty uses the router's default wildcard certificate |
-| `NAMESPACE` | no | Project name, default `testlookup` |
+| `ROUTE_TLS_CERT`, `ROUTE_TLS_KEY`, `ROUTE_TLS_CACERT` | no | PEM files put on every Route after the apply (needs `python3`). Set the certificate and the key together. The script stops before it changes the cluster when a file is missing, and after the apply when a Route does not take the certificate. Empty uses the router's default wildcard certificate |
+| `NAMESPACE` | no | Fixed: `testlookup`, the project the overlay deploys to. The script refuses any other value |
 | `STORAGE_CLASS` | no | StorageClass for the PVCs; empty auto-detects the cluster default. Pick one whose volumes survive pod replacement |
 | `GRANT_ANYUID` | no | `true` grants the `anyuid` SCC to the `testlookup-anyuid` service account, which only the bundled data stores and Ollama use, so the stock images run with their expected UIDs (the application pods get `nonroot-v2`; `GRANT_NONROOT`, default `true`). An install from before this change keeps the old grant on `default` until one run with `REVOKE_DEFAULT_ANYUID=true`. Set `false` (or pass `--no-anyuid`) on hardened clusters with UID-agnostic images |
 | `ENABLE_MONGO_AUTH` | no | Compatibility setting that defaults to and must remain `true`. MongoDB and Valkey authentication are mandatory; `false` aborts before deployment. On an older volume, leave the legacy MongoDB pod running so the script can create its first root user before applying the authenticated manifest |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_FULL_NAME` | no | The first admin account |
-| `ADMIN_PASSWORD` | no | Leave empty: the script generates the password at first install and prints it once. Set it only to choose your own |
+| `ADMIN_PASSWORD` | no | Leave empty: the script generates the password at first install, stores it in the Secret `testlookup-initial-admin` and prints the command that reads it, never the password. Delete that Secret after the first sign-in. Set the variable only to choose your own |
 | `RELEASE_MANIFEST`, `RELEASE_PROVENANCE_BUNDLE` | yes for a release, including `--skip-mirror` | Paths to the selected release's `release-manifest.json` and `.intoto.jsonl` provenance bundle; the script authenticates the complete schema-v2 image set before registry or cluster release work |
 | `PULL_OLLAMA_MODELS`, `OLLAMA_MODELS` | no | `true` pulls the listed models into the in-cluster Ollama after deploy. This needs a model mirror reachable from the cluster; otherwise load weights from an [offline model pack](../../user-guide/offline-model-pack.md) |
 | `APP_TAG` | no | With `--skip-build`, the existing `build-YYYYMMDD-HHMMSS` tag to deploy; empty picks the newest tag present for all three images |
@@ -91,9 +91,10 @@ Setting either release input selects verified-release mode and requires both. Om
 2. Copies every signed application and infrastructure manifest index, including all platforms, into Artifactory with `skopeo --all --preserve-digests`; `--skip-mirror` instead proves every destination `repository@sha256` exists.
 3. Materializes the push and private cluster-pull registry mappings separately, then renders every workload and the migration Job with the cluster's `repository@sha256` reference. No application image is rebuilt in release mode.
 4. Creates the project and the `artifactory-pull` image-pull secret, and grants `anyuid` when enabled.
-5. Creates `testlookup-secrets` with generated values on first install, including authenticated MongoDB and Valkey URLs, and writes the generated datastore credentials to `openshiftsetup/.openshift-credentials`, which Git ignores. For an existing Secret it fills a missing complete credential set; partial or inconsistent sets abort.
+5. Creates `testlookup-secrets` with generated values on first install, including authenticated MongoDB and Valkey URLs, and writes the generated datastore credentials to `openshiftsetup/.openshift-credentials`, which Git ignores. For an existing Secret it fills a missing complete credential set; partial or inconsistent sets abort. If the Secret is missing while the PostgreSQL or MongoDB volume still exists, the script stops, because new passwords would not open the old data: restore the Secret from a backup, or start over with `--teardown-all`.
 6. Resolves the StorageClass, substitutes the placeholders and runs the migration Job (before the apply on an upgrade, after it on a fresh install), then applies the overlay.
-7. Injects your Route certificate when configured, waits for the datastores and backend, creates the storage buckets, creates the first admin, and optionally pulls Ollama models.
+7. Puts your certificate on the Routes when configured, waits for every Deployment, creates the storage buckets, creates the first admin, and optionally pulls Ollama models.
+8. Ends with "Deployment DEGRADED" and a non-zero exit when a Deployment is not ready, or the buckets or the first admin could not be created. Fix what the warnings name and run it again.
 
 | Flag | Effect |
 |---|---|
@@ -102,8 +103,8 @@ Setting either release input selects verified-release mode and requires both. Om
 | `--skip-mirror` | Do not copy release images, but still authenticate the manifest and verify every signed destination digest before rendering |
 | `--no-anyuid` | Do not grant the `anyuid` SCC |
 | `--skip-admin` | Do not create the first admin |
-| `--dry-run` | Render the manifests and exit |
-| `--teardown` | Delete the application, keep PVCs |
+| `--dry-run` | Render the manifests and exit. Builds, pushes and copies nothing and leaves the cluster alone. It needs a cluster login only when `STORAGE_CLASS` is empty. In verified-release mode the manifest is still authenticated, and with `--skip-mirror` the destination digests are still read |
+| `--teardown` | Delete the application. Keeps the project, every PVC, the Secrets and the SCC grants. Exits non-zero when something could not be deleted |
 | `--teardown-all` | Delete the whole namespace and its data (asks for `yes`) |
 
 ### Pre-seed the registry separately

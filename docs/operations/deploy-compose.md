@@ -2,7 +2,7 @@
 
 [Documentation home](../README.md) · [Deployment guide](deployment.md)
 
-Docker Compose runs the whole stack on one host. There are four Compose files you can start from and two overrides:
+Docker Compose runs the whole stack on one host. There are three Compose files you can start from; the overrides are layered on one of them:
 
 | File | Builds or pulls | Use it for |
 |---|---|---|
@@ -35,7 +35,7 @@ make quickstart
 
 | Target | What it does |
 |---|---|
-| `make quickstart` | Alias for `make demo`: generates `.env` if missing, starts the core stack, waits for `/health/ready`, uploads the JUnit files in `samples/junit/` and prints the URLs |
+| `make quickstart` | Alias for `make demo`: generates `.env` if missing, starts the core stack, waits for `/health/ready`, waits for the seeded projects, uploads the JUnit files in `samples/junit/` and prints the URLs; it stops with an error when a wait runs out or an upload fails |
 | `make dev` | Starts the core stack without local models; analysis falls back to the ML and rules engines |
 | `make dev-llm` | Starts the stack with the `local-llm` profile (Ollama and ChromaDB), waits for Ollama and pulls the pinned models |
 | `make dev-setup` | First-time alias for `make dev-llm` |
@@ -76,7 +76,7 @@ make dev-lite        # docker compose -f docker-compose.dev-lite.yml up -d --bui
 make dev-lite-stop   # docker compose -f docker-compose.dev-lite.yml down
 ```
 
-The lite stack omits Ollama, ChromaDB, Flower, the MCP server and the beat scheduler. AI features degrade to the rules and ML engines because Ollama is not running. It uses its own container names (`testlookup_lite_*`) and volumes (`lite_*`) but the same host ports as the full stack, so stop one before starting the other. It needs `POSTGRES_PASSWORD`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` in `.env`.
+The lite stack omits Ollama, ChromaDB, Flower, the MCP server and the beat scheduler. AI features degrade to the rules and ML engines because Ollama is not running. It uses its own container names (`testlookup_lite_*`) and volumes (`lite_*`) but the same host ports as the full stack, so stop one before starting the other. It needs `POSTGRES_PASSWORD`, `MONGO_PASSWORD`, `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` in `.env`.
 
 ## Release images without a clone
 
@@ -155,16 +155,18 @@ Run `docker compose -f docker-compose.release.yml -f docker-compose.images.yml u
 
 Take a backup, run `export TL_INSTALLER_VERSION=vX.Y.Z`, then rerun the install command above. It replaces the digest override while preserving the existing `.env`.
 
-The `db-migrate` service runs `alembic upgrade head` with the new backend digest, and the backend, workers and beat wait for it to complete. From a clone you can run the same sequence with checks and a smoke test: `make preflight TAG=vX.Y.Z` then `make upgrade TAG=vX.Y.Z`, with `TL_COMPOSE` set to the install's full Compose command (for example `TL_COMPOSE="docker compose -f docker-compose.release.yml -f docker-compose.images.yml -p testlookup"`, see `scripts/ops/lib.sh`).
+The `db-migrate` service runs `alembic upgrade head` with the new backend digest, and the backend, workers and beat wait for it to complete.
+
+`make preflight TAG=vX.Y.Z` and `make upgrade TAG=vX.Y.Z` are for installs that select images by tag (the [manual path](#release-images-without-a-clone) and the air-gapped override). An install that uses `docker-compose.images.yml` is pinned by digest, so a tag cannot change it: both commands refuse and point back to the installer.
 
 ## Air-gapped override
 
 On a host without internet access, load the images from the offline bundle into a local registry, then layer the override on the release file:
 
 ```bash
-export TESTLOOKUP_REGISTRY=registry.internal/testlookup
+export TESTLOOKUP_REGISTRY=registry.internal   # the --registry value given to import-bundle.sh; do not append /testlookup
 export TESTLOOKUP_VERSION=0.1.1
-export TESTLOOKUP_MONGO_IMAGE=registry.internal/testlookup/mongo@sha256:<release-approved-digest>
+export TESTLOOKUP_MONGO_IMAGE=registry.internal/mongo@sha256:<release-approved-digest>
 docker compose -f docker-compose.release.yml -f docker-compose.airgap.yml up -d
 ```
 
@@ -216,6 +218,21 @@ All commands run through `docker compose exec/run`, so the host needs only Docke
 | `make verify-ops-scripts` | Lints and unit-tests the scripts without a running stack |
 
 Valkey, ChromaDB and Ollama volumes are not in the archive. The archive is not encrypted and holds the whole database, including password hashes; `make backup` writes it readable by its owner only (`umask 077`). Copy archives off the host, and encrypt the copy first (for example `gpg --symmetric` or `age`). Details: [administration guide](../../user-guide/administration.md#backup-restore--upgrades).
+
+### On an install without a clone
+
+`install.sh`, single-VM and air-gapped installs do not include `scripts/ops/`. Clone the repository at the tag you are running, next to the install, and run its scripts from the install directory with `TL_COMPOSE` set to the install's full Compose command:
+
+```bash
+git clone --depth 1 --branch vX.Y.Z https://github.com/test-intelligence/testlookup.git testlookup-ops
+cd testlookup   # the install directory: .env and the Compose files are read from here
+export TL_COMPOSE="docker compose -f docker-compose.release.yml -f docker-compose.images.yml"
+export BACKUP_DIR="$PWD/backups"
+bash ../testlookup-ops/scripts/ops/backup.sh
+bash ../testlookup-ops/scripts/ops/restore.sh "$BACKUP_DIR/testlookup-backup-<UTC>.tar.gz"
+```
+
+Name every override the install runs with (`docker-compose.gcp-vm.yml`, `docker-compose.airgap.yml`, the monitoring files): restore and upgrade recreate services from exactly that command. Without internet access, copy the clone over with the bundle and set `TL_VOLUME_HELPER_IMAGE` to the `busybox` image in your registry. `.env` is not in the archive; keep a separate copy, because its `APP_SECRET_KEY` decrypts the stored integration credentials.
 
 ## Troubleshooting
 

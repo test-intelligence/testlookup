@@ -127,7 +127,7 @@ def test_openshift_release_authenticates_and_uses_destination_digests(tmp_path: 
             "RELEASE_MANIFEST": str(manifest_path),
             "RELEASE_PROVENANCE_BUNDLE": str(provenance_path),
             "OPENSHIFT_OVERLAY_DIR": str(overlay),
-            "NAMESPACE": "release-test",
+            "NAMESPACE": "testlookup",
             "STORAGE_CLASS": "stub-storage",
             "ROUTE_HOST_FRONTEND": "app.example.test",
             "ROUTE_HOST_API": "api.example.test",
@@ -167,15 +167,16 @@ def test_openshift_release_authenticates_and_uses_destination_digests(tmp_path: 
     commands = log.read_text(encoding="utf-8").splitlines()
     assert commands[0].startswith("gh\tattestation verify "), commands
     inspections = [line for line in commands if line.startswith("skopeo\tinspect --raw ")]
-    assert len(inspections) == len(manifests.COMPONENTS)
-    assert all(any(push_refs[component] in line for line in inspections) for component in manifests.COMPONENTS)
+    # A dry run copies nothing, so only --skip-mirror has destination digests to read.
+    assert len(inspections) == (len(manifests.COMPONENTS) if skip_mirror else 0)
+    if skip_mirror:
+        assert all(any(push_refs[component] in line for line in inspections) for component in manifests.COMPONENTS)
 
-    copies = [line for line in commands if line.startswith("skopeo\tcopy ")]
-    assert len(copies) == (0 if skip_mirror else len(manifests.COMPONENTS))
-    assert all("--all --preserve-digests" in line and "@sha256:" in line for line in copies)
+    assert not [line for line in commands if line.startswith("skopeo\tcopy ")]
     edits = [line for line in commands if line.startswith("kustomize\tedit set image ")]
     assert len(edits) == len(manifests.COMPONENTS)
-    assert max(commands.index(line) for line in inspections) < min(commands.index(line) for line in edits)
+    if skip_mirror:
+        assert max(commands.index(line) for line in inspections) < min(commands.index(line) for line in edits)
     assert all(any(pull_refs[component] in line for line in edits) for component in manifests.COMPONENTS)
     builds = [line for line in commands if line == f"kustomize\tbuild {overlay}"]
     assert len(builds) == 1
@@ -184,6 +185,8 @@ def test_openshift_release_authenticates_and_uses_destination_digests(tmp_path: 
 
     deploy_source = (ROOT / "openshiftsetup" / "deploy-openshift-artifactory.sh").read_text(encoding="utf-8")
     assert 'MIGRATION_IMAGE="${RELEASE_PULL_REFS[backend]}"' in deploy_source
+    # The real copy, which a dry run does not reach.
+    assert "skopeo copy --all --preserve-digests" in deploy_source
     assert "printf '%s\\n' \"$RENDERED_OVERLAY\" | \"$KCLI\" apply -f -" in deploy_source
 
 

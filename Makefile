@@ -314,29 +314,21 @@ images-check-test: ## Run the regression tests for the image drift guard
 
 # ── Kubernetes ────────────────────────────────────────────────
 
-k8s-deploy-dev: ## Deploy to dev Kubernetes cluster
-	@had_backend=0; image="$$(kubectl apply -k k8s/overlays/dev --dry-run=client --validate=false -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["spec"]["template"]["spec"]["containers"][0]["image"] for x in d["items"] if x["kind"]=="Deployment" and x["metadata"]["name"]=="testlookup-backend"))')"; \
-	if kubectl -n testlookup-dev get deployment testlookup-backend >/dev/null 2>&1; then had_backend=1; bash scripts/run-k8s-migrations.sh testlookup-dev "$$image"; fi; \
-	bash scripts/prepare-live-fanout-cutover.sh testlookup-dev; kubectl apply -k k8s/overlays/dev; \
-	if [ "$$had_backend" -eq 0 ]; then bash scripts/run-k8s-migrations.sh testlookup-dev "$$image"; fi
+# These four run scripts/deploy-k8s.sh: preflight, the migration Job, the apply,
+# then a wait on every rollout. A failed step stops the deploy.
+K8S_IMAGE_TAG_ARG = $(if $(IMAGE_TAG),--image-tag=$(IMAGE_TAG))
 
-k8s-deploy-staging: ## Deploy to staging Kubernetes cluster
-	@had_backend=0; image="$$(kubectl apply -k k8s/overlays/staging --dry-run=client --validate=false -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["spec"]["template"]["spec"]["containers"][0]["image"] for x in d["items"] if x["kind"]=="Deployment" and x["metadata"]["name"]=="testlookup-backend"))')"; \
-	if kubectl -n testlookup-staging get deployment testlookup-backend >/dev/null 2>&1; then had_backend=1; bash scripts/run-k8s-migrations.sh testlookup-staging "$$image"; fi; \
-	bash scripts/prepare-live-fanout-cutover.sh testlookup-staging; kubectl apply -k k8s/overlays/staging; \
-	if [ "$$had_backend" -eq 0 ]; then bash scripts/run-k8s-migrations.sh testlookup-staging "$$image"; fi
+k8s-deploy-dev: ## Deploy k8s/overlays/dev (IMAGE_TAG=<commit sha or vX.Y.Z>; flags via ARGS, e.g. ARGS="--dry-run")
+	$(BASH_CMD) scripts/deploy-k8s.sh --cloud=dev $(K8S_IMAGE_TAG_ARG) $(ARGS)
 
-k8s-deploy-prod: ## Deploy to prod Kubernetes cluster
-	@had_backend=0; image="$$(kubectl apply -k k8s/overlays/prod --dry-run=client --validate=false -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["spec"]["template"]["spec"]["containers"][0]["image"] for x in d["items"] if x["kind"]=="Deployment" and x["metadata"]["name"]=="testlookup-backend"))')"; \
-	if kubectl -n testlookup get deployment testlookup-backend >/dev/null 2>&1; then had_backend=1; bash scripts/run-k8s-migrations.sh testlookup "$$image"; fi; \
-	bash scripts/prepare-live-fanout-cutover.sh testlookup; kubectl apply -k k8s/overlays/prod; \
-	if [ "$$had_backend" -eq 0 ]; then bash scripts/run-k8s-migrations.sh testlookup "$$image"; fi
+k8s-deploy-staging: ## Deploy k8s/overlays/staging (IMAGE_TAG=<commit sha or vX.Y.Z>; flags via ARGS, e.g. ARGS="--dry-run")
+	$(BASH_CMD) scripts/deploy-k8s.sh --cloud=staging $(K8S_IMAGE_TAG_ARG) $(ARGS)
 
-k8s-deploy-openshift: ## Deploy to openshift Kubernetes cluster
-	@had_backend=0; image="$$(kubectl apply -k k8s/overlays/openshift --dry-run=client --validate=false -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["spec"]["template"]["spec"]["containers"][0]["image"] for x in d["items"] if x["kind"]=="Deployment" and x["metadata"]["name"]=="testlookup-backend"))')"; \
-	if kubectl -n testlookup get deployment testlookup-backend >/dev/null 2>&1; then had_backend=1; bash scripts/run-k8s-migrations.sh testlookup "$$image"; fi; \
-	bash scripts/prepare-live-fanout-cutover.sh testlookup; kubectl apply -k k8s/overlays/openshift; \
-	if [ "$$had_backend" -eq 0 ]; then bash scripts/run-k8s-migrations.sh testlookup "$$image"; fi
+k8s-deploy-prod: ## Deploy k8s/overlays/prod (IMAGE_TAG=<commit sha or vX.Y.Z>; flags via ARGS, e.g. ARGS="--dry-run")
+	$(BASH_CMD) scripts/deploy-k8s.sh --cloud=prod $(K8S_IMAGE_TAG_ARG) $(ARGS)
+
+k8s-deploy-openshift: ## Deploy k8s/overlays/openshift (IMAGE_TAG=<commit sha or vX.Y.Z>; flags via ARGS, e.g. ARGS="--dry-run")
+	$(BASH_CMD) scripts/deploy-k8s.sh --cloud=openshift $(K8S_IMAGE_TAG_ARG) $(ARGS)
 
 k8s-migrate: ## Run Alembic before rollout (set IMAGE or K8S_OVERLAY)
 	@image="$(IMAGE)"; 	if [ -z "$$image" ] && [ -n "$(K8S_OVERLAY)" ]; then 	  image="$$(kubectl apply -k "$(K8S_OVERLAY)" --dry-run=client --validate=false -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["spec"]["template"]["spec"]["containers"][0]["image"] for x in d["items"] if x["kind"]=="Deployment" and x["metadata"]["name"]=="testlookup-backend"))')"; 	fi; 	test -n "$$image" || { echo "ERROR: set IMAGE or K8S_OVERLAY" >&2; exit 1; }; 	bash scripts/run-k8s-migrations.sh "$(K8S_NAMESPACE)" "$$image"
@@ -374,13 +366,14 @@ k8s-mirror-images-openshift: ## Pre-seed signed third-party digests (ARGS="--man
 	$(BASH_CMD) openshiftsetup/mirror-images.sh $(ARGS)
 
 k8s-status: ## Show Kubernetes deployment status
-	kubectl get pods,svc,ing -n testlookup
+	kubectl get pods,svc,ing -n $(K8S_NAMESPACE)
 
 k8s-rollout-async: ## Wait for all queue-specific worker deployments to finish rolling out
 	kubectl rollout status deployment/testlookup-worker-critical  -n $(K8S_NAMESPACE) --timeout=180s
 	kubectl rollout status deployment/testlookup-worker-ingestion -n $(K8S_NAMESPACE) --timeout=180s
 	kubectl rollout status deployment/testlookup-worker-ai        -n $(K8S_NAMESPACE) --timeout=180s
 	kubectl rollout status deployment/testlookup-worker-default   -n $(K8S_NAMESPACE) --timeout=120s
+	kubectl rollout status deployment/testlookup-worker-children  -n $(K8S_NAMESPACE) --timeout=180s
 	kubectl rollout status deployment/testlookup-beat             -n $(K8S_NAMESPACE) --timeout=120s
 
 k8s-rollout-async-dev: ## Wait for async rollout in dev namespace
@@ -395,7 +388,8 @@ k8s-rollout-async-prod: ## Wait for async rollout in prod namespace
 k8s-status-async: ## Show all queue-specific worker deployments and HPAs in a namespace
 	kubectl get deployment \
 	  testlookup-worker-critical testlookup-worker-ingestion \
-	  testlookup-worker-ai testlookup-worker-default testlookup-beat \
+	  testlookup-worker-ai testlookup-worker-default \
+	  testlookup-worker-children testlookup-beat \
 	  -n $(K8S_NAMESPACE)
 	kubectl get hpa -n $(K8S_NAMESPACE)
 
@@ -420,7 +414,7 @@ create-admin: ## Create initial admin user (Docker Compose)
 	$(DOCKER_COMPOSE) exec backend python /app/scripts/create_admin.py
 
 create-admin-k8s: ## Create initial admin user (Kubernetes)
-	kubectl -n testlookup exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'
+	kubectl -n $(K8S_NAMESPACE) exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'
 
 simulate-upload: ## Simulate a single Jenkins test run upload to MinIO
 	$(DOCKER_COMPOSE) exec backend python /app/scripts/simulate_upload.py
@@ -439,22 +433,7 @@ quickstart: demo ## Zero-config one-command launch: auto-generate .env + run the
 demo: .env ## One-shot demo: start core stack, wait for health, seed data loads automatically
 	@echo "==> Starting core stack (no LLM)..."
 	$(DOCKER_COMPOSE) up -d --build
-	@echo "==> Waiting for backend health check..."
-	@until curl -sf http://localhost:8000/health/ready > /dev/null 2>&1; do sleep 2; done
-	@echo "==> Backend healthy. Seed data loads automatically on first start."
-	@echo "==> Uploading sample test results..."
-	@for f in samples/junit/*.xml; do \
-		$(DOCKER_COMPOSE) exec -T backend python -c "\
-import asyncio, sys, httpx; \
-asyncio.run((lambda: httpx.AsyncClient(base_url='http://localhost:8000', timeout=30).post('/api/v1/auth/dev-login?role=admin'))())" 2>/dev/null; \
-		echo "  Uploading $$f"; \
-		curl -sf -X POST http://localhost:8000/api/v1/ingest/file \
-			-H "Authorization: Bearer $$(curl -sf -X POST http://localhost:8000/api/v1/auth/dev-login?role=admin | python3 -c 'import sys,json; print(json.load(sys.stdin).get("access_token",""))')" \
-			-F "file=@$$f" \
-			-F "project_id=$$(curl -sf http://localhost:8000/api/v1/projects -H "Authorization: Bearer $$(curl -sf -X POST http://localhost:8000/api/v1/auth/dev-login?role=admin | python3 -c 'import sys,json; print(json.load(sys.stdin).get("access_token",""))')" | python3 -c 'import sys,json; ps=json.load(sys.stdin); print(ps[0]["id"] if ps else "")')" \
-			-F "build_number=demo-$$(date +%s)" \
-			-F "format=auto" > /dev/null 2>&1 || true; \
-	done
+	@bash scripts/demo/upload-samples.sh samples/junit/*.xml
 	@echo ""
 	@echo "==> Demo ready!"
 	@echo "    Dashboard:  http://localhost:3000"

@@ -84,9 +84,11 @@ services:
     image: valkey/valkey:8.1-alpine
     container_name: testlookup_lite_redis
     restart: unless-stopped
+    # volatile-lru, as in docker-compose.yml: allkeys-lru may evict keys without a
+    # TTL, which include the Celery queues.
     # --requirepass is applied only when REDIS_PASSWORD is set (the container
     # shell evaluates ${...:+...}; $$ escapes compose interpolation).
-    command: sh -c 'valkey-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}'
+    command: sh -c 'valkey-server --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}'
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
     # Loopback-only publish — see the main docker-compose.yml redis service

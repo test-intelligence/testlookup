@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Run application database migrations as one bounded Kubernetes Job.
 # Usage: scripts/run-k8s-migrations.sh <namespace> <backend-image> [release-id]
+#
+# MIGRATION_RUN_AS_USER  UID of the Job's containers (default 1000, the image's
+#                        user). "none" leaves it to the cluster: OpenShift's
+#                        restricted-v2 SCC assigns a UID and refuses a fixed one.
 
 set -euo pipefail
 
@@ -10,6 +14,7 @@ RELEASE_ID="${3:-}"
 KCLI="${KCLI:-kubectl}"
 TIMEOUT_SECONDS="${MIGRATION_TIMEOUT_SECONDS:-600}"
 POLL_SECONDS="${MIGRATION_POLL_SECONDS:-2}"
+RUN_AS_USER="${MIGRATION_RUN_AS_USER:-1000}"
 
 if [[ -z "$NAMESPACE" || -z "$BACKEND_IMAGE" ]]; then
   echo "Usage: $0 <namespace> <backend-image> [release-id]" >&2
@@ -27,6 +32,11 @@ fi
 [[ "$POLL_SECONDS" =~ ^[0-9]+$ ]] || {
   echo "ERROR: MIGRATION_POLL_SECONDS must be a non-negative integer" >&2; exit 2;
 }
+if [[ "$RUN_AS_USER" == "none" ]]; then
+  RUN_AS_USER="null"   # the same as leaving the field out
+elif [[ ! "$RUN_AS_USER" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ERROR: MIGRATION_RUN_AS_USER must be a non-zero UID or \"none\"" >&2; exit 2
+fi
 command -v "$KCLI" >/dev/null || { echo "ERROR: $KCLI not found in PATH" >&2; exit 1; }
 
 if [[ -n "$RELEASE_ID" ]]; then
@@ -79,7 +89,7 @@ spec:
       securityContext:
         runAsNonRoot: true
         # runAsUser/runAsGroup are REQUIRED alongside runAsNonRoot here, not
-        # decoration. The backend image ends with "USER testlookup" — a NAME —
+        # decoration (except where the cluster assigns a UID; see the header). The backend image ends with "USER testlookup" — a NAME —
         # and the kubelet cannot prove a non-numeric user is non-root, so it
         # refuses the container outright:
         #
@@ -92,8 +102,8 @@ spec:
         # the user at UID 1000 with the comment "to match the k8s
         # securityContext (runAsUser: 1000)" — this Job was the one place that
         # had the intent written down and never applied it.
-        runAsUser: 1000
-        runAsGroup: 1000
+        runAsUser: ${RUN_AS_USER}
+        runAsGroup: ${RUN_AS_USER}
         seccompProfile:
           type: RuntimeDefault
       initContainers:
