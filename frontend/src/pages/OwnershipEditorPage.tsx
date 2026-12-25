@@ -21,6 +21,7 @@ import { useProjectStore, ALL_PROJECTS_ID } from '../store/projectStore';
 import { useCodeownersCoverage, useOwnershipRules } from '../hooks/useOwnershipRules';
 import { usePermissions } from '../hooks/usePermissions';
 import SourceRootsSection from '../components/ownership/SourceRootsSection';
+import { serverReason } from '@/services/apiErrors';
 
 const HELP_TOPIC = helpTopicParam('/ownership');
 
@@ -55,6 +56,11 @@ export function sameTeam(a: string | null | undefined, b: string | null | undefi
 export default function OwnershipEditorPage() {
   const activeProjectId = useProjectStore(s => s.activeProjectId);
   const projectId = activeProjectId === ALL_PROJECTS_ID ? null : activeProjectId;
+  // One instance a project: a typed rule or a pasted CODEOWNERS file belongs to the project it was meant for.
+  return <OwnershipEditor key={projectId} projectId={projectId} />;
+}
+
+function OwnershipEditor({ projectId }: { projectId: string | null }) {
   const { isQaLead } = usePermissions();
 
   const { rules: allRules, isLoading: loading, isError, refresh } = useOwnershipRules(projectId);
@@ -121,7 +127,7 @@ export default function OwnershipEditorPage() {
       // two; the three rule mutations did not.
       await Promise.all([refresh(), refreshCoverage()]);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create rule');
+      toast.error(serverReason(err) ?? 'Failed to create rule');
     }
   };
 
@@ -206,7 +212,10 @@ export default function OwnershipEditorPage() {
         />
       )}
 
-      {isError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">Could not load ownership rules</div>}
+      {isError && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">
+        Could not load ownership rules{' '}
+        <button type="button" onClick={() => void refresh()} className="underline hover:no-underline">Retry</button>
+      </div>}
 
       {/* New rule form */}
       {showForm && (
@@ -245,7 +254,7 @@ export default function OwnershipEditorPage() {
             </div>
             <div>
               <label htmlFor="owner-field-5" className="text-xs text-[var(--color-text-muted)]">Priority <span className="text-[var(--color-text-muted)]">(higher = first)</span></label>
-              <input id="owner-field-5" type="number" min="0" max="1000" value={priority} onChange={e => setPriority(parseInt(e.target.value) || 0)}
+              <input id="owner-field-5" type="number" min="0" max="1000000" value={priority} onChange={e => setPriority(parseInt(e.target.value) || 0)}
                 className="w-full bg-[var(--color-bg-card)] text-[var(--color-text)] rounded px-3 py-2 text-sm mt-1" />
             </div>
           </div>
@@ -274,7 +283,7 @@ export default function OwnershipEditorPage() {
         <div className="text-center py-12 text-[var(--color-text-muted)]">
           No ownership rule names this team.
         </div>
-      ) : rules.length === 0 ? (
+      ) : rules.length === 0 ? (!isError &&
         <div className="text-center py-12 text-[var(--color-text-muted)]">
           No ownership rules configured for this project. Add rules to route failures to the right teams.
         </div>
@@ -400,8 +409,7 @@ function ImportCodeownersDialog({
       );
       onImported();
     } catch (err) {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      toast.error(detail || (err instanceof Error ? err.message : 'Import failed'));
+      toast.error(serverReason(err) ?? 'Import failed');
     } finally {
       setSubmitting(false);
     }

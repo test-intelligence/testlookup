@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import toast from 'react-hot-toast'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import PageHeader from '@/components/ui/PageHeader'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import EmptyState from '@/components/ui/EmptyState'
@@ -30,6 +31,7 @@ import {
   type WebhookSubscriptionWrite,
 } from '@/services/outboundWebhookService'
 import { formatCompactDateTime } from '@/utils/formatters'
+import { describeLoadError } from '@/utils/loadError'
 import {
   BREAKER_HELP,
   BREAKER_HELP_LEAD,
@@ -47,6 +49,7 @@ import {
   streakLabel,
   validThreshold,
 } from './webhookBreakerModel'
+import { serverReason } from '@/services/apiErrors'
 
 const EMPTY_FORM: WebhookSubscriptionWrite = {
   name: '',
@@ -71,156 +74,9 @@ const HELP_TOPIC = helpTopicParam('/settings/webhooks')
  * (`InlineConfirm`), never with the browser's prompt.
  */
 export default function OutboundWebhooksPage() {
-  const { canAccessManagement: canEdit } = usePermissions()
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
-  const activeProject = useProjectStore((s) => s.activeProject)
-  const isAllProjects = activeProjectId === ALL_PROJECTS_ID || !activeProjectId
 
-  const [loading, setLoading] = useState(true)
-  const [subs, setSubs] = useState<WebhookSubscriptionRead[]>([])
-  const [catalog, setCatalog] = useState<WebhookEventCatalogEntry[]>([])
-  const [showCreate, setShowCreate] = useState(false)
-  const [form, setForm] = useState<WebhookSubscriptionWrite>(EMPTY_FORM)
-  const [expandedSub, setExpandedSub] = useState<string | null>(null)
-  const [deliveries, setDeliveries] = useState<Record<string, WebhookDeliveryRead[]>>({})
-  // A webhook's delete asks inside its card first (W27b).
-  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      if (isAllProjects || !activeProjectId) {
-        setLoading(false)
-        return
-      }
-      setLoading(true)
-      try {
-        const [list, cat] = await Promise.all([
-          outboundWebhookService.list(activeProjectId),
-          outboundWebhookService.events(),
-        ])
-        if (cancelled) return
-        setSubs(list)
-        setCatalog(cat.events)
-      } catch (err) {
-        if (!cancelled) toast.error(`Could not load webhooks: ${(err as Error).message}`)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [activeProjectId, isAllProjects])
-
-  async function refresh() {
-    if (!activeProjectId || isAllProjects) return
-    const list = await outboundWebhookService.list(activeProjectId)
-    setSubs(list)
-  }
-
-  async function createSub() {
-    if (!activeProjectId || isAllProjects) return
-    if (!form.name.trim() || !form.target_url.trim() || form.events.length === 0) {
-      toast.error('Name, target URL, and at least one event type are required')
-      return
-    }
-    if (!validThreshold(form.breaker_threshold)) {
-      toast.error(THRESHOLD_INVALID)
-      return
-    }
-    try {
-      await outboundWebhookService.create(activeProjectId, form)
-      setShowCreate(false)
-      setForm(EMPTY_FORM)
-      await refresh()
-      toast.success('Webhook created')
-    } catch (err) {
-      const detail = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail
-      toast.error(detail || `Failed to create: ${(err as Error).message}`)
-    }
-  }
-
-  async function toggleEnabled(sub: WebhookSubscriptionRead) {
-    try {
-      await outboundWebhookService.update(sub.id, {
-        name: sub.name,
-        target_url: sub.target_url,
-        events: sub.events,
-        enabled: !sub.enabled,
-        max_retries: sub.max_retries,
-      })
-      await refresh()
-    } catch (err) {
-      toast.error(`Failed to update: ${(err as Error).message}`)
-    }
-  }
-
-  /** W10 INT-07: a paused row's Re-enable — the full row back with `enabled: true` (the server resets the counter). */
-  async function reenable(sub: WebhookSubscriptionRead) {
-    try {
-      await outboundWebhookService.update(sub.id, reenableBody(sub))
-      await refresh()
-      toast.success(REENABLED_TOAST)
-    } catch (err) {
-      toast.error(`Could not re-enable the webhook: ${(err as Error).message}`)
-    }
-  }
-
-  async function remove(sub: WebhookSubscriptionRead) {
-    try {
-      await outboundWebhookService.remove(sub.id)
-      await refresh()
-      toast.success('Deleted')
-    } catch (err) {
-      toast.error(`Failed to delete: ${(err as Error).message}`)
-    }
-  }
-
-  async function test(sub: WebhookSubscriptionRead) {
-    try {
-      const result = await outboundWebhookService.test(sub.id)
-      if (result.success) toast.success(result.message)
-      else toast.error(result.message)
-      setTimeout(() => loadDeliveries(sub.id), 1500)
-    } catch (err) {
-      toast.error(`Test failed: ${(err as Error).message}`)
-    }
-  }
-
-  async function loadDeliveries(subId: string) {
-    try {
-      const list = await outboundWebhookService.deliveries(subId, 20)
-      setDeliveries((prev) => ({ ...prev, [subId]: list }))
-    } catch {
-      /* silent */
-    }
-  }
-
-  async function replayDelivery(subId: string, deliveryId: string) {
-    try {
-      await outboundWebhookService.replayDelivery(subId, deliveryId)
-      toast.success('Replay enqueued')
-      // Give the worker a beat to pick up the new row before refreshing.
-      setTimeout(() => loadDeliveries(subId), 1500)
-    } catch (err) {
-      toast.error(`Replay failed: ${(err as Error).message}`)
-    }
-  }
-
-  async function toggleExpand(subId: string) {
-    if (expandedSub === subId) {
-      setExpandedSub(null)
-      return
-    }
-    setExpandedSub(subId)
-    if (!deliveries[subId]) {
-      await loadDeliveries(subId)
-    }
-  }
-
-  if (isAllProjects) {
+  if (!activeProjectId || activeProjectId === ALL_PROJECTS_ID) {
     return (
       <div className="space-y-4">
         <PageHeader
@@ -235,6 +91,166 @@ export default function OutboundWebhooksPage() {
       </div>
     )
   }
+  // Keyed: the list, a half-typed webhook and its secret belong to one project.
+  return <WebhooksForProject key={activeProjectId} projectId={activeProjectId} />
+}
+
+function WebhooksForProject({ projectId }: { projectId: string }) {
+  const { canAccessManagement: canEdit } = usePermissions()
+  const activeProject = useProjectStore((s) => s.activeProject)
+
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<unknown>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [subs, setSubs] = useState<WebhookSubscriptionRead[]>([])
+  const [catalog, setCatalog] = useState<WebhookEventCatalogEntry[]>([])
+  const [showCreate, setShowCreate] = useState(false)
+  const [form, setForm] = useState<WebhookSubscriptionWrite>(EMPTY_FORM)
+  const [creating, setCreating] = useState(false)
+  const [expandedSub, setExpandedSub] = useState<string | null>(null)
+  const [deliveries, setDeliveries] = useState<Record<string, WebhookDeliveryRead[]>>({})
+  const [historyError, setHistoryError] = useState<{ subId: string; message: string } | null>(null)
+  // A webhook's delete asks inside its card first (W27b).
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      setLoading(true)
+      setLoadError(null)
+      try {
+        const [list, cat] = await Promise.all([
+          outboundWebhookService.list(projectId),
+          outboundWebhookService.events(),
+        ])
+        if (cancelled) return
+        setSubs(list)
+        setCatalog(cat.events)
+      } catch (err) {
+        if (cancelled) return
+        setLoadError(err)
+        toast.error(`Could not load webhooks: ${serverReason(err) ?? (err as Error).message}`)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, reloadKey])
+
+  /** After a write, which is done by then: a list that cannot be read again is no failed write. */
+  async function refresh() {
+    try {
+      setSubs(await outboundWebhookService.list(projectId))
+    } catch (err) {
+      toast.error(`Could not load webhooks: ${serverReason(err) ?? (err as Error).message}`)
+    }
+  }
+
+  async function createSub() {
+    if (!form.name.trim() || !form.target_url.trim() || form.events.length === 0) {
+      toast.error('Name, target URL, and at least one event type are required')
+      return
+    }
+    if (!validThreshold(form.breaker_threshold)) {
+      toast.error(THRESHOLD_INVALID)
+      return
+    }
+    setCreating(true)
+    try {
+      await outboundWebhookService.create(projectId, form)
+      setShowCreate(false)
+      setForm(EMPTY_FORM)
+      await refresh()
+      toast.success('Webhook created')
+    } catch (err) {
+      const detail = serverReason(err)
+      toast.error(detail || `Failed to create: ${(err as Error).message}`)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function toggleEnabled(sub: WebhookSubscriptionRead) {
+    try {
+      await outboundWebhookService.update(sub.id, {
+        name: sub.name,
+        target_url: sub.target_url,
+        events: sub.events,
+        enabled: !sub.enabled,
+        max_retries: sub.max_retries,
+      })
+      await refresh()
+    } catch (err) {
+      toast.error(`Failed to update: ${serverReason(err) ?? (err as Error).message}`)
+    }
+  }
+
+  /** W10 INT-07: a paused row's Re-enable — the full row back with `enabled: true` (the server resets the counter). */
+  async function reenable(sub: WebhookSubscriptionRead) {
+    try {
+      await outboundWebhookService.update(sub.id, reenableBody(sub))
+      await refresh()
+      toast.success(REENABLED_TOAST)
+    } catch (err) {
+      toast.error(`Could not re-enable the webhook: ${serverReason(err) ?? (err as Error).message}`)
+    }
+  }
+
+  async function remove(sub: WebhookSubscriptionRead) {
+    try {
+      await outboundWebhookService.remove(sub.id)
+      await refresh()
+      toast.success('Deleted')
+    } catch (err) {
+      toast.error(`Failed to delete: ${serverReason(err) ?? (err as Error).message}`)
+    }
+  }
+
+  async function test(sub: WebhookSubscriptionRead) {
+    try {
+      const result = await outboundWebhookService.test(sub.id)
+      if (result.success) toast.success(result.message)
+      else toast.error(result.message)
+      setTimeout(() => loadDeliveries(sub.id), 1500)
+    } catch (err) {
+      toast.error(`Test failed: ${serverReason(err) ?? (err as Error).message}`)
+    }
+  }
+
+  async function loadDeliveries(subId: string) {
+    setHistoryError(null)
+    try {
+      const list = await outboundWebhookService.deliveries(subId, 20)
+      setDeliveries((prev) => ({ ...prev, [subId]: list }))
+    } catch (err) {
+      setHistoryError({ subId, message: describeLoadError(err).message })
+    }
+  }
+
+  async function replayDelivery(subId: string, deliveryId: string) {
+    try {
+      await outboundWebhookService.replayDelivery(subId, deliveryId)
+      toast.success('Replay enqueued')
+      // Give the worker a beat to pick up the new row before refreshing.
+      setTimeout(() => loadDeliveries(subId), 1500)
+    } catch (err) {
+      toast.error(`Replay failed: ${serverReason(err) ?? (err as Error).message}`)
+    }
+  }
+
+  async function toggleExpand(subId: string) {
+    if (expandedSub === subId) {
+      setExpandedSub(null)
+      return
+    }
+    setExpandedSub(subId)
+    if (!deliveries[subId]) {
+      await loadDeliveries(subId)
+    }
+  }
 
   if (loading) return <LoadingSpinner size="lg" />
 
@@ -247,7 +263,7 @@ export default function OutboundWebhooksPage() {
         subtitle={`HMAC-signed event delivery for ${activeProject?.name || 'this project'}`}
         actions={
           <div className="flex items-center gap-2">
-          {canEdit && (
+          {canEdit && !loadError && (
             <button
               type="button"
               onClick={() => setShowCreate(true)}
@@ -270,10 +286,13 @@ export default function OutboundWebhooksPage() {
             setForm(EMPTY_FORM)
           }}
           onSubmit={createSub}
+          busy={creating}
         />
       )}
 
-      {subs.length === 0 && !showCreate && (
+      {loadError ? (
+        <DataUnavailable error={loadError} onRetry={() => setReloadKey((k) => k + 1)} testId="webhooks-unavailable" />
+      ) : subs.length === 0 && !showCreate && (
         <EmptyState
           title="No webhooks configured"
           description="Create a subscription to fan out TestLookup events to Slack, PagerDuty, Jira, or any HTTP endpoint."
@@ -392,12 +411,17 @@ export default function OutboundWebhooksPage() {
               </div>
             )}
 
-            {expandedSub === sub.id && (
+            {expandedSub === sub.id && (deliveries[sub.id] ? (
               <DeliveryHistoryPanel
-                deliveries={deliveries[sub.id] ?? []}
+                deliveries={deliveries[sub.id]}
                 onReplay={(deliveryId) => replayDelivery(sub.id, deliveryId)}
               />
-            )}
+            ) : historyError?.subId === sub.id && (
+              <div role="alert" className="px-3 pb-3 text-xs text-[var(--ui-danger-ink)]">
+                Could not load the deliveries. {historyError.message}{' '}
+                <button type="button" onClick={() => { void loadDeliveries(sub.id) }} className="underline hover:no-underline">Retry</button>
+              </div>
+            ))}
           </div>
           )
         })}
@@ -438,12 +462,14 @@ function CreateForm({
   catalog,
   onCancel,
   onSubmit,
+  busy,
 }: {
   form: WebhookSubscriptionWrite
   onChange: (f: WebhookSubscriptionWrite) => void
   catalog: WebhookEventCatalogEntry[]
   onCancel: () => void
   onSubmit: () => void
+  busy: boolean
 }) {
   function toggleEvent(e: WebhookEventType) {
     const has = form.events.includes(e)
@@ -543,7 +569,7 @@ function CreateForm({
         <button type="button" onClick={onCancel} className="btn-secondary text-xs">
           Cancel
         </button>
-        <button type="button" onClick={onSubmit} className="btn-primary text-xs">
+        <button type="button" onClick={onSubmit} disabled={busy} className="btn-primary text-xs">
           Create
         </button>
       </div>

@@ -177,6 +177,9 @@ class IngestionAgent(BaseAgent):
                     TestCase.test_run_id == test_run_id,
                     TestCase.status.in_([s.value for s in _FAILED_STATUSES]),
                 )
+                # A capped analysis takes the first of these: without an order a
+                # second read of the same run could analyse other failures.
+                .order_by(TestCase.created_at, TestCase.id)
             )
             failed_rows = cases_result.all()
 

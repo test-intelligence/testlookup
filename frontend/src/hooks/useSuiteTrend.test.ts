@@ -72,6 +72,29 @@ describe('useSuiteTrend', () => {
     await waitFor(() => expect(getSuiteTrend).toHaveBeenCalledWith('smoke', null, 7))
   })
 
+  it.each([ALL_PROJECTS_ID, 'proj-2'])("a suite's own project goes before the selected one (%s)", async (activeProjectId) => {
+    useProjectStore.setState({ activeProjectId })
+    const getSuiteTrend = await getMock()
+    getSuiteTrend.mockResolvedValue({ suite_name: 'smoke', days: 7, points: [] })
+
+    const { useSuiteTrend } = await import('./useSuiteTrend')
+    renderHook(() => useSuiteTrend('smoke', 7, 'proj-1'), { wrapper })
+
+    await waitFor(() => expect(getSuiteTrend.mock.calls).toEqual([['smoke', 'proj-1', 7]]))
+  })
+
+  it('two projects with a suite of the same name are asked one after the other', async () => {
+    const getSuiteTrend = await getMock()
+    getSuiteTrend.mockResolvedValue({ suite_name: 'smoke', days: 7, points: [] })
+
+    const { useSuiteTrend } = await import('./useSuiteTrend')
+    const { rerender } = renderHook(({ own }) => useSuiteTrend('smoke', 7, own), { wrapper, initialProps: { own: 'proj-1' } })
+    await waitFor(() => expect(getSuiteTrend).toHaveBeenCalledTimes(1))
+    rerender({ own: 'proj-2' })
+
+    await waitFor(() => expect(getSuiteTrend.mock.calls).toEqual([['smoke', 'proj-1', 7], ['smoke', 'proj-2', 7]]))
+  })
+
   it('does not fetch and returns an empty list when there is no suite name', async () => {
     const getSuiteTrend = await getMock()
 

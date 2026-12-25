@@ -18,6 +18,7 @@ import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { useDecisionTrail } from '@/hooks/useDecisionTrail'
 import { formatNumber } from '@/utils/formatters'
+import { describeLoadError } from '@/utils/loadError'
 import type {
   DecisionLogEntry,
   PerTestRouting,
@@ -49,7 +50,7 @@ interface Props {
  * flips to true, so closed runs don't incur the round trip.
  */
 export default function DecisionTrailDrawer({ runId, open, onClose, slot }: Props) {
-  const { data, error, isLoading } = useDecisionTrail(runId, open)
+  const { data, error, isLoading, mutate } = useDecisionTrail(runId, open)
   const [query, setQuery] = useState('')
   const [stageFilter, setStageFilter] = useState<string>('all')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -104,7 +105,12 @@ export default function DecisionTrailDrawer({ runId, open, onClose, slot }: Prop
         {error && !isLoading && (
           <EmptyState
             title="Could not load decision trail"
-            description={String((error as Error).message || error)}
+            description={describeLoadError(error).message}
+            action={
+              <button type="button" onClick={() => void mutate()} className="btn-secondary btn-sm">
+                Retry
+              </button>
+            }
           />
         )}
         {!isLoading && !error && data && filtered && (
@@ -125,7 +131,7 @@ export default function DecisionTrailDrawer({ runId, open, onClose, slot }: Prop
               queryActive={normQuery !== '' || stageFilter !== 'all'}
             />
             <WorkflowEventsSection events={filtered.workflow_events} />
-            <StageTimelineSection stages={filtered.stages} />
+            <StageTimelineSection stages={filtered.stages} pipelineRan={data.stages.length > 0} />
             <PerTestSection
               perTest={filtered.per_test}
               fallbackCount={data.fallback_count}
@@ -425,13 +431,13 @@ function WorkflowEventsSection({ events }: { events: WorkflowDecisionEvent[] }) 
 
 // ── Stage timeline ──────────────────────────────────────────────────────────
 
-function StageTimelineSection({ stages }: { stages: StageDecisionSummary[] }) {
+function StageTimelineSection({ stages, pipelineRan }: { stages: StageDecisionSummary[]; pipelineRan: boolean }) {
   if (!stages.length) {
     return (
       <section className="space-y-2">
         <SectionHeader icon={<ActivitySquare className="h-3.5 w-3.5" />} label="Pipeline stages" />
         <p className="text-xs text-[var(--color-text-muted)]">
-          No pipeline has been executed for this run yet.
+          {pipelineRan ? 'No stage matches the filter.' : 'No pipeline has been executed for this run yet.'}
         </p>
       </section>
     )

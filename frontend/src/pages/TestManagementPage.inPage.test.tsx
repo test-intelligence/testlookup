@@ -52,7 +52,7 @@ function renderAt(entry: string) {
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
-        <Route path="/test-management" element={<><TestCasesTab projectId="project-1" lifecycleV2 /><Location /></>} />
+        <Route path="/test-management" element={<><TestCasesTab followAiTask={vi.fn()} projectId="project-1" lifecycleV2 /><Location /></>} />
       </Routes>
     </MemoryRouter>,
   )

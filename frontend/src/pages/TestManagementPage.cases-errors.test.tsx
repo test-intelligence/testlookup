@@ -76,7 +76,7 @@ function page(items: ManagedTestCase[]): PaginatedResponse<ManagedTestCase> {
 function renderTab() {
   return render(
     <MemoryRouter>
-      <TestCasesTab projectId="project-1" lifecycleV2 />
+      <TestCasesTab followAiTask={vi.fn()} projectId="project-1" lifecycleV2 />
     </MemoryRouter>,
   )
 }

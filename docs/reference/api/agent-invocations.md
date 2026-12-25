@@ -10,7 +10,7 @@ Get Invocation
 
 Poll one invocation: status, attempts, output and review state, read from its run.
 
-Source: [backend/app/routers/agent_invoke.py:734](../../../backend/app/routers/agent_invoke.py#L734).
+Source: [backend/app/routers/agent_invoke.py:737](../../../backend/app/routers/agent_invoke.py#L737).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`.
 
@@ -96,7 +96,7 @@ terminalises at its next stage boundary. Cancellation is sticky: an
 automatic retry never brings it back. Cancellation before the worker
 creates a run is stored on the invocation and rechecked under a row lock.
 
-Source: [backend/app/routers/agent_invoke.py:955](../../../backend/app/routers/agent_invoke.py#L955).
+Source: [backend/app/routers/agent_invoke.py:977](../../../backend/app/routers/agent_invoke.py#L977).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -184,7 +184,7 @@ Stream Invocation Events
 
 Progress of one invocation as server-sent events, until its run finishes.
 
-Source: [backend/app/routers/agent_invoke.py:765](../../../backend/app/routers/agent_invoke.py#L765).
+Source: [backend/app/routers/agent_invoke.py:768](../../../backend/app/routers/agent_invoke.py#L768).
 
 Dependency chain: `require_invocation_stream_ticket.<locals>._check`.
 
@@ -261,7 +261,7 @@ Issue Invocation Stream Ticket
 
 A single-use ticket for ``GET .../events`` (EventSource cannot send Authorization).
 
-Source: [backend/app/routers/agent_invoke.py:746](../../../backend/app/routers/agent_invoke.py#L746).
+Source: [backend/app/routers/agent_invoke.py:749](../../../backend/app/routers/agent_invoke.py#L749).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`.
 
@@ -360,7 +360,7 @@ configuration, and a rerun needs a new run -- which is a new invocation --
 so that is 409 with ``links.rerun`` too. An invocation whose run never
 started is dispatched again.
 
-Source: [backend/app/routers/agent_invoke.py:779](../../../backend/app/routers/agent_invoke.py#L779).
+Source: [backend/app/routers/agent_invoke.py:782](../../../backend/app/routers/agent_invoke.py#L782).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_invocation_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -382,6 +382,7 @@ HTTPException(status_code=409, detail={**base, 'message': 'Invocation was reject
 HTTPException(status_code=409, detail={**base, 'message': 'The agent configuration changed since this invocation ran; invoke the agent again to run under the current configuration', 'reason': 'agent_config_changed', 'links': rerun})
 HTTPException(status_code=409, detail={**base, 'message': 'The agent configuration changed since this invocation ran; invoke the agent again to run under the current configuration', 'reason': plan.reason, 'links': rerun})
 HTTPException(status_code=409, detail={**base, 'message': f'Invocation reached its attempt ceiling ({attempt}/{max_attempts}); invoke the agent again instead', 'attempt': attempt, 'max_attempts': max_attempts, 'links': rerun})
+HTTPException(status_code=503, detail={**base, 'message': 'The analysis queue is unavailable, so the invocation was not started. Check that the worker and Redis are running.'})
 ```
 
 ### Declared wire contract
@@ -473,7 +474,7 @@ the stored run in ``input.payload`` anchors it and must belong to
 bytes is 413; secrets are redacted before it is stored; the output is a
 draft kept out of the run's report, gates, notifications and digests.
 
-Source: [backend/app/routers/agent_invoke.py:1054](../../../backend/app/routers/agent_invoke.py#L1054).
+Source: [backend/app/routers/agent_invoke.py:1076](../../../backend/app/routers/agent_invoke.py#L1076).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

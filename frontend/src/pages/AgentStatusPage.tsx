@@ -17,6 +17,7 @@ import { useAIConfig } from '@/hooks/useAIConfig'
 import ReviewBanner from '@/components/reviews/ReviewBanner'
 import { useRuns } from '@/hooks/useRuns'
 import { usePermissions } from '@/hooks/usePermissions'
+import { serverReason } from '@/services/apiErrors'
 import agentService from '@/services/agentService'
 import {
   cancelOutcomeText,
@@ -1288,7 +1289,7 @@ export default function AgentStatusPage() {
   const analysisMode = aiConfig?.analysis_mode ?? 'auto'
   const showLLMMetrics = analysisMode !== 'rules' && analysisMode !== 'ml'
 
-  useProjectChangeRedirect('/agents', Boolean(runId))
+  useProjectChangeRedirect('/agents', Boolean(runId), recentRuns.find((r) => r.id === runId)?.project_id)
   // The next pipeline the user picks shows its report without a click: the
   // detail panel is keyed on the pipeline, so it remounts expanded.
   useProjectChangeReset(() => setSelection(null))
@@ -1361,7 +1362,7 @@ export default function AgentStatusPage() {
       toast.success(PIPELINE_QUEUED)
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to trigger pipeline'
       toast.error(detail)

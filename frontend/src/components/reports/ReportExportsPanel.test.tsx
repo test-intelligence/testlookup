@@ -66,6 +66,9 @@ beforeEach(() => {
   toastError.mockReset()
 })
 
+/** What axios throws for a refused request: a message of its own, and the server's reason in the answer. */
+const refused = (detail: string) => Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { detail } } })
+
 describe('ReportExportsPanel (VIZ-607)', () => {
   it('renders nothing while the reader has no exports', async () => {
     mockList.mockResolvedValue([])
@@ -102,6 +105,21 @@ describe('ReportExportsPanel (VIZ-607)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Retry/ }))
     await waitFor(() => expect(mockRetry).toHaveBeenCalledWith('b'))
     expect(await screen.findByText('Queued')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Download', { status: 'completed' as const }, mockDownload, 'The export could not be downloaded'],
+    ['Retry', { status: 'failed' as const, error: 'x', retryable: true }, mockRetry, 'The export could not be retried'],
+  ])('a refused %s says the reason of the server, and in plain words when it gave none', async (name, over, ask, words) => {
+    mockList.mockResolvedValue([exp({ id: 'a', ...over })])
+    ask.mockRejectedValueOnce(refused('The file has expired. Export it again.')).mockRejectedValueOnce(new Error('Network Error'))
+    wrap(<ReportExportsPanel projectId="p1" refreshToken={0} />)
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }))
+    await waitFor(() => expect(toastError.mock.calls).toEqual([['The file has expired. Export it again.']]))
+    await waitFor(() => expect(screen.getByRole('button', { name: new RegExp(name) })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }))
+    await waitFor(() => expect(toastError).toHaveBeenLastCalledWith(words))
+    expect(mockDownloadBlob).not.toHaveBeenCalled()
   })
 
   it('tells the reader when a running export becomes ready', async () => {

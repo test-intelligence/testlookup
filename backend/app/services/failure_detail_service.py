@@ -112,7 +112,8 @@ async def failure_detail(
     disclosure fields ``returned`` / ``total`` / ``truncated``.
 
     Never raises: a reporting surface losing its detail is worse than losing the
-    detail *and* the report, so callers get an empty-but-honest payload.
+    detail *and* the report. When the read fails, the payload is empty and says
+    ``unavailable``: "we could not look" is not "nothing failed".
     """
     empty: dict[str, Any] = {
         "suite": None, "failures": [], "returned": 0, "total": 0,
@@ -179,7 +180,7 @@ async def failure_detail(
         }
     except Exception as exc:  # noqa: BLE001
         logger.warning("failure_detail_unavailable", run_id=str(run_id), error=str(exc)[:200])
-        return empty
+        return {**empty, "unavailable": True}
 
 
 def format_for_prompt(detail: dict[str, Any]) -> str:
@@ -189,6 +190,8 @@ def format_for_prompt(detail: dict[str, Any]) -> str:
     An unlabelled partial list is the thing this whole feature exists to stop.
     """
     failures = detail.get("failures") or []
+    if detail.get("unavailable"):
+        return "Failing tests: they could not be read. Do not say that nothing failed."
     if not failures:
         return "Failing tests: none recorded for this run."
 

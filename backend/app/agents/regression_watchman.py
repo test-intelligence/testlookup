@@ -499,20 +499,25 @@ class RegressionWatchman(BaseAgent):
                     }
                     continue
 
-                # Count matching fingerprints in baseline runs (failed/broken)
+                # Matching fingerprints, and the baseline runs they failed in. The
+                # runs are the occurrences: a one-test cluster that failed in
+                # every baseline has one fingerprint however often it recurs.
                 overlap_q = await db.execute(
-                    select(func.count(func.distinct(TestCase.test_fingerprint)))
+                    select(
+                        func.count(func.distinct(TestCase.test_fingerprint)),
+                        func.count(func.distinct(TestCase.test_run_id)),
+                    )
                     .where(
                         TestCase.test_run_id.in_(baseline_run_ids),
                         TestCase.status.in_([TestStatus.FAILED.value, TestStatus.BROKEN.value]),
                         TestCase.test_fingerprint.in_(cluster_fingerprints),
                     )
                 )
-                overlap_count = int(overlap_q.scalar() or 0)
+                overlap_count, runs_failed_in = overlap_q.one()
 
                 history[cid] = {
                     "seen_in_baseline": overlap_count >= _MIN_FINGERPRINT_OVERLAP,
-                    "recent_occurrences": overlap_count,
+                    "recent_occurrences": runs_failed_in,
                     "baseline_run_count": len(baseline_run_ids),
                     "cluster_fingerprints": len(cluster_fingerprints),
                 }

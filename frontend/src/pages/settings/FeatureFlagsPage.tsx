@@ -15,6 +15,7 @@ import {
   type FeatureFlag,
   type FeatureFlagCreate,
 } from '@/services/featureFlagService'
+import { serverReason } from '@/services/apiErrors'
 import { usePermissions } from '@/hooks/usePermissions'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
@@ -85,7 +86,7 @@ export default function FeatureFlagsPage() {
       await refresh()
       toast.success(`${flag.key}: ${flag.enabled_global ? 'disabled' : 'enabled'}`)
     } catch (err) {
-      toast.error(`Failed to update ${flag.key}: ${(err as Error).message}`)
+      toast.error(`Failed to update ${flag.key}: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 
@@ -98,7 +99,7 @@ export default function FeatureFlagsPage() {
       setReason('')
       await refresh()
     } catch (err) {
-      toast.error(`Failed to update rollout: ${(err as Error).message}`)
+      toast.error(`Failed to update rollout: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 
@@ -108,7 +109,7 @@ export default function FeatureFlagsPage() {
       await refresh()
       toast.success(`${flag.key} deleted`)
     } catch (err) {
-      toast.error(`Failed to delete: ${(err as Error).message}`)
+      toast.error(`Failed to delete: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 
@@ -128,7 +129,7 @@ export default function FeatureFlagsPage() {
     if (!asking && !editing && !history) return null
     return (
       <div className="space-y-3">
-        {history && <FlagHistory flagKey={flag.key} onClose={() => setHistoryKey(null)} />}
+        {history && <FlagHistory flagKey={flag.key} changedAt={flag.updated_at} onClose={() => setHistoryKey(null)} />}
         {asking && (
           <InlineConfirm
             message={<>Delete feature flag &quot;<strong>{flag.key}</strong>&quot;? This cannot be undone.</>}
@@ -170,7 +171,7 @@ export default function FeatureFlagsPage() {
       })
       toast.success(`${draft.key} created`)
     } catch (err) {
-      toast.error(`Failed to create: ${(err as Error).message}`)
+      toast.error(`Failed to create: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 
@@ -386,7 +387,11 @@ function FlagRow({
           defaultValue={flag.rollout_percent}
           onBlur={(e) => {
             const v = Number(e.target.value)
-            if (v !== flag.rollout_percent) onRollout(flag, v)
+            // An emptied box reads as 0, which turns the flag off for everyone.
+            if (e.target.value === '' || !Number.isInteger(v) || v < 0 || v > 100) {
+              e.target.value = String(flag.rollout_percent)
+              toast.error('Rollout must be a whole number from 0 to 100. Nothing was changed.')
+            } else if (v !== flag.rollout_percent) onRollout(flag, v)
           }}
           className="w-14 px-1 py-0.5 text-xs text-center bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded"
         />
@@ -460,8 +465,8 @@ function EditFlagModal({
   const [editReason, setEditReason] = useState('')
 
   async function save() {
-    let projects: string[] | null
-    let roles: string[] | null
+    let projects: unknown
+    let roles: unknown
     try {
       projects = JSON.parse(projectsJson)
       roles = JSON.parse(rolesJson)
@@ -469,17 +474,22 @@ function EditFlagModal({
       toast.error('Invalid JSON for scope fields')
       return
     }
+    // Saved as "no list", anything else would open the flag to everyone.
+    if (!Array.isArray(projects) || !Array.isArray(roles)) {
+      toast.error('Enabled projects and enabled roles must each be a list in square brackets. Nothing was saved.')
+      return
+    }
     try {
       await featureFlagService.update(flag.key, {
         description,
-        enabled_projects: Array.isArray(projects) && projects.length ? projects : null,
-        enabled_roles: Array.isArray(roles) && roles.length ? roles : null,
+        enabled_projects: projects.length ? projects : null,
+        enabled_roles: roles.length ? roles : null,
         ...(editReason.trim() ? { reason: editReason.trim() } : {}),
       })
       await onSaved()
       toast.success('Flag updated')
     } catch (err) {
-      toast.error(`Failed to save: ${(err as Error).message}`)
+      toast.error(`Failed to save: ${serverReason(err) ?? (err as Error).message}`)
     }
   }
 
@@ -556,9 +566,9 @@ function changedWhen(iso: string): string {
   return new Date(iso).getTime() > Date.now() ? formatDateTime(iso) : fromNow(iso)
 }
 
-/** W17 ADM-07: a flag's changes, newest first, in the page under its row. */
-function FlagHistory({ flagKey, onClose }: { flagKey: string; onClose: () => void }) {
-  const { data, error, isLoading } = useSWR(['feature-flag-history', flagKey], () => featureFlagService.history(flagKey))
+/** W17 ADM-07: a flag's changes, newest first, in the page under its row. Read again when the flag changed. */
+function FlagHistory({ flagKey, changedAt, onClose }: { flagKey: string; changedAt: string; onClose: () => void }) {
+  const { data, error, isLoading, mutate } = useSWR(['feature-flag-history', flagKey, changedAt], () => featureFlagService.history(flagKey))
   const rows = Array.isArray(data) ? data : []
   return (
     <section aria-label={`History of ${flagKey}`} className="space-y-2 text-xs">
@@ -571,7 +581,10 @@ function FlagHistory({ flagKey, onClose }: { flagKey: string; onClose: () => voi
       {isLoading && !data ? (
         <LoadingSpinner size="sm" />
       ) : error ? (
-        <p className="text-[var(--ui-danger-ink)]">Could not load the history.</p>
+        <p role="alert" className="text-[var(--ui-danger-ink)]">
+          Could not load the history.{' '}
+          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+        </p>
       ) : rows.length === 0 ? (
         <p className="text-[var(--color-text-muted)]">No recorded changes.</p>
       ) : (

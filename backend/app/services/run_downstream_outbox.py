@@ -242,6 +242,7 @@ async def stage_finalize_operations(
         "build_number": str(run.build_number),
     }
     run_status = getattr(run, "status", "UNKNOWN")
+    broken_tests = int(getattr(run, "broken_tests", 0) or 0)
     specs: list[tuple[str, dict[str, Any], str, int]] = [
         (
             "run_notifications",
@@ -251,6 +252,9 @@ async def stage_finalize_operations(
                 "total_tests": int(run.total_tests or 0),
                 "failed_tests": int(run.failed_tests or 0),
                 "project_name": str(project.name),
+                # Named only when there are any, so the intent of a run without
+                # broken tests keeps its exact payload and input_version.
+                **({"broken_tests": broken_tests} if broken_tests else {}),
             },
             "default",
             5,
@@ -279,7 +283,7 @@ async def stage_finalize_operations(
                     "total_tests": int(run.total_tests or 0),
                     "passed_tests": int(getattr(run, "passed_tests", 0) or 0),
                     "failed_tests": int(run.failed_tests or 0),
-                    "broken_tests": int(getattr(run, "broken_tests", 0) or 0),
+                    "broken_tests": broken_tests,
                     "skipped_tests": int(getattr(run, "skipped_tests", 0) or 0),
                     "pass_rate": float(run.pass_rate or 0.0),
                     "status": str(getattr(run_status, "value", run_status)),

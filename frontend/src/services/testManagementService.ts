@@ -192,7 +192,7 @@ export const testManagementService = {
   aiGenerateAsync: (data: { project_id: string; requirements: string; persist: boolean; confirmed?: ConfirmedRequirements }): Promise<{ task_id: string; status: string }> =>
     postData('/api/v1/test-management/cases/ai-generate/async', data),
 
-  aiTaskStatus: <T = AIGenerateResponse>(taskId: string): Promise<{ task_id: string; status: string; result?: T; error?: string }> =>
+  aiTaskStatus: <T = AIGenerateResponse>(taskId: string): Promise<{ task_id: string; status: string; result?: T | null; error?: string | null }> =>
     getData(`/api/v1/test-management/cases/ai-task/${taskId}`),
 
   aiReview: (id: string): Promise<AIReviewResult> =>

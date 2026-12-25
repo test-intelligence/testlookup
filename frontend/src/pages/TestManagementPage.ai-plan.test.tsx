@@ -23,7 +23,7 @@ vi.mock('@/store/projectStore', () => {
   const state = { activeProjectId: 'project-1', activeProject: { id: 'project-1', name: 'Project One' } }
   return {
     ALL_PROJECTS_ID: '__ALL__',
-    useProjectStore: (selector: (s: typeof state) => unknown) => selector(state),
+    useProjectStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), { subscribe: () => () => undefined }),
   }
 })
 vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureEnabled: () => false }))
@@ -133,6 +133,7 @@ describe('AI Create Plan follows its task (D-58)', () => {
     await nextPoll()
 
     expect(toast.success).toHaveBeenCalledWith('AI built the test plan.', { id: 'ai-plan-t-2' })
+    expect(toast, 'the same message does not go on to "still being built"').not.toHaveBeenCalled()
     expect(plansMutate).toHaveBeenCalledTimes(1)
   })
 

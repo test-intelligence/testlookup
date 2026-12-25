@@ -164,6 +164,26 @@ describe('Inbox › Approvals › Test cases: the notes form in the page', () =>
     expect(testManagementService.reviewAction).not.toHaveBeenCalled()
   })
 
+  it('a decided case leaves at once, and is back when its author sent it for review again', async () => {
+    let queue = [C1]
+    vi.mocked(useTestCases).mockImplementation(((params: { status?: string }) => {
+      const items = params.status === 'review_requested' ? queue : [C2]
+      return { data: { items, total: items.length, page: 1, size: 50, pages: 1 }, isLoading: false, error: undefined, mutate: mutateRequested }
+    }) as never)
+    vi.mocked(testManagementService.reviewAction).mockResolvedValue({ ...C1, status: 'draft', version: 2 })
+    const view = renderQueue()
+    fireEvent.click(within(rowOf('Checkout case c1')).getByRole('button', { name: 'Request changes' }))
+    const form = screen.getByRole('region', { name: 'Request changes' })
+    fireEvent.change(within(form).getByRole('textbox', { name: /Review notes/ }), { target: { value: 'Name the card' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Request changes' }))
+    // The list still names it as it was before the decision.
+    await waitFor(() => expect(rowOf('Checkout case c1')).toBeUndefined())
+
+    queue = [reviewCase({ version: 4 })]
+    view.rerender(<MemoryRouter><CaseApprovals /></MemoryRouter>)
+    expect(within(rowOf('Checkout case c1')).getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+  })
+
   it("typed notes ask before another row's decision replaces them; Keep editing keeps them", () => {
     renderQueue()
     fireEvent.click(within(rowOf('Checkout case c1')).getByRole('button', { name: 'Approve' }))

@@ -50,7 +50,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.core.config import settings
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import GitHubIntegration, Project, TestRun, User
@@ -326,8 +326,9 @@ async def test_connection(
             "repo_html_url": None,
         }
 
-    if resp.status_code == 200:
-        body = resp.json() if resp.content else {}
+    # A sign-in page in front of the server answers 200 as well: that is no connection.
+    body = json_body(resp, dict) if resp.status_code == 200 else None
+    if body is not None:
         return {
             "success": True,
             "status_code": 200,
@@ -1011,12 +1012,15 @@ async def post_check_run_for_run(run_id: uuid.UUID) -> Optional[dict[str, Any]]:
             ) as client:
                 return await client.post(url, headers=headers, json=payload)
 
-        from app.services.resilience import async_retry
+        # Every POST creates another check run, so a lost answer (a read timeout)
+        # is reported and not sent again.
+        from app.services.resilience import NOT_SENT_EXCEPTIONS, async_retry
         try:
             resp: httpx.Response = await async_retry(
                 _do_post,
                 max_retries=3,
                 base_delay=1.0,
+                retryable_exceptions=NOT_SENT_EXCEPTIONS,
                 operation_name="github_checks_post",
             )
         except Exception as exc:

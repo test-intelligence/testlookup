@@ -70,7 +70,7 @@ import { useReleases, useRelease } from '@/hooks/useReleases'
 import { usePhaseGates } from '@/hooks/useReleaseGate'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { releasesService, type PhaseUpdateResult } from '@/services/releasesService'
-import { extractErrorMessage } from '@/services/apiErrors'
+import { extractErrorMessage, serverReason } from '@/services/apiErrors'
 import { useRuns } from '@/hooks/useRuns'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { LinkedRun, Release, ReleasePhase } from '@/types/releases'
@@ -210,13 +210,16 @@ export function ReleaseModal({ projectId, onClose, onSaved, initial, slot }: Rel
 
   async function save() {
     if (!name.trim()) { toast.error('Release name is required'); return }
+    // The API ignores a null, so it cannot take a date away.
+    if (initial?.planned_date && !plannedDate) { toast.error('The planned release date can be changed, not removed. Pick a date.'); return }
     setSaving(true)
     try {
       if (initial) {
         await releasesService.update(initial.id, {
           name: name.trim(),
-          version: version || undefined,
-          description: description || undefined,
+          // "" clears a stored text; one that was never set is left out.
+          version: version || (initial.version ? '' : undefined),
+          description: description || (initial.description ? '' : undefined),
           status,
           planned_date: plannedDate ? new Date(plannedDate).toISOString() : undefined,
           // Sent only when it changed: re-sending the owner is not an edit,
@@ -326,15 +329,17 @@ export function ReleaseModal({ projectId, onClose, onSaved, initial, slot }: Rel
  * "Linked Test Runs" card's header. Kept from the dialog: its name (`Link Test
  * Run`), the heading id, the X's label, the fields and the request.
  */
-export function LinkRunModal({ releaseId, phases, onClose, onSaved, slot }: {
+export function LinkRunModal({ releaseId, projectId, phases, onClose, onSaved, slot }: {
   releaseId: string
+  /** The release's own project, whatever the top bar shows. */
+  projectId: string
   phases: ReleasePhase[]
   onClose: () => void
   onSaved: () => void
   /** The release's form slot (one open form at a time in a release's detail). */
   slot?: InlineSlot
 }) {
-  const { data: runsData } = useRuns()
+  const { data: runsData } = useRuns(undefined, { projectId })
   const runs = runsData?.items ?? []
   const [selectedRun, setSelectedRun] = useState('')
   const [selectedPhase, setSelectedPhase] = useState('')
@@ -431,7 +436,7 @@ function AddPhaseRow({ releaseId, existingPhaseNames, onSaved }: {
       onSaved()
       toast.success(`Phase "${trimmedName}" added`)
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to add phase')
     } finally {
       setSaving(false)
@@ -678,7 +683,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
       toast.success('Release marked as Released')
       refetch()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to mark as released')
     } finally {
       setMarkingReleased(false)
@@ -705,7 +710,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
       setOutcomeReason('')
       await refetch()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to record release outcome')
     } finally {
       setMarkingOutcome(null)
@@ -1023,6 +1028,7 @@ function ReleaseDetailPanel({ releaseId, onEvaluate, evaluating = false, slot, i
           <div className="mb-3">
             <LinkRunModal
               releaseId={releaseId}
+              projectId={detail.project_id}
               phases={detail.phases ?? []}
               slot={formSlot}
               onClose={() => formSlot.close()}

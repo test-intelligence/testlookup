@@ -14,6 +14,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from app.core.pass_rate import failing_count
+
 logger = logging.getLogger("services.summary_assembler")
 
 
@@ -41,7 +43,7 @@ def assemble_context(
         }
     """
     total = int(run_data.get("total_tests") or 0)
-    failed = int(run_data.get("failed_tests") or 0)
+    failed = failing_count(run_data)
     pass_rate = float(run_data.get("pass_rate") or 0.0)
     build = run_data.get("build_number") or "unknown"
     branch = run_data.get("branch") or "unknown"

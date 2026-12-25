@@ -56,7 +56,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.core.config import settings
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import GitLabIntegration, Project, TestRun, User
@@ -281,7 +281,9 @@ async def _request_with_retry(
 ) -> httpx.Response:
     """Single retry on network error or 5xx — GitLab etiquette, mirroring the
     GitHub PR-comment service (best-effort cosmetic post, not the full
-    ``resilience`` backoff)."""
+    ``resilience`` backoff).
+
+    For reads and edits only. A create goes through ``_write_note``."""
     try:
         resp = await _request(
             method, url, headers=headers, json_body=json_body, params=params,
@@ -433,12 +435,9 @@ async def test_connection(
             "project_id_resolved": None,
         }
 
-    if resp.status_code == 200:
-        body = {}
-        try:
-            body = resp.json() if resp.content else {}
-        except Exception:
-            body = {}
+    # A sign-in page in front of the server answers 200 as well: that is no connection.
+    body = json_body(resp, dict) if resp.status_code == 200 else None
+    if body is not None:
         resolved = body.get("id")
         return {
             "ok": True,
@@ -524,6 +523,16 @@ class _MRNoteContext:
         "integration_id", "api_root", "project_ref", "mr_iid", "pat",
         "mode", "marker", "body", "has_failures", "has_fixed",
     )
+    integration_id: uuid.UUID
+    api_root: str
+    project_ref: str
+    mr_iid: int
+    pat: str
+    mode: str
+    marker: str
+    body: str
+    has_failures: bool
+    has_fixed: bool
 
     def __init__(self, **kw: Any) -> None:
         for k in self.__slots__:
@@ -712,6 +721,38 @@ async def _find_existing_note(
     return None
 
 
+async def _write_note(
+    ctx: _MRNoteContext,
+    notes_url: str,
+    headers: dict[str, str],
+    existing_id: Optional[int],
+) -> tuple[Optional[int], httpx.Response]:
+    """Edit our note, or create it. ``(id of the edited note, response)``.
+
+    The twin of ``github_pr_comment_service._write_comment``: a create whose
+    answer is lost may still have worked, so the notes are read again and the
+    create is repeated only when ours is not there.
+    """
+    body = {"body": ctx.body}
+    if existing_id is None:
+        try:
+            resp = await _request("POST", notes_url, headers=headers, json_body=body)
+            if resp.status_code < 500:
+                return None, resp
+        except httpx.HTTPError as exc:
+            logger.info("mr_note create got no answer", error_type=type(exc).__name__)
+        existing_id = await _find_existing_note(
+            ctx.api_root, ctx.project_ref, ctx.mr_iid, headers, ctx.marker,
+        )
+        if existing_id is None:
+            return None, await _request(
+                "POST", notes_url, headers=headers, json_body=body,
+            )
+    return existing_id, await _request_with_retry(
+        "PUT", f"{notes_url}/{existing_id}", headers=headers, json_body=body,
+    )
+
+
 # ── MR-note public entry point ───────────────────────────────────────────────
 
 
@@ -784,18 +825,7 @@ async def post_mr_note_for_run(run_id: uuid.UUID) -> Optional[dict[str, Any]]:
             return {"skipped": "green_run_no_prior_comment"}
 
         try:
-            if existing_id is not None:
-                resp = await _request_with_retry(
-                    "PUT",
-                    f"{notes_url}/{existing_id}",
-                    headers=headers,
-                    json_body={"body": ctx.body},
-                )
-            else:
-                resp = await _request_with_retry(
-                    "POST", notes_url, headers=headers,
-                    json_body={"body": ctx.body},
-                )
+            existing_id, resp = await _write_note(ctx, notes_url, headers, existing_id)
         except Exception as exc:
             await _record_outcome(
                 ctx.integration_id,
@@ -956,6 +986,11 @@ def _commit_status_payload(
 
 class _CommitStatusContext:
     __slots__ = ("integration_id", "project_id", "url", "pat", "payload")
+    integration_id: uuid.UUID
+    project_id: uuid.UUID
+    url: str
+    pat: str
+    payload: dict[str, Any]
 
     def __init__(self, **kw: Any) -> None:
         for k in self.__slots__:

@@ -132,7 +132,8 @@ def test_garbage_is_collected_not_frozen(clean_gc_state):
     frozen = startup_gc.freeze_startup_heap()
 
     assert dead() is None
-    assert frozen == gc.get_freeze_count() > 0
+    # Not "==": a frozen object can still die by refcount between the two counts.
+    assert frozen >= gc.get_freeze_count() > 0
 
 
 def test_freeze_keeps_cpython_default_thresholds(clean_gc_state):

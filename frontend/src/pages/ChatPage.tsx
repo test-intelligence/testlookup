@@ -34,6 +34,7 @@ import { useAIConfig, isLLMAvailable } from '@/hooks/useAIConfig'
 import { useProjectStore } from '@/store/projectStore'
 import { splitMessageSources } from '@/types/chat'
 import type { ChatSession } from '@/types/chat'
+import { describeLoadError } from '@/utils/loadError'
 
 function SessionItem({
   session, active, onSelect, onDelete,
@@ -74,7 +75,7 @@ export default function ChatPage() {
   const llmAvailable = isLLMAvailable(aiConfig)
   const projectId = activeProject?.id ?? null
   const chat = useChatConversation(projectId)
-  const { data: runSummaries = [], isLoading: summariesLoading } = useRunSummaries(projectId, 5)
+  const { data: runSummaries = [], isLoading: summariesLoading, error: summariesError, mutate: reloadSummaries } = useRunSummaries(projectId, 5)
   const [searchParams, setSearchParams] = useSearchParams()
   // `/chat?prompt=…` (e.g. "Ask AI about this run" on a run page) fills the
   // question box; the reader sends it.
@@ -126,16 +127,15 @@ export default function ChatPage() {
     )
   }
 
-  const ask = async (text: string) => {
-    const sent = await chat.send(text)
-    if (sent) setInput('')
+  // The box is emptied at once: when the send ends, the reader may be typing the next question.
+  const ask = (text: string) => {
+    const draft = input
+    setInput('')
+    void chat.send(text).then((sent) => { if (!sent) setInput((typed) => typed || draft) })
   }
 
   const handleSend = () => {
-    const text = input
-    if (!text.trim()) return
-    setInput('')
-    void chat.send(text).then((sent) => { if (!sent) setInput(text) })
+    if (input.trim()) ask(input)
   }
 
   const handleDelete = async (id: string) => {
@@ -170,6 +170,11 @@ export default function ChatPage() {
         <div className="flex-1 overflow-y-auto space-y-1">
           {chat.sessionsLoading ? (
             <div className="flex justify-center mt-4"><LoadingSpinner size="sm" /></div>
+          ) : chat.sessionsError != null && chat.sessions.length === 0 ? (
+            <p role="alert" className="text-xs text-[var(--color-text-muted)] text-center mt-4" data-testid="chat-sessions-unavailable">
+              {describeLoadError(chat.sessionsError).message}{' '}
+              <button type="button" onClick={chat.reloadSessions} className="text-[var(--color-accent)] hover:underline">Retry</button>
+            </p>
           ) : chat.sessions.length === 0 ? (
             <p className="text-xs text-[var(--color-text-muted)] text-center mt-4">No conversations in this project yet</p>
           ) : (
@@ -208,9 +213,11 @@ export default function ChatPage() {
             <ChatWelcome
               projectName={activeProject.name}
               prompts={prompts}
-              onAsk={(p) => void ask(p)}
+              onAsk={ask}
               runs={runSummaries}
               runsLoading={summariesLoading}
+              runsError={summariesError as unknown}
+              onRetryRuns={() => void reloadSummaries()}
             />
           ) : (
             <div className="max-w-3xl mx-auto w-full space-y-4">

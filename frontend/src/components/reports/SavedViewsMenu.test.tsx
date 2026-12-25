@@ -7,6 +7,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import useSWR, { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SavedView } from '@/services/savedViewsService'
@@ -132,6 +133,25 @@ describe('SavedViewsMenu', () => {
       is_shared: true,
       is_default: true,
     })
+  })
+
+  it('a view that could not be saved keeps what was typed, and saves on the next try', async () => {
+    service.listSavedViews.mockResolvedValue([])
+    service.createSavedView.mockRejectedValueOnce(new Error('503'))
+    renderMenu()
+    fireEvent.click(screen.getByRole('button', { name: /Views/ }))
+    const name = await screen.findByPlaceholderText(/Payments release watch/)
+    fireEvent.change(name, { target: { value: 'Cart watch' } })
+    fireEvent.click(screen.getByLabelText('Share with the project'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The change could not be saved. Try again.'))
+    expect(name).toHaveValue('Cart watch')
+    expect(screen.getByLabelText('Share with the project')).toBeChecked()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save view' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Save view' }))
+    await waitFor(() => expect(name).toHaveValue(''))
+    expect(service.createSavedView.mock.calls[1]).toEqual(service.createSavedView.mock.calls[0])
+    expect(screen.getByLabelText('Share with the project')).not.toBeChecked()
   })
 
   it('opens a view by applying its scope; layout rows are not listed', async () => {

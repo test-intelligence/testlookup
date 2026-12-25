@@ -49,8 +49,10 @@ async def test_jira_create_issue_success(monkeypatch):
         s.JIRA_DOMAIN = "jira.example.com"
         s.JIRA_EMAIL = "a"
         s.JIRA_API_TOKEN = "b"
-        out = await jira_client.create_jira_issue("PRJ", "test", "r1", "sum", "do", cfg=cfg)
+        out = await jira_client.create_jira_issue("PRJ", "t" * 400, "r1", "sum", "do", cfg=cfg)
     assert out["ticket_key"] == "QA-1"
+    summary = shared_client.post.await_args.kwargs["json"]["fields"]["summary"]
+    assert len(summary) <= 255 and summary.endswith(" (Run: r1)"), "Jira refuses a longer one"
 
 
 @pytest.mark.asyncio
@@ -137,3 +139,24 @@ async def test_notification_dispatch_slack_success():
     assert status == "sent"
     assert detail is None
     send_mock.assert_awaited_once()
+
+
+def test_a_jira_document_leaves_out_every_part_without_text():
+    """Jira answers 400 to a text node that holds no text, and most callers have no stack trace."""
+    from tests.fakes.fake_integrations import adf_problems
+
+    full = jira_client._adf_description("sum", "trace", "act", "https://x")
+    no_trace = jira_client._adf_description("sum", "", "act", "https://x")
+    assert adf_problems(full) == adf_problems(no_trace) == []
+    assert [node["type"] for node in full["content"]] == [
+        "panel", "heading", "paragraph", "heading", "codeBlock", "paragraph"]
+    assert [node["type"] for node in no_trace["content"]] == ["panel", "heading", "paragraph", "paragraph"]
+    assert jira_client._adf_description("", "", "", "")["content"] == []
+
+
+@pytest.mark.parametrize("name", ["t" * 400, "a\nname over\n  two lines"])
+def test_an_issue_summary_is_one_line_within_jiras_limit(name):
+    summary = jira_client._issue_summary(name, "run-7")
+    assert len(summary) <= 255 and "\n" not in summary
+    assert summary.startswith("[Auto] Test Failure: ") and summary.endswith(" (Run: run-7)")
+    assert jira_client._issue_summary("login works", "run-7") == "[Auto] Test Failure: login works (Run: run-7)"

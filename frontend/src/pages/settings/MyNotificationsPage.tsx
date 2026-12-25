@@ -36,6 +36,7 @@ import {
 } from '@/hooks/useNotifications'
 import { useTransitionPolicy } from '@/hooks/useTransitionPolicy'
 import { usePermissions } from '@/hooks/usePermissions'
+import { serverReason } from '@/services/apiErrors'
 import { notificationService } from '@/services/notificationService'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import {
@@ -56,6 +57,7 @@ import {
   suppressionText,
 } from '@/components/notifications/notificationEventsModel'
 import { formatCompactDateTime } from '@/utils/formatters'
+import { describeLoadError } from '@/utils/loadError'
 
 const HELP_TOPIC = helpTopicParam('/settings/my-notifications')
 
@@ -245,6 +247,7 @@ function ChannelCard({
       } else {
         await notificationService.upsertPreference(buildPayload())
       }
+      setRemoveSavedWebhook(false)
       await invalidateNotifications()
       toast.success(`${meta.label} notifications saved`)
       onSaved()
@@ -273,8 +276,7 @@ function ChannelCard({
       await notificationService.sendTest(channel, preference?.id)
       toast.success(`Test ${meta.label} notification sent!`)
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { detail?: string } } }
-      toast.error(axiosErr?.response?.data?.detail ?? `Test notification failed`)
+      toast.error(serverReason(err) ?? `Test notification failed`)
     } finally {
       setTesting(false)
     }
@@ -400,8 +402,8 @@ function ChannelCard({
                 className="w-full accent-[var(--color-accent)]"
               />
               <div className="flex justify-between text-xs text-[var(--color-text-faint)] mt-1">
+                <span>Only when almost all fail</span>
                 <span>Alert at any failure</span>
-                <span>Only at 100% failure</span>
               </div>
               <p className="text-xs text-[var(--color-text-muted)] mt-1">
                 "High failure rate" alerts trigger when pass rate drops below {threshold}%
@@ -472,7 +474,7 @@ function ChannelCard({
 
 function HistoryPanel() {
   const [open, setOpen] = useState(false)
-  const { data: logs, mutate: refreshLogs } = useNotificationHistory(false)
+  const { data: logs, error, mutate: refreshLogs } = useNotificationHistory(false)
 
   const handleMarkAll = async () => {
     await notificationService.markAllRead()
@@ -507,7 +509,12 @@ function HistoryPanel() {
         </div>
       </div>
 
-      {!logs ? (
+      {!logs && error ? (
+        <p role="alert" className="text-xs text-[var(--color-text-muted)]">
+          {describeLoadError(error).message}{' '}
+          <button type="button" onClick={() => void refreshLogs()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+        </p>
+      ) : !logs ? (
         <LoadingSpinner size="sm" />
       ) : logs.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">No notifications yet.</p>

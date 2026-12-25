@@ -104,6 +104,8 @@ def _build_adaptive_card(
         facts.append({"title": "Total tests", "value": teams_text(metadata["total_tests"])})
     if metadata.get("failed_tests"):
         facts.append({"title": "Failed", "value": teams_text(metadata["failed_tests"])})
+    if metadata.get("broken_tests"):
+        facts.append({"title": "Broken", "value": teams_text(metadata["broken_tests"])})
 
     if facts:
         body_items.append({"type": "FactSet", "facts": facts, "spacing": "Medium"})

@@ -12,8 +12,8 @@ class _Cursor:
         self.rows = rows
 
     async def to_list(self, length):
-        assert length == 10_000
-        return self.rows
+        batch, self.rows = self.rows[:length], self.rows[length:]
+        return batch
 
 
 class _Collection:
@@ -55,6 +55,19 @@ async def test_published_report_artifact_references_are_protected():
     )
 
     assert result == {artifact_id, other_id}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("place", [0, 499, 500, 1_000, 1_249])
+async def test_a_report_protects_its_evidence_wherever_it_stands_in_the_list(place):
+    """The reports are read in batches of 500, and all of them are read."""
+    cited, unused = uuid.uuid4(), uuid.uuid4()
+    reports = [{"verification": {}} for _ in range(1_250)]
+    reports[place] = {"verification": {"checks": [{"evidence": {"type": "artifact", "id": str(cited)}}]}}
+
+    protected = await _published_report_artifact_ids(_Mongo(_Collection(reports)), uuid.uuid4(), [cited, unused])
+
+    assert protected == {cited}
 
 
 @pytest.mark.asyncio

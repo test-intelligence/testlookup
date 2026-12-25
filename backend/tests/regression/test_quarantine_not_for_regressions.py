@@ -39,11 +39,11 @@ import pytest
 
 pytest.importorskip("sqlalchemy")
 
+from app.services.flaky_signals import count_flips  # noqa: E402
 from app.services.test_health_coach_service import (  # noqa: E402
     _MIN_FLIPS_FOR_QUARANTINE,
     _QUARANTINE_THRESHOLD,
     _compute_quarantine_recommendation,
-    _count_flips,
 )
 
 
@@ -63,22 +63,24 @@ class TestFlipCounting:
             ("ffppp", 1),   # got fixed
             ("pfpfp", 4),   # alternates every run
             ("ppeep", 2),   # BROKEN counts as a failure; recovered
+            ("fsfsf", 0),   # skipped in between: it failed every time it ran
+            ("pspsf", 1),   # and a skip neither hides nor doubles the one change
             ("ppppp", 0),
             ("fffff", 0),
         ],
     )
     def test_counts_adjacent_transitions(self, pattern, expected):
-        assert _count_flips(_seq(pattern)) == expected
+        assert count_flips(_seq(pattern)) == expected
 
     def test_direction_does_not_matter(self):
         """The window is newest-first in the caller; flips must be symmetric."""
         for pattern in ("pffff", "pfpfp", "ppeep", "ffppp"):
             fwd = _seq(pattern)
-            assert _count_flips(fwd) == _count_flips(list(reversed(fwd)))
+            assert count_flips(fwd) == count_flips(list(reversed(fwd)))
 
     def test_degenerate_windows_do_not_raise(self):
-        assert _count_flips([]) == 0
-        assert _count_flips(["FAILED"]) == 0
+        assert count_flips([]) == 0
+        assert count_flips(["FAILED"]) == 0
 
 
 class TestRegressionsAreNotQuarantined:
@@ -91,7 +93,7 @@ class TestRegressionsAreNotQuarantined:
         ],
     )
     def test_high_failure_rate_without_flips_is_investigate(self, pattern, rate, why):
-        verdict = _compute_quarantine_recommendation(rate, _count_flips(_seq(pattern)))
+        verdict = _compute_quarantine_recommendation(rate, count_flips(_seq(pattern)))
         assert verdict != "QUARANTINE", (
             f"{pattern} was recommended for QUARANTINE: {why}. Quarantining it "
             "hides a reproducible failure from CI."
@@ -117,7 +119,7 @@ class TestRealFlakesAreStillQuarantined:
         ],
     )
     def test_intermittent_tests_above_the_threshold_still_quarantine(self, pattern, rate):
-        flips = _count_flips(_seq(pattern))
+        flips = count_flips(_seq(pattern))
         assert flips >= _MIN_FLIPS_FOR_QUARANTINE, "fixture must actually be intermittent"
         assert _compute_quarantine_recommendation(rate, flips) == "QUARANTINE", (
             "the fix must not stop quarantining genuine flakes"

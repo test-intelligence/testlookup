@@ -150,7 +150,7 @@ class TestRulesEngineSummary:
                       "skipped_tests": 0, "pass_rate": 100.0, "build_number": "42", "branch": "main"},
             classifications={},
         )
-        assert "successfully" in summary["layer1_executive_summary"].lower()
+        assert "All 100 tests passed" in summary["layer1_executive_summary"]
         assert summary["layer2_incident_view"]["release_impact"] == "GO"
         assert summary["layer2_incident_view"]["criticality"] == "LOW"
 

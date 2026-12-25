@@ -19,12 +19,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import AIEvalReviewerQuality, AgentConfig
-from app.services.agent_config_service import (
-    AgentConfigV1,
-    ConfigVersionConflict,
-    put_config,
-    serialize,
-)
+from app.services.agent_config_resolver import config_in_force
+from app.services.agent_config_service import ConfigVersionConflict, put_config
 from app.services.agent_eval_samples import MutationClass
 from app.services.eval_verdict import EvalVerdict
 
@@ -371,7 +367,7 @@ async def disable_second_model_if_eligible(
     ).scalar_one_or_none()
     if config_row is None:
         return False
-    config = AgentConfigV1.model_validate(serialize(agent_id, config_row)["config"])
+    config = config_in_force(agent_id, config_row)
     if not config.review.second_model_check:
         return False
     updated = config.model_copy(update={

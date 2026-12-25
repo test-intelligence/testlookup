@@ -189,6 +189,9 @@ export async function getEffectivePolicy(projectId: string): Promise<PolicySumma
   return data;
 }
 
+/** The page toasts a refused write itself, as for a publish (below). */
+const OWN_TOAST = { suppressToast: true };
+
 export async function createPolicy(payload: {
   project_id?: string | null;
   name: string;
@@ -196,7 +199,7 @@ export async function createPolicy(payload: {
   description?: string | null;
   rules?: PolicyDocument;
 }): Promise<PolicySummary> {
-  const { data } = await api.post<PolicySummary>('/api/v1/release-gate-policies', payload);
+  const { data } = await api.post<PolicySummary>('/api/v1/release-gate-policies', payload, OWN_TOAST);
   return data;
 }
 
@@ -205,7 +208,7 @@ export async function updatePolicy(id: string, payload: {
   description?: string;
   rules?: PolicyDocument;
 }): Promise<PolicySummary> {
-  const { data } = await api.patch<PolicySummary>(`/api/v1/release-gate-policies/${id}`, payload);
+  const { data } = await api.patch<PolicySummary>(`/api/v1/release-gate-policies/${id}`, payload, OWN_TOAST);
   return data;
 }
 
@@ -224,7 +227,7 @@ export async function publishPolicy(id: string): Promise<PolicySummary> {
 }
 
 export async function deactivatePolicy(id: string): Promise<PolicySummary> {
-  const { data } = await api.post<PolicySummary>(`/api/v1/release-gate-policies/${id}/deactivate`);
+  const { data } = await api.post<PolicySummary>(`/api/v1/release-gate-policies/${id}/deactivate`, undefined, OWN_TOAST);
   return data;
 }
 

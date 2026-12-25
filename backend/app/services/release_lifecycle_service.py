@@ -49,7 +49,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -188,13 +188,21 @@ async def _create_auto_release(
     now = datetime.now(timezone.utc)
 
     # Reuse: a placeholder nobody named, that has not finished, is exactly the
-    # row a rotation wants. Ordered so the reuse is deterministic.
+    # row a rotation wants. By name as well: ingest marks every release name
+    # that a client sends as auto-named, and such a name ("nightly-771") must
+    # not become the release that all unlabelled runs are counted for.
+    # Ordered so the reuse is deterministic.
+    placeholder = AUTO_RELEASE_NAME.lower()
     reusable = (
         await db.execute(
             select(Release)
             .where(
                 Release.project_id == project_id,
                 Release.is_auto_named.is_(True),
+                or_(
+                    func.lower(Release.name) == placeholder,
+                    func.lower(Release.name).like(f"{placeholder} (%)"),
+                ),
                 Release.status.notin_(TERMINAL_STATUSES),
                 Release.is_active.is_(False),
             )

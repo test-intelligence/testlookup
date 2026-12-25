@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.mongo import Collections
@@ -269,9 +269,11 @@ async def _require_analysis_access(
 
 
 async def _invalidate_analysis_cache_for(db: AsyncSession, test_case_id) -> None:
-    """Evict the semantic-cache entry for a corrected test's error signature."""
+    """Evict a corrected test's answer from both analysis caches."""
     try:
         from app.models.postgres import TestCase, TestRun
+        from app.services.agent import evict_analysis_cache
+        from app.services.input_sanitizer import sanitize_failure_text
         from app.services.semantic_cache import semantic_cache_invalidate
 
         row = (
@@ -288,12 +290,17 @@ async def _invalidate_analysis_cache_for(db: AsyncSession, test_case_id) -> None
         ).first()
         if row is None:
             return
-        await semantic_cache_invalidate(
-            test_name=row.test_name or "",
-            error_message=row.error_message or "",
-            stack_trace=row.stack_trace or "",
-            project_id=str(row.project_id) if row.project_id else None,
+        test_name, error_message, stack_trace = sanitize_failure_text(
+            row.test_name or "", row.error_message or "", row.stack_trace or "",
         )
+        failure: dict[str, Any] = {
+            "test_name": test_name,
+            "error_message": error_message,
+            "stack_trace": stack_trace,
+            "project_id": str(row.project_id) if row.project_id else None,
+        }
+        await evict_analysis_cache(**failure)
+        await semantic_cache_invalidate(**failure)
     except Exception:  # pragma: no cover — best-effort, must not block feedback
         pass
 
@@ -581,6 +588,13 @@ async def promote_model(db: AsyncSession, body, provider: str) -> dict:
         },
     )
 
+    # One version of a track is live: the one it replaces ends here.
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        update(ModelVersion)
+        .where(ModelVersion.track == body.track, ModelVersion.status == "active")
+        .values(status="retired", retired_at=now)
+    )
     version = ModelVersion(
         track=body.track,
         model_name=body.model_name,
@@ -588,7 +602,7 @@ async def promote_model(db: AsyncSession, body, provider: str) -> dict:
         status="active",
         eval_accuracy=body.eval_accuracy,
         baseline_accuracy=body.baseline_accuracy,
-        promoted_at=datetime.now(timezone.utc),
+        promoted_at=now,
     )
     db.add(version)
     # stage-only: router handler commits
@@ -743,17 +757,26 @@ async def jira_resolution_webhook(db: AsyncSession, payload: dict) -> dict:
     if analysis:
         rating = FeedbackRating.INCORRECT if is_invalid else FeedbackRating.CORRECT
         source = "jira_invalid" if is_invalid else "jira_resolved"
-        db.add(
-            AIFeedback(
-                analysis_id=analysis.id,
-                test_case_id=defect.test_case_id,
-                user_id=None,
-                rating=rating,
-                source=source,
-                exported=False,
-                eval_manifest_checksum=checksum_from_analysis(analysis),
-            )
+        # Jira tells of every later edit of a closed ticket too. That is the
+        # same answer again, not one more label for the training.
+        last_answer = await db.scalar(
+            select(AIFeedback.source)
+            .where(AIFeedback.analysis_id == analysis.id, AIFeedback.source.in_(("jira_invalid", "jira_resolved")))
+            .order_by(AIFeedback.created_at.desc())
+            .limit(1)
         )
+        if last_answer != source:
+            db.add(
+                AIFeedback(
+                    analysis_id=analysis.id,
+                    test_case_id=defect.test_case_id,
+                    user_id=None,
+                    rating=rating,
+                    source=source,
+                    exported=False,
+                    eval_manifest_checksum=checksum_from_analysis(analysis),
+                )
+            )
 
     # stage-only: router handler commits
     return {

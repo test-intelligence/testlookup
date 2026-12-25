@@ -128,6 +128,9 @@ export default tseslint.config(
       }, {
         selector: 'TemplateElement[value.raw=/(?<![\\w-])(text|bg|border|ring)-(white|black)(?![\\w-])/]',
         message: 'White / black ignore the theme (white is invisible on the light themes, black on the dark ones). Use a token: text-[var(--color-text)], text-[var(--color-btn-primary-text)] on a primary fill, text-[var(--color-text-on-status)] on a solid status fill, bg-[var(--color-bg-hover)] for a sheen; a legitimate knob / scrim / QR zone carries a disable comment with its reason.',
+      }, {
+        selector: "TSAsExpression TSPropertySignature[key.name='detail'] > TSTypeAnnotation TSStringKeyword",
+        message: "A refused request's `detail` is not always text: a 422 sends a list, and showing a list of objects takes the page down. Read it with serverReason(err) from '@/services/apiErrors'.",
       }],
 
       // Allow console in development

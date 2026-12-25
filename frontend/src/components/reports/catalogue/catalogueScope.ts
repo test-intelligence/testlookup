@@ -98,10 +98,12 @@ function fromKey(key: string | null): string[] {
 
 export interface UseCatalogueParamsOptions {
   maxDays?: number
+  /** The project the page is about (a suite's own); default: the active one. */
+  projectId?: string | null
 }
 
 /**
- * `catalogueParams` for the active project and the page's release scope.
+ * `catalogueParams` for the active project (or the page's own) and the page's release scope.
  *
  * Identity-stable while the scope is unchanged: the result is keyed on strings
  * (never on an array or object rebuilt during render), so a section may put it
@@ -112,16 +114,19 @@ export function useCatalogueParams(
   days: number,
   suiteFilter: ScopeValue,
   extra?: CatalogParams,
-  { maxDays }: UseCatalogueParamsOptions = {},
+  { maxDays, projectId: ownProjectId }: UseCatalogueParamsOptions = {},
 ): CatalogParams | null {
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
-  const releaseKey = scopeKey(useReleaseScope())
+  const projectId = ownProjectId ?? activeProjectId
+  // The release picked in the top bar belongs to the active project.
+  const release = useReleaseScope()
+  const releaseKey = scopeKey(projectId === activeProjectId ? release : null)
   const suiteKey = scopeKey(suiteFilter)
   const extraKey = extra === undefined ? null : JSON.stringify(extra)
   return useMemo(() => {
-    const allProjects = activeProjectId === ALL_PROJECTS_ID
+    const allProjects = projectId === ALL_PROJECTS_ID
     return catalogueParams({
-      projectId: allProjects ? null : activeProjectId,
+      projectId: allProjects ? null : projectId,
       allProjects,
       days,
       releaseIds: fromKey(releaseKey),
@@ -129,5 +134,5 @@ export function useCatalogueParams(
       extra: extraKey === null ? undefined : (JSON.parse(extraKey) as CatalogParams),
       maxDays,
     })
-  }, [activeProjectId, days, releaseKey, suiteKey, extraKey, maxDays])
+  }, [projectId, days, releaseKey, suiteKey, extraKey, maxDays])
 }

@@ -1085,7 +1085,9 @@ def _status_badge(status: str | None) -> str:
 
 
 def _fmt_duration(ms) -> str:
-    ms = int(ms or 0)
+    if ms is None:  # still going, or never measured
+        return "—"
+    ms = int(ms)
     if ms >= 60_000:
         return f"{ms / 60_000:.1f}m"
     if ms >= 1000:

@@ -1,15 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { useProjectStore } from '@/store/projectStore'
+import type { Project } from '@/types/projects'
 import AgentStatusPage from './AgentStatusPage'
 
-const { mockProjectState } = vi.hoisted(() => ({
-  mockProjectState: {
-    activeProjectId: 'proj-1',
-    activeProject: { id: 'proj-1', name: 'Project One' },
-  },
-}))
+const selectProject = (id: string) =>
+  act(() => useProjectStore.getState().setActiveProject({ id, name: id } as Project))
+
+beforeEach(() => selectProject('proj-1'))
 
 vi.mock('@/hooks/useAgentRuns', () => ({
   usePipelines: vi.fn(),
@@ -41,12 +41,6 @@ vi.mock('@/hooks/usePermissions', () => ({
   })),
 }))
 
-vi.mock('@/store/projectStore', () => ({
-  ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) =>
-    selector(mockProjectState)),
-}))
-
 vi.mock('react-hot-toast', () => ({
   default: {
     success: vi.fn(),
@@ -57,8 +51,6 @@ vi.mock('react-hot-toast', () => ({
 describe('AgentStatusPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockProjectState.activeProjectId = 'proj-1'
-    mockProjectState.activeProject = { id: 'proj-1', name: 'Project One' }
   })
 
   it('renders the AI report for the selected pipeline run', async () => {
@@ -750,7 +742,7 @@ describe('AgentStatusPage', () => {
       error: undefined,
     }))
 
-    const { rerender } = render(
+    render(
       <MemoryRouter initialEntries={['/agents']}>
         <Routes>
           <Route path="/agents" element={<AgentStatusPage />} />
@@ -765,18 +757,32 @@ describe('AgentStatusPage', () => {
       expect(screen.getAllByText('Executive Summary').length).toBeGreaterThan(0)
     })
 
-    mockProjectState.activeProjectId = 'proj-2'
-    mockProjectState.activeProject = { id: 'proj-2', name: 'Project Two' }
+    selectProject('proj-2')
 
-    rerender(
-      <MemoryRouter initialEntries={['/agents']}>
+    expect(screen.getByText(/Select a pipeline run to see agent stages/i)).toBeInTheDocument()
+  })
+
+  it('the agents of a run stay open when its own project is picked; another project leaves them for the list', async () => {
+    const { useActiveLiveRuns, usePipelineStages, usePipelineTimeline, usePipelines, useRunSummary } = await import('@/hooks/useAgentRuns')
+    const { useRuns } = await import('@/hooks/useRuns')
+    for (const hook of [useActiveLiveRuns, usePipelines, usePipelineStages]) vi.mocked(hook).mockReturnValue({ data: [], isLoading: false } as never)
+    for (const hook of [usePipelineTimeline, useRunSummary]) vi.mocked(hook).mockReturnValue({ data: undefined, isLoading: false } as never)
+    const noRuns = vi.mocked(useRuns).getMockImplementation()
+    onTestFinished(() => { vi.mocked(useRuns).mockImplementation(noRuns as NonNullable<typeof noRuns>) })
+    vi.mocked(useRuns).mockReturnValue({ data: { items: [{ id: 'run-4', project_id: 'proj-1', build_number: '42' }] }, isLoading: false } as never)
+    selectProject('proj-2')
+    render(
+      <MemoryRouter initialEntries={['/agents/run/run-4']}>
         <Routes>
-          <Route path="/agents" element={<AgentStatusPage />} />
+          <Route path="/agents" element={<p>the list</p>} />
+          <Route path="/agents/run/:runId" element={<AgentStatusPage />} />
         </Routes>
       </MemoryRouter>,
     )
-
-    expect(screen.getByText(/Select a pipeline run to see agent stages/i)).toBeInTheDocument()
+    selectProject('proj-1')
+    expect(screen.queryByText('the list')).not.toBeInTheDocument()
+    selectProject('proj-2')
+    expect(screen.getByText('the list')).toBeInTheDocument()
   })
 
   // W23c AGT-11 (deliberate): the header button toggles an in-page section that is NOT rendered — and so reads

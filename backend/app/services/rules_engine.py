@@ -16,6 +16,7 @@ Usage:
 import structlog
 from typing import Any
 
+from app.core.pass_rate import failing_count, no_failure_text
 from app.services.confidence_bands import (
     get_band,
     historical_flakiness_confidence,
@@ -347,7 +348,7 @@ class RulesEngine:
         the LLM-generated summaries for full backward compatibility.
         """
         total = int(run_data.get("total_tests") or 0)
-        failed = int(run_data.get("failed_tests") or 0)
+        failed = failing_count(run_data)
         pass_rate = float(run_data.get("pass_rate") or 0.0)
         build = run_data.get("build_number") or "unknown"
         branch = run_data.get("branch") or "unknown"
@@ -385,9 +386,9 @@ class RulesEngine:
         # ── Layer 1: Executive summary ──────────────────────────────────
         if failed == 0:
             exec_summary = (
-                f"Build {build} on {branch} completed successfully with all "
-                f"{total} tests passing ({pass_rate:.1f}% pass rate). "
-                f"No failures detected across any test suite."
+                f"Build {build} on {branch}: "
+                f"{no_failure_text(total, run_data.get('passed_tests'), run_data.get('skipped_tests'))}, "
+                f"{pass_rate:.1f}% pass rate."
             )
         elif pass_rate >= 90:
             exec_summary = (

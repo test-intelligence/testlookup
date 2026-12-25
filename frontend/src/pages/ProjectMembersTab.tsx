@@ -8,8 +8,10 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { AlertTriangle, KeyRound, ShieldCheck, UserMinus, UserPlus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUsersPage, useProjectMembers } from '@/hooks/useUserManagement'
+import { serverReason } from '@/services/apiErrors'
 import { userManagementService, type ProjectMember, type UserItem, type UserRole } from '@/services/userManagementService'
 import { projectsService } from '@/services/projectsService'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
@@ -55,6 +57,7 @@ function extrasText(extras: readonly string[] | undefined): string {
 
 export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolean; canManageUsers: boolean }) {
   const [projects, setProjects] = useState<Project[]>([])
+  const [projectsError, setProjectsError] = useState<unknown>(null)
   const [selectedProjectId, setSelectedProjectId] = useState<string>('')
   // W27b: Add Member opens under the top row (one form there); a member's Remove and the QA lead reset ask
   // in a strip at their control; the reset's new password is shown once in the Default QA Lead card.
@@ -83,13 +86,15 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
     mutate: mutateMembers,
   } = useProjectMembers(selectedProjectId || null)
   const members = useMemo(() => membersData ?? [], [membersData])
+  const membersUnread = Boolean(membersError) && !membersData
   useEffect(() => {
     if (membersError) toast.error('Could not load project members')
   }, [membersError])
 
-  useEffect(() => {
-    projectsService.list().then(setProjects).catch(() => {})
-  }, [])
+  const loadProjects = () => projectsService.list()
+    .then(list => { setProjects(list); setProjectsError(null) })
+    .catch(setProjectsError)
+  useEffect(() => { void loadProjects() }, [])
 
   // Reset the draft whenever the selected project changes, seeding from the
   // server value. The dropdown lists only QA_LEAD members of the project +
@@ -128,7 +133,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
       setProjects(prev => prev.map(p => p.id === updated.id ? updated : p))
       toast.success('Default QA Lead updated')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to update default QA Lead')
     } finally {
       setSavingDefault(false)
@@ -161,7 +166,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
         toast.error(`Password reset for ${result.email}, but it could not be copied to the clipboard.`)
       }
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to reset password')
     } finally {
       setResettingDefaultLead(false)
@@ -215,7 +220,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
       setEditingExtrasFor(null)
       toast.success('Extra roles updated')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to update extra roles')
     }
   }
@@ -248,7 +253,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
           <option value="">— Pick a project —</option>
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {selectedProjectId && canManageUsers && (
+        {selectedProjectId && canManageUsers && !membersUnread && (
           <button
             onClick={() => addSlot.open('add')}
             className="btn-primary flex items-center gap-1.5"
@@ -274,7 +279,7 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
       {/* Default QA Lead card — admin-only edit, everyone can see the current value.
           Hidden until a project is picked + its members have loaded so the
           dropdown options aren't briefly empty on switch. */}
-      {selectedProjectId && !loading && (
+      {selectedProjectId && !loading && !membersUnread && (
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-card)] p-4">
           <div className="flex items-start gap-3">
             <span className="inline-flex items-center justify-center rounded-md flex-none mt-0.5"
@@ -404,12 +409,16 @@ export function ProjectMembersTab({ isAdmin, canManageUsers }: { isAdmin: boolea
         </div>
       )}
 
-      {!selectedProjectId ? (
+      {!selectedProjectId && projectsError ? (
+        <DataUnavailable error={projectsError} onRetry={() => void loadProjects()} testId="member-projects-unavailable" />
+      ) : !selectedProjectId ? (
         <div className="text-center py-16 text-[var(--color-text-muted)] text-sm">
           Select a project to view and manage its members.
         </div>
       ) : loading ? (
         <div className="flex justify-center py-12"><LoadingSpinner size="lg" /></div>
+      ) : membersUnread ? (
+        <DataUnavailable error={membersError} onRetry={() => void mutateMembers()} testId="members-unavailable" />
       ) : members.length === 0 ? (
         <div className="text-center py-16 text-[var(--color-text-muted)] text-sm">
           No members assigned to <span className="text-[var(--color-text-secondary)]">{selectedProject?.name}</span> yet.
@@ -578,7 +587,7 @@ function AddProjectMemberModal({ projectId, projectName, memberUserIds, isAdmin 
       toast.success('Member added successfully')
       onAdded(member)
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to add member')
     } finally {
       setSaving(false)

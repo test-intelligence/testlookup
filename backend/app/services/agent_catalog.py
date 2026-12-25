@@ -47,6 +47,20 @@ CATALOG_SCHEMA_MODULES = (
     "app.services.decision_report_service",
 )
 
+#: Registry output labels whose model has another name: the contract the agent
+#: validates its own answer with. The catalog publishes it and the reviewer
+#: checks a step's output against it.
+_OUTPUT_CONTRACTS = {
+    "AnomalyAgentOutput": "AnomalyDetectionAgentOutput",
+    "DecisionReportVerificationV1": "DecisionReportCriticAgentOutput",
+    "FailureClusterOutput": "ClusterAgentOutput",
+    "FlakySentinelOutput": "FlakySentinelAgentOutput",
+    "RegressionWatchmanOutput": "RegressionWatchmanAgentOutput",
+    "ReleaseRiskOutput": "ReleaseRiskAgentOutput",
+    "TestHealthOutput": "TestHealthAgentOutput",
+    "TriageOutput": "DefectTriageAgentOutput",
+}
+
 #: ``agent.<stage>.v<version>`` -- validated for a clear error; route ORDER, not
 #: this pattern, is what keeps ``/agents/{agent_id}`` off the literal routes.
 AGENT_ID_PATTERN = re.compile(r"^agent\.[a-z_]+\.v\d+$")
@@ -143,6 +157,7 @@ def _model_name(schema: str) -> tuple[str, bool]:
 def resolve_schema_model(schema: str) -> Optional[type[BaseModel]]:
     """The Pydantic model behind a registry schema name, or None for a bare label."""
     name, _ = _model_name(schema)
+    name = _OUTPUT_CONTRACTS.get(name, name)
     for module_name in CATALOG_SCHEMA_MODULES:
         candidate = getattr(importlib.import_module(module_name), name, None)
         if isinstance(candidate, type) and issubclass(candidate, BaseModel):

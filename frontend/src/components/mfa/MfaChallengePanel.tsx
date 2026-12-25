@@ -3,7 +3,7 @@ import { Clock, Loader2, LogIn, ShieldCheck } from 'lucide-react'
 import { useNow } from '@/hooks/useNow'
 import { verifyMfaChallenge } from '@/hooks/useMfaStatus'
 import type { MfaChallengeResponse, TokenResponse } from '@/types/mfa'
-import { describeMfaError, formatRetryAfter, type MfaErrorInfo } from '@/utils/mfaErrors'
+import { describeMfaError, type MfaErrorInfo } from '@/utils/mfaErrors'
 import MfaCodeField, { type MfaFactorMode } from './MfaCodeField'
 
 interface Props {
@@ -145,9 +145,6 @@ export default function MfaChallengePanel({
           className="rounded border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg-soft)] px-3 py-2 text-xs text-[var(--status-failed)]"
         >
           {error.message}
-          {error.kind === 'locked_out' && error.retryAfterSeconds !== undefined && (
-            <> Try again in about {formatRetryAfter(error.retryAfterSeconds)}.</>
-          )}
         </p>
       )}
 

@@ -18,6 +18,7 @@ import { useNow } from '@/hooks/useNow'
 import { useActivityFeed } from '@/hooks/useActivityFeed'
 import { useProjectCompliancePacks } from '@/hooks/useProjectCompliancePacks'
 import type { ActivityEvent, ActivityQuery } from '@/services/activityService'
+import { serverReason } from '@/services/apiErrors'
 import {
   compliancePackService,
   packSizeText,
@@ -249,7 +250,7 @@ async function downloadPack(pack: ProjectCompliancePack) {
   try {
     await compliancePackService.download(pack.id, packFilename(pack))
   } catch (err) {
-    toast.error(`Download failed: ${(err as Error).message}`)
+    toast.error(`Download failed: ${serverReason(err) ?? (err as Error).message}`)
   }
 }
 

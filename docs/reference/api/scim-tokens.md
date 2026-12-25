@@ -10,7 +10,7 @@ List Scim Tokens
 
 List all SCIM tokens (ADMIN only).
 
-Source: [backend/app/routers/scim.py:1129](../../../backend/app/routers/scim.py#L1129).
+Source: [backend/app/routers/scim.py:1142](../../../backend/app/routers/scim.py#L1142).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
@@ -85,7 +85,7 @@ Create Token
 
 Create a new SCIM bearer token (ADMIN only). The raw token is shown once.
 
-Source: [backend/app/routers/scim.py:1141](../../../backend/app/routers/scim.py#L1141).
+Source: [backend/app/routers/scim.py:1154](../../../backend/app/routers/scim.py#L1154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 
@@ -93,6 +93,12 @@ Declared Python handler arguments (includes exact role/guard options):
 
 ```python
 payload: SCIMTokenCreate, request: Request, current_user: User=Depends(require_role(UserRole.ADMIN)), db: AsyncSession=Depends(get_db)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='SSO configuration not found')
 ```
 
 ### Declared wire contract
@@ -166,7 +172,7 @@ Revoke Scim Token
 
 Revoke a SCIM token (ADMIN only).
 
-Source: [backend/app/routers/scim.py:1186](../../../backend/app/routers/scim.py#L1186).
+Source: [backend/app/routers/scim.py:1201](../../../backend/app/routers/scim.py#L1201).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `identity_plane_by_a_person`, `require_role.<locals>._check`.
 

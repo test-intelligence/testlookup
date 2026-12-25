@@ -265,6 +265,23 @@ async def test_a_failure_that_proves_no_request_releases_the_reservation(ledger,
     assert ledger.meter[-1] is False
 
 
+def _gates_and_provider_failures():
+    from app.services.llm_circuit_breaker import CircuitBreakerOpen, scope_for
+    from app.services.llm_cluster_semaphore import LLMSlotLost, LLMSlotTimeout
+    from app.services.llm_factory import PipelineBudgetExceeded
+    from app.services.llm_policy_service import LLMPolicyViolation
+
+    refused = [CircuitBreakerOpen(scope_for("ollama", None), 30), CostCapExceeded("over"), LLMPolicyViolation("no"),
+               LLMSlotTimeout("busy"), PipelineBudgetExceeded("spent")]
+    sent = [TimeoutError(), ValueError("bad answer"), RuntimeError("500"), LLMSlotLost("stopped in flight")]
+    return [(exc, True) for exc in refused] + [(exc, False) for exc in sent]
+
+
+@pytest.mark.parametrize("exc, refused", _gates_and_provider_failures(), ids=lambda v: type(v).__name__)
+def test_only_the_apps_own_gates_say_a_call_was_never_made(exc, refused):
+    assert cost.refused_before_send(exc) is refused
+
+
 # ── QA-B45-R2-1: a client that retries INSIDE the call ──────────────────────
 
 

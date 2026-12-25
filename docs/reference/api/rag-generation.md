@@ -494,6 +494,12 @@ Declared Python handler arguments (includes exact role/guard options):
 batch_id: uuid.UUID, db: AsyncSession=Depends(get_db), _: User=Depends(require_generation_batch_access())
 ```
 
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=404, detail=report['error'])
+```
+
 ### Declared wire contract
 
 References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
@@ -560,7 +566,7 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
-await run_eval_for_batch(db, batch_id)
+report
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.

@@ -6,7 +6,10 @@ executive summary were printed with nothing to say a model wrote them; the
 """
 from __future__ import annotations
 
+import ast
+import importlib
 import inspect
+from collections import Counter
 from types import SimpleNamespace
 
 import pytest
@@ -76,14 +79,14 @@ def test_the_pdf_renders_with_the_notice() -> None:
     assert 'getattr(report, "ai_notice", "")' in source
 
 
-@pytest.mark.parametrize("module_name", ["app.routers.shared_reports", "app.routers.reports"])
+@pytest.mark.parametrize("module_name", [
+    "app.routers.shared_reports", "app.routers.reports", "app.services.evidence_bundle_service"])
 def test_every_place_that_sets_the_banner_sets_the_notice(module_name: str) -> None:
-    import importlib
-
     source = inspect.getsource(importlib.import_module(module_name))
-    banners = source.count('report.draft_watermark = decision.watermark or ""')
-    assert banners >= 1
-    assert source.count("report.ai_notice = ai_provenance_notice(decision)") == banners
+    assigned = Counter(
+        node.attr for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store))
+    assert assigned["draft_watermark"] == assigned["ai_notice"] >= 1
 
 
 def test_the_wording_names_the_model_and_the_review() -> None:

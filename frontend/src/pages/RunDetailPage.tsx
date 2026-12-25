@@ -44,6 +44,7 @@ import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import { deepInvestigationAvailability, isLLMAvailable, useAIConfig } from '@/hooks/useAIConfig'
 import { askAboutRunHref } from '@/components/chat/chatContent'
 import RunTimingFigures from '@/components/runs/RunTimingFigures'
+import { serverReason } from '@/services/apiErrors'
 import { runsService } from '@/services/runsService'
 import agentService from '@/services/agentService'
 import WorkflowPicker from '@/components/agents/WorkflowPicker'
@@ -214,9 +215,8 @@ export default function RunDetailPage() {
     setPage(urlPage)
   }
 
-  useProjectChangeRedirect('/runs', Boolean(runId))
-
   const { data: run, error: runError } = useRun(runId)
+  useProjectChangeRedirect('/runs', Boolean(runId), run?.project_id)
   // D-0023: the server answers a run that does not exist and a run in a project the user is not a member of with
   // the same 404 (no existence oracle). Such a run opens as Run not found: no tabs, no actions.
   // D-86 (2026-11-21): a 400 is a link that names the test runner's own id (`ci-build-42`), which the
@@ -293,7 +293,7 @@ export default function RunDetailPage() {
       setTab('analysis')
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to trigger deep investigation'
       toast.error(detail)

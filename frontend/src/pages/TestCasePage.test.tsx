@@ -1,27 +1,21 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useProjectStore } from '@/store/projectStore'
+import type { Project } from '@/types/projects'
 import TestCasePage from './TestCasePage'
 
-const { mockProjectState } = vi.hoisted(() => ({
-  mockProjectState: {
-    activeProjectId: 'proj-1',
-    activeProject: { id: 'proj-1', name: 'Project One' },
-  },
-}))
+const selectProject = (id: string) =>
+  act(() => useProjectStore.getState().setActiveProject({ id, name: id } as Project))
+
+beforeEach(() => selectProject('proj-1'))
 
 vi.mock('@/hooks/useRuns', () => ({
   useTestCase: vi.fn(),
   useTestSteps: vi.fn(() => ({ data: undefined, isLoading: false })),
   useTestCaseHistory: vi.fn(() => ({ data: undefined, isLoading: false })),
   useTestStepFlips: vi.fn(() => ({ data: undefined, isLoading: false })),
-}))
-
-vi.mock('@/store/projectStore', () => ({
-  ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) =>
-    selector(mockProjectState)),
 }))
 
 vi.mock('@/components/ai/AIAnalysisPanel', () => ({
@@ -93,21 +87,11 @@ describe('TestCasePage — the page template (P4)', () => {
 
   it('returns to the runs list when the project changes', async () => {
     await mockCase(TEST_CASE)
-    const { rerender } = renderPage()
+    renderPage()
 
     expect(await screen.findByRole('heading', { name: /Login should work/i })).toBeInTheDocument()
 
-    mockProjectState.activeProjectId = 'proj-2'
-    mockProjectState.activeProject = { id: 'proj-2', name: 'Project Two' }
-
-    rerender(
-      <MemoryRouter initialEntries={['/runs/run-12345678/tests/test-1']}>
-        <Routes>
-          <Route path="/runs" element={<div>Runs List</div>} />
-          <Route path="/runs/:runId/tests/:testId" element={<TestCasePage />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    selectProject('proj-2')
 
     expect(await screen.findByText(/Runs List/i)).toBeInTheDocument()
   })

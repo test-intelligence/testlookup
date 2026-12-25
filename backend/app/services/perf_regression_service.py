@@ -300,9 +300,16 @@ async def refresh_baselines() -> dict[str, int]:
         )
         if cursor is not None:
             stmt = stmt.where(TestCase.created_at > cursor)
-        stmt = stmt.order_by(TestCase.created_at.asc()).limit(_REFRESH_BATCH_SIZE)
-
-        rows = list((await db.execute(stmt)).all())
+        rows = list((
+            await db.execute(stmt.order_by(TestCase.created_at.asc()).limit(_REFRESH_BATCH_SIZE))
+        ).all())
+        if len(rows) == _REFRESH_BATCH_SIZE:
+            # The rows of one run share ``created_at``. A batch that ends inside
+            # a run would leave the watermark on that moment, and ``created_at >
+            # cursor`` never comes back for the rest: take its last moment whole.
+            last = rows[-1].created_at
+            rows = [row for row in rows if row.created_at != last]
+            rows += (await db.execute(stmt.where(TestCase.created_at == last))).all()
 
         # Rows the on-ingest evaluation already fed (EXEC-05). They are swept
         # past -- the watermark still advances over them -- but never fed a

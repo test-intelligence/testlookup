@@ -43,7 +43,7 @@ from app.models.schemas import (
     SummaryModes,
 )
 from app.models.constants import DIMENSION_METADATA
-from app.services.criticality_service import score_cluster
+from app.services.criticality_service import diagnosis_confidence, score_cluster
 from app.services.run_diff_service import get_baseline_diff
 from app.services.decision_report_service import load_decision_report
 from app.services.cluster_snapshot import is_current_snapshot
@@ -599,7 +599,7 @@ def _serialize_persisted_candidate(c) -> dict:
         "label": c.title or c.cluster_id,
         "severity_hint": c.severity or "HIGH",
         "failure_category": c.failure_category or "UNKNOWN",
-        "confidence": int(c.composite_score * 100) if c.composite_score else 0,
+        "confidence": diagnosis_confidence(c.criticality_scores),
         "recommended_actions": [],
         "status": c.status,
         "duplicate_detected": c.is_duplicate,
@@ -718,7 +718,7 @@ async def _build_and_persist_defect_candidates(
                         "label": candidate.get("title", cluster.get("label", "")),
                         "severity_hint": candidate.get("severity", "HIGH"),
                         "failure_category": candidate.get("failure_category", "UNKNOWN"),
-                        "confidence": int((candidate.get("composite_score") or 0) * 100),
+                        "confidence": diagnosis_confidence(candidate.get("criticality_scores")),
                         "recommended_actions": [],
                         "status": "pending",
                         "duplicate_detected": candidate.get("duplicate_detected", False),
@@ -849,16 +849,22 @@ async def get_run_mode_summary(
     For developer/manager modes: checks mode_variants cache in MongoDB.
     If not cached, assembles context from stored layers and renders on-demand, then caches.
 
-    Falls back to a deterministic summary from PostgreSQL when MongoDB has no document.
+    Falls back to a deterministic summary from PostgreSQL when MongoDB has no document
+    or cannot be read.
     """
     valid_modes = {"developer", "manager", "executive"}
     if mode not in valid_modes:
         mode = "executive"
 
-    # Try MongoDB first
-    summary_doc = await mongo_db[Collections.RUN_SUMMARIES].find_one(
-        {"test_run_id": str(run_id)}
-    )
+    # Try MongoDB first. The fallback below needs PostgreSQL only, so a document
+    # store that is down costs the written summary and not the whole answer.
+    summary_doc = None
+    try:
+        summary_doc = await mongo_db[Collections.RUN_SUMMARIES].find_one(
+            {"test_run_id": str(run_id)}
+        )
+    except Exception as exc:  # noqa: BLE001 - as in get_run_intelligence
+        logger.warning("Failed to fetch summary from MongoDB: %s", exc)
 
     if summary_doc:
         summary_doc.pop("_id", None)
@@ -1018,6 +1024,7 @@ async def _generate_and_cache_mode_variant(
                     "branch": run.branch or "unknown",
                     "total_tests": run.total_tests or 0,
                     "failed_tests": run.failed_tests or 0,
+                    "broken_tests": run.broken_tests or 0,
                     "pass_rate": run.pass_rate or 0.0,
                 }
         except Exception as exc:

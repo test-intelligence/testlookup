@@ -428,6 +428,8 @@ type Session struct {
 	buffer []liveEvent
 
 	stopCh chan struct{}
+	closeOnce    sync.Once
+	closeErr     error
 	wg     sync.WaitGroup
 
 	statSent   atomic.Int64
@@ -494,7 +496,14 @@ func (s *Session) Stats() (sent, failed int64) {
 
 // Close flushes remaining events, stops the background flusher, and closes
 // the session on the server. Always call Close (or defer it) after recording.
+// Calling it again does nothing and returns the first call's result, so an
+// explicit Close and a deferred one can be used together.
 func (s *Session) Close(ctx context.Context) error {
+	s.closeOnce.Do(func() { s.closeErr = s.close(ctx) })
+	return s.closeErr
+}
+
+func (s *Session) close(ctx context.Context) error {
 	// Signal background flusher to stop and wait for it
 	close(s.stopCh)
 	s.wg.Wait()
@@ -514,9 +523,6 @@ func (s *Session) Close(ctx context.Context) error {
 		s.postBatch(ctx, remaining[:n])
 		remaining = remaining[n:]
 	}
-
-	sent, failed := s.Stats()
-	_ = fmt.Sprintf("testlookup: session %s closed: sent=%d failed=%d", s.SessionID[:8], sent, failed)
 
 	return s.reporter.CloseSession(ctx, s.SessionID)
 }

@@ -32,12 +32,33 @@ This module only fixes the denominator's treatment of skips.
 
 from __future__ import annotations
 
-__all__ = ["canonical_pass_rate", "executed_count"]
+from collections.abc import Mapping
+from typing import Any
+
+__all__ = ["canonical_pass_rate", "executed_count", "failing_count", "no_failure_text"]
 
 
 def executed_count(passed: int, failed: int, broken: int) -> int:
     """Tests that actually ran. Skipped is excluded by construction."""
     return int(passed) + int(failed) + int(broken)
+
+
+def failing_count(counts: Mapping[str, Any]) -> int:
+    """Tests of a run that did not pass: FAILED and BROKEN together.
+
+    ``counts`` uses the column names of ``TestRun``. A broken test stopped on an
+    error outside its own checks, so it is failing too. Read alone,
+    ``failed_tests`` calls a run whose tests all broke a run without failures.
+    """
+    return int(counts.get("failed_tests") or 0) + int(counts.get("broken_tests") or 0)
+
+
+def no_failure_text(total: int, passed: Any = None, skipped: Any = None) -> str:
+    """What a run without a failing test may say: "all passed" only when every test passed."""
+    if passed is None or int(passed) >= total:
+        return f"All {total} tests passed"
+    parts = [f"{int(passed)} passed"] + ([f"{int(skipped)} skipped"] if skipped is not None else [])
+    return f"No failures among {total} tests ({', '.join(parts)})"
 
 
 def canonical_pass_rate(

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import PageHeader from '@/components/ui/PageHeader'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
@@ -38,7 +39,8 @@ import PromotionAction from '@/components/testManagement/PromotionAction'
 import TransitionReasonDialog from '@/components/testManagement/TransitionReasonDialog'
 import { useTableSort } from '@/hooks/useTableSort'
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
-import { useProjectStore } from '@/store/projectStore'
+import { serverReason } from '@/services/apiErrors'
+import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useAuthStore } from '@/store/authStore'
 import { appMutate } from '@/utils/swrCacheMutate'
 import { testCaseEditingService } from '@/services/testCaseEditingService'
@@ -57,6 +59,7 @@ import { deriveTestManagementTotals } from '@/utils/testManagementTotals'
 import { latestResultPath, runHistoryPath } from '@/utils/testManagementCase'
 import KnowledgeGenerationTab from '@/pages/test-management/KnowledgeGenerationTab'
 import AIGenerateModal from '@/pages/test-management/AIGenerateModal'
+import { followAiTask, useAiTasks, type FollowAiTask } from '@/pages/test-management/aiTasks'
 import ApprovalsTab from '@/pages/test-management/ApprovalsTab'
 import AuditTab from '@/pages/test-management/AuditTab'
 import DuplicatesTab from '@/pages/test-management/DuplicatesTab'
@@ -82,7 +85,7 @@ import BulkActionBar from '@/pages/test-management/BulkActionBar'
 import { isSelectable, pruneSelection } from '@/pages/test-management/bulkActionModel'
 import CaseHistoryPanel from '@/pages/test-management/CaseHistoryPanel'
 import { PlanItemVersionCell, PlanItemVersionSteps } from '@/pages/test-management/PlanItemVersion'
-import { STATUS_COLORS, PRIORITY_COLORS, fmtDate, fmtDateTime } from '@/pages/test-management/format'
+import { STATUS_COLORS, PRIORITY_COLORS, fmtDate, fmtDateTime, fmtPlannedDay } from '@/pages/test-management/format'
 import { ModalWrap, QualityScore, StatusPill } from '@/pages/test-management/tmUi'
 import { TM_TAB_IDS, tabAlias, type TmTab } from '@/pages/test-management/tabs'
 import {
@@ -191,12 +194,13 @@ function CreateCaseModal({ projectId, onClose, onCreated, slot }: CreateCaseModa
         title: title.trim(),
         test_type: testType,
         priority,
-        assignee_id: assigneeId || undefined,
+        // Only who the list offers: the person picked may belong to the project that was left.
+        assignee_id: assignees.find(a => a.id === assigneeId)?.id,
         feature_area: featureArea || undefined,
         suite_name: suiteName || undefined,
         objective: objective || undefined,
         preconditions: preconditions || undefined,
-        steps: steps.filter(s => s.action.trim()),
+        steps: steps.filter(s => s.action.trim()).map((s, i) => ({ ...s, step_number: i + 1 })),
         expected_result: expectedResult || undefined,
         test_data: testData || undefined,
         estimated_duration_minutes: estimatedDuration ? Math.max(1, Math.round(Number(estimatedDuration))) : undefined,
@@ -434,7 +438,7 @@ function CaseDetailPanel({
 }: CaseDetailPanelProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('details')
   const [runningAiReview, setRunningAiReview] = useState(false)
-  const [aiResult, setAiResult] = useState<AIReviewResult | null>(caseItem.ai_review_notes ?? null)
+  const [aiResult, setAiResult] = useState<AIReviewResult | null>(caseItem.ai_review_notes?.error ? null : caseItem.ai_review_notes ?? null)
   const [requestingReview, setRequestingReview] = useState(false)
   // An automation row has no catalog record yet: lifecycle, history, reviews,
   // comments and AI review all need one, so its panel is Details + Promote.
@@ -464,9 +468,9 @@ function CaseDetailPanel({
     })
   }
 
-  const { data: history, isLoading: histLoading, mutate: mutateHistory } = useTestCaseHistory(activeTab === 'history' ? caseItem.id : undefined)
-  const { data: reviews, isLoading: revLoading, mutate: mutateReviews } = useTestCaseReviews(activeTab === 'reviews' ? caseItem.id : undefined)
-  const { data: comments, isLoading: commLoading, mutate: mutateComments } = useTestCaseComments(
+  const { data: history, error: histError, isLoading: histLoading, mutate: mutateHistory } = useTestCaseHistory(activeTab === 'history' ? caseItem.id : undefined)
+  const { data: reviews, error: revError, isLoading: revLoading, mutate: mutateReviews } = useTestCaseReviews(activeTab === 'reviews' ? caseItem.id : undefined)
+  const { data: comments, error: commError, isLoading: commLoading, mutate: mutateComments } = useTestCaseComments(
     activeTab === 'comments' ? caseItem.id : undefined
   )
 
@@ -487,6 +491,8 @@ function CaseDetailPanel({
     setRunningAiReview(true)
     try {
       const result = await testManagementService.aiReview(caseItem.id)
+      // A review that failed on the server is answered 200, with `error` and a score of 0.
+      if (result.error) throw new Error(result.error)
       setAiResult(result)
       onRefresh()
       toast.success('AI review complete')
@@ -764,7 +770,9 @@ function CaseDetailPanel({
           )}
 
           {/* History tab (W28 TCM-04): what changed per version, compare with current, restore. */}
-          {activeTab === 'history' && (
+          {activeTab === 'history' && (histError && !history ? (
+            <DataUnavailable error={histError} onRetry={() => { void mutateHistory() }} />
+          ) : (
             <CaseHistoryPanel
               caseItem={caseItem}
               versions={history}
@@ -780,11 +788,12 @@ function CaseDetailPanel({
                 void mutateHistory()
               }}
             />
-          )}
+          ))}
 
           {/* Reviews tab */}
           {activeTab === 'reviews' && (
             revLoading ? <div className="flex justify-center py-12"><LoadingSpinner /></div> :
+            revError && !reviews ? <DataUnavailable error={revError} onRetry={() => { void mutateReviews() }} /> :
             !reviews || reviews.length === 0 ? (
               <EmptyState icon={<Shield className="h-8 w-8" />} title="No reviews" description="Request a review to get feedback on this test case" />
             ) : (
@@ -795,7 +804,7 @@ function CaseDetailPanel({
                       <StatusPill status={r.status} map={STATUS_COLORS} />
                       <span className="text-xs text-[var(--color-text-muted)]">{fmtDateTime(r.created_at)}</span>
                     </div>
-                    {r.ai_review_completed && r.ai_quality_score != null && (
+                    {r.ai_review_completed && r.ai_quality_score != null && !r.ai_review_notes?.error && (
                       <div className="flex items-center gap-2">
                         <Sparkles className="h-3.5 w-3.5 text-[var(--color-purple)]" />
                         <span className="text-xs text-[var(--color-text-muted)]">AI Score:</span>
@@ -815,6 +824,7 @@ function CaseDetailPanel({
           {activeTab === 'comments' && (
             <div className="space-y-4">
               {commLoading ? <div className="flex justify-center py-8"><LoadingSpinner /></div> :
+               commError && !comments ? <DataUnavailable error={commError} onRetry={() => { void mutateComments() }} /> :
                !comments || comments.length === 0 ? (
                 <EmptyState icon={<MessageSquare className="h-8 w-8" />} title="No comments yet" description="Start a discussion about this test case" />
                ) : (
@@ -1005,6 +1015,25 @@ function CreatePlanModal({ projectId, onClose, onCreated }: CreatePlanModalProps
   )
 }
 
+// ─── What belongs to one project ──────────────────────────────────────────────
+
+/** A list's page number. It belongs to its project: another project starts at its first page. */
+function useProjectPage(projectId: string | null): [number, (page: number) => void] {
+  const [paging, setPaging] = useState({ projectId, page: 1 })
+  const setPage = useCallback((page: number) => setPaging({ projectId, page }), [projectId])
+  return [paging.projectId === projectId ? paging.page : 1, setPage]
+}
+
+/** Runs inside the switch to a single project: an effect after it would undo the navigation of a search result. */
+function useProjectSwitch(onSwitch: (projectId: string) => void) {
+  useEffect(
+    () => useProjectStore.subscribe(({ activeProjectId: next }, before) => {
+      if (next && next !== ALL_PROJECTS_ID && next !== before.activeProjectId) onSwitch(next)
+    }),
+    [onSwitch],
+  )
+}
+
 // ─── Tab: Test Cases ──────────────────────────────────────────────────────────
 
 /** = the server's `AUTOMATION_ROWS_EXCLUDED_TEXT` (W13 TCL-01): the note under the filter bar. */
@@ -1013,6 +1042,8 @@ const AUTOMATION_ROWS_EXCLUDED_TEXT = 'Authored cases only: automation-ingested 
 interface TestCasesTabProps {
   projectId: string | null
   lifecycleV2: boolean
+  /** The page's: a generation is followed on every tab, until the page is left. */
+  followAiTask: FollowAiTask
   /**
    * W13 TCL-06: the `test_case_requirement_traceability` flag, read ONCE by the
    * page. Default off, so a test rendering the tab directly sees none of it.
@@ -1024,7 +1055,7 @@ interface TestCasesTabProps {
 const SEARCH_PLACEHOLDER = 'Search by title, tags or ID…'
 const SEARCH_PLACEHOLDER_REQUIREMENTS = 'Search by title, tags, ID or requirement…'
 
-export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability = false }: TestCasesTabProps) {
+export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGeneration, requirementTraceability = false }: TestCasesTabProps) {
   // ── Filter state (W13 TCL-01) ───────────────────────────────────────
   // Every filter lives in the URL (`caseFilterState.ts`: `status`, `priority`,
   // `type`, `owner`, `automation`, `cases_suite`, `q`, `ai`, `requirement`),
@@ -1032,7 +1063,7 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
   // are kept. Unknown values are dropped on read, so they are never sent; a
   // reload restores the exact list. Any change resets the page to 1 (and the
   // bulk selection, whose scope key is built from this state).
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useProjectPage(projectId)
   const [searchParams, setSearchParams] = useSearchParams()
   const routeState: unknown = useLocation().state
   const filters = useMemo(() => readCaseFilters(searchParams), [searchParams])
@@ -1043,7 +1074,7 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
     setPage(1)
     setSearchText(next.q)
     setSearchParams((prev) => writeCaseFilters(prev, next), { replace: true, state: routeState })
-  }, [routeState, setSearchParams])
+  }, [routeState, setPage, setSearchParams])
   const onSearchChange = useCallback((text: string) => {
     setPage(1)
     setSearchText(text)
@@ -1051,7 +1082,7 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
       (prev) => writeCaseFilters(prev, { ...readCaseFilters(prev), q: text }),
       { replace: true, state: routeState },
     )
-  }, [routeState, setSearchParams])
+  }, [routeState, setPage, setSearchParams])
   // W13 TCL-06: a requirement key (a link in a case, a gap in Insights) filters
   // the list by it alone on top of the other filters (the note line's chip).
   const filterByRequirement = useCallback(
@@ -1247,6 +1278,10 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
     paneSlot.close()
     action()
   }, [paneSlot])
+  // The open case leaves with its project; a linked case stays when it is the new project's own.
+  useProjectSwitch(useCallback((next: string) => {
+    if (activeCase && activeCase.project_id !== next) leaveCase(closeCase)()
+  }, [activeCase, closeCase, leaveCase]))
   // A case named by id (an Insights row: the review queue, a Strategy gaps
   // list): through the pane's slot, then `?case=` — the row on this page, else
   // the case fetched by id (`needsCaseFetch` below).
@@ -1610,12 +1645,15 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
           projectId={projectId}
           slot={topSlot}
           onClose={() => closeTop('ai')}
+          followAiTask={followGeneration}
+          onGenerated={handleRefresh}
         />
       )}
       {/* W13 TCL-04: Import (a dry run first, every case a Draft), in the
           same slot; after an apply both reads refresh (the cases and health). */}
       {topSlot.openKey === 'import' && projectId && (
         <ImportCasesSection
+          key={`import-${projectId}`}
           projectId={projectId}
           slot={topSlot}
           onClose={() => closeTop('import')}
@@ -1760,7 +1798,7 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
         </>}
       />
 
-      <EvidenceGapLists projectId={projectId} />
+      <EvidenceGapLists key={`gaps-${projectId ?? ALL_PROJECTS_ID}`} projectId={projectId} />
     </div>
   )
 }
@@ -2308,7 +2346,7 @@ function LastRunCell({ status, at }: { status: string | undefined; at: string | 
   if (isPass) {
     return <span className="text-xs" style={{ color: 'var(--status-passed)' }}>PASS · {ageLabel}</span>
   }
-  return <span className="text-xs text-[var(--color-text-muted)]">{ageLabel} ago</span>
+  return <span className="text-xs text-[var(--color-text-muted)]">{m < 1 ? ageLabel : `${ageLabel} ago`}</span>
 }
 
 function CasesTableFooter({ shown, total, pages, page, onPage, bulkHint = null }: {
@@ -2388,7 +2426,7 @@ interface PlanItemsViewProps {
 }
 
 function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }: PlanItemsViewProps) {
-  const { data: items, isLoading, mutate } = usePlanItems(planId)
+  const { data: items, error, isLoading, mutate } = usePlanItems(planId)
   const [executing, setExecuting] = useState<string | null>(null)
   const [showLinkSuite, setShowLinkSuite] = useState(false)
   // W28 TCM-05: one item's old steps open at a time, in a row under it.
@@ -2443,7 +2481,9 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
           onLinked={() => { mutate(); onMutate(); setShowLinkSuite(false) }}
         />
       )}
-      {(!items || items.length === 0) ? (
+      {error && !items ? (
+        <DataUnavailable error={error} onRetry={() => { void mutate() }} />
+      ) : (!items || items.length === 0) ? (
         <p className="text-sm text-[var(--color-text-muted)] text-center py-4">No test cases in this plan yet. Link a suite or add test cases.</p>
       ) : (
     <div className="overflow-x-auto">
@@ -2582,13 +2622,19 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
         return
       }
       let added = 0
+      let refused = 0
       for (const tc of toLink) {
         try {
           await testManagementService.addPlanItem(planId, { test_case_id: tc.id })
           added++
-        } catch {
-          // skip duplicates
+        } catch (err: unknown) {
+          // 409: the plan has this case already.
+          if ((err as { response?: { status?: number } })?.response?.status !== 409) refused++
         }
+      }
+      if (refused > 0) {
+        toast.error(`${refused} test case${refused !== 1 ? 's' : ''} could not be added to the plan. Link the suite again to add what is missing.`)
+        if (added === 0) return
       }
       toast.success(`Linked ${added} test case${added !== 1 ? 's' : ''} from "${selectedSuite}"${leftOut > 0 ? ` · ${leftOut} not Approved or Active left out` : ''}`)
       onLinked()
@@ -2656,33 +2702,17 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
 
 interface TestPlansTabProps { projectId: string | null }
 
-/**
- * D-58: how often, and for how long, an AI plan task is followed. The worst case is two 300 s attempts and the
- * 30 s retry wait, plus the wait behind pipelines on the shared queue, so the follow lasts 15 min; after that the
- * page says the plan is still being built, never that it failed. A few failed status reads in a row are
- * tolerated before the follow gives up.
- */
-const AI_PLAN_POLL_MS = 3000
-const AI_PLAN_POLL_LIMIT_MS = 15 * 60 * 1000
-const AI_PLAN_STATUS_TRIES = 3
 const AI_PLAN_STILL_BUILDING = 'The test plan is still being built. Refresh the list in a moment.'
 const AI_PLAN_FAILED = 'The plan could not be built. Try again later.'
 
-/** Resolves after `ms`, or at once when `signal` aborts. */
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
-  })
-
 function TestPlansTab({ projectId }: TestPlansTabProps) {
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useProjectPage(projectId)
   const [showCreate, setShowCreate] = useState(false)
   const [expandedPlan, setExpandedPlan] = useState<string | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
   const [downloadingPlan, setDownloadingPlan] = useState<{ id: string; format: 'word' | 'pdf' } | null>(null)
 
-  const { data, isLoading, mutate } = useTestPlans({ page, size: 10 })
+  const { data, error, isLoading, mutate } = useTestPlans({ page, size: 10 })
   // D-57: the API's plan floors (`test_management_plans.py`): writes TESTER,
   // the AI plan QA_ENGINEER. A control a role cannot use is not offered.
   const { hasRole } = usePermissions()
@@ -2700,35 +2730,17 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
   const followAiPlanTask = async (taskId: string, signal: AbortSignal) => {
     const toastId = `ai-plan-${taskId}`
     toast.loading('AI is building the test plan…', { id: toastId })
-    const deadline = Date.now() + AI_PLAN_POLL_LIMIT_MS
-    let failedReads = 0
-    while (Date.now() < deadline) {
-      await pause(AI_PLAN_POLL_MS, signal)
-      if (signal.aborted) break
-      let task: { status: string; error?: string | null }
-      try {
-        task = await testManagementService.aiTaskStatus(taskId)
-      } catch {
-        if (signal.aborted) break
-        failedReads += 1
-        if (failedReads < AI_PLAN_STATUS_TRIES) continue
-        toast.error('Could not check on the test plan. Refresh the list in a moment.', { id: toastId })
-        return
-      }
-      if (signal.aborted) break
-      failedReads = 0
-      if (task.status === 'success') {
-        toast.success('AI built the test plan.', { id: toastId })
-        void mutate()
-        return
-      }
-      if (task.status === 'failure') {
-        // The server passes on only the task's own plain sentence; anything else arrives without text.
-        toast.error(task.error || AI_PLAN_FAILED, { id: toastId })
-        return
-      }
+    const end = await followAiTask(taskId, signal)
+    if (end.status === 'success') {
+      toast.success('AI built the test plan.', { id: toastId })
+      void mutate()
+    } else if (end.status === 'failure') {
+      toast.error(end.error || AI_PLAN_FAILED, { id: toastId })
+    } else if (end.status === 'unread') {
+      toast.error('Could not check on the test plan. Refresh the list in a moment.', { id: toastId })
+    } else {
+      toast(AI_PLAN_STILL_BUILDING, { id: toastId })
     }
-    toast(AI_PLAN_STILL_BUILDING, { id: toastId })
   }
 
   const handleAiCreatePlan = async () => {
@@ -2815,6 +2827,8 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
 
         {isLoading ? (
           <div className="flex items-center justify-center h-48"><LoadingSpinner size="lg" /></div>
+        ) : error && !data ? (
+          <DataUnavailable error={error} onRetry={() => { void mutate() }} />
         ) : plans.length === 0 ? (
           <EmptyState
             icon={<BookOpen className="h-10 w-10" />}
@@ -2891,8 +2905,8 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                     </div>
                     <div className="flex items-center gap-3 flex-shrink-0">
                       <div className="text-right text-xs text-[var(--color-text-muted)]">
-                        {plan.planned_start_date && <p>Start: {fmtDate(plan.planned_start_date)}</p>}
-                        {plan.planned_end_date && <p>End: {fmtDate(plan.planned_end_date)}</p>}
+                        {plan.planned_start_date && <p>Start: {fmtPlannedDay(plan.planned_start_date)}</p>}
+                        {plan.planned_end_date && <p>End: {fmtPlannedDay(plan.planned_end_date)}</p>}
                       </div>
                       {expandedPlan === plan.id
                         ? <ChevronUp className="h-4 w-4 text-[var(--color-text-muted)]" />
@@ -3065,6 +3079,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
   const [suiteCasesTotal, setSuiteCasesTotal] = useState<Record<string, number>>({})
   const SUITE_CASES_PAGE_SIZE = 25
   const [loadingCases, setLoadingCases] = useState<string | null>(null)
+  const [casesError, setCasesError] = useState<{ suite: string; error: unknown } | null>(null)
   const [suiteDeleted, setSuiteDeleted] = useState<Record<string, Array<{ id: string; test_name: string; class_name: string | null; review_tag: string | null; deleted_at_run_id: string | null }>>>({})
   const [suiteChanges, setSuiteChanges] = useState<Record<string, Array<{ event_type: string; test_name: string; details: string | null }>>>({})
   const [reviewsByRun, setReviewsByRun] = useState<Record<string, SuiteReviewItem[]>>({})
@@ -3142,7 +3157,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
       setEditingOwnerFor(null)
       toast.success(ownerUserId ? 'Suite owner assigned' : 'Suite owner cleared')
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to assign owner')
+      toast.error(serverReason(err) ?? 'Failed to assign owner')
     }
   }
 
@@ -3162,7 +3177,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
       })
       toast.success(`Marked ${REVIEW_STATE_STYLES[state].label.toLowerCase()}`)
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to save review')
+      toast.error(serverReason(err) ?? 'Failed to save review')
     } finally {
       setSavingReview(null)
     }
@@ -3196,7 +3211,8 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
         setSuiteCasesPages(prev => ({ ...prev, [suiteName]: casesResp.pages }))
         setSuiteCasesTotal(prev => ({ ...prev, [suiteName]: casesResp.total }))
       }
-    } catch {
+    } catch (err: unknown) {
+      setCasesError({ suite: suiteName, error: err })
       toast.error('Could not load suite cases')
     } finally {
       setLoadingCases(null)
@@ -3285,6 +3301,10 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
       onCreate={handleCreateSuite}
     />
   ) : null
+
+  if (suitesError && !suitesData) {
+    return <DataUnavailable error={suitesError} onRetry={() => { void mutateSuites() }} />
+  }
 
   if (suites.length === 0) {
     return (
@@ -3486,7 +3506,7 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
                           {suite.owner_full_name || suite.owner_email || 'Unassigned'}
                           {suite.owner_is_fallback && ' (default)'}
                         </span>
-                        {isQaLead && (
+                        {isQaLead && projectId && (
                           <button
                             type="button"
                             onClick={() => setEditingOwnerFor(suite.suite_name)}
@@ -3537,6 +3557,8 @@ function TestSuitesTab({ projectId }: TestSuitesTabProps) {
             <div className="border-t border-[var(--color-border)]">
               {loadingCases === suite.suite_name ? (
                 <div className="flex items-center justify-center py-8"><LoadingSpinner size="md" /></div>
+              ) : !suiteCases[suite.suite_name] && casesError?.suite === suite.suite_name ? (
+                <DataUnavailable error={casesError.error} onRetry={() => { void loadSuiteData(suite.suite_name) }} />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -3752,7 +3774,7 @@ function AddTestSuiteModal({
       toast.success(`Test suite "${trimmedName}" created`)
       onClose()
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const msg = serverReason(err)
       toast.error(msg || 'Failed to create test suite')
     } finally {
       setSaving(false)
@@ -3879,6 +3901,12 @@ export default function TestManagementPage() {
   const lifecycleV2 = useFeatureEnabled('test_case_lifecycle_v2')
   // W13 TCL-06: read ONCE here, beside the lifecycle flag, and passed down.
   const requirementTraceability = useFeatureEnabled('test_case_requirement_traceability')
+  const followInPage = useAiTasks(projectId)
+  // With another tab open, the case that the URL still names leaves with its project as well.
+  const closeCaseParam = useDetailParam('case', { history: 'replace', accept: isDetailToken }).close
+  useProjectSwitch(useCallback(() => {
+    if (activeTab !== 'cases') closeCaseParam()
+  }, [activeTab, closeCaseParam]))
 
   if (!project && !isAllProjects) {
     return (
@@ -3892,6 +3920,8 @@ export default function TestManagementPage() {
 
   // Pass null to tabs in All Projects mode — disables mutations, enables read-only list
   const tabProjectId = isAllProjects ? null : projectId
+  // Suites (by name), Approvals, Strategy and Audit log hold what belongs to one project: another project starts anew.
+  const projectKey = projectId ?? ALL_PROJECTS_ID
 
   return (
     <div className="space-y-4">
@@ -3905,14 +3935,14 @@ export default function TestManagementPage() {
 
       <div data-tab-panel={activeTab}>
         {activeTab === 'cases'      && (
-          <TestCasesTab projectId={tabProjectId} lifecycleV2={lifecycleV2} requirementTraceability={requirementTraceability} />
+          <TestCasesTab projectId={tabProjectId} lifecycleV2={lifecycleV2} followAiTask={followInPage} requirementTraceability={requirementTraceability} />
         )}
-        {activeTab === 'suites'     && <TestSuitesTab projectId={tabProjectId} />}
+        {activeTab === 'suites'     && <TestSuitesTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'plans'      && <TestPlansTab projectId={tabProjectId} />}
-        {activeTab === 'approvals'  && <ApprovalsTab projectId={tabProjectId} lifecycleV2={lifecycleV2} />}
-        {activeTab === 'strategy'   && <StrategyTab projectId={tabProjectId} />}
+        {activeTab === 'approvals'  && <ApprovalsTab key={projectKey} projectId={tabProjectId} lifecycleV2={lifecycleV2} />}
+        {activeTab === 'strategy'   && <StrategyTab key={projectKey} projectId={tabProjectId} followAiTask={followInPage} />}
         {activeTab === 'duplicates' && <DuplicatesTab projectId={tabProjectId} />}
-        {activeTab === 'audit'      && <AuditTab projectId={tabProjectId} />}
+        {activeTab === 'audit'      && <AuditTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'knowledge'  && <KnowledgeGenerationTab />}
       </div>
     </div>

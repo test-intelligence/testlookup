@@ -692,10 +692,11 @@ async def _claim_full_reindex_job(
                     job.started_at = now
                     job.completed_at = None
             else:
-                if job.state_version != _FULL_REINDEX_STATE_VERSION:
+                state_version = job.state_version  # the rollback expires the row
+                if state_version != _FULL_REINDEX_STATE_VERSION:
                     await db.rollback()
                     raise RuntimeError(
-                        f"unsupported semantic reindex state version: {job.state_version}"
+                        f"unsupported semantic reindex state version: {state_version}"
                     )
                 job.lease_owner = owner
                 job.lease_expires_at = now + _FULL_REINDEX_LEASE_DURATION

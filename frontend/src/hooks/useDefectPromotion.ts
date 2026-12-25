@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import useSWR from 'swr'
+import { serverReason } from '@/services/apiErrors'
 import { defectPromotionService } from '@/services/defectPromotionService'
 import type {
   DefectCandidateResponse,
@@ -52,9 +53,7 @@ export function usePromoteCluster() {
       setPromotionResult(result)
       return result
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to promote cluster to defect'
-      setPromotionError(message)
+      setPromotionError(serverReason(err) ?? 'Failed to promote cluster to defect')
       return null
     } finally {
       setIsPromoting(false)

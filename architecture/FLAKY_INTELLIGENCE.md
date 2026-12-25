@@ -113,6 +113,13 @@ alternates with passes is still oscillation. Note the coach's *list* still shows
 persistent regressions (with a downgraded recommendation and "treat as a
 regression, not a flake" guidance); only the **count** is gated on flips.
 
+**A skipped or unknown run is no result.** It is neither a pass nor a flip:
+`p s f` is one transition. `RESULT_STATUSES`, `has_result()` and `count_flips()`
+in `services/flaky_signals.py` hold that rule for the flaky score, the coach,
+the anomaly agent and the sentinel; the SQL in `metrics_service`,
+`analytics_service` and `insight_detectors` compares each result with the
+previous *result* of the test.
+
 > **Ordering caveat.** Flip analysis replays history by ingest time
 > (`created_at`), not build sequence — a deliberate decision, since
 > `build_number` is not reliably numeric, present, or monotonic across branches.

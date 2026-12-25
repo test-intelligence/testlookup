@@ -29,6 +29,15 @@ RETRYABLE_EXCEPTIONS: tuple[Type[Exception], ...] = (
     TimeoutError,
 )
 
+# Raised before the request could leave this process, so the other side cannot
+# have acted on it. The only errors after which a CREATE may be sent again: a
+# read timeout or a 5xx can follow a create that succeeded.
+NOT_SENT_EXCEPTIONS: tuple[Type[Exception], ...] = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+)
+
 
 def _db_retryable_exceptions() -> tuple[Type[Exception], ...]:
     """Build the retryable-exception tuple for DB-bound operations.

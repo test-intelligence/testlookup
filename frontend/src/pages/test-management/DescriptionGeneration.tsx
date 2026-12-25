@@ -6,9 +6,16 @@ import { testManagementService as service } from '@/services/testManagementServi
 import type { ConfirmedRequirements, Extraction, RagGenerateResponse } from '@/types/rag-generation'
 
 type Job = { id: string; kind: 'extract' | 'generate' }
-type Props = { projectId: string; onClose: () => void }
+type Props = {
+  projectId: string
+  onClose: () => void
+  /** A generation whose end this form does not show: it closes as soon as the job is queued. */
+  onBackground?: (taskId: string) => void
+  /** Reviewed drafts were saved. */
+  onGenerated?: () => void
+}
 
-export default function DescriptionGeneration({ projectId, onClose }: Props) {
+export default function DescriptionGeneration({ projectId, onClose, onBackground, onGenerated }: Props) {
   const [text, setText] = useState('')
   const [review, setReview] = useState<ConfirmedRequirements>()
   const [result, setResult] = useState<RagGenerateResponse>()
@@ -19,6 +26,9 @@ export default function DescriptionGeneration({ projectId, onClose }: Props) {
   const pending = review?.items.some(r => r.blocking_ambiguity && !r.answer?.trim())
   const busy = sending || !!job
   const mounted = useRef(false)
+  const saved = useRef(onGenerated)
+
+  useEffect(() => { saved.current = onGenerated }, [onGenerated])
 
   useEffect(() => {
     mounted.current = true
@@ -54,6 +64,7 @@ export default function DescriptionGeneration({ projectId, onClose }: Props) {
           }
         } else if (data && 'batch_id' in data && data.test_cases?.length) {
           setResult(data)
+          saved.current?.()
         } else {
           setError('No results were returned. Check your case list before trying again.')
         }
@@ -77,9 +88,10 @@ export default function DescriptionGeneration({ projectId, onClose }: Props) {
       if (!queued.task_id) throw new Error()
       if (kind === 'generate' && !review) {
         toast.success(
-          'Test cases are being generated in the background and will be saved as drafts — refresh the list in a moment.',
+          'Test cases are being generated in the background and will be saved as drafts.',
           { duration: 7000 },
         )
+        onBackground?.(queued.task_id)
         // A late response must not dismiss another form opened in this slot.
         if (mounted.current) onClose()
         return

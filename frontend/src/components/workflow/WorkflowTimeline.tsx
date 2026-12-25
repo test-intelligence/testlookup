@@ -518,7 +518,11 @@ function StageNode({
   )
 }
 
+/** The events shown before the reader asks for all of them. */
+const FEED_ROWS = 24
+
 function WorkflowEventFeed({ events }: { events: WorkflowEventNode[] }) {
+  const [showAll, setShowAll] = useState(false)
   if (events.length === 0) {
     return (
       <EmptyState
@@ -531,7 +535,7 @@ function WorkflowEventFeed({ events }: { events: WorkflowEventNode[] }) {
 
   return (
     <div className="space-y-2">
-      {events.slice(0, 24).map((event, index) => {
+      {(showAll ? events : events.slice(0, FEED_ROWS)).map((event, index) => {
         const time = eventTime(event.timestamp)
         return (
         <div key={`${event.event_type}-${event.stage_name ?? 'none'}-${event.timestamp ?? 'undated'}-${index}`} className="flex gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)]/30 px-3 py-2">
@@ -562,6 +566,11 @@ function WorkflowEventFeed({ events }: { events: WorkflowEventNode[] }) {
         </div>
         )
       })}
+      {!showAll && events.length > FEED_ROWS && (
+        <button type="button" onClick={() => setShowAll(true)} className="text-xs text-[var(--color-accent-ink)] hover:underline">
+          Show all {events.length} events
+        </button>
+      )}
     </div>
   )
 }

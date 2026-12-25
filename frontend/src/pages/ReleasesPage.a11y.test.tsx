@@ -37,7 +37,7 @@ const FORMS: Array<[string, string, string, FormFactory]> = [
     <ReleaseModal projectId="project-1" onClose={onClose} onSaved={vi.fn()} />
   )],
   ['link run', 'Link Test Run', 'Close link test run dialog', (onClose) => (
-    <LinkRunModal releaseId="release-1" phases={[]} onClose={onClose} onSaved={vi.fn()} />
+    <LinkRunModal releaseId="release-1" projectId="project-1" phases={[]} onClose={onClose} onSaved={vi.fn()} />
   )],
 ]
 

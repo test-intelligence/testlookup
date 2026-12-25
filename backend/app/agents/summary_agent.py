@@ -29,6 +29,7 @@ from app.agents.consistency import (
 )
 from app.core.config import settings
 from app.core.metrics import model_escalations_total
+from app.core.pass_rate import failing_count
 from app.db.mongo import Collections, get_mongo_db
 from app.db.postgres import AsyncSessionLocal
 from app.models.agent_contracts import SummaryAgentOutput, validate_agent_contract
@@ -312,6 +313,11 @@ def _format_results_line(run_data: dict[str, Any]) -> str:
     breakdown = [f"{failed} failed"]
     if passed is not None:
         breakdown.insert(0, f"{int(passed)} passed")
+    # Named only when there are any: most runs have none, and without them the
+    # numbers of a run whose tests broke do not add up to its total.
+    for column, word in (("broken_tests", "broken"), ("unknown_tests", "without a clear result")):
+        if count := int(run_data.get(column) or 0):
+            breakdown.append(f"{count} {word}")
     if skipped is not None:
         breakdown.append(f"{int(skipped)} skipped")
 
@@ -773,7 +779,7 @@ class SummaryAgent(BaseAgent):
             f"{_format_results_line(run_data)}\n"
             + quality_note
             + f"\nAnomalies ({len(anomalies)} detected):\n{safe_anomaly_summary}\n\n"
-            f"Top failure root causes ({len(analysis_bullets)} above threshold):\n"
+            f"Top failure root causes ({kept} above threshold):\n"
             + ("\n".join(analysis_bullets) or "No analyses available.")
             + evidence_block
             + similar_section
@@ -1060,6 +1066,7 @@ class SummaryAgent(BaseAgent):
             raise SummaryLLMUnavailable(
                 decision.reason,
                 routing_provenance=fallback_provenance,
+                fallback_kind=_fallback_kind_for(decision.reason, resolved.endpoints),
             )
 
         model_escalations_total.labels(
@@ -1713,7 +1720,7 @@ class SummaryAgent(BaseAgent):
         similar_failures: list[dict[str, Any]] | None = None,
         fallback_kind: str = "model_failed",
     ) -> dict[str, Any]:
-        failed = int(run_data.get("failed_tests") or 0)
+        failed = failing_count(run_data)
         pass_rate = float(run_data.get("pass_rate") or 0.0)
         build = run_data.get("build_number") or "unknown"
         branch = run_data.get("branch") or "unknown"

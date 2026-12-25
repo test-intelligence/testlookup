@@ -10,7 +10,7 @@ Scim List Groups
 
 SCIM 2.0: list groups (W20 ADM-09); ``filter=displayName eq "<name>"`` only.
 
-Source: [backend/app/routers/scim.py:961](../../../backend/app/routers/scim.py#L961).
+Source: [backend/app/routers/scim.py:975](../../../backend/app/routers/scim.py#L975).
 
 Dependency chain: `get_db`, `verify_scim_bearer`.
 
@@ -120,7 +120,7 @@ Scim Create Group
 
 SCIM 2.0: create a group; its members' project memberships follow the group's mappings.
 
-Source: [backend/app/routers/scim.py:1001](../../../backend/app/routers/scim.py#L1001).
+Source: [backend/app/routers/scim.py:1015](../../../backend/app/routers/scim.py#L1015).
 
 Dependency chain: `get_db`, `verify_scim_bearer`.
 
@@ -134,7 +134,6 @@ Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=400, detail={'detail': 'displayName is required', 'scimType': 'invalidValue'})
-HTTPException(status_code=409, detail=_GROUP_CONFLICT)
 ```
 
 ### Declared wire contract
@@ -192,7 +191,7 @@ Scim Delete Group
 
 SCIM 2.0: delete a group; memberships it alone granted are removed.
 
-Source: [backend/app/routers/scim.py:1110](../../../backend/app/routers/scim.py#L1110).
+Source: [backend/app/routers/scim.py:1123](../../../backend/app/routers/scim.py#L1123).
 
 Dependency chain: `get_db`, `verify_scim_bearer`.
 
@@ -254,7 +253,7 @@ Scim Get Group
 
 SCIM 2.0: one group with its members.
 
-Source: [backend/app/routers/scim.py:989](../../../backend/app/routers/scim.py#L989).
+Source: [backend/app/routers/scim.py:1003](../../../backend/app/routers/scim.py#L1003).
 
 Dependency chain: `get_db`, `verify_scim_bearer`.
 
@@ -329,7 +328,7 @@ Scim Patch Group
 
 SCIM 2.0 PatchOp on ``members`` (add / remove / replace, and ``members[value eq "<id>"]``) and ``displayName``.
 
-Source: [backend/app/routers/scim.py:1060](../../../backend/app/routers/scim.py#L1060).
+Source: [backend/app/routers/scim.py:1067](../../../backend/app/routers/scim.py#L1067).
 
 Dependency chain: `get_db`, `verify_scim_bearer`.
 
@@ -344,6 +343,7 @@ Direct handler error branches (dependency/service errors can add others):
 ```python
 HTTPException(status_code=400, detail={'detail': 'Invalid member value', 'scimType': 'invalidValue'})
 HTTPException(status_code=400, detail={'detail': 'Operations are required', 'scimType': 'invalidSyntax'})
+HTTPException(status_code=400, detail={'detail': 'displayName is required', 'scimType': 'invalidValue'})
 HTTPException(status_code=400, detail={'detail': f'Unsupported op {kind!r}', 'scimType': 'invalidSyntax'})
 HTTPException(status_code=400, detail={'detail': f'Unsupported patch path {path!r}', 'scimType': 'invalidPath'})
 ```
@@ -413,7 +413,7 @@ Scim Replace Group
 
 SCIM 2.0: replace a group's name and members.
 
-Source: [backend/app/routers/scim.py:1035](../../../backend/app/routers/scim.py#L1035).
+Source: [backend/app/routers/scim.py:1043](../../../backend/app/routers/scim.py#L1043).
 
 Dependency chain: `get_db`, `verify_scim_bearer`.
 

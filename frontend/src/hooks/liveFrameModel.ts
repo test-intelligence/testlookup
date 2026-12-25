@@ -137,7 +137,7 @@ export function expandLiveFrame(
   return { feed, updates }
 }
 
-/** One update applied to the sessions table: the hook's three branches before W25e, unchanged. */
+/** One update applied to the sessions table; its time keeps the run "active" (`isActivelyRunning`) until the next poll. */
 function applyLiveUpdate(prev: LiveSessionState[], event: LiveEvent): LiveSessionState[] {
   if (event.type === 'live_run_started') {
     const exists = prev.some(s => isSameRun(s, event))
@@ -153,6 +153,7 @@ function applyLiveUpdate(prev: LiveSessionState[], event: LiveEvent): LiveSessio
         status: 'running',
         total: 0, passed: 0, failed: 0, skipped: 0, broken: 0,
         pass_rate: 0,
+        started_at: new Date(event.timestamp).toISOString(),
       },
       ...prev,
     ]
@@ -169,6 +170,7 @@ function applyLiveUpdate(prev: LiveSessionState[], event: LiveEvent): LiveSessio
             total:      event.total   ?? s.total,
             pass_rate:  event.pass_rate ?? s.pass_rate,
             current_test: event.last_test ?? s.current_test,
+            last_event_at: new Date(event.timestamp).toISOString(),
             status: 'running',
           }
         : s,

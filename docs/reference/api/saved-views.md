@@ -10,7 +10,7 @@ List Saved Views
 
 List saved views: user's personal + shared views for the project.
 
-Source: [backend/app/routers/saved_views.py:150](../../../backend/app/routers/saved_views.py#L150).
+Source: [backend/app/routers/saved_views.py:151](../../../backend/app/routers/saved_views.py#L151).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -129,7 +129,7 @@ Create Saved View
 
 Create a new saved view.
 
-Source: [backend/app/routers/saved_views.py:222](../../../backend/app/routers/saved_views.py#L222).
+Source: [backend/app/routers/saved_views.py:223](../../../backend/app/routers/saved_views.py#L223).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -210,7 +210,7 @@ Delete Saved View
 
 Delete a saved view (owner only).
 
-Source: [backend/app/routers/saved_views.py:389](../../../backend/app/routers/saved_views.py#L389).
+Source: [backend/app/routers/saved_views.py:391](../../../backend/app/routers/saved_views.py#L391).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -291,7 +291,7 @@ Get Saved View
 
 Get a single saved view.
 
-Source: [backend/app/routers/saved_views.py:292](../../../backend/app/routers/saved_views.py#L292).
+Source: [backend/app/routers/saved_views.py:293](../../../backend/app/routers/saved_views.py#L293).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -396,7 +396,7 @@ Update Saved View
 
 Update a saved view (owner only).
 
-Source: [backend/app/routers/saved_views.py:334](../../../backend/app/routers/saved_views.py#L334).
+Source: [backend/app/routers/saved_views.py:335](../../../backend/app/routers/saved_views.py#L335).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

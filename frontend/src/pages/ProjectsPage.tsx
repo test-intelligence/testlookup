@@ -11,6 +11,7 @@
  */
 import { Fragment, useState, useEffect, useCallback } from 'react'
 import { ArchiveX as ArchiveIcon, Edit3, FlaskConical, Plus } from 'lucide-react'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import PageHeader from '@/components/ui/PageHeader'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
@@ -80,7 +81,9 @@ function withoutError(errors: Record<string, string>, field: string): Record<str
 type ProjectForm = 'new' | `edit:${string}`
 
 export default function ProjectsPage() {
-  const [projects, setProjects] = useState<Project[]>([])
+  const [projects, setProjects] = useState<Project[] | null>(null)
+  /** Why the last read of the projects failed. */
+  const [loadError, setLoadError] = useState<unknown>(null)
   // W27b: one project form at a time (New Project under the header, or one card's Edit after its card).
   const slot = useInlineSlot<ProjectForm>()
   const closeForm = useSlotCloser(slot)
@@ -101,8 +104,11 @@ export default function ProjectsPage() {
   const { data: aiMode } = useAIConfig()
   const offline = aiMode?.ai_offline_mode === true
 
+  /** Reads the list again; null when that failed (the page then says so over the cards it had). */
   const load = useCallback(
-    () => refreshProjects().then(setProjects).catch(() => {}),
+    () => refreshProjects()
+      .then(list => { setProjects(list); setLoadError(null); return list })
+      .catch((err: unknown) => { setLoadError(err); return null }),
     [refreshProjects],
   )
   useEffect(() => {
@@ -133,11 +139,8 @@ export default function ProjectsPage() {
       // already in flight when the create committed is shared and answers the
       // OLD list; then the new project is missing from the picker and a later
       // refresh drops the selection. Read once more in that case.
-      let list = await refreshProjects().catch(() => null)
-      if (list && created?.id && !list.some((p) => p.id === created.id)) {
-        list = await refreshProjects().catch(() => list)
-      }
-      if (list) setProjects(list)
+      const list = await load()
+      if (list && created?.id && !list.some((p) => p.id === created.id)) await load()
       if (created?.id) setActiveProject(created)
     } catch (err) {
       // W10 INT-03: a field-level 422 (an OpenShift namespace that is not a DNS label) shows under its field.
@@ -276,8 +279,11 @@ export default function ProjectsPage() {
       {isAdmin && view === 'archived' ? (
         <ArchivedProjects onRestored={() => { void load() }} />
       ) : (
+      <>
+      {loadError != null && <DataUnavailable error={loadError} onRetry={() => void load()} testId="projects-unavailable" />}
+      {projects === null && loadError == null && <p className="text-sm text-[var(--color-text-muted)]">Loading projects…</p>}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        {projects.map(p => {
+        {projects?.map(p => {
           const editKey: ProjectForm = `edit:${p.id}`
           return (
           <Fragment key={p.id}>
@@ -354,7 +360,7 @@ export default function ProjectsPage() {
           )
         })}
 
-        {projects.length === 0 && (
+        {projects?.length === 0 && loadError == null && (
           <div className="col-span-full flex flex-col items-center py-16 text-[var(--color-text-muted)]">
             <FlaskConical className="h-10 w-10 mb-3 text-[var(--color-text-faint)]" />
             <p className="font-medium">No projects yet</p>
@@ -362,6 +368,7 @@ export default function ProjectsPage() {
           </div>
         )}
       </div>
+      </>
       )}
 
     </div>
@@ -467,19 +474,24 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     if (!name.trim()) { toast.error('Name is required'); return }
+    // The PUT drops a null, so a stored date cannot be taken away.
+    const emptied: Record<string, string> = {}
+    if (project.start_date && !startDate) emptied.start_date = 'The start date can be changed, not removed. Pick a date.'
+    if (project.end_date && !endDate) emptied.end_date = 'The end date can be changed, not removed. Pick a date.'
+    setErrors(emptied)
+    if (Object.keys(emptied).length > 0) return
     setSaving(true)
-    setErrors({})
     try {
       const updates: ProjectUpdate = {}
       if (name !== project.name) updates.name = name.trim()
-      if (description !== (project.description ?? '')) updates.description = description || null
+      if (description !== (project.description ?? '')) updates.description = description
       if (jiraKey !== (project.jira_project_key ?? '')) updates.jira_project_key = jiraKey.toUpperCase()
-      // A cleared index / namespace is sent as "" (a null was dropped by the PUT, so it could not be cleared);
-      // a stored "" reads as unset, handing the key back to the deployment's value.
+      // A cleared text is sent as "" (a null was dropped by the PUT, so it could not be cleared); a stored ""
+      // index / namespace reads as unset, handing the key back to the deployment's value.
       if (splunkIndex !== (project.splunk_index ?? '')) updates.splunk_index = splunkIndex
       if (ocpNamespace !== (project.ocp_namespace ?? '')) updates.ocp_namespace = ocpNamespace
-      if (startDate !== fmtDate(project.start_date)) updates.start_date = startDate ? new Date(startDate).toISOString() : null
-      if (endDate !== fmtDate(project.end_date)) updates.end_date = endDate ? new Date(endDate).toISOString() : null
+      if (startDate !== fmtDate(project.start_date)) updates.start_date = new Date(startDate).toISOString()
+      if (endDate !== fmtDate(project.end_date)) updates.end_date = new Date(endDate).toISOString()
       const newTags = tagsInput.split(',').map(t => t.trim()).filter(Boolean)
       const oldTags = project.tags ?? []
       if (JSON.stringify(newTags) !== JSON.stringify(oldTags)) updates.tags = newTags
@@ -561,11 +573,15 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="ep-start" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">Start Date</label>
-              <input id="ep-start" type="date" className="input" value={startDate} onChange={e => setStartDate(e.target.value)} />
+              <input id="ep-start" type="date" className="input" value={startDate} onChange={e => { setStartDate(e.target.value); clearError('start_date') }}
+                aria-describedby={describedBy(errors.start_date && 'ep-start-error')} />
+              <FieldError id="ep-start-error" field="start_date" message={errors.start_date} />
             </div>
             <div>
               <label htmlFor="ep-end" className="block text-xs font-medium text-[var(--color-text-muted)] mb-1.5">End Date</label>
-              <input id="ep-end" type="date" className="input" value={endDate} onChange={e => setEndDate(e.target.value)} />
+              <input id="ep-end" type="date" className="input" value={endDate} onChange={e => { setEndDate(e.target.value); clearError('end_date') }}
+                aria-describedby={describedBy(errors.end_date && 'ep-end-error')} />
+              <FieldError id="ep-end-error" field="end_date" message={errors.end_date} />
             </div>
           </div>
 

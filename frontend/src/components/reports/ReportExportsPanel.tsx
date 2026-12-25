@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import toast from 'react-hot-toast'
 import { Download, RotateCcw } from 'lucide-react'
+import { serverReason } from '@/services/apiErrors'
 import { summaryReportService, type ReportExport } from '@/services/summaryReportService'
 import { downloadBlob } from '@/utils/download'
 import { formatCompactDateTime } from '@/utils/formatters'
@@ -37,7 +38,7 @@ export async function downloadReportExport(exp: ReportExport): Promise<void> {
     const blob = await summaryReportService.downloadExport(exp.id)
     downloadBlob(blob, exp.filename ?? `summary-export.${exp.format}`)
   } catch (err: unknown) {
-    toast.error((err as Error).message || 'The export could not be downloaded')
+    toast.error(serverReason(err) ?? 'The export could not be downloaded')
   }
 }
 
@@ -101,7 +102,7 @@ export default function ReportExportsPanel({ projectId, refreshToken }: ReportEx
       await summaryReportService.retryExport(exp.id)
       await mutate()
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'The export could not be retried')
+      toast.error(serverReason(err) ?? 'The export could not be retried')
     } finally {
       setRetrying(null)
     }

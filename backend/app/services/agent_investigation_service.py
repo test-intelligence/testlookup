@@ -49,6 +49,9 @@ logger = structlog.get_logger("services.agent_investigation")
 
 
 AGENT_ID_INVESTIGATOR = "investigator"
+AGENT_ID_FIXER = "fixer"
+#: Where the app lists the Fixer's attempts: below the ledger itself.
+FIX_ATTEMPTS_PAGE = "/settings/agent-activity#fix-attempts"
 KNOWN_AGENT_IDS: tuple[str, ...] = (AGENT_ID_INVESTIGATOR,)
 
 VALID_MODES: tuple[str, ...] = ("shadow", "suggest", "act")
@@ -128,8 +131,9 @@ def serialize_policy(
 ) -> dict[str, Any]:
     """AgentPolicy wire shape (pinned API contract)."""
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
-    config = config_svc.AgentConfigV1.model_validate(config_svc.serialize(agent_id, row)["config"])
+    config = config_in_force(agent_id, row)
     extension = config.extensions.investigator or config_svc.InvestigatorConfigExtension()
     return {
         "agent_id": agent_id,
@@ -180,9 +184,10 @@ async def upsert_policy(
     if mode not in VALID_MODES:
         raise ValueError(f"invalid mode {mode!r} — expected one of {VALID_MODES}")
     from app.services import agent_config_service as config_svc
+    from app.services.agent_config_resolver import config_in_force
 
     row = await get_policy_row(db, project_id, agent_id)
-    current = config_svc.AgentConfigV1.model_validate(config_svc.serialize(agent_id, row)["config"])
+    current = config_in_force(agent_id, row)
     existing = current.extensions.investigator or config_svc.InvestigatorConfigExtension()
     extension = config_svc.InvestigatorConfigExtension(
         budgets=config_svc.InvestigatorPolicyBudgets.model_validate(_effective_budgets(budgets)),
@@ -500,6 +505,11 @@ async def write_agent_run_row(
     return entry
 
 
+def investigation_page(run_id: uuid.UUID) -> str:
+    """Where the app shows the investigations of a run."""
+    return f"/deep-investigate?run={run_id}"
+
+
 async def record_agent_run(
     db: AsyncSession,
     investigation: AgentInvestigation,
@@ -526,7 +536,7 @@ async def record_agent_run(
         trigger=investigation.triggered_by,
         status=status,
         summary=summary,
-        details_path=f"/investigations/{investigation.id}",
+        details_path=investigation_page(investigation.run_id),
         event_source_id=str(investigation.id),
         stage_name="investigator",
         actions_proposed=actions_proposed,
@@ -632,6 +642,12 @@ def serialize_investigation_summary(
 
 def serialize_agent_run(row: AgentRun) -> dict[str, Any]:
     """AgentRunEntry wire shape (ledger endpoint + compliance packs)."""
+    details_path = row.details_path
+    # Entries of these two agents used to be stored with pages that do not exist.
+    if row.agent_id == AGENT_ID_INVESTIGATOR and row.run_id:
+        details_path = investigation_page(row.run_id)
+    elif row.agent_id == AGENT_ID_FIXER:
+        details_path = FIX_ATTEMPTS_PAGE
     return {
         "id": str(row.id),
         "agent_id": row.agent_id,
@@ -648,5 +664,5 @@ def serialize_agent_run(row: AgentRun) -> dict[str, Any]:
         "duration_ms": int(row.duration_ms or 0),
         "prompt_registry_digest": row.prompt_registry_digest,
         "created_at": _iso(row.created_at),
-        "details_path": row.details_path,
+        "details_path": details_path,
     }

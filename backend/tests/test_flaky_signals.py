@@ -34,6 +34,16 @@ class TestComputeIntermittencySignals:
         assert sig.error_signature_diversity == 1.0  # 3 distinct errors / 3 fails
         assert sig.intermittency_label == "environmental_flaky"
 
+    def test_a_skipped_run_is_no_result(self):
+        def of(*statuses):
+            return compute_intermittency_signals([{"status": status} for status in statuses])
+
+        failing = of(*("FAILED", "SKIPPED") * 6)
+        assert (failing.runs, failing.fail_count, failing.flip_count, failing.status_volatility) == (12, 6, 0, 0.0)
+        flipping = of(*("PASSED", "SKIPPED", "FAILED", "UNKNOWN") * 3)  # six results, each unlike the one before
+        assert (flipping.flip_count, flipping.status_volatility) == (5, 1.0)
+        assert of("FAILED", *("SKIPPED",) * 9).intermittency_label == "insufficient_data"
+
     def test_low_volatility_single_error_is_persistent_regression(self):
         sig = compute_intermittency_signals(
             [{"status": "FAILED", "error_message": "AssertionError: expected 200"}] * 7

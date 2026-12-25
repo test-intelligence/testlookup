@@ -610,7 +610,7 @@ export default function AIConfigPage() {
               <div>
                 <Field label="Temperature (0.0 - 2.0)" labelClassName="block text-xs text-[var(--color-text-muted)] mb-1">
                   {id => (
-                    <input id={id} type="number" step="0.1" min="0" max="2" value={form.llm_temperature ?? 0.1} disabled={!isAdmin}
+                    <input id={id} type="number" required step="0.1" min="0" max="2" value={form.llm_temperature ?? 0.1} disabled={!isAdmin}
                       onChange={e => upd('llm_temperature', parseFloat(e.target.value))}
                       className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
                   )}
@@ -619,7 +619,7 @@ export default function AIConfigPage() {
               <div>
                 <Field label="Max Tokens" labelClassName="block text-xs text-[var(--color-text-muted)] mb-1">
                   {id => (
-                    <input id={id} type="number" min="256" max="32768" value={form.llm_max_tokens ?? 4096} disabled={!isAdmin}
+                    <input id={id} type="number" required min="256" max="32768" value={form.llm_max_tokens ?? 4096} disabled={!isAdmin}
                       onChange={e => upd('llm_max_tokens', parseInt(e.target.value))}
                       className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
                   )}
@@ -681,7 +681,7 @@ export default function AIConfigPage() {
               <div>
                 <Field label="Confidence Threshold (0-100)" labelClassName="block text-xs text-[var(--color-text-muted)] mb-1">
                   {id => (
-                    <input id={id} type="number" min="0" max="100" value={form.ai_confidence_threshold ?? 80} disabled={!isAdmin}
+                    <input id={id} type="number" required min="0" max="100" value={form.ai_confidence_threshold ?? 80} disabled={!isAdmin}
                       onChange={e => upd('ai_confidence_threshold', parseInt(e.target.value))}
                       className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
                   )}
@@ -690,7 +690,7 @@ export default function AIConfigPage() {
               <div>
                 <Field label="Timeout (seconds)" labelClassName="block text-xs text-[var(--color-text-muted)] mb-1">
                   {id => (
-                    <input id={id} type="number" min={String(TIMEOUT_MIN_SECONDS)} max="1800" value={form.ai_timeout_seconds ?? 300} disabled={!isAdmin}
+                    <input id={id} type="number" required min={String(TIMEOUT_MIN_SECONDS)} max="1800" value={form.ai_timeout_seconds ?? 300} disabled={!isAdmin}
                       onChange={e => upd('ai_timeout_seconds', parseInt(e.target.value))}
                       className="w-full bg-[var(--color-bg-card)] border border-[var(--color-border)] text-[var(--color-text)] text-sm rounded px-3 py-2 disabled:opacity-50" />
                   )}

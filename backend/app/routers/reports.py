@@ -316,6 +316,41 @@ async def export_trends_report_pdf(
 # ── ENT-03: PDF Export ──────────────────────────────────────────────────────
 
 
+async def _may_leave_as_a_file(
+    db: AsyncSession, *, run_id: uuid.UUID, project_id: Any, channel: str,
+    include_unreviewed: bool, current_user: User,
+) -> tuple[str, str]:
+    """E8.4, for every file that carries the run's AI report: refuse it (409)
+    while its review is open and the gate is enforced, and record the decision.
+
+    Returns what the file has to say about itself: ``(draft watermark, AI notice)``.
+    """
+    from app.services.report_distribution_policy import (
+        ai_provenance_notice,
+        decide_run_distribution,
+        record_distribution,
+        refusal_detail,
+    )
+
+    role_value = str(getattr(current_user.role, "value", current_user.role))
+    if include_unreviewed and role_value not in ("QA_LEAD", "ADMIN"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="include_unreviewed requires QA_LEAD or ADMIN",
+        )
+    decision = await decide_run_distribution(
+        db, run_id=run_id, project_id=project_id, channel=channel,
+        include_unreviewed=include_unreviewed,
+    )
+    await record_distribution(
+        db, decision, channel=channel, run_id=run_id, project_id=project_id, actor=current_user,
+    )
+    if not decision.allowed:
+        await db.commit()  # the refusal's audit row is the point; keep it
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal_detail(decision))
+    return decision.watermark or "", ai_provenance_notice(decision)
+
+
 @router.get("/runs/{run_id}/pdf")
 async def export_run_report_pdf(
     run_id: uuid.UUID,
@@ -344,50 +379,22 @@ async def export_run_report_pdf(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
 
-    from sqlalchemy import select as _select
-
-    from app.services.report_distribution_policy import (
-        ai_provenance_notice,
-        decide_run_distribution,
-        record_distribution,
-        refusal_detail,
-    )
-
-    role_value = str(getattr(current_user.role, "value", current_user.role))
-    if include_unreviewed and role_value not in ("QA_LEAD", "ADMIN"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="include_unreviewed requires QA_LEAD or ADMIN",
-        )
     report_project_id = (
-        await db.execute(_select(TestRun.project_id).where(TestRun.id == run_id))
+        await db.execute(select(TestRun.project_id).where(TestRun.id == run_id))
     ).scalar_one_or_none()
-    decision = await decide_run_distribution(
+    report.draft_watermark, report.ai_notice = await _may_leave_as_a_file(
         db, run_id=run_id, project_id=report_project_id, channel="report_pdf",
-        include_unreviewed=include_unreviewed,
+        include_unreviewed=include_unreviewed, current_user=current_user,
     )
-    await record_distribution(
-        db, decision, channel="report_pdf", run_id=run_id,
-        project_id=report_project_id, actor=current_user,
-    )
-    if not decision.allowed:
-        await db.commit()  # the refusal's audit row is the point; keep it
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal_detail(decision))
-    report.draft_watermark = decision.watermark or ""
-    report.ai_notice = ai_provenance_notice(decision)
 
     # ReportLab is synchronous and CPU-bound — run it off the event loop so
     # the request worker stays free to accept other connections.
     pdf_bytes = await run_in_threadpool(render_report_pdf, report)
 
     # Audit log — stage + single commit before streaming the response
-    from sqlalchemy import select
-    project_id = (await db.execute(
-        select(TestRun.project_id).where(TestRun.id == run_id)
-    )).scalar_one_or_none()
-    await _record_export(db, current_user, project_id, run_id, f"Run {str(run_id)[:8]} PDF ({layout})",
+    await _record_export(db, current_user, report_project_id, run_id, f"Run {str(run_id)[:8]} PDF ({layout})",
                          {"format": "pdf", "kind": "run", "layout": layout})
-    _stage_audit(db, "report_export_pdf", current_user, project_id, {
+    _stage_audit(db, "report_export_pdf", current_user, report_project_id, {
         "run_id": str(run_id), "layout": layout,
     })
     await db.commit()
@@ -405,10 +412,20 @@ async def export_run_report_pdf(
 @router.get("/runs/{run_id}/evidence-bundle")
 async def export_evidence_bundle(
     run_id: uuid.UUID,
+    include_unreviewed: bool = Query(
+        default=False,
+        description=(
+            "Export a bundle whose AI report still awaits human review, marked DRAFT. "
+            "QA_LEAD or ADMIN only; audited."
+        ),
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_run_access()),
 ):
-    """Generate and download a ZIP evidence bundle for the given run."""
+    """Generate and download a ZIP evidence bundle for the given run.
+
+    It holds the same AI report as the PDF, so the same review rule decides it.
+    """
     from app.services.evidence_bundle_service import build_evidence_bundle
 
     project_id = (await db.execute(
@@ -417,8 +434,13 @@ async def export_evidence_bundle(
     if project_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Test run not found")
 
+    draft_watermark, ai_notice = await _may_leave_as_a_file(
+        db, run_id=run_id, project_id=project_id, channel="evidence_bundle",
+        include_unreviewed=include_unreviewed, current_user=current_user,
+    )
     try:
-        zip_bytes = await build_evidence_bundle(db, project_id, run_id)
+        zip_bytes = await build_evidence_bundle(
+            db, project_id, run_id, draft_watermark=draft_watermark, ai_notice=ai_notice)
     except Exception as exc:
         logger.error("Evidence bundle failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Bundle generation failed")

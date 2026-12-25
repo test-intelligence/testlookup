@@ -349,8 +349,9 @@ export default function AIAgentsPage() {
               <PolicyCard
                 // Key on the server state so a successful save (or an external
                 // change surfaced by revalidation) re-seeds the form — no
-                // set-state-in-effect syncing.
-                key={`${p.agent_id}:${p.enabled}:${p.mode}:${p.budgets.max_runs_per_day}:${p.budgets.max_llm_calls_per_run}:${p.budgets.max_tokens_per_run}:${p.budgets.max_seconds_per_run}:${(p.act?.allowed_action_types ?? []).join(',')}`}
+                // set-state-in-effect syncing — and on the project, whose
+                // form must not keep what was typed for another one.
+                key={`${scopedProjectId}:${p.agent_id}:${p.enabled}:${p.mode}:${p.budgets.max_runs_per_day}:${p.budgets.max_llm_calls_per_run}:${p.budgets.max_tokens_per_run}:${p.budgets.max_seconds_per_run}:${(p.act?.allowed_action_types ?? []).join(',')}`}
                 policy={p}
                 projectId={scopedProjectId}
                 // Both keys: the config panel below renders the same document

@@ -41,7 +41,7 @@ function renderTab() {
   return render(
     <MemoryRouter initialEntries={['/test-management']}>
       <Routes>
-        <Route path="/test-management" element={<TestCasesTab projectId="project-1" lifecycleV2 />} />
+        <Route path="/test-management" element={<TestCasesTab followAiTask={vi.fn()} projectId="project-1" lifecycleV2 />} />
       </Routes>
     </MemoryRouter>,
   )

@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { useAuthStore } from '../store/authStore';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import AppLogo from '@/components/ui/AppLogo';
+import { serverReason } from '@/services/apiErrors';
 
 /**
  * Forced first-time password reset.
@@ -45,7 +46,7 @@ export default function ResetPasswordPage() {
       toast.success('Password updated. Sign in with your new password.');
       navigate('/login', { replace: true, state: null });
     } catch (err: unknown) {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      const detail = serverReason(err);
       toast.error(detail ?? 'Failed to update password. Please try again.');
     } finally {
       setIsSubmitting(false);

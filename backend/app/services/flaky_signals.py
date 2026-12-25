@@ -24,6 +24,10 @@ from typing import Any, Iterable, Mapping
 # Statuses that count as a "failure" for flip / failure-signature analysis.
 _FAILED_STATUSES = {"FAILED", "BROKEN"}
 
+# Statuses that say how the test did. A skipped or unknown run says nothing: it
+# is no pass, and no flip starts or ends at it.
+RESULT_STATUSES = ("PASSED", "FAILED", "BROKEN")
+
 # Volatility at/above this is "intermittent" (classic flake); below it with a
 # single dominant error signature looks like a persistent regression.
 _HIGH_VOLATILITY = 0.40
@@ -60,7 +64,7 @@ class IntermittencySignals:
     runs: int = 0
     fail_count: int = 0
     flip_count: int = 0
-    status_volatility: float = 0.0          # flips / (runs - 1), 0..1
+    status_volatility: float = 0.0          # flips / (runs with a result - 1), 0..1
     error_signature_diversity: float = 0.0  # unique error prefixes / fail_count
     stack_trace_diversity: float = 0.0      # unique stack fingerprints / fail_count
     in_run_retry_rate: float = 0.0          # fraction of runs with in-run retry/flaky flag
@@ -83,6 +87,21 @@ def _norm_status(value: Any) -> str:
 
 def _is_failed(status: str) -> bool:
     return status in _FAILED_STATUSES
+
+
+def has_result(status: Any) -> bool:
+    """Whether a run with this status says how the test did."""
+    return _norm_status(status) in RESULT_STATUSES
+
+
+def count_flips(statuses: Iterable[Any]) -> int:
+    """Pass<->fail changes from one result to the next.
+
+    Runs without a result are passed over. The direction of the history does
+    not matter.
+    """
+    failed = [_is_failed(_norm_status(s)) for s in statuses if has_result(s)]
+    return sum(1 for a, b in zip(failed, failed[1:]) if a != b)
 
 
 def _error_signature(error_message: Any) -> str:
@@ -188,13 +207,10 @@ def compute_intermittency_signals(
     statuses = [_norm_status(r.get("status")) for r in rows]
     fail_count = sum(1 for s in statuses if _is_failed(s))
 
-    # Flips: adjacent changes in the binary failed/not-failed sequence.
-    flip_count = sum(
-        1
-        for a, b in zip(statuses, statuses[1:])
-        if _is_failed(a) != _is_failed(b)
-    )
-    status_volatility = flip_count / (runs - 1) if runs > 1 else 0.0
+    # Only runs with a result can flip, or say whether the test flips at all.
+    results = sum(1 for s in statuses if has_result(s))
+    flip_count = count_flips(statuses)
+    status_volatility = flip_count / (results - 1) if results > 1 else 0.0
 
     # Error-signature + stack-trace diversity over FAILED rows only.
     error_sigs: set[str] = set()
@@ -225,7 +241,7 @@ def compute_intermittency_signals(
     )
 
     label = _label(
-        runs, fail_count, status_volatility, error_signature_diversity, in_run_retry_rate
+        results, fail_count, status_volatility, error_signature_diversity, in_run_retry_rate
     )
 
     return IntermittencySignals(

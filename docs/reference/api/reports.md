@@ -270,14 +270,16 @@ Export Evidence Bundle
 
 Generate and download a ZIP evidence bundle for the given run.
 
-Source: [backend/app/routers/reports.py:405](../../../backend/app/routers/reports.py#L405).
+It holds the same AI report as the PDF, so the same review rule decides it.
+
+Source: [backend/app/routers/reports.py:412](../../../backend/app/routers/reports.py#L412).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-run_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_run_access())
+run_id: uuid.UUID, include_unreviewed: bool=Query(default=False, description='Export a bundle whose AI report still awaits human review, marked DRAFT. QA_LEAD or ADMIN only; audited.'), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_run_access())
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -303,6 +305,18 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "format": "uuid",
         "title": "Run Id",
         "type": "string"
+      }
+    },
+    {
+      "description": "Export a bundle whose AI report still awaits human review, marked DRAFT. QA_LEAD or ADMIN only; audited.",
+      "in": "query",
+      "name": "include_unreviewed",
+      "required": false,
+      "schema": {
+        "default": false,
+        "description": "Export a bundle whose AI report still awaits human review, marked DRAFT. QA_LEAD or ADMIN only; audited.",
+        "title": "Include Unreviewed",
+        "type": "boolean"
       }
     },
     {
@@ -368,7 +382,7 @@ E8.4: an AI report nobody has accepted is refused (409) once the review gate
 is enforced, unless the project allows drafts or a QA lead passes
 ``include_unreviewed``; either way it is watermarked and audited.
 
-Source: [backend/app/routers/reports.py:319](../../../backend/app/routers/reports.py#L319).
+Source: [backend/app/routers/reports.py:354](../../../backend/app/routers/reports.py#L354).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -381,9 +395,7 @@ run_id: uuid.UUID, layout: str=Query(default='executive', pattern='^(executive|e
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail='include_unreviewed requires QA_LEAD or ADMIN')
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal_detail(decision))
 ```
 
 ### Declared wire contract
@@ -486,7 +498,7 @@ Create Share Link Endpoint
 
 Create a time-limited, public share link for the run report (QA_LEAD).
 
-Source: [backend/app/routers/reports.py:482](../../../backend/app/routers/reports.py#L482).
+Source: [backend/app/routers/reports.py:504](../../../backend/app/routers/reports.py#L504).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`, `require_run_access.<locals>._check`.
 
@@ -600,7 +612,7 @@ List Share Links Endpoint
 
 List share-link metadata and the caller's per-link revoke capability.
 
-Source: [backend/app/routers/reports.py:597](../../../backend/app/routers/reports.py#L597).
+Source: [backend/app/routers/reports.py:619](../../../backend/app/routers/reports.py#L619).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_run_access.<locals>._check`.
 
@@ -685,7 +697,7 @@ Revoke Share Link Endpoint
 
 Revoke a link as its creator or an authorized owning-project manager.
 
-Source: [backend/app/routers/reports.py:635](../../../backend/app/routers/reports.py#L635).
+Source: [backend/app/routers/reports.py:657](../../../backend/app/routers/reports.py#L657).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_link_access.<locals>._check`.
 

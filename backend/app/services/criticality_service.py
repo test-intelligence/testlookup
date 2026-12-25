@@ -243,6 +243,18 @@ def compute_composite(
     return round(max(0.0, min(100.0, composite)), 1)
 
 
+def diagnosis_confidence(dim_scores: Mapping[str, float] | None) -> int:
+    """How sure the AI is of the diagnoses behind these scores, 0-100 (0 when nothing was analysed).
+
+    ``diagnosis_conf`` is a risk, so it holds the inverse and falls as the AI
+    gets surer. The composite is no confidence either: it adds up risks.
+    """
+    uncertainty = (dim_scores or {}).get("diagnosis_conf")
+    if uncertainty is None:
+        return 0
+    return round(max(0.0, min(100.0, 100.0 - uncertainty)))
+
+
 def score_to_recommendation(
     composite: float,
     pass_rate: float,

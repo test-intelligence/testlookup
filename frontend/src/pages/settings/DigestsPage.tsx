@@ -125,6 +125,7 @@ export default function DigestsPage() {
   // US-7.5: attach the self-contained HTML analysis report (email + daily/weekly only).
   const [newSubReportAttachment, setNewSubReportAttachment] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   // If the flag flips off mid-session (30s TTL) the option disappears from the
   // selector — adjust during render rather than in an effect, which this repo
@@ -177,6 +178,7 @@ export default function DigestsPage() {
     if (!newSubName.trim()) { toast.error('Name is required'); return; }
     if (needsRelease) return;
     setCreateError(null);
+    setCreating(true);
     try {
       await createSubscription({
         project_id: projectId || null,
@@ -198,6 +200,8 @@ export default function DigestsPage() {
       // The server's own sentence, in the form (a refused scope is a 422 with one fixed text).
       const e = err as RequestError;
       setCreateError(extractErrorMessage(e?.response?.data?.detail, 'Failed to create subscription'));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -245,7 +249,10 @@ export default function DigestsPage() {
         tabs={<Tabs items={TAB_ITEMS} value={tab} onChange={setTab} ariaLabel="Digest sections" />}
       />
 
-      {error && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">{error}</div>}
+      {error && <div className="bg-[var(--status-failed-bg)]/30 border border-[var(--status-failed-bd)] rounded-lg p-3 text-[var(--status-failed)] text-sm">
+        {error}{' '}
+        <button type="button" onClick={() => void (tab === 'subscriptions' ? mutateSubs() : mutateViews())} className="underline hover:no-underline">Retry</button>
+      </div>}
 
       {loading ? <div className="text-[var(--color-text-muted)] text-center py-8">Loading…</div> : (
         <>
@@ -341,7 +348,7 @@ export default function DigestsPage() {
                 )}
                 <button
                   onClick={handleCreateSub}
-                  disabled={needsRelease}
+                  disabled={needsRelease || creating}
                   title={needsRelease ? (projectId ? 'Choose a release first' : PICK_PROJECT_FOR_RELEASE) : undefined}
                   className="btn-primary"
                 >
@@ -381,7 +388,7 @@ export default function DigestsPage() {
                 </label>
               )}
 
-              {subs.length === 0 && <div className="text-center py-8 text-[var(--color-text-muted)]">No digest subscriptions. Create one above.</div>}
+              {subs.length === 0 && !subsError && <div className="text-center py-8 text-[var(--color-text-muted)]">No digest subscriptions. Create one above.</div>}
               {subs.map(sub => (
                 <Fragment key={sub.id}>
                   <div data-subscription-row={sub.id} className="bg-[var(--color-bg-secondary)] rounded-lg p-4 flex justify-between items-start gap-4">
@@ -458,7 +465,7 @@ export default function DigestsPage() {
                 />
               )}
 
-              {listedViews.length === 0 && editingView !== 'new' && (
+              {listedViews.length === 0 && !viewsError && editingView !== 'new' && (
                 <div className="text-center py-8 text-[var(--color-text-muted)]">No saved views.</div>
               )}
               {listedViews.map(view => (

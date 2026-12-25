@@ -437,7 +437,7 @@ def flake_statement() -> str:
     here because that function's window always ends now and cannot count the
     previous week: ``HAVING COUNT(*) >= 3``, a failure share ``BETWEEN 0.05 AND
     0.95``, and ``>= MIN_FLIPS_FOR_INTERMITTENCY`` status flips (``LAG`` over
-    ``created_at, id``). The flips are counted per window and suite, so a test's
+    ``created_at, id``, skipped runs left out). The flips are counted per window and suite, so a test's
     run of failures last week cannot make this week's first pass a "flip". The
     suite is the effective suite (``analytics_scope.effective_suite_sql``), and
     a row without one is no subject. Human ``FLAKY_TEST`` triage carries no
@@ -450,12 +450,14 @@ WITH obs AS (
   SELECT tch.test_fingerprint AS fp, tch.test_run_id AS run_id, tch.created_at, tch.id,
          LOWER({eff}) AS suite_key, {eff} AS suite_name,
          tc.test_name, CASE WHEN tch.created_at >= :mid THEN 0 ELSE 1 END AS w,
-         CASE WHEN tch.status IN ('FAILED', 'BROKEN') THEN 1 ELSE 0 END AS is_failed
+         CASE WHEN tch.status IN ('FAILED', 'BROKEN') THEN 1 ELSE 0 END AS is_failed,
+         CASE WHEN tch.status IN ('PASSED', 'FAILED', 'BROKEN') THEN 1 ELSE 0 END AS has_result
   FROM test_case_history tch
   JOIN test_cases tc ON tc.id = tch.test_case_id
   JOIN test_runs tr ON tr.id = tch.test_run_id
   WHERE tr.project_id = :p AND tch.created_at >= :start AND tch.created_at < :now),
-seq AS (SELECT obs.*, LAG(is_failed) OVER (PARTITION BY w, suite_key, fp ORDER BY created_at, id) AS prev_failed
+seq AS (SELECT obs.*, LAG(is_failed) OVER (PARTITION BY w, suite_key, fp, has_result ORDER BY created_at, id)
+                        AS prev_failed
         FROM obs WHERE suite_key IS NOT NULL),
 per_test AS (SELECT w, suite_key, fp, MAX(suite_name) AS suite_name, MAX(test_name) AS test_name, COUNT(*) AS n,
                     COUNT(*) FILTER (WHERE is_failed = 1) AS f,

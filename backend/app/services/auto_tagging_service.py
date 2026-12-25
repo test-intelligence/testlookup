@@ -14,7 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import AIAnalysis, TestCase, TestRun
-from app.services.tag_utils import merge_tags
+from app.services.tag_utils import (
+    RUN_OUTCOME_TAGS,
+    TEST_OUTCOME_TAGS,
+    merge_tags,
+    replace_outcome_tags,
+)
 
 logger = structlog.get_logger("services.auto_tagging")
 
@@ -22,8 +27,8 @@ logger = structlog.get_logger("services.auto_tagging")
 async def auto_tag_test_cases(db: AsyncSession, run_id: uuid.UUID) -> int:
     """Apply outcome-based system tags to all test cases in a run.
 
-    Tags applied: passed, failed, skipped, broken (based on TestCase.status).
-    Preserves existing ingested/custom tags.
+    Tags applied: passed, failed, skipped, broken (based on TestCase.status); a
+    status that changed replaces the old tag. Preserves existing ingested/custom tags.
 
     Returns the number of test cases tagged.
     """
@@ -39,9 +44,9 @@ async def auto_tag_test_cases(db: AsyncSession, run_id: uuid.UUID) -> int:
         if not system_tag:
             continue
 
-        existing = tc.tags or []
-        if system_tag not in existing:
-            tc.tags = merge_tags(existing, [system_tag])
+        tags = replace_outcome_tags(tc.tags, TEST_OUTCOME_TAGS, [system_tag])
+        if tags != (tc.tags or []):
+            tc.tags = tags
             count += 1
 
     if count > 0:
@@ -58,7 +63,10 @@ async def auto_tag_test_run(db: AsyncSession, run_id: uuid.UUID) -> list[str]:
     - has_failures: failed_tests > 0
     - has_skips: skipped_tests > 0
 
-    Returns the list of tags applied.
+    A run can gain tests after it was first tagged (another report, a live
+    session), so a tag that no longer holds is removed.
+
+    Returns the list of tags that hold now.
     """
     result = await db.execute(select(TestRun).where(TestRun.id == run_id))
     run = result.scalar_one_or_none()
@@ -75,8 +83,9 @@ async def auto_tag_test_run(db: AsyncSession, run_id: uuid.UUID) -> list[str]:
     if (run.skipped_tests or 0) > 0:
         new_tags.append("has_skips")
 
-    if new_tags:
-        run.tags = merge_tags(run.tags, new_tags)
+    tags = replace_outcome_tags(run.tags, RUN_OUTCOME_TAGS, new_tags)
+    if tags != (run.tags or []):
+        run.tags = tags
         await db.flush()
 
     logger.info("auto_tag_test_run", run_id=str(run_id), tags=new_tags)

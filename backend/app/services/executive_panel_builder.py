@@ -12,6 +12,7 @@ Usage:
 """
 from typing import Any
 
+from app.core.pass_rate import failing_count, no_failure_text
 from app.models.llm_schemas import (
     BaselineComparison,
     DominantFailure,
@@ -55,7 +56,7 @@ def build_executive_panel(
 
     Args:
         run_data: Dict with build_number, branch, total_tests, failed_tests,
-                  passed_tests, skipped_tests, pass_rate, duration_ms.
+                  broken_tests, passed_tests, skipped_tests, pass_rate, duration_ms.
         category_counts: Dict mapping failure category -> count.
         flaky_count: Number of tests flagged as flaky.
         anomaly_count: Number of detected anomalies.
@@ -73,7 +74,7 @@ def build_executive_panel(
     build = str(run_data.get("build_number") or "unknown")
     branch = str(run_data.get("branch") or "unknown")
     total = int(run_data.get("total_tests") or 0)
-    failed = int(run_data.get("failed_tests") or 0)
+    failed = failing_count(run_data)
     passed = int(run_data.get("passed_tests") or 0)
     skipped = int(run_data.get("skipped_tests") or 0)
     pass_rate = float(run_data.get("pass_rate") or 0.0)
@@ -81,8 +82,9 @@ def build_executive_panel(
     duration_sec = int(duration_ms / 1000) if duration_ms else None
 
     # ── Headline ────────────────────────────────────────────────────────
+    no_failures = no_failure_text(total, run_data.get("passed_tests"), run_data.get("skipped_tests"))
     if failed == 0:
-        headline = f"Build {build} \u2014 All {total} tests passed"
+        headline = f"Build {build} \u2014 {no_failures}"
     elif failed == 1:
         headline = f"Build {build} \u2014 1 failure detected"
     else:
@@ -117,7 +119,7 @@ def build_executive_panel(
     # ── Key takeaways ───────────────────────────────────────────────────
     takeaways: list[str] = []
     if failed == 0:
-        takeaways.append(f"All {total} tests passed with {pass_rate:.1f}% pass rate")
+        takeaways.append(f"{no_failures}, {pass_rate:.1f}% pass rate")
     else:
         if dominant:
             label = _CATEGORY_LABELS.get(top_category, top_category.lower().replace("_", " "))

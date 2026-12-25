@@ -200,7 +200,8 @@ def register(mcp) -> None:  # noqa: ANN001
         try:
             data = await api.get(api.path("/api/v1/feature-flags"))
         except Exception as exc:
-            if "403" in str(exc):
+            # The status, not the text: a request id can hold "403" too.
+            if getattr(getattr(exc, "response", None), "status_code", None) == 403:
                 return (
                     "❌ Admin role required to list feature flags. "
                     "Ask an administrator to run this tool."

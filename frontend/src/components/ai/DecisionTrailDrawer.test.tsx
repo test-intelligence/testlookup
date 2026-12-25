@@ -1,0 +1,213 @@
+/**
+ * The AI decision trail: what it shows for a loaded trail, what the search box
+ * and the stage filter keep, and its loading, failed and closed states. The
+ * real `useDecisionTrail` runs; only the HTTP service is replaced.
+ */
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { SWRConfig } from 'swr'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { decisionTrailService } from '@/services/decisionTrailService'
+import type { DecisionTrailResponse, PerTestRouting, StageDecisionSummary } from '@/types/decisionTrail'
+import DecisionTrailDrawer from './DecisionTrailDrawer'
+
+vi.mock('@/services/decisionTrailService', () => ({ decisionTrailService: { get: vi.fn() } }))
+const get = vi.mocked(decisionTrailService.get)
+
+const stage = (over: Partial<StageDecisionSummary>): StageDecisionSummary => ({
+  stage_name: 'triage', status: 'completed', started_at: null, completed_at: null, duration_seconds: null,
+  analysis_mode: null, fallback_used: false, fallback_reason: null, route_rationale: null, error_category: null,
+  skipped_reason: null, execution_path: null, confidence_score: null, evidence_count: null, input_tokens: null,
+  output_tokens: null, cost_usd: null, decision_log: [], ...over,
+})
+
+const row = (over: Partial<PerTestRouting>): PerTestRouting => ({
+  test_case_id: 'case-0001-long', test_name: 'login works', analysis_mode: 'rules', mode_requested: null,
+  fallback_from: null, fallback_reason: null, confidence_adjustments: null, retry_count: null,
+  duration_seconds: 1, ...over,
+})
+
+const trail = (over: Partial<DecisionTrailResponse> = {}): DecisionTrailResponse => ({
+  run_id: 'run-1', pipeline_run_id: 'p-1', workflow_type: 'deep', pipeline_status: 'completed', started_at: null,
+  completed_at: null, total_cost_usd: 0.01234, total_tokens: 12345,
+  stages: [
+    stage({
+      stage_name: 'triage', duration_seconds: 2.345, analysis_mode: 'mixed', cost_usd: 0.002, confidence_score: 80,
+      route_rationale: 'Enough evidence', execution_path: 'fast',
+      decision_log: [
+        { at: '', decision_point: 'engine', chosen: 'llm', rationale: 'Stack trace is novel', alternatives: ['rules', 'ml'], test_case_id: 'abcdefgh-1234' },
+        { at: '', decision_point: 'depth', chosen: 'shallow', rationale: 'Budget is low' },
+      ],
+    }),
+    stage({ stage_name: 'cluster', status: 'failed', error_category: 'timeout', fallback_used: true }),
+    stage({ stage_name: 'report', status: 'skipped', skipped_reason: 'Nothing to report', cost_usd: 0 }),
+  ],
+  workflow_events: [
+    { at: '', decision_point: 'fast_path', chosen: 'skip_llm', rationale: 'All failures known', alternatives: ['full_run'] },
+  ],
+  per_test: [
+    row({ test_case_id: 'slow-test', test_name: 'slow checkout', duration_seconds: 9 }),
+    row({ test_case_id: 'quick-test', test_name: 'quick login', duration_seconds: 1 }),
+    row({ test_case_id: 'fallback-test', test_name: 'fallback cart', fallback_from: 'llm', duration_seconds: 0.5 }),
+  ],
+  mode_distribution: { rules: 2, llm: 1 }, fallback_count: 1,
+  ...over,
+})
+
+const outage = Object.assign(new Error('Request failed with status code 503'), {
+  response: { status: 503, data: { detail: 'trail store is down' } },
+})
+const onClose = vi.fn()
+const ui = (open = true, runId: string | null = 'run-1') => (
+  <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0, shouldRetryOnError: false }}>
+    <DecisionTrailDrawer runId={runId} open={open} onClose={onClose} />
+  </SWRConfig>
+)
+const search = () => screen.getByRole('searchbox', { name: 'Search decision trail' })
+const stageNames = () => {
+  const names = ['triage', 'cluster', 'report']
+  return within(screen.getByRole('region', { name: 'Decision trail' })).queryAllByText(
+    (text, el) => el?.tagName === 'SPAN' && names.includes(text),
+  ).map((el) => el.textContent)
+}
+const testRows = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.textContent)
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  get.mockResolvedValue(trail())
+})
+
+describe('DecisionTrailDrawer', () => {
+  it('closed: renders nothing and asks the server for nothing', () => {
+    const { container } = render(ui(false))
+    expect(container).toBeEmptyDOMElement()
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('a failed read says so with the reason, not an empty trail', async () => {
+    get.mockRejectedValue(outage)
+    render(ui())
+    expect(await screen.findByText('Could not load decision trail')).toBeInTheDocument()
+    expect(screen.getByText('trail store is down')).toBeInTheDocument()
+    expect(screen.queryByText(/No pipeline has been executed/)).toBeNull()
+  })
+
+  it('Retry after a failed read shows the trail', async () => {
+    get.mockRejectedValueOnce(outage)
+    render(ui())
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('$0.0123')).toBeInTheDocument()
+    expect(screen.queryByText('Could not load decision trail')).toBeNull()
+  })
+
+  it('shows the totals, the mode mix and each stage with its outcome', async () => {
+    render(ui())
+    expect(await screen.findByText('$0.0123')).toBeInTheDocument()
+    expect(screen.getByText('12,345')).toBeInTheDocument()
+    expect(screen.getByTitle('2 tests routed via rules')).toBeInTheDocument()
+    expect(stageNames()).toEqual(['triage', 'cluster', 'report'])
+    expect(screen.getByText('2.35s')).toBeInTheDocument()
+    expect(screen.getByText('conf: 80')).toBeInTheDocument()
+    expect(screen.getByText('error: timeout')).toBeInTheDocument()
+    expect(screen.getByText('fallback: unspecified')).toBeInTheDocument()
+    expect(screen.getByText('Skipped: Nothing to report')).toBeInTheDocument()
+    // A zero cost earns no badge; the one stage that spent money has it.
+    expect(screen.getByText('$0.0020')).toBeInTheDocument()
+    expect(screen.queryByText('$0.0000')).toBeNull()
+    expect(screen.getByText('Rejected: rules, ml')).toBeInTheDocument()
+    expect(screen.getByText('abcdefgh')).toBeInTheDocument()
+  })
+
+  it('takes focus to the search box once the trail is there', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    expect(search()).toHaveFocus()
+  })
+
+  it('lists tests that fell back first, then the slowest', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    expect(testRows()).toEqual([
+      expect.stringContaining('fallback cart'), expect.stringContaining('slow checkout'), expect.stringContaining('quick login'),
+    ])
+    expect(screen.getByText('llm → rules')).toBeInTheDocument()
+    expect(screen.getByText(/1 test fell back from the requested engine/)).toBeInTheDocument()
+  })
+
+  it('caps the test table at 100 rows and says how many there are', async () => {
+    get.mockResolvedValue(trail({
+      per_test: Array.from({ length: 101 }, (_, i) => row({ test_case_id: `case-${i}`, test_name: `t${i}` })),
+    }))
+    render(ui())
+    expect(await screen.findByText('Showing 100 of 101 tests.')).toBeInTheDocument()
+    expect(testRows()).toHaveLength(100)
+  })
+
+  it('a run with no pipeline says so', async () => {
+    get.mockResolvedValue(trail({ stages: [], workflow_events: [], per_test: [], mode_distribution: {}, workflow_type: null, pipeline_status: null }))
+    render(ui())
+    expect(await screen.findByText('No pipeline has been executed for this run yet.')).toBeInTheDocument()
+    expect(screen.queryByText('Workflow routing')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+})
+
+describe('DecisionTrailDrawer filters', () => {
+  it('a query that hits one decision keeps that stage with only the matching decision', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    fireEvent.change(search(), { target: { value: '  NOVEL ' } })
+    expect(stageNames()).toEqual(['triage'])
+    expect(screen.getByText('Stack trace is novel')).toBeInTheDocument()
+    expect(screen.queryByText('Budget is low')).toBeNull()
+    expect(screen.getByText(/1 stage · 0 workflow events · 0 per-test rows match the filter/)).toBeInTheDocument()
+  })
+
+  it('a query that hits the stage itself keeps its whole decision log', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    fireEvent.change(search(), { target: { value: 'enough evidence' } })
+    expect(stageNames()).toEqual(['triage'])
+    expect(screen.getByText('Stack trace is novel')).toBeInTheDocument()
+    expect(screen.getByText('Budget is low')).toBeInTheDocument()
+  })
+
+  it('a query searches rejected alternatives and test names too', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    fireEvent.change(search(), { target: { value: 'full_run' } })
+    expect(screen.getByText('All failures known')).toBeInTheDocument()
+    expect(stageNames()).toEqual([])
+    fireEvent.change(search(), { target: { value: 'checkout' } })
+    expect(testRows()).toEqual([expect.stringContaining('slow checkout')])
+    expect(screen.queryByText('All failures known')).toBeNull()
+  })
+
+  it('the stage filter narrows the stages and leaves routing and tests alone', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Stage filter' }), { target: { value: 'cluster' } })
+    expect(stageNames()).toEqual(['cluster'])
+    expect(screen.getByText(/1 stage · 1 workflow event · 3 per-test rows match the filter/)).toBeInTheDocument()
+  })
+
+  it('closing resets the filters, so the next run opens unfiltered', async () => {
+    const { rerender } = render(ui())
+    await screen.findByText('$0.0123')
+    fireEvent.change(search(), { target: { value: 'novel' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Stage filter' }), { target: { value: 'cluster' } })
+    rerender(ui(false))
+    rerender(ui(true, 'run-2'))
+    await waitFor(() => expect(search()).toHaveValue(''))
+    expect(screen.getByRole('combobox', { name: 'Stage filter' })).toHaveValue('all')
+    expect(get).toHaveBeenLastCalledWith('run-2')
+  })
+
+  it('a filter that matches no stage does not claim the pipeline never ran', async () => {
+    render(ui())
+    await screen.findByText('$0.0123')
+    fireEvent.change(search(), { target: { value: 'checkout' } })
+    expect(screen.queryByText('No pipeline has been executed for this run yet.')).toBeNull()
+    expect(screen.getByText('No stage matches the filter.')).toBeInTheDocument()
+  })
+})

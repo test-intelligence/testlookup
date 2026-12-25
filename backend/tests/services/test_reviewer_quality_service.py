@@ -197,7 +197,7 @@ async def test_auto_disable_uses_the_single_agent_config_writer(monkeypatch) -> 
     row = SimpleNamespace(config_version=7)
     query = SimpleNamespace(scalar_one_or_none=lambda: row)
     db = SimpleNamespace(execute=AsyncMock(return_value=query))
-    monkeypatch.setattr(svc, "serialize", lambda *_: {"config": config.model_dump(mode="json")})
+    monkeypatch.setattr(svc, "config_in_force", lambda *_: config)
     write = AsyncMock(return_value=SimpleNamespace(config_version=8))
     monkeypatch.setattr(svc, "put_config", write)
     result = _evaluate(mutations=_mutations(families=frozenset({1, 3})))
@@ -230,11 +230,7 @@ async def test_auto_disable_loses_a_concurrent_config_update_without_overwriting
             return_value=SimpleNamespace(scalar_one_or_none=lambda: row)
         )
     )
-    monkeypatch.setattr(
-        svc,
-        "serialize",
-        lambda *_: {"config": config.model_dump(mode="json")},
-    )
+    monkeypatch.setattr(svc, "config_in_force", lambda *_: config)
     monkeypatch.setattr(
         svc,
         "put_config",
@@ -313,7 +309,7 @@ async def test_nightly_rollup_uses_only_observation_batches_and_applies_guarded_
         add=lambda row: added.append(row),
         flush=AsyncMock(),
     )
-    monkeypatch.setattr(svc, "serialize", lambda *_: {"config": config.model_dump(mode="json")})
+    monkeypatch.setattr(svc, "config_in_force", lambda *_: config)
     monkeypatch.setattr(
         svc,
         "put_config",

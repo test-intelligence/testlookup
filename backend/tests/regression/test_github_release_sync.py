@@ -23,10 +23,12 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from app.models.postgres import ASSERTED_LINK_SOURCES, LinkSource, Release
 from app.services import github_release_sync as sync
+from tests.integration_world_fakes import Wire, add_project, open_world
 
 
 # ── The guard that is easy to skip ───────────────────────────────────────────
@@ -214,6 +216,33 @@ async def test_a_pr_with_no_milestone_returns_none():
                 AsyncMock(), uuid.uuid4(), SimpleNamespace(pr_number=7)
             )
         assert got is None, payload
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "release"), [
+    (httpx.Response(200, json={"number": 7, "milestone": {"number": 3}}), "Autumn"),
+    (httpx.Response(200, json=[{"milestone": {"number": 3}}]), None),
+    (httpx.Response(200, text="<html>Sign in</html>"), None),
+], ids=["a pull request", "a list", "a sign-in page"])
+async def test_the_milestone_is_read_from_one_pull_request(monkeypatch, answer, release):
+    """Milestones come as a list, a pull request as one object: each answer is read as what it has to be."""
+    wire = Wire(lambda _request: answer)
+    integration = SimpleNamespace(enabled=True, api_base_url="https://git.acme.test/api/v3/", repo_owner="acme", repo_name="shop")
+    monkeypatch.setattr(sync.settings, "AI_OFFLINE_MODE", False)
+    monkeypatch.setattr(sync, "get_integration", AsyncMock(return_value=integration))
+    monkeypatch.setattr("app.services.github_auth.get_github_token", AsyncMock(return_value=SimpleNamespace(token="a-token")))
+    monkeypatch.setattr(sync, "_ssrf_block_reason", AsyncMock(return_value=None))
+    monkeypatch.setattr(sync, "create_integration_http_client", wire.client)
+
+    async with open_world() as maker:
+        project = await add_project(maker)
+        async with maker() as db:
+            db.add(Release(project_id=project, name="Autumn", source_system=sync.SOURCE_SYSTEM, external_id="3"))
+            await db.commit()
+            found = await sync.resolve_release_for_run(db, project, SimpleNamespace(pr_number=7))
+
+    assert [request.url.path for request in wire.requests] == ["/api/v3/repos/acme/shop/pulls/7"]
+    assert (found and found.name) == release
 
 
 # ── Ladder placement ─────────────────────────────────────────────────────────

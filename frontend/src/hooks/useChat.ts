@@ -68,9 +68,18 @@ const INCOMPLETE: ChatTurnFailure = {
 export const isTurnActive = (pending: PendingTurn | null) =>
   !!pending && (pending.phase === 'sending' || pending.phase === 'working' || pending.phase === 'streaming')
 
+const endsWithQuestion = (messages: ChatMessage[], question: string) => {
+  const last = messages[messages.length - 1]
+  return last?.role === 'user' && last.content === question
+}
+
 /** Show the turn's question from `pending` until the saved history has it. */
-export const pendingQuestionVisible = (pending: PendingTurn | null, messages: ChatMessage[]) =>
-  !!pending && !pending.retry && !(pending.userMessageId && messages.some((m) => m.id === pending.userMessageId))
+export const pendingQuestionVisible = (pending: PendingTurn | null, messages: ChatMessage[]) => {
+  if (!pending || pending.retry) return false
+  if (pending.userMessageId) return !messages.some((m) => m.id === pending.userMessageId)
+  // The connection broke before the server could name the question: saved all the same, the history ends with it.
+  return isTurnActive(pending) || !endsWithQuestion(messages, pending.question)
+}
 
 const isStoppedAnswer = (message: ChatMessage) =>
   message.role === 'assistant' && splitMessageSources(message.sources).meta?.status === 'stopped'
@@ -85,8 +94,10 @@ const isStoppedAnswer = (message: ChatMessage) =>
  *   clicks in one render both see the old state).
  * - `stop` aborts the stream; the server stops the model and keeps the text
  *   already shown. `retry` answers the last question again without saving it
- *   twice (a stopped answer is replaced).
- * - Switching conversation, or project, stops the turn in flight.
+ *   twice (a stopped answer is replaced); a question the server never got is
+ *   sent again.
+ * - Switching conversation, or project, stops the turn in flight, also while
+ *   its conversation is still being created.
  */
 export function useChatConversation(projectId: string | null | undefined) {
   const { mutate: swrMutate } = useSWRConfig()
@@ -115,6 +126,7 @@ export function useChatConversation(projectId: string | null | undefined) {
   }
   const sessions = useChatSessions(projectId)
   const messages = useChatMessages(sessionId)
+  /** The turn in flight. Leaving it takes it out of here: what it answers later is ignored. */
   const abortRef = useRef<AbortController | null>(null)
   const busyRef = useRef(false)
 
@@ -138,8 +150,7 @@ export function useChatConversation(projectId: string | null | undefined) {
   }, [projectId])
 
   const runTurn = useCallback(
-    async (sid: string, body: { message?: string; retry?: boolean }) => {
-      const controller = new AbortController()
+    async (sid: string, body: { message?: string; retry?: boolean }, controller = new AbortController()) => {
       abortRef.current = controller
       let finished = false
       let answered = false
@@ -200,6 +211,7 @@ export function useChatConversation(projectId: string | null | undefined) {
         })
         if (!finished) update((p) => ({ ...p, phase: 'error', error: INCOMPLETE, status: null }))
       } catch (err) {
+        if (abortRef.current !== controller) return
         if (controller.signal.aborted) {
           update((p) => ({ ...p, phase: 'stopped', status: null }))
         } else {
@@ -207,8 +219,10 @@ export function useChatConversation(projectId: string | null | undefined) {
           update((p) => ({ ...p, phase: 'error', error: failure, status: null }))
         }
       } finally {
-        if (abortRef.current === controller) abortRef.current = null
-        busyRef.current = false
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          busyRef.current = false
+        }
         if (!answered) {
           // The question is saved even when no answer is (and a stopped
           // answer is saved with what was shown): take the server's history.
@@ -221,21 +235,32 @@ export function useChatConversation(projectId: string | null | undefined) {
     [mutate, projectId, update],
   )
 
+  /** False: the question could not be sent, and the box gets it back. */
   const send = useCallback(
     async (text: string): Promise<boolean> => {
       const question = text.trim()
       if (!question || !projectId || busyRef.current || question.length > MAX_CHAT_MESSAGE_LENGTH) return false
       busyRef.current = true
+      const controller = new AbortController()
+      abortRef.current = controller
+      const left = () => abortRef.current !== controller
       setPending({ question, userMessageId: null, retry: false, answer: '', status: null, phase: 'sending', error: null })
       let sid = sessionId
       if (!sid) {
         try {
           const created = await chatService.createSession({ project_id: projectId })
+          if (left()) {
+            // Left before anything was asked: no empty conversation stays behind.
+            await chatService.deleteSession(created.id).catch(() => undefined)
+            void mutate(sessionsKey(projectId))
+            return true
+          }
+          void mutate(sessionsKey(projectId))
           sid = created.id
           void mutate(messagesKey(sid), [], { revalidate: false })
           setSessionId(sid)
-          void mutate(sessionsKey(projectId))
         } catch {
+          if (left()) return true
           busyRef.current = false
           update((p) => ({
             ...p,
@@ -245,7 +270,7 @@ export function useChatConversation(projectId: string | null | undefined) {
           return false
         }
       }
-      await runTurn(sid, { message: question })
+      await runTurn(sid, { message: question }, controller)
       return true
     },
     [mutate, projectId, runTurn, sessionId, update],
@@ -257,8 +282,10 @@ export function useChatConversation(projectId: string | null | undefined) {
     const saved = messages.data ?? []
     const lastQuestion = [...saved].reverse().find((m) => m.role === 'user')?.content
     const question = pending?.question ?? lastQuestion ?? ''
-    if (!sid) {
-      // The conversation was never created: ask again from the start.
+    // The server has the question once it said so (`start`), or when the history read since ends with it.
+    const asked = !pending || pending.retry || pending.userMessageId !== null || endsWithQuestion(saved, question)
+    if (!sid || !asked) {
+      // The conversation was never created, or the question never got there: ask again from the start.
       setPending(null)
       await send(question)
       return
@@ -282,13 +309,16 @@ export function useChatConversation(projectId: string | null | undefined) {
     abortRef.current?.abort()
   }, [])
 
+  // The conversation open when a delete is answered, not when it was asked for.
+  const openRef = useRef(sessionId)
+  useEffect(() => { openRef.current = sessionId }, [sessionId])
   const removeSession = useCallback(
     async (id: string) => {
       await chatService.deleteSession(id)
-      if (id === sessionId) reset(null)
+      if (id === openRef.current) reset(null)
       await mutate(sessionsKey(projectId))
     },
-    [mutate, projectId, reset, sessionId],
+    [mutate, projectId, reset],
   )
 
   return {
@@ -296,6 +326,8 @@ export function useChatConversation(projectId: string | null | undefined) {
     selectSession: reset,
     sessions: sessions.data ?? [],
     sessionsLoading: !sessions.data && !sessions.error,
+    sessionsError: sessions.error as unknown,
+    reloadSessions: () => { void sessions.mutate() },
     messages: messages.data ?? [],
     messagesLoading: !!sessionId && !messages.data && !messages.error,
     messagesError: messages.error as unknown,

@@ -39,6 +39,7 @@ from app.services.flaky_signals import (
     MIN_FLIPS_FOR_INTERMITTENCY,
     IntermittencySignals,
     compute_intermittency_signals,
+    count_flips,
 )
 from app.services.flaky_investigator import determine_likely_cause
 from app.services.flaky_statistics import wilson_failure_confidence
@@ -115,13 +116,6 @@ _MONITOR_THRESHOLD = 0.10          # 10-25% → MONITOR
 _MIN_FLIPS_FOR_QUARANTINE = MIN_FLIPS_FOR_INTERMITTENCY
 
 
-def _count_flips(statuses: "list[str]") -> int:
-    """Adjacent pass<->fail transitions. Direction-agnostic, so it does not
-    matter whether the window is newest-first or oldest-first."""
-    failed = [s in ("FAILED", "BROKEN", str(TestStatus.FAILED), str(TestStatus.BROKEN)) for s in statuses]
-    return sum(1 for a, b in zip(failed, failed[1:]) if a != b)
-
-
 MANUAL_TRIAGE_HISTORY_SENTINEL = "FLAKY (manual triage)"
 
 
@@ -140,7 +134,7 @@ def history_is_intermittent(status_history) -> bool:
     history = list(status_history or [])
     if history == [MANUAL_TRIAGE_HISTORY_SENTINEL]:
         return True
-    return _count_flips(history) >= _MIN_FLIPS_FOR_QUARANTINE
+    return count_flips(history) >= _MIN_FLIPS_FOR_QUARANTINE
 
 
 def _compute_quarantine_recommendation(
@@ -871,7 +865,7 @@ async def refresh_flaky_coach(
         # Pass the flip count so a persistently-broken test is not recommended
         # for quarantine on the strength of its failure rate alone.
         quarantine_rec = _compute_quarantine_recommendation(
-            failure_rate, _count_flips(statuses)
+            failure_rate, count_flips(statuses)
         )
         impact = _compute_impact_score(failure_rate, total)
 
@@ -933,7 +927,7 @@ async def refresh_flaky_coach(
         if (
             quarantine_rec == "INVESTIGATE"
             and failure_rate >= _QUARANTINE_THRESHOLD
-            and _count_flips(statuses) < _MIN_FLIPS_FOR_QUARANTINE
+            and count_flips(statuses) < _MIN_FLIPS_FOR_QUARANTINE
         ):
             # Downgraded from QUARANTINE: fails constantly but barely flips, so
             # it reads as a break rather than a flake. Say so plainly instead of

@@ -307,7 +307,7 @@ Direct handler error branches (dependency/service errors can add others):
 
 ```python
 HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail='No release decision found for this run.')
-HTTPException(status_code=status.HTTP_409_CONFLICT, detail='Overrides need no approval here. Use POST /api/v1/release-readiness/{run_id}/override.')
+HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f'Overrides need no approval here. Use POST /api/v1/release-readiness/{run_id}/override.')
 ```
 
 ### Declared wire contract

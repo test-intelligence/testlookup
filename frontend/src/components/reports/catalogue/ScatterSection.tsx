@@ -107,12 +107,13 @@ export function ScatterFooter({ chart }: { chart: PointsChart }) {
   )
 }
 
-function ScatterBody({ days, suiteFilter, placement }: ScatterSectionProps) {
-  const allProjects = useProjectStore((s) => s.activeProjectId) === ALL_PROJECTS_ID
+function ScatterBody({ days, suiteFilter, projectId, placement }: ScatterSectionProps) {
+  const activeProjectId = useProjectStore((s) => s.activeProjectId)
+  const allProjects = (projectId ?? activeProjectId) === ALL_PROJECTS_ID
   const windowDays = clampCatalogueDays(days)
-  const everHadData = useEverHadRun(!allProjects)
-  const params = useCatalogueParams(days, suiteFilter, SCATTER_PARAMS)
-  const rowsScope = useCatalogueParams(days, suiteFilter)
+  const everHadData = useEverHadRun(!allProjects, projectId)
+  const params = useCatalogueParams(days, suiteFilter, SCATTER_PARAMS, { projectId })
+  const rowsScope = useCatalogueParams(days, suiteFilter, undefined, { projectId })
   const wanted = allProjects ? null : params
   const key = wanted === null ? null : catalogKey('test-scatter', wanted)
   const fetcher = useMemo(() => catalogFetcher('test-scatter', wanted ?? {}), [wanted])

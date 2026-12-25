@@ -89,7 +89,7 @@ def test_defaults_stay_valid_under_lowered_ceilings(monkeypatch):
     monkeypatch.setattr(settings, "AGENT_MAX_ATTEMPTS_CEILING", 2)
     monkeypatch.setattr(settings, "AGENT_MAX_TIMEOUT_CEILING", 45)
     monkeypatch.setattr(settings, "AI_PIPELINE_DEADLINE_SECONDS", 60)
-    for agent_id in svc.configurable_capabilities():
+    for agent_id in svc.configurable_agents():
         config = svc.default_config(agent_id)
         assert config.retry.max_attempts <= 2 and config.timeout_seconds <= 45
         assert config.retry.max_attempts * config.timeout_seconds <= 60

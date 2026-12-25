@@ -29,6 +29,7 @@
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import BillingPage from './BillingPage'
@@ -371,6 +372,23 @@ describe('W27b: the quota editor is in the page, under its project row', () => {
     fireEvent.click(within(rowOf('p-1')).getByRole('button', { name: 'View' }))
     expect(within(editor()).getByLabelText(/Included per month/)).toBeDisabled()
     expect(within(editor()).queryByRole('button', { name: /Save/ })).toBeNull()
+  })
+})
+
+describe('a refused save', () => {
+  it.each([
+    [{ response: { status: 422, data: { detail: 'The hard cap must not be below what is included' } } }, 'The hard cap must not be below what is included'],
+    [{}, 'Request failed'],
+  ])('says why and keeps the form as it was typed', async (answer, reason) => {
+    quota.state = { quota: CONFIGURED, isLoading: false, isError: false }
+    quota.putQuota.mockRejectedValue(Object.assign(new Error('Request failed'), answer))
+    renderWith([project()])
+    fireEvent.click(within(rowOf('p-1')).getByRole('button', { name: 'Edit' }))
+    fireEvent.change(within(editor()).getByLabelText(/Hard cap/), { target: { value: '5' } })
+    fireEvent.click(within(editor()).getByRole('button', { name: /Save/ }))
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([[`Failed to save: ${reason}`]]))
+    expect(within(editor()).getByLabelText(/Hard cap/)).toHaveValue(5)
+    expect(refreshBilling).not.toHaveBeenCalled()
   })
 })
 

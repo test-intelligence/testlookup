@@ -30,7 +30,7 @@ import {
   newUploadIdempotencyKey,
   reportUploadService,
   type ReportFormat,
-  type UploadStatus,
+  type UploadResult,
 } from '@/services/reportUploadService'
 import { extractErrorMessage } from '@/services/apiErrors'
 
@@ -61,6 +61,20 @@ const ACCEPT = '.xml,.json,.zip,.trx'
 function isAcceptedFile(name: string): boolean {
   const lower = name.toLowerCase()
   return lower.endsWith('.xml') || lower.endsWith('.json') || lower.endsWith('.zip') || lower.endsWith('.trx')
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+const SHOWN_FILES = 3
+
+/** What of the report did not arrive in the run; null when all of it did. */
+function lostSentence({ rejected = 0, unreadable = 0, unreadable_files: names = [] }: UploadResult): string | null {
+  const shown = names.slice(0, SHOWN_FILES)
+  const more = unreadable - shown.length
+  const lost = [
+    unreadable && `${count(unreadable, 'file')} could not be read: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+    rejected && `${count(rejected, 'test')} could not be stored.`,
+  ].filter(Boolean)
+  return lost.length ? `${lost.join(' ')} The run is marked incomplete.` : null
 }
 
 function humanSize(bytes: number): string {
@@ -112,13 +126,14 @@ export default function UploadReportModal({
   const [errorMsg, setErrorMsg] = useState('')
   const [newRunId, setNewRunId] = useState<string | null>(null)
   const [taskId, setTaskId] = useState<string | null>(null)
-  const [result, setResult] = useState<UploadStatus['result']>(null)
+  const [result, setResult] = useState<UploadResult | null>(null)
   const [publicationConfirmed, setPublicationConfirmed] = useState(true)
   const attempt = useRef<{
     files: File[]; signature: string; file: File; build: string; key: string
   } | null>(null)
 
   const busy = phase === 'uploading' || phase === 'processing'
+  const lost = result && lostSentence(result)
 
   // Poll the async parse/ingest status once the upload is accepted, so the user
   // sees a real outcome (parsed N tests / parse error) instead of a silent run.
@@ -375,7 +390,9 @@ export default function UploadReportModal({
           </div>
         ) : phase === 'success' ? (
           <div className="flex flex-col items-center text-center gap-3 py-4">
-            {result ? (
+            {lost ? (
+              <AlertTriangle className="h-10 w-10 text-[var(--ui-warning-ink)]" />
+            ) : result ? (
               <CheckCircle2 className="h-10 w-10 text-[var(--status-passed)]" />
             ) : (
               <Clock className="h-10 w-10 text-[var(--color-text-muted)]" />
@@ -391,6 +408,7 @@ export default function UploadReportModal({
                     {result.broken ? ` · ${result.broken} broken` : ''}
                     {result.skipped ? ` · ${result.skipped} skipped` : ''}
                   </p>
+                  {lost && <p className="text-xs text-[var(--ui-warning-ink)] mt-1 max-w-sm break-words">{lost}</p>}
                 </>
               ) : (
                 <>

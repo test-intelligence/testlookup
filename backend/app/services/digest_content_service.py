@@ -942,7 +942,7 @@ def render_digest_text(digest: dict) -> str:
     if digest.get("is_zero_change"):
         return _slack_lines([zero_change_line(digest), *scope_lines, *verdict_lines])
 
-    lines: list[str] = [*scope_lines, *verdict_lines]
+    lines: list[str] = [*scope_lines, *verdict_lines, *_retro_lines(digest)]
     delta = digest.get("delta")
     if delta:
         lines.append("Since last digest:")
@@ -973,6 +973,20 @@ def render_digest_text(digest: dict) -> str:
             lines.append("")
             lines.append(str(team["text"]))
     return _slack_lines(lines)
+
+
+def _retro_lines(digest: dict) -> list[str]:
+    """The "Week in review" of a weekly retro, as in its e-mail; empty for any other digest."""
+    if digest.get("schedule_type") != "WEEKLY_RETRO":
+        return []
+    narrative = str(digest.get("retro_narrative") or "").strip()[:2000]
+    return [
+        "Week in review:",
+        *narrative.splitlines(),
+        f"{int(digest.get('released_flaky') or 0)} flaky tests recovered · "
+        f"{int(digest.get('new_regressions') or 0)} new regressions vs. last week",
+        "",
+    ]
 
 
 def _slack_lines(lines: list[str]) -> str:

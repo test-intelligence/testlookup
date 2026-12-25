@@ -19,6 +19,7 @@ export type GateSource = (typeof GATE_SOURCES)[number]
 /** Every channel a distribution decision is recorded under; the labels come from the server's answer. */
 export const GATED_CHANNEL_CODES = [
   'report_pdf',
+  'evidence_bundle',
   'share_link_html',
   'share_link_pdf',
   'intelligence_export',

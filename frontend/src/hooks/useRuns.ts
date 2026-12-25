@@ -26,6 +26,11 @@ interface UseRunsOptions {
    */
   ignoreGlobalRelease?: boolean
   /**
+   * The runs of THIS project, whatever the top bar shows, and so without its
+   * release filter (a release's page may be about another project).
+   */
+  projectId?: string
+  /**
    * false → issue no request at all (and so no 15 s poll). For a probe whose
    * answer another fetch already gives in the common case (OverviewPage, M22).
    */
@@ -54,14 +59,15 @@ export function useRuns(
   // `/runs` takes a repeatable `release_id` and `suite_name` (VIZ-303 / E3):
   // none → no parameter, one → the legacy scalar, several → a repeated key.
   const globalRelease = scopeArg(useReleaseScope())
-  const release = opts?.ignoreGlobalRelease ? null : globalRelease
+  const release = opts?.ignoreGlobalRelease || opts?.projectId ? null : globalRelease
   // A page's `suite_name` (VIZ-303 hands pages a list) is normalised the same
   // way: a scalar or absent `suite_name` leaves `params` untouched (same
   // object, same key), so every flag-off caller is unaffected.
   const effectiveParams = normalizedSuiteParams(params)
   return useProjectScopedSWR(
     'runs',
-    (projectId) => {
+    (activeProjectId) => {
+      const projectId = opts?.projectId ?? activeProjectId
       // Global filter first, caller's params second, so an EXPLICIT
       // `release_id` from a page that is already about one release wins
       // over the header picker rather than being silently overridden by it.
@@ -76,7 +82,7 @@ export function useRuns(
     // cache entry with the filtered one and get whichever landed first. A
     // list reaches the key as its sorted, joined string (`keyPart`), never an
     // array rebuilt per render.
-    [keyedParams(effectiveParams), keyPart(release), ...(opts?.quiet ? [QUIET_KEY] : [])],
+    [keyedParams(effectiveParams), keyPart(release), ...(opts?.quiet ? [QUIET_KEY] : []), ...(opts?.projectId ? [opts.projectId] : [])],
     opts?.enabled ?? true,
   )
 }

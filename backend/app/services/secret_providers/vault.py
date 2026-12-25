@@ -23,7 +23,7 @@ import httpx
 import structlog
 
 from app.core.config import settings
-from app.core.http_client import http_verify
+from app.core.http_client import http_verify, json_body
 
 logger = structlog.get_logger("services.secret_providers.vault")
 
@@ -121,7 +121,7 @@ async def _login(client: httpx.AsyncClient) -> Optional[str]:
     if resp.status_code != 200:
         logger.warning("vault login refused", method=method, status_code=resp.status_code)
         return None
-    auth = (resp.json() or {}).get("auth") or {}
+    auth = (json_body(resp, dict) or {}).get("auth") or {}
     token = auth.get("client_token")
     lease = int(auth.get("lease_duration") or 0)
     _State.token_expires = time.monotonic() + max(lease - 30, 30) if lease else time.monotonic() + 300
@@ -158,7 +158,10 @@ async def _get(client: httpx.AsyncClient, ref: VaultRef) -> tuple[Optional[str],
             return None, "the path does not exist in Vault"
         if resp.status_code != 200:
             return None, f"Vault answered {resp.status_code}"
-        data = ((resp.json() or {}).get("data") or {}).get("data") or {}
+        answer = json_body(resp, dict)
+        if answer is None:
+            return None, "the answer did not come from Vault"
+        data = (answer.get("data") or {}).get("data") or {}
         value = data.get(ref.key)
         if value is None:
             return None, "the key does not exist at that path"
@@ -219,6 +222,9 @@ async def health() -> dict[str, Any]:
         return out
     if resp.status_code != 200:
         out["message"] = f"Vault answered {resp.status_code} to the token check."
+        return out
+    if not json_body(resp, dict):
+        out["message"] = "The address answered, but not as Vault does. Is a sign-in page in front of it?"
         return out
     out.update(healthy=True, message="Healthy: logged in and the token is valid.")
     return out

@@ -34,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.models.postgres import AgentConfig
 from app.services import agent_config_service as configs
 from app.services.agent_config_service import AgentConfigPatch, AgentConfigV1, apply_patch, default_config
 from app.services.ai_config_resolver import apply_offline_ceiling, get_effective_ai_config
@@ -141,6 +142,18 @@ def _clamp_to_ceilings(doc: dict[str, Any], clamps: list[Clamp]) -> None:
     if attempts > limit:
         clamps.append(Clamp(field="retry.max_attempts", layer=LAYER_ENV, requested=attempts, effective=limit, reason=reason))
         retry["max_attempts"] = limit
+
+
+def config_in_force(agent_id: str, row: Optional[AgentConfig]) -> AgentConfigV1:
+    """The policy a run uses: the stored one lowered to today's ceilings, or the defaults.
+
+    ``agent_config_service.serialize`` shows a row as it was stored, also when a
+    ceiling lowered since makes it invalid. Whoever works with the policy reads
+    it here instead of failing on that.
+    """
+    doc = copy.deepcopy(configs.serialize(agent_id, row)["config"])
+    _clamp_to_ceilings(doc, [])
+    return AgentConfigV1.model_validate(doc)
 
 
 # -- provider policy per tier ----------------------------------------------------------------

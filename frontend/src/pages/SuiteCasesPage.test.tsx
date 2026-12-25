@@ -29,8 +29,8 @@ vi.mock('@/hooks/useMetrics', () => ({
 // `SuiteDetailPage.test.tsx`; here, only that the tab mounts it (lazily) with
 // the page's suite and window.
 vi.mock('./SuiteDetailPage', () => ({
-  SuiteChartsPanel: ({ suiteName, days }: { suiteName: string; days: number }) => (
-    <div data-testid="suite-charts" data-suite={suiteName} data-days={days} />
+  SuiteChartsPanel: ({ suiteName, days, projectId }: { suiteName: string; days: number; projectId?: string }) => (
+    <div data-testid="suite-charts" data-suite={suiteName} data-days={days} data-project={projectId} />
   ),
 }))
 
@@ -625,6 +625,7 @@ describe('SuiteCasesPage — the suite page template (P4)', () => {
     const charts = await screen.findByTestId('suite-charts')
     expect(charts).toHaveAttribute('data-suite', 'Login Suite')
     expect(charts).toHaveAttribute('data-days', '30')
+    expect(charts).toHaveAttribute('data-project', 'proj-1')
     expect(screen.getByRole('tabpanel', { name: 'Charts' })).toContainElement(charts)
     expect(document.querySelector('[data-suite-tests]')).toBeNull()
   })
@@ -645,15 +646,15 @@ describe('SuiteCasesPage — the suite page template (P4)', () => {
   })
 
   it('the window picker drives the window read (the KPIs, the run columns, the runs)', () => {
-    // The window read: the one made without options (the unscoped probe is the other).
+    // The window read (the unscoped probe is the other), always in the suite's own project.
     const lastWindowRead = () => {
-      const reads = mockUseSuiteDetail.mock.calls.filter((call) => call.length === 2)
+      const reads = mockUseSuiteDetail.mock.calls.filter(([, , options]) => options.releaseScoped !== false)
       return reads[reads.length - 1]
     }
     renderPage()
-    expect(lastWindowRead()).toEqual(['Login Suite', 30])
+    expect(lastWindowRead()).toEqual(['Login Suite', 30, { projectId: 'proj-1' }])
     fireEvent.click(screen.getByRole('radio', { name: '7d' }))
-    expect(lastWindowRead()).toEqual(['Login Suite', 7])
+    expect(lastWindowRead()).toEqual(['Login Suite', 7, { projectId: 'proj-1' }])
     expect(useTimeWindowStore.getState().days).toBe(7)
     expect(screen.getByTitle('4 passed · 1 failed · 0 skipped')).toBeInTheDocument()
   })
@@ -677,7 +678,8 @@ describe('SuiteCasesPage — the suite page template (P4)', () => {
 
   it('a populated catalog asks no unscoped run-level probe', () => {
     renderPage()
-    const unscoped = mockUseSuiteDetail.mock.calls.filter(([, , options]) => options)
+    const unscoped = mockUseSuiteDetail.mock.calls.filter(([, , options]) => options.releaseScoped === false)
+    expect(unscoped.length).toBeGreaterThan(0)
     expect(unscoped.every(([name]) => name === null)).toBe(true)
   })
 
@@ -709,7 +711,7 @@ describe('SuiteCasesPage — an empty catalog', () => {
       return { data: EMPTY_DETAIL, isLoading: false, error: null }
     })
     renderPage()
-    expect(mockUseSuiteDetail).toHaveBeenCalledWith('Login Suite', 30, { releaseScoped: false })
+    expect(mockUseSuiteDetail).toHaveBeenCalledWith('Login Suite', 30, { releaseScoped: false, projectId: 'proj-1' })
     expect(screen.getByText(/12 tests reported by recent runs, but per-test rows are missing/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'open the Charts tab' }))
     expect(screen.getByRole('tab', { name: 'Charts' })).toHaveAttribute('aria-selected', 'true')

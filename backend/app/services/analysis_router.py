@@ -167,7 +167,8 @@ def _root_cause_artifact_types(test_case: dict, history: dict | None) -> set[str
         kinds.add("error_message")
     if test_case.get("stack_trace"):
         kinds.add("stack_trace")
-    if history:
+    # A history always holds the failure itself; only earlier results say more.
+    if history and int(history.get("pass_count") or 0) + int(history.get("fail_count") or 0) > 1:
         kinds.add("test_history")
     for artifact in test_case.get("evidence_artifacts") or []:
         if isinstance(artifact, dict):
@@ -266,18 +267,19 @@ async def classify_root_cause_tiered(
     except Exception as exc:  # noqa: BLE001
         logger.debug("classifier_evidence_attach_failed", error=str(exc))
 
+    classifier_routing = {
+        "mode_used": "llm",
+        "mode_resolved": "llm",
+        "execution_path": "tiered_root_cause",
+        "classification_tier": choice.tier,
+        "explanation_tier": choice.tier,
+        "classification_provider": choice.endpoint.provider,
+        "classification_model": choice.endpoint.model,
+        "artifact_types": sorted(artifact_types),
+        **provenance(requested, choice, 0, False),
+    }
     if trigger is None or choice.tier == "llm":
-        classification["_routing"] = {
-            "mode_used": "llm",
-            "mode_resolved": "llm",
-            "execution_path": "tiered_root_cause",
-            "classification_tier": choice.tier,
-            "explanation_tier": choice.tier,
-            "classification_provider": choice.endpoint.provider,
-            "classification_model": choice.endpoint.model,
-            "artifact_types": sorted(artifact_types),
-            **provenance(requested, choice, 0, False),
-        }
+        classification["_routing"] = classifier_routing
         return classification
 
     decision = decide_escalation(
@@ -299,6 +301,15 @@ async def classify_root_cause_tiered(
         step_budget=step_budget,
     )
     if decision.action != "escalate" or decision.choice.endpoint is None:
+        if trigger != "low_confidence":
+            # The small model was sure: without the large one the test lacks the
+            # fuller explanation, not a verdict.
+            classification["_routing"] = {
+                **classifier_routing,
+                "escalation_trigger": trigger,
+                "model_tier_reason": decision.reason,
+            }
+            return classification
         fallback = _record_tier_fallback(
             _classify_rules(test_case, history, run_context),
             requested=requested,
@@ -339,6 +350,14 @@ async def classify_root_cause_tiered(
             explanation_routing.get("fallback_reason")
             or "llm_explanation_unavailable"
         )
+        if trigger != "low_confidence":
+            classification["_routing"] = {
+                **classifier_routing,
+                "escalation_trigger": trigger,
+                "model_tier_reason": reason,
+                "escalations": decision.escalations,
+            }
+            return classification
         fallback_choice = ModelChoice(
             tier="deterministic",
             endpoint=None,

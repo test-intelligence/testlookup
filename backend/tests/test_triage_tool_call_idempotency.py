@@ -158,7 +158,7 @@ async def test_the_ticket_call_matches_the_real_client_signature(wired):
     wired.client.assert_awaited_once()
     assert result["action"] == "created"
     assert result.get("ticket_key", TICKET["ticket_key"]) == "QA-1"
-    assert wired.db.linked_ticket == "10001"
+    assert wired.db.linked_ticket == "QA-1", "the key people and the Jira webhook use, not Jira's internal number"
 
 
 @pytest.mark.asyncio
@@ -177,7 +177,7 @@ async def test_crash_after_ticket_creation_retry_files_no_second_ticket(wired):
 
     assert wired.client.await_count == 1, "the retry filed a second Jira ticket"
     assert retry["action"] == "jira_retry"
-    assert wired.db.linked_ticket == "10001", "the replayed ticket must repair the defect link"
+    assert wired.db.linked_ticket == "QA-1", "the replayed ticket must repair the defect link"
 
 
 @pytest.mark.asyncio

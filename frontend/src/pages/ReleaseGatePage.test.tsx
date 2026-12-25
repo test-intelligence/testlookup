@@ -1,21 +1,21 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { cloneElement, isValidElement, useEffect, type ReactElement, type ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { REDUCED_MOTION_QUERY } from '@/components/charts/motion'
 import { releaseCouncilService, type ReleaseCouncilDecision } from '@/services/releaseCouncilService'
+import type { Project } from '@/types/projects'
 import type { Release } from '@/types/releases'
 
 import ReleaseGatePage, { RISK_SCORE_BANDS } from './ReleaseGatePage'
 import { useAuthStore } from '@/store/authStore'
+import { useProjectStore } from '@/store/projectStore'
 
-const { mockProjectState } = vi.hoisted(() => ({
-  mockProjectState: {
-    activeProjectId: 'proj-1',
-    activeProject: { id: 'proj-1', name: 'Project One' },
-  },
-}))
+const selectProject = (id: string) =>
+  act(() => useProjectStore.getState().setActiveProject({ id, name: id } as Project))
+
+beforeEach(() => selectProject('proj-1'))
 
 vi.mock('@/hooks/useReleaseCouncil', () => ({
   useReleaseCouncil: vi.fn(),
@@ -23,12 +23,6 @@ vi.mock('@/hooks/useReleaseCouncil', () => ({
 
 vi.mock('@/hooks/useRuns', () => ({
   useRuns: vi.fn(),
-}))
-
-vi.mock('@/store/projectStore', () => ({
-  ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) =>
-    selector(mockProjectState)),
 }))
 
 // The risk ring is real Recharts; jsdom lays nothing out, so only the
@@ -281,7 +275,7 @@ describe('ReleaseGatePage', () => {
     })
     ;(useRuns as ReturnType<typeof vi.fn>).mockReturnValue({ data: { items: [] } })
 
-    const { rerender } = render(
+    render(
       <MemoryRouter initialEntries={['/release-gate/run-1']}>
         <Routes>
           <Route path="/release-gate" element={<ReleaseGatePage />} />
@@ -292,17 +286,7 @@ describe('ReleaseGatePage', () => {
 
     expect(await screen.findByText('No-Go')).toBeInTheDocument()
 
-    mockProjectState.activeProjectId = 'proj-2'
-    mockProjectState.activeProject = { id: 'proj-2', name: 'Project Two' }
-
-    rerender(
-      <MemoryRouter initialEntries={['/release-gate/run-1']}>
-        <Routes>
-          <Route path="/release-gate" element={<ReleaseGatePage />} />
-          <Route path="/release-gate/:runId" element={<ReleaseGatePage />} />
-        </Routes>
-      </MemoryRouter>,
-    )
+    selectProject('proj-2')
 
     expect(await screen.findByText(/No run selected/i)).toBeInTheDocument()
   })
@@ -310,8 +294,7 @@ describe('ReleaseGatePage', () => {
   it("D-102: picking the open run's own project keeps the run open", async () => {
     const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
     const { useRuns } = await import('@/hooks/useRuns')
-    mockProjectState.activeProjectId = '__ALL__'
-    mockProjectState.activeProject = { id: '__ALL__', name: 'All Projects' }
+    act(() => useProjectStore.getState().setAllProjects())
     ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({
       council: flooredDecision({ project_id: 'proj-7' }),
       isLoading: false,
@@ -331,12 +314,10 @@ describe('ReleaseGatePage', () => {
         </Routes>
       </MemoryRouter>
     )
-    const { rerender } = render(tree())
+    render(tree())
     expect(await screen.findByText(/Build ui-6/)).toBeInTheDocument()
 
-    mockProjectState.activeProjectId = 'proj-7'
-    mockProjectState.activeProject = { id: 'proj-7', name: 'Project Seven' }
-    rerender(tree())
+    selectProject('proj-7')
 
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/release-gate/run-1'))
     expect(screen.queryByText(/No run selected/i)).toBeNull()
@@ -355,8 +336,6 @@ describe('ReleaseGatePage — the run it opens', () => {
   }
 
   async function openGate(items: { id: string; status: string }[]) {
-    mockProjectState.activeProjectId = 'proj-1'
-    mockProjectState.activeProject = { id: 'proj-1', name: 'Project One' }
     const { useReleaseCouncil } = await import('@/hooks/useReleaseCouncil')
     const { useRuns } = await import('@/hooks/useRuns')
     ;(useReleaseCouncil as ReturnType<typeof vi.fn>).mockReturnValue({
@@ -675,8 +654,6 @@ describe('ReleaseGatePage — the catalogue Context group', () => {
 
   let chartRate = 100
   beforeEach(() => {
-    mockProjectState.activeProjectId = 'proj-1'
-    mockProjectState.activeProject = { id: 'proj-1', name: 'Project One' }
     releaseList.items = [release('rel-a', '2026-09-01T00:00:00Z'), release('rel-b', '2026-08-01T00:00:00Z')]
     chartRate = 100
     chartGet.mockReset()
@@ -992,8 +969,6 @@ describe('ReleaseGatePage — verdict first (P4 item 6)', () => {
   const primary = () => document.querySelector('[data-primary]') as HTMLElement
 
   beforeEach(() => {
-    mockProjectState.activeProjectId = 'proj-1'
-    mockProjectState.activeProject = { id: 'proj-1', name: 'Project One' }
     chartGet.mockReset()
     aiModeState.current = undefined
   })
@@ -1194,8 +1169,6 @@ describe('ReleaseGatePage — the band policy and the top-bar release (W11)', ()
   }
 
   beforeEach(() => {
-    mockProjectState.activeProjectId = 'proj-1'
-    mockProjectState.activeProject = { id: 'proj-1', name: 'Project One' }
     releaseScope.releaseId = null
     releaseList.items = [RELEASE_11, RELEASE_10]
     releaseGateRead.useReleaseGate.mockReset()

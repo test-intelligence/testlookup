@@ -1,8 +1,7 @@
 """
 Unit tests for defect_promotion_service.py — pure function tests, no DB required.
 """
-import sys
-import types
+import uuid
 
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
@@ -170,6 +169,7 @@ async def test_find_duplicate_uses_canonical_memory_first():
     from app.services.defect_promotion_service import _find_duplicate_semantic
 
     mock_db = AsyncMock()
+    mock_db.scalars.return_value = [uuid.UUID(int=0x99)]  # still an open defect
     memory_match = {
         "found": True,
         "duplicate_defect_id": "00000000-0000-0000-0000-000000000099",
@@ -190,8 +190,16 @@ async def test_find_duplicate_uses_canonical_memory_first():
     mock_db.execute.assert_not_called()
 
 
+@pytest.fixture
+def only_the_titles(monkeypatch):
+    """Neither the memory nor ChromaDB answers, so the titles are compared. (Without this the tests wait for both.)"""
+    down = ConnectionError("not running here")
+    monkeypatch.setattr("app.services.agent_memory_service.find_duplicate_defect_memory", AsyncMock(side_effect=down))
+    monkeypatch.setattr("app.services.storage_config_service.get_effective_storage_config", AsyncMock(side_effect=down))
+
+
 @pytest.mark.asyncio
-async def test_find_duplicate_empty_open_defects():
+async def test_find_duplicate_empty_open_defects(only_the_titles):
     from app.services.defect_promotion_service import _find_duplicate_semantic
 
     mock_db = AsyncMock()
@@ -209,9 +217,8 @@ async def test_find_duplicate_empty_open_defects():
 
 
 @pytest.mark.asyncio
-async def test_find_duplicate_difflib_match():
+async def test_find_duplicate_difflib_match(only_the_titles):
     from app.services.defect_promotion_service import _find_duplicate_semantic
-    import uuid
 
     existing_id = uuid.uuid4()
     mock_defect = MagicMock()
@@ -224,22 +231,18 @@ async def test_find_duplicate_difflib_match():
     mock_result.scalars.return_value.all.return_value = [mock_defect]
     mock_db.execute.return_value = mock_result
 
-    fake_chromadb = types.ModuleType("chromadb")
-    fake_chromadb.HttpClient = MagicMock(side_effect=ImportError("no chromadb"))
-    with patch.dict(sys.modules, {"chromadb": fake_chromadb}):
-        dup_id, found = await _find_duplicate_semantic(
-            project_id="00000000-0000-0000-0000-000000000001",
-            duplicate_hint="Login page timeout on checkout flow",
-            db=mock_db,
-        )
+    dup_id, found = await _find_duplicate_semantic(
+        project_id="00000000-0000-0000-0000-000000000001",
+        duplicate_hint="Login page timeout on checkout flow",
+        db=mock_db,
+    )
     assert found is True
     assert dup_id == str(existing_id)
 
 
 @pytest.mark.asyncio
-async def test_find_duplicate_no_match():
+async def test_find_duplicate_no_match(only_the_titles):
     from app.services.defect_promotion_service import _find_duplicate_semantic
-    import uuid
 
     mock_defect = MagicMock()
     mock_defect.id = uuid.uuid4()
@@ -251,14 +254,11 @@ async def test_find_duplicate_no_match():
     mock_result.scalars.return_value.all.return_value = [mock_defect]
     mock_db.execute.return_value = mock_result
 
-    fake_chromadb = types.ModuleType("chromadb")
-    fake_chromadb.HttpClient = MagicMock(side_effect=ImportError("no chromadb"))
-    with patch.dict(sys.modules, {"chromadb": fake_chromadb}):
-        dup_id, found = await _find_duplicate_semantic(
-            project_id="00000000-0000-0000-0000-000000000001",
-            duplicate_hint="Login page timeout",
-            db=mock_db,
-        )
+    dup_id, found = await _find_duplicate_semantic(
+        project_id="00000000-0000-0000-0000-000000000001",
+        duplicate_hint="Login page timeout",
+        db=mock_db,
+    )
     assert found is False
     assert dup_id is None
 

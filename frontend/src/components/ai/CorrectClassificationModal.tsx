@@ -18,6 +18,7 @@
 import { useState } from 'react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
+import { serverReason } from '@/services/apiErrors'
 import { aiFeedbackService } from '@/services/aiFeedbackService'
 import { useAnalysisLookup } from '@/hooks/useAnalysisLookup'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
@@ -76,7 +77,7 @@ export default function CorrectClassificationModal({
       onClose()
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to record the correction'
       toast.error(detail)

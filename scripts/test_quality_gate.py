@@ -2133,7 +2133,7 @@ def test_the_real_repo_runs_every_suite_and_the_mcp_step_is_what_runs_it() -> No
             --cov=tools \\
             --cov-report=term-missing \\
             --cov-report=xml:coverage.xml \\
-            --cov-fail-under=41
+            --cov-fail-under=93
 """
     assert ci.count(step) == 1
     commands = qg._workflow_test_commands(ci.replace(step, "        run: echo skipped\n"))

@@ -13,12 +13,25 @@ export interface UploadReportResponse {
 
 export type UploadState = 'pending' | 'parsing' | 'ingesting' | 'succeeded' | 'failed'
 
+export interface UploadResult {
+  total?: number
+  passed?: number
+  failed?: number
+  skipped?: number
+  broken?: number
+  /** Tests that could not be stored. */
+  rejected?: number
+  /** Reports in the archive that nobody could read, and the first of their names; absent when there are none. */
+  unreadable?: number
+  unreadable_files?: string[]
+}
+
 export interface UploadStatus {
   task_id: string
   run_id?: string | null
   state: UploadState
   progress?: { total?: number; parsed?: number } | null
-  result?: { total?: number; passed?: number; failed?: number; skipped?: number; broken?: number } | null
+  result?: UploadResult | null
   error?: { code?: string; message?: string } | null
 }
 

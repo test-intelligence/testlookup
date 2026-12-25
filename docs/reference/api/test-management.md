@@ -5378,7 +5378,7 @@ when neither an explicit owner nor a project manager is configured —
 callers should not rely on a 404 for the empty case so the UI can show
 a neutral "Unassigned" badge).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:63](../../../backend/app/routers/test_management_suite_reviews.py#L63).
+Source: [backend/app/routers/test_management_suite_reviews.py:64](../../../backend/app/routers/test_management_suite_reviews.py#L64).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5481,7 +5481,7 @@ Set Suite Owner
 
 Assign or clear (``owner_user_id=null``) the suite's explicit owner.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:131](../../../backend/app/routers/test_management_suite_reviews.py#L131).
+Source: [backend/app/routers/test_management_suite_reviews.py:132](../../../backend/app/routers/test_management_suite_reviews.py#L132).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -5581,7 +5581,7 @@ List Suite Reviews
 
 
 
-Source: [backend/app/routers/test_management_suite_reviews.py:180](../../../backend/app/routers/test_management_suite_reviews.py#L180).
+Source: [backend/app/routers/test_management_suite_reviews.py:182](../../../backend/app/routers/test_management_suite_reviews.py#L182).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5745,7 +5745,7 @@ List Reviews For Run
 
 All suite reviews for a single run (used by the run-detail page).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:207](../../../backend/app/routers/test_management_suite_reviews.py#L207).
+Source: [backend/app/routers/test_management_suite_reviews.py:209](../../../backend/app/routers/test_management_suite_reviews.py#L209).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5839,7 +5839,7 @@ Set the review state for (run, suite). Creates the row on first call.
 Non-gating: the AI pipeline already wrote ``AIAnalysis`` rows for this
 run independently. This call records the human verdict on top.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:228](../../../backend/app/routers/test_management_suite_reviews.py#L228).
+Source: [backend/app/routers/test_management_suite_reviews.py:230](../../../backend/app/routers/test_management_suite_reviews.py#L230).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

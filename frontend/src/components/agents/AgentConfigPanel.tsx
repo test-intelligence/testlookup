@@ -441,8 +441,8 @@ export default function AgentConfigPanel({ projectId }: { projectId: string }) {
             className="flex-wrap"
           />
           <AgentConfigForm
-            // Re-seed the form when the agent or the saved version changes.
-            key={`${active.agent_id}:${active.config_version}`}
+            // Re-seed the form when the project, the agent or the saved version changes.
+            key={`${projectId}:${active.agent_id}:${active.config_version}`}
             view={active}
             tools={tools}
             projectId={projectId}

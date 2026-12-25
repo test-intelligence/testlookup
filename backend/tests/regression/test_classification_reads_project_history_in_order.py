@@ -85,6 +85,14 @@ def test_skipped_results_do_not_break_a_streak():
     assert history["consecutive_passes"] == 5
 
 
+def test_the_summary_says_how_long_the_test_usually_takes_when_it_passes():
+    took = [("PASSED", 900), ("PASSED", 1000), ("PASSED", 5000), ("FAILED", 60000), ("BROKEN", 70000), ("PASSED", None)]
+    records = [{"status": status, "duration_ms": ms} for status, ms in took]
+
+    assert summarise_history(records)["median_duration_ms"] == 1000
+    assert summarise_history(_records("PF"))["median_duration_ms"] is None
+
+
 # ── The verdict helpers ──────────────────────────────────────────────────
 
 
@@ -181,6 +189,18 @@ class _CapturingDB:
         self.statements.append(statement)
         rows = self._rows
         return SimpleNamespace(all=lambda: rows)
+
+
+@pytest.mark.asyncio
+async def test_each_result_brings_its_own_duration_into_the_history():
+    rows = [
+        SimpleNamespace(fp="fp-coupon", status="PASSED", error_message=None, retry_count=0, is_flaky_run=False, duration_ms=ms)
+        for ms in (1100, 1200, 1900)
+    ]
+
+    history = await load_test_history(_CapturingDB(rows), uuid.uuid4(), ["fp-coupon"])
+
+    assert history["fp-coupon"]["median_duration_ms"] == 1200
 
 
 @pytest.mark.asyncio
