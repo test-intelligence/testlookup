@@ -79,6 +79,8 @@ def register(mcp) -> None:  # noqa: ANN001
         lines = [f"## Failure Clusters ({len(clusters)})"]
         for c in clusters:
             lines.append(f"\n### {untrusted.inline(c.get('label'), missing='?')} ({c.get('size', 0)} tests)")
+            # ``create_defect`` takes this id and names this tool as its source.
+            lines.append(f"**Cluster ID:** `{untrusted.short(c.get('cluster_id'), limit=64, missing='?')}`")
             if c.get('representative_error'):
                 lines.append(f"*Error:* {untrusted.inline(c['representative_error'], limit=200)}")
         return "\n".join(untrusted.with_notice(lines))
