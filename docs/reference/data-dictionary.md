@@ -3913,7 +3913,7 @@ Per-project quarantine lifecycle configuration (PMF US-5.4/5.5/5.6).
 One row per project; a MISSING row resolves to the defaults in
 ``flaky_quarantine_service.EffectiveLifecyclePolicy`` (SLA 14 days,
 no auto-defect, no auto-promote, promote after 20 consecutive passes,
-detection floor 20% flip rate over 10 runs) — no project-creation hook
+detection floor 20% failure rate over 10 runs) — no project-creation hook
 needed.
 
 | Column | SQL type | Nullable | PK | Default | Foreign key / on delete |

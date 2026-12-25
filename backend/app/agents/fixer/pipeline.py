@@ -10,7 +10,7 @@ US-15.2 scope note — candidate selection is NOT confidence-gated
 ----------------------------------------------------------------
 ``select_candidates`` is deliberately outside the confidence gate
 (``services/confidence_gate.py``). Its inputs are entirely deterministic:
-active quarantine state, observed flip rate, last-failure recency, and a count
+active quarantine state, observed failure rate, last-failure recency, and a count
 of prior consumed fix attempts. There is no AI conclusion in that decision, so
 there is no confidence to gate on — attaching one would mean inventing a
 number, which is precisely the dishonesty US-15.1/15.2 exist to remove.
@@ -83,7 +83,7 @@ async def select_candidates(
     db: AsyncSession, project_id: uuid.UUID, max_tests: Optional[int] = None,
     max_attempts: Optional[int] = None,
 ) -> list[FixCandidate]:
-    """Top flaky tests among active quarantines, ordered by flip-rate desc.
+    """Top flaky tests among active quarantines, ordered by failure-rate desc.
 
     Ordering + the ``max_tests`` cap happen in SQL (flip_rate desc nulls
     last, then most-recent failure), and prior consumed attempts for the
@@ -184,7 +184,7 @@ async def gather_diagnosis(
 
     if candidate.flip_rate is not None:
         lines.append(
-            f"Flip history: flip rate {candidate.flip_rate:.0%} over "
+            f"Flip history: failure rate {candidate.flip_rate:.0%} over "
             f"{candidate.flip_window_size or '?'} runs."
         )
         sources.append("flip_history")

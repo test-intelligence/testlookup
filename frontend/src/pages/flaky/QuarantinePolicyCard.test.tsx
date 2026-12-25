@@ -3,7 +3,7 @@
  *
  *   - the defaults sentence is built from the answer (never literals) and only
  *     while the project has no row;
- *   - a QA lead edits and saves the WHOLE policy (the flip rate sent 0-1), a
+ *   - a QA lead edits and saves the WHOLE policy (the failure rate sent 0-1), a
  *     toast, and the saved answer fills the shared cache;
  *   - a value out of range blocks Save with the range beside the field;
  *   - everyone else: disabled inputs, the sentence, no Save;
@@ -76,7 +76,7 @@ describe('QuarantinePolicyCard', () => {
     expect(state.calls).toContainEqual(['p1', true])
     expect(card()).toHaveTextContent('Using defaults: SLA 30 days, promote after 5 passes, detection 35 % over 4 runs.')
     expect(sla()).toHaveValue(30)
-    expect(screen.getByLabelText('Detection threshold (flip rate, %)')).toHaveValue(35)
+    expect(screen.getByLabelText('Detection threshold (failure %)')).toHaveValue(35)
     expect(screen.getByLabelText('Minimum runs')).toHaveValue(4)
     expect(screen.getByLabelText('Warn when more than this many tests are quarantined')).toHaveValue(8)
     expect(screen.getByRole('checkbox', { name: /^Release automatically after/ })).not.toBeChecked()
@@ -91,7 +91,7 @@ describe('QuarantinePolicyCard', () => {
     expect(card()).not.toHaveTextContent('Using defaults')
   })
 
-  it('a QA lead saves the whole policy, the flip rate as 0-1, and the answer fills the cache', async () => {
+  it('a QA lead saves the whole policy, the failure rate as 0-1, and the answer fills the cache', async () => {
     const saved = { ...DEFAULTS, sla_days: 7, auto_promote: true, is_default: false }
     svc.update.mockResolvedValue(saved)
     renderCard()
@@ -115,7 +115,7 @@ describe('QuarantinePolicyCard', () => {
   it('sends a percent as the rate the server stores (35 % → 0.35), and the cap and the defect switch', async () => {
     svc.update.mockResolvedValue({ ...DEFAULTS, is_default: false })
     renderCard()
-    fireEvent.change(screen.getByLabelText('Detection threshold (flip rate, %)'), { target: { value: '35' } })
+    fireEvent.change(screen.getByLabelText('Detection threshold (failure %)'), { target: { value: '35' } })
     fireEvent.change(screen.getByLabelText('Warn when more than this many tests are quarantined'), { target: { value: '0' } })
     fireEvent.click(screen.getByRole('checkbox', { name: /^File an internal defect when a quarantine is approved/ }))
     fireEvent.click(save())
@@ -131,7 +131,7 @@ describe('QuarantinePolicyCard', () => {
     ['SLA (days a test may stay quarantined)', '400', '1-365 days'],
     ['SLA (days a test may stay quarantined)', '0', '1-365 days'],
     ['SLA (days a test may stay quarantined)', '7.5', '1-365 days'],
-    ['Detection threshold (flip rate, %)', '120', '0-100 %'],
+    ['Detection threshold (failure %)', '120', '0-100 %'],
     ['Minimum runs', '0', '1-1000 runs'],
     ['Warn when more than this many tests are quarantined', '-1', '0-1000 tests'],
     ['Release after this many consecutive passes', '', '1-1000 passes'],

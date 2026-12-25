@@ -138,7 +138,7 @@ def test_active_quarantine_entries_returns_row_classname_pairs():
 
 def test_recheck_release_threshold_is_conservative():
     """Tight threshold so we don't release tests that are only moderately
-    stable. 10% flip rate over 10+ runs is the floor for release."""
+    stable. 10% failure rate over 10+ runs is the floor for release."""
     assert svc._RECHECK_RELEASE_THRESHOLD == 0.10
 
 

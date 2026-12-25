@@ -148,7 +148,7 @@ export function QuarantineBody({
                 <th className="text-left px-3 py-2">Test</th>
                 <th className="text-left px-3 py-2">Suite</th>
                 <th className="text-left px-3 py-2">Owner</th>
-                <th className="text-right px-3 py-2">Flip rate</th>
+                <th className="text-right px-3 py-2">Failure rate</th>
                 <th className="text-right px-3 py-2">Window</th>
                 <th className="text-center px-3 py-2">Status</th>
                 <th className="text-right px-3 py-2">Updated</th>
