@@ -101,7 +101,7 @@ describe('ImportCasesSection', () => {
     importCases.mockReturnValueOnce(new Promise<TestCaseImportResponse>((r) => { resolve = r }))
     render(<Harness />)
     chooseFile()
-    expect(importCases).toHaveBeenCalledWith('p-1', FILE, true)
+    expect(importCases).toHaveBeenCalledWith('p-1', FILE, true, 'create')
     expect(screen.getByText('Checking the file…')).toBeInTheDocument()
     resolve(dryRun())
     expect(await screen.findByText('20 rows: 17 to create · 0 duplicates · 3 invalid')).toBeInTheDocument()
@@ -160,7 +160,7 @@ describe('ImportCasesSection', () => {
     chooseFile()
     fireEvent.click(await screen.findByRole('button', { name: 'Import 17 cases' }))
     expect(await screen.findByText('17 cases imported as Draft. 3 rows were not imported.')).toBeInTheDocument()
-    expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false)
+    expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'create')
     expect(importCases).toHaveBeenCalledTimes(2)
     expect(toastSuccess).toHaveBeenCalledWith('17 test cases imported')
     expect(onImported).toHaveBeenCalledWith(17)
@@ -212,5 +212,112 @@ describe('ImportCasesSection', () => {
     first(dryRun())
     await Promise.resolve()
     expect(screen.queryByText('20 rows: 17 to create · 0 duplicates · 3 invalid')).toBeNull()
+  })
+  describe('Update existing cases (TM-1 I1)', () => {
+    const CASE_A = 'aaaaaaaa-1111-4111-8111-111111111111'
+    const CASE_B = 'bbbbbbbb-2222-4222-8222-222222222222'
+
+    function upsertDryRun(): TestCaseImportResponse {
+      return {
+        project_id: 'p-1', dry_run: true, file_name: 'cases.csv', format: 'csv', mode: 'upsert',
+        headers: { recognised: ['Title', 'ID', 'Version', 'Steps JSON'], ignored: [], unknown: [] },
+        summary: { rows: 6, create: 1, duplicate: 0, invalid: 1, created: 0, update: 2, unchanged: 1, conflict: 1, updated: 0 },
+        rows: [
+          row(2, 'update', { case_id: CASE_A, changed_fields: ['title', 'steps'] }),
+          row(3, 'update', { case_id: CASE_B, changed_fields: ['feature_area'], warnings: ["Status 'approved' is not applied: an import never changes a case's status."] }),
+          row(4, 'unchanged', { case_id: 'cccccccc-0000-4000-8000-000000000000' }),
+          row(5, 'conflict', { case_id: 'dddddddd-0000-4000-8000-000000000000', reasons: ['The case is at version 5 and the file has version 3: it changed after the export. Export it again and reapply the edit.'] }),
+          row(6, 'create'),
+          row(7, 'invalid', { reasons: ['ID does not name a test case of this project.'] }),
+        ],
+      }
+    }
+
+    function upsertApplied(): TestCaseImportResponse {
+      const base = upsertDryRun()
+      return {
+        ...base,
+        dry_run: false,
+        summary: { ...base.summary, created: 1, updated: 2 },
+        rows: base.rows.map((r) => {
+          if (r.outcome === 'update') return { ...r, outcome: 'updated' }
+          if (r.outcome === 'create') return { ...r, outcome: 'created', case_id: 'eeeeeeee-0000-4000-8000-000000000000' }
+          return r
+        }),
+      }
+    }
+
+    const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${name}`) }))
+
+    it('offers the two modes, Add new cases chosen, and explains an update only once it is chosen', () => {
+      render(<Harness />)
+      const group = screen.getByRole('group', { name: 'What the file does' })
+      expect(within(group).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([true, false])
+      expect(document.querySelector('[data-import-upsert-help]')).toBeNull()
+      pick('Update existing cases')
+      expect(document.querySelector('[data-import-upsert-help]')).toHaveTextContent('Keep the ID and Version columns as exported')
+      // An updated case is not made a Draft again, so the limits line no longer says every case is.
+      expect(screen.getByText(/A new case is imported as a Draft; an updated case keeps its status\.$/)).toBeInTheDocument()
+      expect(screen.queryByText(/Every case is imported as a Draft\.$/)).toBeNull()
+      // Choosing a mode asks nothing until there is a file.
+      expect(importCases).not.toHaveBeenCalled()
+    })
+
+    it('checks the file as an update and says what each row changes', async () => {
+      importCases.mockResolvedValueOnce(upsertDryRun())
+      render(<Harness />)
+      pick('Update existing cases')
+      chooseFile()
+      expect(importCases).toHaveBeenCalledWith('p-1', FILE, true, 'upsert')
+      expect(await screen.findByText('6 rows: 1 to create · 2 to update · 1 unchanged · 1 conflict · 0 duplicates · 1 invalid')).toBeInTheDocument()
+      const chips = within(screen.getByRole('group', { name: 'Show rows' })).getAllByRole('button')
+      expect(chips.map((chip) => chip.textContent)).toEqual(['All 6', 'Create 1', 'Update 2', 'Unchanged 1', 'Conflict 1', 'Duplicate 0', 'Invalid 1'])
+      expect(screen.getByText('Changes: Title, Steps')).toBeInTheDocument()
+      expect(screen.getByText('Changes: Feature area')).toBeInTheDocument()
+      expect(screen.getByText(/^The case is at version 5 and the file has version 3/)).toBeInTheDocument()
+      expect(screen.getByText("Status 'approved' is not applied: an import never changes a case's status.")).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Update 2 and add 1 case' })).toBeEnabled()
+    })
+
+    it('applies in the same mode, then reports the updates and opens an updated case', async () => {
+      importCases.mockResolvedValueOnce(upsertDryRun()).mockResolvedValueOnce(upsertApplied())
+      render(<Harness />)
+      pick('Update existing cases')
+      chooseFile()
+      fireEvent.click(await screen.findByRole('button', { name: 'Update 2 and add 1 case' }))
+      expect(await screen.findByText('1 case imported as Draft. 2 cases updated. 1 row had no changes. 2 rows were not applied.')).toBeInTheDocument()
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, false, 'upsert')
+      expect(toastSuccess).toHaveBeenCalledWith('1 test case imported, 2 updated')
+      expect(onImported).toHaveBeenCalledWith(3)
+      const chips = within(screen.getByRole('group', { name: 'Show rows' })).getAllByRole('button')
+      expect(chips.map((chip) => chip.textContent)).toEqual(['All 6', 'Created 1', 'Updated 2', 'Unchanged 1', 'Conflict 1', 'Duplicate 0', 'Invalid 1'])
+      fireEvent.click(screen.getByRole('button', { name: 'Case 2' }))
+      expect(onOpenCase).toHaveBeenCalledWith(CASE_A)
+    })
+
+    it('checks the chosen file again when the mode changes', async () => {
+      importCases.mockResolvedValueOnce(dryRun()).mockResolvedValueOnce(upsertDryRun())
+      render(<Harness />)
+      chooseFile()
+      await screen.findByText('20 rows: 17 to create · 0 duplicates · 3 invalid')
+      pick('Update existing cases')
+      expect(importCases).toHaveBeenLastCalledWith('p-1', FILE, true, 'upsert')
+      expect(await screen.findByRole('button', { name: 'Update 2 and add 1 case' })).toBeEnabled()
+      expect(importCases).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps the button disabled when the file would change nothing', async () => {
+      importCases.mockResolvedValueOnce({
+        ...upsertDryRun(),
+        summary: { rows: 2, create: 0, duplicate: 0, invalid: 0, created: 0, update: 0, unchanged: 1, conflict: 1, updated: 0 },
+        rows: upsertDryRun().rows.slice(2, 4),
+      })
+      render(<Harness />)
+      pick('Update existing cases')
+      chooseFile()
+      expect(await screen.findByRole('button', { name: 'Import 0 cases' })).toBeDisabled()
+      // A row that is not applied is not a link to its case.
+      expect(screen.queryByRole('button', { name: 'Case 4' })).toBeNull()
+    })
   })
 })

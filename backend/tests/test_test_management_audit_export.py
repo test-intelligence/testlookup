@@ -250,3 +250,24 @@ def test_export_route_needs_a_lead():
     route = next(r for r in app.routes if getattr(r, "path", "") == "/api/v1/test-management/audit/export")
     names = {getattr(d.call, "__qualname__", "") for d in route.dependant.dependencies}
     assert any("require_role" in name for name in names), names
+
+
+def test_the_manifest_headers_are_readable_by_a_browser_on_another_origin() -> None:
+    """The Audit tab shows the count, the digest and the checkpoint from these headers.
+
+    A browser hides every response header the server does not expose, so a
+    deployment whose UI and API are on different origins would show a download
+    with no manifest.
+    """
+    from starlette.middleware.cors import CORSMiddleware
+
+    from app.main import app
+
+    exposed: set[str] = set()
+    for middleware in app.user_middleware:
+        if middleware.cls is CORSMiddleware:
+            exposed = set(middleware.kwargs.get("expose_headers", ()))
+    for header in (
+        "X-Audit-Export-Rows", "X-Audit-Export-SHA256", "X-Audit-Export-Seal-Seq", "X-Audit-Export-Seal-Hash",
+    ):
+        assert header in exposed, header

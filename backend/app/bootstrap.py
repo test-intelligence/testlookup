@@ -370,7 +370,12 @@ def configure_middlewares(app: FastAPI) -> None:
         # be a full payload) and the cache header would be invisible exactly
         # where it is read. ``Retry-After`` -- the 429 and the 503
         # ``analytics_timeout`` -- is already here.
-        expose_headers=["X-Refresh-Retry-Safe", "Retry-After", "X-TestLookup-AI-Generated", "X-TestLookup-Review-State", "X-Request-ID", "X-Analytics-Meta", "ETag", "X-Analytics-Cache", "Content-Disposition", "X-Total-Count", "Location", "X-Upload-Task-ID", "X-Upload-Run-ID"],
+        expose_headers=["X-Refresh-Retry-Safe", "Retry-After", "X-TestLookup-AI-Generated", "X-TestLookup-Review-State", "X-Request-ID", "X-Analytics-Meta", "ETag", "X-Analytics-Cache", "Content-Disposition", "X-Total-Count", "Location", "X-Upload-Task-ID", "X-Upload-Run-ID",
+                        # TM-4 A2: the audit export states what its file holds in these four
+                        # headers; the Audit tab shows them after the download (the CSV has
+                        # no other place for the digest).
+                        "X-Audit-Export-Rows", "X-Audit-Export-SHA256",
+                        "X-Audit-Export-Seal-Seq", "X-Audit-Export-Seal-Hash"],
     )
 
     # Import locally so middleware setup stays close to other app wiring.

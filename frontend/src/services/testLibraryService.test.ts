@@ -108,4 +108,13 @@ describe('testLibraryService writes', () => {
     })
     expect(wire([url, config])).toContain(`dry_run=${dryRun}`)
   })
+  it('TM-1 I1: sends mode=upsert only for an update; the default import leaves it off the wire', () => {
+    const file = new File(['Title\nLogin works\n'], 'cases.csv', { type: 'text/csv' })
+    testLibraryService.importCases(P, file, true, 'upsert')
+    const [url, , config] = lastCall(postData) as [string, FormData, { params: Record<string, unknown> }]
+    expect(config.params).toEqual({ project_id: P, dry_run: true, mode: 'upsert' })
+    expect(wire([url, config])).toContain('mode=upsert')
+    testLibraryService.importCases(P, file, false, 'create')
+    expect((lastCall(postData) as [string, FormData, { params: Record<string, unknown> }])[2].params).toEqual({ project_id: P, dry_run: false })
+  })
 })
