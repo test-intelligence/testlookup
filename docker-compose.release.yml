@@ -563,7 +563,7 @@ services:
       - testlookup_net
 
   # ──────────────────────────────────────────────────────────
-  # MCP SERVER — AI assistant integration (SSE transport)
+  # MCP SERVER — AI assistant integration (Streamable HTTP at /mcp, SSE at /sse)
   # ──────────────────────────────────────────────────────────
   mcp:
     image: ${TESTLOOKUP_IMAGE:-ghcr.io/test-intelligence/testlookup}/mcp:${TESTLOOKUP_VERSION:-latest}
@@ -573,6 +573,14 @@ services:
       - "127.0.0.1:8002:8002"
     environment:
       - TESTLOOKUP_API_URL=http://backend:8000
+      # Off by default. true lets a network caller present a TestLookup API key as
+      # its bearer credential (connectors that hold one long-lived credential).
+      - TESTLOOKUP_MCP_API_KEY_AUTH=${TESTLOOKUP_MCP_API_KEY_AUTH:-false}
+      # true refuses every write before it is sent, whatever the caller may do.
+      - TESTLOOKUP_MCP_READ_ONLY=${TESTLOOKUP_MCP_READ_ONLY:-false}
+      # The Host names the server answers to. Add the public name when a reverse
+      # proxy publishes the server; any other Host is refused with 421.
+      - TESTLOOKUP_MCP_ALLOWED_HOSTS=${TESTLOOKUP_MCP_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*,[::1]:*}
     healthcheck:
       # The image has no curl or wget; the same endpoint as the k8s liveness probe.
       # CMD-SHELL: Podman 4's Docker API splits a CMD healthcheck's arguments

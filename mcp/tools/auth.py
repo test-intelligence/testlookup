@@ -52,6 +52,12 @@ def register(mcp) -> None:  # noqa: ANN001
                 "Login is available only over the local stdio transport. "
                 "Network MCP sessions must reconnect with their own TestLookup bearer token."
             )
+        if settings.api_key:
+            return (
+                "This server signs in with the API key in TESTLOOKUP_API_KEY, so there is no session to "
+                "log in to. To sign in with a username and password instead, remove the key from the "
+                "server's configuration and restart it."
+            )
         _api._stdio_access_token = None
 
         _api.warn_if_credentials_leave_in_plain_http()
@@ -96,7 +102,8 @@ def register(mcp) -> None:  # noqa: ANN001
                 data = await api.public_health()
             except Exception as public_exc:
                 return f"Backend unreachable at {settings.api_url}: {api.error_text(public_exc)}"
-            if settings.username and settings.password and api._request_access_token() is None:
+            configured = bool(settings.api_key) or bool(settings.username and settings.password)
+            if configured and api._request_access_token() is None:
                 # O-16: with credentials configured, a 401 here means they were
                 # refused. The probes below are public and say nothing about that.
                 return (

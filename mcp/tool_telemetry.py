@@ -36,6 +36,9 @@ from telemetry_resources import exporter_session, resource, shutdown_bounded, va
 
 logger = logging.getLogger("testlookup.mcp.telemetry")
 OUTCOMES = frozenset({"success", "tool_error", "request_error", "cancelled", "internal_error"})
+#: Every value the ``transport`` label can take. The collector's allowlist
+#: (infra/monitoring/otel-collector/config.yml) and diagnostics.py name the same three.
+TRANSPORTS = ("stdio", "sse", "http")
 MAX_KNOWN_TOOLS = 256
 METRIC_ATTRIBUTES = {"tool", "outcome", "transport"}
 DURATION_BUCKETS = (0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120)
@@ -43,8 +46,11 @@ _TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
 class ToolTelemetry:
-    def __init__(self, settings: Any, *, tracer_provider: Any = None, meter_provider: Any = None, log_sink: Any = None):
+    def __init__(self, settings: Any, *, tracer_provider: Any = None, meter_provider: Any = None, log_sink: Any = None,
+                 http_path: str | None = None):
         self.settings = settings
+        #: The Streamable HTTP endpoint's path; a call that arrived there is labelled ``http``, any other network call ``sse``.
+        self.http_path = http_path
         self.tracer_provider = tracer_provider
         self.meter_provider = meter_provider
         self.log_sink = log_sink
@@ -93,7 +99,7 @@ class ToolTelemetry:
                 metric_exporter = OTLPMetricExporter(endpoint=validated_endpoint(endpoint, "metrics"), timeout=2,
                     max_request_size=65_536, max_export_batch_size=128, headers={}, session=exporter_session())
                 reader = PeriodicExportingMetricReader(metric_exporter, export_interval_millis=30_000, export_timeout_millis=2000)
-                capacity = (MAX_KNOWN_TOOLS + 1) * len(OUTCOMES) * 2
+                capacity = (MAX_KNOWN_TOOLS + 1) * len(OUTCOMES) * len(TRANSPORTS)
                 self.meter_provider = MeterProvider(resource=identity, metric_readers=[reader], shutdown_on_exit=False, views=[
                     View(instrument_name="testlookup.mcp.tool.calls", attribute_keys=METRIC_ATTRIBUTES, aggregation_cardinality_limit=capacity),
                     View(instrument_name="testlookup.mcp.tool.duration", attribute_keys=METRIC_ATTRIBUTES,
@@ -123,6 +129,13 @@ class ToolTelemetry:
 
     def own_provider(self, provider: Any) -> None:
         self._owned.append(provider)
+
+    def transport_of(self, request: Any) -> str:
+        """``stdio`` without an HTTP request; ``http`` for the Streamable HTTP endpoint; ``sse`` otherwise."""
+        if request is None:
+            return "stdio"
+        path = getattr(getattr(request, "url", None), "path", None)
+        return "http" if self.http_path is not None and path == self.http_path else "sse"
 
     def wrap_lifecycle(self, app: ASGIApp) -> ASGIApp:
         async def observed(scope: Scope, receive: Receive, send: Send) -> None:
@@ -156,7 +169,7 @@ class ToolTelemetry:
                 logger.warning("MCP tool inventory exceeds projection limit", extra={"event_code": "tool_inventory_truncated"})
         raw_name = ctx.params.get("name") if isinstance(ctx.params, Mapping) else None
         tool = raw_name if isinstance(raw_name, str) and raw_name in self.known_tools else "other"
-        transport = "stdio" if ctx.request is None else "sse"
+        transport = self.transport_of(ctx.request)
         headers = getattr(ctx.request, "headers", {}) if ctx.request is not None else {}
         request_id = validated_request_id(headers.get("X-Request-ID")) or str(uuid.uuid4())
         meta = ctx.meta if isinstance(ctx.meta, Mapping) else {}

@@ -169,6 +169,17 @@ class MarkedTools:
         self._disabled = disabled
         self.registered: list[str] = []
         self.skipped: list[str] = []
+        #: ``name -> {"title": ..., "annotations": ...}`` for the real server (see ``describe_with``).
+        self._describe: Any = None
+
+    def describe_with(self, lookup: Any) -> None:
+        """Register every tool with the title and behaviour hints ``lookup(name)`` returns.
+
+        The real server passes ``tool_annotations.registration``, which raises for a tool that has
+        no row: like marking, a tool module cannot forget its hints. Without a lookup (the unit
+        tests' fake servers) tools register exactly as their module wrote them.
+        """
+        self._describe = lookup
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._server, name)
@@ -181,7 +192,9 @@ class MarkedTools:
             if name in self._disabled:
                 self.skipped.append(name)
                 return function
-            register = self._server.tool(*args, **kwargs)
+            # A tool that names its own title or annotations keeps them; the table fills the rest.
+            described = {**self._describe(name), **kwargs} if self._describe is not None else kwargs
+            register = self._server.tool(*args, **described)
             self.registered.append(name)
 
             @functools.wraps(function)

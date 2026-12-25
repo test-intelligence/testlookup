@@ -192,7 +192,7 @@ main() {
   if [[ ${LITE_MODE} -eq 0 ]]; then
     full_only_urls="
   - Flower:         http://localhost:5555
-  - MCP SSE:        http://localhost:8002/sse"
+  - MCP:            http://localhost:8002/mcp  (SSE: /sse)"
   fi
 
   cat <<EOF

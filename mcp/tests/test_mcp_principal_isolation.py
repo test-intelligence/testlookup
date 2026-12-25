@@ -582,7 +582,7 @@ def test_offline_bundle_smoke_imports_every_mcp_symbol_the_server_imports():
     passes on any release, and a stale symbol list once let an SDK major crash-loop the pod, so each module-level
     ``from mcp.… import …`` in the server must appear in that smoke line."""
     needed = set()
-    for name in ("server.py", "token_verifier.py"):
+    for name in ("server.py", "token_verifier.py", "tool_annotations.py"):
         tree = ast.parse((MCP_DIR / name).read_text(encoding="utf-8"))
         for node in tree.body:
             if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "mcp":

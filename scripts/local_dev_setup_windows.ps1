@@ -195,7 +195,7 @@ try {
     Write-Host "  - S3 API:         http://localhost:9000  (no web console)"
     if (-not $Lite) {
         Write-Host "  - Flower:         http://localhost:5555"
-        Write-Host "  - MCP SSE:        http://localhost:8002/sse"
+        Write-Host "  - MCP:            http://localhost:8002/mcp  (SSE: /sse)"
     }
     Write-Host ""
     Write-Host "Helpful follow-up commands:"

@@ -67,7 +67,7 @@ processors:
           - 'keep_keys(attributes, ["http.request.method", "http.method", "http.response.status_code", "http.status_code", "http.route", "rpc.system", "rpc.service", "rpc.method", "db.system", "db.operation.name", "messaging.system", "messaging.operation.type", "messaging.destination.name", "server.port", "error.type", "celery.task_name", "task.name", "mcp.tool.name", "mcp.tool.outcome", "mcp.transport", "status", "stage", "duration_ms"])'
           - 'delete_key(attributes, "mcp.tool.name") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.tool.name"]), "^[a-z][a-z0-9_]{0,63}$")'
           - 'delete_key(attributes, "mcp.tool.outcome") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.tool.outcome"]), "^(success|tool_error|request_error|cancelled|internal_error)$")'
-          - 'delete_key(attributes, "mcp.transport") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.transport"]), "^(stdio|sse)$")'
+          - 'delete_key(attributes, "mcp.transport") where resource.attributes["testlookup.service.role"] != "mcp" or not IsMatch(String(attributes["mcp.transport"]), "^(stdio|sse|http)$")'
           - 'truncate_all(attributes, 256)'
           - 'set(status.message, "")'
           - 'set(trace_state, "")'
@@ -105,7 +105,7 @@ processors:
           - 'set(cache["safe"]["state"], attributes["state"]) where IsString(attributes["state"]) and IsMatch(attributes["state"], "^(success|failure|retry|other)$")'
           - 'set(cache["safe"]["tool"], attributes["tool"]) where event_name == "mcp_tool_execution" and IsString(attributes["tool"]) and IsMatch(attributes["tool"], "^[a-z][a-z0-9_]{0,63}$")'
           - 'set(cache["safe"]["outcome"], attributes["outcome"]) where event_name == "mcp_tool_execution" and IsString(attributes["outcome"]) and IsMatch(attributes["outcome"], "^(success|tool_error|request_error|cancelled|internal_error)$")'
-          - 'set(cache["safe"]["transport"], attributes["transport"]) where event_name == "mcp_tool_execution" and IsString(attributes["transport"]) and IsMatch(attributes["transport"], "^(stdio|sse)$")'
+          - 'set(cache["safe"]["transport"], attributes["transport"]) where event_name == "mcp_tool_execution" and IsString(attributes["transport"]) and IsMatch(attributes["transport"], "^(stdio|sse|http)$")'
           - 'set(body, String(cache["safe"]))'
           - 'keep_keys(attributes, [])'
           - 'set(attributes["request_id"], cache["safe"]["request_id"]) where cache["safe"]["request_id"] != nil'
@@ -118,7 +118,7 @@ processors:
       - 'not IsMatch(String(resource.attributes["service.instance.id"]), "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")'
       - 'scope.name != "testlookup.mcp"'
       - 'not (metric.name == "testlookup.mcp.tool.calls" and metric.unit == "1") and not (metric.name == "testlookup.mcp.tool.duration" and metric.unit == "s")'
-      - 'not IsMatch(String(datapoint.attributes["tool"]), "^[a-z][a-z0-9_]{0,63}$") or not IsMatch(String(datapoint.attributes["outcome"]), "^(success|tool_error|request_error|cancelled|internal_error)$") or not IsMatch(String(datapoint.attributes["transport"]), "^(stdio|sse)$")'
+      - 'not IsMatch(String(datapoint.attributes["tool"]), "^[a-z][a-z0-9_]{0,63}$") or not IsMatch(String(datapoint.attributes["outcome"]), "^(success|tool_error|request_error|cancelled|internal_error)$") or not IsMatch(String(datapoint.attributes["transport"]), "^(stdio|sse|http)$")'
 
   transform/mcp_metrics:
     error_mode: propagate

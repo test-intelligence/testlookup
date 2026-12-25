@@ -56,7 +56,7 @@ Once it is up:
 | Dashboard | [localhost:3000](http://localhost:3000) |
 | API reference (Swagger) | [localhost:8000/api-docs](http://localhost:8000/api-docs) |
 | In-app user guide | [localhost:3000/docs](http://localhost:3000/docs) |
-| MCP server (SSE, bearer token required) | `http://127.0.0.1:8002/sse` (bound to loopback) |
+| MCP server (bearer credential required) | `http://127.0.0.1:8002/mcp`, and `/sse` for older clients (bound to loopback) |
 | Flower (Celery monitor, basic auth from `.env`) | `http://127.0.0.1:5555` |
 | PostgreSQL | `127.0.0.1:5433` |
 | Ollama and ChromaDB (`local-llm` profile) | `127.0.0.1:11434` (Ollama has no authentication); ChromaDB on `127.0.0.1:8001` (loopback only: it has no authentication, so only the backend and workers share its network) |

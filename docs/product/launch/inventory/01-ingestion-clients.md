@@ -437,12 +437,13 @@ Jenkins support is: CI-context detection (`JENKINS_URL`, `CHANGE_ID`, `BUILD_URL
 ```bash
 pip install -r mcp/requirements.txt      # or: make mcp-install
 python mcp/server.py                     # stdio (default); or: make mcp-start
-python mcp/server.py --transport sse     # SSE, port 8002 by default (--port); or: make mcp-sse
+python mcp/server.py --transport http    # Streamable HTTP at /mcp and SSE at /sse, port 8002 by default (--port); or: make mcp-http
+python mcp/server.py --transport sse     # SSE alone; or: make mcp-sse
 docker compose up -d mcp                 # or: make mcp-sse-docker; published on 127.0.0.1:8002
 ```
-The `mcp` Compose service is part of the default stack, so `make quickstart` starts it (SSE at `http://localhost:8002/sse`).
+The `mcp` Compose service is part of the default stack, so `make quickstart` starts it (Streamable HTTP at `http://localhost:8002/mcp`, SSE at `/sse`).
 
-**Authentication.** A TestLookup user with a JWT. **API keys are not accepted.**
+**Authentication.** A TestLookup user with a JWT, or a TestLookup API key: `TESTLOOKUP_API_KEY` on stdio, and a network caller's bearer value only when `TESTLOOKUP_MCP_API_KEY_AUTH=true` (off by default).
 - stdio: `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`; the server logs in on the first call. The `login` tool can sign in for the session.
 - SSE: every request carries `Authorization: Bearer <access token>`, validated against the API on each request.
 
@@ -596,7 +597,7 @@ In development mode the login page shows a panel titled "Dev environment — qui
 - **Go SDK:** JWT only, no API key, no automatic config file.
 - **Commit range, run context:** CLI and Python SDK only. **HTTP exchange capture:** Python pytest plugin and Java (RestAssured) only, opt-in.
 - **`POST /api/v1/stream/ingest`** (Python `LiveStream`): project-scoped key only, and only an ADMIN can create a project-scoped key.
-- **MCP:** does not accept API keys, so registered AI-agent identities (which use project-bound keys) cannot use it yet (`mcp/README.md` says so). The server has no rate limiting of its own.
+- **MCP:** accepts an API key on stdio (`TESTLOOKUP_API_KEY`), and from a network caller only when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, which is off by default (`mcp/config.py`). Do not claim that a key works against a default deployment, or that ChatGPT on the web can connect: that needs OAuth sign-in, which the server does not implement (`docs/architecture/assistant-connectors.md`). The server has no rate limiting of its own.
 - **No package registry:** the CLI, the Python/JS/Java SDKs and the MCP server are not on PyPI, npm, Maven Central or an MCP registry. Do not write an install of the CLI or a reporter by its package name alone, as if it came from a registry. Install from a clone or from the wheel an instance serves.
 - **No general GitHub Action, no Jenkins plugin.** `integrations/github/factory-shadow` is a specialised verifier action.
 - **Sample files:** only JUnit, Allure, Cypress and Playwright have samples; `make quickstart` uploads only the two JUnit files.

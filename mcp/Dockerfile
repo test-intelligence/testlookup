@@ -81,5 +81,6 @@ USER mcp
 
 EXPOSE 8002
 
-# SSE transport by default when containerised
-CMD ["python", "server.py", "--transport", "sse", "--port", "8002"]
+# Network transport by default when containerised: Streamable HTTP at /mcp, with the
+# SSE endpoints (/sse, /messages/) still served for the clients that use them.
+CMD ["python", "server.py", "--transport", "http", "--port", "8002"]

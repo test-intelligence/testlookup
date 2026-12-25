@@ -11,7 +11,7 @@ Start with the [README](../README.md) for what TestLookup is, and [GETTING_START
 | Triage failures and flaky tests | [Triaging failures](../user-guide/triaging-failures.md), [flaky tests](../user-guide/flaky-tests.md), [working with runs](../user-guide/working-with-runs.md), [advisory run evidence](architecture/advisory-run-evidence.md) |
 | Decide releases | [Release gates](../user-guide/release-gates.md), [reporting pipeline](pipelines/reporting.md) |
 | Use AI features | [AI features](../user-guide/ai-features.md), [AI pipeline](pipelines/ai.md) |
-| Automate from CI, scripts or AI assistants | [CLI, SDKs and MCP](../user-guide/cli-sdk-mcp.md), [API guide](api/README.md), [all endpoints](reference/api-index.md) |
+| Automate from CI, scripts or AI assistants | [CLI, SDKs and MCP](../user-guide/cli-sdk-mcp.md), [connecting Claude, Codex and ChatGPT](../user-guide/assistant-connectors.md), [API guide](api/README.md), [all endpoints](reference/api-index.md) |
 
 ## Operators: install, configure and run it
 
@@ -39,7 +39,7 @@ Start with the [README](../README.md) for what TestLookup is, and [GETTING_START
 | Understand the system | [ARCHITECTURE.md](../ARCHITECTURE.md), [architecture overview](architecture/overview.md), [codebase map](architecture/codebase-map.md), [design decisions](architecture/design-decisions.md) |
 | Persistence | [Data architecture](architecture/data-model.md), [all tables](reference/data-dictionary.md), [migrations](reference/migrations.md) |
 | Follow one result through the system | [Ingestion](pipelines/ingestion.md), [test runs](pipelines/test-runs.md), [AI](pipelines/ai.md), [reporting](pipelines/reporting.md) |
-| Integrations and clients | [Integration map](architecture/integrations.md), [CLI](../cli/README.md), [MCP server](../mcp/README.md), [endpoint index](reference/api-index.md), [schemas](reference/schemas.md) |
+| Integrations and clients | [Integration map](architecture/integrations.md), [assistant connectors](architecture/assistant-connectors.md), [CLI](../cli/README.md), [MCP server](../mcp/README.md), [endpoint index](reference/api-index.md), [schemas](reference/schemas.md) |
 | Subsystem deep dives | [architecture/](../architecture/README.md): database schema, ingestion at scale, release gate, flaky intelligence, AI quality, observability, frontend |
 | Maintain these docs | [Documentation maintenance](maintainers/maintenance.md), [verification scope](maintainers/verification.md), [glossary](maintainers/glossary.md), [maintainer guide](maintainers/README.md) |
 

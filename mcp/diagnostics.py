@@ -34,7 +34,7 @@ class DiagnosticFormatter(logging.Formatter):
             if outcome in {"success", "tool_error", "request_error", "cancelled", "internal_error"}:
                 values["outcome"] = outcome
                 values["level"] = "INFO" if outcome == "success" else "WARNING"
-            if transport in {"stdio", "sse"}:
+            if transport in {"stdio", "sse", "http"}:
                 values["transport"] = transport
             duration = getattr(record, "duration_ms", None)
             if isinstance(duration, (int, float)) and not isinstance(duration, bool) and math.isfinite(duration) and 0 <= duration <= 600_000:

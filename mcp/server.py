@@ -37,12 +37,13 @@ Tool Domains:
   # W34 STRAT-11
   - Test management (authored test cases: list, get with steps + history; read-only)
 
-Transport: stdio (default) or SSE
-Auth:      stdio uses configured credentials; SSE requires each caller's bearer token
+Transport: stdio (default), Streamable HTTP, or SSE
+Auth:      stdio uses configured credentials; a network transport requires each caller's bearer credential
 
 Usage:
     python server.py                    # stdio (Desktop Client)
-    python server.py --transport sse    # SSE on port 8002
+    python server.py --transport http   # Streamable HTTP at /mcp (and SSE at /sse) on port 8002
+    python server.py --transport sse    # SSE only, on port 8002
 
 MCP Client config:
     {
@@ -79,6 +80,7 @@ from config import disabled_tools, settings
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
+from tool_annotations import registration as tool_registration
 from tool_telemetry import ToolTelemetry
 
 from tools import auth, projects, runs, metrics, analytics, analysis, release
@@ -97,10 +99,15 @@ from tools import test_management
 from resources import registry
 from prompts import templates
 
-# mcp 2 (W46) takes the SSE transport's security settings per run / per app, not at construction, and a call that
-# omits them gets NO DNS-rebinding protection and no host / origin allowlist. Every SSE path in this server goes
-# through ``sse_app()`` or ``run_sse()`` below, which always pass TRANSPORT_SECURITY.
+# mcp 2 (W46) takes a network transport's security settings per run / per app, not at construction, and a call that
+# omits them gets NO DNS-rebinding protection and no host / origin allowlist. Every network path in this server goes
+# through ``sse_app()``, ``http_app()``, ``run_sse()`` or ``run_http()`` below, which always pass TRANSPORT_SECURITY.
 SSE_HOST = "0.0.0.0"
+#: Where the Streamable HTTP endpoint answers. Assistant connectors are given this URL.
+HTTP_PATH = "/mcp"
+#: The older SSE transport's two paths, still served by ``--transport http`` for the clients that use them.
+SSE_PATH = "/sse"
+SSE_MESSAGE_PATH = "/messages/"
 TRANSPORT_SECURITY = TransportSecuritySettings(
     enable_dns_rebinding_protection=True,
     allowed_hosts=[
@@ -212,6 +219,9 @@ async def ready(_request):  # noqa: ANN001
 # Tool modules register through ``MarkedTools``: every tool result then carries the
 # untrusted-content statement even when the tool itself marks nothing (untrusted.finalize).
 marked_tools = MarkedTools(mcp, disabled=disabled_tools())
+# Every tool is listed with a title and read-only / destructive hints from one table (tool_annotations.py):
+# assistant clients sort tools into reads and writes by them, and a tool with no row fails here, at start-up.
+marked_tools.describe_with(tool_registration)
 auth.register(marked_tools)
 projects.register(marked_tools)
 runs.register(marked_tools)
@@ -258,21 +268,58 @@ registry.register(mcp)
 # ── Register Prompts ──────────────────────────────────────────────────────────
 templates.register(mcp)
 
-# The pinned SDK exposes one public middleware chain for stdio and SSE.
+# The pinned SDK exposes one public middleware chain for every transport.
 # Keep request-state/auth semantics and replace its raw diagnostic projection.
-tool_observability = ToolTelemetry(settings)
+tool_observability = ToolTelemetry(settings, http_path=HTTP_PATH)
 tool_observability.install(mcp)
 
 
-def sse_app():
-    """The SSE ASGI app WITH this server's transport security (the tests and any embedding use this)."""
-    app = mcp.sse_app(transport_security=TRANSPORT_SECURITY, host=SSE_HOST)
+def _observed(app):  # noqa: ANN001, ANN202
+    """A network app with this server's operational logs (when configured) and telemetry lifecycle."""
     if settings.otlp_logs_endpoint:
         from operational_logs import add_operational_logs
 
         app = add_operational_logs(app, settings.otlp_logs_endpoint, settings.telemetry_environment,
                                    own_provider=tool_observability.own_provider)
     return tool_observability.wrap_lifecycle(app)
+
+
+def sse_app():
+    """The SSE ASGI app WITH this server's transport security (the tests and any embedding use this)."""
+    return _observed(mcp.sse_app(transport_security=TRANSPORT_SECURITY, host=SSE_HOST))
+
+
+def http_app():
+    """The network ASGI app: Streamable HTTP at ``/mcp``, and the SSE transport where it always was.
+
+    Streamable HTTP is what current assistant clients connect with (Claude's custom connectors, ChatGPT,
+    Codex, the Claude and OpenAI APIs); several of them no longer speak SSE at all. It runs stateless and
+    answers in plain JSON: every request carries its own credential and is checked against the API by
+    itself, there is no session for a second caller to take over, and any replica can answer any request.
+    No tool here sends progress or asks the client anything mid-call, so nothing is lost by it.
+
+    ``/sse`` and ``/messages/`` go to the same SSE app ``--transport sse`` serves, so moving a deployment
+    to ``--transport http`` disconnects nobody. Both halves take the same transport security, the same
+    token verifier and the same health routes.
+    """
+    streamable = mcp.streamable_http_app(
+        streamable_http_path=HTTP_PATH,
+        stateless_http=True,
+        json_response=True,
+        transport_security=TRANSPORT_SECURITY,
+        host=SSE_HOST,
+    )
+    legacy = mcp.sse_app(
+        sse_path=SSE_PATH, message_path=SSE_MESSAGE_PATH, transport_security=TRANSPORT_SECURITY, host=SSE_HOST,
+    )
+
+    async def by_path(scope, receive, send):  # noqa: ANN001, ANN202
+        # Only the Streamable HTTP app has a lifespan (its session manager); the SSE app has none to run.
+        path = scope.get("path", "") if scope["type"] != "lifespan" else ""
+        is_sse = path == SSE_PATH or path.startswith(SSE_MESSAGE_PATH) or path == SSE_MESSAGE_PATH.rstrip("/")
+        await (legacy if is_sse else streamable)(scope, receive, send)
+
+    return _observed(by_path)
 
 
 def run_sse(port: int) -> None:
@@ -294,6 +341,19 @@ def run_sse(port: int) -> None:
             tool_observability.shutdown()
 
 
+def run_http(port: int) -> None:
+    """Serve Streamable HTTP (and SSE) on ``SSE_HOST:port`` WITH this server's transport security."""
+    import uvicorn
+
+    from diagnostics import configure_diagnostic_logging
+
+    configure_diagnostic_logging()
+    try:
+        uvicorn.run(http_app(), host=SSE_HOST, port=port, access_log=False, log_config=None)
+    finally:
+        tool_observability.shutdown()
+
+
 def run_stdio() -> None:
     from diagnostics import configure_diagnostic_logging
 
@@ -310,19 +370,24 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="TestLookup MCP Server")
     parser.add_argument(
         "--transport",
-        choices=["stdio", "sse"],
+        choices=["stdio", "http", "sse"],
         default="stdio",
-        help="MCP transport protocol (default: stdio)",
+        help=(
+            "MCP transport (default: stdio). 'http' serves Streamable HTTP at /mcp and keeps the SSE "
+            "endpoints at /sse; 'sse' serves SSE only."
+        ),
     )
     parser.add_argument(
         "--port",
         type=int,
         default=8002,
-        help="Port for SSE transport (default: 8002)",
+        help="Port for the http and sse transports (default: 8002)",
     )
     args = parser.parse_args()
 
-    if args.transport == "sse":
+    if args.transport == "http":
+        run_http(args.port)
+    elif args.transport == "sse":
         run_sse(args.port)
     else:
         run_stdio()

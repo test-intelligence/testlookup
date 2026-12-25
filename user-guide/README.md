@@ -14,6 +14,7 @@ Installing the stack is covered elsewhere: start with [GETTING_STARTED.md](../GE
 | [Administration & settings](administration.md) | Who can open which settings page, projects and people, SSO and SCIM, MFA and lockout, integrations and notifications, GitHub and GitLab, AI agents, data and storage, retention, backup, restore and upgrades, and the admin checklists |
 | [Connecting CI and test frameworks](getting-results-in.md) | Supported report formats, the REST ingest calls, the CLI in a pipeline, live-streaming SDKs, CI context for pull requests, and commit ranges |
 | [CLI, SDKs & MCP](cli-sdk-mcp.md) | The `testlookup` CLI, the reporter SDKs and their shared configuration, and the MCP server |
+| [Connecting AI assistants](assistant-connectors.md) | Connecting Claude Code, Claude Desktop, Claude custom connectors, Codex and the Claude and OpenAI APIs; the credential to give an assistant; limiting what it can change; what ChatGPT on the web still needs |
 | [Agent cookbook](agent-cookbook.md) | Connecting an AI agent (Claude Code, Claude Desktop, Cursor) to the MCP server, the write-tool safety model, and worked triage recipes |
 | [AI configuration](ai-features.md) | Analysis modes and providers, the confidence gate, Ask AI server settings, the LLM cost budget, AI evaluation, the human review gate, and how the ML classifier learns |
 | [Quarantine policy and CI gating](flaky-tests.md) | Turning on quarantine proposals, the quarantine manifest, and failing CI only on real (non-quarantined) failures with `testlookup ci-verdict` |

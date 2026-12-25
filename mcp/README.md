@@ -1,8 +1,10 @@
 # TestLookup MCP Server
 
-The MCP (Model Context Protocol) server exposes TestLookup to AI assistants, IDEs and CI agents. It has **80 tools**, **11 resources** and **7 prompts**, over two transports: stdio for a local client and SSE for networked clients. Every tool call becomes a REST call to the TestLookup API, authenticated as a TestLookup user, so the backend's role and project checks apply unchanged.
+The MCP (Model Context Protocol) server exposes TestLookup to AI assistants, IDEs and CI agents. It has **80 tools**, **11 resources** and **7 prompts**, over three transports: stdio for a local client, Streamable HTTP for hosted assistants and API connectors, and SSE for older networked clients. Every tool call becomes a REST call to the TestLookup API, made as a TestLookup user or API key, so the backend's role, project and scope checks apply unchanged.
 
-Beyond reads, the server carries **write-path tools** so an agent can close the triage loop: propose and release quarantines, bulk-promote recovered tests, prepare deduplicated defect previews for human submission in TestLookup, correct AI classifications, reassign failures, and manage notification policy. Stdio writes run under the configured login; SSE writes run under each caller's own bearer token. Both are audit-logged with that identity. See the [agent cookbook](../user-guide/agent-cookbook.md) for worked recipes.
+To connect Claude, Codex or another assistant product, start with [Connecting AI assistants](../user-guide/assistant-connectors.md). The plugin and ready-made configuration are in [integrations/assistants](../integrations/assistants/README.md), and the scope of each integration is in [Assistant connectors](../docs/architecture/assistant-connectors.md).
+
+Beyond reads, the server carries **write-path tools** so an agent can close the triage loop: propose and release quarantines, bulk-promote recovered tests, prepare deduplicated defect previews for human submission in TestLookup, correct AI classifications, reassign failures, and manage notification policy. Stdio writes run under the configured login or API key; network writes run under each caller's own credential. Both are audit-logged with that identity. See the [agent cookbook](../user-guide/agent-cookbook.md) for worked recipes.
 
 `start_investigation` / `get_investigation` / `list_investigations` drive the shadow-mode **Investigator agent** (it diagnoses; the calling agent acts through the write tools), the `testlookup://runs/{run_id}/investigation` resource carries a run's latest verdict, `record_fix_outcome` feeds merged or reverted fixes back to the classifier as `human_indirect` training signals, and the `fix_this_flaky_test` prompt packages the whole flaky-fix loop.
 
@@ -19,8 +21,9 @@ pip install -r mcp/requirements.txt      # or: make mcp-install
 | Command | What it starts |
 |---|---|
 | `python mcp/server.py` or `make mcp-start` | stdio transport (the default), for a local client that launches the server as a subprocess |
-| `python mcp/server.py --transport sse --port 8002` or `make mcp-sse` | SSE transport on `0.0.0.0:8002` (`--port` defaults to 8002) |
-| `make mcp-sse-docker` (`docker compose up -d mcp`) | The `mcp` Compose service: SSE on port 8002, published on `127.0.0.1:8002`, talking to the `backend` service |
+| `python mcp/server.py --transport http --port 8002` or `make mcp-http` | Streamable HTTP at `/mcp` on `0.0.0.0:8002` (`--port` defaults to 8002), with the SSE endpoints `/sse` and `/messages/` on the same port |
+| `python mcp/server.py --transport sse --port 8002` or `make mcp-sse` | The SSE endpoints only |
+| `make mcp-sse-docker` (`docker compose up -d mcp`) | The `mcp` Compose service: Streamable HTTP and SSE on port 8002, published on `127.0.0.1:8002`, talking to the `backend` service |
 
 The server reads its settings from `TESTLOOKUP_*` environment variables and from one env file: `.env` next to `server.py`, or the file named by `TESTLOOKUP_ENV_FILE` when that variable is set (a relative path is taken from the server's directory). It never reads a `.env` from the working directory, and real environment variables win over the file. [mcp/.env.example](.env.example) is a template.
 
@@ -28,22 +31,26 @@ Use an `https://` API address. Over plain `http` to a host other than this machi
 
 **Ids and untrusted text.** An id argument must be the UUID a list tool returned; anything else is refused by the MCP server ("`<argument>` must be a UUID") before any request is sent, and other path values are percent-encoded. Editable project metadata and text copied from test reports (names, descriptions, integration settings, errors, stack traces, step names) are shown between `<test-output>` and `</test-output>` with a line saying they are data, not instructions. Ten resources return `{"untrusted_content_notice": ..., "data": ...}` and every tool result carries the statement: a markdown result ends with it, and a structured (JSON object) result has a `content_notice` key. The server adds it to any tool that does not mark its own text, so a result without delimiters can still contain copied names and free text.
 
+**Tool hints.** Every tool is published with a title and with read-only, destructive, idempotent and open-world hints, all from one table ([tool_annotations.py](tool_annotations.py)). Clients use the hints to run reads without asking and to ask before a write. A tool with no row in the table stops the server at start-up, and [tests/test_mcp_tool_annotations.py](tests/test_mcp_tool_annotations.py) compares each read-only hint with the requests the tool's code can send.
+
 ## Authentication
 
-The MCP server authenticates to the TestLookup API as a user, with a JWT access token. It does **not** accept or use API keys.
+The MCP server calls the TestLookup API as the caller, with a JWT access token or a TestLookup API key. It holds no identity of its own for network callers.
 
-**stdio.** Set `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. On the first tool call the server logs in (`POST /api/v1/auth/login`), keeps the access token in memory, and logs in again once if the API answers 401. Without credentials, requests go out unauthenticated and fail until the client calls the `login` tool, which logs in for the rest of the stdio session.
+**stdio.** Set `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. With a key, every request carries it as `X-API-Key` and there is no login; the key wins when both are set. With a username and password, on the first tool call the server logs in (`POST /api/v1/auth/login`), keeps the access token in memory, and logs in again once if the API answers 401. Without credentials, requests go out unauthenticated and fail until the client calls the `login` tool, which logs in for the rest of the stdio session.
 
-**SSE.** There is no server-wide identity. Every request (the `/sse` stream and each `/messages/` post) must carry `Authorization: Bearer <access token>`, where the token is a TestLookup JWT access token. The server checks it against `GET /api/v1/auth/me` on every request, with no caching, so revocation and deactivation take effect at once. The token's `jti` owns the SSE session: a refreshed token has to reconnect. `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` are never used as a network identity, and the `login` tool refuses to run on a network session.
+**Streamable HTTP and SSE.** There is no server-wide identity. Every request (each `POST /mcp`, the `/sse` stream and each `/messages/` post) must carry `Authorization: Bearer <credential>`. The credential is a TestLookup JWT access token or, when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, a TestLookup API key. The server checks it against `GET /api/v1/auth/me` on every request, with no caching, so revocation and deactivation take effect at once. Streamable HTTP keeps no session between requests. On SSE the credential that opened a session owns it: a refreshed token has to reconnect. `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and `TESTLOOKUP_API_KEY` are never used as a network identity, and the `login` tool refuses to run on a network session.
 
-To get an access token for an SSE client, log in as the user the agent should act as (access tokens last 30 minutes unless the server's `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` says otherwise):
+**API keys.** A key (`qai_...`) is the credential for a client that stores one long-lived value. The server passes it to the API in `X-API-Key`, and the API enforces the key's scopes, project and expiry on every call. Give an assistant a key with the `project:read` scope, bound to one project, with an expiry; add `project:write` or `ai` only for what it should do. A key with no scopes has its owner's full access. API-key sign-in over the network is off until you set `TESTLOOKUP_MCP_API_KEY_AUTH=true`, because a key is a long-lived single-factor credential. With the setting off, a key is refused like any invalid token.
+
+To get an access token for a network client, log in as the user the agent should act as (access tokens last 30 minutes unless the server's `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` says otherwise):
 
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -d "username=${TESTLOOKUP_USERNAME}" -d "password=${TESTLOOKUP_PASSWORD}" | jq -r .access_token
 ```
 
-Create a dedicated user per agent and give it only the role its job needs; see [Security model](../user-guide/agent-cookbook.md#security-model-rbac-and-audit). Agent identities (the AI Agent role, registered under **Settings › AI agents › Agent identities**) authenticate only with project-bound API keys, which this server does not accept yet; see [Roles and permissions](../user-guide/roles-and-permissions.md#ai-agents).
+Give each agent its own identity with only the access its job needs; see [Security model](../user-guide/agent-cookbook.md#security-model-rbac-and-audit). An agent identity (the AI Agent role, registered under **Settings › AI agents › Agent identities**) authenticates only with a project-bound API key: set it as `TESTLOOKUP_API_KEY` on stdio, or present it as the bearer credential once API-key sign-in is on. See [Roles and permissions](../user-guide/roles-and-permissions.md#ai-agents). The alternative is a dedicated user with the role the job needs.
 
 ## Client configuration
 
@@ -69,6 +76,24 @@ Most MCP clients take a server entry of this shape. Use the Python interpreter t
 
 Where the block goes depends on the client: `claude_desktop_config.json` for Claude Desktop, `.mcp.json` for Claude Code, `.cursor/mcp.json` for Cursor. Some clients (VS Code's `.vscode/mcp.json`, for example) name the top-level key `servers` instead of `mcpServers`; check your client's documentation. Not every client expands `${...}` in `env`; if yours does not, set the variable in the environment the client starts from.
 
+### Streamable HTTP clients (Claude Code, Codex, hosted connectors)
+
+```json
+{
+  "mcpServers": {
+    "testlookup": {
+      "type": "http",
+      "url": "https://testlookup-mcp.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${TESTLOOKUP_MCP_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+This is the form Claude Code reads from `.mcp.json`. Codex takes the same address in `config.toml` ([example](../integrations/assistants/codex/config.toml.example)). The endpoint answers each `POST` with JSON and keeps no session, so it runs behind a load balancer without sticky sessions. Steps for each assistant product are in [Connecting AI assistants](../user-guide/assistant-connectors.md).
+
 ### SSE clients
 
 ```json
@@ -84,7 +109,7 @@ Where the block goes depends on the client: `claude_desktop_config.json` for Cla
 }
 ```
 
-Expose SSE only through TLS in production. The server enforces DNS-rebinding protection: the `Host` header must match `TESTLOOKUP_MCP_ALLOWED_HOSTS` (loopback only by default), so set it to your public host name, and set `TESTLOOKUP_MCP_ALLOWED_ORIGINS` if browsers connect. `GET /health/live` reports process liveness; `GET /health/ready` returns 503 while the TestLookup API is not ready.
+Expose the network transports only through TLS in production. The server enforces DNS-rebinding protection: the `Host` header must match `TESTLOOKUP_MCP_ALLOWED_HOSTS` (loopback only by default), so set it to your public host name, and set `TESTLOOKUP_MCP_ALLOWED_ORIGINS` if browsers connect. `GET /health/live` reports process liveness; `GET /health/ready` returns 503 while the TestLookup API is not ready.
 
 ### Environment variables
 
@@ -93,13 +118,15 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `TESTLOOKUP_API_URL` | `http://localhost:8000` | TestLookup API base URL |
+| `TESTLOOKUP_API_KEY` | (empty) | stdio only: a TestLookup API key sent as `X-API-Key` in place of the login; never used as a network identity |
 | `TESTLOOKUP_USERNAME` | (empty) | stdio auto-login username; never used as a network identity |
 | `TESTLOOKUP_PASSWORD` | (empty) | stdio auto-login password; never used as a network identity |
 | `TESTLOOKUP_REQUEST_TIMEOUT` | `120.0` | HTTP timeout for API calls, in seconds (AI analysis can take a minute) |
-| `TESTLOOKUP_AUTH_TIMEOUT` | `5.0` | Timeout for SSE token validation and the readiness check, in seconds |
-| `TESTLOOKUP_AUTH_MAX_CONNECTIONS` | `50` | Connection pool size for token validation |
-| `TESTLOOKUP_MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*` | Comma-separated `Host` allowlist for SSE; `:*` allows any port |
-| `TESTLOOKUP_MCP_ALLOWED_ORIGINS` | (empty) | Comma-separated browser `Origin` allowlist for SSE |
+| `TESTLOOKUP_AUTH_TIMEOUT` | `5.0` | Timeout for checking a network caller's credential and for the readiness check, in seconds |
+| `TESTLOOKUP_AUTH_MAX_CONNECTIONS` | `50` | Connection pool size for credential checks |
+| `TESTLOOKUP_MCP_API_KEY_AUTH` | `false` | `true` lets a network caller present a TestLookup API key as its bearer credential |
+| `TESTLOOKUP_MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*` | Comma-separated `Host` allowlist for the network transports; `:*` allows any port |
+| `TESTLOOKUP_MCP_ALLOWED_ORIGINS` | (empty) | Comma-separated browser `Origin` allowlist for the network transports |
 | `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool answers `code: read_only` |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | (empty) | Comma-separated tool names that are not registered, so a client never sees them (for example `invoke_agent,create_share_link`). A name that matches no tool is reported on stderr at start |
 
@@ -487,7 +514,7 @@ Prompts are reusable investigation workflows that expand into sequences of tool 
 
 ## Tool observability
 
-The pinned MCP 2.4 central middleware observes `tools/call` for stdio and SSE.
+The pinned MCP 2.4 central middleware observes `tools/call` for stdio, Streamable HTTP and SSE.
 It records each completed call once using a registered tool name, a closed
 outcome and its transport. `success` describes the tool response. A tool that
 queues asynchronous work still needs its normal task or durable record readback
@@ -547,7 +574,7 @@ application version and validated build/installation/environment resources.
 Metrics export every 30 seconds in batches of at most 128 points. Trace/log
 queues cap at 512 records and export batches at 64, with HTTP timeouts of two seconds
 and request limits of 64 KiB. Telemetry failures preserve the tool's response.
-Normal stdio/SSE entrypoints and the ASGI lifespan explicitly drain providers.
+Normal stdio, HTTP and SSE entrypoints and the ASGI lifespan explicitly drain providers.
 A daemon drain worker gives the whole provider set one wait budget of two seconds.
 Pending telemetry can be lost at that boundary. ASGI embeddings must run the
 provided application's lifespan. The implementation starts no threads during
