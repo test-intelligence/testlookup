@@ -61,7 +61,7 @@ The list of test cases, filtered and searched from the bar above it (see [Filter
 - **New test case** writes one by hand (`TESTER` or higher).
 - **AI Generate** drafts test cases from a description (**Generate & Save**) or from your documents (see [Generating from documents](#generating-from-documents)); `TESTER` or higher, and **From documents** needs `QA_ENGINEER` or higher. The drafts are marked with the AI sparkle and land in **AI drafts**.
 - **Import** reads test cases from a CSV or Excel file (`TESTER` or higher, one project; see [Importing cases](#importing-cases)).
-- **Export** downloads the cases the list shows (its filters and search apply) as Excel.
+- **Export** downloads the cases the list shows (its filters and search apply). It opens four formats: **Excel**, a workbook for reading and sharing; and **Excel, all fields**, **CSV, all fields** and **JSON**, which add the case's ID, each step's expected result and the parameters (see [Updating cases from a file](#updating-cases-from-a-file)).
 
 Click a case to open it: **Details**, **Timeline** (see [A case's timeline](#a-cases-timeline)), **Lifecycle**, **History**, **Reviews**, **Comments** and **AI Review** (an advisory review by the AI, recorded separately; it never counts as a human review). A viewer reads all of it but changes nothing: there is no **New test case**, **AI Generate**, **Edit**, status move, selection box, comment box or **Run AI Review** below `TESTER`, and the API refuses those writes too.
 
@@ -134,6 +134,24 @@ Choosing a file runs a check first and writes nothing: a summary (`20 rows: 17 t
 
 Imported text is kept as it was typed. A cell starting with `=`, `+`, `-` or `@` is stored as text, never as a formula, and every Excel export writes it back with a leading `'` so a spreadsheet does not evaluate it; the import removes that one `'` again, so an export imports unchanged.
 
+### Updating cases from a file
+
+To change many cases at once, export them, edit the file and import it again:
+
+1. **Export** the cases as **Excel, all fields** or **CSV, all fields**. These files hold each case's **ID** and **Version**, and three columns the plain Excel workbook does not have: **Test Data**, **Steps JSON** (every step with its action and expected result) and **Parameters JSON**. A masked parameter is written without its value.
+2. Edit the file. Leave **ID** and **Version** as they are.
+3. In **Import**, choose **Update existing cases**, then the file. The check writes nothing and shows each row's outcome:
+   - **Update**: the row changes that case; **Changes** names the fields.
+   - **Unchanged**: the row equals the case. Nothing is written and no version is added.
+   - **Conflict**: the case changed after the export. It is not overwritten: export it again and reapply the edit.
+   - **Create**: a row with no ID is added as a new Draft.
+   - **Invalid**: the reason is shown, for example an ID that is not a case of this project.
+4. The button says what it will do (**Update 12 and add 3 cases**). Each updated case gets one new version, whose summary names the file and the row, and one audit entry.
+
+What an update applies: only the columns the file has. An empty **Objective**, **Preconditions**, **Expected Result**, **Feature Area**, **Suite**, **Description**, **Test Data** or **Tags** cell clears the field; an empty **Type**, **Priority**, **Severity**, **Automated** or **Automation Status** cell keeps the stored value. Steps change only from **Steps JSON**, never from **Steps**, which holds no expected results. **Status** is never changed by an import, and a deprecated or archived case is not edited.
+
+If one case's steps or parameters are longer than an Excel cell holds (32,767 characters), **Excel, all fields** is refused and says so: use **CSV, all fields** or **JSON**.
+
 ### A case's timeline
 
 An authored case's **Timeline** tab lists everything that happened to it, newest first: every saved version (who saved it, and whether a person, an AI generation or an API key did), each review request and decision with its notes, comments, every plan execution (with the case version the latest one ran against; an older one says "version not recorded"), each run of its automated test with the build and branch, the defects raised on those runs, and each requirement linked or unlinked. The chips narrow it: **All**, **Changes**, **Reviews**, **Comments**, **Executions** and **Defects**. **Load more** reads further back; "Start of the timeline." marks the end.
@@ -186,7 +204,7 @@ The lifecycle is controlled by the `test_case_lifecycle_v2` feature flag, which 
 - **Strategy** — **Generate Strategy** drafts a test strategy with AI: objective, scope, test types, risk assessment, entry and exit criteria, environments and automation approach. Export to Word or PDF.
 - **Duplicates** — likely duplicate test cases, banded **Exact**, **Strong** or **Possible**, which you merge or dismiss. Needs one project. A pair whose case was deprecated or archived leaves the list and its count, and comes back if the case is reinstated.
 - **Suites** — the case count of a suite leaves out its deprecated and archived manual cases; the suite's own list still shows them.
-- **Audit log** — every change to the catalogue: when, what, who.
+- **Audit log** — every change to the catalogue: when, what, who. Filter it by **Entity type**, **Action** (several at once), **Actor** (a member of the selected project) and **From** / **To**; both are whole days and the **To** day is included. A QA lead or an administrator with one project selected can **Export** what the filters show as **CSV** or **JSON** (at most 50,000 entries in one file; narrow the dates for more). After the download the tab shows the number of entries, the file's SHA-256 digest and the newest signed checkpoint of the audit table. The digest is computed over the entries as JSON, so check it against the JSON file. Each download is recorded in the settings audit log.
 
 ### Generating from documents
 

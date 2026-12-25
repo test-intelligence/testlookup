@@ -22,6 +22,7 @@ import { PROJECT_ID } from '../visual/production/fixtures'
 import {
   caseFiltersWorld,
   EXPORT_API,
+  EXPORT_V2_API,
   LIBRARY_TEXT,
   LIBRARY_USERS,
   listQueries,
@@ -90,11 +91,25 @@ test('TCL-01 as a QA engineer: Status = Draft + Review requested and Owner = Me 
   await expect(page.locator('[data-cases-filter-note]').getByRole('note')).toHaveText(LIBRARY_TEXT.authoredOnly)
   await expect(trigger(page, 'status')).toHaveAttribute('aria-label', 'Status, 2 selected')
 
+  // Export opens its formats and sends nothing until one is chosen (TM-2 E1).
   await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const formats = page.getByRole('menuitem')
+  await expect(formats).toHaveText([/^Excel/, /^Excel, all fields/, /^CSV, all fields/, /^JSON/])
+  expect(requestsTo(api, EXPORT_API), 'opening the menu sends nothing').toHaveLength(0)
+  await formats.first().click()
   await expect.poll(() => requestsTo(api, EXPORT_API).length).toBe(1)
   const exported = new URL(requestsTo(api, EXPORT_API)[0].slice(4), 'http://x').searchParams
   expect(exported.getAll('status'), 'the export carries repeated keys too').toEqual(['draft', 'review_requested'])
   expect(exported.get('owner')).toBe('me')
+  expect(exported.has('format'), 'the reading workbook is the old route, with no format').toBe(false)
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^CSV, all fields/ }).click()
+  await expect.poll(() => requestsTo(api, EXPORT_V2_API).length).toBe(1)
+  const lossless = new URL(requestsTo(api, EXPORT_V2_API)[0].slice(4), 'http://x').searchParams
+  expect(lossless.get('format')).toBe('csv')
+  expect(lossless.getAll('status'), 'the same filters, as repeated keys').toEqual(['draft', 'review_requested'])
+  expect(lossless.get('owner')).toBe('me')
 
   await page.reload()
   await expect(tmReady(page)).toBeVisible()

@@ -272,7 +272,10 @@ def test_deploy_helper_preserves_the_complete_kustomize_resource_tree():
     assert 'TMP_OVERLAY="$TMP_ROOT/$OVERLAY"' in script
     assert 'cp -r "$OVERLAY" "$TMP_OVERLAY"' not in script
     assert "for img in backend frontend mcp postgres valkey mongo versitygw busybox ollama chroma" in script
-    assert 'kubectl kustomize edit set image "$source_name=$ref"' in script
+    assert 'image_edits+=("$source_name=$ref")' in script
+    assert 'kustomize edit set image "${image_edits[@]}"' in script
+    # kubectl's built-in kustomize has no `edit`.
+    assert "kubectl kustomize edit" not in script
 
 
 def test_airgap_override_routes_the_migration_service_to_the_private_registry():

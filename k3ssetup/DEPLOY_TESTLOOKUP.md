@@ -23,7 +23,7 @@ Site-specific values (host name, registry, node addresses, SSH user, site
 patches) never live in the repository: the scripts read them from the file
 named by `TESTLOOKUP_K3S_ENV` (default
 `~/.config/testlookup/k3s.env`). A first install generates every secret and
-the initial admin password, shows them once and saves them to
+the initial admin password and saves them, without printing them, to
 `k3ssetup/.k3s-credentials` (gitignored, mode 600); re-runs never
 regenerate a secret or touch an existing admin.
 

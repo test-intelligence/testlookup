@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   IMPORT_TEMPLATE_HEADERS,
+  OUTCOME_TONE,
   UTF8_BOM,
   applyLabel,
+  changedFieldsLine,
   duplicateTarget,
   filterRows,
   headerReportLines,
@@ -73,5 +75,48 @@ describe('importCasesModel', () => {
     expect(serverSentence(err({ message: 'Stale' }), 'fallback')).toBe('Stale')
     expect(serverSentence(new Error('network'), 'fallback')).toBe('fallback')
     expect(serverSentence(err([]), 'fallback')).toBe('fallback')
+  })
+  describe('update mode (TM-1 I1)', () => {
+    const summary = { rows: 20, create: 3, duplicate: 0, invalid: 2, created: 3, update: 12, unchanged: 2, conflict: 1, updated: 12 }
+
+    it('adds the update outcomes to the summary only in upsert mode', () => {
+      expect(summaryLine(summary, 'upsert')).toBe('20 rows: 3 to create · 12 to update · 2 unchanged · 1 conflict · 0 duplicates · 2 invalid')
+      expect(summaryLine(summary)).toBe('20 rows: 3 to create · 0 duplicates · 2 invalid')
+      expect(summaryLine({ rows: 1, create: 0, duplicate: 0, invalid: 0 }, 'upsert')).toBe('1 row: 0 to create · 0 to update · 0 unchanged · 0 conflicts · 0 duplicates · 0 invalid')
+    })
+
+    it('words the result: what was added, what was updated, what had no changes and what was not applied', () => {
+      expect(resultLine(summary, 'upsert')).toBe('3 cases imported as Draft. 12 cases updated. 2 rows had no changes. 3 rows were not applied.')
+      expect(resultLine({ rows: 1, create: 0, duplicate: 0, invalid: 0, created: 0, updated: 1 }, 'upsert')).toBe('0 cases imported as Draft. 1 case updated.')
+      // An unchanged row is not a failure: it is never counted as "not applied".
+      expect(resultLine({ rows: 2, create: 0, duplicate: 0, invalid: 0, created: 0, updated: 0, unchanged: 2 }, 'upsert')).toBe('0 cases imported as Draft. 0 cases updated. 2 rows had no changes.')
+    })
+
+    it('names the button and the toast by what will happen', () => {
+      expect(applyLabel(3, 12)).toBe('Update 12 and add 3 cases')
+      expect(applyLabel(0, 1)).toBe('Update 1 case')
+      expect(applyLabel(1, 0)).toBe('Import 1 case')
+      expect(importToast(3, 12)).toBe('3 test cases imported, 12 updated')
+      expect(importToast(0, 1)).toBe('1 test case updated')
+      expect(importToast(2)).toBe('2 test cases imported')
+    })
+
+    it('orders the chips with the update outcomes after the creates', () => {
+      const rows = [{ row: 2, outcome: 'update' }, { row: 3, outcome: 'conflict' }, { row: 4, outcome: 'create' }]
+      expect(outcomeChips(rows, false, 'upsert').map((chip) => `${chip.label} ${chip.count}`)).toEqual([
+        'All 3', 'Create 1', 'Update 1', 'Unchanged 0', 'Conflict 1', 'Duplicate 0', 'Invalid 0',
+      ])
+      expect(outcomeChips(rows, true, 'upsert').map((chip) => chip.id)).toEqual(['all', 'created', 'updated', 'unchanged', 'conflict', 'duplicate', 'invalid'])
+      expect(outcomeChips(rows, false).map((chip) => chip.id)).toEqual(['all', 'create', 'duplicate', 'invalid'])
+      for (const outcome of ['update', 'unchanged', 'conflict', 'updated']) expect(outcomeLabel(outcome)).not.toBe(outcome)
+      for (const outcome of ['update', 'conflict', 'updated']) expect(OUTCOME_TONE[outcome]).toContain('--ui-')
+    })
+
+    it('names changed fields as the page does, an unknown one as the API does', () => {
+      expect(changedFieldsLine(['title', 'steps', 'feature_area', 'is_automated'])).toBe('Changes: Title, Steps, Feature area, Automated')
+      expect(changedFieldsLine(['custom_field'])).toBe('Changes: custom_field')
+      expect(changedFieldsLine([])).toBeNull()
+      expect(changedFieldsLine(undefined)).toBeNull()
+    })
   })
 })

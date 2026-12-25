@@ -121,7 +121,7 @@ patches:
       kind: HorizontalPodAutoscaler
       name: testlookup-mcp-hpa
 
-  # ── Staging uses mutable tags (staging-latest); force fresh pulls ───────
+  # ── Always pull, so a tag you re-push to your own registry is picked up ──
   - patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/imagePullPolicy
@@ -140,15 +140,58 @@ patches:
         APP_ENV: "staging"
         LOG_LEVEL: "INFO"
         AI_OFFLINE_MODE: "false"
-        CORS_ORIGINS: "https://testlookup-staging.yourdomain.com"
+        CORS_ORIGINS: "https://testlookup-staging.example.com"
+        PUBLIC_BASE_URL: "https://testlookup-staging.example.com"
     target:
       kind: ConfigMap
       name: testlookup-config
 
+  # ── Public host names: replace both with yours, here and in the ConfigMap ─
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: testlookup-staging.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: testlookup-staging.example.com
+    target:
+      kind: Ingress
+      name: testlookup-ingress
+
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: testlookup-mcp-staging.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: testlookup-mcp-staging.example.com
+    target:
+      kind: Ingress
+      name: testlookup-mcp-ingress
+
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: testlookup-mcp
+      spec:
+        template:
+          spec:
+            containers:
+              - name: mcp
+                env:
+                  - name: TESTLOOKUP_MCP_ALLOWED_HOSTS
+                    value: "testlookup-mcp-staging.example.com"
+    target:
+      kind: Deployment
+      name: testlookup-mcp
+
 images:
+  # The release tag, so the overlay works as committed. To run a build of main,
+  # set its commit SHA: make k8s-deploy-staging IMAGE_TAG=<sha>.
   - name: ghcr.io/test-intelligence/testlookup/backend
-    newTag: staging-latest
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/frontend
-    newTag: staging-latest
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/mcp
-    newTag: staging-latest
+    newTag: "v0.1.1"

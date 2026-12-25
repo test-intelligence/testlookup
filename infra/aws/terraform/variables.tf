@@ -62,9 +62,9 @@ variable "single_nat_gateway" {
 ###############################################################################
 
 variable "cluster_version" {
-  description = "EKS Kubernetes minor version."
+  description = "EKS Kubernetes minor version. AWS refuses a new cluster on a version past extended support; an existing cluster upgrades one minor version at a time, so set the version it runs now before raising it."
   type        = string
-  default     = "1.30"
+  default     = "1.36"
 }
 
 variable "node_instance_types" {

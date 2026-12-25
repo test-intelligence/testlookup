@@ -13,6 +13,7 @@ import type {
   TestCaseEvidenceGapResponse,
 } from '@/types/test-management'
 import type {
+  ImportMode,
   LibraryHealth,
   RequirementLink,
   RequirementLinkList,
@@ -64,12 +65,16 @@ export const testLibraryService = {
   getTraceabilityGaps: (projectId: string, page = 1, size = 25) =>
     getData<TraceabilityGaps>('/api/v1/test-management/traceability/gaps', { params: { project_id: projectId, page, size } }),
 
-  /** Multipart; the server reads `file`. `dryRun` true = the preview (nothing written). */
-  importCases: (projectId: string, file: File, dryRun: boolean) => {
+  /**
+   * Multipart; the server reads `file`. `dryRun` true = the preview (nothing
+   * written). `mode` `upsert` (TM-1 I1) also updates the cases a row names by
+   * ID; `create` (the default) is left off the wire, as before.
+   */
+  importCases: (projectId: string, file: File, dryRun: boolean, mode: ImportMode = 'create') => {
     const form = new FormData()
     form.append('file', file)
     return postData<TestCaseImportResponse>('/api/v1/test-management/cases/import', form, {
-      params: { project_id: projectId, dry_run: dryRun },
+      params: { project_id: projectId, dry_run: dryRun, ...(mode === 'upsert' ? { mode } : {}) },
       // The shared client defaults Content-Type to JSON (and axios would then
       // serialise the FormData as JSON): unset it so the browser writes
       // multipart/form-data WITH its boundary (releasesService.draftPhases).

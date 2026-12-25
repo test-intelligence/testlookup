@@ -158,6 +158,23 @@ def yaml_files(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*.yaml") if p.is_file())
 
 
+def compose_services(path: Path) -> dict[str, bool]:
+    """Service name -> whether its block names an image, itself or by a YAML merge of an image anchor."""
+    services: dict[str, bool] = {}
+    current = None
+    in_services = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"\S", line) and not line.startswith("#"):
+            in_services = line.startswith("services:")
+            current = None
+        elif in_services and (match := re.match(r"  ([A-Za-z0-9_.-]+):\s*(?:#.*)?$", line)):
+            current = match.group(1)
+            services[current] = False
+        elif current and re.match(r"    (?:image:\s*\S|<<:.*\*[\w-]*-image\b)", line):
+            services[current] = True
+    return services
+
+
 def check(repo_root: Path) -> list[str]:
     errors: list[str] = []
     manifest_path = repo_root / "deploy" / "images.manifest.txt"
@@ -258,6 +275,15 @@ def check(repo_root: Path) -> list[str]:
                 errors.append(
                     f"{AIRGAP_COMPOSE_FILE}:{lineno}: image {bare!r} is not in the manifest "
                     "with surface 'compose'"
+                )
+        # Compare service by service too: the refs can all agree while one service
+        # keeps the release file's ghcr.io image.
+        covered = compose_services(airgap)
+        for service in compose_services(release):
+            if not covered.get(service):
+                errors.append(
+                    f"{AIRGAP_COMPOSE_FILE}: docker-compose.release.yml service {service!r} is not "
+                    "re-pointed — an air-gapped host would try to pull its public image"
                 )
         for ref in sorted(release_infra - airgap_infra):
             errors.append(

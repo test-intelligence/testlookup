@@ -83,9 +83,11 @@ def test_make_and_offline_paths_include_the_same_runner() -> None:
         "k8s-deploy-openshift",
     ):
         block = makefile[makefile.index(f"{target}:") :]
-        assert block.index("run-k8s-migrations.sh") < block.index(
-            "kubectl apply -k", block.index("run-k8s-migrations.sh")
-        )
+        recipe = block.splitlines()[1]
+        # One entry point: it stops on a failed migration, which the inline
+        # recipes these targets used to have did not.
+        overlay = target.removeprefix("k8s-deploy-")
+        assert f"scripts/deploy-k8s.sh --cloud={overlay} " in recipe, recipe
     assert 'bash scripts/run-k8s-migrations.sh "$(K8S_NAMESPACE)" "$$image"' in makefile
     assert "--dry-run=client" in makefile
 

@@ -15,7 +15,15 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+REQUESTED_TAG="${TAG:-}"
 TAG="${TAG:-${TESTLOOKUP_VERSION:-latest}}"
+
+# Point compose at the target image, so the migration check below reads the
+# target's migrations and not the running version's.
+if [ -n "$REQUESTED_TAG" ] && ! builds_from_source; then
+    export TESTLOOKUP_VERSION="$REQUESTED_TAG"
+    PROBLEM="$(check_images_carry_tag "$REQUESTED_TAG")" || die "$PROBLEM"
+fi
 
 echo "TestLookup upgrade preflight"
 echo "============================"
@@ -31,7 +39,7 @@ if compose ps -q >/dev/null 2>&1 && [ -n "$(compose ps -q 2>/dev/null)" ]; then
 else
     echo "Stack is not running — no current images to compare."
 fi
-if compose config 2>/dev/null | grep -qE '^[[:space:]]+build:'; then
+if builds_from_source; then
     echo ""
     echo "NOTE: this compose file BUILDS images from source (dev stack)."
     echo "      'make upgrade' will rebuild from the current checkout;"

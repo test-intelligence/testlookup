@@ -10,6 +10,12 @@
  * case. A 400 / 413 / 422 renders the server's sentence here (the service
  * passes `suppressToast`).
  *
+ * TM-1 I1: **Update existing cases** sends the file in `upsert` mode. A row
+ * with an ID is checked against that case's version; the preview then names
+ * the fields each row changes, a case that changed after the export is a
+ * Conflict (never overwritten), and the button says how many cases it
+ * updates and adds. Changing the mode checks the chosen file again.
+ *
  * Every cell is React TEXT: a title `=HYPERLINK("…")` is shown as those
  * characters; no `href` or `style` is built from a cell.
  */
@@ -22,7 +28,7 @@ import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { testLibraryService } from '@/services/testLibraryService'
-import type { ImportRowResult, TestCaseImportResponse } from '@/types/test-library'
+import type { ImportMode, ImportRowResult, TestCaseImportResponse } from '@/types/test-library'
 import { downloadBlob } from '@/utils/download'
 import { formatNumber } from '@/utils/formatters'
 import {
@@ -32,12 +38,17 @@ import {
   IMPORT_CHECK_FAILED,
   IMPORT_CHECKING_TEXT,
   IMPORT_LIMITS_TEXT,
+  IMPORT_LIMITS_TEXT_UPSERT,
+  IMPORT_MODE_LEGEND,
+  IMPORT_MODE_OPTIONS,
   IMPORT_TITLE,
   IMPORT_TITLE_ID,
+  IMPORT_UPSERT_TEXT,
   OUTCOME_TONE,
   TEMPLATE_FILE_NAME,
   TEMPLATE_LINK_TEXT,
   applyLabel,
+  changedFieldsLine,
   duplicateTarget,
   filterRows,
   headerReportLines,
@@ -55,8 +66,8 @@ export interface ImportCasesSectionProps {
   projectId: string
   slot: InlineSlot<'create' | 'ai' | 'import'>
   onClose: () => void
-  /** After an apply that created at least one case (the host refreshes the cases roll AND health). */
-  onImported: (created: number) => void
+  /** After an apply that created or updated at least one case (the host refreshes the cases roll AND health); the argument is how many. */
+  onImported: (changed: number) => void
   onOpenCase: (caseId: string) => void
 }
 
@@ -72,9 +83,13 @@ function WhatHappens({ row }: { row: ImportRowResult }) {
   const target = duplicateTarget(row.duplicate_of)
   const reasons = row.reasons ?? []
   const warnings = row.warnings ?? []
-  if (!reasons.length && !warnings.length && !target) return <span className="text-[var(--color-text-faint)]">—</span>
+  const changes = row.outcome === 'update' || row.outcome === 'updated' ? changedFieldsLine(row.changed_fields) : null
+  if (!reasons.length && !warnings.length && !target && !changes) return <span className="text-[var(--color-text-faint)]">—</span>
   return (
     <ul className="m-0 list-none space-y-0.5 p-0 text-xs [overflow-wrap:anywhere]">
+      {changes && (
+        <li data-import-changes="" className="text-[var(--color-text-secondary)]">{changes}</li>
+      )}
       {reasons.map((reason, i) => (
         <li key={`r${i}`} data-import-reason="" className="text-[var(--ui-danger-ink)]">{reason}</li>
       ))}
@@ -95,10 +110,11 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const [result, setResult] = useState<TestCaseImportResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<ImportOutcomeFilter>('all')
+  const [mode, setMode] = useState<ImportMode>('create')
   // A second file chosen while the first is still being checked: only the latest answer counts.
   const ticket = useRef(0)
 
-  async function check(next: File) {
+  async function check(next: File, as: ImportMode = mode) {
     const mine = ++ticket.current
     setFile(next)
     setResult(null)
@@ -106,7 +122,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
     setFilter('all')
     setPhase('checking')
     try {
-      const answer = await testLibraryService.importCases(projectId, next, true)
+      const answer = await testLibraryService.importCases(projectId, next, true, as)
       if (mine !== ticket.current) return
       setResult(answer)
       setPhase('preview')
@@ -123,7 +139,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
     setError(null)
     setPhase('applying')
     try {
-      const answer = await testLibraryService.importCases(projectId, file, false)
+      const answer = await testLibraryService.importCases(projectId, file, false, mode)
       if (mine !== ticket.current) return
       setResult(answer)
       setFilter('all')
@@ -131,15 +147,23 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
       // Nothing typed is left to lose: closing now must not ask.
       slot.setDirty(false)
       const created = answer.summary.created ?? 0
-      if (created > 0) {
-        toast.success(importToast(created))
-        onImported(created)
+      const updated = answer.summary.updated ?? 0
+      if (created + updated > 0) {
+        toast.success(importToast(created, updated))
+        onImported(created + updated)
       }
     } catch (err) {
       if (mine !== ticket.current) return
       setError(serverSentence(err, IMPORT_APPLY_FAILED))
       setPhase('preview')
     }
+  }
+
+  /** The mode decides what every row means, so the chosen file is checked again under the new one. */
+  function onModeChange(next: ImportMode) {
+    if (next === mode) return
+    setMode(next)
+    if (file) void check(file, next)
   }
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -152,6 +176,8 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
   const shown = filterRows(rows, filter)
   const headerLines = headerReportLines(result?.headers)
   const createCount = result?.dry_run ? result.summary.create : 0
+  const updateCount = result?.dry_run && mode === 'upsert' ? result.summary.update ?? 0 : 0
+  const busy = phase === 'checking' || phase === 'applying'
 
   const footer = applied ? (
     <button type="button" className="btn-secondary" onClick={onClose}>Done</button>
@@ -163,11 +189,11 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
           type="button"
           data-import-apply=""
           className="btn-primary inline-flex items-center gap-2"
-          disabled={phase !== 'preview' || createCount === 0}
+          disabled={phase !== 'preview' || createCount + updateCount === 0}
           onClick={() => void apply()}
         >
           {phase === 'applying' && <LoadingSpinner size="sm" />}
-          {phase === 'applying' ? IMPORT_APPLYING_TEXT : applyLabel(createCount)}
+          {phase === 'applying' ? IMPORT_APPLYING_TEXT : applyLabel(createCount, updateCount)}
         </button>
       )}
     </>
@@ -180,11 +206,35 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
       onClose={onClose}
       canClose={phase !== 'applying'}
       slot={slot}
-      busy={phase === 'checking' || phase === 'applying'}
+      busy={busy}
       dataAttributes={{ 'data-tm-import': '' }}
       footer={footer}
     >
       <div className="space-y-3">
+        {/* No `m-0` here or on the help line: it would cancel the wrapper's `space-y-3` gap below them. */}
+        <fieldset className="mx-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" data-import-mode={mode}>
+          <legend className="mb-1.5 p-0 text-sm font-medium text-[var(--color-text)]">{IMPORT_MODE_LEGEND}</legend>
+          {IMPORT_MODE_OPTIONS.map((option) => (
+            <label key={option.id} className="flex items-start gap-2 text-sm text-[var(--color-text)]">
+              <input
+                type="radio"
+                name={`${inputId}-mode`}
+                value={option.id}
+                checked={mode === option.id}
+                disabled={busy}
+                onChange={() => onModeChange(option.id)}
+                className="mt-0.5"
+              />
+              <span className="flex min-w-0 flex-col">
+                <span>{option.label}</span>
+                <span className="text-xs text-[var(--color-text-muted)]">{option.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {mode === 'upsert' && (
+          <p data-import-upsert-help="" className="mx-0 text-xs text-[var(--color-text-muted)]">{IMPORT_UPSERT_TEXT}</p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <label htmlFor={inputId} className="text-sm font-medium text-[var(--color-text)]">File</label>
           <input
@@ -193,7 +243,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             accept={IMPORT_ACCEPT}
             data-import-file=""
             onChange={onFileChange}
-            disabled={phase === 'checking' || phase === 'applying'}
+            disabled={busy}
             className="min-w-0 text-sm text-[var(--color-text-secondary)]"
           />
           <button
@@ -206,7 +256,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
             {TEMPLATE_LINK_TEXT}
           </button>
         </div>
-        <p className="m-0 text-xs text-[var(--color-text-muted)]">{IMPORT_LIMITS_TEXT}</p>
+        <p className="m-0 text-xs text-[var(--color-text-muted)]">{mode === 'upsert' ? IMPORT_LIMITS_TEXT_UPSERT : IMPORT_LIMITS_TEXT}</p>
         {phase === 'checking' && (
           <div role="status" className="flex items-center gap-2 text-sm text-[var(--color-text-muted)]">
             <LoadingSpinner size="sm" />
@@ -219,7 +269,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
         {result && (
           <div className="space-y-2" data-import-preview={applied ? 'applied' : 'dry-run'}>
             <p data-import-summary="" className="m-0 text-sm font-medium text-[var(--color-text)]">
-              {applied ? resultLine(result.summary) : summaryLine(result.summary)}
+              {applied ? resultLine(result.summary, mode) : summaryLine(result.summary, mode)}
             </p>
             {(headerLines.ignored || headerLines.unknown) && (
               <div className="space-y-0.5 text-xs text-[var(--color-text-muted)]" data-import-headers="">
@@ -228,7 +278,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
               </div>
             )}
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show rows">
-              {outcomeChips(rows, applied).map((chip) => (
+              {outcomeChips(rows, applied, mode).map((chip) => (
                 <button
                   key={chip.id}
                   type="button"
@@ -257,7 +307,7 @@ export default function ImportCasesSection({ projectId, slot, onClose, onImporte
                     <Tr key={row.row} interactive={false} data-import-row={String(row.row)} data-outcome={row.outcome}>
                       <Td numeric>{row.row}</Td>
                       <Td className="min-w-0 [overflow-wrap:anywhere]">
-                        {row.outcome === 'created' && row.case_id ? (
+                        {(row.outcome === 'created' || row.outcome === 'updated') && row.case_id ? (
                           <button type="button" className={LINK_BUTTON} onClick={() => onOpenCase(row.case_id as string)}>
                             {row.title || 'Untitled'}
                           </button>

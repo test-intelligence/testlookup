@@ -319,9 +319,10 @@ FAKE_MONGO_KUBECTL = textwrap.dedent(
         *" exec "*) ;;
         *) return 0 ;;
       esac
-      # The password must travel in the environment of mongosh, not as its argument.
-      case " $* " in *" -p "*|*" --password"*) echo "PASSWORD_ON_ARGV" >> calls.log ;; esac
-      case " $* " in *" TL_MONGO_USER=testlookup_root TL_MONGO_PW=fakepw123 "*) ;; *) echo "NO_ENV" >> calls.log ;; esac
+      # The password must arrive on stdin, never as an argument of kubectl or mongosh.
+      case " $* " in *" -p "*|*" --password"*|*fakepw123*) echo "PASSWORD_ON_ARGV" >> calls.log ;; esac
+      case " $* " in *" exec -i "*" TL_MONGO_USER=testlookup_root "*"read -r TL_MONGO_PW"*) ;; *) echo "NO_ENV" >> calls.log ;; esac
+      [ "$(cat)" = fakepw123 ] || echo "NO_PASSWORD_ON_STDIN" >> calls.log
       local state; state=$(cat mongo.state)
       case "$*" in
         *createUser*)

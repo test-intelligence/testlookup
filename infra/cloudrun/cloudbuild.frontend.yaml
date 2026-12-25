@@ -1,18 +1,30 @@
+# Run from the repository root:
+#   gcloud builds submit --config infra/cloudrun/cloudbuild.frontend.yaml \
+#     --substitutions _PROJECT_ID=<project>,_TAG=$(git rev-parse HEAD),_VITE_API_BASE_URL=<api url> .
 steps:
+  # The Dockerfile's build context is frontend/, not the repository root.
   - name: gcr.io/cloud-builders/docker
     args:
       - build
-      - -f
-      - frontend/Dockerfile
       - -t
-      - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/frontend:latest
+      - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/frontend:${_TAG}
       - --target
       - production
       - --build-arg
       - VITE_API_BASE_URL=${_VITE_API_BASE_URL}
-      - .
+      - ./frontend
+
+substitutions:
+  _REGION: us-central1
+  _PROJECT_ID: your-project-id
+  _REPO: testlookup
+  # The commit you build. Deploy this tag, so a rollback has a name.
+  _TAG: manual
+  # Public URL of the API, compiled into the UI, e.g. https://api.example.com
+  _VITE_API_BASE_URL: ""
+
 images:
-  - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/frontend:latest
+  - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/frontend:${_TAG}
+
 options:
   logging: CLOUD_LOGGING_ONLY
-

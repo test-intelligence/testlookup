@@ -38,6 +38,68 @@ function extractFilename(contentDisposition?: string, fallback = 'download') {
   return fallback
 }
 
+export type CaseExportV2Format = 'xlsx-v2' | 'csv' | 'json'
+export type AuditExportFormat = 'csv' | 'json'
+
+/** The audit trail's filters (TM-4 A1). `action` repeats on the wire; `from` is inclusive, `to` exclusive (ISO date-times). */
+export interface AuditLogFilters {
+  entity_type?: string
+  action?: string | string[]
+  actor_id?: string
+  entity_id?: string
+  from?: string
+  to?: string
+}
+export interface AuditLogParams extends AuditLogFilters { page?: number; size?: number }
+
+/** What the export said about the file it wrote; `null` where the header was absent or unreadable. */
+export interface AuditExportManifest {
+  rows: number | null
+  sha256: string | null
+  sealSeq: string | null
+  sealHash: string | null
+}
+export interface AuditExportFile { blob: Blob; fileName: string; manifest: AuditExportManifest }
+
+/**
+ * The cases exports' query string. A list value is one key per element
+ * (`status=draft&status=review_requested`), the same shape the list read sends
+ * (`paramsSerializer: { indexes: null }`); `String(array)` would export as
+ * `status=draft,review_requested` (W13 TCL-01).
+ */
+function caseExportQuery(projectId: string | null, params?: Record<string, unknown>): URLSearchParams {
+  const query = new URLSearchParams()
+  if (projectId) query.set('project_id', projectId)
+  const keep = (v: unknown) => v != null && v !== ''
+  if (params) Object.entries(params).forEach(([k, v]) => {
+    if (Array.isArray(v)) v.filter(keep).forEach((item) => query.append(k, String(item)))
+    else if (keep(v)) query.set(k, String(v))
+  })
+  return query
+}
+
+/**
+ * The server's sentence of a refused DOWNLOAD. A `responseType: 'blob'`
+ * request gets its error body as a Blob too, so the usual `detail` readers see
+ * nothing: read the text, parse it, take a string `detail` (or its `message`).
+ */
+export async function blobErrorSentence(error: unknown, fallback: string): Promise<string> {
+  const data = (error as { response?: { data?: unknown } } | null | undefined)?.response?.data
+  let body: unknown = data
+  if (data instanceof Blob) {
+    try {
+      body = JSON.parse(await data.text())
+    } catch {
+      return fallback
+    }
+  }
+  const detail = (body as { detail?: unknown } | null | undefined)?.detail
+  if (typeof detail === 'string' && detail.trim()) return detail.trim()
+  const message = (detail as { message?: unknown } | null | undefined)?.message
+  if (typeof message === 'string' && message.trim()) return message.trim()
+  return fallback
+}
+
 async function downloadFile(url: string, fallbackFilename: string) {
   const response = await api.get<Blob>(url, { responseType: 'blob' })
   const blobUrl = window.URL.createObjectURL(response.data)
@@ -187,22 +249,49 @@ export const testManagementService = {
     postData('/api/v1/test-management/strategies/ai-generate/async', data),
 
   // Audit Log
-  getAuditLog: (projectId: string | null, params?: { entity_type?: string; action?: string; page?: number; size?: number }): Promise<PaginatedResponse<AuditLogEntry>> =>
+  getAuditLog: (projectId: string | null, params?: AuditLogParams): Promise<PaginatedResponse<AuditLogEntry>> =>
     getData('/api/v1/test-management/audit', { params: { ...(projectId ? { project_id: projectId } : {}), ...params } }),
 
-  // Export
-  exportCasesExcelUrl: (projectId: string | null, params?: Record<string, unknown>): string => {
-    const query = new URLSearchParams()
-    if (projectId) query.set('project_id', projectId)
-    // W13 TCL-01: a list value is one key per element (`status=draft&status=review_requested`),
-    // the same shape the list read sends (`paramsSerializer: { indexes: null }`);
-    // `String(array)` would export as `status=draft,review_requested`.
-    const keep = (v: unknown) => v != null && v !== ''
-    if (params) Object.entries(params).forEach(([k, v]) => {
-      if (Array.isArray(v)) v.filter(keep).forEach((item) => query.append(k, String(item)))
-      else if (keep(v)) query.set(k, String(v))
+  /**
+   * TM-4 A2: the filtered audit trail of ONE project as a file (QA lead or
+   * higher). The count, the SHA-256 digest and the newest signed checkpoint
+   * ride `X-Audit-Export-*` response headers for either format; a header the
+   * browser cannot read comes back as `null`, never as a guess. The caller
+   * renders a refusal itself (`suppressToast`; the body of a refused blob
+   * request is a Blob, read it with `blobErrorSentence`).
+   */
+  exportAuditLog: async (projectId: string, format: AuditExportFormat, filters?: AuditLogFilters): Promise<AuditExportFile> => {
+    const response = await api.get<Blob>('/api/v1/test-management/audit/export', {
+      params: { project_id: projectId, format, ...filters },
+      responseType: 'blob',
+      suppressToast: true,
     })
-    return `/api/v1/test-management/cases/export/excel?${query.toString()}`
+    const header = (name: string): string | null => {
+      const value = response.headers?.[name]
+      return typeof value === 'string' && value.trim() ? value.trim() : null
+    }
+    const rows = Number(header('x-audit-export-rows'))
+    return {
+      blob: response.data,
+      fileName: extractFilename(response.headers?.['content-disposition'], `test-management-audit.${format}`),
+      manifest: {
+        rows: header('x-audit-export-rows') !== null && Number.isFinite(rows) ? rows : null,
+        sha256: header('x-audit-export-sha256'),
+        sealSeq: header('x-audit-export-seal-seq'),
+        sealHash: header('x-audit-export-seal-hash'),
+      },
+    }
+  },
+
+  // Export
+  exportCasesExcelUrl: (projectId: string | null, params?: Record<string, unknown>): string =>
+    `/api/v1/test-management/cases/export/excel?${caseExportQuery(projectId, params).toString()}`,
+
+  /** TM-2 E1: the lossless export (`xlsx-v2` | `csv` | `json`), under the same filters as the Excel export. */
+  exportCasesV2Url: (projectId: string | null, format: CaseExportV2Format, params?: Record<string, unknown>): string => {
+    const query = caseExportQuery(projectId, params)
+    query.set('format', format)
+    return `/api/v1/test-management/cases/export/v2?${query.toString()}`
   },
 
   exportPlanWordUrl: (planId: string): string =>

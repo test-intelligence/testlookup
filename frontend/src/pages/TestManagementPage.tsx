@@ -9,7 +9,7 @@ import {
   User, CheckCircle2, AlertCircle,
   RotateCcw, MessageSquare, History, Shield, FileText,
   ChevronUp, Trash2, BookOpen,
-  Download, FileSpreadsheet, Layers, Pencil, Upload, ListOrdered,
+  Download, Layers, Pencil, Upload, ListOrdered,
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
@@ -40,7 +40,6 @@ import TransitionReasonDialog from '@/components/testManagement/TransitionReason
 import { useTableSort } from '@/hooks/useTableSort'
 import { useFeatureEnabled } from '@/hooks/useFeatureFlags'
 import { serverReason } from '@/services/apiErrors'
-import { api } from '@/services/api'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useAuthStore } from '@/store/authStore'
 import { appMutate } from '@/utils/swrCacheMutate'
@@ -122,6 +121,7 @@ import {
 } from '@/pages/test-management/caseFilterState'
 import CaseViewsBar from '@/pages/test-management/CaseViewsBar'
 // W13 TCL-04 / 05 / 06: G-E's import section, case timeline and requirements mounts.
+import ExportCasesMenu from '@/pages/test-management/ExportCasesMenu'
 import ImportCasesSection from '@/pages/test-management/ImportCasesSection'
 import CaseTimeline from '@/pages/test-management/CaseTimeline'
 import CaseRequirementsSection from '@/pages/test-management/CaseRequirementsSection'
@@ -1324,21 +1324,6 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
     if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' })
   }, [activeCase?.id])
 
-  async function handleExportExcel() {
-    try {
-      const url = testManagementService.exportCasesExcelUrl(projectId, params)
-      const response = await api.get(url, { responseType: 'blob' })
-      const blob = new Blob([response.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = 'test-cases.xlsx'
-      a.click()
-      URL.revokeObjectURL(a.href)
-    } catch {
-      toast.error('Export failed — please try again')
-    }
-  }
-
   function handleDeprecate(caseItem: ManagedTestCase, e: React.MouseEvent) {
     e.stopPropagation()
     if (pendingDeprecation?.id === caseItem.id) return
@@ -1721,16 +1706,9 @@ export function TestCasesTab({ projectId, lifecycleV2, followAiTask: followGener
                 </h3>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  onClick={handleExportExcel}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)] border rounded-md transition-colors"
-                  style={{ borderColor: 'var(--color-border)' }}
-                  title="Export to Excel"
-                  aria-label="Export"
-                >
-                  {/* Beside the case panel the list header is narrower: icons, the names in tooltips. */}
-                  <FileSpreadsheet className="h-3.5 w-3.5" />{!activeCase && ' Export'}
-                </button>                {canWrite && (
+                {/* TM-2 E1: one button, the formats in its menu; the file holds what the filters show. */}
+                <ExportCasesMenu projectId={projectId} params={params} compact={Boolean(activeCase)} />
+                {canWrite && (
                   <>
                     {/* W13 TCL-04: TESTER+ with one project (the canWrite rule); icon-only beside a case, like Export. */}
                     <button

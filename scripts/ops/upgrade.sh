@@ -39,7 +39,7 @@ print_rollback() {
     echo "are not safely auto-reversible (a downgrade can drop backfilled data" >&2
     echo "or fail halfway). Roll back manually:" >&2
     echo "" >&2
-    echo "  1. Stop the app layer:      docker compose stop backend worker beat frontend mcp" >&2
+    echo "  1. Stop the app layer:      ${TL_COMPOSE:-docker compose} stop $(app_services | tr '\n' ' ')" >&2
     if [ -n "$PREV_BACKEND_IMAGE" ]; then
         echo "  2. Re-pin the old images:   previous backend image was: $PREV_BACKEND_IMAGE" >&2
         echo "     (release stack: set TESTLOOKUP_VERSION back to that tag in .env)" >&2
@@ -66,6 +66,24 @@ fail() {
     exit 1
 }
 
+# Refuse before anything is touched, so no rollback steps.
+refuse() {
+    echo "" >&2
+    echo "UPGRADE VERDICT: FAIL — $* (nothing was changed)" >&2
+    exit 1
+}
+
+# ── 0. TAG must select the images this run will start ──────
+MODE=pull
+if builds_from_source; then
+    MODE=build
+fi
+if [ -n "$TAG" ]; then
+    [ "$MODE" = "pull" ] || refuse "TAG=$TAG has no effect on a stack built from source: check out $TAG, then run make upgrade without TAG"
+    export TESTLOOKUP_VERSION="$TAG"
+    PROBLEM="$(check_images_carry_tag "$TAG")" || refuse "$PROBLEM"
+fi
+
 # ── 1. Backup guard ────────────────────────────────────────
 if [ -z "$LATEST_BACKUP" ]; then
     warn "no backup found under $BACKUP_DIR — strongly consider 'make backup' first."
@@ -74,14 +92,11 @@ else
 fi
 
 # ── 2. Pull or rebuild images ──────────────────────────────
-if compose config 2>/dev/null | grep -qE '^[[:space:]]+build:'; then
-    MODE=build
+if [ "$MODE" = "build" ]; then
     log "Dev/source stack detected — rebuilding images from the current checkout..."
     compose build --pull || fail "image build failed (stack untouched — nothing was replaced)"
 else
-    MODE=pull
     if [ -n "$TAG" ]; then
-        export TESTLOOKUP_VERSION="$TAG"
         log "Pulling release images at tag: $TAG"
     else
         log "Pulling release images at the configured tag (TESTLOOKUP_VERSION/latest)..."
@@ -108,17 +123,30 @@ log "Migrations complete — DB head now: ${DB_HEAD_AFTER:-<none>}"
 
 # ── 4. Roll the application layer ──────────────────────────
 log "Recreating services in dependency order (docker compose up -d)..."
-compose up -d --remove-orphans || fail "service recreation failed"
+# No --remove-orphans: it would delete the containers of any overlay
+# (monitoring, telemetry) that TL_COMPOSE does not name.
+compose up -d || fail "service recreation failed"
 
 # ── 5. Health + smoke ──────────────────────────────────────
 log "Waiting for backend readiness at $TL_API/health/ready (up to 300s)..."
 wait_for_ready "$TL_API/health/ready" 300 || fail "backend did not become ready within 300s (docker compose logs backend)"
 
+if [ -n "$TAG" ]; then
+    RUNNING_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q backend)" 2>/dev/null || true)"
+    case "$RUNNING_IMAGE" in
+        *":$TAG") ;;
+        *) fail "the backend container runs ${RUNNING_IMAGE:-an unknown image}, not tag $TAG" ;;
+    esac
+fi
+
 log "Running the smoke check..."
 if run_smoke; then
     echo ""
     echo "UPGRADE VERDICT: PASS — stack upgraded and healthy."
-    [ "$MODE" = "pull" ] && [ -n "$TAG" ] && echo "Pin it: set TESTLOOKUP_VERSION=$TAG in .env so restarts stay on this version."
+    # An `if`, not `&&`: as the last command it is also the script's exit status.
+    if [ -n "$TAG" ]; then
+        echo "Pin it: set TESTLOOKUP_VERSION=$TAG in .env so restarts stay on this version."
+    fi
 else
     fail "smoke check failed after upgrade (docker compose logs backend worker)"
 fi

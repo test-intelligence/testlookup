@@ -3,14 +3,17 @@
 # deploy.sh — apply the Terraform for one environment. GATED.
 #
 # This is the only script that mutates AWS. It refuses to run unless you pass an
-# explicit confirmation, and for prod it requires typing the environment name —
-# the same forcing-function pattern the app uses for destructive actions.
+# explicit confirmation, and for prod it shows the plan and then requires typing
+# the environment name — the same forcing-function pattern the app uses for
+# destructive actions.
 #
 # Usage:
 #   AWS_PROFILE=tl-dev TF_STATE_BUCKET=... ./deploy.sh dev --confirm
 #   ./deploy.sh prod --confirm            # then type "prod" when prompted
 #
-# Order of operations: init → plan (saved) → human review → apply <plan>.
+# Order of operations: init → plan (saved, printed) → prod: typed review → apply
+# exactly that plan. It plans again rather than using plan.sh's file, which was
+# made without the state lock.
 ###############################################################################
 set -euo pipefail
 
@@ -31,12 +34,6 @@ REGION="${AWS_REGION:-us-east-1}"
 TF_STATE_BUCKET="${TF_STATE_BUCKET:?set TF_STATE_BUCKET (see bootstrap-state.sh)}"
 TF_LOCK_TABLE="${TF_LOCK_TABLE:-testlookup-tflock}"
 
-# Extra guard for prod: typed-name match.
-if [ "$ENVIRONMENT" = "prod" ]; then
-  read -r -p "About to APPLY to PROD. Type 'prod' to proceed: " typed
-  [ "$typed" = "prod" ] || { echo "Mismatch — aborted."; exit 1; }
-fi
-
 cd "$TF_DIR"
 echo "[deploy] init ($ENVIRONMENT)"
 terraform init -input=false -reconfigure \
@@ -51,7 +48,14 @@ terraform plan -input=false \
   -var-file="environments/${ENVIRONMENT}.tfvars" \
   -out="${ENVIRONMENT}.plan"
 
-echo "[deploy] applying the reviewed plan ($ENVIRONMENT)"
+# Extra guard for prod: typed-name match, asked after the plan so that what is
+# confirmed is what is applied.
+if [ "$ENVIRONMENT" = "prod" ]; then
+  read -r -p "About to APPLY the plan above to PROD. Type 'prod' to proceed: " typed
+  [ "$typed" = "prod" ] || { echo "Mismatch — aborted."; exit 1; }
+fi
+
+echo "[deploy] applying the plan above ($ENVIRONMENT)"
 terraform apply -input=false "${ENVIRONMENT}.plan"
 
 echo "[deploy] done. Configure kubectl with:"

@@ -45,6 +45,8 @@ export const OTHER_MEMBER_ID = '00000000-0000-4000-8000-0000000000b9'
 
 export const CASES_API = '/api/v1/test-management/cases'
 export const EXPORT_API = '/api/v1/test-management/cases/export/excel'
+/** TM-2 E1: the lossless formats (`format=xlsx-v2|csv|json`), beside the reading workbook above. */
+export const EXPORT_V2_API = '/api/v1/test-management/cases/export/v2'
 export const HEALTH_API = '/api/v1/test-management/health'
 export const EVIDENCE_GAPS_API = '/api/v1/test-management/cases/evidence-gaps'
 export const IMPORT_API = '/api/v1/test-management/cases/import'
@@ -278,6 +280,10 @@ function libraryBase(options: BaseOptions = {}) {
     [EXPORT_API, (request) => {
       record(reads, request, null)
       return respondRaw('PK', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    }],
+    [EXPORT_V2_API, (request) => {
+      record(reads, request, null)
+      return respondRaw('"Title","ID"\r\n', 'text/csv; charset=utf-8')
     }],
     [HEALTH_API, () => healthNow()],
     // Before the by-id read below (a one-segment path that would match it).

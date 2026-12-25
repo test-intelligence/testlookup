@@ -197,7 +197,10 @@ describe('/test-management Cases: the filter bar (W13 TCL-01)', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     renderTab('/test-management?status=draft,review_requested&owner=me')
+    // TM-2 E1: Export opens the formats; "Excel" is the workbook it always wrote.
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(api.get).not.toHaveBeenCalled()
+    fireEvent.click(screen.getAllByRole('menuitem').find((el) => el.textContent?.startsWith('Excel')) as HTMLElement)
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
     const url = new URL(vi.mocked(api.get).mock.calls[0][0] as string, 'http://x')
     expect(url.pathname).toBe('/api/v1/test-management/cases/export/excel')

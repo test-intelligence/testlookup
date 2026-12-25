@@ -1,6 +1,6 @@
 import useSWR from 'swr'
 import { testManagementService, usersService } from '@/services/testManagementService'
-import type { UserSummary } from '@/services/testManagementService'
+import type { AuditLogParams, UserSummary } from '@/services/testManagementService'
 import type {
   DuplicateBand,
   DuplicateCandidateStatus,
@@ -155,7 +155,7 @@ export function useDuplicateCandidates(
   )
 }
 
-export function useAuditLog(params?: { entity_type?: string; action?: string; page?: number; size?: number }) {
+export function useAuditLog(params?: AuditLogParams) {
   const projectId = useActiveProjectId()
   const fetchProjectId = projectId === ALL_PROJECTS_ID ? null : projectId
   return useSWR(

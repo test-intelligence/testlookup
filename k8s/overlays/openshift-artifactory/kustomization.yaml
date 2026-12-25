@@ -76,7 +76,27 @@ patches:
       name: testlookup-config
 
   # ── Remove the base nginx Ingress — OpenShift uses Routes ─────────────────
-  - path: remove-ingress.yaml
+  # One patch per Ingress: Kustomize 5.4.2 to 5.6.0 crash on a patch file that
+  # deletes two resources.
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: testlookup-ingress
+    target:
+      kind: Ingress
+      name: testlookup-ingress
+
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: testlookup-mcp-ingress
+    target:
+      kind: Ingress
+      name: testlookup-mcp-ingress
 
   # ── Re-point the base Ollama PVC at the cluster's storage class ───────────
   # The 6 infra PVCs (postgres/mongo/redis/minio/chromadb + Ollama)

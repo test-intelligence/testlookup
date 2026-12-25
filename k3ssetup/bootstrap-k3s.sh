@@ -81,8 +81,6 @@ REGISTRY_NODEPORT="30500"
 # v1.34.6 kube-proxy shims. Override per-deploy via ``K3S_VERSION`` env
 # var when you genuinely want to roll the whole cluster forward.
 K3S_VERSION="${K3S_VERSION:-v1.34.6+k3s1}"
-REGISTRY_IMAGES=("testlookup/backend" "testlookup/frontend" "testlookup/mcp")
-REGISTRY_TAG="latest"
 
 LOCAL_KUBECONFIG="${K3S_KUBECONFIG_OUT:-$HOME/.kube/config-testlookup-k3s}"
 case "$LOCAL_KUBECONFIG" in "~/"*) LOCAL_KUBECONFIG="$HOME/${LOCAL_KUBECONFIG#\~/}" ;; esac
@@ -828,53 +826,6 @@ YAML"
   kubectl wait --for=condition=Ready node --all --timeout=120s
 }
 
-# Confirms the registry's /v2/_catalog lists every required image with the
-# expected tag. Run AFTER deploy-k3s.sh has built+pushed.
-verify_pushed_images() {
-  header "Verifying images in registry"
-
-  local registry_url
-  if curl -sf --max-time 5 "http://${REGISTRY_HOST}:${REGISTRY_NODEPORT}/v2/_catalog" >/dev/null 2>&1; then
-    registry_url="http://${REGISTRY_HOST}:${REGISTRY_NODEPORT}"
-  elif curl -sf --max-time 5 "http://${NODE1_IP}:${REGISTRY_NODEPORT}/v2/_catalog" >/dev/null 2>&1; then
-    registry_url="http://${NODE1_IP}:${REGISTRY_NODEPORT}"
-    warn "Using IP-based registry URL: ${registry_url}"
-    warn "Add '${NODE1_IP} ${REGISTRY_HOST}' to your hosts file for cleaner output"
-  else
-    error "Registry not reachable at ${REGISTRY_HOST}:${REGISTRY_NODEPORT} or ${NODE1_IP}:${REGISTRY_NODEPORT}.
-    Was --skip-registry passed? Or did the registry pod fail to start?"
-  fi
-
-  local catalog
-  catalog=$(curl -sf --max-time 10 "${registry_url}/v2/_catalog") \
-    || error "Could not query ${registry_url}/v2/_catalog"
-  log "Registry catalog: $catalog"
-
-  local missing=()
-  for img in "${REGISTRY_IMAGES[@]}"; do
-    local tags_url="${registry_url}/v2/${img}/tags/list"
-    local tags
-    tags=$(curl -sf --max-time 10 "$tags_url" 2>/dev/null || echo "")
-    if [[ -z "$tags" ]] || ! echo "$tags" | grep -q "\"${REGISTRY_TAG}\""; then
-      missing+=("$img:${REGISTRY_TAG}")
-      warn "  ✗ $img:${REGISTRY_TAG} NOT FOUND"
-    else
-      log "  ✓ $img:${REGISTRY_TAG} present"
-    fi
-  done
-
-  if [[ ${#missing[@]} -gt 0 ]]; then
-    error "Missing images in registry: ${missing[*]}
-    Common causes:
-      - Docker push failed silently (check 'docker push' output above)
-      - Docker Desktop missing 'registry.local:30500' in insecure-registries
-      - Wrong registry hostname — image was tagged for a different registry
-    Re-run deploy-k3s.sh manually to retry the build/push step."
-  fi
-
-  log "All ${#REGISTRY_IMAGES[@]} images verified in registry."
-}
-
 install_cert_manager() {
   header "Installing cert-manager ($CERT_MANAGER_VERSION)"
   if kubectl get ns cert-manager >/dev/null 2>&1; then
@@ -941,8 +892,8 @@ EOF
     verify_docker_insecure_registry
     header "Handing off to deploy-k3s.sh"
     export KUBECONFIG="$LOCAL_KUBECONFIG"
+    # It checks each pushed image by digest itself and fails when one is wrong.
     "$REPO_ROOT/k3ssetup/deploy-k3s.sh"
-    verify_pushed_images
   else
     echo "Next step (when ready):"
     echo "  KUBECONFIG=$LOCAL_KUBECONFIG ./k3ssetup/deploy-k3s.sh"

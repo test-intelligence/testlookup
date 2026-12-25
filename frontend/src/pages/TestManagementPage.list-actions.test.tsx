@@ -25,6 +25,7 @@ import { useProjectStore } from '@/store/projectStore'
 import { LIBRARY_HEALTH_FIXTURE } from '@/test/testLibraryMocks'
 import type { ManagedTestCase } from '@/types/test-management'
 import TestManagementPage from './TestManagementPage'
+import { EXPORT_FAILED } from './test-management/exportCasesModel'
 
 const flags = vi.hoisted(() => ({ lifecycleV2: true }))
 vi.mock('@/hooks/useFeatureFlags', () => ({
@@ -259,7 +260,8 @@ describe('the Cases list: what it asks the server for', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     await arrive()
     fireEvent.click(button('Export'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Export failed — please try again'))
+    fireEvent.click(document.querySelector('[data-export-format="excel"]') as HTMLElement)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(EXPORT_FAILED))
     expect(click).not.toHaveBeenCalled()
   })
 

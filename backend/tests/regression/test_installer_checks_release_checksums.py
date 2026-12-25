@@ -196,6 +196,7 @@ def _release(
     (stubs / "gh").chmod(0o755)
     env = bash_environment(_BASH)
     env["PATH"] = str(stubs) + os.pathsep + env.get("PATH", "")
+    env["HOME"] = str(tmp_path)  # Git Bash puts ~/bin before PATH: a docker there would run instead of the stub
     env.update(
         TL_RAW_BASE=(tmp_path / "served" / "raw").as_uri(),
         TL_RELEASE_BASE=(tmp_path / "served" / "releases").as_uri(),
@@ -241,6 +242,34 @@ def test_a_release_install_checks_every_file_then_runs(tmp_path):
     assert "the-downloaded-script-ran" in (installed / ".env").read_text(encoding="utf-8")
     docker_calls = (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines()
     assert "compose -f docker-compose.release.yml -f docker-compose.images.yml up -d" in docker_calls
+
+
+_NOT_ON_WINDOWS = pytest.mark.skipif(
+    os.name == "nt",
+    reason="_release writes one checksummed file with CRLF on Windows, so a signed install stops at its checksum",
+)
+
+
+@pytest.mark.parametrize("gcp", [False, pytest.param(True, marks=_NOT_ON_WINDOWS)], ids=["ordinary", "gcp"])
+def test_every_profile_of_a_comma_separated_list_is_started(tmp_path, gcp):
+    """`--profile demo,local-llm` is one unknown profile to Compose, which ignores it silently."""
+    ref = TAG if gcp else "main"  # the single-VM mode takes signed releases only
+    env = _release(tmp_path, ref, sums=gcp, gcp=gcp)
+    env.update(TL_REF=ref, TL_NO_UP="0", TL_PROFILE="local-llm,demo", TL_GCP_VM="1" if gcp else "0")
+    result = _install(tmp_path, env)
+    assert result.returncode == 0, result.stderr
+    (up,) = [c for c in (tmp_path / "docker.log").read_text(encoding="utf-8").splitlines() if " up -d" in c]
+    assert "--profile local-llm --profile demo up -d" in up
+    assert "Demo projects load in the background" in result.stdout
+
+
+def test_a_malformed_profile_list_stops_before_anything_is_installed(tmp_path):
+    env = _release(tmp_path, TAG)
+    env.update(TL_REF=TAG, TL_PROFILE="demo, local-llm")
+    result = _install(tmp_path, env)
+    assert result.returncode != 0
+    assert "comma-separated Compose profile names" in result.stderr
+    assert not (tmp_path / "install").exists()
 
 
 def test_an_ordinary_signed_release_keeps_legacy_manifest_and_checksum_compatibility(tmp_path):
