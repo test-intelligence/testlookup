@@ -89,7 +89,7 @@ ANALYSES = {
 def stage(monkeypatch):
     agent = SummaryAgent()
     box = SimpleNamespace(agent=agent, slm=Model(), llm=Model(), config=_resolved(), budget=1.0, stored=[], pairs=[],
-                          decisions=[], done=[], progress=[], memories=[], searches=[], found=[], store_error=None)
+                          decisions=[], done=[], progress=[], memories=[], test_names={}, searches=[], found=[], store_error=None)
 
     async def running(_pipeline: str) -> None:
         return None
@@ -119,9 +119,14 @@ def stage(monkeypatch):
     async def version(**_kw: Any) -> None:
         return None
 
+    async def test_rows(statement: Any) -> list[Any]:
+        asked = {str(item) for value in statement.compile().params.values()
+                 for item in (value if isinstance(value, list) else [value])}
+        return [SimpleNamespace(id=key, test_name=name) for key, name in box.test_names.items() if key in asked]
+
     @asynccontextmanager
     async def session() -> Any:
-        yield object()
+        yield SimpleNamespace(execute=test_rows)
 
     async def recall(**asked: Any) -> list[dict[str, Any]]:
         box.searches.append(("memory", asked))
@@ -323,18 +328,24 @@ async def test_an_unusable_native_answer_costs_one_call_and_never_the_report(nat
 # ── failures like this one ───────────────────────────────────────────────────
 
 
+def _test_id(name: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, name))
+
+
 def _memory(name: str, similarity: float) -> dict[str, Any]:
-    row = SimpleNamespace(id=name, entity_id=f"id-{name}", payload={"test_name": name} if name != "nameless" else None,
-                          failure_category="PRODUCT_BUG", root_cause_summary="same cart")
+    row = SimpleNamespace(id=name, entity_id=_test_id(name), payload=None, failure_category="PRODUCT_BUG",
+                          root_cause_summary="same cart")
     return {"memory": row, "similarity": similarity}
 
 
 async def test_the_projects_own_memory_is_asked_first_and_the_closest_matches_are_kept(stage):
     stage.memories = [_memory("far", 0.2), _memory("near", 0.9), {"memory": None, "similarity": 1.0},
-                      _memory("nameless", 0.8), _memory("c", 0.5), _memory("d", 0.4), _memory("e", 0.3)]
+                      _memory("its test is gone", 0.8), _memory("b", 0.6), _memory("c", 0.5), _memory("d", 0.4),
+                      _memory("e", 0.3)]
+    stage.test_names = {_test_id(name): name for name in ("far", "near", "b", "c", "d", "e")}
     answer = await stage.run()
     assert answer["structured_summary"]["layer3_evidence_pack"]["similar_historical_failures"] == [
-        "near", "id-nameless", "c", "d", "e"]
+        "near", "b", "c", "d", "e"]
     [(source, asked)] = stage.searches
     assert source == "memory" and str(asked["project_id"]) == PROJECT
     assert asked["error_signature"] == "Checkout handler reads a null cart", "the most confident root cause"

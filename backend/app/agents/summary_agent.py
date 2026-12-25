@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal, Mapping, Optional
 
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.agents.base import BaseAgent
 from app.agents.consistency import (
@@ -32,7 +33,7 @@ from app.core.pass_rate import failing_count
 from app.db.mongo import Collections, get_mongo_db
 from app.db.postgres import AsyncSessionLocal
 from app.models.agent_contracts import SummaryAgentOutput, validate_agent_contract
-from app.models.postgres import AgentPipelineRun, AgentStageResult
+from app.models.postgres import AgentPipelineRun, AgentStageResult, TestCase, TestRun
 from app.models.llm_schemas import (
     ActionPlan,
     EvidencePack,
@@ -858,7 +859,6 @@ class SummaryAgent(BaseAgent):
         pipeline_run_id: str,
     ) -> tuple[Any, float | None, int]:
         """Resolve the project policy and this stage's remaining soft budget."""
-        from sqlalchemy import select  # noqa: PLC0415
 
         from app.services.agent_capability_registry import get_capability  # noqa: PLC0415
         from app.services.agent_config_resolver import resolve_for_pipeline  # noqa: PLC0415
@@ -1630,8 +1630,11 @@ class SummaryAgent(BaseAgent):
                         )
                     except (TypeError, ValueError):
                         memory_matches = []
-                    if memory_matches:
-                        return self._format_memory_recall_items(memory_matches)
+                    named = self._format_memory_recall_items(
+                        memory_matches, await self._remembered_test_names(db, project_id, memory_matches),
+                    )
+                    if named:
+                        return named
 
                 items, _total, _pages = await asyncio.wait_for(
                     semantic_search(
@@ -1656,8 +1659,33 @@ class SummaryAgent(BaseAgent):
             return []
 
     @staticmethod
-    def _format_memory_recall_items(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Convert audited memory recall results into summary-context items."""
+    async def _remembered_test_names(
+        db: Any, project_id: Any, matches: list[dict[str, Any]],
+    ) -> dict[str, str]:
+        """Test names by test id: an analysis memory holds only the id of its test."""
+        test_ids = []
+        for match in matches:
+            try:
+                test_ids.append(uuid.UUID(str(getattr(match.get("memory"), "entity_id", ""))))
+            except ValueError:
+                continue
+        if not test_ids:
+            return {}
+        rows = await db.execute(
+            select(TestCase.id, TestCase.test_name)
+            .join(TestRun, TestRun.id == TestCase.test_run_id)
+            .where(TestCase.id.in_(test_ids), TestRun.project_id == uuid.UUID(str(project_id)))
+        )
+        return {str(row.id): row.test_name for row in rows}
+
+    @staticmethod
+    def _format_memory_recall_items(
+        matches: list[dict[str, Any]], test_names: dict[str, str],
+    ) -> list[dict[str, Any]]:
+        """Convert audited memory recall results into summary-context items.
+
+        The report lists them by test name, so a match whose test has none is left out.
+        """
         items: list[dict[str, Any]] = []
         for match in sorted(
             matches,
@@ -1667,14 +1695,12 @@ class SummaryAgent(BaseAgent):
             ),
         ):
             memory = match.get("memory")
-            if not memory:
+            test_id = str(getattr(memory, "entity_id", ""))
+            if test_id not in test_names:
                 continue
-            payload = getattr(memory, "payload", None) or {}
             items.append({
-                "test_case_id": str(getattr(memory, "entity_id", "")),
-                "test_name": (
-                    str(payload.get("test_name") or getattr(memory, "entity_id", ""))
-                ),
+                "test_case_id": test_id,
+                "test_name": test_names[test_id],
                 "failure_category": getattr(memory, "failure_category", None),
                 "root_cause_summary": getattr(memory, "root_cause_summary", None),
                 "relevance_score": match.get("similarity"),
