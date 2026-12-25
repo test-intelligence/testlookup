@@ -136,14 +136,16 @@ export interface ImportDuplicateOf {
 export interface ImportRowResult {
   /** The spreadsheet row number (the header is row 1). */
   row: number
-  /** `create` | `duplicate` | `invalid` | `created` */
+  /** `create` | `duplicate` | `invalid` | `created`; in `upsert` mode also `update` | `unchanged` | `conflict` | `updated`. */
   outcome: string
   title?: string | null
   reasons?: string[]
   warnings?: string[]
   duplicate_of?: ImportDuplicateOf | null
-  /** Outcome `created` only. */
+  /** The created case, or (upsert) the case the row names. */
   case_id?: string | null
+  /** Upsert: the fields an `update` / `updated` row changes, as the API names them (`steps`, `feature_area`). */
+  changed_fields?: string[]
 }
 
 export interface ImportSummary {
@@ -152,7 +154,15 @@ export interface ImportSummary {
   duplicate: number
   invalid: number
   created?: number
+  /** Upsert mode only (0 otherwise): rows that will update, equal the stored case, or lost a version check. */
+  update?: number
+  unchanged?: number
+  conflict?: number
+  updated?: number
 }
+
+/** `create` adds every row as a new Draft; `upsert` also updates the cases a row names by ID (TM-1 I1). */
+export type ImportMode = 'create' | 'upsert'
 
 export interface TestCaseImportResponse {
   project_id: string
@@ -160,6 +170,8 @@ export interface TestCaseImportResponse {
   file_name: string
   /** `csv` | `xlsx` */
   format: string
+  /** `create` | `upsert` (absent from an older server: `create`). */
+  mode?: string
   headers: ImportHeaderReport
   summary: ImportSummary
   rows: ImportRowResult[]

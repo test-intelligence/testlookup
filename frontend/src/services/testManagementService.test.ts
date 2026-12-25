@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from './api'
 import { deleteData, getData, patchData, postData, putData } from './http'
-import { testManagementService, usersService } from './testManagementService'
+import { blobErrorSentence, testManagementService, usersService } from './testManagementService'
 
 vi.mock('./api', () => ({
   api: { get: vi.fn() },
@@ -188,6 +188,71 @@ describe('testManagementService request contracts', () => {
     const url = testManagementService.exportCasesExcelUrl(null, { status: ['draft', '', null, 'active'] })
     expect(url).toBe('/api/v1/test-management/cases/export/excel?status=draft&status=active')
     expect(url).not.toContain('%2C')
+  })
+
+  it('TM-2 E1: the all-fields export carries the same filters and its format', () => {
+    expect(testManagementService.exportCasesV2Url('project-1', 'csv', { status: ['draft', 'active'], owner: 'me', search: '' })).toBe(
+      '/api/v1/test-management/cases/export/v2?project_id=project-1&status=draft&status=active&owner=me&format=csv',
+    )
+    expect(testManagementService.exportCasesV2Url(null, 'xlsx-v2')).toBe('/api/v1/test-management/cases/export/v2?format=xlsx-v2')
+    expect(testManagementService.exportCasesV2Url('p', 'json', { format: 'excel' })).toBe('/api/v1/test-management/cases/export/v2?project_id=p&format=json')
+  })
+
+  it('TM-4 A1: the audit read carries every filter, a list of actions as given', () => {
+    testManagementService.getAuditLog('project-1', {
+      entity_type: 'test_case', action: ['created', 'updated'], actor_id: 'user-1', from: '2026-12-01T00:00:00.000Z', to: '2026-12-25T00:00:00.000Z', page: 2, size: 25,
+    })
+    expect(getData).toHaveBeenCalledWith('/api/v1/test-management/audit', {
+      params: {
+        project_id: 'project-1', entity_type: 'test_case', action: ['created', 'updated'], actor_id: 'user-1',
+        from: '2026-12-01T00:00:00.000Z', to: '2026-12-25T00:00:00.000Z', page: 2, size: 25,
+      },
+    })
+  })
+
+  it('TM-4 A2: the audit export is a blob read that returns the file and what the headers say it holds', async () => {
+    const blob = new Blob(['id,action\n'])
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: blob,
+      headers: {
+        'content-disposition': 'attachment; filename=test-management-audit.csv',
+        'x-audit-export-rows': '1204',
+        'x-audit-export-sha256': 'ab'.repeat(32),
+        'x-audit-export-seal-seq': '17',
+        'x-audit-export-seal-hash': 'cd'.repeat(32),
+      },
+    } as never)
+    const file = await testManagementService.exportAuditLog('project-1', 'csv', { action: ['updated'], actor_id: 'user-1' })
+    expect(api.get).toHaveBeenCalledWith('/api/v1/test-management/audit/export', {
+      params: { project_id: 'project-1', format: 'csv', action: ['updated'], actor_id: 'user-1' },
+      responseType: 'blob',
+      suppressToast: true,
+    })
+    expect(file.blob).toBe(blob)
+    expect(file.fileName).toBe('test-management-audit.csv')
+    expect(file.manifest).toEqual({ rows: 1204, sha256: 'ab'.repeat(32), sealSeq: '17', sealHash: 'cd'.repeat(32) })
+  })
+
+  it('TM-4 A2: a header the browser could not read is null, never a guess; an empty checkpoint too', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: new Blob(['{}']), headers: {} } as never)
+    const hidden = await testManagementService.exportAuditLog('project-1', 'json')
+    expect(hidden.fileName).toBe('test-management-audit.json')
+    expect(hidden.manifest).toEqual({ rows: null, sha256: null, sealSeq: null, sealHash: null })
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: new Blob(['{}']),
+      headers: { 'x-audit-export-rows': '0', 'x-audit-export-sha256': 'e3b0', 'x-audit-export-seal-seq': '', 'x-audit-export-seal-hash': '' },
+    } as never)
+    const unsealed = await testManagementService.exportAuditLog('project-1', 'json')
+    expect(unsealed.manifest).toEqual({ rows: 0, sha256: 'e3b0', sealSeq: null, sealHash: null })
+  })
+
+  it('reads the sentence of a refused download out of its Blob body', async () => {
+    const refusal = (body: unknown) => ({ response: { data: new Blob([JSON.stringify(body)], { type: 'application/json' }) } })
+    expect(await blobErrorSentence(refusal({ detail: 'Export as csv or json instead.' }), 'fallback')).toBe('Export as csv or json instead.')
+    expect(await blobErrorSentence(refusal({ detail: { message: 'Too many entries.' } }), 'fallback')).toBe('Too many entries.')
+    expect(await blobErrorSentence({ response: { data: { detail: 'Plain JSON body.' } } }, 'fallback')).toBe('Plain JSON body.')
+    expect(await blobErrorSentence({ response: { data: new Blob(['<html>502</html>']) } }, 'fallback')).toBe('fallback')
+    expect(await blobErrorSentence(new Error('Network Error'), 'fallback')).toBe('fallback')
   })
 
   it('encodes suite names and carries only supplied pagination filters', () => {
