@@ -78,7 +78,7 @@ patches:
     target:
       kind: HorizontalPodAutoscaler
 
-  # ── Dev uses mutable tags (dev-latest); force fresh pulls ───────────────
+  # ── Always pull, so a tag you re-push to your own registry is picked up ──
   - patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/imagePullPolicy
@@ -89,7 +89,7 @@ patches:
 
   # ── Environment configuration ─────────────────────────────────────────────
   # APP_ENV is "production" here on purpose. "dev" names the cluster stage (one
-  # replica, moving image tags, debug logging), not the application's
+  # replica, unreleased builds, debug logging), not the application's
   # development mode: that mode skips the production secret check and mounts
   # the debug routes, and belongs on a laptop (docker-compose.yml). The base
   # backend Deployment already pins APP_ENV=production; this value used to say
@@ -102,13 +102,14 @@ patches:
       data:
         APP_ENV: "production"
         LOG_LEVEL: "DEBUG"
-        CORS_ORIGINS: "http://localhost:3000,https://testlookup-dev.yourdomain.com"
+        CORS_ORIGINS: "http://localhost:3000,https://testlookup-dev.example.com"
+        PUBLIC_BASE_URL: "https://testlookup-dev.example.com"
     target:
       kind: ConfigMap
       name: testlookup-config
 
   # ── Ingress: not on the public controller ─────────────────────────────────
-  # A dev install runs moving image tags with debug logging, so its Ingresses
+  # A dev install runs unreleased builds with debug logging, so its Ingresses
   # must not be served by the internet-facing controller (class "nginx"). Both
   # move to the class "nginx-internal": run an ingress controller with that
   # class behind an internal load balancer to publish them inside your network.
@@ -122,10 +123,52 @@ patches:
     target:
       kind: Ingress
 
+  # ── Public host names: replace both with yours, here and in the ConfigMap ─
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: testlookup-dev.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: testlookup-dev.example.com
+    target:
+      kind: Ingress
+      name: testlookup-ingress
+
+  - patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: testlookup-mcp-dev.example.com
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: testlookup-mcp-dev.example.com
+    target:
+      kind: Ingress
+      name: testlookup-mcp-ingress
+
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: testlookup-mcp
+      spec:
+        template:
+          spec:
+            containers:
+              - name: mcp
+                env:
+                  - name: TESTLOOKUP_MCP_ALLOWED_HOSTS
+                    value: "testlookup-mcp-dev.example.com"
+    target:
+      kind: Deployment
+      name: testlookup-mcp
+
 images:
+  # The release tag, so the overlay works as committed. To run a build of main,
+  # set its commit SHA: make k8s-deploy-dev IMAGE_TAG=<sha>.
   - name: ghcr.io/test-intelligence/testlookup/backend
-    newTag: dev-latest
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/frontend
-    newTag: dev-latest
+    newTag: "v0.1.1"
   - name: ghcr.io/test-intelligence/testlookup/mcp
-    newTag: dev-latest
+    newTag: "v0.1.1"

@@ -205,6 +205,8 @@ Browse [localhost:8000/api-docs](http://localhost:8000/api-docs), and point MCP 
 
 ## Upgrades
 
+The VM install does not include the backup scripts. Clone the repository at the tag you are running and, from the install directory, run `BACKUP_DIR="$PWD/backups" bash ../testlookup-ops/scripts/ops/backup.sh` (see [On an install without a clone](deploy-compose.md#on-an-install-without-a-clone)). The `COMPOSE_FILE` setting in `.env` already selects the right files, so `TL_COMPOSE` is not needed. Keep a separate copy of `.env`, which is not in the archive.
+
 Back up PostgreSQL, MongoDB and object storage together before an upgrade. For an installation that already uses the loopback-only frontend, rerun the same authenticated bootstrap against the existing directory; the installer reuses `.env`, authenticates the new release files and manifest in a private staging directory, regenerates the complete digest override, and validates the merged Compose configuration before replacing containers. An older installation that still publishes port 80 must use the cutover below: do not point the bootstrap at its live directory until the old stack is stopped, because `TL_NO_UP=1` skips container startup but still installs the selected release files.
 
 ### Cut over an existing public-port-80 installation
@@ -266,7 +268,7 @@ Containers use `restart: unless-stopped`, so they return after a VM reboot. Data
 
 | File | Purpose |
 |---|---|
-| `cloudbuild.backend.yaml`, `cloudbuild.frontend.yaml` | Build the production images into Artifact Registry (`${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/...:latest`); the frontend takes `_VITE_API_BASE_URL` |
+| `cloudbuild.backend.yaml`, `cloudbuild.frontend.yaml` | Build the production images into Artifact Registry (`${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/<image>:${_TAG}`). Pass the commit as `_TAG`; the frontend also takes `_VITE_API_BASE_URL`. Each file starts with its command |
 | `cloudbuild.mcp.yaml` | Builds the MCP image tagged with `$COMMIT_SHA` and `latest` (Cloud Build fills `$COMMIT_SHA` for trigger-based builds) |
 | `backend.env.example` | Backend settings: `DATABASE_URL` in Cloud SQL Unix-socket form (`?host=/cloudsql/PROJECT:REGION:INSTANCE`), `MONGO_URI`, broker URLs, S3-compatible endpoint and keys, model provider |
 | `frontend.env.example` | Build-time `VITE_API_BASE_URL` and app name/version |
@@ -275,8 +277,7 @@ Containers use `restart: unless-stopped`, so they return after a VM reboot. Data
 What you provide: Cloud SQL for PostgreSQL, a MongoDB service, a Valkey/Redis service that meets the [durability requirements](deploy-openshift.md#external-valkey-or-redis-requirements), and an S3-compatible object store. Things to know before you start:
 
 - The templates cover the API, UI and MCP only. Celery workers and the beat scheduler are long-running consumers; run them where they stay up (this VM with only the `async` profile pointed at the same datastores, or a Kubernetes cluster). Without workers, uploads are accepted and never processed.
-- The backend listens on 8000, the MCP server on 8002 and the frontend on 80; deploy each Cloud Run service with the matching `--port`.
-- `backend.env.example` sets `APP_ENV=production` but has no `WEBHOOK_SECRET`; add one, or the backend refuses to start. The example's AI settings use hosted providers; set `AI_OFFLINE_MODE=true` and a private model endpoint if data must stay in your project.
+- The backend listens on 8000, the MCP server on 8002 and the frontend on 8080; deploy each Cloud Run service with the matching `--port`.
+- `backend.env.example` sets `APP_ENV=production`, so the backend refuses to start until every placeholder, `WEBHOOK_SECRET` included, has a value of its own. The example's AI settings use hosted providers; set `AI_OFFLINE_MODE=true` and a private model endpoint if data must stay in your project.
 - The frontend's nginx proxies to `BACKEND_UPSTREAM` (default `backend:8000`), which does not resolve on Cloud Run; set it to a resolvable `host:port`, and set `VITE_API_BASE_URL` to the backend's URL so browsers call the API directly (add the frontend URL to the backend's `CORS_ORIGINS`).
 - MCP on Cloud Run: keep IAM enabled. Clients send the Cloud Run identity token in `X-Serverless-Authorization` and their own TestLookup access token in `Authorization`.
-- Known issue: `cloudbuild.backend.yaml` and `cloudbuild.frontend.yaml` pass the repository root (`.`) as the build context, but the Dockerfiles expect `backend/` and `frontend/`. Change the final argument to `backend` or `frontend` before running them.

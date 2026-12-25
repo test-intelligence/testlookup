@@ -96,39 +96,13 @@ require_cmd() {
   fi
 }
 
-generate_jwt_secret_in_env() {
-  # Replace a placeholder JWT_SECRET_KEY line with 32 random bytes (hex).
-  local env_file="$1" value=""
-  if ! grep -Eq '^JWT_SECRET_KEY=(<set-|<your-|change-me-)' "${env_file}"; then
-    return 0
-  fi
-  if command -v openssl >/dev/null 2>&1; then
-    value="$(openssl rand -hex 32 | tr -d '\r\n')"
-  elif command -v python3 >/dev/null 2>&1; then
-    value="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-  else
-    value="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  fi
-  if [[ ${#value} -ne 64 ]]; then
-    echo "WARNING: could not generate JWT_SECRET_KEY; set it in ${env_file} (openssl rand -hex 32)." >&2
-    return 0
-  fi
-  local tmp="${env_file}.tmp.$$"
-  awk -v v="${value}" '/^JWT_SECRET_KEY=/ { print "JWT_SECRET_KEY=" v; next } { print }' "${env_file}" > "${tmp}" \
-    && mv "${tmp}" "${env_file}"
-  echo "Generated JWT_SECRET_KEY in ${env_file}"
-}
-
 warn_if_placeholder() {
   local env_file="$1"
-  if grep -Eq '(<set-|<your-|change-me-)' "${env_file}"; then
+  if grep -Eq '^(POSTGRES_PASSWORD|MONGO_PASSWORD|MINIO_SECRET_KEY|APP_SECRET_KEY|JWT_SECRET_KEY|WEBHOOK_SECRET)=(<set-|<your-|change-me-)' "${env_file}"; then
     cat <<EOF
 WARNING: ${env_file} still contains placeholder secrets.
-Before sharing your environment or debugging auth/storage issues, update:
-  - POSTGRES_PASSWORD
-  - MINIO_SECRET_KEY
-  - JWT_SECRET_KEY
-  - WEBHOOK_SECRET
+The API refuses to start on them in production mode. Set real values, or, if this
+stack holds no data yet, replace the whole file: bash scripts/gen-dev-env.sh --force
 EOF
   fi
 }
@@ -189,15 +163,9 @@ main() {
   fi
 
   if [[ ! -f .env ]]; then
-    run_cmd cp .env.example .env
-    echo "Created .env from .env.example"
-    # In development the API refuses to start on the placeholder
-    # JWT_SECRET_KEY, so give this machine its own signing value now.
-    if [[ ${DRY_RUN} -eq 1 ]]; then
-      echo "[dry-run] generate JWT_SECRET_KEY in .env"
-    else
-      generate_jwt_secret_in_env ".env"
-    fi
+    # Not a copy of .env.example: that is production mode with placeholder
+    # secrets, which the API refuses to start on, and Quick Login off.
+    run_cmd bash scripts/gen-dev-env.sh
   fi
 
   warn_if_placeholder ".env"
@@ -220,6 +188,13 @@ main() {
     run_compose exec -T ollama ollama pull "${OLLAMA_EMBEDDING_MODEL}"
   fi
 
+  local full_only_urls=""
+  if [[ ${LITE_MODE} -eq 0 ]]; then
+    full_only_urls="
+  - Flower:         http://localhost:5555
+  - MCP:            http://localhost:8002/mcp  (SSE: /sse)"
+  fi
+
   cat <<EOF
 
 TestLookup local ${STACK_LABEL} developer stack is ready.
@@ -228,9 +203,7 @@ Useful URLs:
   - Dashboard:      http://localhost:3000
   - API Docs:       http://localhost:8000/api-docs
   - Health:         http://localhost:8000/health/ready
-  - Flower:         http://localhost:5555
-  - S3 API:         http://localhost:9000  (no web console)
-  - MCP:            http://localhost:8002/mcp  (SSE: /sse)
+  - S3 API:         http://localhost:9000  (no web console)${full_only_urls}
 
 Helpful follow-up commands:
   - docker compose ps

@@ -15,9 +15,10 @@
 #
 # Usage (after scripts/release/import-bundle.sh has loaded + pushed the images):
 #
-#   export TESTLOOKUP_REGISTRY=registry.internal/testlookup
+#   # The base import-bundle.sh was given. App refs add /testlookup themselves.
+#   export TESTLOOKUP_REGISTRY=registry.internal
 #   export TESTLOOKUP_VERSION=0.1.1
-#   export TESTLOOKUP_MONGO_IMAGE=registry.internal/testlookup/mongo@sha256:<release-approved-digest>
+#   export TESTLOOKUP_MONGO_IMAGE=registry.internal/mongo@sha256:<release-approved-digest>
 #   docker compose -f docker-compose.release.yml -f docker-compose.airgap.yml up -d
 #
 # All three variables are REQUIRED (`:?` — compose fails loudly rather than
@@ -71,7 +72,11 @@ services:
   chromadb:
     image: ${TESTLOOKUP_REGISTRY:?TESTLOOKUP_REGISTRY must be set}/chromadb/chroma:1.5.9
 
-  # ── Application (worker / beat / seed-init reuse the backend image) ───────
+  # ── Application (every backend-image service, one-shots included) ─────────
+  # Runs first and gates db-migrate: left on ghcr.io, nothing starts offline.
+  db-budget-check:
+    <<: *airgap-backend-image
+
   db-migrate:
     <<: *airgap-backend-image
 
@@ -79,6 +84,9 @@ services:
     <<: *airgap-backend-image
 
   worker:
+    <<: *airgap-backend-image
+
+  worker-children:
     <<: *airgap-backend-image
 
   beat:

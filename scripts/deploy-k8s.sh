@@ -1,20 +1,27 @@
 #!/usr/bin/env bash
 # ============================================================================
-# TestLookup — Multi-cloud Kubernetes deployment helper
+# TestLookup — Kubernetes deployment helper
 #
 # Usage:
-#   scripts/deploy-k8s.sh --cloud=<aws|gcp|azure|self-hosted> [options]
+#   scripts/deploy-k8s.sh --cloud=<target> [options]
+#
+# Targets (each is an overlay under k8s/overlays):
+#   aws, gcp, azure, self-hosted, dev, staging, prod, openshift
 #
 # Options:
-#   --cloud=<name>         Required. Selects the kustomize overlay.
+#   --cloud=<target>       Required. Selects the kustomize overlay.
 #   --image-tag=<tag>      Override image tag (default: the overlay's, v0.1.1)
 #   --registry=<url>       Override container registry prefix (e.g.
 #                          123.dkr.ecr.us-east-1.amazonaws.com).
 #   --release-manifest=<path> Deploy only the validated digest manifest.
 #   --alb-subnet-cidrs=<cidrs> Required for AWS. Comma-separated CIDRs of the
 #                          actual ALB subnets (Terraform public_subnet_cidrs).
-#   --namespace=<ns>       Override target namespace (default: testlookup).
-#   --dry-run              Print rendered manifests without applying.
+#   --namespace=<ns>       Deploy into another namespace (default: the overlay's;
+#                          testlookup-dev, testlookup-staging, else testlookup).
+#   --dry-run              Print rendered manifests without applying. Needs no
+#                          cluster.
+#   --allow-placeholders   Deploy although the overlay still names example hosts,
+#                          accounts or certificates (for a throwaway cluster).
 #   --skip-secrets-check   Don't fail if testlookup-secrets is missing.
 #
 # Prerequisites (per cloud — see docs/operations/deploy-cloud.md for full setup):
@@ -23,6 +30,8 @@
 #         APP_SECRET_KEY JWT_SECRET_KEY DATABASE_URL POSTGRES_PASSWORD
 #         MINIO_ACCESS_KEY MINIO_SECRET_KEY MONGO_URI WEBHOOK_SECRET
 #   - Container images pushed to the registry referenced by the overlay
+#   - standalone kustomize, for --image-tag, --registry, --release-manifest or
+#     a non-default --namespace (kubectl's built-in one cannot edit an overlay)
 # ============================================================================
 
 set -euo pipefail
@@ -34,8 +43,9 @@ RELEASE_MANIFEST=""
 ALB_SUBNET_CIDRS=""
 VALIDATED_ALB_SUBNET_CIDRS=""
 AWS_EKS=0
-NAMESPACE="testlookup"
+NAMESPACE=""
 DRY_RUN=0
+ALLOW_PLACEHOLDERS=0
 SKIP_SECRETS_CHECK=0
 LEGACY_MCP_USER=""
 BACKEND_IMAGE=""
@@ -44,7 +54,8 @@ TMP_ROOT=""
 TMP_OVERLAY=""
 
 print_usage() {
-  sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+  # The header comment above, however long it grows.
+  awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$0"
 }
 
 for arg in "$@"; do
@@ -56,6 +67,7 @@ for arg in "$@"; do
     --alb-subnet-cidrs=*)   ALB_SUBNET_CIDRS="${arg#*=}" ;;
     --namespace=*)          NAMESPACE="${arg#*=}" ;;
     --dry-run)              DRY_RUN=1 ;;
+    --allow-placeholders)   ALLOW_PLACEHOLDERS=1 ;;
     --skip-secrets-check)   SKIP_SECRETS_CHECK=1 ;;
     -h|--help)              print_usage; exit 0 ;;
     *) echo "Unknown arg: $arg" >&2; print_usage; exit 1 ;;
@@ -69,6 +81,8 @@ done
 # the application images and therefore cannot authorize a deployment.
 if [[ -n "$RELEASE_MANIFEST" ]]; then
   [[ -f "$RELEASE_MANIFEST" ]] || { echo "ERROR: release manifest not found: $RELEASE_MANIFEST" >&2; exit 1; }
+  # Absolute from here on: it is read again from inside the overlay directory.
+  RELEASE_MANIFEST="$(cd "$(dirname "$RELEASE_MANIFEST")" && pwd)/$(basename "$RELEASE_MANIFEST")"
   command -v python3 >/dev/null 2>&1 \
     || { echo "ERROR: python3 is required to validate a release manifest" >&2; exit 1; }
   python3 scripts/release/release_manifest.py validate-materialized \
@@ -76,21 +90,27 @@ if [[ -n "$RELEASE_MANIFEST" ]]; then
     || { echo "ERROR: release manifest is not a complete schema-v2 deployment manifest" >&2; exit 1; }
 fi
 
+OVERLAY_NAMESPACE="testlookup"
 case "$CLOUD" in
   aws|aws-eks)        OVERLAY="k8s/overlays/aws-eks"; AWS_EKS=1 ;;
   gcp|gcp-gke|gke)    OVERLAY="k8s/overlays/gcp-gke" ;;
   azure|azure-aks|aks) OVERLAY="k8s/overlays/azure-aks" ;;
   self-hosted|on-prem|k3s|generic) OVERLAY="k8s/overlays/self-hosted" ;;
+  dev)                OVERLAY="k8s/overlays/dev"; OVERLAY_NAMESPACE="testlookup-dev" ;;
+  staging)            OVERLAY="k8s/overlays/staging"; OVERLAY_NAMESPACE="testlookup-staging" ;;
+  prod)               OVERLAY="k8s/overlays/prod" ;;
+  openshift)          OVERLAY="k8s/overlays/openshift" ;;
   "")
     echo "ERROR: --cloud is required" >&2
     print_usage
     exit 1
     ;;
   *)
-    echo "ERROR: unknown cloud '$CLOUD'. Valid: aws, gcp, azure, self-hosted" >&2
+    echo "ERROR: unknown target '$CLOUD'. Valid: aws, gcp, azure, self-hosted, dev, staging, prod, openshift" >&2
     exit 1
     ;;
 esac
+NAMESPACE="${NAMESPACE:-$OVERLAY_NAMESPACE}"
 
 if [[ ! -d "$OVERLAY" ]]; then
   echo "ERROR: overlay directory not found: $OVERLAY" >&2
@@ -151,31 +171,120 @@ fi
 
 # ── Pre-flight checks ────────────────────────────────────────────────────────
 command -v kubectl >/dev/null || { echo "ERROR: kubectl not found in PATH"; exit 1; }
-command -v kustomize >/dev/null 2>&1 || true   # kubectl has a built-in fallback
+if [[ -n "$RELEASE_MANIFEST$REGISTRY$IMAGE_TAG" || "$NAMESPACE" != "$OVERLAY_NAMESPACE" ]]; then
+  command -v kustomize >/dev/null 2>&1 || {
+    echo "ERROR: the standalone kustomize command is required for --image-tag, --registry," >&2
+    echo "       --release-manifest and --namespace; kubectl's built-in one cannot edit an overlay." >&2
+    echo "       Install it: https://kubectl.docs.kubernetes.io/installation/kustomize/" >&2
+    exit 1
+  }
+fi
 
 CTX="$(kubectl config current-context 2>/dev/null || echo "")"
-if [[ -z "$CTX" ]]; then
+if [[ -z "$CTX" && $DRY_RUN -eq 0 ]]; then
   echo "ERROR: no current kubectl context. Run 'kubectl config use-context <name>' first." >&2
   exit 1
 fi
-echo "==> Target cluster: $CTX"
+echo "==> Target cluster: ${CTX:-none (dry run)}"
 echo "==> Overlay:        $OVERLAY"
 echo "==> Namespace:      $NAMESPACE"
 
+# ── Optional: override image registry on the fly ─────────────────────────────
+# The image name every manifest under k8s/base uses (the published release
+# images); overlays key their `images:` entries by it.
+BASE_IMAGE_PREFIX="ghcr.io/test-intelligence/testlookup"
+
+if [[ -n "$RELEASE_MANIFEST" ]]; then
+  # One "<component> <source ref> <destination ref>" line per image, read once.
+  RELEASE_REFS="$(python3 -c '
+import json, sys
+manifest = json.load(open(sys.argv[1]))
+for name, ref in manifest["destination_refs"].items():
+    print(name, manifest["images"][name]["source_ref"], ref)' "$RELEASE_MANIFEST" | tr -d '\r')"
+  BACKEND_IMAGE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["destination_refs"]["backend"])' "$RELEASE_MANIFEST")"
+  RELEASE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_sha"])' "$RELEASE_MANIFEST")"
+  prepare_temp_overlay
+  image_edits=()
+  for img in backend frontend mcp postgres valkey mongo versitygw busybox ollama chroma; do
+    read -r _ source_ref ref <<<"$(grep "^$img " <<<"$RELEASE_REFS")"
+    [[ -n "$source_ref" && -n "$ref" ]] || { echo "ERROR: release manifest has no image for $img" >&2; exit 1; }
+    source_name="${source_ref%@*}"
+    case "$img" in
+      backend|frontend|mcp) ;;
+      *) source_name="${source_name%:*}" ;;
+    esac
+    image_edits+=("$source_name=$ref")
+  done
+  pushd "$TMP_OVERLAY" >/dev/null
+  kustomize edit set image "${image_edits[@]}"
+  popd >/dev/null
+  OVERLAY="$TMP_OVERLAY"
+elif [[ -n "$REGISTRY" || -n "$IMAGE_TAG" ]]; then
+  prepare_temp_overlay
+  pushd "$TMP_OVERLAY" >/dev/null
+  for component in backend frontend mcp; do
+    # The overlay entry is keyed by the base image name; the new name keeps the
+    # <registry>/testlookup/<component> layout the published images use.
+    img="${BASE_IMAGE_PREFIX}/${component}"
+    if [[ -n "$REGISTRY" && -n "$IMAGE_TAG" ]]; then
+      kustomize edit set image "${img}=${REGISTRY%/}/testlookup/${component}:${IMAGE_TAG}"
+    elif [[ -n "$REGISTRY" ]]; then
+      kustomize edit set image "${img}=${REGISTRY%/}/testlookup/${component}"
+    elif [[ -n "$IMAGE_TAG" ]]; then
+      kustomize edit set image "${img}:${IMAGE_TAG}"
+    fi
+  done
+  popd >/dev/null
+  OVERLAY="$TMP_OVERLAY"
+fi
+
+if [[ "$NAMESPACE" != "$OVERLAY_NAMESPACE" ]]; then
+  # The overlay sets its own namespace on every object, so without this the
+  # Secret check and the migration would use one namespace and the apply another.
+  prepare_temp_overlay
+  pushd "$TMP_OVERLAY" >/dev/null
+  kustomize edit set namespace "$NAMESPACE"
+  popd >/dev/null
+  OVERLAY="$TMP_OVERLAY"
+fi
+
+# ── Render, and refuse what cannot work ──────────────────────────────────────
+# Everything up to here only read files. An unedited overlay fails late and
+# obscurely (ImagePullBackOff, a load balancer without a certificate) after the
+# migration has run, so its placeholders are looked for before the first write.
+RENDERED_YAML="$(kubectl kustomize "$OVERLAY")"
+if [[ $DRY_RUN -eq 1 ]]; then
+  echo "==> [dry-run] Rendered manifests:"
+  printf '%s\n' "$RENDERED_YAML"
+fi
+
+VALUE_PLACEHOLDERS="$(grep -oE '[^ "'"'"',]*(ACCOUNT\.dkr\.ecr|REGION\.amazonaws|REGION-docker\.pkg\.dev|REGISTRY\.azurecr\.io|REPLACE-ME|_PLACEHOLDER)[^ "'"'"',]*' <<<"$RENDERED_YAML" | sort -u || true)"
+HOST_PLACEHOLDERS="$(grep -oE '[A-Za-z0-9.-]+\.(example|yourdomain)\.com' <<<"$RENDERED_YAML" | sort -u || true)"
+if [[ -n "$VALUE_PLACEHOLDERS$HOST_PLACEHOLDERS" ]]; then
+  echo "WARN: $CLOUD still has example values that you must replace with yours:" >&2
+  printf '%s\n' "$VALUE_PLACEHOLDERS" "$HOST_PLACEHOLDERS" | sed '/^$/d; s/^/        /' >&2
+  # dev and staging are usable on example hosts, through a port-forward.
+  if [[ "$CLOUD" == "dev" || "$CLOUD" == "staging" ]]; then
+    HOST_PLACEHOLDERS=""
+  fi
+  if [[ $DRY_RUN -eq 0 && $ALLOW_PLACEHOLDERS -eq 0 && -n "$VALUE_PLACEHOLDERS$HOST_PLACEHOLDERS" ]]; then
+    echo "ERROR: nothing was deployed. Edit the overlay (docs/operations/deploy-kubernetes.md)," >&2
+    echo "       or pass --allow-placeholders for a throwaway cluster." >&2
+    exit 1
+  fi
+fi
+[[ $DRY_RUN -eq 0 ]] || exit 0
+
 # Ensure namespace exists (idempotent)
 if ! kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; then
-  if [[ $DRY_RUN -eq 1 ]]; then
-    echo "==> [dry-run] Would create namespace: $NAMESPACE"
-  else
-    echo "==> Creating namespace: $NAMESPACE"
-    kubectl create namespace "$NAMESPACE"
-  fi
+  echo "==> Creating namespace: $NAMESPACE"
+  kubectl create namespace "$NAMESPACE"
 fi
 
 # Secret check — testlookup-secrets must exist; the deploy will fail at pod
 # startup otherwise. See docs/operations/deploy-cloud.md for the kubectl-create
 # command tailored to each cloud's secret manager integration.
-if [[ $SKIP_SECRETS_CHECK -eq 0 && $DRY_RUN -eq 0 ]]; then
+if [[ $SKIP_SECRETS_CHECK -eq 0 ]]; then
   if ! kubectl -n "$NAMESPACE" get secret testlookup-secrets >/dev/null 2>&1; then
     cat >&2 <<EOF
 ERROR: Secret testlookup-secrets is missing in namespace '$NAMESPACE'.
@@ -200,65 +309,19 @@ EOF
     exit 1
   fi
 fi
-if [[ $DRY_RUN -eq 0 ]]; then
-  LEGACY_MCP_USER=$(kubectl -n "$NAMESPACE" get secret testlookup-secrets \
-    -o jsonpath='{.data.MCP_USERNAME}' 2>/dev/null | base64 -d 2>/dev/null || echo "")
-fi
-
-# ── Optional: override image registry on the fly ─────────────────────────────
-# The image name every manifest under k8s/base uses (the published release
-# images); overlays key their `images:` entries by it.
-BASE_IMAGE_PREFIX="ghcr.io/test-intelligence/testlookup"
-
-if [[ -n "$RELEASE_MANIFEST" ]]; then
-  BACKEND_IMAGE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["destination_refs"]["backend"])' "$RELEASE_MANIFEST")"
-  RELEASE_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_sha"])' "$RELEASE_MANIFEST")"
-  prepare_temp_overlay
-  pushd "$TMP_OVERLAY" >/dev/null
-  for img in backend frontend mcp postgres valkey mongo versitygw busybox ollama chroma; do
-    source_ref="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"][sys.argv[2]]["source_ref"])' "$OLDPWD/$RELEASE_MANIFEST" "$img")"
-    source_name="${source_ref%@*}"
-    case "$img" in
-      backend|frontend|mcp) ;;
-      *) source_name="${source_name%:*}" ;;
-    esac
-    ref="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["destination_refs"][sys.argv[2]])' "$OLDPWD/$RELEASE_MANIFEST" "$img")"
-    kubectl kustomize edit set image "$source_name=$ref" 2>/dev/null || kustomize edit set image "$source_name=$ref"
-  done
-  popd >/dev/null
-  OVERLAY="$TMP_OVERLAY"
-elif [[ -n "$REGISTRY" || -n "$IMAGE_TAG" ]]; then
-  prepare_temp_overlay
-  pushd "$TMP_OVERLAY" >/dev/null
-  for component in backend frontend mcp; do
-    # The overlay entry is keyed by the base image name; the new name keeps the
-    # <registry>/testlookup/<component> layout the published images use.
-    img="${BASE_IMAGE_PREFIX}/${component}"
-    if [[ -n "$REGISTRY" && -n "$IMAGE_TAG" ]]; then
-      kubectl kustomize edit set image "${img}=${REGISTRY%/}/testlookup/${component}:${IMAGE_TAG}" 2>/dev/null \
-        || kustomize edit set image "${img}=${REGISTRY%/}/testlookup/${component}:${IMAGE_TAG}"
-    elif [[ -n "$REGISTRY" ]]; then
-      kustomize edit set image "${img}=${REGISTRY%/}/testlookup/${component}"
-    elif [[ -n "$IMAGE_TAG" ]]; then
-      kustomize edit set image "${img}:${IMAGE_TAG}"
-    fi
-  done
-  popd >/dev/null
-  OVERLAY="$TMP_OVERLAY"
-fi
+LEGACY_MCP_USER=$(kubectl -n "$NAMESPACE" get secret testlookup-secrets \
+  -o jsonpath='{.data.MCP_USERNAME}' 2>/dev/null | base64 -d 2>/dev/null || echo "")
 
 # ── Apply ────────────────────────────────────────────────────────────────────
-if [[ $DRY_RUN -eq 1 ]]; then
-  echo "==> [dry-run] Rendered manifests:"
-  kubectl kustomize "$OVERLAY"
-  exit 0
-fi
-
 if [[ -z "$BACKEND_IMAGE" ]]; then
   BACKEND_IMAGE="$(kubectl apply -k "$OVERLAY" --dry-run=client --validate=false -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["spec"]["template"]["spec"]["containers"][0]["image"] for x in d["items"] if x["kind"]=="Deployment" and x["metadata"]["name"]=="testlookup-backend"))')"
 fi
 [[ -n "$BACKEND_IMAGE" ]] || { echo "ERROR: rendered backend image is empty" >&2; exit 1; }
 
+# OpenShift's restricted-v2 SCC assigns the UID and refuses a fixed one.
+if [[ "$CLOUD" == "openshift" ]]; then
+  export MIGRATION_RUN_AS_USER="${MIGRATION_RUN_AS_USER:-none}"
+fi
 echo "==> Applying database migrations before application rollout..."
 bash "$(dirname "$0")/run-k8s-migrations.sh" "$NAMESPACE" "$BACKEND_IMAGE" "$RELEASE_ID"
 
@@ -313,9 +376,15 @@ RELEASE_DEPLOYMENTS=(
   testlookup-beat
 )
 
-if [[ -n "$RELEASE_MANIFEST" && $DRY_RUN -eq 0 ]]; then
+# Every one of them, on every deploy: a crash-looping worker or beat used to end
+# in "Deploy complete" unless a release manifest was given.
+echo "==> Waiting for the remaining rollouts..."
+for deployment in "${RELEASE_DEPLOYMENTS[@]}"; do
+  kubectl -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=300s
+done
+
+if [[ -n "$RELEASE_MANIFEST" ]]; then
   for deployment in "${RELEASE_DEPLOYMENTS[@]}"; do
-    kubectl -n "$NAMESPACE" rollout status "deployment/$deployment" --timeout=300s
     image="$(kubectl -n "$NAMESPACE" get deployment "$deployment" -o jsonpath='{.spec.template.spec.containers[0].image}')"
     case "$deployment" in
       testlookup-frontend) expected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["destination_refs"]["frontend"])' "$RELEASE_MANIFEST")" ;;
@@ -325,9 +394,6 @@ if [[ -n "$RELEASE_MANIFEST" && $DRY_RUN -eq 0 ]]; then
     [[ "$image" == "$expected" ]] || { echo "deployment/$deployment image $image does not match verified manifest $expected" >&2; exit 1; }
   done
 fi
-
-echo "==> Waiting for frontend rollout..."
-kubectl -n "$NAMESPACE" rollout status deployment/testlookup-frontend --timeout=180s
 
 # ── Create initial admin user ────────────────────────────────────────────────
 # Created ONCE, on a fresh install. There is no default password: ADMIN_PASSWORD
@@ -410,5 +476,9 @@ fi
 echo ""
 echo "==> Deploy complete."
 echo "    Pods:      kubectl -n $NAMESPACE get pods"
-echo "    Ingress:   kubectl -n $NAMESPACE get ingress"
+if [[ "$CLOUD" == "openshift" ]]; then
+  echo "    Routes:    kubectl -n $NAMESPACE get routes"
+else
+  echo "    Ingress:   kubectl -n $NAMESPACE get ingress"
+fi
 echo "    Logs:      kubectl -n $NAMESPACE logs -l app=testlookup-backend --tail=50"

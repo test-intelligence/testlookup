@@ -52,15 +52,43 @@ function Test-PlaceholderSecrets {
     }
 
     $content = Get-Content -Path $envFile -Raw
-    if ($content -match '(<set-|<your-|change-me-)') {
+    if ($content -match '(?m)^(POSTGRES_PASSWORD|MONGO_PASSWORD|MINIO_SECRET_KEY|APP_SECRET_KEY|JWT_SECRET_KEY|WEBHOOK_SECRET)=(<set-|<your-|change-me-)') {
         Write-Warning @"
 .env still contains placeholder secrets.
-Before sharing your environment or debugging auth/storage issues, update:
-  - POSTGRES_PASSWORD
-  - MINIO_SECRET_KEY
-  - JWT_SECRET_KEY
-  - WEBHOOK_SECRET
+The API refuses to start on them in production mode. Set real values, or, if this
+stack holds no data yet, delete .env and run this script again.
 "@
+    }
+}
+
+function Get-GitBash {
+    # Not whatever `bash` is on PATH: System32\bash.exe starts WSL, which has its own files and tools.
+    $roots = @()
+    $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($git) {
+        $roots += Split-Path (Split-Path $git.Source)
+    }
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+        if ($base) { $roots += Join-Path $base "Git" }
+    }
+    if ($env:LOCALAPPDATA) { $roots += Join-Path $env:LOCALAPPDATA "Programs\Git" }
+    foreach ($root in $roots) {
+        $candidate = Join-Path $root "bin\bash.exe"
+        if (Test-Path $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function New-DevEnvFile {
+    $bash = Get-GitBash
+    if (-not $bash) {
+        throw "Git Bash was not found, and it is needed to generate .env. Install Git for Windows (https://git-scm.com/download/win), or run 'bash scripts/gen-dev-env.sh' from any Bash, then run this script again."
+    }
+    & $bash "scripts/gen-dev-env.sh"
+    if ($LASTEXITCODE -ne 0) {
+        # A half-written file would be taken for a finished one by the next run.
+        Remove-Item ".env" -ErrorAction SilentlyContinue
+        throw "scripts/gen-dev-env.sh failed (exit code $LASTEXITCODE), so .env was not created."
     }
 }
 
@@ -122,23 +150,11 @@ try {
     $envPath = Join-Path $script:RepoRoot ".env"
     if (-not (Test-Path $envPath)) {
         if ($DryRun) {
-            Write-Host "[dry-run] Copy-Item .env.example .env"
+            Write-Host "[dry-run] bash scripts/gen-dev-env.sh"
         } else {
-            Copy-Item ".env.example" ".env"
-            Write-Host "Created .env from .env.example"
-            # In development the API refuses to start on the placeholder
-            # JWT_SECRET_KEY, so give this machine its own signing value now.
-            $jwtBytes = New-Object byte[] 32
-            [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($jwtBytes)
-            $jwtValue = -join ($jwtBytes | ForEach-Object { $_.ToString("x2") })
-            # .NET file calls: UTF-8 without a byte-order mark on every PowerShell version.
-            $envFullPath = (Resolve-Path ".env").Path
-            $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-            $envLines = [System.IO.File]::ReadAllLines($envFullPath, $utf8NoBom) | ForEach-Object {
-                if ($_ -match '^JWT_SECRET_KEY=(<set-|<your-|change-me-)') { "JWT_SECRET_KEY=$jwtValue" } else { $_ }
-            }
-            [System.IO.File]::WriteAllLines($envFullPath, [string[]]$envLines, $utf8NoBom)
-            Write-Host "Generated JWT_SECRET_KEY in .env"
+            # Not a copy of .env.example: that is production mode with placeholder
+            # secrets, which the API refuses to start on, and Quick Login off.
+            New-DevEnvFile
         }
     }
 
@@ -176,9 +192,11 @@ try {
     Write-Host "  - Dashboard:      http://localhost:3000"
     Write-Host "  - API Docs:       http://localhost:8000/api-docs"
     Write-Host "  - Health:         http://localhost:8000/health/details"
-    Write-Host "  - Flower:         http://localhost:5555"
     Write-Host "  - S3 API:         http://localhost:9000  (no web console)"
-    Write-Host "  - MCP SSE:        http://localhost:8002/sse"
+    if (-not $Lite) {
+        Write-Host "  - Flower:         http://localhost:5555"
+        Write-Host "  - MCP SSE:        http://localhost:8002/sse"
+    }
     Write-Host ""
     Write-Host "Helpful follow-up commands:"
     Write-Host "  - docker compose ps"

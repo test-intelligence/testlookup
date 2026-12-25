@@ -89,7 +89,7 @@ It starts the stack with the `local-llm` Compose profile, which adds two service
 
 `make pull-llm` pulls the same three again, and `make list-llm` lists what is installed.
 
-**From a release install.** Add the profile when you install: `TL_PROFILE=local-llm`. The installer takes one profile name. To have the demo projects as well, install with `TL_PROFILE=demo` and add the model services afterwards with the first command below. The installer does not pull models, and a release install publishes no ChromaDB port on the host. From the `testlookup` directory, run:
+**From a release install.** Add the profile when you install: `TL_PROFILE=local-llm`. To have the demo projects as well, use `TL_PROFILE=demo,local-llm`. The 0.1.1 installer takes only one name: with it, install with `TL_PROFILE=demo` and add the model services afterwards with the first command below. The installer does not pull models, and a release install publishes no ChromaDB port on the host. From the `testlookup` directory, run:
 
 ```bash
 docker compose -f docker-compose.release.yml -f docker-compose.images.yml --profile local-llm up -d

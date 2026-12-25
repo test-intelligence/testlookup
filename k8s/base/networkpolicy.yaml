@@ -22,7 +22,9 @@ spec:
     - Egress
 
 ---
-# Allow DNS egress for every pod (kube-dns / CoreDNS in kube-system).
+# Allow DNS egress for every pod: kube-dns / CoreDNS in kube-system, and
+# OpenShift's DNS pods, which listen on 5353 behind the port-53 Service (a policy
+# sees the pod's port).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -42,6 +44,15 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-dns
+      ports:
+        - protocol: UDP
+          port: 5353
+        - protocol: TCP
+          port: 5353
 
 ---
 # Frontend: accept ingress from the ingress controller namespace; egress to

@@ -1,5 +1,6 @@
-# Optional (not referenced by kustomization.yaml): add it to resources, plus a
-# TLS ingress, if you serve this overlay over HTTPS.
+# Optional (not referenced by kustomization.yaml): apply it once by hand if you
+# serve this overlay over HTTPS with a certificate on Traefik. A site patch then
+# names it on the ingress: "HTTPS" in docs/operations/deploy-k3s.md.
 # Traefik Middleware that redirects every HTTP request to HTTPS. Attached to
 # the web-entrypoint ingress so the browser ends up on a single canonical
 # https://<host> origin — preventing the localStorage/JWT split-brain

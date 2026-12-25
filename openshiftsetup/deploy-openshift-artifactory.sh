@@ -22,7 +22,10 @@
 #      http->https redirect), waits for rollout, creates the S3 buckets
 #      (scripts/s3_setup.py in the backend pod), and creates the initial admin
 #      user — with a generated password unless ADMIN_PASSWORD is set; a
-#      generated one is printed ONCE in the final summary.
+#      generated one is kept in the Secret testlookup-initial-admin, and the
+#      final summary says how to read it.
+#   6. Exits non-zero with "Deployment DEGRADED" when a Deployment did not
+#      become ready, or the buckets or the admin could not be created.
 #
 # This is the OpenShift/Artifactory sibling of k3ssetup/deploy-k3s.sh.
 #
@@ -47,10 +50,21 @@
 #   --no-anyuid      Don't grant the anyuid SCC to the data stores' account
 #                    (hardened clusters that pre-provision an SCC)
 #   --skip-admin     Don't create the initial admin user
-#   --dry-run        Render the manifests (kustomize build) and exit — no apply
-#   --teardown       Delete the application (PVCs preserved)
+#   --dry-run        Render the manifests and exit. Nothing is built, pushed or
+#                    copied and the cluster is not changed; it needs a login
+#                    only to look up the default StorageClass (STORAGE_CLASS
+#                    empty). With --skip-mirror the signed digests are still read.
+#   --teardown       Delete the application. Keeps the namespace, every PVC,
+#                    the Secrets and the SCC grants
 #   --teardown-all   Delete the whole namespace (DESTRUCTIVE — wipes data)
 #   -h | --help      Show this help
+#
+# The environment wins over artifactory.env. Besides the settings listed in
+# artifactory.env.example:
+#   ARTIFACTORY_ENV_FILE    read this config file instead
+#   OPENSHIFT_OVERLAY_DIR   render this copy of the overlay instead of
+#                           k8s/overlays/openshift-artifactory (keep its place
+#                           in the k8s/ tree: it refers to ../../base)
 # ============================================================================
 
 set -euo pipefail
@@ -68,7 +82,7 @@ warn()   { echo -e "${YELLOW}[!]${NC} $1"; }
 error()  { echo -e "${RED}[x]${NC} $1" >&2; exit 1; }
 header() { echo -e "\n${CYAN}══════════════════════════════════════════════════${NC}"; echo -e "${CYAN}  $1${NC}"; echo -e "${CYAN}══════════════════════════════════════════════════${NC}\n"; }
 
-usage() { sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { sed -n '2,67p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 
 # ── Flags ───────────────────────────────────────────────────────────────────
 SKIP_BUILD=false; SKIP_PUSH=false; SKIP_MIRROR=false
@@ -90,29 +104,22 @@ for arg in "$@"; do
 done
 
 # ── Load config ─────────────────────────────────────────────────────────────
-RELEASE_MANIFEST_ENV_STATE="${RELEASE_MANIFEST+x}"
-RELEASE_MANIFEST_ENV_VALUE="${RELEASE_MANIFEST:-}"
-RELEASE_PROVENANCE_ENV_STATE="${RELEASE_PROVENANCE_BUNDLE+x}"
-RELEASE_PROVENANCE_ENV_VALUE="${RELEASE_PROVENANCE_BUNDLE:-}"
+# shellcheck source=openshiftsetup/lib-config.sh
+. "$REPO_ROOT/openshiftsetup/lib-config.sh"
 if [ -f "$CONFIG_FILE" ]; then
   log "Loading config from $CONFIG_FILE"
-  # shellcheck disable=SC1090
-  set -a; . "$CONFIG_FILE"; set +a
+  load_config_file "$CONFIG_FILE"
 else
   warn "Config file $CONFIG_FILE not found — relying on environment variables."
 fi
-# These release inputs are commonly selected per deployment rather than kept
-# in the shared site config. Preserve the documented environment-over-config
-# precedence even when the example config contains empty placeholders.
-if [ "$RELEASE_MANIFEST_ENV_STATE" = x ]; then
-  RELEASE_MANIFEST="$RELEASE_MANIFEST_ENV_VALUE"
-fi
-if [ "$RELEASE_PROVENANCE_ENV_STATE" = x ]; then
-  RELEASE_PROVENANCE_BUNDLE="$RELEASE_PROVENANCE_ENV_VALUE"
-fi
 
 # Defaults
+# Fixed: the overlay places every resource in this namespace. Another value
+# would create the Secrets and SCC grants in one project and the application in
+# another, so refuse it before anything (teardown included) is touched.
 NAMESPACE="${NAMESPACE:-testlookup}"
+[ "$NAMESPACE" = "testlookup" ] \
+  || error "NAMESPACE must be testlookup, got '$NAMESPACE': k8s/overlays/openshift-artifactory deploys to that project only. Nothing was changed."
 ARTIFACTORY_PULL_REGISTRY="${ARTIFACTORY_PULL_REGISTRY:-${ARTIFACTORY_REGISTRY:-}}"
 ARTIFACTORY_EMAIL="${ARTIFACTORY_EMAIL:-noreply@example.com}"
 GRANT_ANYUID="${GRANT_ANYUID:-true}"
@@ -128,11 +135,12 @@ MONGO_AUTH_JUST_ENABLED=false
 STORAGE_CLASS="${STORAGE_CLASS:-}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 # No default password, ever: when ADMIN_PASSWORD is unset, Step 13 generates a
-# random one (same recipe as the other secrets) and the final summary prints it
-# ONCE — and only if that run actually created the admin.
+# random one (same recipe as the other secrets) and, if that run created the
+# admin, stores it in the Secret testlookup-initial-admin. It is never printed.
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 ADMIN_PASSWORD_GENERATED=false
 ADMIN_CREATED=false
+DEPLOY_DEGRADED=false
 ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.com}"
 ADMIN_FULL_NAME="${ADMIN_FULL_NAME:-TestLookup Admin}"
 # The catalogue supplies stable component names; a release manifest supplied
@@ -155,7 +163,7 @@ if command -v oc >/dev/null 2>&1; then
   KCLI="oc"
 elif command -v kubectl >/dev/null 2>&1; then
   KCLI="kubectl"
-  warn "oc not found — falling back to kubectl. Route TLS injection + anyuid SCC need oc; those steps will be skipped/warned."
+  warn "oc not found — falling back to kubectl. The SCC grants need oc; Step 5 prints them to run by hand."
 else
   error "Neither oc nor kubectl found on PATH."
 fi
@@ -313,6 +321,51 @@ ensure_mongo_credentials() {
   log "MongoDB root credentials added to testlookup-secrets (also in $CREDS_FILE)."
 }
 
+# New random passwords cannot open data volumes that were initialised with the
+# old ones: PostgreSQL and MongoDB read theirs only on an empty volume. Without
+# the Secret but with those volumes, stop before a Secret is created.
+refuse_new_secrets_over_existing_data() {
+  local volumes
+  volumes="$("$KCLI" -n "$NAMESPACE" get pvc postgres-data mongo-data --ignore-not-found -o name)" \
+    || error "Could not check for existing data volumes, so no new secrets were generated."
+  [ -z "$volumes" ] \
+    || error "Secret testlookup-secrets is missing, but its data volumes exist ($(printf '%s' "$volumes" | tr '\n' ' ')). New passwords would not open them. Restore the Secret from a backup (the data-store passwords of the last install are in $CREDS_FILE), or delete the data with --teardown-all. Nothing was changed in the databases."
+}
+
+# Rendered manifests on stdin, without the objects a teardown keeps: deleting
+# the Namespace or a PersistentVolumeClaim deletes the data.
+without_kept_objects() {
+  awk '
+    function flush() {
+      if (doc != "" && kind != "Namespace" && kind != "PersistentVolumeClaim") printf "---\n%s", doc
+      doc = ""; kind = ""
+    }
+    /^---[[:space:]]*$/ { flush(); next }
+    /^kind:/ { kind = $2 }
+    { doc = doc $0 "\n" }
+    END { flush() }'
+}
+
+# delete_application OVERLAY_DIR: delete what the overlay renders, except the above.
+delete_application() {
+  local rendered doomed
+  rendered="$("$KCLI" kustomize "$1")" || return 1
+  doomed="$(printf '%s\n' "$rendered" | without_kept_objects)" || return 1
+  [ -n "$doomed" ] || return 1
+  printf '%s\n' "$doomed" | "$KCLI" delete --ignore-not-found -f -
+}
+
+# The newest build-* tag present in all three lists (one tag per line each).
+# `comm` needs ASCENDING input; the fixed-width tags sort by date. `sed`, not
+# `head`, which would stop reading early and fail the pipe under pipefail.
+newest_common_tag() {
+  local common
+  common="$(comm -12 <(printf '%s\n' "$1" | sort -u) \
+    <(comm -12 <(printf '%s\n' "$2" | sort -u) <(printf '%s\n' "$3" | sort -u)))"
+  [ -n "$common" ] || return 0
+  printf '%s\n' "$common" | sort -r | sed -n '1p'
+}
+
 # Security context constraints. `anyuid` (any UID, root included) goes to ONE
 # ServiceAccount, used only by the stock data-store images and Ollama. The
 # application's own pods state a fixed non-zero UID, which `nonroot-v2` admits
@@ -342,6 +395,9 @@ grant_sccs() {
 # <<< secret helpers
 
 # ── Teardown ────────────────────────────────────────────────────────────────
+if [ "$DRY_RUN" = true ] && { [ "$TEARDOWN" = true ] || [ "$TEARDOWN_ALL" = true ]; }; then
+  error "--dry-run cannot be combined with a teardown flag. Nothing was deleted."
+fi
 if [ "$TEARDOWN_ALL" = true ]; then
   header "TEARDOWN (DESTRUCTIVE) — delete namespace $NAMESPACE + all data"
   read -rp "Type 'yes' to confirm: " c; [ "$c" = "yes" ] || { echo "Aborted."; exit 0; }
@@ -349,9 +405,10 @@ if [ "$TEARDOWN_ALL" = true ]; then
   log "Namespace deleted."; exit 0
 fi
 if [ "$TEARDOWN" = true ]; then
-  header "TEARDOWN — delete application (PVCs preserved)"
-  "$KCLI" delete -k "$OVERLAY_DIR" --ignore-not-found || true
-  log "Application deleted. PVCs/data preserved."; exit 0
+  header "TEARDOWN — delete application (namespace, PVCs and Secrets kept)"
+  delete_application "$OVERLAY_DIR" \
+    || error "Teardown did not complete: see the message above. The namespace and the PVCs were not touched; run it again once the cause is fixed."
+  log "Application deleted. Kept: namespace $NAMESPACE, every PersistentVolumeClaim, the Secrets and the SCC grants."; exit 0
 fi
 
 # ── Validate required config ────────────────────────────────────────────────
@@ -419,6 +476,19 @@ elif [ "$SKIP_MIRROR" = false ]; then
   error "A release mirror requires RELEASE_MANIFEST and RELEASE_PROVENANCE_BUNDLE. For a deliberate non-release local build, pre-seed infrastructure images and pass --skip-mirror."
 fi
 
+# A custom certificate needs both files; found out here, before anything changes.
+# Kept as full paths: a local build moves to the repository root later on.
+if [ -n "${ROUTE_TLS_CERT:-}${ROUTE_TLS_KEY:-}" ]; then
+  for name in ROUTE_TLS_CERT ROUTE_TLS_KEY ${ROUTE_TLS_CACERT:+ROUTE_TLS_CACERT}; do
+    [ -f "${!name:-}" ] || error "$name must name a PEM file (it is \"${!name:-}\")."
+    case "${!name}" in
+      /*|[A-Za-z]:*) ;;
+      *) printf -v "$name" '%s' "$PWD/${!name}" ;;
+    esac
+  done
+  command -v python3 >/dev/null 2>&1 || error "python3 is required to put a custom certificate on the Routes."
+fi
+
 # Resolve route hosts: explicit values win, else derive from APPS_DOMAIN.
 if [ -z "${ROUTE_HOST_FRONTEND:-}" ] || [ -z "${ROUTE_HOST_API:-}" ] || [ -z "${ROUTE_HOST_MCP:-}" ]; then
   [ -n "${APPS_DOMAIN:-}" ] || error "Set APPS_DOMAIN, or all three of ROUTE_HOST_FRONTEND/API/MCP."
@@ -432,13 +502,15 @@ header "Step 0 — Preflight"
 if [ "$VERIFIED_RELEASE" = true ]; then
   command -v skopeo >/dev/null 2>&1 || error "skopeo is required for digest-preserving release copies."
   command -v kustomize >/dev/null 2>&1 || error "kustomize is required to render verified destination digests."
-else
+elif [ "$DRY_RUN" = false ]; then
   command -v docker >/dev/null 2>&1 || error "docker is required for a non-release local build."
   command -v curl   >/dev/null 2>&1 || error "curl is required for a non-release local build."
   docker info >/dev/null 2>&1 || error "Docker daemon not reachable. Start Docker first."
 fi
-"$KCLI" whoami >/dev/null 2>&1 || "$KCLI" get nodes >/dev/null 2>&1 || error "Not logged in to a cluster. Run 'oc login ...' first."
-log "Cluster reachable as: $("$KCLI" whoami 2>/dev/null || echo 'unknown')"
+if [ "$DRY_RUN" = false ]; then
+  "$KCLI" whoami >/dev/null 2>&1 || "$KCLI" get nodes >/dev/null 2>&1 || error "Not logged in to a cluster. Run 'oc login ...' first."
+  log "Cluster reachable as: $("$KCLI" whoami 2>/dev/null || echo 'unknown')"
+fi
 log "Push registry:  $ARTIFACTORY_REGISTRY"
 log "Pull registry:  $ARTIFACTORY_PULL_REGISTRY"
 log "Routes (HTTPS): https://$ROUTE_HOST_FRONTEND  |  https://$ROUTE_HOST_API  |  https://$ROUTE_HOST_MCP/mcp"
@@ -446,7 +518,9 @@ log "Routes (HTTPS): https://$ROUTE_HOST_FRONTEND  |  https://$ROUTE_HOST_API  |
 # ── Registry login ──────────────────────────────────────────────────────────
 ARTIFACTORY_HOST="${ARTIFACTORY_REGISTRY%%/*}"   # strip repo path → host[:port]
 ARTIFACTORY_PULL_HOST="${ARTIFACTORY_PULL_REGISTRY%%/*}"
-if [ -n "${ARTIFACTORY_USERNAME:-}" ] && [ -n "${ARTIFACTORY_PASSWORD:-}" ]; then
+if [ "$DRY_RUN" = true ] && { [ "$VERIFIED_RELEASE" = false ] || [ "$SKIP_MIRROR" = false ]; }; then
+  log "Dry run: no registry login (nothing is pushed or copied)."
+elif [ -n "${ARTIFACTORY_USERNAME:-}" ] && [ -n "${ARTIFACTORY_PASSWORD:-}" ]; then
   if [ "$VERIFIED_RELEASE" = true ]; then
     log "skopeo login $ARTIFACTORY_HOST ..."
     printf '%s\n' "$ARTIFACTORY_PASSWORD" \
@@ -484,10 +558,8 @@ elif [ "$SKIP_BUILD" = true ]; then
     log "Reusing APP_TAG from config: $APP_TAG"
   else
     log "--skip-build: resolving newest common build-* tag from Artifactory..."
-    APP_TAG="$(comm -12 \
-      <(_artifactory_tags testlookup/backend  | sort -ru) \
-      <(comm -12 <(_artifactory_tags testlookup/frontend | sort -ru) \
-                 <(_artifactory_tags testlookup/mcp      | sort -ru)) | head -n1)"
+    APP_TAG="$(newest_common_tag "$(_artifactory_tags testlookup/backend)" \
+      "$(_artifactory_tags testlookup/frontend)" "$(_artifactory_tags testlookup/mcp)")"
     [ -n "$APP_TAG" ] || error "No common build-* tag found for all 3 app images. Set APP_TAG in config or run without --skip-build."
     log "Resolved APP_TAG=$APP_TAG"
   fi
@@ -499,6 +571,8 @@ fi
 if [ "$VERIFIED_RELEASE" = true ]; then
   header "Step 1 — Use signed application images"
   log "Local application builds are disabled for an authenticated release."
+elif [ "$DRY_RUN" = true ]; then
+  log "Dry run: not building or pushing the app images; rendering with tag $APP_TAG."
 elif [ "$SKIP_BUILD" = false ]; then
   header "Step 1 — Build app images ($APP_TAG)"
   cd "$REPO_ROOT"
@@ -542,7 +616,9 @@ else
 fi
 
 # ── Step 2 — Copy and verify the complete signed image set ──────────────────
-if [ "$VERIFIED_RELEASE" = true ]; then
+if [ "$DRY_RUN" = true ] && [ "$SKIP_MIRROR" = false ]; then
+  log "Dry run: the signed release indexes are not copied, so their destination digests are not checked."
+elif [ "$VERIFIED_RELEASE" = true ]; then
   if [ "$SKIP_MIRROR" = false ]; then
     header "Step 2 — Mirror signed release indexes into Artifactory"
     warn "Copying signed release digests — the BUILD host needs upstream registry access."
@@ -569,8 +645,11 @@ else
 fi
 
 # ── Step 3 — Project / namespace ────────────────────────────────────────────
+# Steps 3 to 6 change the cluster; a dry run skips each of them.
 header "Step 3 — Namespace"
-if "$KCLI" get namespace "$NAMESPACE" >/dev/null 2>&1; then
+if [ "$DRY_RUN" = true ]; then
+  log "Dry run: namespace not created."
+elif "$KCLI" get namespace "$NAMESPACE" >/dev/null 2>&1; then
   log "Namespace $NAMESPACE exists."
 else
   if [ "$KCLI" = "oc" ]; then oc new-project "$NAMESPACE" >/dev/null; else "$KCLI" create namespace "$NAMESPACE"; fi
@@ -579,7 +658,9 @@ fi
 
 # ── Step 4 — Image pull secret (cluster auths to Artifactory) ───────────────
 header "Step 4 — Artifactory image-pull secret"
-if [ -n "${ARTIFACTORY_USERNAME:-}" ] && [ -n "${ARTIFACTORY_PASSWORD:-}" ]; then
+if [ "$DRY_RUN" = true ]; then
+  log "Dry run: pull secret not created."
+elif [ -n "${ARTIFACTORY_USERNAME:-}" ] && [ -n "${ARTIFACTORY_PASSWORD:-}" ]; then
   "$KCLI" -n "$NAMESPACE" delete secret "$PULL_SECRET_NAME" --ignore-not-found >/dev/null 2>&1 || true
   create_secret "$PULL_SECRET_NAME" kubernetes.io/dockerconfigjson .dockerconfigjson \
     "$(dockerconfig_json "$ARTIFACTORY_PULL_HOST" "$ARTIFACTORY_USERNAME" "$ARTIFACTORY_PASSWORD" "$ARTIFACTORY_EMAIL")"
@@ -597,7 +678,9 @@ fi
 
 # ── Step 5 — SCCs: anyuid for the data stores' account, nonroot-v2 for the app ─
 header "Step 5 — Security context constraints"
-if [ "$KCLI" = "oc" ]; then
+if [ "$DRY_RUN" = true ]; then
+  log "Dry run: no SCC granted."
+elif [ "$KCLI" = "oc" ]; then
   grant_sccs
   # An install made by an older version of this script gave anyuid to the
   # `default` ServiceAccount, where every pod without an account of its own
@@ -616,11 +699,17 @@ fi
 
 # ── Step 6 — App secrets (random, generated once) ───────────────────────────
 header "Step 6 — Application secrets"
-LEGACY_MCP_USER=$("$KCLI" -n "$NAMESPACE" get secret testlookup-secrets \
-  -o jsonpath='{.data.MCP_USERNAME}' 2>/dev/null | base64 -d 2>/dev/null || echo "")
-if "$KCLI" -n "$NAMESPACE" get secret testlookup-secrets >/dev/null 2>&1; then
+LEGACY_MCP_USER=""
+if [ "$DRY_RUN" = false ]; then
+  LEGACY_MCP_USER=$("$KCLI" -n "$NAMESPACE" get secret testlookup-secrets \
+    -o jsonpath='{.data.MCP_USERNAME}' 2>/dev/null | base64 -d 2>/dev/null || echo "")
+fi
+if [ "$DRY_RUN" = true ]; then
+  log "Dry run: no secret generated or changed."
+elif "$KCLI" -n "$NAMESPACE" get secret testlookup-secrets >/dev/null 2>&1; then
   log "Secret testlookup-secrets already exists — keeping it."
 else
+  refuse_new_secrets_over_existing_data
   APP_SECRET=$(openssl rand -hex 32)
   JWT_SECRET=$(openssl rand -hex 32)
   PG_PASSWORD=$(openssl rand -base64 16 | tr -d '=/+' | head -c 24)
@@ -681,8 +770,8 @@ fi
 
 # ── Step 7 — Resolve storage class ──────────────────────────────────────────
 if [ -z "$STORAGE_CLASS" ]; then
-  STORAGE_CLASS="$("$KCLI" get storageclass -o jsonpath='{range .items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")]}{.metadata.name}{"\n"}{end}' 2>/dev/null | head -n1)"
-  [ -n "$STORAGE_CLASS" ] || error "No default StorageClass found and STORAGE_CLASS not set. Set STORAGE_CLASS in $CONFIG_FILE."
+  STORAGE_CLASS="$("$KCLI" get storageclass -o jsonpath='{range .items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")]}{.metadata.name}{"\n"}{end}' 2>/dev/null | sed -n '1p' || true)"
+  [ -n "$STORAGE_CLASS" ] || error "No default StorageClass found (or not logged in to the cluster) and STORAGE_CLASS not set. Set STORAGE_CLASS in $CONFIG_FILE."
   log "Auto-detected default StorageClass: $STORAGE_CLASS"
 else
   log "Using StorageClass: $STORAGE_CLASS"
@@ -812,22 +901,19 @@ if [ "$MONGO_AUTH_JUST_ENABLED" = true ] && [ "$HAD_BACKEND" -eq 1 ]; then
     || warn "testlookup-mongo not ready yet."
   for app in backend worker-critical worker-ingestion worker-ai worker-default worker-children beat; do
     "$KCLI" -n "$NAMESPACE" rollout restart "deployment/testlookup-$app" \
-      || warn "Could not restart testlookup-$app — restart it by hand so it reads the new MONGO_URI."
+      || { DEPLOY_DEGRADED=true; warn "Could not restart testlookup-$app — restart it by hand so it reads the new MONGO_URI."; }
   done
 fi
 
 # ── Step 10 — Custom Route TLS cert (optional) ──────────────────────────────
 if [ -n "${ROUTE_TLS_CERT:-}" ] && [ -n "${ROUTE_TLS_KEY:-}" ]; then
   header "Step 10 — Inject custom TLS cert into Routes"
-  if [ "$KCLI" = "oc" ]; then
-    [ -f "$ROUTE_TLS_CERT" ] || error "ROUTE_TLS_CERT not found: $ROUTE_TLS_CERT"
-    [ -f "$ROUTE_TLS_KEY" ]  || error "ROUTE_TLS_KEY not found: $ROUTE_TLS_KEY"
-    # Build a JSON merge patch with python so multiline PEM is escaped safely.
-    # The patch holds the private key, so it goes into an owner-only temporary
-    # file passed with --patch-file, never into an argument.
-    ROUTE_PATCH_FILE="$(umask 077; mktemp)"
-    CERT="$ROUTE_TLS_CERT" KEY="$ROUTE_TLS_KEY" CA="${ROUTE_TLS_CACERT:-}" python3 - > "$ROUTE_PATCH_FILE" <<'PY' \
-      || { rm -f "$ROUTE_PATCH_FILE"; error "Could not build the Route TLS patch (python3 is required for a custom certificate)."; }
+  # Build a JSON merge patch with python so multiline PEM is escaped safely.
+  # The patch holds the private key, so it goes into an owner-only temporary
+  # file passed with --patch-file, never into an argument.
+  ROUTE_PATCH_FILE="$(umask 077; mktemp)"
+  CERT="$ROUTE_TLS_CERT" KEY="$ROUTE_TLS_KEY" CA="${ROUTE_TLS_CACERT:-}" python3 - > "$ROUTE_PATCH_FILE" <<'PY' \
+    || { rm -f "$ROUTE_PATCH_FILE"; error "Could not build the Route TLS patch from the certificate files."; }
 import json, os
 tls = {"termination": "edge", "insecureEdgeTerminationPolicy": "Redirect",
        "certificate": open(os.environ["CERT"]).read(),
@@ -837,27 +923,35 @@ if ca:
     tls["caCertificate"] = open(ca).read()
 print(json.dumps({"spec": {"tls": tls}}))
 PY
-    # Every Route of the app, so a new path-scoped API Route is never missed.
-    for r in $(oc -n "$NAMESPACE" get route -l app.kubernetes.io/name=testlookup -o name); do
-      oc -n "$NAMESPACE" patch route "$r" --type=merge --patch-file "$ROUTE_PATCH_FILE" \
-        && log "Patched cert into route/$r" || warn "Failed to patch cert into route/$r"
-    done
-    rm -f "$ROUTE_PATCH_FILE"
-  else
-    warn "Custom Route TLS requires oc. Skipping cert injection."
-  fi
+  # Every Route of the app, so a new path-scoped API Route is never missed.
+  # `-o name` prints the type with the name (route.route.openshift.io/...),
+  # so the patch takes that one argument. An unpatched Route would serve the
+  # router's default certificate, so a failure stops the deploy.
+  ROUTES="$("$KCLI" -n "$NAMESPACE" get route -l app.kubernetes.io/name=testlookup -o name || true)"
+  ROUTES_FAILED=""
+  for r in $ROUTES; do
+    if "$KCLI" -n "$NAMESPACE" patch "$r" --type=merge --patch-file "$ROUTE_PATCH_FILE"; then
+      log "Patched cert into $r"
+    else
+      ROUTES_FAILED="$ROUTES_FAILED $r"
+    fi
+  done
+  rm -f "$ROUTE_PATCH_FILE"
+  [ -n "$ROUTES" ] || error "Found no TestLookup Route to put the custom certificate on."
+  [ -z "$ROUTES_FAILED" ] || error "The custom certificate is not on:$ROUTES_FAILED. These Routes serve another certificate; fix the cause and run again."
 else
   log "Using the OpenShift router's default wildcard cert for HTTPS (no custom cert configured)."
 fi
 
 # ── Step 11 — Wait for rollout ──────────────────────────────────────────────
-header "Step 11 — Wait for infra + backend"
-for app in postgres mongo redis minio chromadb; do
-  "$KCLI" -n "$NAMESPACE" rollout status deploy/testlookup-$app --timeout=180s \
-    || warn "testlookup-$app not ready yet."
+header "Step 11 — Wait for every Deployment"
+# A Deployment that is not ready is remembered: the run then ends DEGRADED with
+# a non-zero exit instead of a success banner.
+for app in postgres mongo redis minio chromadb ollama backend frontend \
+           worker-critical worker-ingestion worker-ai worker-default worker-children beat; do
+  "$KCLI" -n "$NAMESPACE" rollout status "deploy/testlookup-$app" --timeout=300s \
+    || { DEPLOY_DEGRADED=true; warn "testlookup-$app is not ready. Check: $KCLI -n $NAMESPACE describe deploy/testlookup-$app"; }
 done
-"$KCLI" -n "$NAMESPACE" rollout status deploy/testlookup-backend --timeout=300s \
-  || warn "Backend not ready after the migration Job completed. Check logs."
 "$KCLI" -n "$NAMESPACE" rollout status deploy/testlookup-mcp --timeout=300s \
   || error "MCP replacement not ready; legacy credentials were retained."
 
@@ -906,23 +1000,25 @@ BACKEND_POD="$("$KCLI" -n "$NAMESPACE" get pod -l app=testlookup-backend --field
 if [ -n "$BACKEND_POD" ]; then
   "$KCLI" -n "$NAMESPACE" exec "$BACKEND_POD" -- sh -c "python /app/scripts/s3_setup.py" \
     && log "S3 buckets ready." \
-    || warn "Bucket setup failed — fix the cause, then re-run: $S3_SETUP_HINT"
+    || { DEPLOY_DEGRADED=true; warn "Bucket setup failed — fix the cause, then re-run: $S3_SETUP_HINT"; }
 else
+  DEPLOY_DEGRADED=true
   warn "No running backend pod yet — create the buckets later with: $S3_SETUP_HINT"
 fi
 
 # ── Step 13 — Admin user ────────────────────────────────────────────────────
+ADMIN_EXISTS=false
 if [ "$SKIP_ADMIN" = false ]; then
   header "Step 13 — Initial admin user"
   if [ -z "$ADMIN_PASSWORD" ]; then
     ADMIN_PASSWORD="$(openssl rand -base64 18 | tr -d '=/+' | head -c 20)"
     ADMIN_PASSWORD_GENERATED=true
   fi
-  BACKEND_POD="$("$KCLI" -n "$NAMESPACE" get pod -l app=testlookup-backend -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")"
+  BACKEND_POD="$("$KCLI" -n "$NAMESPACE" get pod -l app=testlookup-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")"
   if [ -n "$BACKEND_POD" ]; then
     # The image's create_admin.py is idempotent (an existing admin is left
-    # untouched). Its output is filtered so the password is shown once, in the
-    # summary below. ADMIN_PASSWORD_GENERATED makes a generated password
+    # untouched). Its output is filtered so a password is never shown;
+    # the summary below says where it is. ADMIN_PASSWORD_GENERATED makes a generated password
     # one the admin must change at first sign-in. The password is piped to the
     # pod and read there from stdin: an env argument would show it in this
     # host's process list.
@@ -948,14 +1044,17 @@ if [ "$SKIP_ADMIN" = false ]; then
             || warn "Could not store the generated admin password in Secret testlookup-initial-admin."
         fi
       else
+        ADMIN_EXISTS=true
         log "Admin user already exists ($ADMIN_USERNAME) — its password was NOT changed."
       fi
     else
       printf '%s\n' "$ADMIN_OUT" | grep -iv 'password:' || true
+      DEPLOY_DEGRADED=true
       warn "create_admin.py failed — run it manually once the backend is healthy:"
       warn "  $KCLI -n $NAMESPACE exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
     fi
   else
+    DEPLOY_DEGRADED=true
     warn "Backend pod not found — create the admin user later: $KCLI -n $NAMESPACE exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
   fi
 fi
@@ -975,8 +1074,14 @@ if [ "$PULL_OLLAMA_MODELS" = "true" ]; then
 fi
 
 # ── Summary ─────────────────────────────────────────────────────────────────
-header "Deployment Complete"
-echo -e "${GREEN}TestLookup deployed to OpenShift namespace '$NAMESPACE' (images from $ARTIFACTORY_PULL_REGISTRY).${NC}"
+if [ "$DEPLOY_DEGRADED" = true ]; then
+  header "Deployment DEGRADED"
+  echo -e "${RED}The manifests were applied, but the install is NOT in the expected state.${NC}"
+  echo -e "${RED}See the [!] warnings above. Previous pods may still be serving traffic.${NC}"
+else
+  header "Deployment Complete"
+  echo -e "${GREEN}TestLookup deployed to OpenShift namespace '$NAMESPACE' (images from $ARTIFACTORY_PULL_REGISTRY).${NC}"
+fi
 echo ""
 echo "  Dashboard:  https://${ROUTE_HOST_FRONTEND}"
 echo "  API:        https://${ROUTE_HOST_API}/api-docs"
@@ -991,8 +1096,12 @@ elif [ "$ADMIN_CREATED" = true ] && [ "$ADMIN_PASSWORD_GENERATED" = true ]; then
   echo -e "  ${YELLOW}The generated password could not be stored and is not printed. Set a new one with scripts/getUser.py.${NC}"
 elif [ "$ADMIN_CREATED" = true ]; then
   echo "  Admin:      ${ADMIN_USERNAME} (password: the ADMIN_PASSWORD you supplied)"
-else
+elif [ "$ADMIN_EXISTS" = true ]; then
   echo "  Admin:      ${ADMIN_USERNAME} (unchanged; reset a lost password with scripts/getUser.py)"
+elif [ "$SKIP_ADMIN" = true ]; then
+  echo "  Admin:      not created (--skip-admin)"
+else
+  echo "  Admin:      NOT created; see the warning above"
 fi
 echo ""
 echo "  Routes:   $KCLI -n $NAMESPACE get route"
@@ -1000,3 +1109,5 @@ echo "  Pods:     $KCLI -n $NAMESPACE get pods"
 echo "  Re-deploy after a code change:"
 echo "    $0            # fresh build tag, mirror skip-able with --skip-mirror"
 echo ""
+# A caller must not read a degraded run as a success.
+[ "$DEPLOY_DEGRADED" = false ] || exit 1

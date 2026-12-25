@@ -42,6 +42,8 @@ patches:
           alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds=120
       spec:
         ingressClassName: alb
+        # The ALB uses the ACM certificate above, not cert-manager's Secret.
+        tls: null
     target:
       kind: Ingress
       name: testlookup-ingress

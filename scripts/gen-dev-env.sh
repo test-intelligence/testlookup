@@ -23,9 +23,11 @@ set -euo pipefail
 
 if [[ -n "${TL_PYTHON_BIN:-}" ]]; then
   PYTHON_CMD=("$TL_PYTHON_BIN")
-elif command -v python3 >/dev/null 2>&1; then
+# Run them, not just look them up: Windows puts a python3 on PATH that only
+# opens the Microsoft Store.
+elif python3 -c "" >/dev/null 2>&1; then
   PYTHON_CMD=(python3)
-elif command -v python >/dev/null 2>&1; then
+elif python -c "" >/dev/null 2>&1; then
   PYTHON_CMD=(python)
 elif command -v python.exe >/dev/null 2>&1; then
   PYTHON_CMD=(python.exe)

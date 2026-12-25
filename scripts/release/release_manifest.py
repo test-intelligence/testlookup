@@ -460,6 +460,9 @@ def main(argv: list[str] | None = None) -> int:
                 if args.destination_prefix
                 else {component: entry["source_ref"] for component, entry in manifest["images"].items()}
             )
+            # Shell scripts read these lines. Windows would end them in "\r\n",
+            # and Bash would keep the "\r" as the last character of a digest.
+            sys.stdout.reconfigure(newline="\n")
             for component in selected:
                 if component in manifest["images"]:
                     print(f"{component}\t{refs_by_component[component]}")

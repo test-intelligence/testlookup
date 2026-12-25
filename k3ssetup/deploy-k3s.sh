@@ -28,14 +28,19 @@
 #
 # Flags:
 #   --skip-registry  Skip registry deployment (already running)
-#   --skip-build     Skip Docker image builds (images already pushed)
+#   --skip-build     Skip Docker image builds and deploy the newest build all
+#                    three images have. Needs the record its build wrote, or
+#                    trusted digests (see the switches below)
 #   --skip-models    Skip Ollama model pull (already downloaded)
 #   --skip-dns       Skip DNS/hosts file reminder
+#   --skip-mirror-check  Deploy even when a node has no registries.yaml mirror
+#                    for the registry (its pods will usually not pull)
 #   --skip-registry-prune  Keep every old TestLookup image in the registry
 #   --keep-builds=N  After a successful deploy, keep the newest N builds of each
 #                    TestLookup image in the registry (default 3); older ones
 #                    are pruned by k3ssetup/prune-registry.sh
-#   --teardown       Delete the entire deployment (keeps PVCs)
+#   --teardown       Delete the application. Keeps the namespace, every
+#                    PersistentVolumeClaim, the Secrets and the registry
 #   --teardown-all   Delete namespace + all data (DESTRUCTIVE)
 #
 # First install: the script generates every secret (database, object store,
@@ -63,6 +68,9 @@
 #                                  sha256 digests (from a build you trust)
 #   K3S_TRUST_REGISTRY_DIGESTS=true  with --skip-build and no build record:
 #                                  deploy what the registry says the tag is
+#   KUBECTL_INSECURE_SKIP_TLS_VERIFY=true  do not verify the Kubernetes API
+#                                  certificate, in this script and the ones it
+#                                  calls (a cluster with a private CA only)
 # ============================================================
 
 set -euo pipefail
@@ -318,6 +326,12 @@ write_build_record() {
   mv "$tmp" "$dir/${tag}.digests"
 }
 
+# recorded_revision DIR TAG: the commit a build record names ("" when unknown).
+recorded_revision() {
+  [ -f "$1/${2}.digests" ] || return 0
+  sed -n 's/^revision=//p' "$1/${2}.digests" | sed -n '1p' | tr -d '\r'
+}
+
 # reused_image_digest DIR TAG IMAGE OPERATOR_DIGEST REGISTRY: the digest a
 # --skip-build deploys for IMAGE (backend|frontend|mcp). Fails, with the
 # reason on stderr, rather than fall back to the registry's word.
@@ -411,11 +425,26 @@ wait_for_deployment_image() {
   done
 }
 
+# ingress_json INGRESS_IP HOST PATH: the JSON object the site answers with.
+# Anything else fails: a site that redirects HTTP answers 308 with a text body,
+# which `curl -f` accepts. With K3S_PUBLIC_SCHEME=https, HTTPS on Traefik is
+# asked first, then HTTP, for a site whose TLS proxy stands in front of Traefik.
+# -k: this asks which build answers at an address read from the cluster. The
+# certificate may come from a private CA, and nothing secret is sent.
+ingress_json() {
+  local ip=$1 host=$2 path=$3 body
+  if [ "${K3S_PUBLIC_SCHEME:-http}" = "https" ]; then
+    body=$(curl -kfsS --max-time 10 --resolve "${host}:443:${ip}" "https://${host}${path}" 2>/dev/null) || body=""
+    case "$body" in '{'*) printf '%s\n' "$body"; return 0 ;; esac
+  fi
+  body=$(curl -fsS --max-time 10 -H "Host: ${host}" "http://${ip}${path}") || return 1
+  case "$body" in '{'*) printf '%s\n' "$body" ;; *) return 1 ;; esac
+}
+
 verify_serving_revision() {
   local ingress_ip=$1 expected_revision=$2 host=${3:-${K3S_HOST:-testlookup.localhost}}
   local payload revision
-  payload=$(curl -fsS --max-time 10 -H "Host: ${host}" \
-    "http://${ingress_ip}/health/version") || return 1
+  payload=$(ingress_json "$ingress_ip" "$host" /health/version) || return 1
   revision=$(printf '%s\n' "$payload" \
     | sed -n 's/.*"revision"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
   [ "$revision" = "$expected_revision" ]
@@ -589,7 +618,7 @@ unpinned_app_images() {
 MONGO_ROOT_USER_DEFAULT="testlookup_root"
 MONGO_IN_CLUSTER_URI="mongodb://testlookup-mongo:27017"
 # mongosh scripts. The user name and password reach them through the
-# environment of the mongosh process (never its command line), and neither
+# environment of the mongosh process (never a command line), and neither
 # script contains a slash, so Git Bash does not rewrite the argument.
 MONGO_AUTH_PING_JS='const adminDb = db.getSiblingDB("admin"); adminDb.auth(process.env.TL_MONGO_USER, process.env.TL_MONGO_PW); if (adminDb.runCommand({ ping: 1 }).ok !== 1) { quit(1); }'
 MONGO_ENSURE_USER_JS='const adminDb = db.getSiblingDB("admin"); const tlUser = process.env.TL_MONGO_USER; const tlPwd = process.env.TL_MONGO_PW; const tlRoles = [{ role: "root", db: "admin" }]; let tlExisting = null; try { tlExisting = adminDb.getUser(tlUser); } catch (e) { tlExisting = null; } if (tlExisting) { adminDb.updateUser(tlUser, { pwd: tlPwd, roles: tlRoles }); } else { adminDb.createUser({ user: tlUser, pwd: tlPwd, roles: tlRoles }); }'
@@ -732,10 +761,13 @@ live_pod() {
 }
 
 # Run one of the mongosh scripts above in the MongoDB pod, with the root user
-# name and password of the Secret in the environment of mongosh.
+# name and password of the Secret in the environment of mongosh. The password
+# is piped to the pod and read there from stdin: an `env` argument would show it
+# in this host's process list.
 mongo_run_js() {
-  kubectl -n "$NAMESPACE" exec "$1" -c mongo -- \
-    env TL_MONGO_USER="$MONGO_ROOT_USER" TL_MONGO_PW="$MONGO_ROOT_PW" \
+  printf '%s\n' "$MONGO_ROOT_PW" | kubectl -n "$NAMESPACE" exec -i "$1" -c mongo -- \
+    env TL_MONGO_USER="$MONGO_ROOT_USER" \
+    sh -c 'IFS= read -r TL_MONGO_PW && export TL_MONGO_PW && exec "$@"' read-mongo-password \
     mongosh --quiet --norc --eval "$2"
 }
 
@@ -808,6 +840,56 @@ prepare_mongo_authentication() {
   esac
 }
 
+# ── Converge the Postgres role password to the secret ──────
+# Step 4 regenerates every credential whenever testlookup-secrets is absent,
+# but Postgres keeps a persistent PVC and the role password it was FIRST
+# initialised with. POSTGRES_PASSWORD in the secret then describes a password
+# the database does not have, and every new backend/worker pod dies with
+#   asyncpg.exceptions.InvalidPasswordError: password authentication failed
+# while the previous ReplicaSet keeps serving — so the deploy looks fine.
+# Observed on 2026-08-15: backend CrashLoopBackOff x7, 30 worker failures.
+#
+# The secret is the source of truth, so make the database agree with it. This
+# is idempotent: ALTER USER to the value it already has is a no-op.
+#
+# NB: pg_hba in this image is `trust` for local/127.0.0.1 and scram-sha-256
+# only for remote hosts, so a psql check from inside the pod accepts ANY
+# password and proves nothing. Do not "verify" the credential that way.
+#
+# It runs BEFORE the migration Job, which signs in with the Secret's password.
+converge_postgres_password() {
+  local pod dump password role
+  pod=$(live_pod app=testlookup-postgres)
+  if [ -z "$pod" ]; then
+    warn "No running Postgres pod: its role password was not compared with the Secret."
+    return 0
+  fi
+  dump=$(read_app_secret) || { warn "Cannot read Secret testlookup-secrets."; return 1; }
+  password=$(app_secret_value "$dump" POSTGRES_PASSWORD)
+  role=$(app_secret_value "$dump" DATABASE_URL | sed -E 's|.*://([^:]+):.*|\1|')
+  [ -n "$password" ] && [ -n "$role" ] || return 0
+  case "$password" in
+    *[!A-Za-z0-9]*)
+      warn "POSTGRES_PASSWORD contains characters needing SQL quoting — skipping"
+      warn "role convergence. If the migration or backend pods report"
+      warn "InvalidPasswordError, run ALTER USER by hand."
+      return 0 ;;
+  esac
+  log "Converging Postgres role '$role' password to the secret..."
+  # The password is piped, as in mongo_run_js, and psql reads the statement from
+  # its input too: an argument would show it to every process in the pod.
+  if printf '%s\n' "$password" | kubectl -n "$NAMESPACE" exec -i "$pod" -- \
+       env ROLE="$role" sh -c \
+       'IFS= read -r NEWPW && printf "ALTER USER \"%s\" WITH PASSWORD '"'"'%s'"'"';\n" "$ROLE" "$NEWPW" | psql -v ON_ERROR_STOP=1 -U "$ROLE" -d "${POSTGRES_DB:-testlookup}"' \
+       >/dev/null 2>&1; then
+    log "Postgres role password matches the secret."
+  else
+    warn "Could not converge the Postgres role password. The migration or new backend"
+    warn "pods may fail with InvalidPasswordError."
+    return 1
+  fi
+}
+
 # After the rollout: both stores must refuse a client without the password and
 # accept the one in the Secret. Returns non-zero (the deploy ends DEGRADED)
 # when either does not.
@@ -855,6 +937,30 @@ verify_datastore_authentication() {
     fi
   fi
   return "$failed"
+}
+
+# ── Teardown helpers ────────────────────────────────────────
+# Rendered manifests on stdin, without the objects a teardown keeps: deleting
+# the Namespace or a PersistentVolumeClaim deletes the data.
+without_kept_objects() {
+  awk '
+    function flush() {
+      if (doc != "" && kind != "Namespace" && kind != "PersistentVolumeClaim") printf "---\n%s", doc
+      doc = ""; kind = ""
+    }
+    /^---[[:space:]]*$/ { flush(); next }
+    /^kind:/ { kind = $2 }
+    { doc = doc $0 "\n" }
+    END { flush() }'
+}
+
+# delete_application OVERLAY_DIR: delete what the overlay renders, except the above.
+delete_application() {
+  local rendered doomed
+  rendered="$(kubectl kustomize "$1")" || return 1
+  doomed="$(printf '%s\n' "$rendered" | without_kept_objects)" || return 1
+  [ -n "$doomed" ] || return 1
+  printf '%s\n' "$doomed" | kubectl delete --ignore-not-found -f -
 }
 
 # ── TLS-interception CA staging ─────────────────────────────
@@ -935,6 +1041,9 @@ if [ "$KUBECTL_INSECURE_SKIP_TLS_VERIFY" = true ]; then
   kubectl() {
     "$KUBECTL_EXECUTABLE" --insecure-skip-tls-verify=true "$@"
   }
+  # The migration, cutover and registry-prune scripts run in their own bash.
+  export KUBECTL_EXECUTABLE
+  export -f kubectl
 fi
 
 if [ "$TEARDOWN_ALL" = true ]; then
@@ -948,9 +1057,10 @@ if [ "$TEARDOWN_ALL" = true ]; then
 fi
 
 if [ "$TEARDOWN" = true ]; then
-  header "TEARDOWN — Deleting application (PVCs preserved)"
-  kubectl delete -k "$REPO_ROOT/k8s/overlays/k3s" --ignore-not-found || true
-  log "Application deleted. PVCs and data preserved."
+  header "TEARDOWN — Deleting application (namespace, PVCs and Secrets kept)"
+  delete_application "$REPO_ROOT/k8s/overlays/k3s" \
+    || error "Teardown did not complete: see the message above. The namespace and the PVCs were not touched; run it again once the cause is fixed."
+  log "Application deleted. Kept: namespace ${NAMESPACE}, every PersistentVolumeClaim, the Secrets and the image registry."
   exit 0
 fi
 
@@ -1094,6 +1204,10 @@ spec:
       containers:
         - name: registry
           image: registry:2
+          env:
+            # Without it the registry refuses the deletes of Step 12 (prune).
+            - name: REGISTRY_STORAGE_DELETE_ENABLED
+              value: "true"
           ports:
             - containerPort: 5000
           volumeMounts:
@@ -1266,6 +1380,11 @@ if [ "$SKIP_BUILD" = false ]; then
     rm -rf -- "$WHEEL_VENV"
   fi
 
+  # One plain manifest per image: that is what registry_manifest_digest reads.
+  # With the containerd image store (the default of a new Docker Engine 29
+  # install) Buildx adds a provenance attestation, and the push is an index.
+  export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+
   log "Building backend image (${BUILD_TAG})..."
   "$CONTAINER_ENGINE" build -t "${PUSH_REGISTRY}/testlookup/backend:${BUILD_TAG}" \
     ${CA_BUILD_ARG[@]+"${CA_BUILD_ARG[@]}"} \
@@ -1409,6 +1528,10 @@ EOF
     || error "Could not establish which frontend image ${BUILD_TAG} is."
   MCP_DIGEST=$(reused_image_digest "$BUILD_RECORD_DIR" "$BUILD_TAG" mcp "${K3S_MCP_DIGEST:-}" "$LOOKUP_REGISTRY") \
     || error "Could not establish which MCP image ${BUILD_TAG} is."
+  # The commit to expect at /health/version. The record names it; a backend
+  # digest you supplied yourself need not be that build.
+  BUILD_REVISION=""
+  [ -n "${K3S_BACKEND_DIGEST:-}" ] || BUILD_REVISION=$(recorded_revision "$BUILD_RECORD_DIR" "$BUILD_TAG")
   log "Digests of ${BUILD_TAG}: backend=${BACKEND_DIGEST}, frontend=${FRONTEND_DIGEST}, mcp=${MCP_DIGEST}"
 fi
 
@@ -1639,6 +1762,7 @@ MIGRATION_IMAGE="${REGISTRY}/testlookup/backend@${BACKEND_DIGEST}"
 HAD_BACKEND=0
 if kubectl -n "$NAMESPACE" get deployment testlookup-backend >/dev/null 2>&1; then
   HAD_BACKEND=1
+  converge_postgres_password || true  # the migration proves the result
   log "Migrating with the candidate image before the application rollout..."
   bash "$REPO_ROOT/scripts/run-k8s-migrations.sh" "$NAMESPACE" "$MIGRATION_IMAGE"
 fi
@@ -1648,6 +1772,10 @@ bash "$REPO_ROOT/scripts/prepare-live-fanout-cutover.sh" "$NAMESPACE"
 kubectl apply -k "$RENDER_DIR"
 if [ "$HAD_BACKEND" -eq 0 ]; then
   log "Fresh install detected; running the migration after datastore creation..."
+  # "Fresh" can still mean an old volume: a teardown keeps the PVCs.
+  kubectl -n "$NAMESPACE" rollout status deployment/testlookup-postgres --timeout=180s \
+    || warn "Postgres is not ready yet; the migration waits for it."
+  converge_postgres_password || true  # the migration proves the result
   bash "$REPO_ROOT/scripts/run-k8s-migrations.sh" "$NAMESPACE" "$MIGRATION_IMAGE"
 fi
 log "All resources applied and database migrations completed."
@@ -1685,21 +1813,24 @@ fi
 # ReplicaSet on its own whenever an image changed. The explicit
 # rollout-restart below is kept as a belt-and-suspenders for a rebuild that
 # produced byte-identical images (same digests, so no template change).
+#
+# Only the restart belongs to a build. --skip-build also applies manifests and
+# may move the pods to another digest, so it gets the same checks.
+header "Step 5b — Roll Out and Verify the Application Pods"
+
+APP_DEPLOYMENTS=(
+  testlookup-backend
+  testlookup-frontend
+  testlookup-mcp
+  testlookup-worker-critical
+  testlookup-worker-ingestion
+  testlookup-worker-ai
+  testlookup-worker-children
+  testlookup-worker-default
+  testlookup-beat
+)
+
 if [ "$SKIP_BUILD" = false ]; then
-  header "Step 5b — Restart the Application Pods"
-
-  APP_DEPLOYMENTS=(
-    testlookup-backend
-    testlookup-frontend
-    testlookup-mcp
-    testlookup-worker-critical
-    testlookup-worker-ingestion
-    testlookup-worker-ai
-    testlookup-worker-children
-    testlookup-worker-default
-    testlookup-beat
-  )
-
   log "Restarting app deployments on the images of ${BUILD_TAG}..."
   for dep in "${APP_DEPLOYMENTS[@]}"; do
     if kubectl -n "$NAMESPACE" get deployment "$dep" >/dev/null 2>&1; then
@@ -1708,52 +1839,57 @@ if [ "$SKIP_BUILD" = false ]; then
       warn "Deployment $dep not found yet — will start fresh on first reconcile."
     fi
   done
+else
+  log "Skipping rollout-restart (--skip-build)."
+fi
 
-  log "Waiting for rollouts to complete (timeout 240s each)..."
-  for dep in "${APP_DEPLOYMENTS[@]}"; do
-    if kubectl -n "$NAMESPACE" get deployment "$dep" >/dev/null 2>&1; then
-      if ! kubectl -n "$NAMESPACE" rollout status deployment/"$dep" --timeout=240s; then
-        warn "$dep did not become ready in time — check 'kubectl -n $NAMESPACE describe deployment $dep'"
-        # Remembered so the run cannot end with an unqualified success banner.
-        # A stalled rollout means the PREVIOUS ReplicaSet is still serving, and
-        # the ingress health check below will happily pass against it.
-        DEPLOY_DEGRADED=true
-      fi
+log "Waiting for rollouts to complete (timeout 240s each)..."
+for dep in "${APP_DEPLOYMENTS[@]}"; do
+  if kubectl -n "$NAMESPACE" get deployment "$dep" >/dev/null 2>&1; then
+    if ! kubectl -n "$NAMESPACE" rollout status deployment/"$dep" --timeout=240s; then
+      warn "$dep did not become ready in time — check 'kubectl -n $NAMESPACE describe deployment $dep'"
+      # Remembered so the run cannot end with an unqualified success banner.
+      # A stalled rollout means the PREVIOUS ReplicaSet is still serving, and
+      # the ingress health check below will happily pass against it.
+      DEPLOY_DEGRADED=true
     fi
-  done
-  log "App deployments rolled to image ${BUILD_TAG}."
+  fi
+done
+log "App deployments rolled to image ${BUILD_TAG}."
 
-  # ── Authority check: every Ready application pod must be on the digest
-  # reference this deploy rendered and must report that exact registry manifest
-  # as its running image. Workers and beat use the backend image and therefore
-  # must match its digest too.
-  APP_IMAGE_AUTHORITIES=(
-    "testlookup-backend|backend|${BACKEND_DIGEST}"
-    "testlookup-frontend|frontend|${FRONTEND_DIGEST}"
-    "testlookup-mcp|mcp|${MCP_DIGEST}"
-    "testlookup-worker-critical|backend|${BACKEND_DIGEST}"
-    "testlookup-worker-ingestion|backend|${BACKEND_DIGEST}"
-    "testlookup-worker-ai|backend|${BACKEND_DIGEST}"
-    "testlookup-worker-children|backend|${BACKEND_DIGEST}"
-    "testlookup-worker-default|backend|${BACKEND_DIGEST}"
-    "testlookup-beat|backend|${BACKEND_DIGEST}"
-  )
-  for authority in "${APP_IMAGE_AUTHORITIES[@]}"; do
-    IFS='|' read -r deployment image digest <<< "$authority"
-    expected_image="${REGISTRY}/testlookup/${image}@${digest}"
-    wait_for_deployment_image "$deployment" "$expected_image" "$digest" \
-      || error "Image authority mismatch for ${deployment}: expected ${expected_image}; ${IMAGE_AUTHORITY_FAILURE} (after ${IMAGE_AUTHORITY_TIMEOUT_SECONDS}s)."
-  done
+# ── Authority check: every Ready application pod must be on the digest
+# reference this deploy rendered and must report that exact registry manifest
+# as its running image. Workers and beat use the backend image and therefore
+# must match its digest too.
+APP_IMAGE_AUTHORITIES=(
+  "testlookup-backend|backend|${BACKEND_DIGEST}"
+  "testlookup-frontend|frontend|${FRONTEND_DIGEST}"
+  "testlookup-mcp|mcp|${MCP_DIGEST}"
+  "testlookup-worker-critical|backend|${BACKEND_DIGEST}"
+  "testlookup-worker-ingestion|backend|${BACKEND_DIGEST}"
+  "testlookup-worker-ai|backend|${BACKEND_DIGEST}"
+  "testlookup-worker-children|backend|${BACKEND_DIGEST}"
+  "testlookup-worker-default|backend|${BACKEND_DIGEST}"
+  "testlookup-beat|backend|${BACKEND_DIGEST}"
+)
+for authority in "${APP_IMAGE_AUTHORITIES[@]}"; do
+  IFS='|' read -r deployment image digest <<< "$authority"
+  expected_image="${REGISTRY}/testlookup/${image}@${digest}"
+  wait_for_deployment_image "$deployment" "$expected_image" "$digest" \
+    || error "Image authority mismatch for ${deployment}: expected ${expected_image}; ${IMAGE_AUTHORITY_FAILURE} (after ${IMAGE_AUTHORITY_TIMEOUT_SECONDS}s)."
+done
 
+if [ -n "$BUILD_REVISION" ]; then
   TRAEFIK_IP=$(kubectl -n kube-system get svc traefik \
     -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || echo "")
   [ -n "$TRAEFIK_IP" ] \
     || error "Cannot verify serving revision: Traefik has no external IP."
   verify_serving_revision "$TRAEFIK_IP" "$BUILD_REVISION" \
-    || error "Serving backend revision does not match ${BUILD_REVISION}."
+    || error "Could not confirm that ${K3S_HOST} serves revision ${BUILD_REVISION}: /health/version did not answer, redirected, or named another one."
   log "Every application pod digest and the serving backend revision match this build."
 else
-  log "Skipping rollout-restart (--skip-build): keeping current images."
+  log "Every application pod runs the digest of ${BUILD_TAG}."
+  warn "No build record names the commit of ${BUILD_TAG}, so /health/version was not compared."
 fi
 
 # ── Step 6: Wait for Infrastructure ────────────────────────
@@ -1777,62 +1913,18 @@ done
 if [ "$INFRA_OK" = true ]; then
   log "All infrastructure pods are ready."
 else
-  warn "Some infrastructure pods are not ready. Continuing — they may still be starting."
+  warn "Some infrastructure pods are not ready. Continuing — they may still be starting; Step 11 checks them again."
 fi
 
 # ── Redis and MongoDB must now require the password ────────────────────────
 verify_datastore_authentication || DEPLOY_DEGRADED=true
 
-# ── Converge the Postgres role password to the secret ──────────────────────
-# Step 4 regenerates every credential whenever testlookup-secrets is absent,
-# but Postgres keeps a persistent PVC and the role password it was FIRST
-# initialised with. POSTGRES_PASSWORD in the secret then describes a password
-# the database does not have, and every new backend/worker pod dies with
-#   asyncpg.exceptions.InvalidPasswordError: password authentication failed
-# while the previous ReplicaSet keeps serving — so the deploy looks fine.
-# Observed on 2026-08-15: backend CrashLoopBackOff x7, 30 worker failures.
-#
-# The secret is the source of truth, so make the database agree with it. This
-# is idempotent: ALTER USER to the value it already has is a no-op.
-#
-# NB: pg_hba in this image is `trust` for local/127.0.0.1 and scram-sha-256
-# only for remote hosts, so a psql check from inside the pod accepts ANY
-# password and proves nothing. Do not "verify" the credential that way.
-if kubectl -n "$NAMESPACE" get pod -l app=testlookup-postgres \
-     --field-selector=status.phase=Running -o name 2>/dev/null | grep -q . ; then
-  PG_POD=$(kubectl -n "$NAMESPACE" get pod -l app=testlookup-postgres \
-    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
-  SECRET_PG_PW=$(kubectl -n "$NAMESPACE" get secret testlookup-secrets \
-    -o jsonpath='{.data.POSTGRES_PASSWORD}' 2>/dev/null | base64 -d 2>/dev/null || echo "")
-  PG_ROLE=$(kubectl -n "$NAMESPACE" get secret testlookup-secrets \
-    -o jsonpath='{.data.DATABASE_URL}' 2>/dev/null | base64 -d 2>/dev/null \
-    | sed -E 's|.*://([^:]+):.*|\1|' || echo "testlookup_user")
-  if [ -n "$PG_POD" ] && [ -n "$SECRET_PG_PW" ] && [ -n "$PG_ROLE" ]; then
-    case "$SECRET_PG_PW" in
-      *[!A-Za-z0-9]*)
-        warn "POSTGRES_PASSWORD contains characters needing SQL quoting — skipping"
-        warn "role convergence. If backend pods report InvalidPasswordError, run"
-        warn "ALTER USER by hand."
-        ;;
-      *)
-        log "Converging Postgres role '$PG_ROLE' password to the secret..."
-        if kubectl -n "$NAMESPACE" exec -i "$PG_POD" -- \
-             env NEWPW="$SECRET_PG_PW" ROLE="$PG_ROLE" sh -c \
-             'psql -U "$ROLE" -d "${POSTGRES_DB:-testlookup}" -c "ALTER USER \"$ROLE\" WITH PASSWORD '"'"'"$NEWPW"'"'"';"' \
-             >/dev/null 2>&1; then
-          log "Postgres role password matches the secret."
-        else
-          warn "Could not converge the Postgres role password. New backend pods may"
-          warn "fail with InvalidPasswordError while the old ReplicaSet keeps serving."
-        fi
-        ;;
-    esac
-  fi
-fi
-
 # Wait a bit more for the backend after the explicit migration Job completed.
 log "Waiting for backend (may take a minute)..."
-wait_for_pods "$BACKEND_POD_SELECTOR" 180 || warn "Backend not ready yet. Check: kubectl -n testlookup logs deployment/testlookup-backend"
+# The Deployment decides, not wait_for_pods: that also waits for a pod of the
+# old ReplicaSet that is going away.
+kubectl -n "$NAMESPACE" rollout status deployment/testlookup-backend --timeout=180s \
+  || { DEPLOY_DEGRADED=true; warn "Backend not ready yet. Check: kubectl -n testlookup logs deployment/testlookup-backend"; }
 
 # ── Step 7: Create object-store buckets ────────────────────
 header "Step 7 — Create object-store buckets"
@@ -1852,12 +1944,14 @@ S3_SETUP_POD=$(kubectl -n "$NAMESPACE" get pod -l "$BACKEND_POD_SELECTOR" \
   --field-selector=status.phase=Running \
   -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
 if [ -z "$S3_SETUP_POD" ]; then
+  DEPLOY_DEGRADED=true
   warn "No running backend pod yet — skipping bucket creation. Run later:"
   warn "  kubectl -n $NAMESPACE exec deploy/testlookup-backend -c backend -- sh -c 'python /app/scripts/s3_setup.py'"
 elif kubectl -n "$NAMESPACE" exec "$S3_SETUP_POD" -c backend -- \
      sh -c "python /app/scripts/s3_setup.py"; then
   log "Object-store buckets are in place."
 else
+  DEPLOY_DEGRADED=true
   warn "Bucket setup did not complete. Re-run it once the object store is up:"
   warn "  kubectl -n $NAMESPACE exec deploy/testlookup-backend -c backend -- sh -c 'python /app/scripts/s3_setup.py'"
 fi
@@ -1946,8 +2040,8 @@ header "Step 10 — Create Initial Admin User"
 
 # The initial admin account is created ONCE, on a fresh install. Its password
 # is ADMIN_PASSWORD when you export one (or set it in the site configuration);
-# otherwise a random one is generated here. It is shown once and appended to
-# the credentials file. An admin that already exists is never modified: its
+# otherwise a random one is generated here and appended to the owner-only
+# credentials file; it is never printed. An admin that already exists is never modified: its
 # password is not changed and not shown (reset it with scripts/getUser.py).
 if [ -f "$CREDS_FILE" ] && grep -q "^ADMIN_PASSWORD=" "$CREDS_FILE"; then
   : "${ADMIN_USERNAME:=$(grep -E '^ADMIN_USERNAME=' "$CREDS_FILE" | cut -d= -f2- | head -n1)}"
@@ -1967,8 +2061,8 @@ fi
 log "Waiting for backend to be ready..."
 ADMIN_OUTPUT=""
 ADMIN_CREATED=false
-if wait_for_pods "$BACKEND_POD_SELECTOR" 120; then
-  BACKEND_POD=$(kubectl -n "$NAMESPACE" get pod -l "$BACKEND_POD_SELECTOR" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || echo "")
+if kubectl -n "$NAMESPACE" rollout status deployment/testlookup-backend --timeout=120s; then
+  BACKEND_POD=$(live_pod "$BACKEND_POD_SELECTOR")
 
   if [ -n "$BACKEND_POD" ]; then
     log "Running /app/scripts/create_admin.py in the backend pod (idempotent)..."
@@ -1990,6 +2084,7 @@ if wait_for_pods "$BACKEND_POD_SELECTOR" 120; then
         ADMIN_CREATED=true
       fi
     else
+      DEPLOY_DEGRADED=true
       warn "create_admin.py failed inside the backend pod. Output:"
       echo "$ADMIN_OUTPUT"
       warn "Run it manually once the backend is healthy (it generates a password when"
@@ -1997,9 +2092,11 @@ if wait_for_pods "$BACKEND_POD_SELECTOR" 120; then
       warn "  kubectl -n $NAMESPACE exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
     fi
   else
+    DEPLOY_DEGRADED=true
     warn "Could not find backend pod. Create admin user manually later."
   fi
 else
+  DEPLOY_DEGRADED=true
   warn "Backend not ready. Create admin user manually after backend starts:"
   echo "  kubectl -n $NAMESPACE exec -it deployment/testlookup-backend -- sh -c 'python /app/scripts/create_admin.py'"
 fi
@@ -2123,11 +2220,24 @@ if [ -n "$NOT_READY" ]; then
   warn "  kubectl -n $NAMESPACE logs <pod-name> --tail=40"
 fi
 
+# The list above misses a pod that runs but never becomes ready, and a
+# Deployment that gets no pod at all. A store that a site patch removed is
+# skipped; an answer the cluster does not give is not taken as "removed".
+for label in "${INFRA_LABELS[@]}" "app=testlookup-ollama"; do
+  dep="${label#app=}"
+  if found=$(kubectl -n "$NAMESPACE" get deployment "$dep" --ignore-not-found -o name 2>/dev/null) \
+     && [ -z "$found" ]; then
+    continue
+  fi
+  kubectl -n "$NAMESPACE" rollout status "deployment/$dep" --timeout=60s >/dev/null \
+    || { DEPLOY_DEGRADED=true; warn "$dep is not ready. Check: kubectl -n $NAMESPACE describe deployment/$dep"; }
+done
+
 # Health check
 TRAEFIK_IP=$(kubectl -n kube-system get svc traefik -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || echo "")
 if [ -n "$TRAEFIK_IP" ]; then
-  log "Testing health endpoint via Traefik IP (HTTP, ingress is plain-text)..."
-  HEALTH=$(curl -sf --max-time 5 -H "Host: ${K3S_HOST}" "http://${TRAEFIK_IP}/health/live" 2>/dev/null || echo "")
+  log "Testing health endpoint via Traefik IP (${K3S_PUBLIC_SCHEME})..."
+  HEALTH=$(ingress_json "$TRAEFIK_IP" "$K3S_HOST" /health/live 2>/dev/null || echo "")
   if [ -n "$HEALTH" ]; then
     if [ "${DEPLOY_DEGRADED:-false}" = true ]; then
       warn "Ingress answered ($HEALTH) — but see the unhealthy pods above. This"
@@ -2137,7 +2247,8 @@ if [ -n "$TRAEFIK_IP" ]; then
     fi
   else
     DEPLOY_DEGRADED=true
-    warn "Health check did not respond. Backend may still be starting (running migrations)."
+    warn "Health check did not answer with the health JSON (no answer, or a redirect:"
+    warn "a site that redirects to HTTPS needs K3S_PUBLIC_SCHEME=https)."
     warn "Check with: kubectl -n testlookup logs deployment/testlookup-backend --tail=30"
   fi
 fi
@@ -2146,7 +2257,7 @@ fi
 if [ "${DEPLOY_DEGRADED:-false}" = true ]; then
   header "Deployment DEGRADED"
   echo -e "${RED}The deploy finished but the cluster is NOT in the expected state.${NC}"
-  echo -e "${RED}Traffic may still be served by the previous ReplicaSet.${NC}"
+  echo -e "${RED}See the [!] warnings above. Traffic may still be served by the previous ReplicaSet.${NC}"
   echo ""
   echo "  kubectl -n $NAMESPACE get pods"
   echo "  kubectl -n $NAMESPACE logs <failing-pod> --tail=40"
@@ -2185,9 +2296,11 @@ echo "  User Docs:      ${K3S_PUBLIC_SCHEME}://${K3S_HOST}/docs"
 echo "  API Reference:  ${K3S_PUBLIC_SCHEME}://${K3S_HOST}/api-docs"
 echo "  Health Check:   ${K3S_PUBLIC_SCHEME}://${K3S_HOST}/health/live"
 echo ""
-echo "  Note: the ingress is HTTP-only. If a browser keeps redirecting"
-echo "        to https://, clear the site's HSTS cache (chrome://net-internals/#hsts)."
-echo ""
+if [ "$K3S_PUBLIC_SCHEME" = "http" ]; then
+  echo "  Note: the ingress is HTTP-only. If a browser keeps redirecting"
+  echo "        to https://, clear the site's HSTS cache (chrome://net-internals/#hsts)."
+  echo ""
+fi
 echo "Useful commands:"
 echo "  kubectl -n testlookup get pods           # Check pod status"
 echo "  kubectl -n testlookup logs -f deploy/testlookup-backend  # Stream backend logs"

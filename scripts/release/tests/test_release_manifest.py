@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import sys
@@ -195,6 +196,23 @@ def test_refs_cli_emits_the_complete_immutable_infrastructure_set(tmp_path: Path
     assert result.stdout.splitlines() == [
         f"{component}\t{image(component)}" for component in manifests.INFRASTRUCTURE_COMPONENTS
     ]
+
+
+def test_refs_cli_ends_its_lines_the_same_way_on_windows(tmp_path: Path, monkeypatch):
+    """The deploy scripts read these lines in Bash, which keeps the "\r" that
+    Windows adds: every reference but the last then named no existing image."""
+    manifest = tmp_path / "release.json"
+    manifest.write_text(json.dumps(valid_manifest()), encoding="utf-8")
+    written = io.BytesIO()
+    windows_stdout = io.TextIOWrapper(written, encoding="utf-8", newline="\r\n")
+    monkeypatch.setattr(sys, "stdout", windows_stdout)
+
+    assert manifests.main(["refs", "--manifest", str(manifest), "--kind", "all"]) == 0
+
+    windows_stdout.flush()
+    assert written.getvalue().decode() == "".join(
+        f"{component}\t{image(component)}\n" for component in manifests.COMPONENTS
+    )
 
 
 def test_refs_cli_materializes_private_registry_digests(tmp_path: Path):

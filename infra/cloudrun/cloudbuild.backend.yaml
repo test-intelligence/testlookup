@@ -1,16 +1,39 @@
+# Run from the repository root:
+#   gcloud builds submit --config infra/cloudrun/cloudbuild.backend.yaml \
+#     --substitutions _PROJECT_ID=<project>,_TAG=$(git rev-parse HEAD) .
 steps:
+  # The SDK download endpoint serves these from the image (as ci.yml stages them).
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        rm -rf backend/__client_sdks_staged
+        mkdir -p backend/__client_sdks_staged
+        cp -r client/. backend/__client_sdks_staged/
+
+  # The Dockerfile's build context is backend/, not the repository root.
   - name: gcr.io/cloud-builders/docker
     args:
       - build
-      - -f
-      - backend/Dockerfile
       - -t
-      - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/backend:latest
+      - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/backend:${_TAG}
       - --target
       - production
-      - .
+      - --build-arg
+      - BUILD_REVISION=${_TAG}
+      - ./backend
+
+substitutions:
+  _REGION: us-central1
+  _PROJECT_ID: your-project-id
+  _REPO: testlookup
+  # The commit you build. Deploy this tag, so a rollback has a name.
+  _TAG: manual
+
 images:
-  - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/backend:latest
+  - ${_REGION}-docker.pkg.dev/${_PROJECT_ID}/${_REPO}/backend:${_TAG}
+
 options:
   logging: CLOUD_LOGGING_ONLY
-

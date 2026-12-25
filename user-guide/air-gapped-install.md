@@ -40,7 +40,7 @@ flowchart LR
 | `skopeo`, `jq` | Required to copy MongoDB's complete release-approved index by digest without redistributing it in the bundle. |
 | `bash`, `tar`, `gzip` | Git Bash is fine on Windows. |
 | `sha256sum` / `shasum` / `openssl` | Required. The build **fails** rather than producing an unverifiable bundle. |
-| `kubectl` or `kustomize` | Optional — used to pre-render the Kubernetes manifests. Without it the bundle contains the raw Kustomize sources instead. |
+| `kubectl` or `kustomize` | Optional — used to pre-render the Kubernetes manifests. Without it the bundle contains the raw Kustomize sources instead. If one is installed but fails to render them, the build stops and shows the error; `--skip-k8s-render` includes only the raw sources on purpose. |
 | `syft` | Optional but **strongly recommended** — this is what puts real SBOMs in the bundle. See [§7](#7-sboms-what-you-actually-get). |
 | Disk | ~8 GB free (~3 GB bundle, plus the images in the engine's store). |
 
@@ -535,6 +535,11 @@ Re-run `import-bundle.sh` with `--storage-class <your class>` if the rendered
 file still contains `STORAGE_CLASS_PLACEHOLDER`; the script warns and lists any
 placeholder it could not resolve rather than letting you apply a broken
 manifest.
+
+Bundles up to 0.1.1 were built with a Kustomize version that fails on this
+overlay, so they have no rendered manifest. Render their raw sources, as shown
+next, with Kustomize 5.7.1 or a `kubectl` that has it built in
+(`kubectl version --client`).
 
 To customize before applying, edit the generated copy and re-render it. Its
 `../base` and `../components` references are included beside the overlay:

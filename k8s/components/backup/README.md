@@ -192,9 +192,14 @@ every MinIO object from the archive.
    kubectl -n testlookup patch cronjob testlookup-backup -p '{"spec":{"suspend":false}}'
    ```
 
-6. **Check.** Semantic search vectors (ChromaDB) rebuild within the hour
-   (`reindex_search` beat). Open the dashboard and confirm the latest runs are
-   those in the backup.
+6. **Check.** Open the dashboard and confirm the latest runs are those in the
+   backup. ChromaDB is not in the archive; scheduled jobs index again what it
+   held. The hourly `reindex_search` job adds the test results, oldest first and
+   up to 5,000 a run; to index all of them now, send
+   `POST /api/v1/search/reindex?full=true` as an administrator. Agent memories
+   follow in the hourly maintenance run, and knowledge sources in the four-hourly
+   re-sync. A Jira, Confluence or URL source is fetched again from where it is,
+   so it stays missing while offline mode is on.
 
 Archives written by the Compose `make backup` hold a raw MinIO volume and are
 restored with `make restore`. `restore.sh` refuses them.

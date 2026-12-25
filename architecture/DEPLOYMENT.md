@@ -35,14 +35,16 @@
   on `docker-compose.release.yml` it re-points *every* image (app and
   third-party) at `${TESTLOOKUP_REGISTRY}`; without it Compose has no way to
   redirect the hardcoded public-registry references for the datastores.
-  Both `TESTLOOKUP_REGISTRY` and `TESTLOOKUP_VERSION` are mandatory (`:?`) so a
+  `TESTLOOKUP_REGISTRY`, `TESTLOOKUP_VERSION` and `TESTLOOKUP_MONGO_IMAGE` (a
+  digest reference) are mandatory (`:?`) so a
   missing value fails loudly instead of silently pulling from a public registry.
   `make dev` and `install.sh` never load it and are unaffected.
 - **`docker-compose.dev-lite.yml`** — a slimmer dev stack for
   resource-constrained machines (no Ollama, ChromaDB, Flower, MCP or beat).
-- **`docker-compose.gcp-vm.yml`** — production-target override for the base
-  Compose file. Render and deploy it with `docker-compose.yml` and the `async`
-  profile so the main, critical, and isolated child queues all have consumers.
+- **`docker-compose.gcp-vm.yml`** — production-target override for
+  `docker-compose.release.yml`. Render and deploy it between that file and the
+  installer's `docker-compose.images.yml` digest override, with the `async`
+  profile, so the main, critical, and isolated child queues all have consumers.
 - **`docker-compose.monitoring.yml`** — Prometheus, Grafana and Jaeger
   (dashboards, scrape configs and alert rules under `infra/monitoring`).
 
@@ -64,16 +66,16 @@ Overlays specialize it per target ([map of every overlay](../k8s/README.md)):
 
 | Overlay | Target / notes |
 |---|---|
-| `dev`, `staging`, `prod` | environment tiers (`make k8s-deploy-<env>`) |
+| `dev`, `staging`, `prod` | environment tiers (`make k8s-deploy-<env>`, which runs `scripts/deploy-k8s.sh`) |
 | `self-hosted` | generic on-prem cluster built on `prod` (`scripts/deploy-k8s.sh --cloud=self-hosted`) |
 | `gcp-gke`, `aws-eks`, `azure-aks` | managed-cloud variants built on `prod` (`scripts/deploy-k8s.sh --cloud=gcp\|aws\|azure`) ([guide](../docs/operations/deploy-cloud.md)) |
-| `reference K3s install` | single-node K3s with in-cluster datastores and a local registry; the deploy script, the registry and the kustomization must agree on the registry port or locally built images fail with ImagePullBackOff ([guide](../docs/operations/deploy-k3s.md)) |
+| `k3s` | single-node K3s with in-cluster datastores and a local registry; the deploy script, the registry and the kustomization must agree on the registry port or locally built images fail with ImagePullBackOff ([guide](../docs/operations/deploy-k3s.md)) |
 | `openshift` / `openshift-artifactory` | OpenShift Routes with edge TLS; the `-artifactory` variant is fully **air-gapped** — its `images:` block re-points *every* image (app + infra) at one registry. Two ways in: registry-to-registry mirroring when the build host can reach both sides (`openshiftsetup/*.sh`), or the **offline bundle** when it cannot — [user-guide/air-gapped-install.md](../user-guide/air-gapped-install.md). The bundle renders this same overlay ([guide](../docs/operations/deploy-openshift.md)) |
 
 `k8s/monitoring` (PodMonitors + a PrometheusRule rendered from the Compose alert
 rules) and `k8s/components/backup` (daily dump CronJob + restore) are opt-in
 add-ons. `k8s/components/colocated-data-stores` holds the network policy that
-opens in-namespace datastores to the backend, workers and beat; `reference K3s install` and
+opens in-namespace datastores to the backend, workers and beat; `k3s` and
 `openshift-artifactory` include it.
 
 ## 4. CI/CD pipelines (`.github/workflows/`)
@@ -105,7 +107,8 @@ opens in-namespace datastores to the backend, workers and beat; `reference K3s i
   tier. See [release checks](../e2e-runner/README.md).
 - **`require-verified-sha.yml`** — the reusable gate `release.yml` calls:
   exactly one successful `ci.yml` push run on `main` for the commit, with its
-  digest manifest. No workflow deploys to a cloud; a CI deploy built on this
+  digest manifest. No workflow deploys to a managed cloud (`ci.yml` can deploy the `dev`
+  overlay when it holds a kubeconfig secret); a CI deploy built on this
   gate is sketched in
   [deploy from CI](../docs/operations/deploy-cloud.md#deploy-from-ci).
 

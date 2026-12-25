@@ -32,7 +32,7 @@ The dev/self-host Compose stack sets these limits **(configured — `deploy.reso
 | redis (Valkey) | 1.0 | 768 MB | 128 MB | Broker + caches + live buffers. `maxmemory 512mb` **(configured)**; ingestion backpressure rejects new batches at 75% of maxmemory **(configured: `INGEST_REDIS_MEMORY_THRESHOLD_PCT`)**. Raise maxmemory for heavy live-streaming (many concurrent SDK sessions). |
 | minio (the bundled S3 server, versitygw) | — | — | — | Unbounded by config; sized by your attachments/reports (see disk math). |
 | backend | 2.0 | 2 GB | 256 MB | Stateless — scale horizontally behind an ingress if API latency matters. |
-| worker | 2.0 | 3 GB ↑ | 512 MB | Ingestion + analysis. First knob to turn: `CELERY_CONCURRENCY` (default 4) or more replicas. Every ingestion worker must subscribe to **all** shard queues ([INGESTION_SCALE.md §3](../architecture/INGESTION_SCALE.md#3-shard-queues-workeringestion_routingpy)). |
+| worker | 2.0 | 3 GB ↑ | 512 MB | Ingestion + analysis. First knob to turn: `CELERY_CONCURRENCY` (default 4) or more replicas. In Compose, set `PG_COMPOSE_REQUIRED_CONNECTIONS` with it, or `db-budget-check` stops the stack: 15 + 2 × concurrency for `docker-compose.release.yml`, 6 + 2 × concurrency for `docker-compose.yml` (with the default pool sizes). Every ingestion worker must subscribe to **all** shard queues ([INGESTION_SCALE.md §3](../architecture/INGESTION_SCALE.md#3-shard-queues-workeringestion_routingpy)). |
 | beat / flower / frontend / mcp | — | — | — | Negligible (tens of MB each). |
 
 **Throughput guardrails (configured)** — these protect the stack rather than limit your sizing, but they matter for burst planning:
@@ -51,7 +51,7 @@ Everything above runs the rules/ML analysis tier. Adding the local LLM tier (Oll
 |---|---|---|---|
 | Ollama + `qwen2.5:7b-instruct` (the default model) | ~5 GB | ~6–8 GB during inference (estimate) | CPU inference works but is slow (tens of seconds per analysis); a GPU with 8 GB+ VRAM is the comfortable path. The larger models (`make pull-llm-large`) want 16 GB+ VRAM. |
 | `nomic-embed-text:v1.5` | ~0.3 GB | small | Embeddings for semantic search / RAG. |
-| ChromaDB | ~1–2 KB per indexed test (estimate) | ~0.5–1 GB | Rebuildable state — it is deliberately **excluded from backups** and re-indexed hourly from Postgres. |
+| ChromaDB | ~1–2 KB per indexed test (estimate) | ~0.5–1 GB | Deliberately **excluded from backups**: scheduled jobs [index its contents again after a restore](administration.md#backup--make-backup). |
 
 LLM **cost** ceilings are separate from sizing: each run queues one analysis pipeline, a project can carry a monthly LLM budget, and a project flagged as high volume stores a sample of its live test rows ([INGESTION_SCALE.md §6](../architecture/INGESTION_SCALE.md#6-keeping-the-ai-layer-affordable-under-volume)), so ingestion volume does not translate 1:1 into inference load.
 
