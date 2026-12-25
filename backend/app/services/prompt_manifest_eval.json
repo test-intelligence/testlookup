@@ -1,8 +1,8 @@
 {
-  "attested_at": "2026-11-23T17:15:48.749875+00:00",
-  "change_id": "api-mcp-launch-qa-2026-11-23",
+  "attested_at": "2026-12-25T05:17:10.354514+00:00",
+  "change_id": "llm-factory-docstring-2026-12-25",
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "fe32249b962c6920c2ffe505ff213547fb884ec5bb1d9fef523748d50c6b9e8d",
+  "eval_manifest_checksum": "6ceec721824d6d74086b073fe6e25655ce6e1433cfaba7d145365fffc98f7a4b",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -95,7 +95,7 @@
   ],
   "manifest_digest": "0475d1649f7941fe5ead5a282435e5dccbebcead368cc02d0f0eb01b0c6a1181",
   "mode": "source_review",
-  "notes": "API/MCP launch QA (TL-QA-09, TL-QA-10, TL-QA-16; owner asked for this PR 2026-11-23): three MCP templates changed. mcp.investigate_failure v1 -> v2 gives get_test_case its test_id, takes an optional run_id and stops to ask for the run when none is given (no tool finds a run from a test case id); mcp.release_readiness_report v2 -> v3 reads the named release's stored gate first with get_release_gate(evaluate=False) and lists ACTIVE defects; mcp.defect_triage_session v1 -> v2 lists ACTIVE defects (OPEN and IN_PROGRESS). MCP prompts steer an external assistant's tool calls, feed no scored task and are not gated in prompt_eval_recordings: reviewed from source, pinned by mcp/tests/test_mcp_prompt_contract.py, mcp/tests/test_mcp_launch_qa_sweep.py, test_mcp_release_readiness_report_reads_the_gate_verdict and test_mcp_templates_changed_by_the_launch_qa_are_versioned. Gate results are the real offline run: classification, root_cause and release_decision pass; duplicate_detection insufficient_samples as on main. No backend prompt, model choice, routing or watched source changed. Offline golden verdict as computed: insufficient_samples. Recorded as a source-reviewed pass on the owner's approval (2026-11-23), as the 2026-11-22 prompts-no-release-verdict change was.",
+  "notes": "Comment-only change to a watched source (owner asked for it 2026-12-25): the module docstring of llm_factory.py now names the eight providers the factory builds (Ollama, LM Studio, LocalAI, vLLM, OpenAI, Gemini, Anthropic, OpenRouter) where it named three. No prompt text, prompt version, model choice, routing or executable line changed, so gate_results, verdict and mode are carried forward unchanged from the previous attestation (api-mcp-launch-qa-2026-11-23); only watched_sources was re-hashed.",
   "prompt_versions": {
     "anomaly_narrative": "v1:0298a3b5009f",
     "chat_compression": "v1:68e08a32dff5",
@@ -133,7 +133,7 @@
   "watched_sources": {
     "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
     "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
-    "backend/app/services/llm_factory.py": "f411d4b6bed6f9d55a2b2e2a10cd3033b026dc6948ac989e9af24ff2f659d615",
+    "backend/app/services/llm_factory.py": "3991f015c057269aa5b5c61914347d8777c35af718ddc5b7d28e351d42eb5937",
     "backend/app/services/model_router.py": "65048cdf67c973ca7413acf0c7e4be61282476d657d9c3ce38036911ba8ac87d"
   }
 }

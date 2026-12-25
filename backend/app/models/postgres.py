@@ -7102,7 +7102,7 @@ class ProjectLlmQuota(Base):
 # Workflow:
 #
 #   [DETECTED] agent spots a flaky pattern
-#        ↓ (agent proposes immediately if flip-rate >= configured floor)
+#        ↓ (agent proposes immediately if failure-rate >= configured floor)
 #   [PROPOSED] waiting for QA Lead approval
 #        ↓ (QA Lead clicks Approve)            ↘ (Reject)
 #   [APPROVED] approved, will be active on next ingestion  → [REJECTED]
@@ -7111,8 +7111,8 @@ class ProjectLlmQuota(Base):
 #                  from release gate scoring                ↙ (Release manually)
 #        ↓ (quarantine window nearing end)                  → [RELEASED]
 #   [RECHECK_SCHEDULED] celery beat task evaluates recent runs
-#        ↓ flip-rate below threshold → [RELEASED]
-#        ↓ flip-rate still high → [RE_QUARANTINED] (fresh window, fresh
+#        ↓ failure-rate below threshold → [RELEASED]
+#        ↓ failure-rate still high → [RE_QUARANTINED] (fresh window, fresh
 #          recheck_at) ── and that row is swept back to [RECHECK_SCHEDULED]
 #          when the new recheck_at passes, so the cycle repeats until the
 #          test either stabilises (→ RELEASED) or is released by hand.
@@ -8024,7 +8024,7 @@ class QuarantineLifecyclePolicy(Base):
     One row per project; a MISSING row resolves to the defaults in
     ``flaky_quarantine_service.EffectiveLifecyclePolicy`` (SLA 14 days,
     no auto-defect, no auto-promote, promote after 20 consecutive passes,
-    detection floor 20% flip rate over 10 runs) — no project-creation hook
+    detection floor 20% failure rate over 10 runs) — no project-creation hook
     needed.
     """
     __tablename__ = "quarantine_lifecycle_policies"

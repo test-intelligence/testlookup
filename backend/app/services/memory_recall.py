@@ -268,7 +268,7 @@ def format_recall_lines(recall: dict[str, Any]) -> list[str]:
     q = recall.get("quarantine")
     if q:
         flip = q.get("flip_rate")
-        flip_txt = f", flip rate {float(flip):.0%}" if isinstance(flip, (int, float)) else ""
+        flip_txt = f", failure rate {float(flip):.0%}" if isinstance(flip, (int, float)) else ""
         lines.append(
             f"Quarantine history: {q.get('status')} since "
             f"{_date_of(q.get('detected_at'))}{flip_txt}."

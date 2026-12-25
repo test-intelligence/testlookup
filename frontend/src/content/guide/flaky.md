@@ -100,7 +100,7 @@ The **Policy** tab holds the project's quarantine policy. Until someone saves on
 | **SLA (days a test may stay quarantined)** | 1-365 days; past it the row is **stale** |
 | **File an internal defect when a quarantine is approved** | An internal TestLookup defect; no Jira issue is created |
 | **Release automatically after N consecutive passes** | Off: the row is only flagged **Ready to promote** after N passes |
-| **Detection threshold** and **minimum runs** | The failure rate (in %: failed or broken results out of the test's recent results; the field is labelled flip rate) and the number of runs at which the detector proposes a test |
+| **Detection threshold** and **minimum runs** | The failure rate (in %: failed or broken results out of the test's recent results) and the number of runs at which the detector proposes a test |
 | **Warn when more than N tests are quarantined** | `0` means no limit. Past it the **Quarantined** tab says `12 tests are quarantined; this project's policy warns past 8.` It warns; it never blocks an approval |
 
 A QA lead or administrator edits it and clicks **Save**; each change is recorded in the activity feed (`Quarantine policy changed: SLA days, auto-release`). Everyone else sees the card read-only. A new SLA applies to tests quarantined after the change; a quarantine already running keeps its due date.

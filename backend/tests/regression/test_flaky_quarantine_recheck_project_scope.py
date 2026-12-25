@@ -3,7 +3,7 @@ expire_stale_proposals audited before committing.
 
 Bugs pinned (review/flaky-quarantine-service, 2026-06-01):
 
-1. ``run_recheck_cycle`` computed the post-quarantine flip-rate with
+1. ``run_recheck_cycle`` computed the post-quarantine failure-rate with
    ``WHERE test_cases.test_fingerprint == row.test_fingerprint`` and NO
    project filter. ``make_test_fingerprint`` is ``sha256(class::name)`` with
    no project salt, so two projects with a same-named test share a
@@ -118,7 +118,7 @@ async def test_recheck_cycle_count_query_is_project_scoped():
 
 @pytest.mark.asyncio
 async def test_recheck_cycle_batches_counts_into_one_query():
-    """Perf refactor (perf/run-recheck-batch-counts): the per-row flip-rate
+    """Perf refactor (perf/run-recheck-batch-counts): the per-row failure-rate
     COUNT is batched — N recheck rows now issue ONE grouped count query (was N),
     and each row's release/re-quarantine/insufficient decision is unchanged."""
     now = svc.datetime.now(svc.timezone.utc)

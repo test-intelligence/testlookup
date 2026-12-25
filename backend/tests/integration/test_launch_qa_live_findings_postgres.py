@@ -1,7 +1,7 @@
 """The launch QA fixes that were tested only with scripted sessions, on a real database.
 
 * A manual quarantine proposal on a test that already has a live request keeps the detector's
-  measured flip rate and rationale (O-01).
+  measured failure rate and rationale (O-01).
 * ``count_requests`` returns the number of rows ``list_requests`` returns without its limit.
 * A test case holding an automation status from before the write rules ("manual", as the demo seed
   stored it) can be edited, sent back whole, and restored; a new out-of-vocabulary value is refused.

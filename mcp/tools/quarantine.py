@@ -192,7 +192,7 @@ def register(mcp) -> None:  # noqa: ANN001
 
         The test stays in normal rotation and the request row is
         preserved as REJECTED for the audit trail. Useful when the QA
-        Lead looks at the flip-rate history and decides it's a legitimate
+        Lead looks at the failure-rate history and decides it's a legitimate
         failure, not flakiness.
 
         Args:
