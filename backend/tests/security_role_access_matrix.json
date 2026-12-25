@@ -116,6 +116,7 @@
  "GET /api/v1/sso/configs": ["ADMIN"],
  "GET /api/v1/sso/configs/{config_id}": ["ADMIN"],
  "GET /api/v1/sso/scim-groups": ["ADMIN"],
+ "GET /api/v1/test-management/audit/export": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/users": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/users/erasure-requests": ["ADMIN"],
  "GET /api/v1/users/invitations": ["ADMIN"],

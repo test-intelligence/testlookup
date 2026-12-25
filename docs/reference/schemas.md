@@ -23043,6 +23043,13 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Case Id"
     },
+    "changed_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Fields",
+      "type": "array"
+    },
     "duplicate_of": {
       "anyOf": [
         {
@@ -23101,6 +23108,11 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "conflict": {
+      "default": 0,
+      "title": "Conflict",
+      "type": "integer"
+    },
     "create": {
       "title": "Create",
       "type": "integer"
@@ -23120,6 +23132,21 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "rows": {
       "title": "Rows",
+      "type": "integer"
+    },
+    "unchanged": {
+      "default": 0,
+      "title": "Unchanged",
+      "type": "integer"
+    },
+    "update": {
+      "default": 0,
+      "title": "Update",
+      "type": "integer"
+    },
+    "updated": {
+      "default": 0,
+      "title": "Updated",
       "type": "integer"
     }
   },
@@ -53123,6 +53150,11 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "headers": {
       "$ref": "#/components/schemas/ImportHeaderReport"
+    },
+    "mode": {
+      "default": "create",
+      "title": "Mode",
+      "type": "string"
     },
     "project_id": {
       "format": "uuid",
