@@ -149,7 +149,38 @@ patches:
       kind: PersistentVolumeClaim
 
   # GCE external Application Load Balancers and health checks reach standalone
-  # NEG endpoints from these documented Google Front End source ranges.
+  # NEG endpoints from these documented Google Front End source ranges. All three
+  # published workloads need them: the load balancer reaches each pod directly.
+  - patch: |-
+      - op: add
+        path: /spec/ingress/0/from/-
+        value:
+          ipBlock:
+            cidr: 35.191.0.0/16
+      - op: add
+        path: /spec/ingress/0/from/-
+        value:
+          ipBlock:
+            cidr: 130.211.0.0/22
+    target:
+      kind: NetworkPolicy
+      name: allow-frontend
+
+  - patch: |-
+      - op: add
+        path: /spec/ingress/0/from/-
+        value:
+          ipBlock:
+            cidr: 35.191.0.0/16
+      - op: add
+        path: /spec/ingress/0/from/-
+        value:
+          ipBlock:
+            cidr: 130.211.0.0/22
+    target:
+      kind: NetworkPolicy
+      name: allow-backend
+
   - patch: |-
       - op: add
         path: /spec/ingress/0/from/-

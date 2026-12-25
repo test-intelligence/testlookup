@@ -10,7 +10,7 @@ is the source of truth and everything below follows it.
 The k8s base names the images CI publishes, and a release promotes the verified
 digests to ``:v<VERSION>`` (RELEASING.md), so a pinned app-image tag is
 ``v<VERSION>``. Overlays that a deploy script fills in (placeholders) and the
-moving dev/staging channels are not release pins and are skipped.
+commit SHAs an operator sets are not release pins and are skipped.
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 IMAGE_TAG = f"v{VERSION}"
 GHCR = "ghcr.io/test-intelligence/testlookup"
 APP_COMPONENTS = ("backend", "frontend", "mcp")
-# Tags a deploy script substitutes, and the moving channels of dev/staging.
-NOT_A_RELEASE_PIN = {"BUILD_TAG_PLACEHOLDER", "APP_TAG_PLACEHOLDER", "dev-latest", "staging-latest"}
+# Tags a deploy script substitutes.
+NOT_A_RELEASE_PIN = {"BUILD_TAG_PLACEHOLDER", "APP_TAG_PLACEHOLDER"}
 
 
 def _env_value(path: Path, key: str) -> str:

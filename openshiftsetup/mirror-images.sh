@@ -14,7 +14,7 @@
 # release deployment.
 #
 # Config: reads openshiftsetup/artifactory.env (same file as the deploy
-# script) or environment variables. Required: ARTIFACTORY_REGISTRY and the
+# script) or environment variables, which win over the file. Required: ARTIFACTORY_REGISTRY and the
 # release-manifest.json and provenance bundle published with the selected release.
 #
 # Usage:
@@ -48,13 +48,15 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -gt 0 ] || error "--provenance requires a path"
       PROVENANCE_ARG="$1"
       ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) error "Unknown flag: $1" ;;
   esac
   shift
 done
 
-if [ -f "$CONFIG_FILE" ]; then set -a; . "$CONFIG_FILE"; set +a; fi
+# shellcheck source=openshiftsetup/lib-config.sh
+. "$REPO_ROOT/openshiftsetup/lib-config.sh"
+if [ -f "$CONFIG_FILE" ]; then load_config_file "$CONFIG_FILE"; fi
 [ -n "${ARTIFACTORY_REGISTRY:-}" ] || error "ARTIFACTORY_REGISTRY is required (config or env)."
 ARTIFACTORY_HOST="${ARTIFACTORY_REGISTRY%%/*}"
 

@@ -81,7 +81,8 @@ def test_the_admin_password_is_read_from_stdin_inside_the_pod():
 
 def test_the_route_key_is_patched_from_a_file():
     code = _code()
-    route_patch = code[code.index("patch route"):][:200]
+    # "$r" is `-o name` output, which carries the type: `patch route "$r"` always failed.
+    route_patch = code[code.index('patch "$r"'):][:200]
     assert "--patch-file" in route_patch
 
 

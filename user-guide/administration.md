@@ -534,7 +534,7 @@ Three tiers, each with a size estimate (`not measured` when a store could not be
 
 ## Backup, restore & upgrades
 
-Day-2 operations on Docker Compose are one command each — the scripts live in `scripts/ops/` and drive everything through `docker compose exec/run`, so the host needs nothing beyond docker and bash (on Windows, run them through `make`, which uses Git Bash). For how much machine and disk to plan for, see [Sizing & capacity](sizing.md). On Kubernetes, see the backup component in [k8s/components/backup/README.md](../k8s/components/backup/README.md).
+Day-2 operations on Docker Compose are one command each — the scripts live in `scripts/ops/` and drive everything through `docker compose exec/run`, so the host needs nothing beyond docker and bash (on Windows, run them through `make`, which uses Git Bash). An install without a clone (`install.sh`, single VM, air-gapped) runs the same scripts from a clone of its release tag: [how](../docs/operations/deploy-compose.md#on-an-install-without-a-clone). For how much machine and disk to plan for, see [Sizing & capacity](sizing.md). On Kubernetes, see the backup component in [k8s/components/backup/README.md](../k8s/components/backup/README.md).
 
 ### Backup — `make backup`
 
@@ -553,7 +553,7 @@ QUIESCE=1 make backup            # stop the app layer during the backup (maximal
 BACKUP_DIR=/mnt/nas make backup  # custom destination
 ```
 
-The database dumps are transactionally consistent even while the stack is live. The object-storage tar is file-level — if CI is actively uploading attachments, prefer a quiet moment or `QUIESCE=1`. Copy the archives off-host on your own schedule.
+The database dumps are transactionally consistent even while the stack is live. The object-storage tar is file-level — if CI is actively uploading attachments, prefer a quiet moment or `QUIESCE=1`. Copy the archives off-host on your own schedule. `.env` is not in the archive: keep a separate copy, because its `APP_SECRET_KEY` decrypts the stored integration credentials.
 
 ### Restore — `make restore`
 
@@ -591,7 +591,7 @@ make backup                 # your rollback path — do not skip this
 make upgrade TAG=v0.2.0     # pull, migrate, restart in dependency order, health-check, smoke-test
 ```
 
-`make upgrade` pulls the target images (`TAG=` applies to the release stack, `docker-compose.release.yml`; the dev stack rebuilds from source instead), runs `alembic upgrade head` *before* replacing the app containers so a migration failure is loud and early, recreates services in dependency order, and verifies health with the same smoke check as `make smoke`. On failure it prints step-by-step rollback instructions referencing your pre-upgrade backup. **There is deliberately no automatic rollback**: data migrations are not safely auto-reversible, so the trustworthy rollback is the pre-upgrade backup restored onto the previous image tag. Version-specific notes are in [UPGRADING.md](../UPGRADING.md).
+`make upgrade` pulls the target images (`TAG=` applies to a release stack that selects images by tag; it is refused on the dev stack, which rebuilds from source, and on an `install.sh` install, whose images are pinned by digest and which you [upgrade by rerunning the installer](../docs/operations/deploy-compose.md#upgrading-a-release-install)), runs `alembic upgrade head` *before* replacing the app containers so a migration failure is loud and early, recreates services in dependency order, and verifies health with the same smoke check as `make smoke`. On failure it prints step-by-step rollback instructions referencing your pre-upgrade backup. **There is deliberately no automatic rollback**: data migrations are not safely auto-reversible, so the trustworthy rollback is the pre-upgrade backup restored onto the previous image tag. Version-specific notes are in [UPGRADING.md](../UPGRADING.md).
 
 ## Admin checklists
 

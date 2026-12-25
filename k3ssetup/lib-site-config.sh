@@ -12,7 +12,8 @@
 # read when the new ones are absent.
 
 # Reads KEY=VALUE lines (comments, blank lines and an optional `export ` are
-# fine; one level of matching quotes is stripped). It never executes the file,
+# fine; one level of matching quotes is stripped; an unquoted leading ~/ is the
+# home directory, as in a shell). It never executes the file,
 # and a variable that is already set in the environment keeps its value.
 load_site_config() {
   local file="${TESTLOOKUP_K3S_ENV:-${TESTLOOKUP_HOMELAB_ENV:-}}" line key value
@@ -40,6 +41,7 @@ load_site_config() {
     case "$value" in
       \"*\") value="${value#\"}"; value="${value%\"}" ;;
       \'*\') value="${value#\'}"; value="${value%\'}" ;;
+      "~/"*) value="$HOME/${value#\~/}" ;;
     esac
     if [ -z "${!key+x}" ]; then
       export "$key=$value"

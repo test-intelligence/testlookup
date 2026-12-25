@@ -325,3 +325,10 @@ def test_interpolated_release_tag_is_not_flagged(repo: Path):
     assert "TESTLOOKUP_VERSION:-latest" in (repo / "docker-compose.release.yml").read_text(
         encoding="utf-8"
     )
+
+
+@pytest.mark.parametrize("service", ["db-budget-check", "worker-children"])
+def test_airgap_missing_a_service_whose_image_is_covered_elsewhere_fails(repo: Path, service: str):
+    """The image refs still agree; only the service keeps its public image."""
+    _sub(repo / "docker-compose.airgap.yml", f"  {service}:\n    <<: *airgap-backend-image\n", "")
+    assert f"service {service!r} is not re-pointed" in _joined(check(repo))

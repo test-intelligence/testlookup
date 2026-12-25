@@ -40,7 +40,8 @@ cp k3ssetup/k3s.env.example ~/.config/testlookup/k3s.env
 The scripts read `~/.config/testlookup/k3s.env` (or
 `$XDG_CONFIG_HOME/testlookup/k3s.env`) when it exists, or the file named by
 `TESTLOOKUP_K3S_ENV`. The file is parsed as `KEY=VALUE` lines, never
-executed, and a variable already set in your environment wins over it. With no
+executed (an unquoted leading `~/` in a value is your home directory), and a
+variable already set in your environment wins over it. With no
 file at all the defaults apply. (Installs from before the path was renamed
 from `homelabsetup/` keep working: `TESTLOOKUP_HOMELAB_ENV`,
 `~/.config/testlookup/homelab.env` and `homelabsetup/.homelab-credentials` are
@@ -49,16 +50,24 @@ still read when the new names are absent.)
 | Variable | Default | Meaning |
 |---|---|---|
 | `K3S_HOST` | `testlookup.localhost` | Host name the ingress answers on. `*.localhost` resolves to the loopback address, so the default works in a browser on the node itself |
+| `K3S_PUBLIC_SCHEME` | `http` | `https` when you serve TLS for `K3S_HOST` yourself; see [HTTPS](#https) |
 | `K3S_REGISTRY` | `registry.local:30500` | Registry the nodes pull TestLookup images from |
 | `K3S_REGISTRY_FALLBACK` | (none) | Second address of the same registry, tried when the name does not resolve on the build machine |
 | `K3S_PATCHES_DIR` | (none) | Directory of extra kustomize patches applied on every deploy |
 | `K3S_CREDENTIALS_FILE` | `k3ssetup/.k3s-credentials` | Where a first install writes generated secrets and the admin login (mode 600, gitignored) |
+| `K3S_BUILD_RECORD_DIR` | `.k3s-build-records` beside the credentials file | Where a build records the digests it pushed; `--skip-build` reads it |
 | `K3S_LLM_MODEL` / `K3S_EMBEDDING_MODEL` | `qwen2.5:7b-instruct` / `nomic-embed-text:v1.5` | Models pulled into Ollama |
 | `ADMIN_USERNAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin` / `admin@example.com` / generated | First admin account, created on a fresh install only |
 
 `bootstrap-k3s.sh` additionally needs `K3S_NODES` (`name=ip` pairs, the
 first one runs the K3s server), `K3S_NODE_USER` and, unless you pass
 `--skip-prereqs`, `K3S_LB_RANGE` for MetalLB. See the template for all keys.
+
+If the cluster's Kubernetes API certificate comes from a private CA that your
+kubeconfig does not carry, `KUBECTL_INSECURE_SKIP_TLS_VERIFY=true` turns off its
+verification for the deploy script and the scripts it calls. Anyone between this
+machine and the API could then read the secrets it sends, so prefer adding the CA
+to the kubeconfig.
 
 ## 2. The cluster
 
@@ -113,26 +122,81 @@ insecure registry, or use `K3S_REGISTRY_FALLBACK=<node-ip>:30500`.
 |---|---|
 | 0 | Preflight: cluster reachable, `local-path` present, site config loaded. **On an existing install the deploy refuses to change the ingress host** (so a missing config file cannot move your install); `ALLOW_HOST_CHANGE=true` moves it on purpose |
 | 1 | In-cluster registry (`registry:2` on NodePort 30500, data on one node). Skipped with `--skip-registry` |
-| 2 | Build the backend, frontend and MCP images from a clean checkout (the script refuses untracked or modified build inputs), tag them `build-<UTC time>`, push. `--skip-build` reuses the newest tag present for all three |
-| 3-4 | Namespace and secrets. On a first install every secret is random (`openssl rand`), printed once and saved to `K3S_CREDENTIALS_FILE`; an existing `testlookup-secrets` is never regenerated |
-| 5 | Render a per-deploy overlay in `k3ssetup/.render/` (the tracked overlay plus your host, registry, image tag and `K3S_PATCHES_DIR` patches), run database migrations with the new image, apply, wait for every pod and check that each one runs the digest just pushed and that `/health/version` reports this commit |
+| 2 | Build the backend, frontend and MCP images from a clean checkout (the script refuses untracked or modified build inputs), tag them `build-<UTC time>`, push. `--skip-build` deploys the newest tag present for all three instead; see [Reusing a build](#reusing-a-build) |
+| 3-4 | Namespace and secrets. On a first install every secret is random (`openssl rand`) and saved to `K3S_CREDENTIALS_FILE`, never printed; an existing `testlookup-secrets` is never regenerated |
+| 5 | Render a per-deploy overlay in `k3ssetup/.render/` (the tracked overlay plus your host, registry, image tag and `K3S_PATCHES_DIR` patches), check that every node has the registry mirror (`--skip-mirror-check` continues without it), set the Postgres role password to the one in the Secret, run database migrations with the new image, apply, wait for every pod and check that each one runs the digest of this build and that `/health/version` reports its commit. On a fresh install the apply comes before the migration |
 | 6-7 | Wait for the datastores; create the object-store buckets from inside the backend pod (`python /app/scripts/s3_setup.py`) |
 | 8 | Pull the models into Ollama. Skipped with `--skip-models` |
 | 9 | Print the Traefik address and the hosts-file line, if your host name needs one |
-| 10 | Create the first admin account **only if none exists**. The password is `ADMIN_PASSWORD` or a random one, shown once and saved to the credentials file. An existing admin is never modified |
-| 11 | Report pod health; the script exits non-zero when any new pod is unhealthy |
+| 10 | Create the first admin account **only if none exists**. The password is `ADMIN_PASSWORD` or a random one; it is saved to the credentials file and never printed. An existing admin is never modified |
+| 11 | Report pod health. The script ends with "Deployment DEGRADED" and exits non-zero when a new pod is unhealthy, a data store or Ollama is not ready, or the buckets or the admin account could not be created |
+| 12 | Prune old TestLookup images from the registry, keeping the newest 3 builds (`--keep-builds=N`; `--skip-registry-prune` keeps all). Only after a healthy deploy that built images |
 
-Open `http://<K3S_HOST>` and sign in with the admin login from step 10. The
-ingress is plain HTTP; terminate TLS in front of Traefik, or add a certificate
-and the HTTPS redirect middleware in `k8s/overlays/k3s/` with a site patch,
-if the cluster is reachable from an untrusted network.
+Open `http://<K3S_HOST>` and sign in with the admin login from step 10 (the
+password is the `ADMIN_PASSWORD=` line of the credentials file).
+
+### Reusing a build
+
+`--skip-build` never takes the registry's word for what a tag is, because the
+registry has no login. It deploys a tag only when one of these says which digests
+belong to it:
+
+- the record the build wrote in `K3S_BUILD_RECORD_DIR`, on the machine that built
+  it (point both machines at the same directory to deploy from another one);
+- `K3S_BACKEND_DIGEST`, `K3S_FRONTEND_DIGEST` and `K3S_MCP_DIGEST`, from a build
+  you trust;
+- `K3S_TRUST_REGISTRY_DIGESTS=true`, which accepts the registry's answer for
+  that run.
+
+The rollout and image-digest checks are the same as after a build.
+`/health/version` is compared when the build record names the commit.
+
+### HTTPS
+
+The ingress is plain HTTP. If the cluster is reachable from an untrusted network,
+serve TLS and set `K3S_PUBLIC_SCHEME=https` in the site configuration. The
+application then uses `https://` in its links, callbacks and CORS origin, the
+deploy checks the site over HTTPS, and it leaves your TLS resources alone (with
+`http` it deletes the Middleware `redirect-https`). There are two ways:
+
+**A TLS proxy in front of Traefik.** Nothing changes in the cluster. Do the
+redirect from HTTP in the proxy, not with the Middleware below: Traefik sees every
+request as HTTP and would redirect forever.
+
+**A certificate on Traefik.** A site patch can change the Ingress but cannot add
+an object, so create the certificate Secret and the redirect Middleware once by
+hand. Do it after the first deploy, which creates the namespace:
+
+```bash
+kubectl -n testlookup create secret tls testlookup-tls --cert=fullchain.pem --key=privkey.pem
+kubectl apply -f k8s/overlays/k3s/middleware-redirect-https.yaml
+```
+
+Then add this patch to `K3S_PATCHES_DIR`, set `K3S_PUBLIC_SCHEME=https` and
+deploy again:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: testlookup-traefik-ingress
+  namespace: testlookup
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: testlookup-redirect-https@kubernetescrd
+spec:
+  tls:
+    - hosts: ["testlookup.example.com"]
+      secretName: testlookup-tls
+```
 
 ## Site patches
 
 `K3S_PATCHES_DIR` holds strategic-merge patches applied on top of the overlay
 on every deploy, in file-name order. Each names the `kind`, `metadata.name` and
 `metadata.namespace` of what it changes. Use them for anything site-specific
-instead of `kubectl patch`, which the next deploy would silently revert. For
+instead of `kubectl patch`, which the next deploy would silently revert. A patch
+for an object the overlay does not contain stops the deploy. For
 example, a hosted LLM provider instead of the in-cluster Ollama:
 
 ```yaml
@@ -173,10 +237,15 @@ changes.
 | Every TestLookup pod is `ImagePullBackOff` | The node's `/etc/rancher/k3s/registries.yaml` has no mirror for `K3S_REGISTRY` (the deploy checks this before applying and prints the fix), or the name does not resolve on the node |
 | `docker push` fails with "server gave HTTP response to HTTPS client" | The build machine's engine does not trust the registry as insecure, or it resolved a different name than the one it trusts |
 | The deploy stops with "already serves TestLookup on host ..." | Your site config did not load, or names another host. Fix `TESTLOOKUP_K3S_ENV`, or set `ALLOW_HOST_CHANGE=true` |
-| New backend pods crash with `InvalidPasswordError` | The deploy converges the Postgres role password to the Secret on every run; if the password contains characters that need SQL quoting, run `ALTER USER` by hand |
-| "Deployment DEGRADED" and exit 1 | A new pod failed while the previous ReplicaSet kept serving; read the named pod's logs |
+| New backend pods crash with `InvalidPasswordError` | The deploy sets the Postgres role password to the one in the Secret on every run, before the migration; if the password contains characters that need SQL quoting, run `ALTER USER` by hand |
+| "Deployment DEGRADED" and exit 1 | A new pod failed while the previous ReplicaSet kept serving, a data store or Ollama is not ready, or the buckets or the admin account were not created; read the `[!]` warnings and the named pod's logs |
+| "Could not confirm that ... serves revision" | `/health/version` redirected, did not answer, or came from another build. If the site redirects to HTTPS, set `K3S_PUBLIC_SCHEME=https` |
+| "There is no build record for ..." | `--skip-build` ran on a machine that did not build the tag; see [Reusing a build](#reusing-a-build) |
 | The browser keeps redirecting to `https://` | Clear the site's HSTS entry; the ingress is HTTP-only |
 
-Teardown: `--teardown` deletes the application and keeps the PersistentVolumeClaims;
+Teardown: `--teardown` deletes the application (workloads, Services, Ingress,
+ConfigMaps, network policies) and keeps the namespace, every PersistentVolumeClaim,
+the Secrets and the image registry, so the next deploy finds its data and its
+passwords. It exits non-zero when something could not be deleted.
 `--teardown-all` deletes the namespace and all data after a typed confirmation.
 `bootstrap-k3s.sh --teardown` uninstalls K3s from every configured node.

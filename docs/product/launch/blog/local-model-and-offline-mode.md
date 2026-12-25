@@ -82,13 +82,13 @@ A local model is two Compose services behind the `local-llm` profile: `ollama` a
 # From a clone: starts the profile, then pulls three models
 make dev-llm
 
-# From a release install: one profile name, then pull the models yourself
+# From a release install: add the profile, then pull the models yourself
 TL_PROFILE=local-llm   # set when you run the installer
 docker compose -f docker-compose.release.yml -f docker-compose.images.yml exec ollama ollama pull qwen2.5:7b-instruct
 docker compose -f docker-compose.release.yml -f docker-compose.images.yml exec ollama ollama pull nomic-embed-text:v1.5
 ```
 
-- **`TL_PROFILE` takes one name.** Outside the `TL_GCP_VM=1` path the installer passes it as a single `--profile` argument, so `demo,local-llm` starts no profile. The installer does not pull models.
+- **A list in `TL_PROFILE` needs an installer newer than 0.1.1.** With one, `demo,local-llm` starts both profiles. The 0.1.1 installer passes the value as a single `--profile` argument outside the `TL_GCP_VM=1` path, so there the same list starts no profile. No installer pulls models.
 - **`make dev-llm` pulls more than the defaults read:** `qwen2.5:7b-instruct` (the `LLM_MODEL` default), `nomic-embed-text:v1.5` (the `EMBEDDING_MODEL` default) and `qwen2.5:14b-instruct-q5_K_M`, which no default setting reads. About 16 GB in all.
 - **The address is not on the page.** The AI configuration page sets provider, model, temperature and token limit. The address comes from the environment (`OLLAMA_BASE_URL`, default `http://localhost:11434`, set to `http://ollama:11434` by Compose; or `LMSTUDIO_BASE_URL`, `LOCALAI_BASE_URL`, `VLLM_BASE_URL`) or from `base_url` in `PUT /api/v1/settings/ai`.
 

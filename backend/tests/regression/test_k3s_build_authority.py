@@ -282,10 +282,15 @@ def test_backend_readiness_and_execs_exclude_retained_migration_job_pods():
         'BACKEND_POD_SELECTOR="app=testlookup-backend,'
         'app.kubernetes.io/component=api"'
     ) in source
-    assert source.count('wait_for_pods "$BACKEND_POD_SELECTOR"') == 2
+    # Readiness is asked of the Deployment, which never counts a Job pod (nor a
+    # terminating pod of the old ReplicaSet, which a wait on the label does).
+    assert source.count("rollout status deployment/testlookup-backend --timeout=") == 2
+    assert "wait_for_pods \"$BACKEND_POD_SELECTOR\"" not in source
     # The bucket setup (Step 7), the admin bootstrap (Step 10) and the legacy
     # MCP retirement all pick their exec pod with the component selector.
-    assert source.count('get pod -l "$BACKEND_POD_SELECTOR"') == 3
+    assert source.count('get pod -l "$BACKEND_POD_SELECTOR"') == 2
+    assert source.count('live_pod "$BACKEND_POD_SELECTOR"') == 1
+    assert not re.search(r'(get pod -l|live_pod) "?app=testlookup-backend"?\s', source)
     assert 'wait_for_pods "app=testlookup-backend"' not in source
 
 
@@ -457,7 +462,9 @@ def test_main_flow_waits_for_image_authority_and_names_the_failing_pod():
 
 
 def test_serving_revision_must_equal_candidate(tmp_path: Path):
-    function = textwrap.dedent(_extract("verify_serving_revision"))
+    function = "\n".join(
+        textwrap.dedent(_extract(name)) for name in ("ingress_json", "verify_serving_revision")
+    )
     good = _run_script(
         tmp_path,
         'curl() { printf \'{"build":{"revision":"candidate"}}\'; }\n'

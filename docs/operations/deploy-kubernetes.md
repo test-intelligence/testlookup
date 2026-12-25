@@ -22,7 +22,7 @@ TestLookup ships a Kustomize base (`k8s/base`) and overlays per environment and 
 The base does **not** run PostgreSQL, MongoDB, Valkey/Redis, the S3-compatible store or ChromaDB. You either:
 
 - point the configuration at managed or existing services (recommended for production): set `DATABASE_URL` and `MONGO_URI` in the Secret, and `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `MINIO_ENDPOINT`, `MINIO_USE_SSL`, `CHROMA_HOST` and `CHROMA_PORT` in a ConfigMap patch; or
-- run them in the cluster with pods labelled `app: testlookup-postgres`, `app: testlookup-mongo`, `app: testlookup-redis`, `app: testlookup-minio` and `app: testlookup-chromadb`, so the base Services find them. The `reference K3s install` (single-node K3s) and `openshift-artifactory` overlays contain complete `infra-*.yaml` examples you can copy into your own overlay.
+- run them in the cluster with pods labelled `app: testlookup-postgres`, `app: testlookup-mongo`, `app: testlookup-redis`, `app: testlookup-minio` and `app: testlookup-chromadb`, so the base Services find them. The `k3s` and `openshift-artifactory` overlays contain complete `infra-*.yaml` examples you can copy into your own overlay. Apply the datastores and wait until they are ready before the first deploy: the migration Job runs before the application is applied and needs PostgreSQL.
 
 Whatever you use for the broker must persist data and must not evict keys without a TTL; the requirements are spelled out under [external Valkey or Redis](deploy-openshift.md#external-valkey-or-redis-requirements). External PostgreSQL must report at least `PG_FLEET_MAX_CONNECTIONS` (400 by default) from `SHOW max_connections`; see [database connection budget](database-connection-budget.md).
 
@@ -80,39 +80,35 @@ Every setting the backend reads, with its default, is in the generated [configur
 
 | Overlay | Namespace | Images | What it changes |
 |---|---|---|---|
-| `dev` | `testlookup-dev` | `ghcr.io/test-intelligence/testlookup/*:dev-latest`, `imagePullPolicy: Always` | One replica each, beat scaled to 0, HPAs pinned to 1, `LOG_LEVEL=DEBUG`, `APP_ENV=production` in every process, Ingresses on the class `nginx-internal` (see below) |
-| `staging` | `testlookup-staging` | `ghcr.io/test-intelligence/testlookup/*:staging-latest`, `imagePullPolicy: Always` | Two API and UI replicas, one per worker, HPA ceilings of 2, `APP_ENV=staging`, `AI_OFFLINE_MODE=false` (hosted providers allowed) |
+| `dev` | `testlookup-dev` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1`, `imagePullPolicy: Always` | One replica each, beat scaled to 0, HPAs pinned to 1, `LOG_LEVEL=DEBUG`, `APP_ENV=production` in every process, Ingresses on the class `nginx-internal` (see below) |
+| `staging` | `testlookup-staging` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1`, `imagePullPolicy: Always` | Two API and UI replicas, one per worker, HPA ceilings of 2, `APP_ENV=staging`, `AI_OFFLINE_MODE=false` (hosted providers allowed) |
 | `prod` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1` | `APP_ENV=production`, `AI_OFFLINE_MODE=true`, TLS on the ingress, worker replica floors and wider HPA ranges |
-| `self-hosted` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1` | Builds on `prod` for kubeadm, K3s, RKE2, Rancher, OpenStack/VMware clusters and kind/minikube: NGINX ingress class, `TRUSTED_PROXY_IPS` set to common on-premise pod CIDRs, optional StorageClass patch |
+| `self-hosted` | `testlookup` | `ghcr.io/test-intelligence/testlookup/*:v0.1.1` | Builds on `prod` for kubeadm, K3s, RKE2, Rancher, OpenStack/VMware clusters and kind/minikube: NGINX ingress class, `TRUSTED_PROXY_IPS` set to common on-premise pod CIDRs, optional StorageClass patch. The Ollama volume asks for a StorageClass named `standard`; use that patch if your cluster has none |
 
-The `dev` overlay is a small install on a shared cluster, not the application's development mode: the API, the workers and beat all run with `APP_ENV=production`, so the production secret check runs and the debug routes stay off. Its two Ingresses use the class `nginx-internal` so that the internet-facing controller (class `nginx`) does not serve an install that runs moving image tags with debug logging. To publish it inside your network, run an ingress controller with that class behind an internal load balancer. Without one, nothing serves the Ingresses and you reach the UI through the API server:
+The `dev` overlay is a small install on a shared cluster, not the application's development mode: the API, the workers and beat all run with `APP_ENV=production`, so the production secret check runs and the debug routes stay off. Its two Ingresses use the class `nginx-internal` so that the internet-facing controller (class `nginx`) does not serve an install that runs unreleased builds with debug logging. To publish it inside your network, run an ingress controller with that class behind an internal load balancer. Without one, nothing serves the Ingresses and you reach the UI through the API server:
 
 ```bash
 kubectl -n testlookup-dev port-forward svc/testlookup-frontend 3000:80   # then open http://localhost:3000
 ```
 
-Before applying any overlay, replace the example host names and `CORS_ORIGINS` (`*.yourdomain.com`, `testlookup.example.com`) with yours, and check the images. The base pulls the published images, `ghcr.io/test-intelligence/testlookup/{backend,frontend,mcp}`, and `prod` and `self-hosted` pin the release tag `v0.1.1`. CI publishes `latest` and the full commit SHA for every build of `main`; a release adds `vX.Y.Z` to the digests CI verified. To deploy a build between releases, pass its commit SHA with `scripts/deploy-k8s.sh --image-tag=<sha>`. The overlays key their `images:` entries by the base name `ghcr.io/test-intelligence/testlookup/<image>`, so a `kustomize edit set image` must use that name too. To run your own builds, push them (`make build-push REGISTRY=<registry> VERSION=<tag>`) and let `scripts/deploy-k8s.sh` re-point the overlay (`--registry`, `--image-tag`, `--release-manifest`).
+Before applying any overlay, replace the example host names (`testlookup.example.com` and `testlookup-mcp.example.com`; `testlookup-dev`, `testlookup-staging` and their MCP names in those overlays) with yours. The UI host appears in the Ingress rule, the certificate host, `CORS_ORIGINS` and `PUBLIC_BASE_URL`; the MCP host in its Ingress and `TESTLOOKUP_MCP_ALLOWED_HOSTS`. All must agree. `deploy-k8s.sh` lists the example values it still finds and refuses to deploy them. Then check the images. The base pulls the published images, `ghcr.io/test-intelligence/testlookup/{backend,frontend,mcp}`, and `dev`, `staging`, `prod` and `self-hosted` pin the release tag `v0.1.1`. CI publishes `latest` and the full commit SHA for every build of `main`; a release adds `vX.Y.Z` to the digests CI verified. To deploy a build between releases, pass its full commit SHA with `make k8s-deploy-dev IMAGE_TAG=<sha>` or `scripts/deploy-k8s.sh --image-tag=<sha>`. The overlays key their `images:` entries by the base name `ghcr.io/test-intelligence/testlookup/<image>`, so a `kustomize edit set image` must use that name too. To run your own builds, push them (`make build-push REGISTRY=<registry> VERSION=<tag>`) and let `scripts/deploy-k8s.sh` re-point the overlay (`--registry`, `--image-tag`, `--release-manifest`).
 
-### Deploy with Make (dev, staging, prod)
+### Deploy with Make (dev, staging, prod, OpenShift)
 
 ```bash
-make k8s-deploy-dev       # or k8s-deploy-staging / k8s-deploy-prod
-make k8s-rollout-async-dev
+make k8s-deploy-dev ARGS=--dry-run      # print what would be applied; no cluster needed
+make k8s-deploy-dev                     # or k8s-deploy-staging / k8s-deploy-prod
+make k8s-deploy-dev IMAGE_TAG=<sha>     # a build of main instead of the pinned release
 make k8s-status-async K8S_NAMESPACE=testlookup-dev
 ```
 
-Each `k8s-deploy-*` target renders the overlay to find the backend image, then:
-
-1. On an existing install, runs the migration Job with the new image before anything else changes.
-2. Runs `scripts/prepare-live-fanout-cutover.sh` (a one-time live-protocol cutover that is a no-op once complete).
-3. Applies the overlay with `kubectl apply -k`.
-4. On a fresh install, runs the migration Job after the apply.
+Each target runs `scripts/deploy-k8s.sh` for its overlay, with the checks described in the next section; `ARGS` passes further flags. The Secret `testlookup-secrets` must exist in the overlay's namespace first (`testlookup-dev`, `testlookup-staging` or `testlookup`).
 
 `make k8s-migrate IMAGE=<backend image>` (or `K8S_OVERLAY=<dir>`) runs only the migration step; `make k8s-scale-worker QUEUE=ai REPLICAS=3` scales one queue worker.
 
 ### Deploy with `scripts/deploy-k8s.sh`
 
-The script drives the `self-hosted` and cloud overlays:
+The script deploys every overlay except `k3s` and `openshift-artifactory`, which have their own scripts:
 
 ```bash
 scripts/deploy-k8s.sh --cloud=self-hosted --registry=registry.example.com --image-tag=v0.1.1
@@ -120,16 +116,28 @@ scripts/deploy-k8s.sh --cloud=self-hosted --registry=registry.example.com --imag
 
 | Flag | Meaning |
 |---|---|
-| `--cloud=<aws\|gcp\|azure\|self-hosted>` | Required. Selects `k8s/overlays/aws-eks`, `gcp-gke`, `azure-aks` or `self-hosted` (aliases: `aws-eks`; `gcp-gke`, `gke`; `azure-aks`, `aks`; `on-prem`, `k3s`, `generic`) |
+| `--cloud=<target>` | Required: `aws`, `gcp`, `azure`, `self-hosted`, `dev`, `staging`, `prod` or `openshift`. Selects `k8s/overlays/aws-eks`, `gcp-gke`, `azure-aks` or the overlay of the same name (aliases: `aws-eks`; `gcp-gke`, `gke`; `azure-aks`, `aks`; `on-prem`, `k3s`, `generic`) |
 | `--image-tag=<tag>` | Image tag for all three images (default: the overlay's `v0.1.1`) |
 | `--registry=<url>` | Registry prefix, producing `<url>/testlookup/<image>` |
 | `--release-manifest=<path>` | Deploy exactly the digests in a materialized release manifest ([deploy from CI](deploy-cloud.md#deploy-from-ci)) |
 | `--alb-subnet-cidrs=<cidrs>` | Required for `aws` and `aws-eks`: comma-separated actual ALB subnet CIDRs in explicit notation. AWS IPv4 subnets must be /16 through /28; IPv6 subnets must be /44 through /64 in /4 increments. Missing, malformed, duplicate and unrestricted values are rejected before cluster mutation |
-| `--namespace=<ns>` | Target namespace (default `testlookup`; keep it equal to the overlay's namespace) |
-| `--dry-run` | Print the rendered manifests and exit |
+| `--namespace=<ns>` | Deploy into another namespace. Default: the overlay's own (`testlookup-dev`, `testlookup-staging`, otherwise `testlookup`) |
+| `--dry-run` | Print the rendered manifests and exit. Needs no cluster |
+| `--allow-placeholders` | Deploy although example hosts, accounts or certificates remain. For a throwaway cluster only |
 | `--skip-secrets-check` | Do not stop when `testlookup-secrets` is missing (not recommended) |
 
-What it does: for AWS, validates the required ALB subnet CIDRs before contacting the cluster and adds them to only the frontend, backend and MCP policy ports in a temporary overlay; checks the kubectl context; creates the namespace if needed; refuses to continue when `testlookup-secrets` is missing (and prints a `kubectl create secret` template); rewrites images in a temporary copy of `k8s/` when you pass `--registry`, `--image-tag` or `--release-manifest` (this needs the standalone `kustomize` binary); runs the migration Job; applies the overlay; waits for the backend, MCP and frontend rollouts; verifies every deployment's image against the release manifest when one is given; and creates the first admin user. Other cloud overlays do not use the AWS CIDR option. The admin password is generated at first install and printed once; set `ADMIN_USERNAME`, `ADMIN_EMAIL` or `ADMIN_PASSWORD` in the environment to choose your own.
+What it does, in order. A failed step stops the deploy.
+
+1. For AWS, validates the required ALB subnet CIDRs and adds them to only the frontend, backend and MCP policy ports in a temporary overlay. Other targets do not use this option.
+2. Rewrites images and namespace in a temporary copy of `k8s/` when you pass `--registry`, `--image-tag`, `--release-manifest` or another `--namespace`. This needs the standalone `kustomize` binary. CI renders and deploys with Kustomize 5.7.1; the overlays give the same output on 5.4.2, 5.5.0 and 5.6.0, which some older `kubectl` and `oc` releases have built in (`kubectl version --client` shows yours).
+3. Renders the overlay and lists the example values left in it. It refuses to continue while any remain, except that `dev` and `staging` may keep their example hosts.
+4. Creates the namespace if needed, and stops when `testlookup-secrets` is missing (it prints a `kubectl create secret` template).
+5. Runs the migration Job with the new backend image. Nothing else has changed at this point, so a failed migration leaves the running release as it was.
+6. Runs `scripts/prepare-live-fanout-cutover.sh`, a one-time live-protocol cutover that does nothing once complete, and applies the overlay.
+7. Waits for every application Deployment: API, UI, MCP, the five workers and beat. With a release manifest it also checks each one's image against it.
+8. On a first install, creates the admin user.
+
+A generated admin password is not printed. It is stored in the Secret `testlookup-initial-admin`, and the script prints the command that reads it; change it at first sign-in and delete the Secret. Set `ADMIN_USERNAME`, `ADMIN_EMAIL` or `ADMIN_PASSWORD` in the environment to choose your own.
 
 ### Migrations: `scripts/run-k8s-migrations.sh`
 
@@ -137,7 +145,7 @@ What it does: for AWS, validates the required ALB subnet CIDRs before contacting
 scripts/run-k8s-migrations.sh <namespace> <backend-image> [release-id]
 ```
 
-Runs `alembic upgrade head` as one Kubernetes Job (`backoffLimit: 0`, kept for 7 days after it finishes) using the target backend image with `testlookup-config` and `testlookup-secrets`, and waits for it. Environment: `KCLI` (default `kubectl`; set `oc` on OpenShift), `MIGRATION_TIMEOUT_SECONDS` (default 600), `MIGRATION_POLL_SECONDS` (default 2), `MIGRATION_ATTEMPT_ID`. Always migrate with the image you are about to roll out, before the new pods start serving.
+Runs `alembic upgrade head` as one Kubernetes Job (`backoffLimit: 0`, kept for 7 days after it finishes) using the target backend image with `testlookup-secrets`, and waits for it. Environment: `KCLI` (default `kubectl`; set `oc` on OpenShift), `MIGRATION_TIMEOUT_SECONDS` (default 600), `MIGRATION_POLL_SECONDS` (default 2), `MIGRATION_ATTEMPT_ID`, `MIGRATION_RUN_AS_USER` (default 1000; `none` lets the cluster assign the UID, which OpenShift's `restricted-v2` SCC requires). Always migrate with the image you are about to roll out, before the new pods start serving.
 
 ## Network policies
 
@@ -155,11 +163,11 @@ Any cluster can instead run Calico or Cilium as the policy engine. To check a ru
 
 Turning enforcement on for a cluster that already runs TestLookup starts applying `default-deny-all` at once. Traffic the policies do not name is then blocked: a load balancer that sends straight to pod IPs and a monitoring namespace without the label below are the usual cases, and both are covered at the end of this section.
 
-`default-deny-all` blocks all traffic, then explicit policies open what each component needs: DNS egress for every pod; the frontend (pod port 8080; its Service stays on 80), the backend (port 8000) and MCP (port 8002) accept traffic from the `ingress-nginx` namespace and from OpenShift's router, matched by the `openshift-ingress` namespace name and by the `policy-group.network.openshift.io/ingress` namespace label (which also covers a router on the host network); the backend also accepts port 8000 from the frontend, workers and MCP; workers and the backend accept metrics scrapes from the `monitoring`, `openshift-monitoring` and `openshift-user-workload-monitoring` namespaces, or any namespace labelled `testlookup.io/metrics-scraper: "true"`. Backend and worker egress reaches every pod in the cluster, because datastores may live in another namespace, and every address outside it except the cloud metadata service (`169.254.169.254`, and `fd00:ec2::254` on AWS), which hands out the node's cloud credentials.
+`default-deny-all` blocks all traffic, then explicit policies open what each component needs: DNS egress for every pod (`kube-system` on port 53, and `openshift-dns` on 5353, the port OpenShift's DNS pods listen on); the frontend (pod port 8080; its Service stays on 80), the backend (port 8000) and MCP (port 8002) accept traffic from the `ingress-nginx` namespace and from OpenShift's router, matched by the `openshift-ingress` namespace name and by the `policy-group.network.openshift.io/ingress` namespace label (which also covers a router on the host network); the backend also accepts port 8000 from the frontend, workers and MCP; workers and the backend accept metrics scrapes from the `monitoring`, `openshift-monitoring` and `openshift-user-workload-monitoring` namespaces, or any namespace labelled `testlookup.io/metrics-scraper: "true"`. Backend and worker egress reaches every pod in the cluster, because datastores may live in another namespace, and every address outside it except the cloud metadata service (`169.254.169.254`, and `fd00:ec2::254` on AWS), which hands out the node's cloud credentials.
 
 If the backend or the workers get cloud credentials from the metadata service on purpose (an EC2 instance role, GKE Workload Identity, an Azure IMDS managed identity), patch `allow-backend` and `allow-workers` in your overlay with an egress rule for the metadata endpoint your platform documents. IRSA, EKS Pod Identity and Azure Workload Identity do not use it.
 
-The base assumes the datastores run outside the namespace. An overlay that runs PostgreSQL, MongoDB, Redis or the object store inside it, as `reference K3s install` and `openshift-artifactory` do, includes the [`colocated-data-stores` component](../../k8s/components/colocated-data-stores/networkpolicy.yaml):
+The base assumes the datastores run outside the namespace. An overlay that runs PostgreSQL, MongoDB, Redis or the object store inside it, as `k3s` and `openshift-artifactory` do, includes the [`colocated-data-stores` component](../../k8s/components/colocated-data-stores/networkpolicy.yaml):
 
 ```yaml
 components:
@@ -168,7 +176,7 @@ components:
 
 Its `allow-data-stores` policy admits the backend and the workers to each store on that store's port (5432, 27017, 6379, 9000), and beat to Redis only. The migration Job carries the backend's label, so it reaches PostgreSQL too. Without the component, `default-deny-all` leaves the stores unreachable. An in-namespace ChromaDB is covered by the base `allow-chromadb`, which admits only the backend and the workers on port 8000.
 
-If your ingress controller runs in a namespace with another name (Traefik in `kube-system`, for example) or sends traffic straight to pod IPs (AWS ALB `target-type: ip`, GKE container-native load balancing), add a matching `from` rule to `allow-frontend` and `allow-backend` in your overlay. For AWS, use `deploy-k8s.sh --alb-subnet-cidrs=...`; it adds the validated sources to frontend, backend and MCP without widening model or datastore policies. The GKE overlay carries its provider ranges for MCP.
+If your ingress controller runs in a namespace with another name (Traefik in `kube-system`, for example) or sends traffic straight to pod IPs (AWS ALB `target-type: ip`, GKE container-native load balancing), add a matching `from` rule to `allow-frontend` and `allow-backend` in your overlay. For AWS, use `deploy-k8s.sh --alb-subnet-cidrs=...`; it adds the validated sources to frontend, backend and MCP without widening model or datastore policies. The GKE overlay already carries Google's ranges for the frontend, backend and MCP.
 
 ## Monitoring: PodMonitor and PrometheusRule
 

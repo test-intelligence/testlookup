@@ -33,7 +33,9 @@ def calculate(environment: Mapping[str, str]) -> dict[str, int]:
     )
     if required != declared:
         raise RuntimeError(
-            f"Compose fleet requires {required} connections but declares {declared}"
+            f"Compose fleet requires {required} connections but declares {declared}; "
+            f"set PG_COMPOSE_REQUIRED_CONNECTIONS={required} in .env "
+            "(it must change together with CELERY_CONCURRENCY and the pool sizes)"
         )
     if required > usable:
         raise RuntimeError(

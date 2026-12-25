@@ -19,9 +19,14 @@ latest patch release of the target line.
 3. **Check readiness.** Compose: `make preflight`.
 4. **Upgrade.** Compose from a clone: `git pull` then `make upgrade` (it runs
    `alembic upgrade head` before restarting the application). Compose release
-   images: set `TESTLOOKUP_VERSION=vX.Y.Z` in `.env` and
-   `docker compose -f docker-compose.release.yml up -d` (the `db-migrate`
-   service migrates first). Kubernetes: `scripts/deploy-k8s.sh` or the overlay
+   images installed with `install.sh`: `export TL_INSTALLER_VERSION=vX.Y.Z` and
+   rerun the installer, which replaces the image digests in
+   `docker-compose.images.yml` and keeps `.env`
+   ([details](docs/operations/deploy-compose.md#upgrading-a-release-install)).
+   Only if you installed the release images by hand, without that file: set
+   `TESTLOOKUP_VERSION=vX.Y.Z` in `.env` and run
+   `docker compose -f docker-compose.release.yml up -d`. Either way the
+   `db-migrate` service migrates first. Kubernetes: `scripts/deploy-k8s.sh` or the overlay
    of your choice (the migration Job runs before the rollout; see
    [docs/operations/deployment.md](docs/operations/deployment.md)). Single-node
    K3s: `./k3ssetup/deploy-k3s.sh --skip-registry --skip-models`.
@@ -30,6 +35,38 @@ latest patch release of the target line.
 
 Database migrations only move forward in production. To roll back, restore the
 backup taken in step 2 together with the previous version's images.
+
+## Unreleased
+
+Changes to the deployment scripts and manifests. No application behaviour
+changes.
+
+- **Generic Kubernetes and OpenShift overlays.** `make k8s-deploy-dev`,
+  `-staging`, `-prod` and `-openshift` now run `scripts/deploy-k8s.sh`. They
+  need `testlookup-secrets` in the namespace first, refuse an overlay that still
+  names example hosts, wait for every rollout and create the first admin when
+  there is none. The database must be reachable before the first deploy, because
+  the migration always runs before the apply.
+- **`dev` and `staging` overlays** pin the release tag. To follow `main`, pass
+  `IMAGE_TAG=<commit sha>`. Their example hosts changed; set yours again if you
+  patched the old names.
+- **`scripts/deploy-k8s.sh --namespace`** now moves the workloads too. An
+  install that was made with this flag has its workloads in the overlay's own
+  namespace: leave the flag out to keep updating them there.
+- **AWS reference Terraform.** The default Kubernetes version is 1.36. EKS
+  upgrades one minor version at a time, so set `cluster_version` to the version
+  your cluster runs before the next plan, then raise it in steps. The plan also
+  adds an IAM role for the EBS CSI driver.
+- **OpenShift with one Artifactory.** The script refuses a `NAMESPACE` other
+  than `testlookup` (the overlay deploys there only), and exits non-zero when a
+  Deployment, the buckets or the admin is not ready. An environment variable now
+  wins over `artifactory.env` even when it is empty. A certificate named in
+  `ROUTE_TLS_CERT` and `ROUTE_TLS_KEY` is now put on the Routes, which never
+  worked before: check both files before the next run, or empty both settings.
+  The script stops when only one is set or a file is missing.
+- **`make upgrade TAG=...`** refuses an install whose images are pinned by
+  digest, as `install.sh` makes them. It used to report success and change
+  nothing. Rerun the installer instead.
 
 ## 0.1.1
 

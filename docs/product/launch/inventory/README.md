@@ -166,7 +166,7 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 
 **Deployment**
 
-- The release installer takes one profile name in `TL_PROFILE`. A comma-separated value starts no profile unless `TL_GCP_VM=1`.
+- The 0.1.1 installer takes one profile name in `TL_PROFILE`: a comma-separated value starts no profile unless `TL_GCP_VM=1`. Later installers take a list.
 - `make dev-llm` pulls about 16 GB of models. No default setting reads the 14b tag it pulls.
 
 ## Corrections found while writing the blog posts

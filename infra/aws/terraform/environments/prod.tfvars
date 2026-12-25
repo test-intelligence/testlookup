@@ -6,7 +6,7 @@ vpc_cidr           = "10.42.0.0/16"
 az_count           = 3
 single_nat_gateway = false # one NAT per AZ for HA
 
-cluster_version        = "1.30"
+cluster_version        = "1.36"
 node_instance_types    = ["m5.xlarge"]
 node_desired_size      = 4
 node_min_size          = 3

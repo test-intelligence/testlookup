@@ -9,6 +9,8 @@
 # Override points (all optional):
 #   TL_COMPOSE   full compose invocation, e.g.
 #                TL_COMPOSE="docker compose -f docker-compose.release.yml -p testlookup"
+#                Name every override the install runs with (images, airgap,
+#                monitoring ...): these scripts recreate services from it.
 #   BACKUP_DIR   where archives land (default: <repo>/backups)
 #   TL_API       backend base URL for health checks (default http://localhost:8000)
 # ============================================================
@@ -26,10 +28,11 @@ REPO_ROOT="$(cd "$OPS_LIB_DIR/../.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-$REPO_ROOT/backups}"
 TL_API="${TL_API:-http://localhost:8000}"
 
-# App services in dependency order (datastores are NOT in this list).
-# seed-init / minio-setup are one-shot containers; stopping them is a no-op.
-APP_SERVICES=(backend worker beat flower frontend mcp seed-init minio-setup)
 DATASTORE_SERVICES=(postgres mongo redis minio)
+# Services that never touch the datastores backup/restore works on. Everything
+# else counts as application (app_services below), so a new worker is stopped
+# without having to be listed here.
+SUPPORT_SERVICES=(ollama chromadb prometheus grafana jaeger loki otel-collector alertmanager)
 
 compose() {
     # shellcheck disable=SC2086  # TL_COMPOSE is intentionally word-split
@@ -54,10 +57,6 @@ host_path() {
 # Space-separated list of services defined by the active compose file(s).
 defined_services() {
     compose config --services 2>/dev/null || true
-}
-
-service_defined() {
-    defined_services | grep -qx "$1"
 }
 
 service_running() {
@@ -114,16 +113,57 @@ run_smoke() {
     ( cd "$REPO_ROOT" && { python3 scripts/smoke.py 2>/dev/null || python scripts/smoke.py; } )
 }
 
-# Stop the application layer, keep datastores up. Filters against the services
-# the active compose file actually defines (release vs dev vs lite differ).
+# Every service of the active compose file(s) that is not a datastore or a
+# support service, one per line. Profiled services count: they may be running.
+app_services() {
+    local s
+    { compose --profile "*" config --services 2>/dev/null || defined_services; } | tr -d '\r' | sort -u |
+        while IFS= read -r s; do
+            case " ${DATASTORE_SERVICES[*]} ${SUPPORT_SERVICES[*]} " in
+                *" $s "*) ;;
+                *) [ -z "$s" ] || printf '%s\n' "$s" ;;
+            esac
+        done
+}
+
+# Stop the application layer, keep datastores up.
 stop_app_services() {
     local to_stop=() s
-    for s in "${APP_SERVICES[@]}"; do
-        service_defined "$s" && to_stop+=("$s")
-    done
-    if [ "${#to_stop[@]}" -gt 0 ]; then
-        compose stop "${to_stop[@]}"
+    while IFS= read -r s; do
+        to_stop+=("$s")
+    done < <(app_services)
+    # Going on with the app still writing would corrupt the backup or restore.
+    [ "${#to_stop[@]}" -gt 0 ] || die "could not list the application services (check TL_COMPOSE and .env); nothing was stopped"
+    compose --profile "*" stop "${to_stop[@]}"
+}
+
+# The stack builds its images from source rather than pulling them.
+builds_from_source() {
+    # Not grep -q: it stops at the first match, compose then fails on the closed
+    # pipe when its output is longer than a pipe holds, and pipefail says "no".
+    compose config 2>/dev/null | grep -E '^[[:space:]]+build:' >/dev/null
+}
+
+# Succeeds when every TestLookup image the compose file(s) select carries tag
+# <tag>; otherwise prints why not. Call it with TESTLOOKUP_VERSION exported.
+check_images_carry_tag() {
+    local tag="$1" images ref
+    images="$(compose config --images 2>/dev/null | tr -d '\r' | grep -E '/(backend|frontend|mcp)([:@]|$)' | sort -u)" || true
+    if [ -z "$images" ]; then
+        echo "could not read the application images from the compose configuration (check TL_COMPOSE and .env)"
+        return 1
     fi
+    while IFS= read -r ref; do
+        case "$ref" in
+            *@sha256:*)
+                echo "this install pins its images by digest ($ref), so TAG=$tag cannot change them. Rerun the installer with TL_INSTALLER_VERSION=$tag instead: it writes the new digests (docs/operations/deploy-compose.md, \"Upgrading a release install\")"
+                return 1 ;;
+            *":$tag") ;;
+            *)
+                echo "the compose configuration selects $ref, not tag $tag"
+                return 1 ;;
+        esac
+    done <<< "$images"
 }
 
 # The image that tars and untars the object-store volume. The digest is the one

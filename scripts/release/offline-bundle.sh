@@ -351,16 +351,33 @@ if [ "$SKIP_K8S" = true ]; then
   K8S_STATUS='{"status":"unavailable","reason":"--skip-k8s-render was passed"}'
   warn "--skip-k8s-render — the bundle ships the raw overlay only."
 else
-  RENDER_CMD=""
-  if command -v kustomize >/dev/null 2>&1; then RENDER_CMD="kustomize build"
-  elif command -v kubectl >/dev/null 2>&1;   then RENDER_CMD="kubectl kustomize"
-  fi
-  if [ -n "$RENDER_CMD" ] && $RENDER_CMD "$REPO_ROOT/k8s/overlays/openshift-artifactory" > "$STAGING/k8s/testlookup-airgap.yaml" 2>/dev/null; then
-    log "k8s/testlookup-airgap.yaml rendered with ${RENDER_CMD%% *} (placeholders intact)"
-    K8S_STATUS="{\"status\":\"present\",\"file\":\"k8s/testlookup-airgap.yaml\",\"renderer\":\"${RENDER_CMD%% *}\",\"overlay\":\"k8s/overlays/openshift-artifactory\"}"
+  # Try every renderer on this host. An old Kustomize, or the one built into an
+  # old kubectl, may fail where another works.
+  RENDERERS=()
+  if command -v kustomize >/dev/null 2>&1; then RENDERERS+=("kustomize build"); fi
+  if command -v kubectl >/dev/null 2>&1;   then RENDERERS+=("kubectl kustomize"); fi
+  RENDERED_BY=""
+  RENDER_ERRORS=""
+  for render_cmd in ${RENDERERS[@]+"${RENDERERS[@]}"}; do
+    # Two words on purpose: the command and its subcommand.
+    # shellcheck disable=SC2086
+    if render_output="$($render_cmd "$REPO_ROOT/k8s/overlays/openshift-artifactory" 2>&1 >"$STAGING/k8s/testlookup-airgap.yaml")"; then
+      RENDERED_BY="${render_cmd%% *}"
+      break
+    fi
+    RENDER_ERRORS+="$render_cmd: $(head -n 3 <<<"$render_output")"$'\n'
+  done
+  if [ -n "$RENDERED_BY" ]; then
+    log "k8s/testlookup-airgap.yaml rendered with $RENDERED_BY (placeholders intact)"
+    K8S_STATUS="{\"status\":\"present\",\"file\":\"k8s/testlookup-airgap.yaml\",\"renderer\":\"$RENDERED_BY\",\"overlay\":\"k8s/overlays/openshift-artifactory\"}"
+  elif [ "${#RENDERERS[@]}" -gt 0 ]; then
+    # A renderer is here and failed. A bundle without the manifest would send the
+    # same failure to a site that has no other tool to try.
+    printf '%s' "$RENDER_ERRORS" >&2
+    error "Could not render k8s/overlays/openshift-artifactory. Install Kustomize 5.7.1 (the tested version), or pass --skip-k8s-render to ship the raw overlay only."
   else
     rm -f "$STAGING/k8s/testlookup-airgap.yaml"
-    warn "No working kustomize/kubectl — shipping complete raw sources for import-bundle.sh to copy into its generated output tree."
+    warn "No kustomize or kubectl on this host: shipping the raw sources for import-bundle.sh to copy into its generated output tree."
     K8S_STATUS='{"status":"unavailable","reason":"neither kustomize nor kubectl was available on the build host"}'
   fi
 fi

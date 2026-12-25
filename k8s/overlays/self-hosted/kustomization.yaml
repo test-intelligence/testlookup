@@ -12,11 +12,12 @@ kind: Kustomization
 #   - NGINX Ingress Controller (the most portable choice)
 #   - cert-manager + Let's Encrypt OR a corporate CA wired via the
 #     `cluster-issuer` annotation
-#   - StorageClass defaults to whatever your cluster provides — override via
-#     STORAGE_CLASS env in scripts/deploy-k8s.sh, or patch this file.
-#   - Stateful workloads (postgres/mongo/redis/minio) run IN-CLUSTER by default
-#     (see K3s overlay for an example wiring). For production, swap to
-#     external managed services and update testlookup-secrets accordingly.
+#   - A StorageClass named "standard" for the Ollama model volume. If your
+#     cluster has no such class, use the StorageClass patch below.
+#   - PostgreSQL, MongoDB, Redis, ChromaDB and an S3-compatible store that you
+#     run: this overlay deploys none of them. Point testlookup-secrets and the
+#     ConfigMap at yours. For a complete stack with its own data stores use the
+#     k3s overlay (docs/operations/deploy-k3s.md).
 
 resources:
   - ../prod

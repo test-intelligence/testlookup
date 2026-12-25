@@ -4,8 +4,7 @@
 # self-signed certificate creates friction on every client (browsers, Java SDK,
 # curl). There is one origin, http://<host>. The host below is the default;
 # k3ssetup/deploy-k3s.sh replaces it with K3S_HOST in its per-deploy
-# overlay. For HTTPS, terminate TLS in front of Traefik or add the
-# middleware-redirect-https.yaml pattern in this directory with a certificate.
+# overlay. For HTTPS, see "HTTPS" in docs/operations/deploy-k3s.md.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
