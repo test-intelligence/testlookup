@@ -611,7 +611,7 @@ class Settings(BaseSettings):
     OUTBOUND_WEBHOOK_PRIVATE_ALLOWED_HOSTS: str = ""
     AGENT_MEMORY_RETENTION_DAYS: int = 365
     AI_CONFIDENCE_THRESHOLD: int = 80
-    AIQ_GAP_REFINEMENT_ENABLED: bool = False         # AIQ-P4: gap_detection + report_refinement deep stages (default off)
+    AIQ_GAP_REFINEMENT_ENABLED: bool = False         # AIQ-P4: gap_detection + report_refinement deep stages. Read once by migration 0209; the seeded aiq_gap_refinement flag (on) decides
     AIQ_CONTRACT_VALIDATION_ENABLED: bool = False    # AIQ-P4: API contract specialist (default off)
     AIQ_CHANGE_OWNERSHIP_ENABLED: bool = False      # AIQ-P4: baseline/change + ownership specialist (default off)
     AIQ_ASYNC_DECISION_REPORT_SUPERSESSION_ENABLED: bool = False  # Phase 3: dark by default

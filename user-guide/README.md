@@ -50,7 +50,7 @@ Several workflows are switched by feature flags (**Settings → System → Featu
 
 - The dashboard runs at `http://localhost:3000` and the API at `http://localhost:8000` in a default Compose install. Substitute your own URLs, for example `https://testlookup.example.com`.
 - API examples use `curl` with an API key sent in the `X-API-Key` header. Create keys under **Settings → Project → Streaming API keys** (for CI) or **Settings → Account → My API keys** (your own). Examples use the placeholder `qai_your_api_key_here`.
-- `AI_OFFLINE_MODE=true` is the default. In that mode no outbound integration (Jira, Slack, Teams, webhooks, GitHub, GitLab, a hosted LLM) is called, whatever its own setting says. Guides that depend on outbound calls say so.
+- `AI_OFFLINE_MODE=true` is the default. In that mode no outbound integration (Jira, Slack, Teams, webhooks, GitHub, GitLab, a hosted LLM) is called, whatever its own setting says. The one exception: the deployment's own Slack, Teams or email destination on a private address or on the offline allow-list is still delivered. Guides that depend on outbound calls say so.
 - Roles, from least to most: `VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`. Each includes the abilities of the ones below it. "QA lead or above" means `QA_LEAD` and `ADMIN`.
 
 ## Legal notice

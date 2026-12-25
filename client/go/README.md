@@ -26,7 +26,7 @@ Run the package's own tests with `go test ./...` in `client/go`.
 
 ## Credentials
 
-The Go client authenticates with a **JWT access token**, sent as `Authorization: Bearer <token>`; there is no API-key option. Get one with `testlookup.Login(ctx, baseURL, username, password)` or `POST /api/v1/auth/login` at the start of the job. Access tokens last 12 hours by default (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES` on the server). The user needs the QA_ENGINEER role or higher on the target project.
+The Go client authenticates with a **JWT access token**, sent as `Authorization: Bearer <token>`; there is no API-key option. Get one with `testlookup.Login(ctx, baseURL, username, password)` or `POST /api/v1/auth/login` at the start of the job. Access tokens last 30 minutes by default (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES` on the server). The user needs the QA_ENGINEER role or higher on the target project.
 
 ## Usage
 

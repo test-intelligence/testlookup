@@ -27,7 +27,7 @@ The build emits CommonJS files under `dist/` (`testlookup-reporter.js`, `jest-re
 
 The reporters take an **API key** (`apiKey`, sent as `X-API-Key`) or a **JWT access token** (`token`, sent as `Authorization: Bearer`); a value that starts with `qai_` is sent as an API key even when given as the token. The two resolve as a pair: one passed as an option wins; otherwise the first source holding either one wins, environment variables (`TESTLOOKUP_API_KEY`, `TESTLOOKUP_TOKEN`) before the configuration file; within one source the API key wins.
 
-For CI, use a project-scoped streaming key from **Settings → Streaming API keys**, whose owner has the QA_ENGINEER role or higher on the project. A token comes from `POST /api/v1/auth/login` (or `TestLookupReporter.login()`, below) and lasts 12 hours by default (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES` on the server).
+For CI, use a project-scoped streaming key from **Settings → Streaming API keys**, whose owner has the QA_ENGINEER role or higher on the project. A token comes from `POST /api/v1/auth/login` (or `TestLookupReporter.login()`, below) and lasts 30 minutes by default (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES` on the server).
 
 ## Jest
 

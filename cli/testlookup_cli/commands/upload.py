@@ -502,7 +502,7 @@ def upload_dir(
         list(directory.glob("*.xml")) + list(directory.glob("*.json")) + list(directory.glob("*.trx"))
     )
     if not files:
-        output.print_error(f"No .xml or .json files found in {directory}")
+        output.print_error(f"No .xml, .json or .trx files found in {directory}")
         raise typer.Exit(1)
 
     # Collected once: every file here came from the same checkout, and N git

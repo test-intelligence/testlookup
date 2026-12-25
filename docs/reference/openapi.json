@@ -66047,7 +66047,7 @@
     },
     "/api/v1/auth/dev-login": {
       "post": {
-        "description": "Development-only: issue a JWT for a seeded user without credentials.\n\nEnabled only when APP_ENV=development AND DEV_AUTO_LOGIN_ENABLED=true.\nReturns 404 in all other environments so it is invisible in staging/prod.\n\nQuery param:\n  role — one of: admin, qa_lead, qa_engineer, tester, viewer (default: admin)\n  username — optional active username to authenticate as directly\n\nIf the requested user does not exist yet (seed not run), a temporary account\nis created on the fly so developers can always access the UI after `make dev`.",
+        "description": "Development-only: issue a JWT for a seeded user without credentials.\n\nEnabled only when APP_ENV=development AND DEV_AUTO_LOGIN_ENABLED=true.\nReturns 404 in all other environments so it is invisible in staging/prod.\n\nQuery param:\n  role — one of: admin, qa_lead, qa_engineer, tester, viewer,\n         release_manager, project_manager, product_manager, developer\n         (default: admin)\n  username — optional active username to authenticate as directly\n\nIf the requested user does not exist yet (seed not run), a temporary account\nis created on the fly so developers can always access the UI after `make dev`.",
         "operationId": "dev_login_api_v1_auth_dev_login_post",
         "parameters": [
           {

@@ -269,7 +269,7 @@ async def run_triage_agent(
     ``history`` is the test's project-scoped history; when the model fails the
     rules engine classifies with it, as Rules mode would.
 
-    Fast path: tries the FastClassifier first (single LLM call, ~50ms).
+    Fast path: tries the FastClassifier first (single LLM call).
     If the classifier is confident enough (>= CLASSIFIER_CONFIDENCE_THRESHOLD),
     returns immediately without running the full ReAct agent.
 

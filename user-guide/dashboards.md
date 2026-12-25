@@ -15,9 +15,9 @@ The two sections below are the reference for cross-run insights and expected run
 
 ## Insights
 
-**Insights** are patterns across runs that a single run cannot show. They appear on **Overview**, in a card below the main sections, and in the **Insights** tab of the **Inbox** (`/my-failures?tab=insights`). Both list the same insights and need one project to be selected. A background check runs every hour, at minute 40, for each active project where the `cross_run_insights` flag is on. The flag is on by default ([feature flags](../docs/operations/feature-flags.md)). Insights are rules over results TestLookup already stored. They make no AI call, and they send no notification: the per-run "became slower" and "newly flaky" notifications already cover those changes.
+**Insights** are patterns across runs that a single run cannot show. They appear on **Home** (the page titled **Dashboard**), in a card below the main sections, and in the **Insights** tab of the **Inbox** (`/my-failures?tab=insights`). Both list the same insights and need one project to be selected. A background check runs every hour, at minute 40, for each active project where the `cross_run_insights` flag is on. The flag is on by default ([feature flags](../docs/operations/feature-flags.md)). Insights are rules over results TestLookup already stored. They make no AI call, and they send no notification: the per-run "became slower" and "newly flaky" notifications already cover those changes.
 
-### The four checks
+### The five checks
 
 | Check | What it reads | When it fires | Severity |
 |---|---|---|---|

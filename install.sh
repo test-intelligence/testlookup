@@ -29,7 +29,8 @@
 #                            mirror; default the GitHub API's releases/latest)
 #   TL_PROFILE=demo          add a compose profile       (demo = demo projects, the
 #                            documented default for an evaluation; local-llm is
-#                            also supported; comma-separate multiple profiles)
+#                            also supported; give one name, or with TL_GCP_VM=1
+#                            a comma-separated list)
 #   TL_GCP_VM=1              use the signed single-VM GCP override. This mode
 #                            requires a published vX.Y.Z release, always enables
 #                            the async worker profile, and refuses any merged

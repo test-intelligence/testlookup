@@ -8,7 +8,8 @@ shows), or records a fresh one with ``--evaluate``
 
 Exit-code contract (stable, for CI; frozen in ``tests/test_release_commands.py``):
 
-* ``0`` — GO, or CONDITIONAL_GO (unless ``--fail-on CONDITIONAL_GO``).
+* ``0`` — GO, or CONDITIONAL_GO (unless ``--fail-on CONDITIONAL_GO``). The server
+  does not give a release CONDITIONAL_GO today; the CLI handles it in case it does.
 * ``1`` — a failing verdict: NO_GO (or CONDITIONAL_GO with ``--fail-on CONDITIONAL_GO``).
 * ``3`` — no verdict to act on: NOT_EVALUATED (evaluated, not enough evidence)
   or never evaluated (the 404 "has not been evaluated yet").
@@ -97,7 +98,7 @@ def gate(
     as_json: bool = typer.Option(False, "--json", help="Print the verdict body as JSON."),
     profile_name: str = typer.Option(None, "--profile"),
 ):
-    """The release's GO / CONDITIONAL_GO / NO_GO, as an exit code (0 / 0 or 1 / 1; 3 no verdict; 2 infra)."""
+    """The release's GO or NO_GO, as an exit code (0 / 1; 3 no verdict; 2 infra)."""
     fail_on = fail_on.upper()
     if fail_on not in FAIL_ON:
         output.print_error(f"--fail-on takes one of: {', '.join(FAIL_ON)}.")
