@@ -33,6 +33,8 @@ from typing import Any, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.input_sanitizer import sanitize_tool_output
+
 logger = logging.getLogger("services.memory_recall")
 
 # Bounds — recall output is LLM context, keep it compact.
@@ -53,7 +55,8 @@ def _date_of(value: Any) -> str:
 
 
 def _excerpt(value: Any, limit: int = _LINE_EXCERPT_CHARS) -> str:
-    text = " ".join(str(value or "").split())
+    # Written from uploaded failures, and every report built here goes into a prompt.
+    text = " ".join(sanitize_tool_output(str(value or "")).split())
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
@@ -268,7 +271,7 @@ def format_recall_lines(recall: dict[str, Any]) -> list[str]:
     q = recall.get("quarantine")
     if q:
         flip = q.get("flip_rate")
-        flip_txt = f", flip rate {float(flip):.0%}" if isinstance(flip, (int, float)) else ""
+        flip_txt = f", failure rate {float(flip):.0%}" if isinstance(flip, (int, float)) else ""
         lines.append(
             f"Quarantine history: {q.get('status')} since "
             f"{_date_of(q.get('detected_at'))}{flip_txt}."

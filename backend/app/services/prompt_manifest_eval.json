@@ -1,8 +1,8 @@
 {
-  "attested_at": "2026-12-25T05:18:53.660173+00:00",
-  "change_id": "pr-835-requirements-first-review",
+  "attested_at": "2026-12-25T16:53:31.329421+00:00",
+  "change_id": "pr-835-requirements-first-review-sync-main",
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "f1a926c7c4bdc6aae40cfcda5dcfcec316d229d13dcee04ec2a2a6b085d64ca3",
+  "eval_manifest_checksum": "028c5ab55d93e9d8a84a391ab188d48fdc2df5c00e46a6e63db6b8303e44ee9f",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -95,7 +95,7 @@
   ],
   "manifest_digest": "01a362a2ecce887a787603f922085fbb5293de0b88bef21b25613e82bc9613f1",
   "mode": "source_review",
-  "notes": "Owner-approved source review for PR #835. The automated offline verdict remains insufficient_samples, archived under the referenced checksum. Classification, root cause and release decision passed. Duplicate detection and the five unchanged legacy prompts remain insufficient. No database baseline comparison was made. The requirements prompt was evaluated on 15 synthetic inputs with the pinned OpenAI model. The separate draft generation checks used the updated test_case_generate prompt.",
+  "notes": "Owner-approved source review for PR #835. The automated offline verdict remains insufficient_samples, archived under the referenced checksum. Classification, root cause and release decision passed. Duplicate detection and the five unchanged legacy prompts remain insufficient. No database baseline comparison was made. The requirements prompt was evaluated on 15 synthetic inputs with the pinned OpenAI model. The separate draft generation checks used the updated test_case_generate prompt. On merge with main (35ce3adf7), only the llm_factory.py module docstring changed among watched sources. Compared the executable syntax trees and rechecked the scored recordings and offline gates. The approved source review and all measured and insufficient-sample results remain unchanged.",
   "offline_review": {
     "eval_manifest_checksum": "8360077ec1dcd54d6a6f58f359abd95d2ba7c8b30dd50769677aeca523d6d7bb",
     "unmeasured_prompts": [
@@ -106,6 +106,10 @@
       "release_risk_reasoning"
     ],
     "verdict": "insufficient_samples"
+  },
+  "prior_attestations": {
+    "provider_documentation": "6ceec721824d6d74086b073fe6e25655ce6e1433cfaba7d145365fffc98f7a4b",
+    "requirements_review": "f1a926c7c4bdc6aae40cfcda5dcfcec316d229d13dcee04ec2a2a6b085d64ca3"
   },
   "prompt_versions": {
     "anomaly_narrative": "v1:0298a3b5009f",
@@ -159,7 +163,7 @@
   "watched_sources": {
     "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
     "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
-    "backend/app/services/llm_factory.py": "f411d4b6bed6f9d55a2b2e2a10cd3033b026dc6948ac989e9af24ff2f659d615",
+    "backend/app/services/llm_factory.py": "3991f015c057269aa5b5c61914347d8777c35af718ddc5b7d28e351d42eb5937",
     "backend/app/services/model_router.py": "65048cdf67c973ca7413acf0c7e4be61282476d657d9c3ce38036911ba8ac87d"
   }
 }
