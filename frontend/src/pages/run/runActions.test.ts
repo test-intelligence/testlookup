@@ -20,7 +20,9 @@ const asked: string[] = []
 /** The answer to every request: a refusal with this body, or no answer at all. */
 const refuse = (body?: BlobPart) => {
   api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
-    asked.push(api.getUri(config))
+    // The path alone: CI sets VITE_API_URL, which puts a host in front of it.
+    const { pathname, search } = new URL(api.getUri(config), 'http://localhost')
+    asked.push(pathname + search)
     if (body === undefined) throw new AxiosError('Network Error', 'ERR_NETWORK', config)
     const response = { status: 409, data: new Blob([body]), headers: {}, config } as AxiosResponse
     throw new AxiosError('Request failed with status code 409', 'ERR_BAD_REQUEST', config, {}, response)
