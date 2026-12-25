@@ -104,16 +104,29 @@ async def get_test_case_timeline(
 async def import_test_cases(
     project_id: uuid.UUID = Query(...),
     dry_run: bool = Query(True),
+    mode: str = Query("create"),
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.TESTER)),
 ):
-    """A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft."""
+    """A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.
+
+    ``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's
+    ``ID`` names, when the row's ``Version`` is the case's current version; a
+    row without an ``ID`` is created as before. The default ``mode=create``
+    ignores ``ID`` and ``Version``.
+    """
+    from app.core.test_library_vocab import IMPORT_MODE_INVALID, IMPORT_MODES  # noqa: PLC0415
+
     await resolve_project_scope(db, current_user, str(project_id))   # FIRST: before the body is read
+    mode = mode.strip().lower() if isinstance(mode, str) else "create"
+    if mode not in IMPORT_MODES:
+        raise HTTPException(status_code=422, detail=IMPORT_MODE_INVALID)
     content = await read_bounded(file)
     result = await import_cases(db, project_id=project_id, actor=current_user,
-                                file_name=file.filename or "upload", content=content, dry_run=dry_run)
-    if not dry_run and result["summary"]["created"] > 0:
+                                file_name=file.filename or "upload", content=content, dry_run=dry_run,
+                                mode=mode)
+    if not dry_run and result["summary"]["created"] + result["summary"].get("updated", 0) > 0:
         await db.commit()
         await emit_staged_test_management_metrics(db)
     return result

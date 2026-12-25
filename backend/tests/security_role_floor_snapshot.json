@@ -116,6 +116,7 @@
  "GET /api/v1/sso/configs": {"role": "ADMIN"},
  "GET /api/v1/sso/configs/{config_id}": {"role": "ADMIN"},
  "GET /api/v1/sso/scim-groups": {"role": "ADMIN"},
+ "GET /api/v1/test-management/audit/export": {"role": "QA_LEAD"},
  "GET /api/v1/users": {"role": "QA_LEAD"},
  "GET /api/v1/users/erasure-requests": {"role": "ADMIN"},
  "GET /api/v1/users/invitations": {"role": "ADMIN"},

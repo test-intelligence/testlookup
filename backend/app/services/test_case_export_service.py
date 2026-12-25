@@ -1,0 +1,264 @@
+"""Lossless ("v2") exports of authored test cases: Excel, CSV and JSON (TM-2 E1).
+
+The v1 workbook (``GET /cases/export/excel``) writes a step as its action
+alone, so each step's expected result, the test data and the parameters never
+left the product. The v2 formats keep the v1 columns in their places (1-21)
+and append ``Test Data``, ``Steps JSON`` and ``Parameters JSON``; the import
+(``test_case_import_service``) reads those three back, so a file exported here
+imports without losing a step's expected result.
+
+Rules every format follows:
+
+* The rows are the case list's rows: the caller passes the statement filters
+  the list and the v1 export already share.
+* A masked parameter's value never leaves (``mask_parameters``): the row keeps
+  its name, ``masked: true`` and ``value: null``.
+* Stored text is untrusted. A spreadsheet cell that starts like a formula is
+  written inert: the workbook with the v1 export's one leading ``'`` (which
+  the import removes again), the CSV by the same rule. JSON cells
+  (``Steps JSON``, ``Parameters JSON``) start with ``[`` and are never escaped,
+  so they parse as written. The JSON document carries the text as stored.
+
+Read-only: nothing here writes, flushes or commits.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+from datetime import datetime, timezone
+from typing import Any, Iterable, Optional, Sequence
+
+from fastapi import HTTPException
+from sqlalchemy import Select, select
+
+from app.core.test_library_vocab import (
+    EXCEL_MAX_CELL_CHARS,
+    EXPORT_APPENDED_HEADERS,
+    EXPORT_JSON_SCHEMA_VERSION,
+    EXPORT_V2_APPENDED_HEADERS,
+    EXPORT_V2_CELL_TOO_LONG,
+    FORMULA_PREFIXES,
+)
+from app.models.postgres import ManagedTestCase
+from app.services.csv_safe import CSV_BOM
+from app.services.test_case_parameters import mask_parameters
+
+#: Columns 1-18 of the v1 workbook, in its order (pinned by the export tests).
+V1_HEADERS: tuple[str, ...] = (
+    "Title", "Status", "Type", "Priority", "Severity",
+    "Feature Area", "Objective", "Preconditions", "Steps", "Expected Result",
+    "Automated", "Automation Status", "AI Generated", "AI Quality Score",
+    "Last Execution Status", "Tags", "Version", "Created At",
+)
+V2_HEADERS: tuple[str, ...] = (*V1_HEADERS, *EXPORT_APPENDED_HEADERS, *EXPORT_V2_APPENDED_HEADERS)
+
+_XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")     # = test_management_exports._strip_control_chars
+
+MEDIA_TYPES = {
+    "xlsx-v2": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv; charset=utf-8",
+    "json": "application/json",
+}
+FILE_NAMES = {"xlsx-v2": "test-cases-v2.xlsx", "csv": "test-cases.csv", "json": "test-cases.json"}
+
+
+def case_export_statement() -> Select:
+    """Every column a v2 row needs, newest case first (the v1 export's order)."""
+    return select(
+        ManagedTestCase.id,
+        ManagedTestCase.title,
+        ManagedTestCase.status,
+        ManagedTestCase.test_type,
+        ManagedTestCase.priority,
+        ManagedTestCase.severity,
+        ManagedTestCase.feature_area,
+        ManagedTestCase.objective,
+        ManagedTestCase.description,
+        ManagedTestCase.preconditions,
+        ManagedTestCase.steps,
+        ManagedTestCase.expected_result,
+        ManagedTestCase.test_data,
+        ManagedTestCase.parameters,
+        ManagedTestCase.is_automated,
+        ManagedTestCase.automation_status,
+        ManagedTestCase.ai_generated,
+        ManagedTestCase.ai_quality_score,
+        ManagedTestCase.last_execution_status,
+        ManagedTestCase.tags,
+        ManagedTestCase.suite_name,
+        ManagedTestCase.version,
+        ManagedTestCase.created_at,
+    ).order_by(ManagedTestCase.created_at.desc())
+
+
+def _text(value: Any) -> Optional[str]:
+    return None if value is None else str(value)
+
+
+def normalised_steps(steps: Any) -> list[dict]:
+    """The stored steps as ``{step_number, action, expected_result}``, renumbered 1..n.
+
+    A stored step that is not an object, or has no action, is left out: the
+    same rule the editor applies ("a step with no action is dropped").
+    """
+    result: list[dict] = []
+    if not isinstance(steps, list):
+        return result
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        action = str(step.get("action") or "").strip()
+        if not action:
+            continue
+        expected = step.get("expected_result")
+        result.append({
+            "step_number": len(result) + 1,
+            "action": action,
+            "expected_result": str(expected) if expected not in (None, "") else None,
+        })
+    return result
+
+
+def case_record(row: Any) -> dict:
+    """One case as the JSON export writes it (and the base of a spreadsheet row)."""
+    created_at = getattr(row, "created_at", None)
+    tags = getattr(row, "tags", None)
+    return {
+        "id": str(row.id),
+        "title": row.title,
+        "status": _text(row.status.value if hasattr(row.status, "value") else row.status),
+        "version": row.version,
+        "test_type": row.test_type,
+        "priority": row.priority,
+        "severity": row.severity,
+        "feature_area": row.feature_area,
+        "objective": row.objective,
+        "description": row.description,
+        "preconditions": row.preconditions,
+        "steps": normalised_steps(row.steps),
+        "expected_result": row.expected_result,
+        "test_data": row.test_data,
+        "parameters": mask_parameters(row.parameters) or [],
+        "tags": [str(tag) for tag in tags] if isinstance(tags, list) else [],
+        "suite": row.suite_name,
+        "is_automated": bool(row.is_automated),
+        "automation_status": row.automation_status,
+        "ai_generated": bool(row.ai_generated),
+        "ai_quality_score": row.ai_quality_score,
+        "last_execution_status": row.last_execution_status,
+        "created_at": created_at.astimezone(timezone.utc).isoformat() if isinstance(created_at, datetime) else None,
+    }
+
+
+def _steps_text(steps: Sequence[dict]) -> str:
+    """The v1 ``Steps`` cell: actions only, kept so a v1 reader still works."""
+    return "; ".join(f"Step {step['step_number']}: {step['action']}" for step in steps)
+
+
+def _json_cell(value: Sequence[dict]) -> str:
+    return json.dumps(list(value), ensure_ascii=False, separators=(",", ":")) if value else ""
+
+
+def sheet_row(record: dict) -> list[Any]:
+    """One record as the 24 v2 cells, in ``V2_HEADERS`` order. Text is as stored (not yet escaped)."""
+    created = record["created_at"]
+    return [
+        record["title"], record["status"], record["test_type"], record["priority"], record["severity"],
+        record["feature_area"] or "", record["objective"] or "", record["preconditions"] or "",
+        _steps_text(record["steps"]), record["expected_result"] or "",
+        "Yes" if record["is_automated"] else "No", record["automation_status"],
+        "Yes" if record["ai_generated"] else "No", record["ai_quality_score"],
+        record["last_execution_status"] or "", ", ".join(record["tags"]), record["version"],
+        created[:10] if created else "",
+        record["id"], record["suite"] or "", record["description"] or "",
+        record["test_data"] or "", _json_cell(record["steps"]), _json_cell(record["parameters"]),
+    ]
+
+
+#: Zero-based positions of the cells that hold JSON: written as they are, never formula-escaped.
+_JSON_COLUMNS = frozenset({V2_HEADERS.index("Steps JSON"), V2_HEADERS.index("Parameters JSON")})
+
+
+def _excel_cell(value: Any) -> Any:
+    """= ``test_management_exports._excel_text`` for text; a number or ``None`` passes through."""
+    if not isinstance(value, str):
+        return value
+    value = _XML_INVALID.sub("", value)
+    if value.lstrip().startswith(FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
+def to_xlsx(records: Iterable[dict]) -> bytes:
+    """The v2 workbook. 422 when one JSON cell is longer than Excel's cell limit."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "Test Cases"
+    fill = PatternFill(start_color="1E3A5F", end_color="1E3A5F", fill_type="solid")
+    font = Font(bold=True, color="FFFFFF", size=11)
+    for column, header in enumerate(V2_HEADERS, start=1):
+        cell = sheet.cell(row=1, column=column, value=header)
+        cell.font, cell.fill = font, fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    for row_number, record in enumerate(records, start=2):
+        for index, value in enumerate(sheet_row(record)):
+            if index in _JSON_COLUMNS:
+                value = _XML_INVALID.sub("", value)
+                if len(value) > EXCEL_MAX_CELL_CHARS:
+                    raise HTTPException(status_code=422, detail=EXPORT_V2_CELL_TOO_LONG)
+            else:
+                value = _excel_cell(value)
+            sheet.cell(row=row_number, column=index + 1, value=value)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def to_csv(records: Iterable[dict]) -> bytes:
+    """UTF-8 with a BOM and CRLF rows; every field is quoted.
+
+    Text cells follow the WORKBOOK's rule (one leading ``'`` before a formula
+    character), not ``csv_safe``'s: the import removes exactly that one ``'``,
+    so the file round-trips, and ``csv_safe`` also marks segments after a
+    ``;`` inside a cell, which would break the JSON cells.
+    """
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writerow(V2_HEADERS)
+    for record in records:
+        cells = sheet_row(record)
+        writer.writerow([
+            "" if value is None
+            else _XML_INVALID.sub("", value) if index in _JSON_COLUMNS
+            else _excel_cell(value)
+            for index, value in enumerate(cells)
+        ])
+    return (CSV_BOM + buffer.getvalue()).encode("utf-8")
+
+
+def to_json(records: Sequence[dict], *, project_id: Any, exported_at: Optional[datetime] = None) -> bytes:
+    """The schema-versioned document described by ``contracts/test-management/test-cases-export.v1.schema.json``."""
+    moment = exported_at or datetime.now(timezone.utc)
+    document = {
+        "kind": "testlookup.test_cases",
+        "schema_version": EXPORT_JSON_SCHEMA_VERSION,
+        "exported_at": moment.astimezone(timezone.utc).isoformat(),
+        "project_id": str(project_id) if project_id else None,
+        "count": len(records),
+        "cases": list(records),
+    }
+    return json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def render(fmt: str, records: Sequence[dict], *, project_id: Any) -> bytes:
+    if fmt == "csv":
+        return to_csv(records)
+    if fmt == "json":
+        return to_json(records, project_id=project_id)
+    return to_xlsx(records)

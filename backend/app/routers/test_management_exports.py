@@ -241,6 +241,71 @@ async def export_test_cases_excel(
     )
 
 
+# ── Lossless (v2) export: Excel, CSV, JSON (TM-2 E1) ─────────────────────────
+
+@router.get("/cases/export/v2")
+async def export_test_cases_v2(
+    format: str = Query("xlsx-v2"),
+    project_id: Optional[uuid.UUID] = None,
+    status: Optional[List[str]] = Query(None),
+    test_type: Optional[List[str]] = Query(None),
+    priority: Optional[List[str]] = Query(None),
+    search: Optional[str] = None,
+    owner: Optional[str] = None,
+    automation: Optional[str] = None,
+    requirement: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv`` or ``json``.
+
+    The same rows and filters as ``/cases/export/excel``. Columns 1-21 are that
+    workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
+    result) and ``Parameters JSON`` (a masked value is never written) follow.
+    The import reads all three back.
+    """
+    from app.core.test_library_vocab import EXPORT_V2_FORMAT_INVALID, EXPORT_V2_FORMATS  # noqa: PLC0415
+    from app.services import test_case_export_service as export_service  # noqa: PLC0415
+    from app.services.test_management_service import (  # noqa: PLC0415
+        apply_case_list_filters,
+        managed_case_search_clause,
+        parse_case_list_filters,
+    )
+
+    status = status if isinstance(status, list) else None
+    test_type = test_type if isinstance(test_type, list) else None
+    priority = priority if isinstance(priority, list) else None
+    fmt = format.strip().lower() if isinstance(format, str) else "xlsx-v2"
+    # The project-scope check comes first, as on the v1 export (F-042).
+    scoped_project_id, allowed = await resolve_project_scope(
+        db, current_user, str(project_id) if project_id else None
+    )
+    if fmt not in EXPORT_V2_FORMATS:
+        raise HTTPException(status_code=422, detail=EXPORT_V2_FORMAT_INVALID)
+    if scoped_project_id is None and allowed is not None:
+        return Response(content=b"", media_type="application/octet-stream")
+    filters, _single = await parse_case_list_filters(
+        db, current_user, project_id=project_id, status=status, test_type=test_type,
+        priority=priority, owner=owner, automation=automation, requirement=requirement,
+    )
+    if fmt == "xlsx-v2":
+        _check_excel_deps()
+    stmt = export_service.case_export_statement()
+    if project_id:
+        stmt = stmt.where(ManagedTestCase.project_id == project_id)
+    stmt = apply_case_list_filters(stmt, filters)
+    if search:
+        stmt = stmt.where(managed_case_search_clause(search, requirements=True))
+    records = [export_service.case_record(row) for row in (await db.execute(stmt)).all()]
+    logger.info("exporting_test_cases_v2", count=len(records), format=fmt,
+                project_id=str(project_id) if project_id else None)
+    return Response(
+        content=export_service.render(fmt, records, project_id=project_id),
+        media_type=export_service.MEDIA_TYPES[fmt],
+        headers={"Content-Disposition": f"attachment; filename={export_service.FILE_NAMES[fmt]}"},
+    )
+
+
 # ── Word/PDF export helpers ───────────────────────────────────────────────────
 
 # XML 1.0 permits only tab, newline, and carriage return out of the C0 control

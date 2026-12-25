@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testlookup.app/contracts/test-management/test-cases-export.v1.schema.json",
+  "title": "TestLookup authored test cases export, schema version 1",
+  "description": "The document GET /api/v1/test-management/cases/export/v2?format=json writes. A masked parameter always has value null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "schema_version", "exported_at", "project_id", "count", "cases"],
+  "properties": {
+    "kind": { "const": "testlookup.test_cases" },
+    "schema_version": { "const": 1 },
+    "exported_at": { "type": "string", "format": "date-time" },
+    "project_id": { "type": ["string", "null"] },
+    "count": { "type": "integer", "minimum": 0 },
+    "cases": { "type": "array", "items": { "$ref": "#/$defs/case" } }
+  },
+  "$defs": {
+    "nullableText": { "type": ["string", "null"] },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["step_number", "action", "expected_result"],
+      "properties": {
+        "step_number": { "type": "integer", "minimum": 1 },
+        "action": { "type": "string", "minLength": 1 },
+        "expected_result": { "$ref": "#/$defs/nullableText" }
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "value": { "$ref": "#/$defs/nullableText" },
+        "mode": { "$ref": "#/$defs/nullableText" },
+        "masked": { "type": "boolean" }
+      },
+      "if": { "properties": { "masked": { "const": true } }, "required": ["masked"] },
+      "then": { "properties": { "value": { "type": "null" } } }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "title", "status", "version", "test_type", "priority", "severity", "feature_area",
+        "objective", "description", "preconditions", "steps", "expected_result", "test_data",
+        "parameters", "tags", "suite", "is_automated", "automation_status", "ai_generated",
+        "ai_quality_score", "last_execution_status", "created_at"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "$ref": "#/$defs/nullableText" },
+        "version": { "type": ["integer", "null"] },
+        "test_type": { "$ref": "#/$defs/nullableText" },
+        "priority": { "$ref": "#/$defs/nullableText" },
+        "severity": { "$ref": "#/$defs/nullableText" },
+        "feature_area": { "$ref": "#/$defs/nullableText" },
+        "objective": { "$ref": "#/$defs/nullableText" },
+        "description": { "$ref": "#/$defs/nullableText" },
+        "preconditions": { "$ref": "#/$defs/nullableText" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "expected_result": { "$ref": "#/$defs/nullableText" },
+        "test_data": { "$ref": "#/$defs/nullableText" },
+        "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "suite": { "$ref": "#/$defs/nullableText" },
+        "is_automated": { "type": "boolean" },
+        "automation_status": { "$ref": "#/$defs/nullableText" },
+        "ai_generated": { "type": "boolean" },
+        "ai_quality_score": { "type": ["integer", "null"] },
+        "last_execution_status": { "$ref": "#/$defs/nullableText" },
+        "created_at": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
