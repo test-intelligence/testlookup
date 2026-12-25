@@ -124,6 +124,27 @@ def test_the_session_is_named_by_a_digest_and_never_by_the_key(api_key_auth, bac
     assert token_verifier.api_key_session_id(FIXTURE_KEY + "x") != first.client_id
 
 
+def test_a_session_name_is_of_no_use_outside_the_process_that_made_it(monkeypatch):
+    """A session name that reaches a log must not let anyone test a guessed key.
+
+    The name was a plain SHA-256 of the key, so whoever read one could check
+    any candidate key against it. It now mixes in a value made when the process
+    starts: another process, or this server after a restart, names the same key
+    differently, and a name cannot be worked out from a key alone.
+    """
+    assert len(token_verifier._PROCESS_NONCE) == 32
+    here = token_verifier.api_key_session_id(FIXTURE_KEY)
+
+    monkeypatch.setattr(token_verifier, "_PROCESS_NONCE", bytes(32))
+    elsewhere = token_verifier.api_key_session_id(FIXTURE_KEY)
+    assert elsewhere != here
+    # Still one name per key inside one process, which is what a session needs.
+    assert elsewhere == token_verifier.api_key_session_id(FIXTURE_KEY)
+
+    monkeypatch.setattr(token_verifier, "_PROCESS_NONCE", bytes([1]) * 32)
+    assert token_verifier.api_key_session_id(FIXTURE_KEY) not in {here, elsewhere}
+
+
 def test_the_key_is_checked_on_every_request_with_no_cache(api_key_auth, backend):
     verifier = token_verifier.TestLookupTokenVerifier()
     for _ in range(3):

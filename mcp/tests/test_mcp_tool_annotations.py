@@ -27,7 +27,8 @@ sys.path.insert(0, str(MCP_DIR))
 import client  # noqa: E402
 import tool_annotations  # noqa: E402
 import untrusted  # noqa: E402
-from tool_annotations import TOOL_HINTS  # noqa: E402
+
+TOOL_HINTS = tool_annotations.TOOL_HINTS
 
 #: Tools that change no TestLookup data and are still not read-only, with the reason.
 NOT_READ_ONLY_WITHOUT_A_WRITE = {

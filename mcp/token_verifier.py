@@ -15,7 +15,9 @@ credential made for that.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
+import os
 from typing import Any
 
 import jwt
@@ -66,14 +68,26 @@ def _validated_claims(token: str, profile: dict[str, Any]) -> dict[str, Any] | N
 API_KEY_CREDENTIAL = "api_key"
 
 
+#: Mixed into the name of every API key's sessions. It is made when the process
+#: starts and never leaves it, so a session name read from a log or a session
+#: table cannot be checked against a guessed key anywhere else.
+_PROCESS_NONCE = os.urandom(32)
+
+
 def api_key_session_id(api_key: str) -> str:
     """What stands for one API key wherever the SDK records "which credential".
 
-    The SDK keeps ``client_id`` in its session table and compares it on every
-    message of an SSE session. A digest does that job without the key itself
-    being held anywhere but the request that carried it.
+    The SDK keeps ``client_id`` in its session table, compares it on every
+    message of an SSE session, and logs it. The name is HMAC-SHA-256 with the
+    API key as the HMAC key and this process's nonce as the message: the same
+    for one key for as long as the process runs, which is as long as its
+    sessions live, and different in every other process. The key itself is held
+    nowhere but the request that carried it.
+
+    The order matters. With the API key as the message, or under a plain
+    digest, anyone holding a session name could test guessed keys against it.
     """
-    return "api-key:" + hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:32]
+    return "api-key:" + hmac.new(api_key.encode("utf-8"), _PROCESS_NONCE, hashlib.sha256).hexdigest()[:32]
 
 
 class TestLookupTokenVerifier:
