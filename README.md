@@ -37,9 +37,9 @@ A CI system tells you that a build went red. It does not tell you whether the 37
 TestLookup is a test intelligence application that you run on your own servers. It collects the results your test suites already produce, keeps their history for every project, and helps you answer three questions faster: **what broke, whether it matters, and whether it has broken before.** It does not run your tests. Your CI system, test framework and test code stay as they are, and TestLookup reads the reports they emit.
 
 - **Every result in one place.** Reports from Jenkins, GitHub Actions, GitLab or any other CI are kept per project with their history. It reads JUnit XML, pytest, Playwright, Cypress, TestNG, Allure and [more formats](#collect-results-from-every-pipeline).
-- **Failures with a reason.** Each failing test gets a category (product bug, test data, automation defect, flaky or infrastructure), a confidence and the evidence behind it, and is grouped with the failures that look alike.
+- **Failures with a reason.** Each failing test gets a category (product bug, test data, automation defect, flaky, infrastructure or unknown), a confidence and the evidence behind it, and is grouped with the failures that look alike.
 - **Flaky tests you can name.** Each test gets a flakiness score from its run history, shown with the signals behind it, and "not enough data" instead of a guess when the history is short.
-- **A release verdict you can audit.** Each run gets a GO, CONDITIONAL_GO or NO_GO recommendation and each release a Go or No-Go gate verdict, computed under a versioned policy, with the blockers, the policy version and every override on record.
+- **A release verdict you can audit.** Each run gets a GO, CONDITIONAL_GO or NO_GO recommendation, computed under a versioned policy, with the blockers, the policy version and every override on record. Each release gets a Go or No-Go gate verdict from fixed checks on its linked runs' results and open defects.
 - **Private by default.** It runs on your own servers. AI analysis is optional and uses a local model by default; hosted model providers stay blocked until you allow them. There is no telemetry, analytics or update check.
 - **Open to your tools.** A REST API, a CLI, live reporters for Python, Java, JavaScript and Go, and an MCP server that lets AI assistants query results with the caller's own permissions.
 
@@ -109,8 +109,8 @@ TestLookup is built so that a team can trust what its test results say and act o
 
 1. **Give test results a memory.** Keep every run from every pipeline in one place per project, with one identity for each test across runs, so that "has this failed before?" always has an answer.
 2. **Turn a failure list into a short list of causes.** Classify each failure, group the ones that look alike and compare them with earlier runs. What a person confirms or corrects is recorded and reused, so triage does not start from scratch every time.
-3. **Make release readiness a decision you can repeat and explain.** The verdict is arithmetic over recorded evidence under a versioned policy, not generated text. Each decision keeps its evidence, its policy version and any override with the reason given.
-4. **Keep your data under your control.** Everything runs on infrastructure you operate, the core analysis works without any AI model, and no test data leaves your network unless an administrator allows it.
+3. **Make release readiness a decision you can repeat and explain.** A run recommendation is arithmetic over recorded evidence under a versioned policy, and a release verdict comes from fixed checks on test results and open defects. Neither is generated text. Each run decision keeps its evidence, its policy version and any override with the reason given.
+4. **Keep your data under your control.** Everything runs on infrastructure you operate, the core analysis works without any AI model, and offline mode, which is on by default, blocks hosted model providers and outbound integrations until an administrator allows them.
 5. **Keep people in the loop.** AI-generated conclusions are labelled and carry their evidence, confidence and origin, and the decisions stay with people: a QA lead approves each quarantine, a person approves each action an agent proposes, and a gate override needs a named user and a reason.
 6. **Stay open.** The code is Apache-2.0, and the same data is available through a documented REST API, a CLI, SDKs and an MCP server, so your results are not locked into one tool.
 
@@ -159,7 +159,7 @@ TestLookup reads what your CI and test frameworks already emit, so nothing in yo
 
 ### Failure analysis
 
-- **A category for every failure:** Product Bug, Test Data, Automation Defect, Flaky or Infrastructure, with a confidence and the evidence it rests on.
+- **A category for every failure:** Product Bug, Test Data, Automation Defect, Flaky, Infrastructure or Unknown, with a confidence and the evidence it rests on.
 - **Three engines, one record:** built-in rules, a trained ML classifier and, if you configure one, a language model. A router chooses between them and records which one produced each result. With no model at all, the rules and the classifier still do the work.
 - **Clusters:** failures that look alike are grouped, so one investigation can cover many failing tests, and each failure is compared with previous runs to separate new regressions from known problems.
 - **Corrections that stick:** a correction is stored beside the original answer, is applied first the next time the same test is analysed, and is what the ML classifier learns from. QA leads can also write per-project hints ("error message contains this text: use this category").
@@ -180,7 +180,7 @@ TestLookup reads what your CI and test frameworks already emit, so nothing in yo
 - **Policies you control:** thresholds, pass-rate bands and rules such as a flaky recurrence limit, an open defect limit or a performance regression rule. Policies are versioned (draft, then publish), two versions can be compared, and the Policy Simulator shows what a policy would decide for a run before you publish it.
 - **Deterministic scoring:** seven risk dimensions (user impact, environment sensitivity, reproducibility, regression likelihood, historical recurrence, blast radius and diagnosis confidence) feed a fixed order of decision rules. The same inputs give the same verdict, and a past verdict keeps the policy version that produced it.
 - **Overrides on record:** a QA lead can override a verdict with a required reason, and the override history stays with the decision.
-- **Evidence to hand over:** a decision PDF, a read-only share link, and a compliance pack that collects the evidence behind a release decision in one ZIP file.
+- **Evidence to hand over:** a decision PDF, a read-only share link to one run's report, and a compliance pack that collects the evidence behind a release decision in one ZIP file.
 
 ### AI analysis, Ask AI and agents
 
@@ -190,7 +190,7 @@ AI is optional. Classification, flakiness scores and the release gate work witho
 - **Ask AI:** ask questions about a project in plain language. Each answer lists the lookups it made and links to the runs and tests it used. The lookups are read-only, and a suggested action changes nothing until you submit it yourself.
 - **An analysis pipeline with limits:** each stage is read-only, may propose an action, or may change records. The one stage that changes records, automatic defect promotion, is off until an administrator enables it.
 - **Checked before publication:** a run's decision report is verified by a separate critic stage, which can reject publication.
-- **Investigator and Fixer agents:** the Investigator reasons about failure clusters and the Fixer proposes fixes for flaky tests as draft pull requests. Both start in shadow mode, where they only record what they would do. A QA lead can raise them to suggest actions, and then to run approved actions of the types the lead has selected.
+- **Investigator and Fixer agents:** the Investigator reasons about failure clusters and the Fixer proposes fixes for flaky tests as draft pull requests. Both start in shadow mode, where they only record what they would do. A QA lead can raise them to suggest mode, where each proposed action waits for a person to approve it. The Fixer has no mode beyond suggest and never merges a pull request.
 - **Budgets:** a monthly AI budget per project, with spend metered against it.
 - **AI assistants:** the [MCP server](mcp/README.md) lets Claude Desktop, Claude Code, Cursor, VS Code and other MCP clients read results and close the triage loop (propose quarantines, correct classifications, prepare defect previews for a person to submit). Every call runs as a TestLookup user, so role and project checks apply and writes are audit-logged.
 
@@ -204,7 +204,7 @@ AI is optional. Classification, flakiness scores and the release gate work witho
 ### Reports and sharing
 
 - **For a run:** a summary, per-test analysis, failure clusters, a decision report, a comparison with another run, a PDF report and a downloadable evidence bundle.
-- **For a release:** the gate decision as a PDF or a read-only share link (seven days by default, with every access audited), and the compliance pack.
+- **For a release:** a run's Release gate report as a PDF or a read-only share link (seven days by default, with every access audited), and the compliance pack.
 - **Across runs:** summary reports as PDF or Excel, a trends report as PDF or by email, and notifications and digests by Slack, Microsoft Teams or email.
 - **Value metrics:** an estimate of the engineer-hours saved, with the counts and the formula behind it. It appears only when a project has at least 14 days of runs to estimate from.
 - **Computed and generated, kept apart:** counts, scores and verdicts are computed and prose is generated. An optional human-review gate can hold AI-generated reports back from distribution until a QA lead accepts them.
@@ -226,7 +226,7 @@ The outbound integrations (Jira, GitHub, GitLab, Slack, Microsoft Teams, webhook
 - **Roles:** five ranked roles (`VIEWER`, `TESTER`, `QA_ENGINEER`, `QA_LEAD`, `ADMIN`), job roles for release teams (`RELEASE_MANAGER`, `PROJECT_MANAGER`, `PRODUCT_MANAGER`, `DEVELOPER`) and an `AGENT` role ([roles and permissions](user-guide/roles-and-permissions.md)) for AI agents, each a set of permissions.
 - **Authentication:** API keys, MFA, SAML and OpenID Connect single sign-on, and SCIM provisioning.
 - **Audit and data lifecycle:** an append-only audit log, retention periods per project, retention holds, and best-effort redaction of secrets in stored evidence.
-- **Verifiable releases:** CI signs every published image, and you can [verify a release](#verify-a-release) before you install it.
+- **Verifiable releases:** CI records a signed build attestation for each published image, and you can [verify a release](#verify-a-release) before you install it.
 
 Some features are off by default and are turned on per installation or project with feature flags; the in-app guide (`/docs` on your instance) describes each one.
 
@@ -249,7 +249,7 @@ Some features are off by default and are turned on per installation or project w
 | Test and automation engineers | A failed run that arrives already grouped and categorised, with the evidence for each category; corrections that are remembered; live results while a suite is still running |
 | QA leads and release managers | A readiness verdict under a policy they publish, the list of blockers, one inbox for quarantine, report and test-case approvals, and a decision and override history to show an auditor |
 | Developers and service owners | Failures routed to the owner of the suite or code path, new regressions told apart from known problems, and optional status on the pull or merge request |
-| Platform teams | One self-hosted place for results from Jenkins, GitHub Actions, GitLab and anything else that produces a report, with signed images, Kubernetes manifests and an offline bundle |
+| Platform teams | One self-hosted place for results from Jenkins, GitHub Actions, GitLab and anything else that produces a report, with signed build attestations for the images, Kubernetes manifests and an offline bundle |
 | Managers and product owners | Trends, release readiness and summary reports, and an estimate of the time saved with its method shown |
 | AI assistants and CI agents | The same data over the REST API, CLI and MCP server, limited to the caller's role and projects, with writes audit-logged |
 
@@ -259,7 +259,7 @@ Some features are off by default and are turned on per installation or project w
 |---|---|---|---|
 | Scope | One pipeline's runs | A report per test run (with trend history if you carry it between runs) | Every run from every CI, per project, over time |
 | Test identity across runs | Per job | Per report | Canonical test identities across runs, suites and branches |
-| Failure triage | Logs | Steps, attachments, categories you define | Classification (product, test data, automation, flaky, infrastructure), failure clusters, regression comparison |
+| Failure triage | Logs | Steps, attachments, categories you define | Classification (product, test data, automation, flaky, infrastructure, unknown), failure clusters, regression comparison |
 | Release decisions | Pass/fail of a pipeline | Not in scope | A GO / CONDITIONAL_GO / NO_GO recommendation per run and a Go / No-Go gate per release, with configurable policies, overrides and a decision history |
 | AI | Varies by vendor | Not in scope | Optional, local by default, with provenance and human review |
 
@@ -293,7 +293,7 @@ The manifests pull the published images from `ghcr.io/test-intelligence/testlook
 
 ### Verify a release
 
-CI signs every published image, and the release process signs the installer, digest manifest and offline bundle. The [release install](#install-an-authenticated-release) authenticates the installer before it runs, and the installer checks the remaining release inputs automatically. You can also use the GitHub CLI to check that an image or bundle came from this repository's own workflow on `main`:
+CI records a signed build attestation for each published image, and the release process does the same for the installer, digest manifest and offline bundle. The [release install](#install-an-authenticated-release) authenticates the installer before it runs, and the installer checks the remaining release inputs automatically. You can also use the GitHub CLI to check that an image or bundle came from this repository's own workflow on `main`:
 
 ```bash
 # An image (the same for frontend and mcp)
