@@ -145,7 +145,7 @@ Use one machine or a cluster. TestLookup sends no telemetry to the project.
 | "Override or tune the release gate" | The release gate is a fixed rule with no override. Policies and overrides apply to a run recommendation |
 | "A council of agents votes" | A fixed service assembles a run's decision inputs |
 | "Quarantines flaky tests automatically" | A QA lead approves every quarantine |
-| "`pip install testlookup`", "GitHub Action", "Jenkins plugin" | Install the CLI from a clone or from your instance. Pipelines upload with it or with `curl` |
+| "Install it from PyPI or npm", "GitHub Action", "Jenkins plugin" | Install the CLI from a clone or from your instance. Pipelines upload with it or with `curl` |
 | "The assistant files Jira tickets" | The MCP server previews a defect. A signed-in person files it |
 | "SOC 2, GDPR or HIPAA compliant" | A compliance pack is a signed bundle of the evidence behind one release decision. It does not make a release compliant with any standard |
 | "Saves hours each week" | Value metrics is an estimate, not a measured saving |
