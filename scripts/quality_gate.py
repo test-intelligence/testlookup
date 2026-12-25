@@ -2703,11 +2703,7 @@ _AI_WORD_ALLOWED: dict[tuple[str, str], str] = {
         'dev-only page',
     ('frontend/src/pages/SettingsPage.tsx', 'Your account, the project, its integrations and the AI'):
         'names the AI settings area',
-    ('frontend/src/pages/test-management/AIGenerateModal.tsx', 'Failed to start AI generation'):
-        'test-case generation runs only on a language model',
     ('frontend/src/pages/test-management/AIGenerateModal.tsx', 'AI Generate Test Cases'):
-        'test-case generation runs only on a language model',
-    ('frontend/src/pages/test-management/AIGenerateModal.tsx', 'Describe a requirement to cover, a module or code path to exercise, or a defect to write regression cases for. The AI will generate test cases and save them as drafts in your review queue.'):
         'test-case generation runs only on a language model',
     ('frontend/src/pages/test-management/ApprovalsTab.tsx', 'AI review failed'):
         'the test-case quality review runs only on a language model',

@@ -29,7 +29,7 @@ vi.mock('@/components/testManagement/EvidenceGapLists', () => ({ default: () => 
 vi.mock('@/pages/test-management/ApprovalsTab', () => ({ default: () => <p>Approvals are open</p> }))
 vi.mock('@/services/testManagementService', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/services/testManagementService')>()
-  return { ...real, testManagementService: { ...real.testManagementService, aiGenerateAsync: vi.fn(), aiTaskStatus: vi.fn() } }
+  return { ...real, testManagementService: { ...real.testManagementService, aiRequirementsAsync: vi.fn(), aiGenerateAsync: vi.fn(), aiTaskStatus: vi.fn() } }
 })
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn() }) }))
 
@@ -101,15 +101,6 @@ describe('a generation of test cases', () => {
     expect(casesMutate).not.toHaveBeenCalled()
   })
 
-  it('that wrote nothing is not announced as drafts', async () => {
-    service.aiTaskStatus.mockResolvedValue(task('success', { result: { saved: 0 } }))
-    open()
-    await generate()
-    await nextRead()
-    expect(said()).toEqual({ good: [STARTED], bad: ['The model wrote no test cases for this description. Say more about what to test and try again.'] })
-    expect(casesMutate).not.toHaveBeenCalled()
-  })
-
   it('whose end nobody can read is not called failed', async () => {
     service.aiTaskStatus.mockRejectedValue(new Error('502'))
     open()
@@ -144,11 +135,31 @@ describe('a generation of test cases', () => {
     expect(said().bad).toEqual([])
   })
 
+  it('from reviewed requirements shows its drafts in the form, and the list is read again', async () => {
+    service.aiRequirementsAsync.mockResolvedValue({ task_id: 't-0', status: 'queued' })
+    service.aiTaskStatus
+      .mockResolvedValueOnce(task('success', { result: { requirements: [{ id: 'R1', ears: 'Pay as a guest' }], open_questions: [] } }) as never)
+      .mockResolvedValueOnce(task('success', { result: {
+        batch_id: 'b-1', generation_mode: 'raw', created_ids: ['c-9'], citations: [], coverage_summary: null, gaps_noted: [],
+        test_cases: [{ title: 'Guest pays once', steps: [], test_type: 'functional', priority: 'high', severity: 'major' }],
+      } }) as never)
+    open()
+    fireEvent.click(screen.getAllByRole('button', { name: 'AI Generate' })[0])
+    fireEvent.change(screen.getByRole('textbox', { name: 'What to generate test cases for' }), { target: { value: 'Guest checkout' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Find requirements' })) })
+    expect(casesMutate).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Generate test cases' })) })
+    expect(screen.getByRole('heading', { name: 'Guest pays once' })).toBeInTheDocument()
+    expect(casesMutate).toHaveBeenCalledTimes(1)
+    expect(said()).toEqual({ good: [], bad: [] })
+  })
+
   it('that could not start keeps the form and what was typed', async () => {
     service.aiGenerateAsync.mockRejectedValue(new Error('503'))
     open()
     await generate('Guest checkout')
-    expect(said()).toEqual({ good: [], bad: ['Failed to start AI generation'] })
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not start generation.')
+    expect(said()).toEqual({ good: [], bad: [] })
     expect(screen.getByRole('textbox', { name: 'What to generate test cases for' })).toHaveValue('Guest checkout')
     expect(service.aiTaskStatus).not.toHaveBeenCalled()
   })

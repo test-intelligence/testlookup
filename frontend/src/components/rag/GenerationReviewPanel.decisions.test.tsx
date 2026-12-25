@@ -6,9 +6,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import toast from 'react-hot-toast'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ragService } from '@/services/ragGenerationService'
+import { useAuthStore } from '@/store/authStore'
 import type { RagGenerateResponse } from '@/types/rag-generation'
 import GenerationReviewPanel from './GenerationReviewPanel'
 
@@ -31,7 +32,11 @@ const card = (title: string) => screen.getByRole('heading', { name: title }).clo
 const press = (title: string, name: string) => fireEvent.click(within(card(title)).getByRole('button', { name }))
 const buttons = (title: string) => within(card(title)).queryAllByRole('button').map((b) => b.textContent)
 
-beforeEach(() => { vi.resetAllMocks() })
+beforeEach(() => {
+  vi.resetAllMocks()
+  useAuthStore.setState({ user: { id: 'u-qa', role: 'QA_ENGINEER' } as never })
+})
+afterEach(() => useAuthStore.setState({ user: null }))
 
 describe('GenerationReviewPanel: a decision on one draft', () => {
   it('Reject is sent for that draft; it is marked and can no longer be decided, the other can', async () => {

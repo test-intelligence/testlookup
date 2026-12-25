@@ -62,6 +62,7 @@ export interface SavedGenerationCitation {
 }
 
 export interface RagGenerateResponse {
+  confirmed?: ConfirmedRequirements | null
   batch_id: string
   generation_mode: string
   test_cases: GeneratedCase[]
@@ -72,6 +73,8 @@ export interface RagGenerateResponse {
 }
 
 export interface GeneratedCase {
+  requirement_refs?: string[]
+  expected_result?: string | null
   title: string
   description: string | null
   steps: { step_number: number; action: string; expected_result: string }[]
@@ -114,4 +117,25 @@ export interface RagStatus {
   total_sources: number
   total_batches: number
   total_chunks: number
+}
+
+export interface CaseRequirement {
+  id: string
+  ears: string
+  source: string
+  source_found: boolean
+  ambiguity: string
+  blocking_ambiguity: string
+  answer?: string
+}
+
+export interface Extraction {
+  requirements: CaseRequirement[]
+  open_questions: string[]
+}
+
+export interface ConfirmedRequirements {
+  items: CaseRequirement[]
+  questions: { question: string; answer: string }[]
+  continue_unanswered: boolean
 }

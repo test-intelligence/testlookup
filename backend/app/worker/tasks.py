@@ -4293,105 +4293,83 @@ def notify_release_decision_no_go(self, run_id: str, pipeline_run_id: str | None
     queue="ai_analysis",
     time_limit=300,
 )
-def generate_ai_test_cases_task(self, requirements: str, project_id: str, author_id: str) -> dict:
-    """Background task: run LLM test-case generation and persist results to DB.
-    Enqueued by POST /cases/ai-generate/async — fires immediately and returns,
-    so the HTTP request never times out."""
-    import json
-    import uuid as _uuid
-    from app.services.test_case_ai_agent import generate_test_cases_tool, run_tool_for_project
+def generate_ai_test_cases_task(
+    self, requirements: str, project_id: str, author_id: str, confirmed=None
+) -> dict:
+    """Stage a single batch only after validation, with no provider or commit retries."""
+    from uuid import UUID
+    from app.services import case_generation as cases
+    from app.services.test_case_ai_agent import (
+        generate_test_cases_tool,
+        run_tool_for_project,
+    )
 
-    async def _persist(result: dict) -> int:
+    async def generate():
         from app.db.postgres import AsyncSessionLocal
-        from app.models.postgres import ManagedTestCase, User
-        from app.services.test_case_lifecycle_service import stage_test_case_snapshot
-        from app.services.test_management_audit_service import audit_event
+        from app.models.postgres import User, UserRole
+        from app.core.deps import holds_role_for_project_write
         from app.services.test_management_metrics_service import (
             emit_staged_test_management_metrics,
         )
 
-        saved = 0
+        config = cases.safe_confirmation(confirmed, requirements)
+        payload = {"requirements": requirements, "confirmed": config}
+        raw = await run_tool_for_project(generate_test_cases_tool, payload, project_id)
+        drafts = cases.prepare(raw, UUID(project_id), config)
         async with AsyncSessionLocal() as db:
-            actor = await db.get(User, _uuid.UUID(author_id))
-            if actor is None:
-                raise ValueError("AI generation author no longer exists")
-            for tc_data in result.get("test_cases", []):
-                tc = ManagedTestCase(
-                    project_id=_uuid.UUID(project_id),
-                    title=tc_data.get("title", "AI Generated Test Case"),
-                    description=tc_data.get("objective"),
-                    objective=tc_data.get("objective"),
-                    preconditions=tc_data.get("preconditions"),
-                    steps=tc_data.get("steps"),
-                    expected_result=tc_data.get("expected_result"),
-                    test_data=tc_data.get("test_data"),
-                    test_type=tc_data.get("test_type", "functional"),
-                    priority=tc_data.get("priority", "medium"),
-                    severity=tc_data.get("severity", "major"),
-                    feature_area=tc_data.get("feature_area"),
-                    tags=tc_data.get("tags", []),
-                    estimated_duration_minutes=tc_data.get("estimated_duration_minutes"),
-                    ai_generated=True,
-                    ai_generation_prompt=requirements,
-                    author_id=_uuid.UUID(author_id),
-                    status="draft",
-                    version=1,
+            actor = await db.get(User, UUID(author_id))
+            if (
+                actor is None
+                or not actor.is_active
+                or not await holds_role_for_project_write(
+                    db, actor, UUID(project_id), UserRole.TESTER
                 )
-                db.add(tc)
-                await db.flush()
-                stage_test_case_snapshot(
-                    db,
-                    tc,
-                    actor_id=_uuid.UUID(author_id),
-                    change_summary="AI generated",
-                    change_type="created",
-                    changed_fields=[
-                        "title", "description", "objective", "preconditions",
-                        "steps", "expected_result", "test_data", "test_type",
-                        "priority", "severity", "feature_area", "tags",
-                        "estimated_duration_minutes", "status",
-                    ],
-                )
-                await audit_event(
-                    db,
-                    "test_case",
-                    tc.id,
-                    tc.project_id,
-                    "ai_generated",
-                    actor,
-                    details=f"AI generated from requirements: {requirements[:100]}",
-                )
-                saved += 1
+            ):
+                raise cases.AICasesNotBuilt(cases.SAVE)
+            result = await cases.save(
+                db, UUID(project_id), actor, requirements, drafts, config
+            )
             await db.commit()
             await emit_staged_test_management_metrics(db)
-        return saved
+            return result
 
-    logger.info("[Task %s] AI generate test cases project=%s", self.request.id, project_id)
     try:
-        raw = _run_async(run_tool_for_project(
-            generate_test_cases_tool, {"requirements": requirements}, project_id,
-        ))
-        result = json.loads(raw) if isinstance(raw, str) else raw
-        _raise_model_error(result, no_answer=AI_CASES_NO_ANSWER)
-        saved = _run_async(_persist(result))
-        logger.info("[Task %s] AI generation complete, saved %d cases", self.request.id, saved)
-        return {"saved": saved}
-    except json.JSONDecodeError:
-        logger.error("[Task %s] Failed to parse AI response", self.request.id)
-        return {"saved": 0, "error": "Failed to parse AI response"}
-    except AIPlanNotBuilt as exc:
-        logger.warning("[Task %s] AI test cases not generated: %s", self.request.id, exc)
+        return cast(dict, _run_async(generate()))
+    except cases.AICasesNotBuilt:
         raise
-    except AIPlanModelBusy as exc:
-        logger.warning("[Task %s] AI test case model call failed, retrying: %s", self.request.id, exc)
-        raise self.retry(exc=AIPlanNotBuilt(AI_CASES_BUSY), countdown=30)
-    except Exception as exc:
-        logger.error("[Task %s] AI generation failed: %s", self.request.id, exc, exc_info=True)
-        raise self.retry(exc=exc, countdown=30)
+    except Exception:
+        raise cases.AICasesNotBuilt(cases.SAVE) from None
+
+
+@celery_app.task(
+    name="app.worker.tasks.extract_case_requirements_task",
+    queue="ai_analysis",
+    time_limit=300,
+)
+def extract_case_requirements_task(requirements: str, project_id: str) -> dict:
+    from app.services import case_generation as cases
+    from app.services.test_case_ai_agent import (
+        generate_test_cases_tool,
+        run_tool_for_project,
+    )
+
+    try:
+        raw = _run_async(
+            run_tool_for_project(
+                generate_test_cases_tool,
+                {"requirements": requirements, "extract": True},
+                project_id,
+            )
+        )
+        return cases.extraction(raw, requirements)
+    except cases.AICasesNotBuilt:
+        raise
+    except Exception:
+        raise cases.AICasesNotBuilt(cases.UNAVAILABLE) from None
 
 
 class AIPlanNotBuilt(RuntimeError):
-    """D-58: an AI test plan, strategy or test-case task settled without a result.
+    """D-58: an AI test plan or strategy task settled without a result.
 
     Its message is a fixed, plain sentence: the ONLY failure text the status
     route passes to the page (any other failure is a generic sentence there,
@@ -4412,8 +4390,6 @@ AI_PLAN_NO_ANSWER = "The model did not answer, so no test plan was built. Check 
 AI_PLAN_BUSY = "The model was busy or did not answer in time, so no test plan was built. Try again later."
 AI_STRATEGY_NO_ANSWER = "The model did not answer, so no strategy was written. Check Settings › AI and try again."
 AI_STRATEGY_BUSY = "The model was busy or did not answer in time, so no strategy was written. Try again later."
-AI_CASES_NO_ANSWER = "The model did not answer, so no test cases were saved. Check Settings › AI and try again."
-AI_CASES_BUSY = "The model was busy or did not answer in time, so no test cases were saved. Try again later."
 
 #: Words in the tool's ``{"error": ...}`` text that mark a definite refusal: a
 #: policy or credentials answer, or a model the server does not have. Anything

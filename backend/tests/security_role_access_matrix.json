@@ -308,6 +308,7 @@
  "POST /api/v1/test-management/cases/ai-coverage": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/ai-generate": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/ai-generate/async": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
+ "POST /api/v1/test-management/cases/ai-requirements/async": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/bulk": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/import": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/rag-generate": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],

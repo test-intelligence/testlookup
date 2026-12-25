@@ -29,7 +29,7 @@ from app.models.postgres import (
     UserRole,
 )
 from app.routers import test_management_plans
-from app.services import test_case_ai_agent, test_management_ai_service
+from app.services import case_generation, test_case_ai_agent, test_management_ai_service
 from app.worker import tasks
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
@@ -473,16 +473,17 @@ async def test_a_failed_ai_review_keeps_the_score_of_the_last_one(client, sessio
 
 
 @pytest.mark.parametrize("path, body, told, table", [
-    ("strategies/ai-generate", {"project_context": "A web shop"}, tasks.AI_STRATEGY_NO_ANSWER, TestStrategy),
-    ("cases/ai-generate", {"requirements": "Refunds", "persist": True}, tasks.AI_CASES_NO_ANSWER, ManagedTestCase),
+    ("strategies/ai-generate", {"project_context": "A web shop"}, [(502, tasks.AI_STRATEGY_NO_ANSWER)] * 2, TestStrategy),
+    ("cases/ai-generate", {"requirements": "Refunds", "persist": True},
+     [(503, case_generation.UNAVAILABLE), (503, case_generation.INVALID)], ManagedTestCase),
 ], ids=["strategy", "test cases"])
 async def test_nothing_is_saved_when_the_model_did_not_answer(
         client, sessions, project, engineer, model, path, body, told, table):
     """An empty strategy was saved, and 'no test cases' was all the answer to a failed generation."""
     model += [ConnectionError("no route to 10.0.0.7"), "I cannot do that."]
-    for _failure in range(2):
+    for expected in told:
         answer = await client.post(f"{BASE}/{path}", headers=auth(engineer), json={"project_id": str(project.id), **body})
-        assert (answer.status_code, answer.json()["detail"]) == (502, told)
+        assert (answer.status_code, answer.json()["detail"]) == expected
     assert await _rows(sessions, table) == [] == await _rows(sessions, TestCaseAuditLog)
 
 

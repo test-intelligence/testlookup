@@ -17,7 +17,6 @@ from app.routers.test_management_shared import logger
 from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_service import get_test_case_or_404
-from app.services.test_case_lifecycle_service import stage_test_case_snapshot
 
 # ── Who may read an AI task's status ──────────────────────────────────────
 #
@@ -99,87 +98,81 @@ async def generate_ai_cases(
     payload: AIGenerateTestCasesRequest,
     current_user: User,
 ) -> dict:
+    from app.services import case_generation as cases
     from app.services.test_case_ai_agent import ai_generate_test_cases
-    from app.worker.tasks import AI_CASES_NO_ANSWER
 
-    result = await ai_generate_test_cases(payload.requirements, project_id=payload.project_id)
-    _refuse_failed_answer(result, AI_CASES_NO_ANSWER)
-    created_ids: list[str] = []
-
-    if payload.persist and result.get("test_cases"):
-        for tc_data in result["test_cases"]:
-            test_case = ManagedTestCase(
-                project_id=payload.project_id,
-                title=tc_data.get("title", "AI Generated Test Case"),
-                description=tc_data.get("objective"),
-                objective=tc_data.get("objective"),
-                preconditions=tc_data.get("preconditions"),
-                steps=tc_data.get("steps"),
-                expected_result=tc_data.get("expected_result"),
-                test_data=tc_data.get("test_data"),
-                test_type=tc_data.get("test_type", "functional"),
-                priority=tc_data.get("priority", "medium"),
-                severity=tc_data.get("severity", "major"),
-                feature_area=tc_data.get("feature_area"),
-                tags=tc_data.get("tags", []),
-                estimated_duration_minutes=tc_data.get("estimated_duration_minutes"),
-                ai_generated=True,
-                ai_generation_prompt=payload.requirements,
-                author_id=current_user.id,
-                status="draft",
-                version=1,
-            )
-            db.add(test_case)
-            await db.flush()
-            stage_test_case_snapshot(
+    confirmed = cases.safe_confirmation(
+        getattr(payload, "confirmed", None), payload.requirements
+    )
+    try:
+        options = {"confirmed": confirmed} if confirmed else {}
+        raw = await ai_generate_test_cases(
+            payload.requirements, project_id=payload.project_id, **options
+        )
+        result = cases.parsed(raw)
+        drafts = cases.prepare(result, payload.project_id, confirmed)
+        saved = (
+            await cases.save(
                 db,
-                test_case,
-                actor_id=current_user.id,
-                change_summary="AI generated",
-                change_type="created",
-                source="ai",
-                changed_fields=[
-                    "title", "description", "objective", "preconditions",
-                    "steps", "expected_result", "test_data", "test_type",
-                    "priority", "severity", "feature_area", "tags",
-                    "estimated_duration_minutes", "status",
-                ],
-            )
-            await audit_event(
-                db,
-                "test_case",
-                test_case.id,
                 payload.project_id,
-                "ai_generated",
                 current_user,
-                details=f"AI generated from requirements: {payload.requirements[:100]}",
+                payload.requirements,
+                drafts,
+                confirmed,
             )
-            created_ids.append(str(test_case.id))
-        # stage-only: router handler commits
-
+            if payload.persist
+            else {}
+        )
+    except cases.AICasesNotBuilt as exc:
+        raise HTTPException(422 if str(exc) == cases.LONG else 503, str(exc)) from None
     return {
-        "test_cases": result.get("test_cases", []),
+        "test_cases": drafts,
         "coverage_summary": result.get("coverage_summary"),
         "gaps_noted": result.get("gaps_noted", []),
-        "created_ids": created_ids,
+        "created_ids": saved.get("created_ids", []),
     }
 
 
-async def enqueue_ai_case_generation(payload: AIGenerateTestCasesRequest, current_user: User) -> dict:
+async def enqueue_case_requirements(payload, current_user: User) -> dict:
+    from app.worker.tasks import extract_case_requirements_task
+
+    try:
+        task = extract_case_requirements_task.delay(
+            payload.requirements, str(payload.project_id)
+        )
+        await record_ai_task_owner(
+            task.id, user_id=current_user.id, project_id=payload.project_id
+        )
+        return {"task_id": task.id, "status": "queued"}
+    except Exception:
+        raise HTTPException(503, "AI task queue unavailable.") from None
+
+
+async def enqueue_ai_case_generation(
+    payload: AIGenerateTestCasesRequest, current_user: User
+) -> dict:
     try:
         from app.worker.tasks import generate_ai_test_cases_task
 
+        confirmed = getattr(payload, "confirmed", None)
         task = generate_ai_test_cases_task.delay(
             payload.requirements,
             str(payload.project_id),
             str(current_user.id),
+            confirmed=confirmed.model_dump() if confirmed else None,
         )
-        await record_ai_task_owner(task.id, user_id=current_user.id, project_id=payload.project_id)
+        await record_ai_task_owner(
+            task.id, user_id=current_user.id, project_id=payload.project_id
+        )
         return {"task_id": task.id, "status": "queued"}
     except Exception as exc:
         # Keyword fields: this is a structlog logger, and once logging is
         # configured it rejects %-style positional arguments with a TypeError.
-        logger.error("ai_task_enqueue_failed", task="generate_ai_test_cases_task", error=str(exc))
+        logger.error(
+            "ai_task_enqueue_failed",
+            task="generate_ai_test_cases_task",
+            error=type(exc).__name__,
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="AI task queue unavailable. Check that the Celery worker and Redis are running.",
@@ -204,6 +197,13 @@ def get_ai_task_status(task_id: str) -> dict:
         # text can carry a host, a URL or a driver message, so it is logged
         # here and the answer carries no text (the page says it generically).
         # Matched by name: the result backend may rebuild the class.
+        from app.services.case_generation import SAFE_ERRORS
+
+        if (
+            type(result.info).__name__ == "AICasesNotBuilt"
+            and str(result.info) in SAFE_ERRORS
+        ):
+            return {"task_id": task_id, "status": "failure", "error": str(result.info)}
         if type(result.info).__name__ == "AIPlanNotBuilt":
             return {"task_id": task_id, "status": "failure", "error": str(result.info)}
         logger.warning("ai_task_failed", task_id=task_id, error=str(result.info))

@@ -40,7 +40,7 @@ export async function followAiTask(taskId: string, signal: AbortSignal): Promise
     await pause(POLL_MS, signal)
     if (signal.aborted) break
     try {
-      const { status, result, error } = await testManagementService.aiTaskStatus(taskId)
+      const { status, result, error } = await testManagementService.aiTaskStatus<{ saved?: number }>(taskId)
       if (signal.aborted) break
       if (status === 'success') return { status, result }
       if (status === 'failure') return { status, error }

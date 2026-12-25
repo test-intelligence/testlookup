@@ -5,6 +5,7 @@ often the body runs and which exception ends it; nothing here fakes ``retry``.
 """
 from __future__ import annotations
 
+import importlib
 import logging
 import uuid
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from app.models.postgres import AppSetting, ManagedTestCase, TestCase, TestStrategy
+from app.models.postgres import AppSetting, TestCase, TestStrategy
 from app.worker import tasks
 from tests.session_factory_fakes import use_sessions
 from tests.worker_task_fakes import LockRedis, TaskDb
@@ -325,21 +326,18 @@ def test_a_generated_strategy_is_a_draft_of_its_project_and_author(db, strategis
 
 
 @pytest.mark.parametrize("answer, calls, sentence", [
-    ('{"error": "connection refused by 10.0.0.7"}', 2, "AI_{}_BUSY"),
-    ('{"error": "401 unauthorized"}', 1, "AI_{}_NO_ANSWER"),
-    ('["not", "an", "object"]', 1, "AI_{}_NO_ANSWER"),
+    ('{"error": "connection refused by 10.0.0.7"}', 2, tasks.AI_STRATEGY_BUSY),
+    ('{"error": "401 unauthorized"}', 1, tasks.AI_STRATEGY_NO_ANSWER),
+    ('["not", "an", "object"]', 1, tasks.AI_STRATEGY_NO_ANSWER),
 ], ids=["may-pass-on-retry", "refused", "not-an-object"])
-@pytest.mark.parametrize("task", ["STRATEGY", "CASES"])
-def test_a_failed_model_call_is_a_failed_task_that_saves_nothing(db, strategist, task, answer, calls, sentence):
+def test_a_failed_model_call_is_a_failed_task_that_saves_nothing(db, strategist, answer, calls, sentence):
     """The page shows the task's own sentence, so the provider's error text must not be in it."""
     strategist.answer = answer
     pid, author = db.project("a"), uuid.uuid4()
-    outcome = _strategy(pid, author) if task == "STRATEGY" else tasks.generate_ai_test_cases_task.apply(
-        kwargs={"requirements": "payments", "project_id": str(pid), "author_id": str(author)})
+    outcome = _strategy(pid, author)
     assert outcome.failed() and type(outcome.result) is tasks.AIPlanNotBuilt
-    assert str(outcome.result) == getattr(tasks, sentence.format(task))
-    assert strategist.calls == calls
-    assert db.all(TestStrategy) == [] and db.all(ManagedTestCase) == []
+    assert str(outcome.result) == sentence and strategist.calls == calls
+    assert db.all(TestStrategy) == []
 
 
 # ── the scheduled evaluation ─────────────────────────────────────────────────
@@ -423,7 +421,9 @@ def test_a_relay_fault_fails_the_task_and_names_only_the_error_type(name, servic
     async def fail(*_a: Any, **_kw: Any) -> None:
         raise ConnectionError("https://hooks.example.test/T0/private-path")
 
-    monkeypatch.setattr(service, fail)
+    # The module the task will import: after a test that reloads modules, the path can lead to an older copy.
+    module, function = service.rsplit(".", 1)
+    monkeypatch.setattr(importlib.import_module(module), function, fail)
     outcome = getattr(tasks, name).apply(args=args)
     assert outcome.failed(), "a broken relay must not look like an empty one"
     assert str(outcome.result).startswith("ConnectionError: ") and "private-path" not in str(outcome.result)

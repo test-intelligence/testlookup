@@ -12,13 +12,17 @@ from typing import Any
 import pytest
 
 from app.models.postgres import (
+    GenerationBatch,
     ManagedTestCase,
+    ProjectMember,
     TestCaseAuditLog as AuditRow,
     TestCaseVersion as VersionRow,
     TestPlan as PlanRow,
     TestPlanItem as PlanItemRow,
     User,
+    UserRole,
 )
+from app.services import case_generation
 from app.worker import tasks
 from tests.worker_session_fakes import WholeWorkerDb
 
@@ -27,7 +31,8 @@ from tests.worker_session_fakes import WholeWorkerDb
 def world(monkeypatch):
     db = WholeWorkerDb(monkeypatch)
     box = SimpleNamespace(db=db, project=db.project("shop"), author=uuid.uuid4(), answers=[], asked=[])
-    db.add(User(id=box.author, email="ann@example.test", username="ann", hashed_password="not-a-hash"))
+    db.add(User(id=box.author, email="ann@example.test", username="ann", hashed_password="not-a-hash", role=UserRole.TESTER))
+    db.add(ProjectMember(user_id=box.author, project_id=box.project, role=UserRole.TESTER))
 
     class Model:
         async def ainvoke(self, messages: list[Any]) -> Any:
@@ -54,11 +59,12 @@ def _generate(world: SimpleNamespace, author: uuid.UUID | None = None) -> Any:
 
 
 def test_generated_cases_are_drafts_with_a_first_version_and_an_audit_entry(world):
-    cases = {"test_cases": [{"title": "Pay with a saved card", "priority": "high", "steps": [{"action": "pay"}]},
+    cases = {"test_cases": [{"title": "Pay with a saved card", "priority": "high", "steps": [{"step_number": 1, "action": "pay"}]},
                             {"title": "Pay with an expired card"}]}
     world.answers = [f"Here are the cases:\n```json\n{json.dumps(cases)}\n```\nAnything else?"]
-    assert _generate(world).get() == {"saved": 2}
+    answer = _generate(world).get()
     rows = {row.title: row for row in world.db.all(ManagedTestCase)}
+    assert (answer["saved"], set(answer["created_ids"])) == (2, {str(row.id) for row in rows.values()})
     assert set(rows) == {"Pay with a saved card", "Pay with an expired card"}
     assert {(row.project_id, row.author_id, row.status, row.ai_generated) for row in rows.values()} == {
         (world.project, world.author, "draft", True)}
@@ -71,22 +77,23 @@ def test_generated_cases_are_drafts_with_a_first_version_and_an_audit_entry(worl
 
 def test_an_answer_without_test_cases_in_it_saves_nothing_and_says_why(world):
     world.answers = ["I cannot help with that."]
-    assert _generate(world).get() == {"saved": 0, "error": "Failed to parse AI response"}
+    outcome = _generate(world)
+    assert outcome.failed() and str(outcome.result) == case_generation.INVALID
     assert world.db.all(ManagedTestCase) == [] and len(world.asked) == 1
 
 
 def test_no_case_is_written_in_the_name_of_a_deleted_author(world):
-    world.answers = ['{"test_cases": [{"title": "Pay"}]}'] * 2
+    world.answers = ['{"test_cases": [{"title": "Pay"}]}']
     outcome = _generate(world, author=uuid.uuid4())
-    assert outcome.failed() and "author no longer exists" in str(outcome.result)
-    assert world.db.all(ManagedTestCase) == [] and world.db.all(AuditRow) == []
+    assert outcome.failed() and str(outcome.result) == case_generation.SAVE
+    assert world.db.all(ManagedTestCase) == world.db.all(GenerationBatch) == world.db.all(AuditRow) == []
 
 
 def test_a_model_that_did_not_answer_is_not_a_finished_generation(world):
     """The task ended as a success with 0 cases, and nobody learned that nothing was written."""
-    world.answers = [ConnectionError("model down")] * 2
+    world.answers = [ConnectionError("model down at 10.0.0.7")]
     outcome = _generate(world)
-    assert outcome.failed() or outcome.result.get("error")
+    assert outcome.failed() and str(outcome.result) == case_generation.UNAVAILABLE
 
 
 # ── a test plan ──────────────────────────────────────────────────────────────

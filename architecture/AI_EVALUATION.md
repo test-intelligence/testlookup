@@ -218,7 +218,19 @@ python -m app.services.prompt_eval_recordings --check
 # commit the prompt edit + prompt_eval_recordings.json with the manifest + attestation
 ```
 
-No model is available in CI, so the five current gated prompts are
+For `test_case_requirements`, run the 15 synthetic inputs with an approved
+OpenAI model. Set `OPENAI_API_KEY` through the environment's secret store and
+`LLM_PRICE_OVERRIDES` to verified positive input and output rates per million
+tokens. Use an anchored literal model ID with escaped dots. The recorder rejects
+a missing or broad price, a different endpoint, or modified inputs before sending
+the first request. Run these commands from `backend` with `LLM_MODEL` set.
+
+```bash
+AI_OFFLINE_MODE=false python -m app.services.prompt_eval_recordings --record test_case_requirements --model "$LLM_MODEL"
+python -m app.services.prompt_eval_recordings --check
+```
+
+CI scores the recorded outputs offline. Five unchanged legacy prompts remain
 `insufficient_samples`: `--check` lists them by name and never
 counts them as passing. An unmeasured entry is accepted only at the exact hash
 frozen in `GRANDFATHERED_UNMEASURED`, so the first edit to any of them fails
