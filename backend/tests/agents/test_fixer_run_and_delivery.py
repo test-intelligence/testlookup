@@ -405,7 +405,7 @@ async def test_the_details_of_an_entry_in_the_ledger_are_a_page_that_exists(agen
             await agent_investigation_service.record_agent_run(db, investigation, status="completed", summary="Done.")
             await db.commit()
     [entry] = await world.rows(AgentRun)
-    pages = re.findall(r"\{ path: '([^':]+(?:/:?[^':]+)*)'", ROUTES.read_text(encoding="utf-8"))
+    pages = re.findall(r"\{ path: '([^':][^']*)'", ROUTES.read_text(encoding="utf-8"))
     assert "runs/:runId" in pages, "the routes were read"
     path = urlsplit(entry.details_path).path
     assert [page for page in pages if re.fullmatch("/" + re.sub(r":\w+", "[^/]+", page), path)], entry.details_path
