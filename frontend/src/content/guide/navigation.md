@@ -4,12 +4,12 @@ Where everything lives in the app: the sidebar, the top bar, the Help menu, the 
 
 ## The sidebar
 
-The sidebar is grouped into sections. What you see depends on your role: a viewer, tester or QA engineer sees eleven items; a QA lead or administrator also sees **Releases** and **Admin**. Someone whose role is a job role (release manager, project manager, product manager, developer) sees what a viewer sees.
+The sidebar is grouped into sections. What you see depends on your role: a viewer or tester sees ten items, and **Ask AI** when it is available; a QA engineer also sees **Releases**; a QA lead or administrator also sees **Admin**. Someone whose role is a job role (release manager, project manager, product manager, developer) sees what a viewer sees.
 
 | Item | Opens | Tabs on the page | Who sees it |
 |---|---|---|---|
 | **Home** | `/overview` | | Everyone |
-| **Inbox** | `/my-failures` | Assigned to me, Approvals | Everyone |
+| **Inbox** | `/my-failures` | Assigned to me, Approvals, Activity, Insights | Everyone |
 | **Runs** | `/runs` | History, Live, Compare | Everyone |
 | **Failures** | `/failures` | Failures, Defects, Root cause | Everyone |
 | **Flaky tests** | `/flaky` | Detected, Proposed, Quarantined, History | Everyone |
@@ -18,7 +18,7 @@ The sidebar is grouped into sections. What you see depends on your role: a viewe
 | **Test cases** | `/test-management` | | Everyone |
 | **Reports** | `/reports/summary` | Summary, Value | Everyone |
 | **Release gate** | `/release-gate` | | Everyone |
-| **Releases** | `/releases` | Releases, Gate policies | QA lead and administrator |
+| **Releases** | `/releases` | Releases, Gate policies (QA lead and administrator) | QA engineer and above |
 | **Ask AI** | `/chat` | | Everyone, when Ask AI is available (see below) |
 | **Admin** | `/settings` | | QA lead and administrator |
 

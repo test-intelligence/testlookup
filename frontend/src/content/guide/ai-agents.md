@@ -2,7 +2,7 @@
 
 When a run finishes, TestLookup can run an **analysis pipeline**: a fixed sequence of stages, each performed by an agent. Some agents are pure arithmetic; some call a language model. This page says which is which, what each may read, and what happens when one fails.
 
-> **Important.** Every agent's output is advisory. None of them changes your tests. Exactly one stage can change state outside its own record — `defect_commander` — and it is off by default. See [Permissions](#permissions-what-an-agent-may-do).
+> **Important.** Every agent's output is advisory. None of them changes your tests. Two stages can write a record outside their own output. `triage` records an internal open defect for a failure that passes its confidence gate; a Jira ticket for it waits for a person's approval. `defect_commander` promotes a cluster to a defect, and it is off by default. See [Permissions](#permissions-what-an-agent-may-do).
 
 ## Pipeline shape
 
@@ -81,7 +81,7 @@ A separate **investigation** workflow runs a planner, five parallel hypothesis a
 The capability registry gives every stage a permission, and it is enforced as a property of the pipeline, not left to each agent's good behaviour:
 
 - **`read_only`** — the overwhelming majority. Reads run data, writes only its own stage record and findings.
-- **`propose_action`** — `triage`. Proposes work; ticket creation is gated by confidence thresholds and configuration.
+- **`propose_action`** — `triage`. Records an internal open defect for a failure that passes the confidence gate and is not flaky; creating the Jira ticket waits for a person's approval.
 - **`mutating`** — `defect_commander` alone. It writes a `Defect` row and, when Jira is configured, files a ticket. **It is off unless a project feature flag is explicitly enabled and the agent is enabled in Act mode** (Settings › AI agents; it starts disabled, in Shadow mode), and a missing flag evaluates to off.
 
 > **Warning.** Turning on `defect_commander` means deep runs start creating defect records. Ticket filing additionally requires Jira to be enabled. See [Administration](/docs/administration).

@@ -57,7 +57,7 @@ flowchart TB
 | Agent runtime | LangGraph | Versioned workflows, checkpoints, leases, budgets, tools, critic and human review | `backend/app/agents/` ([agentic runtime](architecture/AGENTIC_RUNTIME.md)) |
 | MCP server | Model Context Protocol over stdio or SSE (port 8002) | Tools, resources and prompts for AI assistants, calling the API with the caller's own credentials | `mcp/` ([MCP README](mcp/README.md)) |
 | CLI | Typer | Uploads, queries, reports and the `ci-verdict` gate for pipelines | `cli/` ([CLI README](cli/README.md)) |
-| Client SDKs | Python (pytest plugin), Java (TestNG listener, JUnit 5 extension), JavaScript (Jest and Mocha reporters), Go | Stream results live or upload batches from test runs | `client/` ([client README](client/README.md)) |
+| Client SDKs | Python (pytest plugin, Robot Framework listener), Java (TestNG listener, JUnit 5 extension), JavaScript (Jest and Mocha reporters; Playwright, Vitest, Cypress and Cucumber JS adapters), Go | Stream results live or upload batches from test runs | `client/` ([client README](client/README.md)) |
 
 ## Data stores
 

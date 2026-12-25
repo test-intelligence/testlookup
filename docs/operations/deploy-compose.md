@@ -2,7 +2,7 @@
 
 [Documentation home](../README.md) · [Deployment guide](deployment.md)
 
-Docker Compose runs the whole stack on one host. There are four Compose files you can start from and two overrides:
+Docker Compose runs the whole stack on one host. There are three Compose files you can start from and four overrides in this table; the repository has more overrides (demo, alerting and other monitoring add-ons) that their own pages describe:
 
 | File | Builds or pulls | Use it for |
 |---|---|---|
@@ -101,7 +101,7 @@ The installer also explains that port 3000 is plain HTTP bound to `127.0.0.1` by
 | `TESTLOOKUP_VERSION` | the release in `TL_REF` | Release to install. With a release tag (`vX.Y.Z`) and no `TL_REF`, files follow the same release; when both are release tags they must match |
 | `TL_RAW_BASE` | `https://raw.githubusercontent.com/test-intelligence/testlookup` | Where the files are downloaded from (a mirror) |
 | `TL_RELEASE_BASE` | `https://github.com/test-intelligence/testlookup/releases/download` | Where `SHA256SUMS`, `release-manifest.json`, and the release's Sigstore bundle are downloaded from (a mirror) |
-| `TL_PROFILE` | none | Adds Compose profiles: `demo` (seed data) or `local-llm` (Ollama and ChromaDB); comma-separate multiple names |
+| `TL_PROFILE` | none | Adds Compose profiles: `demo` (seed data) or `local-llm` (Ollama and ChromaDB). Give one name; a comma-separated list works only with `TL_GCP_VM=1` |
 | `TL_GCP_VM` | `0` | `1` requires an authenticated release, layers `docker-compose.gcp-vm.yml`, always enables its `async` workers, and rejects mutable images in the merged stack |
 | `TL_NO_UP` | `0` | `1` downloads and generates `.env` but does not start anything |
 

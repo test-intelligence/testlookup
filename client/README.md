@@ -4,9 +4,9 @@ Reporters stream test results to a TestLookup server while the tests run, so a r
 
 | Reporter | Directory | Hooks into | Docs |
 |---|---|---|---|
-| Python | `client/` (this directory) | pytest plugin, `LiveStream`, `TestLookupReporter` | this page |
+| Python | `client/` (this directory) | pytest plugin, Robot Framework listener, `LiveStream`, `TestLookupReporter` | this page |
 | Java | [client/java](java/README.md) | TestNG listener, JUnit 5 extension | [client/java/README.md](java/README.md) |
-| JavaScript / TypeScript | [client/js](js/README.md) | Jest reporter, Mocha reporter | [client/js/README.md](js/README.md) |
+| JavaScript / TypeScript | [client/js](js/README.md) | Jest reporter, Mocha reporter, Playwright reporter, Vitest reporter, Cypress plugin (per spec), Cucumber JS formatter | [client/js/README.md](js/README.md) |
 | Go | [client/go](go/README.md) | Go `testing` helpers | [client/go/README.md](go/README.md) |
 
 None of the reporters is published to a package registry yet (PyPI, Maven Central, npm): install them from a clone of [github.com/test-intelligence/testlookup](https://github.com/test-intelligence/testlookup). The Go module is the exception: `go get` fetches it straight from this repository (see [client/go](go/README.md#module-and-install)). Runnable sample projects are in [client/examples](examples/README.md). The reporters do not share one configuration mechanism; [user-guide/cli-sdk-mcp.md](../user-guide/cli-sdk-mcp.md#configuration-discovery-per-sdk) compares them.
@@ -34,7 +34,7 @@ pip install ./testlookup/client            # or: pip install -e ./testlookup/cli
 pip install "./testlookup/client[yaml]"    # adds PyYAML, needed only for the legacy testlookup.yaml
 ```
 
-The distribution is `testlookup-reporter` (Python 3.9 or newer, depends on `httpx`). It installs three modules, `testlookup_reporter`, `ci_context` and `commit_range`, and registers a pytest plugin through the `pytest11` entry point, so installing it is enough to make the plugin available.
+The distribution is `testlookup-reporter` (Python 3.9 or newer, depends on `httpx`). It installs six modules, `testlookup_reporter`, `ci_context`, `commit_range`, `testlookup_robot_listener`, `run_context` and `http_capture`, and registers a pytest plugin through the `pytest11` entry point, so installing it is enough to make the plugin available.
 
 ### `LiveStream` (API key)
 

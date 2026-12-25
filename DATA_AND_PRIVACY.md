@@ -18,7 +18,8 @@ Ollama server of your own, set the same variable there.
 
 ## What is stored
 
-1. **Accounts:** e-mail, username, optional full name, bcrypt password hash,
+1. **Accounts:** e-mail, username, optional full name, Argon2id password hash
+   (an older account can still hold a bcrypt hash),
    role, MFA state (the TOTP seed encrypted, recovery codes hashed), last
    sign-in, failed sign-in count and lockout time.
 2. **Audit and security records:** who changed what and, for sign-in and

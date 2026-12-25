@@ -2,7 +2,7 @@
 
 How to write the policies the release gate applies, control overrides and release phases, and block a pipeline on the verdict. Reading the gate (GO / CONDITIONAL_GO / NO_GO, the seven risk dimensions, the decision order) and working with releases are covered in the in-app guide: **Releases and gates** (`/docs/releases`, source [releases.md](../frontend/src/content/guide/releases.md)). Internals: [architecture/RELEASE_GATE.md](../architecture/RELEASE_GATE.md).
 
-The verdict is deterministic and auditable: each decision stores a snapshot of every input it read and the policy version it was evaluated with, so a verdict from last month can always be explained in the terms that produced it.
+The verdict is deterministic and auditable: each stored run decision keeps a snapshot of every input it read and the policy version it was evaluated with, so a verdict from last month can always be explained in the terms that produced it. The quick look is computed on each read and is not stored. A release-level verdict uses no policy; it stores its counts, run ids and blocking reasons.
 
 ## How the verdict is computed (plain-language version)
 
@@ -15,7 +15,7 @@ Four kinds of signal feed the decision:
 
 A release looks at the **latest result of each test** across its runs. A failed or broken test keeps blocking until that test runs again: a later result that is skipped, or whose status the server does not recognise, does not replace the failure.
 
-When signals disagree, the gate takes the *worse* answer.
+When signals disagree, the gate takes the *worse* answer. The one exception is **Failure-kind weighting**, which is off unless a policy configures it: when every failure fits the policy's budgets it can lower a NO_GO to CONDITIONAL_GO, never to GO, and a failing `BLOCK` rule still forces NO_GO.
 
 ## Configuring policies
 
@@ -33,7 +33,7 @@ When signals disagree, the gate takes the *worse* answer.
 
 **Versions** (a closed section under the editor's header, read-only, for every role that can open the policy) lists every version of the policy's scope with its state (`v4 · Active`, `v3 · Published`, `v5 · Draft`), who created it and when it was activated (`GET /api/v1/release-gate-policies/history/{project_id}`, or `/system-history` for the system default; each row carries `created_by_name` and `activated_by_name`). Tick two and **Compare** lists what differs, one line per setting: thresholds (`GO threshold 20 → 25`), pass-rate bands, hard caps, dimension weights, failure-kind weights and rules (added, removed, enabled or disabled, parameters changed). Compare before you publish; it is the review step the editor does not force.
 
-The default policy is a starting point. Review it on a new instance.
+A new instance has no policy. Until an administrator publishes one, the gate uses built-in values. Publish a policy to set your own.
 
 ## The pass-rate bands are the target line
 

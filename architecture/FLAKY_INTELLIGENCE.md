@@ -139,6 +139,8 @@ stateDiagram-v2
 
 `active_quarantines_for_project` is what the release-gate side reads: quarantined tests stop counting against the verdict while they're being fixed.
 
+The diagram leaves out the automatic recheck. Approval sets the row to `QUARANTINED` with a window (`quarantine_duration_days`, 14 by default) and a `recheck_at` one day before it ends. The nightly maintenance task moves due rows to `RECHECK_SCHEDULED`, then `run_recheck_cycle` releases a test with at least 10 results since quarantine start and under 10% failed or broken (`_RECHECK_RELEASE_THRESHOLD`), extends the window 7 days when there are fewer than 10 results, and otherwise sets `RE_QUARANTINED` with a new window.
+
 `run_advisory_service` is a second, read-only reader of quarantine records. For two compared runs it reports `quarantine_approved` from `FlakyQuarantineRequest.approved_at` and `quarantine_released` from the `release` rows of the settings audit log (`flaky_quarantine:{project_id}:{request_id}`), for events after the baseline finished and up to the target's finish. An automatic release (`auto_promote_release`) is not reported. It lists recorded actions only: it does not read `active_quarantines_for_project` or the flaky verdict, and its `retry_to_pass` signal is the reporter's own `is_flaky_run` flag and `retry_count`, not `build_flaky_verdict`. See [advisory run evidence](../docs/architecture/advisory-run-evidence.md).
 
 

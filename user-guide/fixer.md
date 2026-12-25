@@ -23,7 +23,7 @@ from a `validated` result in suggest mode.
 
 ## Config
 
-`GET/PUT /api/v1/projects/{project_id}/fixer/config` (PUT requires QA Lead):
+`GET /api/v1/projects/{project_id}/fixer/config` returns the effective settings below. The route is deprecated and read-only: its `PUT` answers 405. To change the settings, use `PUT /api/v1/projects/{project_id}/agent-configs/fixer` (requires QA Lead), which has its own body format:
 
 ```json
 {

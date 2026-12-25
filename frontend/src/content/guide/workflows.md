@@ -19,7 +19,7 @@ Task recipes. Each names the role it needs and what success looks like.
 
 1. Open the run → the failing test (or start from your **Inbox**).
 2. Read the **evidence** first — error text and stack trace.
-3. Read the **category**, then the suggested root cause (**Analyse Root Cause** if there is none yet).
+3. Read the **category**, then the suggested root cause (**Analyse Root Cause** if there is none yet). The root-cause analysis needs `QA_ENGINEER` or higher.
 4. Check the test's **History** tab — has this happened before? Is it flipping?
 5. Decide, record a correction if the category is wrong, and set the failure's status in your **Inbox**.
 
