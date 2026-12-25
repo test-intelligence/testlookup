@@ -13,7 +13,7 @@ Source for the TestLookup launch content: getting started guides by role, use-ca
 | [diagrams/](diagrams/README.md) | SVG diagrams and their sources | One per guide and per blog post, plus the index diagram |
 | [guides/](guides/README.md) | Eight use-case guides: failure analysis, flaky tests, release tracking and Go or No-Go, test case management, quality metrics and execution coverage, reports and sharing, AI and LLM setup, agents and assistants | Drafted and reviewed |
 | [blog/](blog/README.md) | Five technical blog posts: how the release gate decides, how flaky tests are scored, a failed test from upload to root cause, a local model and offline mode, connecting an AI assistant through the MCP server | Drafted and reviewed |
-| `marketing/` | Launch announcement, feature one-pagers, comparison notes, social posts | Planned |
+| [marketing/](marketing/README.md) | Messaging guide, launch FAQ, launch announcement, emails, social posts, one-pagers by role, comparison notes, social cards and a product overview graphic | Drafted and reviewed |
 
 ## Rules for everything in this folder
 
@@ -33,7 +33,7 @@ Each item is a separate working session with its own review.
 2. Getting started guides by role. Done.
 3. Use-case guides, one per core use case in the [inventory](inventory/README.md#core-use-cases). Done. Collecting results and running it yourself are covered by the developer and administrator getting started guides.
 4. Technical blog posts: how the release gate decides, how flaky tests are scored and quarantined, what happens to a failed test from upload to analysis, running with a local model and what offline mode blocks, connecting an AI assistant through the MCP server. Done.
-5. Marketing material: launch announcement, one-pagers by role, comparison notes, social posts.
+5. Marketing material: messaging guide, launch announcement, emails and social posts, one-pagers by role, comparison notes, graphics. Done.
 6. Port to the website repository, with a fresh set of screenshots from the release being announced.
 
 ## Keeping it current

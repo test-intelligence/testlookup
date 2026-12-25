@@ -440,7 +440,7 @@ demo: .env ## One-shot demo: start core stack, wait for health, seed data loads 
 	@echo "    API docs:   http://localhost:8000/api-docs"
 	@echo "    MCP SSE:    http://localhost:8002/sse"
 	@echo ""
-	@echo "    Default login: use the dev-login endpoint or register via the API."
+	@echo "    Default login: choose Admin under quick login on the sign-in page."
 	@echo "    To stop: make stop"
 
 setup-minio: .env ## (Re)create the S3 buckets the backend uses — idempotent; backend/scripts/s3_setup.py in the backend image

@@ -6,7 +6,7 @@ Grouping runs into a release, reading the readiness recommendation, and the poli
 
 ## Releases
 
-A **release** is a named grouping of test runs in one project (for example `v2.5.0`), with phases and a release-gate status. **Releases** in the sidebar (`/releases`) is for QA leads and administrators; everyone can use the release picker in the top bar to filter the report pages to one release.
+A **release** is a named grouping of test runs in one project (for example `v2.5.0`), with phases and a release-gate status. **Releases** in the sidebar (`/releases`) is for QA engineers, QA leads and administrators (a QA engineer reads it; the write actions need a QA lead); everyone can use the release picker in the top bar to filter the report pages to one release.
 
 ### Creating a release
 

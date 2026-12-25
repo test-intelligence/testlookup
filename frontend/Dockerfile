@@ -25,7 +25,8 @@ RUN if [ "$INSTALL_EXTRA_CA" = "1" ] && ls /opt/extra-ca/*.crt >/dev/null 2>&1; 
       echo "[frontend] trusting interception CA: $NODE_EXTRA_CA_CERTS"; \
     fi; \
     npm ci --include=dev
-RUN test -x node_modules/.bin/tsc && test -x node_modules/.bin/vite
+# TypeScript 7 is run by its path: the name `tsc` may belong to TypeScript 6 (src/test/typescriptPackages.test.ts).
+RUN test -f node_modules/@typescript/native/bin/tsc && test -x node_modules/.bin/vite
 
 # Development stage
 FROM base AS development

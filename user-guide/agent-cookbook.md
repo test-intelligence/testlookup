@@ -75,6 +75,7 @@ The MCP server holds **no privileges of its own** — every tool call becomes a 
 - Quarantine writes (propose / approve / reject / release / promote) require **QA_LEAD+**; direct defect submission in TestLookup requires **QA_ENGINEER+**; reassignment requires **QA_LEAD/ADMIN on the failure's project**. An agent logged in as a VIEWER simply gets a 403 — the tools surface the backend's verdict rather than working around it.
 - Every write lands in the audit trail under the agent's user id (quarantine transitions write settings-audit entries; corrections write `ai_feedback` rows; defects record their creator), so "what did the agent do last night?" is answerable from **Settings → Audit**.
 - Humans stay in the loop by design: `propose_quarantine` files a *proposal* for QA Lead review (it cannot quarantine directly), `create_defect` is always read-only and hands off to the authenticated TestLookup creation form, and `promote_ready_quarantines` defaults to a dry-run.
+- Sensitive writes need a browser approval first: `approve_quarantine`, `reject_quarantine`, `release_quarantine`, `promote_ready_quarantines` (when not a dry run), `correct_classification`, `assign_failure`, `set_transition_policy` and `record_fix_outcome`. The first call changes nothing and returns a review URL and an `approval_id`. A person opens the URL in a signed-in browser session and approves with a fresh MFA code; the agent then repeats the call with the same arguments and the `approval_id`. In the recipes below, each of these steps includes that approval. See [mcp/README.md](../mcp/README.md).
 
 Modern and legacy MCP clients receive the same normal `pending_human_review` result from `create_defect`; neither receives a server-initiated prompt. Even if a client can synthesize an acceptance, TestLookup ignores it because only the signed-in application's **Create Jira issue** submission can reach Jira or a defect webhook.
 
@@ -91,7 +92,7 @@ Modern and legacy MCP clients receive the same normal `pending_human_review` res
 3. `get_run_intelligence` — AI summary, clusters, risk score in one call.
 4. `get_failure_clusters` — group the failures by root cause.
 5. `get_flaky_tests` / `list_quarantine_requests` — separate known-flaky from real.
-6. For each real failure: `get_assignment_options` → `assign_failure` to route it to the suite owner or the engineer you name.
+6. For each real failure: `get_assignment_options` → `assign_failure` to route it to the suite owner or the engineer you name (after the browser approval).
 
 **Outcome:** a cluster-by-cluster verdict ("1 product bug, 2 infra failures, 3 known-flaky") and the real failures sitting in the right people's [Inboxes](../frontend/src/content/guide/inbox.md).
 
@@ -104,7 +105,7 @@ Modern and legacy MCP clients receive the same normal `pending_human_review` res
 1. `get_failure_clusters` / `get_deep_findings` on the run — the cluster's representative errors.
 2. `get_test_case` (with `include_steps=True`) — the exact failing assertion and stack trace.
 3. `trigger_ai_analysis` — fresh root-cause pass if the evidence is stale.
-4. `correct_classification(project_id, fingerprint, corrected_category="PRODUCT_BUG", comment=...)` — overrides the verdict.
+4. `correct_classification(project_id, fingerprint, corrected_category="PRODUCT_BUG", comment=...)` — overrides the verdict, once a person has approved it in the browser.
 
 **Outcome:** the analysis row now says PRODUCT_BUG, the stale verdict is evicted from the analysis cache so similar failures aren't mislabelled, and the correction is stored as a human label for the ML classifier's next training run, nightly or **Train now** ([how the ML classifier learns](ai-features.md#how-the-ml-classifier-learns)).
 
@@ -116,7 +117,7 @@ Modern and legacy MCP clients receive the same normal `pending_human_review` res
 
 1. `get_flaky_tests` / `get_test_step_flips` — gather the flip evidence.
 2. `propose_quarantine(project_id, fingerprint, reason="flipped 6x over 40 runs this week, step 'submit order' is the flicker point")` — files a **proposal**; the test stays in rotation until a QA Lead approves.
-3. `approve_quarantine(request_id)` — *if* your agent user is a QA Lead and you tell it to approve; otherwise the proposal waits in the [review queue](flaky-tests.md#the-quarantine-workflow).
+3. `approve_quarantine(request_id)` — *if* your agent user is a QA Lead and you tell it to approve, and a person then confirms it in the browser with an MFA code; otherwise the proposal waits in the [review queue](flaky-tests.md#the-quarantine-workflow).
 4. `create_defect(project_id, fingerprint=..., dry_run=True)` — shows you the prefilled Jira summary/description and whether an open ticket already exists (dedup).
 5. `create_defect(..., dry_run=False)` — returns `pending_human_review`, the normalized proposal, and a TestLookup locator; it still sends no Jira or webhook write.
 6. Sign in to TestLookup from that locator, open **Create Jira issue**, compare the fresh application preview, and submit there. The application applies deduplication, so it may add a recurrence comment instead of filing a duplicate.
@@ -146,7 +147,7 @@ Modern and legacy MCP clients receive the same normal `pending_human_review` res
 1. `get_quarantine_stats` + `list_quarantine_requests(live_only=True)` — the current debt, including `stale` (past the SLA) and `ready_to_promote` (hit the consecutive-pass threshold) flags.
 2. The `testlookup://projects/{id}/quarantine-manifest` resource — the same lifecycle flags as CI sees them.
 3. `promote_ready_quarantines(project_id, dry_run=True)` — lists the promotion candidates with their pass streaks. **Review this with the human.**
-4. `promote_ready_quarantines(project_id, dry_run=False)` — releases them (max 10 per call, each reported individually); or `release_quarantine(request_id, reason)` for hand-picked ones.
+4. `promote_ready_quarantines(project_id, dry_run=False)` — releases them after the browser approval (max 10 per call, each reported individually); or `release_quarantine(request_id, reason)` for hand-picked ones.
 5. For stale entries: `list_defects`, then use the `create_defect` review handoff and submit in TestLookup to make sure each has an owner and a ticket.
 6. `get_transition_policy` → `set_transition_policy(project_id, enabled_events=[..., "test.quarantine_stale", "test.ready_to_unquarantine"])` — so next week's review starts from notifications instead of a manual sweep.
 

@@ -815,7 +815,9 @@ async def dev_login(
     Returns 404 in all other environments so it is invisible in staging/prod.
 
     Query param:
-      role — one of: admin, qa_lead, qa_engineer, tester, viewer (default: admin)
+      role — one of: admin, qa_lead, qa_engineer, tester, viewer,
+             release_manager, project_manager, product_manager, developer
+             (default: admin)
       username — optional active username to authenticate as directly
 
     If the requested user does not exist yet (seed not run), a temporary account

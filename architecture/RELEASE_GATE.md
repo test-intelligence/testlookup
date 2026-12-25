@@ -12,7 +12,8 @@ Two design principles run through this subsystem:
    reproduced and explained after the fact.
 2. **Fail-closed composition** — when independent signals disagree, the
    composition picks the *worse* verdict (`_worse_verdict`); a green signal can
-   never soften a red one.
+   never soften a red one. The one exception is the opt-in failure-kind
+   weighting (§4b), which can lower a `NO_GO` to `CONDITIONAL_GO`.
 
 ## 1. Decision flow
 

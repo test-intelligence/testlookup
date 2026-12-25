@@ -75,7 +75,7 @@ The supplied or generated bootstrap password must satisfy the configured 8-to-12
 
 - **Release install (`install.sh`)**: the installer prints where the admin password is, never the value; it is stored in `.env` as `INITIAL_ADMIN_PASSWORD`, and the `db-migrate` service creates the user `admin` with it on first start. See [release images](deploy-compose.md#release-images-without-a-clone).
 - **Source-built Compose**: `make create-admin` runs the script in the backend container. The local/demo stack (`make quickstart`, `make dev`) runs in development mode with passwordless Quick Login instead.
-- **Kubernetes and OpenShift**: `scripts/deploy-k8s.sh` and `openshiftsetup/deploy-openshift-artifactory.sh` create the admin at first install. A generated password is not printed: it is stored in the Secret `testlookup-initial-admin`; `make create-admin-k8s` runs the script by hand.
+- **Kubernetes and OpenShift**: `scripts/deploy-k8s.sh` and `openshiftsetup/deploy-openshift-artifactory.sh` create the admin at first install. A generated password is not printed: it is stored in the Secret `testlookup-initial-admin`, and the script prints the command that reads it. `make create-admin-k8s` runs the script by hand.
 
 ### Argon2id password rollout
 

@@ -14,7 +14,7 @@ Sources track their own health:
 - **Sync history** — when the source was last (re)indexed (`GET /api/v1/knowledge-sources/{source_id}/sync-history`).
 - **Freshness** — whether the indexed copy is current with its upstream (`GET /api/v1/knowledge-sources/{source_id}/freshness`).
 
-URL sources of both kinds are validated against an allowlist and scheme check when they are created, on every sync and for each redirect, and are not fetched in offline mode — you can't point the indexer at arbitrary internal hosts.
+URL sources of both kinds are validated against an allowlist and scheme check when they are created, on every sync and for each redirect — you can't point the indexer at arbitrary internal hosts. In offline mode (`AI_OFFLINE_MODE`, on by default) the sync of every source type that is read over the network is skipped: Jira issues, Jira epics, Confluence pages and both kinds of URL. Only uploaded documents sync.
 
 ## Generating test cases
 

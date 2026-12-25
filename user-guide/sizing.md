@@ -19,7 +19,7 @@ How much machine does TestLookup need? Short answer: **one modest host runs most
 | Celery workers | 1 worker container, concurrency 4 (default) | 2 worker containers or concurrency 8 | dedicated worker deployments per queue + HPA (the k8s base includes this) |
 | Local LLM add-on | +4 vCPU / +8 GB RAM / +10 GB disk | same | same, ideally a GPU node (8 GB+ VRAM) |
 
-All three run the same images — scaling is replicas and resources, not architecture. The medium→large jump is where Kubernetes pays for itself: the ingestion path is already sharded into 8 queues **(configured: `LIVE_INGEST_SHARD_COUNT=8`)** and the k8s base includes per-queue worker deployments with HPAs ([architecture/DEPLOYMENT.md §3](../architecture/DEPLOYMENT.md#3-kubernetes--one-base-many-overlays)).
+All three run the same images — scaling is replicas and resources, not architecture. The medium→large jump is where Kubernetes pays for itself: the ingestion path is already sharded into 8 queues **(configured: `LIVE_INGEST_SHARD_COUNT=8`; the source-built `docker-compose.yml` sets it to `0` and runs one ingestion worker)** and the k8s base includes per-queue worker deployments with HPAs ([architecture/DEPLOYMENT.md §3](../architecture/DEPLOYMENT.md#3-kubernetes--one-base-many-overlays)).
 
 ## Per-service breakdown
 
