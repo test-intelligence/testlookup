@@ -62,9 +62,10 @@ class _Session:
         return None
 
 
-def _case(title: str):
+def _case(title: str, version: int = 1):
     return SimpleNamespace(
         id=uuid.uuid4(), title=title, priority="high", test_type="functional", estimated_duration_minutes=None,
+        version=version,   # TM-3 V4: the task pins each plan item to the version the model was shown
     )
 
 
@@ -93,6 +94,16 @@ def _run(monkeypatch, cases):
         return None
 
     monkeypatch.setattr(audit, "_mirror_to_activity", _no_mirror)
+    # TM-3 V1: the task writes the plan's first version in the write session. The
+    # writer reads the plan's items back, which this fake session cannot answer;
+    # tests/integration/test_test_plan_history_postgres.py runs the real one.
+    from app.services import test_plan_history_service as history
+
+    async def _record_plan_version(db, plan, actor, change_type, **kwargs):
+        state.versions.append((db, plan, actor, change_type, kwargs))
+
+    state.versions = []
+    monkeypatch.setattr(history, "record_plan_version", _record_plan_version)
     state.author_id = uuid.uuid4()
     result = tasks.create_ai_test_plan_task.run(str(uuid.uuid4()), str(state.author_id))
     return state, prompts, result
@@ -101,7 +112,7 @@ def _run(monkeypatch, cases):
 def test_the_llm_call_runs_with_no_session_open(monkeypatch):
     from app.models.postgres import TestPlan, TestPlanItem
 
-    login, checkout = _case("login"), _case("checkout")
+    login, checkout = _case("login", version=3), _case("checkout", version=7)
     state, prompts, result = _run(monkeypatch, [login, checkout])
 
     assert state.open_during_llm == [0], "a DB session was open during the LLM call"
@@ -115,6 +126,13 @@ def test_the_llm_call_runs_with_no_session_open(monkeypatch):
     assert {(i.test_case_id, i.order_index) for i in items} == {(login.id, 2), (checkout.id, 1)}
     assert all(i.plan_id == plans[0].id for i in items)
     assert result == {"plan_id": str(plans[0].id), "total_cases": 2}
+    # TM-3 V4: each item is pinned to the case version read before the model call
+    assert {(i.test_case_id, i.pinned_case_version) for i in items} == {(login.id, 3), (checkout.id, 7)}
+    # TM-3 V1: the plan's first version is written in the same transaction, by the AI
+    assert len(state.versions) == 1
+    db, plan, actor, change_type, kwargs = state.versions[0]
+    assert db is write and plan is plans[0] and change_type == "created" and kwargs == {"source": "ai"}
+    assert actor.id == state.author_id
 
     # TM-4 A3: the queued path records the plan in the sealed trail, in the same transaction as the plan.
     from app.models.postgres import TestCaseAuditLog

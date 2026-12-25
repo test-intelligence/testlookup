@@ -4606,7 +4606,7 @@ List Plans
 
 
 
-Source: [backend/app/routers/test_management_plans.py:94](../../../backend/app/routers/test_management_plans.py#L94).
+Source: [backend/app/routers/test_management_plans.py:110](../../../backend/app/routers/test_management_plans.py#L110).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4739,7 +4739,7 @@ Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:126](../../../backend/app/routers/test_management_plans.py#L126).
+Source: [backend/app/routers/test_management_plans.py:142](../../../backend/app/routers/test_management_plans.py#L142).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4820,7 +4820,7 @@ Ai Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:237](../../../backend/app/routers/test_management_plans.py#L237).
+Source: [backend/app/routers/test_management_plans.py:324](../../../backend/app/routers/test_management_plans.py#L324).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4909,7 +4909,7 @@ Ai Create Plan Async
 
 
 
-Source: [backend/app/routers/test_management_plans.py:299](../../../backend/app/routers/test_management_plans.py#L299).
+Source: [backend/app/routers/test_management_plans.py:390](../../../backend/app/routers/test_management_plans.py#L390).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4998,7 +4998,7 @@ Get Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:138](../../../backend/app/routers/test_management_plans.py#L138).
+Source: [backend/app/routers/test_management_plans.py:154](../../../backend/app/routers/test_management_plans.py#L154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -5079,7 +5079,7 @@ Update Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:148](../../../backend/app/routers/test_management_plans.py#L148).
+Source: [backend/app/routers/test_management_plans.py:164](../../../backend/app/routers/test_management_plans.py#L164).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -5525,13 +5525,200 @@ await _plan_results(db, plan, current_user, 'xlsx')
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## GET `/api/v1/test-management/plans/{plan_id}/history`
+
+Get Plan History
+
+The plan's newest versions, newest first (``limit``, at most 100), each with what it changed.
+
+Source: [backend/app/routers/test_management_plans.py:247](../../../backend/app/routers/test_management_plans.py#L247).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), plan=Depends(require_plan_access), limit: int=Query(plan_history_vocab.HISTORY_LIMIT, ge=1, le=plan_history_vocab.HISTORY_LIMIT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_plan_history_api_v1_test_management_plans__plan_id__history_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+        "default": 100,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanVersionResponse"
+            },
+            "title": "Response Get Plan History Api V1 Test Management Plans  Plan Id  History Get",
+            "type": "array"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/plans/{plan_id}/history/{version}`
+
+Get Plan Version
+
+One plan version with its whole item list.
+
+Source: [backend/app/routers/test_management_plans.py:259](../../../backend/app/routers/test_management_plans.py#L259).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, version: int, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_plan_version_api_v1_test_management_plans__plan_id__history__version__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+        "title": "Version",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanVersionDetailResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/plans/{plan_id}/items`
 
 List Plan Items
 
 
 
-Source: [backend/app/routers/test_management_plans.py:162](../../../backend/app/routers/test_management_plans.py#L162).
+Source: [backend/app/routers/test_management_plans.py:178](../../../backend/app/routers/test_management_plans.py#L178).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -5616,7 +5803,7 @@ Add Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:188](../../../backend/app/routers/test_management_plans.py#L188).
+Source: [backend/app/routers/test_management_plans.py:205](../../../backend/app/routers/test_management_plans.py#L205).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -5701,13 +5888,195 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/plans/{plan_id}/items/bulk`
+
+Add Plan Items
+
+Add up to 500 cases to a plan as one plan version (linking a suite sends one request).
+
+Source: [backend/app/routers/test_management_plans.py:219](../../../backend/app/routers/test_management_plans.py#L219).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: TestPlanItemsBulkCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "add_plan_items_api_v1_test_management_plans__plan_id__items_bulk_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanItemsBulkCreate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanItemsBulkResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plans/{plan_id}/items/pin-latest`
+
+Pin Plan Items
+
+Pin the named items (or every item) to their case's current version (TM-3 V4).
+
+Source: [backend/app/routers/test_management_plans.py:233](../../../backend/app/routers/test_management_plans.py#L233).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: TestPlanPinLatestRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "pin_plan_items_api_v1_test_management_plans__plan_id__items_pin_latest_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanPinLatestRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanPinLatestResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## DELETE `/api/v1/test-management/plans/{plan_id}/items/{item_id}`
 
 Remove Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:202](../../../backend/app/routers/test_management_plans.py#L202).
+Source: [backend/app/routers/test_management_plans.py:289](../../../backend/app/routers/test_management_plans.py#L289).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -5791,7 +6160,7 @@ Record Execution
 
 
 
-Source: [backend/app/routers/test_management_plans.py:214](../../../backend/app/routers/test_management_plans.py#L214).
+Source: [backend/app/routers/test_management_plans.py:301](../../../backend/app/routers/test_management_plans.py#L301).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -5862,6 +6231,97 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "application/json": {
           "schema": {
             "$ref": "#/components/schemas/TestPlanItemResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plans/{plan_id}/restore`
+
+Restore Plan
+
+Bring the plan back to an older version, saved as a new version (TM-3 V1).
+
+Source: [backend/app/routers/test_management_plans.py:271](../../../backend/app/routers/test_management_plans.py#L271).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: TestPlanRestoreRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "restore_plan_api_v1_test_management_plans__plan_id__restore_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanRestoreRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRestoreResponse"
           }
         }
       },

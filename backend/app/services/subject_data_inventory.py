@@ -277,6 +277,8 @@ _D_WORK: tuple[Location, ...] = (
     _ref("test_plans", "assigned_to_id", "Test plans assigned to them", open_item=True),
     _ref("test_plans", "created_by_id", "Test plans they created"),
     _ref("test_plan_items", "executed_by_id", "Plan items they executed"),
+    _ref("test_plan_versions", "changed_by_id", "Test-plan versions they saved"),
+    _ref("test_plan_versions", "assigned_to_id", "Test-plan versions of a plan assigned to them"),
     _ref("test_strategies", "created_by_id", "Test strategies they created"),
     _ref("test_strategies", "approved_by_id", "Test strategies they approved"),
     _ref("releases", "owner_user_id", "Releases they own", open_item=True),

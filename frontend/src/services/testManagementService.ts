@@ -23,6 +23,11 @@ import type {
   TestCaseVersion,
   TestPlan,
   TestPlanItem,
+  TestPlanItemsBulkResult,
+  TestPlanPinLatestResult,
+  TestPlanRestoreResult,
+  TestPlanVersion,
+  TestPlanVersionDetail,
   TestStrategy,
 } from '@/types/test-management'
 import { api } from './api'
@@ -223,7 +228,11 @@ export const testManagementService = {
   getPlan: (id: string): Promise<TestPlan> =>
     getData(`/api/v1/test-management/plans/${id}`),
 
-  updatePlan: (id: string, data: Partial<TestPlan>): Promise<TestPlan> =>
+  // TM-3 V1: `expected_version` (the plan version the edit was made on) makes a
+  // stale edit a 409; without it the edit is applied as before.
+  updatePlan: (
+    id: string, data: Partial<TestPlan> & { expected_version?: number; change_summary?: string },
+  ): Promise<TestPlan> =>
     patchData(`/api/v1/test-management/plans/${id}`, data),
 
   getPlanItems: (id: string): Promise<TestPlanItem[]> =>
@@ -234,6 +243,25 @@ export const testManagementService = {
 
   removePlanItem: (planId: string, itemId: string): Promise<void> =>
     deleteData(`/api/v1/test-management/plans/${planId}/items/${itemId}`),
+
+  // TM-3 V1: up to 500 cases in one request, which is one plan version.
+  addPlanItems: (planId: string, testCaseIds: string[]): Promise<TestPlanItemsBulkResult> =>
+    postData(`/api/v1/test-management/plans/${planId}/items/bulk`, { test_case_ids: testCaseIds }),
+
+  // TM-3 V4: pin the named items (or, with no list, every item) to their case's current version.
+  pinPlanItemsToLatest: (planId: string, itemIds?: string[]): Promise<TestPlanPinLatestResult> =>
+    postData(`/api/v1/test-management/plans/${planId}/items/pin-latest`, itemIds ? { item_ids: itemIds } : {}),
+
+  getPlanHistory: (planId: string): Promise<TestPlanVersion[]> =>
+    getData(`/api/v1/test-management/plans/${planId}/history`),
+
+  getPlanVersion: (planId: string, version: number): Promise<TestPlanVersionDetail> =>
+    getData(`/api/v1/test-management/plans/${planId}/history/${version}`),
+
+  restorePlan: (
+    planId: string, data: { version: number; expected_version: number; change_summary?: string },
+  ): Promise<TestPlanRestoreResult> =>
+    postData(`/api/v1/test-management/plans/${planId}/restore`, data),
 
   // The backend registers only PATCH on this path
   // (test_management_plans.record_execution); a POST here was a 405 on every

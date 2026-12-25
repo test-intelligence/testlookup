@@ -113,6 +113,15 @@ export function usePlanItems(planId?: string) {
   )
 }
 
+/** TM-3 V1: a plan's versions, newest first; read only when the History panel is open. */
+export function usePlanHistory(planId?: string) {
+  return useSWR(
+    planId ? ['tm-plan-history', planId] : null,
+    () => testManagementService.getPlanHistory(planId as string),
+    { refreshInterval: 0 }
+  )
+}
+
 export function useStrategies() {
   return useProjectScopedSWR(
     'tm-strategies',

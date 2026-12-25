@@ -243,9 +243,35 @@ export function testLibraryWorld(options: TestLibraryOptions = {}) {
       blocked_cases: 0,
       created_at: isoAgo(5),
       updated_at: isoAgo(1),
+      // TM-3 V1: the plan's version; each change to its definition is one more.
+      version: 1,
     },
   ]
   const items: Record<string, Record<string, unknown>[]> = {}
+  /** A new plan item as the server answers it: pinned to the case's current version (TM-3 V4). */
+  const newItem = (planId: string, caseId: string, index: number) => ({
+    id: `9b000000-0000-4000-8000-00000000000${index + 1}`,
+    plan_id: planId,
+    test_case_id: caseId,
+    // D-62: the server names the case (its title) beside its id.
+    test_case_title: CHECKOUT_SUITE_CASES.find((c) => c.id === caseId)?.test_name ?? null,
+    order_index: index,
+    priority_override: null,
+    execution_status: 'not_run',
+    executed_by_id: null,
+    executed_at: null,
+    execution_notes: null,
+    actual_duration_minutes: null,
+    pinned_case_version: 1,
+    case_version: 1,
+    created_at: isoAgo(0),
+  })
+  const bumpPlan = (planId: string): number => {
+    const plan = plans.find((p) => p.id === planId)
+    if (!plan) return 1
+    plan.version = Number(plan.version ?? 1) + 1
+    return Number(plan.version)
+  }
   const caseOf = (id: string): Record<string, unknown> => {
     const list = delegate(TEST_CASES, fakeGet('/api/v1/test-management/cases?size=200')) as { items: Record<string, unknown>[] }
     return list.items.find((c) => c.id === id) ?? { id }
@@ -318,23 +344,23 @@ export function testLibraryWorld(options: TestLibraryOptions = {}) {
       const body = recordIn(writes, request) as { test_case_id: string }
       const planId = request.path.split('/')[5]
       const list = items[planId] ?? []
-      const item = {
-        id: `9b000000-0000-4000-8000-00000000000${list.length + 1}`,
-        plan_id: planId,
-        test_case_id: body.test_case_id,
-        // D-62: the server names the case (its title) beside its id.
-        test_case_title: CHECKOUT_SUITE_CASES.find((c) => c.id === body.test_case_id)?.test_name ?? null,
-        order_index: list.length,
-        priority_override: null,
-        execution_status: 'not_run',
-        executed_by_id: null,
-        executed_at: null,
-        execution_notes: null,
-        actual_duration_minutes: null,
-        created_at: isoAgo(0),
-      }
+      const item = newItem(planId, body.test_case_id, list.length)
       items[planId] = [...list, item]
+      bumpPlan(planId)
       return respond(201, item)
+    }, 'POST'],
+    // TM-3 V1: Link Suite's one request. A case the plan already holds is counted, never added twice.
+    [/^\/api\/v1\/test-management\/plans\/[^/]+\/items\/bulk$/, (request) => {
+      const body = recordIn(writes, request) as { test_case_ids: string[] }
+      const planId = request.path.split('/')[5]
+      const list = items[planId] ?? []
+      const held = new Set(list.map((i) => i.test_case_id))
+      const asked = [...new Set(body.test_case_ids)]
+      const fresh = asked.filter((id) => !held.has(id))
+      items[planId] = [...list, ...fresh.map((id, n) => newItem(planId, id, list.length + n))]
+      const plan = plans.find((p) => p.id === planId)
+      const version = fresh.length > 0 ? bumpPlan(planId) : Number(plan?.version ?? 1)
+      return { added: fresh.length, already_in_plan: asked.length - fresh.length, not_found: 0, plan_version: version }
     }, 'POST'],
     [/^\/api\/v1\/test-management\/plans\/[^/]+\/items$/, (request) => items[request.path.split('/')[5]] ?? []],
     [/^\/api\/v1\/test-management\/suites\/[^/]+\/cases$/, (request) => {

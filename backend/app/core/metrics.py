@@ -68,6 +68,15 @@ ingest_reserved_tags_stripped_total = Counter(
 for _transport in ("file", "live"):
     ingest_reserved_tags_stripped_total.labels(transport=_transport)
 
+# ── Test plan history backfill (TM-3 V1, TM-9 B2) ──────────────────────────────
+# Plans that existed before plan history get their first version from the
+# backfill task. Incremented by ``worker/test_plan_backfill_runner.run_baseline_backfill``
+# after each committed batch, by the number of plans that batch wrote.
+test_plan_baselines_backfilled_total = Counter(
+    "testlookup_test_plan_baselines_backfilled_total",
+    "Test plans given their first history version by the backfill task",
+)
+
 # ── Manual report upload (MRU-15) ───────────────────────────────────────────────
 
 uploads_total = Counter(

@@ -6,9 +6,8 @@
  * NEW version (history is never rewritten; the status stays as it is).
  *
  * Everything is React text: titles, steps, names, summaries. A masked
- * parameter's value is never in the DOM ("masked value changed"). The tints
- * are the theme's status tokens (before on --status-failed-bg, struck through;
- * after on --status-passed-bg).
+ * parameter's value is never in the DOM ("masked value changed"). The before
+ * → after rows are `historyDiff.tsx`'s, shared with a plan's History tab.
  */
 import { useMemo, useState } from 'react'
 import { History } from 'lucide-react'
@@ -31,6 +30,7 @@ import {
 import DataExportMenu from './DataExportMenu'
 import { caseHistoryExportOptions, HISTORY_EXPORT_FAILED, HISTORY_EXPORT_LABEL, HISTORY_EXPORT_NOTE } from './dataExportModel'
 import { fmtDateTime } from './format'
+import { DiffOneSide, DiffPair } from './historyDiff'
 
 interface CaseHistoryPanelProps {
   caseItem: ManagedTestCase
@@ -45,50 +45,14 @@ interface CaseHistoryPanelProps {
 
 const SOURCE_CHIPS: Record<string, string> = { ai: 'AI', api: 'API' }
 
-const BEFORE = 'rounded px-1 bg-[var(--status-failed-bg)] text-[var(--color-text)] line-through decoration-[var(--status-failed)] [overflow-wrap:anywhere]'
-const AFTER = 'rounded px-1 bg-[var(--status-passed-bg)] text-[var(--color-text)] [overflow-wrap:anywhere]'
 const LINK_BUTTON = 'text-xs text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:no-underline'
-
-function Pair({ label, before, after, long }: { label: string; before?: string; after?: string; long?: boolean }) {
-  if (long) {
-    return (
-      <li className="space-y-0.5">
-        <span className="font-medium text-[var(--color-text-secondary)]">{label}:</span>
-        <span className={`block whitespace-pre-wrap ${BEFORE}`} data-diff-before="">{before}</span>
-        <span className={`block whitespace-pre-wrap ${AFTER}`} data-diff-after="">{after}</span>
-      </li>
-    )
-  }
-  return (
-    <li className="[overflow-wrap:anywhere]">
-      <span className="font-medium text-[var(--color-text-secondary)]">{label}:</span>{' '}
-      <span className={BEFORE} data-diff-before="">{before}</span>
-      {' → '}
-      <span className={AFTER} data-diff-after="">{after}</span>
-    </li>
-  )
-}
-
-function OneSide({ label, value, tone }: { label: string; value?: string; tone?: 'after' | 'before' }) {
-  return (
-    <li className="[overflow-wrap:anywhere]">
-      <span className="font-medium text-[var(--color-text-secondary)]">{label}</span>
-      {value !== undefined && (
-        <>
-          {': '}
-          <span className={tone === 'before' ? BEFORE : AFTER} data-diff-after="">{value}</span>
-        </>
-      )}
-    </li>
-  )
-}
 
 function stepLine(change: StepChange) {
   const key = `step-${change.position}-${change.kind}-${change.part ?? ''}`
-  if (change.kind === 'added') return <OneSide key={key} label={`Step ${change.position} added`} value={change.after} />
-  if (change.kind === 'removed') return <OneSide key={key} label={`Step ${change.position} removed`} />
+  if (change.kind === 'added') return <DiffOneSide key={key} label={`Step ${change.position} added`} value={change.after} />
+  if (change.kind === 'removed') return <DiffOneSide key={key} label={`Step ${change.position} removed`} />
   return (
-    <Pair
+    <DiffPair
       key={key}
       label={`Step ${change.position} ${change.part === 'expected' ? 'expected' : 'action'}`}
       before={change.before}
@@ -100,10 +64,10 @@ function stepLine(change: StepChange) {
 
 function parameterLine(change: ParameterChange) {
   const key = `param-${change.name}-${change.kind}`
-  if (change.kind === 'masked') return <OneSide key={key} label={`Parameter ${change.name}: masked value changed`} />
-  if (change.kind === 'added') return <OneSide key={key} label={`Parameter ${change.name} added`} value={change.after} />
-  if (change.kind === 'removed') return <OneSide key={key} label={`Parameter ${change.name} removed`} />
-  return <Pair key={key} label={`Parameter ${change.name}`} before={change.before} after={change.after} />
+  if (change.kind === 'masked') return <DiffOneSide key={key} label={`Parameter ${change.name}: masked value changed`} />
+  if (change.kind === 'added') return <DiffOneSide key={key} label={`Parameter ${change.name} added`} value={change.after} />
+  if (change.kind === 'removed') return <DiffOneSide key={key} label={`Parameter ${change.name} removed`} />
+  return <DiffPair key={key} label={`Parameter ${change.name}`} before={change.before} after={change.after} />
 }
 
 function ChangeList({ changes, testId }: { changes: FieldChange[]; testId: string }) {
@@ -112,7 +76,7 @@ function ChangeList({ changes, testId }: { changes: FieldChange[]; testId: strin
       {changes.map((change) => {
         if (change.steps) return change.steps.map(stepLine)
         if (change.parameters) return change.parameters.map(parameterLine)
-        return <Pair key={change.key} label={change.label} before={change.before} after={change.after} long={change.long} />
+        return <DiffPair key={change.key} label={change.label} before={change.before} after={change.after} long={change.long} />
       })}
     </ul>
   )

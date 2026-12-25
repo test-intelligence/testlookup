@@ -440,17 +440,26 @@ export function testCaseEditingWorld(options: TestCaseEditingOptions = {}) {
       execution_notes: null,
       actual_duration_minutes: null,
       executed_case_version: null,
+      // TM-3 V4: pinned to the case's current version unless `over` says otherwise.
+      pinned_case_version: Number(cases[caseIndex].version),
       case_version: Number(cases[caseIndex].version),
       test_case_title: String(cases[caseIndex].title),
       created_at: isoAgo(6),
       ...over,
     })
+    // The Pinned to column's three states: pinned and behind (v1, the case at v2), pinned and current, and an
+    // item from before pinning (it follows the case).
     base.items[TM_PLAN_ID] = [
-      item(PLAN_ITEM_IDS.ran, ACTIVE_CASE, 0, { execution_status: 'passed', executed_by_id: RELEASE_PEOPLE.priya.id, executed_at: isoAgo(3), executed_case_version: 1 }),
+      item(PLAN_ITEM_IDS.ran, ACTIVE_CASE, 0, {
+        execution_status: 'passed', executed_by_id: RELEASE_PEOPLE.priya.id, executed_at: isoAgo(3), executed_case_version: 1,
+        pinned_case_version: 1,
+      }),
       item(PLAN_ITEM_IDS.notRun, 2, 1, {}),
-      item(PLAN_ITEM_IDS.unrecorded, 6, 2, { execution_status: 'failed', executed_by_id: RELEASE_PEOPLE.priya.id, executed_at: isoAgo(20) }),
+      item(PLAN_ITEM_IDS.unrecorded, 6, 2, {
+        execution_status: 'failed', executed_by_id: RELEASE_PEOPLE.priya.id, executed_at: isoAgo(20), pinned_case_version: null,
+      }),
     ]
-    Object.assign(base.plans[0], { total_cases: 3, executed_cases: 2, passed_cases: 1, failed_cases: 1 })
+    Object.assign(base.plans[0], { total_cases: 3, executed_cases: 2, passed_cases: 1, failed_cases: 1, version: 4 })
   }
 
   const CASES = '/api/v1/test-management/cases'

@@ -89,16 +89,17 @@ async def test_plan_item_refuses_a_case_from_another_project(monkeypatch) -> Non
     foreign_case_id = uuid.uuid4()
     get_plan = AsyncMock(return_value=plan)
     monkeypatch.setattr(service, "get_plan_or_404", get_plan)
+    monkeypatch.setattr(service, "ensure_plan_baseline", AsyncMock(return_value=False))
     db = AsyncMock()
-    async def scalar(statement):
-        sql = str(statement)
-        if "managed_test_cases.project_id" in sql:
-            return None
-        if "managed_test_cases" in sql:
-            return foreign_case_id
-        return None
+    # TM-3 V4: the case is read with its version in one statement, scoped to the
+    # plan's project; a case of another project comes back as no row.
+    statements: list[str] = []
 
-    db.scalar.side_effect = scalar
+    async def execute(statement):
+        statements.append(str(statement))
+        return SimpleNamespace(first=lambda: None)
+
+    db.execute.side_effect = execute
 
     with pytest.raises(HTTPException) as exc:
         await service.add_test_plan_item(
@@ -111,6 +112,7 @@ async def test_plan_item_refuses_a_case_from_another_project(monkeypatch) -> Non
     assert exc.value.status_code == 404
     assert exc.value.detail == "Test case not found"
     get_plan.assert_awaited_once_with(db, plan.id, for_update=True)
+    assert len(statements) == 1 and "managed_test_cases.project_id" in statements[0]
     db.add.assert_not_called()
 
 
@@ -145,6 +147,7 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
         actual_duration_minutes=None,
         executed_by_id=None,
         executed_at=None,
+        pinned_case_version=None,   # TM-3 V4 (0284): an item from before pinning follows the live case
     )
     actor = _actor()
     db = AsyncMock()
@@ -155,8 +158,17 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
     monkeypatch.setattr(service, "recompute_plan_counts", AsyncMock())
     audit = AsyncMock()
     monkeypatch.setattr(service, "audit_event", audit)
+    # TM-3 V1: removing an item is a new plan version; recording a result is not.
+    baseline = AsyncMock(return_value=False)
+    version = AsyncMock()
+    monkeypatch.setattr(service, "ensure_plan_baseline", baseline)
+    monkeypatch.setattr(service, "record_plan_version", version)
 
     await service.remove_test_plan_item(db, plan.id, item.id, actor)
+    baseline.assert_awaited_once_with(db, plan)
+    version.assert_awaited_once_with(db, plan, actor, "items_removed")
+    baseline.reset_mock()
+    version.reset_mock()
     audit.assert_awaited_once_with(
         db,
         "test_plan_item",
@@ -206,6 +218,9 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
         call(db, plan.id, for_update=True),
         call(db, plan.id, for_update=True),
     ]
+    # Recording a result changes what happened, not what the plan is: no version, no baseline.
+    version.assert_not_awaited()
+    baseline.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -214,7 +229,10 @@ async def test_adding_plan_membership_writes_attributable_audit(monkeypatch) -> 
     case_id = uuid.uuid4()
     actor = _actor()
     db = AsyncMock()
-    db.scalar.side_effect = [case_id, None]
+    # TM-3 V4: the case and its current version in one statement, then two
+    # scalars: is the case already in the plan (no), the plan's last place (none).
+    db.execute.return_value = SimpleNamespace(first=lambda: SimpleNamespace(id=case_id, version=4))
+    db.scalar.side_effect = [None, None]
     item_id = uuid.uuid4()
 
     def add_with_identity(item) -> None:
@@ -227,6 +245,10 @@ async def test_adding_plan_membership_writes_attributable_audit(monkeypatch) -> 
     monkeypatch.setattr(service, "recompute_plan_counts", AsyncMock())
     audit = AsyncMock()
     monkeypatch.setattr(service, "audit_event", audit)
+    baseline = AsyncMock(return_value=False)
+    version = AsyncMock()
+    monkeypatch.setattr(service, "ensure_plan_baseline", baseline)
+    monkeypatch.setattr(service, "record_plan_version", version)
 
     result = await service.add_test_plan_item(
         db,
@@ -236,7 +258,11 @@ async def test_adding_plan_membership_writes_attributable_audit(monkeypatch) -> 
     )
 
     assert result.id == item_id
+    assert result.pinned_case_version == 4      # planned with the case as it reads now
+    assert result.order_index == 0              # an empty plan's first place
     get_plan.assert_awaited_once_with(db, plan.id, for_update=True)
+    baseline.assert_awaited_once_with(db, plan)
+    version.assert_awaited_once_with(db, plan, actor, "items_added")
     audit.assert_awaited_once_with(
         db,
         "test_plan_item",
@@ -247,5 +273,6 @@ async def test_adding_plan_membership_writes_attributable_audit(monkeypatch) -> 
         new_values={
             "plan_id": str(plan.id),
             "test_case_id": str(case_id),
+            "pinned_case_version": 4,
         },
     )

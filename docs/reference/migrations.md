@@ -291,3 +291,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0281_users_have_a_local_password_marker.py](../../backend/migrations/versions/0281_users_have_a_local_password_marker.py) | `'0281'` | `'0280'` | Mark the accounts whose password is a random value nobody knows. |
 | [backend/migrations/versions/0282_release_override_requests.py](../../backend/migrations/versions/0282_release_override_requests.py) | `'0282'` | `'0281'` | Requests to override a release decision, and the approvals they collect. |
 | [backend/migrations/versions/0283_test_case_export_jobs.py](../../backend/migrations/versions/0283_test_case_export_jobs.py) | `'0283'` | `'0282'` | Background exports of test cases and their version history. |
+| [backend/migrations/versions/0284_test_plan_history.py](../../backend/migrations/versions/0284_test_plan_history.py) | `'0284'` | `'0283'` | Test plan history and version pinning. |

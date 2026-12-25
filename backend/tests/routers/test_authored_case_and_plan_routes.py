@@ -22,6 +22,7 @@ from app.models.postgres import (
     TestCaseVersion,
     TestPlan,
     TestPlanItem,
+    TestPlanVersion,
     TestRun,
     TestStatus,
     TestStrategy,
@@ -41,8 +42,8 @@ DAY = datetime(2026, 11, 3, 9, 0, tzinfo=timezone.utc)
 async def sessions():
     async with database(
         CanonicalTestCase, FeatureFlag, FlakyScore, ManagedTestCase, TestCase, TestCaseAuditLog, TestCaseComment,
-        TestCaseRequirementLink, TestCaseReview, TestCaseVersion, TestPlan, TestPlanItem, TestRun, TestStrategy,
-        TestSuite,
+        TestCaseRequirementLink, TestCaseReview, TestCaseVersion, TestPlan, TestPlanItem, TestPlanVersion, TestRun,
+        TestStrategy, TestSuite,
     ) as maker:
         yield maker
 

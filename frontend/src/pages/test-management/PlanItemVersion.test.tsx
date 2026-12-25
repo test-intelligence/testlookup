@@ -1,6 +1,8 @@
 /**
  * W28 TCM-05: a plan item's "Ran against" cell (four states) and the steps of
  * the version it ran (from the case history; two fallbacks).
+ * TM-3 V4: its "Pinned to" cell (pinned and current, pinned and behind, from
+ * before pinning) and the steps of the version it is pinned to.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +13,7 @@ vi.mock('@/hooks/useTestManagement', () => ({
   useTestCaseHistory: (...args: unknown[]) => useTestCaseHistory(...args),
 }))
 
-import { PlanItemVersionCell, PlanItemVersionSteps } from './PlanItemVersion'
+import { PlanItemPinCell, PlanItemVersionCell, PlanItemVersionSteps } from './PlanItemVersion'
 
 function item(over: Partial<TestPlanItem> = {}): TestPlanItem {
   return {
@@ -131,5 +133,96 @@ describe('PlanItemVersionSteps', () => {
     render(<PlanItemVersionSteps item={item({ execution_status: 'passed', executed_case_version: 1 })} />)
     expect(document.querySelector('[data-plan-item-steps] img, [data-plan-item-steps] b')).toBeNull()
     expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument()
+  })
+})
+
+describe('PlanItemPinCell (TM-3 V4)', () => {
+  const cell = () => document.querySelector('[data-plan-item-pin]') as HTMLElement
+  const props = { open: false, onToggle: vi.fn(), canWrite: true, busy: false, onUpdate: vi.fn() }
+
+  it('pinned to the version the case reads now: v3 only, no button that moves it', () => {
+    render(<PlanItemPinCell {...props} item={item({ pinned_case_version: 3, case_version: 3 })} />)
+    expect(cell().textContent).toBe('v3')
+    expect(cell()).toHaveAttribute('data-plan-item-pin', '3')
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Pinned to v3'])
+  })
+
+  it('the case moved on: v3 · case now v5 and Update to latest, which says what it keeps', () => {
+    const onUpdate = vi.fn()
+    const onToggle = vi.fn()
+    render(<PlanItemPinCell {...props} onUpdate={onUpdate} onToggle={onToggle} item={item({ pinned_case_version: 3, case_version: 5 })} />)
+    expect(cell().textContent).toBe('v3 · case now v5Update to latest')
+    const update = screen.getByRole('button', { name: 'Update to latest' })
+    expect(update).toHaveAttribute('title', "Pin this item to v5; the plan's history keeps v3")
+    fireEvent.click(update)
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onToggle).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Pinned to v3' }))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('an item from before pinning: follows the case, and Pin to the version the case reads now', () => {
+    const onUpdate = vi.fn()
+    render(<PlanItemPinCell {...props} onUpdate={onUpdate} item={item({ pinned_case_version: null, case_version: 4 })} />)
+    expect(cell().textContent).toBe('follows the casePin to v4')
+    expect(cell()).toHaveAttribute('data-plan-item-pin', 'live')
+    fireEvent.click(screen.getByRole('button', { name: 'Pin to v4' }))
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('someone who may not change the plan reads the pin and gets no button that moves it', () => {
+    const { unmount } = render(<PlanItemPinCell {...props} canWrite={false} item={item({ pinned_case_version: 3, case_version: 5 })} />)
+    expect(cell().textContent).toBe('v3 · case now v5')
+    expect(screen.queryByRole('button', { name: 'Update to latest' })).toBeNull()
+    unmount()
+    render(<PlanItemPinCell {...props} canWrite={false} item={item({ pinned_case_version: null, case_version: 4 })} />)
+    expect(cell().textContent).toBe('follows the case')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('while an update is being sent the buttons that move a pin are disabled; a deleted case offers none', () => {
+    const { unmount } = render(<PlanItemPinCell {...props} busy item={item({ pinned_case_version: 3, case_version: 5 })} />)
+    expect(screen.getByRole('button', { name: 'Update to latest' })).toBeDisabled()
+    unmount()
+    render(<PlanItemPinCell {...props} item={item({ pinned_case_version: null, case_version: null })} />)
+    expect(cell().textContent).toBe('follows the case')
+  })
+
+  it('open is reflected on the pin button', () => {
+    render(<PlanItemPinCell {...props} open item={item({ pinned_case_version: 3, case_version: 3 })} />)
+    expect(screen.getByRole('button', { name: 'Pinned to v3' })).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
+describe('PlanItemVersionSteps kind="pinned" (TM-3 V4)', () => {
+  beforeEach(() => {
+    useTestCaseHistory.mockReset()
+  })
+
+  it('shows the steps of the pinned version (not the one it ran, not the newest), headed as the steps to run', () => {
+    useTestCaseHistory.mockReturnValue({
+      data: [
+        version(5, { steps: [{ step_number: 1, action: 'Newest step', expected_result: '' }] }),
+        version(3, { steps: [{ step_number: 1, action: 'Pinned step', expected_result: 'Pinned result' }] }),
+        version(1, { steps: [{ step_number: 1, action: 'Ran step', expected_result: '' }] }),
+      ],
+      isLoading: false,
+    })
+    render(<PlanItemVersionSteps kind="pinned" item={item({ pinned_case_version: 3, executed_case_version: 1, case_version: 5, execution_status: 'passed' })} />)
+    const steps = document.querySelector('[data-plan-item-steps="3"]') as HTMLElement
+    expect(steps).toHaveAttribute('data-plan-item-steps-kind', 'pinned')
+    expect(steps).toHaveTextContent('Steps to run (pinned v3)')
+    expect(steps).toHaveTextContent('Pinned step')
+    expect(steps).toHaveTextContent('Expected: Pinned result')
+    expect(steps).not.toHaveTextContent('Newest step')
+    expect(steps).not.toHaveTextContent('Ran step')
+    expect(useTestCaseHistory).toHaveBeenCalledWith('tc-1')
+  })
+
+  it('an unpinned item shows nothing and reads nothing', () => {
+    useTestCaseHistory.mockReturnValue({ data: undefined, isLoading: false })
+    const { container } = render(<PlanItemVersionSteps kind="pinned" item={item({ pinned_case_version: null, executed_case_version: 2 })} />)
+    expect(container.textContent).toBe('')
+    expect(useTestCaseHistory).toHaveBeenCalledWith(undefined)
   })
 })

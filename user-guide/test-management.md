@@ -33,7 +33,7 @@ The API reports the actions available to the signed-in user (`allowed_actions` o
 - Every save and transition creates an immutable version snapshot and an audit entry with the transition, reason, actor and effective policy. Versions written from this release on record their `source` (`person`, `ai` or `api`, from the credential that made the change; `null` = not recorded before the upgrade, except an AI-generated case's first version) and the owner (`assignee_id`); the history answers each version's `changed_by_name` and the plan executions recorded against it (`executions`).
 - `POST /api/v1/test-management/cases/{id}/restore` `{ version, expected_version }` (`TESTER`) saves an older version's content and classification as a new version (`change_type: restored`); status, owner and fingerprint are never restored. Restoring the current version is `422`; identical content writes nothing; a stale `expected_version` is the same `409` as an edit. It records `test_case.restored` in the activity log.
 - `POST /api/v1/test-management/cases/bulk` (`TESTER`; the body's `project_id` is checked first) applies one action (`transition`, `set_owner`, `set_priority`, `add_tags`, `remove_tags`, `move_to_suite`) to up to 200 case ids of that project, each in its own savepoint with its own version and audit row. It answers `200` with a result per id (`changed`, `unchanged`, `skipped` with a reason, `not_found`, the last also for another project's id) and records one `test_case.bulk_changed` activity entry when anything changed. A retire move (`deprecate`, `archive`, `reinstate`) below `QA_LEAD` refuses the whole request (`403`); a stale `expected_versions` entry skips that case, never overwrites it.
-- New test plans pick Active cases: **AI Create Plan** takes `approved` and `active` cases, and **Link Suite** links those by default (the others only when asked, deprecated and archived never). A plan item records the case version its latest execution ran against (`executed_case_version`; `null` for executions recorded before the upgrade), and the plan's items answer the case's current `case_version`.
+- New test plans pick Active cases: **AI Create Plan** takes `approved` and `active` cases, and **Link Suite** links those by default (the others only when asked, deprecated and archived never). A plan item records the case version its latest execution ran against (`executed_case_version`; `null` for executions recorded before the upgrade), and the plan's items answer the case's current `case_version`. An item also records the version it is pinned to: see [Test plans: history and pinned versions](#test-plans-history-and-pinned-versions).
 - Deprecated and archived cases leave the duplicate review queue and its `open_count` (read-time: reinstating brings a pair back), both evidence-gap lists, and the **Suites** tab's manual counts. Listings (a suite's cases) keep them.
 - AI review is advisory evidence: it creates its own completed AI-review record and never counts as a human review. AI-generated cases arrive as `draft` with `ai_generated` set; the **AI drafts** view lists them.
 
@@ -104,7 +104,7 @@ Each row answers an outcome: `update` (dry run) or `updated`, with `changed_fiel
 Three more reads write what the page shows as data. Each takes `format=` and writes a CSV file (UTF-8 with a byte-order mark; a cell that starts like a formula is written inert), a workbook or one JSON document (`kind`, `schema_version: 1`, `exported_at`, `count`, `rows`); an unknown format is `422` with the list.
 
 - **Version history.** `GET /api/v1/test-management/cases/{id}/history/export?format=csv|xlsx|json` (any member of the case's project) writes every saved version of one case, oldest first: version, when it was saved, the change type, the fields that changed, who changed it, where the change came from (`person`, `api`, `ai`, `import`) and its summary. The page's **History** tab lists the newest 100 versions; the file has them all. `GET /api/v1/test-management/cases/history/export?project_id=&format=` (`QA_LEAD` or higher; a project is required) writes the same rows for every case the list's filters select (`status`, `test_type`, `priority`, `search`, `owner`, `automation`, `requirement`). A selection of more than 50,000 versions is refused (`422 export_too_large`, with the count): export it in the background (below) or narrow the filters.
-- **Plan results.** `GET /api/v1/test-management/plans/{id}/export/xlsx` and `…/export/csv` (any member of the plan's project) write one row per plan item in plan order: the case's id and title, its current version and the version the result was recorded against, the result, the tester, the date, the notes, the duration in minutes and the priority. The Word and PDF exports are the plan as a document; these are the plan as data.
+- **Plan results.** `GET /api/v1/test-management/plans/{id}/export/xlsx` and `…/export/csv` (any member of the plan's project) write one row per plan item in plan order: the case's id and title, its current version, the version the item is pinned to (empty for an item that follows the case) and the version the result was recorded against, the result, the tester, the date, the notes, the duration in minutes and the priority. The Word and PDF exports are the plan as a document; these are the plan as data.
 - **Requirement links.** With the traceability flag on, `GET /api/v1/test-management/traceability/export?project_id=&format=csv|xlsx|json` (any member of the project) writes one row per link: the requirement's key and title, its state (`verified`, `partly_verified`, `related_only`, `no_link`), where the key is known from, the linked case with its status, the link type, and who linked it and when. A known requirement that no case links has one row with no case. The JSON document also carries the count of requirements in each state. While the flag is off the route answers `404`.
 
 Every one of these downloads is recorded in the settings audit log (who, which project, the format and the row count) before the first byte is sent. None of them writes to the test-management audit trail, so exporting never changes what an export of that trail holds.
@@ -159,6 +159,71 @@ A request that changes nothing records nothing: an identical suite edit, a suite
 `GET /api/v1/test-management/audit/export?project_id=&format=csv|json` (`QA_LEAD` or higher; a project is required) writes the entries those filters select as one file. It carries a manifest: `row_count`, `sha256` (SHA-256 over each entry's canonical JSON, sorted keys and no spaces, followed by a newline, in file order) and `seal`, the newest signed checkpoint of the audit table at export time (`null` before the first checkpoint; an entry newer than `sealed_through` is not yet covered by one). The JSON format holds `manifest` and `entries`; either format repeats the count, the digest and the checkpoint in the `X-Audit-Export-Rows`, `X-Audit-Export-SHA256`, `X-Audit-Export-Seal-Seq` and `X-Audit-Export-Seal-Hash` response headers. The CSV writes a cell that starts like a formula inert, so check a digest against the JSON format. More than 50,000 matching entries is refused (`422`, with the count): narrow the dates and export each part. Each download adds a `test_audit_export_downloaded` entry to the settings audit log with the project, the format, the row count and the digest.
 
 On the page, **Audit log** (under **More**) has these filters as **Entity type**, **Action** (several), **Actor** (a member of the selected project) and **From** / **To**. Both days are whole days in your time zone, and the **To** day is included. A QA lead or an administrator with one project selected also gets **Export** as **CSV** or **JSON**; after the download the tab shows the entry count, the digest and the newest signed checkpoint, read from the response headers. Those four headers are exposed to a browser on another origin (`expose_headers`), so a deployment that serves the UI and the API from different hosts shows them too.
+
+## Test plans: history and pinned versions
+
+A plan answers two questions that its current state alone cannot: which definition of each case was the plan built on, and how did the plan change.
+
+### Pinned versions
+
+A test case added to a plan is pinned to the version the case has at that moment (`pinned_case_version` on the plan item). That holds for a case added by hand, by **Link Suite** and by **AI Create Plan**. Editing the case later does not move the pin.
+
+The plan's table shows it in the **Pinned to** column:
+
+| The cell reads | It means |
+| --- | --- |
+| `v3` | The item is pinned to v3, which is the case's current version. |
+| `v3 · case now v5` | The case was edited twice since. **Update to latest** pins the item to v5. |
+| `follows the case` | The item was added before pinning existed. **Pin to v5** pins it to the case's current version. |
+
+Click the pinned version to open the steps that version had, under the row: **Steps to run (pinned v3)**. Those are the steps a tester follows, even when the case reads differently today. A result is recorded against the pinned version (`executed_case_version`); for an item that follows the case, against the case's version at that moment.
+
+**Update all to latest (n)** appears above the table when two or more pinned items are behind their case. It asks first, and moves only pinned items: an item that follows the case is never pinned by it.
+
+`POST /api/v1/test-management/plans/{id}/items/pin-latest` (`TESTER` or above) with `{"item_ids": [...]}` moves those items; with an empty body it moves every item of the plan, the unpinned ones included. It answers `{updated, already_current, plan_version}`. Each item that moved gets an audit entry (`test_plan_item`, `repinned`, with the version before and after), and the plan one new version. An id that is not an item of the plan refuses the whole request (`404`).
+
+### History
+
+Each change to what a plan is writes one immutable version: the plan's name, description, objective, status, dates, owner and tags, and its test cases in order with the version each is pinned to.
+
+| Change | Version type |
+| --- | --- |
+| The plan is created (by hand or by AI) | `created` |
+| A field is edited | `updated` |
+| Test cases are added (one case, a suite, or several) | `items_added` |
+| A test case is removed | `items_removed` |
+| Items are moved to another case version | `repinned` |
+| An older version is restored | `restored` |
+| The plan as it stood when its history began (plans from before the upgrade) | `baseline` |
+
+One request is one version: linking a suite of 40 cases writes one. A request that changes nothing writes none, and recording a result never does, because a result is not part of the plan's definition.
+
+On an open plan, **History** (beside **Test cases**, with the plan's current version) lists the versions newest first: what changed in words, who changed it, an `AI` or `API` chip where the change did not come from a person, the summary, each edited field before and after, and the cases a change added, removed or moved. **Show test cases** lists the cases that version held. The list holds the newest 100 versions and, when the plan has more, a line under it says which older ones are not listed.
+
+- `GET /api/v1/test-management/plans/{id}/history?limit=` (any member of the plan's project; `limit` 1-100, default 100): the newest versions, without their case lists.
+- `GET /api/v1/test-management/plans/{id}/history/{version}`: one version with its cases, each with its title and the case's current version. A case that was deleted since has no title.
+
+### Restoring a version
+
+**Restore this version** on an older version first reads that version and the plan as it is, and says what will happen: which fields go back, how many test cases are added and removed, and that the results of removed cases are deleted with them. Nothing changes until **Restore**.
+
+`POST /api/v1/test-management/plans/{id}/restore` (`TESTER` or above) with `{"version": 2, "expected_version": 6}`:
+
+- The name, description, objective, planned dates, owner and tags go back to that version. The status and the actual dates stay as they are.
+- An owner who can no longer be assigned the plan (they left the project, or their account was deactivated) is not put back. The plan keeps the owner it has, the answer carries `owner_kept: true` and the page says so.
+- The test cases become that version's: cases it held are added back with the pin they had, cases added since are removed (and their results with them), and a case that stays keeps its result and returns to the pin it had in that version. A case the project no longer has is skipped and counted (`items_skipped`).
+- The result is a new version (`restored`, summary `Restored from v2`), so nothing is lost: the versions in between stay in the history, and restoring one of them undoes the restore.
+- A plan that already reads as that version answers `restored: false` and writes nothing. An unknown version is `404`. A stale `expected_version` is `409` with `{current_version, expected_version, message}`; the page says the plan changed and offers **Reload**.
+
+It records `test_plan.restored` in the activity log and a `restored` entry in the audit trail.
+
+### Editing a plan that someone else changed
+
+`PATCH /api/v1/test-management/plans/{id}` takes an optional `expected_version`. When it is sent and the plan has changed since, the answer is `409` with the current version and nothing is written. The page sends it with a status change and, on `409`, re-reads the list and says so. A client that sends no `expected_version` is served as before.
+
+### Adding several cases at once
+
+`POST /api/v1/test-management/plans/{id}/items/bulk` (`TESTER` or above) with `{"test_case_ids": [...]}` (1 to 500) adds them in the order given, after the plan's last case, as one version. It answers `{added, already_in_plan, not_found, plan_version}`. An id that is not a case of the plan's project is counted in `not_found` and never named. **Link Suite** uses this route.
 
 ## The case timeline
 

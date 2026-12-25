@@ -15,6 +15,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/admin/dlq/{entry_id}/replay` | Replay Dead Letter | [Admin DLQ](api/admin-dlq.md) |
 | GET | `/api/v1/admin/maintenance/ai-cache` | Read Ai Cache Stats | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-placeholder-test-cases` | Trigger Placeholder Backfill | [Admin Maintenance](api/admin-maintenance.md) |
+| POST | `/api/v1/admin/maintenance/backfill-test-plan-baselines` | Trigger Test Plan Baseline Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-unassigned-failures` | Trigger Unassigned Failures Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/dlq` | Read Dead Letters | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/drain-active-live-sessions` | Trigger Drain Active Sessions | [Admin Maintenance](api/admin-maintenance.md) |
@@ -742,10 +743,15 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/plans/{plan_id}/export/pdf` | Export Test Plan Pdf | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/word` | Export Test Plan Word | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/xlsx` | Export Test Plan Results Xlsx | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plans/{plan_id}/history` | Get Plan History | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plans/{plan_id}/history/{version}` | Get Plan Version | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/items` | List Plan Items | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/{plan_id}/items` | Add Plan Item | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plans/{plan_id}/items/bulk` | Add Plan Items | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plans/{plan_id}/items/pin-latest` | Pin Plan Items | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/plans/{plan_id}/items/{item_id}` | Remove Plan Item | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/plans/{plan_id}/items/{item_id}/execute` | Record Execution | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plans/{plan_id}/restore` | Restore Plan | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/rag/status` | Rag Status | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/strategies` | List Strategies | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/strategies/ai-generate` | Ai Generate Strategy | [Test Management](api/test-management.md) |
@@ -812,4 +818,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **803 HTTP operations**, **682 paths**, **95 domain pages**.
+Total: **809 HTTP operations**, **688 paths**, **95 domain pages**.

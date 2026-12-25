@@ -2491,6 +2491,7 @@ _Constraints:_ UniqueConstraint(`project_id`, `case_a_id`, `case_b_id`); CheckCo
 | `failed_cases` | `Integer` |  | NN def |  |
 | `blocked_cases` | `Integer` |  | NN def |  |
 | `tags` | `JSON` |  |  |  |
+| `version` | `Integer` |  | NN def |  |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
@@ -2511,10 +2512,42 @@ _Constraints:_ Index(`ix_tp_project`, `project_id`); Index(`ix_tp_status`, `stat
 | `execution_notes` | `Text` |  |  |  |
 | `actual_duration_minutes` | `Integer` |  |  |  |
 | `executed_case_version` | `Integer` |  |  |  |
+| `pinned_case_version` | `Integer` |  |  |  |
 | `test_case_result_id` | `UUID` | FK |  | → `test_cases.id` |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tpi_plan`, `plan_id`); UniqueConstraint(`plan_id`, `test_case_id`)
+
+#### `test_plan_versions`  <sub>(model `TestPlanVersion`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `plan_id` | `UUID` | FK | NN | → `test_plans.id` |
+| `version` | `Integer` |  | NN |  |
+| `name` | `String(500)` |  | NN |  |
+| `description` | `Text` |  |  |  |
+| `objective` | `Text` |  |  |  |
+| `status` | `String(30)` |  |  |  |
+| `planned_start_date` | `DateTime` |  |  |  |
+| `planned_end_date` | `DateTime` |  |  |  |
+| `actual_start_date` | `DateTime` |  |  |  |
+| `actual_end_date` | `DateTime` |  |  |  |
+| `assigned_to_id` | `UUID` | FK |  | → `users.id` |
+| `tags` | `JSONB` |  |  |  |
+| `items` | `JSONB` |  | NN def |  |
+| `item_count` | `Integer` |  | NN def |  |
+| `change_type` | `String(30)` |  | NN |  |
+| `change_summary` | `String(500)` |  |  |  |
+| `changed_fields` | `JSONB` |  |  |  |
+| `item_changes` | `JSONB` |  |  |  |
+| `changed_by_id` | `UUID` | FK |  | → `users.id` |
+| `source` | `String(16)` |  |  |  |
+| `created_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UniqueConstraint(`plan_id`, `version`); CheckConstraint(`ck_tpv_change_type`); CheckConstraint(`ck_tpv_source`)
+
+One immutable row per version of a test plan (migration 0284, TM-3 V1): the plan's fields and its whole item list as they stood after a change. `items` is `[{test_case_id, pinned_case_version, order_index, priority_override}]` in plan order; `changed_fields` names the plan fields the version changed and `item_changes` the cases it added, removed or repinned. `change_type` is one of `created`, `updated`, `items_added`, `items_removed`, `repinned`, `restored`, `baseline` (the first row of a plan that existed before 0284, written by the backfill task or just before the plan's next change). `test_plans.version` is the number of the newest row; `test_plan_items.pinned_case_version` is the case version an item was planned with (NULL = the item follows the live case).
 
 #### `test_strategies`  <sub>(model `TestStrategy`)</sub>
 

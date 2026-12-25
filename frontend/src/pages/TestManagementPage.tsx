@@ -26,6 +26,7 @@ import { useTabParam } from '@/components/ui/useTabParam'
 import { DetailPane } from '@/components/ui/inPage/DetailPane'
 import { isDetailToken } from '@/components/ui/inPage/ids'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
+import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import { InlineRowSection } from '@/components/ui/inPage/InlineRowSection'
 import { MasterDetail } from '@/components/ui/inPage/MasterDetail'
 import { useDetailParam } from '@/components/ui/inPage/useDetailParam'
@@ -43,7 +44,7 @@ import { serverReason } from '@/services/apiErrors'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useAuthStore } from '@/store/authStore'
 import { appMutate } from '@/utils/swrCacheMutate'
-import { testCaseEditingService } from '@/services/testCaseEditingService'
+import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import {
   useTestCases, useTestPlans, useAuditLog,
   useTestCaseHistory, useTestCaseReviews, useTestCaseComments,
@@ -92,7 +93,9 @@ import {
   PLAN_RESULTS_NOTE,
   planResultsExportOptions,
 } from '@/pages/test-management/dataExportModel'
-import { PlanItemVersionCell, PlanItemVersionSteps } from '@/pages/test-management/PlanItemVersion'
+import { PlanItemPinCell, PlanItemVersionCell, PlanItemVersionSteps } from '@/pages/test-management/PlanItemVersion'
+import PlanHistoryPanel from '@/pages/test-management/PlanHistoryPanel'
+import { itemsBehind } from '@/pages/test-management/planHistoryModel'
 import { STATUS_COLORS, PRIORITY_COLORS, fmtDate, fmtDateTime, fmtPlannedDay } from '@/pages/test-management/format'
 import { ModalWrap, QualityScore, StatusPill } from '@/pages/test-management/tmUi'
 import { TM_TAB_IDS, tabAlias, type TmTab } from '@/pages/test-management/tabs'
@@ -2437,8 +2440,31 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
   const { data: items, error, isLoading, mutate } = usePlanItems(planId)
   const [executing, setExecuting] = useState<string | null>(null)
   const [showLinkSuite, setShowLinkSuite] = useState(false)
-  // W28 TCM-05: one item's old steps open at a time, in a row under it.
+  // W28 TCM-05 / TM-3 V4: one item's steps open at a time, in a row under it: the version its result ran
+  // against (`<id>:ran`) or the version it is pinned to (`<id>:pinned`).
   const [openVersion, setOpenVersion] = useState<string | null>(null)
+  const toggleVersion = (key: string) => setOpenVersion((current) => (current === key ? null : key))
+  // TM-3 V4: the items being moved to their case's current version ('all' while Update all runs).
+  const [pinning, setPinning] = useState<string | null>(null)
+  const [confirmUpdateAll, setConfirmUpdateAll] = useState(false)
+  const behind = itemsBehind((items as TestPlanItem[] | undefined) ?? [])
+
+  const pinToLatest = async (itemIds: string[], key: string) => {
+    setPinning(key)
+    try {
+      const result = await testManagementService.pinPlanItemsToLatest(planId, itemIds)
+      setConfirmUpdateAll(false)
+      await mutate()
+      onMutate()
+      if (result.updated === 0) toast('Already on the latest version')
+      else toast.success(result.updated === 1 ? 'Now on the latest version of its case' : `${result.updated} test cases are now on their latest version`)
+    } catch (err) {
+      setConfirmUpdateAll(false)
+      toast.error(errorSentence(err, 'The version could not be updated'))
+    } finally {
+      setPinning(null)
+    }
+  }
 
   const handleExecute = async (itemId: string, execStatus: string) => {
     setExecuting(itemId)
@@ -2472,7 +2498,18 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
   return (
     <div className="space-y-3">
       {canWrite && (
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-end gap-2">
+          {/* TM-3 V4: the pinned items whose case has moved on, in one request (one plan version). */}
+          {behind.length > 1 && (
+            <button
+              onClick={() => setConfirmUpdateAll(true)}
+              disabled={pinning !== null}
+              className="btn-secondary flex items-center gap-1.5 text-xs"
+              data-plan-update-all=""
+            >
+              Update all to latest ({behind.length})
+            </button>
+          )}
           <button
             onClick={() => setShowLinkSuite(true)}
             className="btn-secondary flex items-center gap-1.5 text-xs"
@@ -2480,6 +2517,16 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
             <Layers className="h-3.5 w-3.5" /> Link Suite
           </button>
         </div>
+      )}
+      {canWrite && confirmUpdateAll && (
+        <InlineConfirm
+          message={<>Update {behind.length} test cases to the latest version of their case? Testers then run the steps as they read now. The plan&apos;s history keeps the versions they were pinned to.</>}
+          confirmLabel="Update all"
+          busy={pinning === 'all'}
+          onConfirm={() => void pinToLatest(behind.map((item) => item.id), 'all')}
+          onCancel={() => setConfirmUpdateAll(false)}
+          testId="plan-update-all-confirm"
+        />
       )}
       {canWrite && showLinkSuite && (
         <LinkSuiteModal
@@ -2501,7 +2548,9 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
             <th className="th text-left">#</th>
             <th className="th text-left">Test Case</th>
             <th className="th text-left">Status</th>
-            {/* W28 TCM-05: the case version the recorded execution ran against (after Status: its cell stays index 2). */}
+            {/* TM-3 V4: the case version the item is planned with (after Status: its cell stays index 2). */}
+            <Th className="text-left whitespace-nowrap">Pinned to</Th>
+            {/* W28 TCM-05: the case version the recorded execution ran against. */}
             <th className="th text-left whitespace-nowrap">Ran against</th>
             <th className="th text-right">Actions</th>
           </tr>
@@ -2519,10 +2568,20 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
                 </span>
               </td>
               <td className="td whitespace-nowrap">
+                <PlanItemPinCell
+                  item={item}
+                  open={openVersion === `${item.id}:pinned`}
+                  onToggle={() => toggleVersion(`${item.id}:pinned`)}
+                  canWrite={canWrite}
+                  busy={pinning !== null}
+                  onUpdate={() => void pinToLatest([item.id], item.id)}
+                />
+              </td>
+              <td className="td whitespace-nowrap">
                 <PlanItemVersionCell
                   item={item}
-                  open={openVersion === item.id}
-                  onToggle={() => setOpenVersion((current) => (current === item.id ? null : item.id))}
+                  open={openVersion === `${item.id}:ran`}
+                  onToggle={() => toggleVersion(`${item.id}:ran`)}
                 />
               </td>
               <td className="td text-right">
@@ -2545,9 +2604,9 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
                 </div>
               </td>
             </tr>
-            {openVersion === item.id && (
-              <InlineRowSection colSpan={5} dataAttributes={{ 'data-plan-item-version-row': item.id }}>
-                <PlanItemVersionSteps item={item} />
+            {(openVersion === `${item.id}:ran` || openVersion === `${item.id}:pinned`) && (
+              <InlineRowSection colSpan={6} dataAttributes={{ 'data-plan-item-version-row': item.id }}>
+                <PlanItemVersionSteps item={item} kind={openVersion === `${item.id}:pinned` ? 'pinned' : 'ran'} />
               </InlineRowSection>
             )}
             </Fragment>
@@ -2573,6 +2632,17 @@ function linkSuiteOptionLabel(s: { suite_name: string; authored_count?: number }
   if (s.authored_count === undefined) return s.suite_name
   const n = s.authored_count
   return `${s.suite_name} (${n === 0 ? 'no' : n} authored case${n === 1 ? '' : 's'})`
+}
+
+/** What Link Suite did: how many it added, how many the plan already held, how many it left out. */
+function linkSuiteToast(
+  suite: string, result: { added: number; already_in_plan: number; not_found: number }, leftOut: number,
+): string {
+  const parts = [`Linked ${result.added} test case${result.added !== 1 ? 's' : ''} from "${suite}"`]
+  if (result.already_in_plan > 0) parts.push(`${result.already_in_plan} already in the plan`)
+  if (result.not_found > 0) parts.push(`${result.not_found} no longer in the project`)
+  if (leftOut > 0) parts.push(`${leftOut} not Approved or Active left out`)
+  return parts.join(' · ')
 }
 
 interface LinkSuiteModalProps {
@@ -2629,25 +2699,12 @@ function LinkSuiteModal({ planId, projectId, onClose, onLinked }: LinkSuiteModal
           : 'No managed test cases found in this suite to link')
         return
       }
-      let added = 0
-      let refused = 0
-      for (const tc of toLink) {
-        try {
-          await testManagementService.addPlanItem(planId, { test_case_id: tc.id })
-          added++
-        } catch (err: unknown) {
-          // 409: the plan has this case already.
-          if ((err as { response?: { status?: number } })?.response?.status !== 409) refused++
-        }
-      }
-      if (refused > 0) {
-        toast.error(`${refused} test case${refused !== 1 ? 's' : ''} could not be added to the plan. Link the suite again to add what is missing.`)
-        if (added === 0) return
-      }
-      toast.success(`Linked ${added} test case${added !== 1 ? 's' : ''} from "${selectedSuite}"${leftOut > 0 ? ` · ${leftOut} not Approved or Active left out` : ''}`)
+      // TM-3 V1: one request for the whole suite, so the plan's history gains ONE version (not one per case).
+      const result = await testManagementService.addPlanItems(planId, toLink.map((tc) => tc.id))
+      toast.success(linkSuiteToast(selectedSuite, result, leftOut))
       onLinked()
-    } catch {
-      toast.error('Failed to link suite')
+    } catch (err) {
+      toast.error(errorSentence(err, 'Failed to link suite'))
     } finally {
       setLinking(false)
     }
@@ -2712,11 +2769,15 @@ interface TestPlansTabProps { projectId: string | null }
 
 const AI_PLAN_STILL_BUILDING = 'The test plan is still being built. Refresh the list in a moment.'
 const AI_PLAN_FAILED = 'The plan could not be built. Try again later.'
+/** TM-3 V1: a plan edit made on an older version of the plan (the API's 409). */
+const PLAN_CHANGED_ELSEWHERE = 'This plan changed since the list was read. The list has been refreshed: try again.'
 
 function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [page, setPage] = useProjectPage(projectId)
   const [showCreate, setShowCreate] = useState(false)
   const [expandedPlan, setExpandedPlan] = useState<string | null>(null)
+  // TM-3 V1: what the open plan shows under its buttons: its test cases, or its history.
+  const [planView, setPlanView] = useState<'history' | 'items'>('items')
   const [aiLoading, setAiLoading] = useState(false)
   const [downloadingPlan, setDownloadingPlan] = useState<{ id: string; format: 'word' | 'pdf' } | null>(null)
 
@@ -2854,7 +2915,7 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
               <div key={plan.id} className="card p-0">
                 <div
                   className="p-4 cursor-pointer hover:bg-[var(--color-bg-hover)]/50 transition-colors rounded-xl"
-                  onClick={() => setExpandedPlan(expandedPlan === plan.id ? null : plan.id)}
+                  onClick={() => { setExpandedPlan(expandedPlan === plan.id ? null : plan.id); setPlanView('items') }}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
@@ -2877,11 +2938,21 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                             value={plan.status}
                             onChange={async e => {
                               try {
-                                await testManagementService.updatePlan(plan.id, { status: e.target.value })
+                                // TM-3 V1: the edit names the plan version it was made on; a plan changed
+                                // since then answers 409, and the list is read again.
+                                await testManagementService.updatePlan(plan.id, {
+                                  status: e.target.value,
+                                  ...(typeof plan.version === 'number' ? { expected_version: plan.version } : {}),
+                                })
                                 await mutate()
                                 toast.success('Status updated')
-                              } catch {
-                                toast.error('Failed to update status')
+                              } catch (err) {
+                                if ((err as { response?: { status?: number } } | null)?.response?.status === 409) {
+                                  await mutate()
+                                  toast.error(PLAN_CHANGED_ELSEWHERE)
+                                } else {
+                                  toast.error(errorSentence(err, 'Failed to update status'))
+                                }
                               }
                             }}
                             className={clsx(
@@ -2955,7 +3026,33 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         disabled={downloadingPlan !== null}
                       />
                     </div>
-                    <PlanItemsView planId={plan.id} onMutate={mutate} projectId={projectId} canWrite={canWritePlans} />
+                    <div className="flex gap-1 border-b border-[var(--color-border)]" data-plan-views="">
+                      {([['items', 'Test cases'], ['history', 'History']] as const).map(([view, label]) => (
+                        <button
+                          key={view}
+                          type="button"
+                          aria-pressed={planView === view}
+                          onClick={() => setPlanView(view)}
+                          className={clsx(
+                            'flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t border-b-2 transition-colors whitespace-nowrap',
+                            planView === view
+                              ? 'border-[var(--color-border-light)] text-[var(--color-text)]'
+                              : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]',
+                          )}
+                        >
+                          {view === 'history' && <History className="h-3.5 w-3.5" />}
+                          {label}
+                          {view === 'history' && typeof plan.version === 'number' && (
+                            <span className="font-mono text-[var(--color-text-muted)]">v{plan.version}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                    {planView === 'items' ? (
+                      <PlanItemsView planId={plan.id} onMutate={mutate} projectId={projectId} canWrite={canWritePlans} />
+                    ) : (
+                      <PlanHistoryPanel plan={plan} canRestore={canWritePlans} onChanged={() => { void mutate() }} />
+                    )}
                   </div>
                 )}
               </div>

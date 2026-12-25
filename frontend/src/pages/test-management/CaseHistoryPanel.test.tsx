@@ -105,8 +105,8 @@ describe('CaseHistoryPanel', () => {
     ])
     const before = card(3).querySelector('[data-diff-before]') as HTMLElement
     expect(before.className).toContain('line-through')
-    expect(before.className).toContain('bg-[var(--status-failed-bg)]')
-    expect((card(3).querySelector('[data-diff-after]') as HTMLElement).className).toContain('bg-[var(--status-passed-bg)]')
+    expect(before.className).toContain('bg-[var(--ui-danger-bg)]')
+    expect((card(3).querySelector('[data-diff-after]') as HTMLElement).className).toContain('bg-[var(--ui-success-bg)]')
     expect(lines(card(2).querySelector('[data-history-changes]'))).toEqual(['Status: Draft → Active'])
   })
 

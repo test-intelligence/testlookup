@@ -71,8 +71,9 @@ HISTORY_COLUMNS: tuple[tuple[str, str], ...] = (
 )
 PLAN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("order", "Order"), ("case_id", "Case ID"), ("title", "Title"), ("current_version", "Current Version"),
-    ("version_run", "Version Run"), ("result", "Result"), ("tester", "Tester"), ("executed_at", "Executed At"),
-    ("notes", "Notes"), ("duration_minutes", "Duration (min)"), ("priority", "Priority"),
+    ("pinned_version", "Pinned Version"), ("version_run", "Version Run"), ("result", "Result"), ("tester", "Tester"),
+    ("executed_at", "Executed At"), ("notes", "Notes"), ("duration_minutes", "Duration (min)"),
+    ("priority", "Priority"),
 )
 TRACEABILITY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("requirement_key", "Requirement"), ("requirement_title", "Requirement Title"), ("state", "State"),
@@ -211,7 +212,7 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
         select(
             TestPlanItem.order_index, TestPlanItem.test_case_id, TestPlanItem.execution_status,
             TestPlanItem.executed_at, TestPlanItem.execution_notes, TestPlanItem.actual_duration_minutes,
-            TestPlanItem.executed_case_version, TestPlanItem.priority_override,
+            TestPlanItem.executed_case_version, TestPlanItem.pinned_case_version, TestPlanItem.priority_override,
             ManagedTestCase.title, ManagedTestCase.version, ManagedTestCase.priority,
             User.full_name, User.username,
         )
@@ -219,7 +220,7 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
         .outerjoin(ManagedTestCase, ManagedTestCase.id == TestPlanItem.test_case_id)
         .outerjoin(User, User.id == TestPlanItem.executed_by_id)
         .where(TestPlanItem.plan_id == plan.id)
-        .order_by(TestPlanItem.order_index, TestPlanItem.id)
+        .order_by(TestPlanItem.order_index, TestPlanItem.created_at, TestPlanItem.id)
         .limit(DATA_EXPORT_MAX_ROWS + 1)
     )
     found = (await db.execute(statement)).all()
@@ -230,6 +231,8 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
             "case_id": _id(row.test_case_id),
             "title": row.title,
             "current_version": row.version,
+            # TM-3 V4: empty for an item from before pinning, which follows the case.
+            "pinned_version": row.pinned_case_version,
             "version_run": row.executed_case_version,
             "result": row.execution_status or "not_run",
             "tester": _name(row.full_name, row.username),
@@ -242,7 +245,7 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
     ]
     stem = "test-plan-results-" + filename_segment(plan.name, fallback=str(plan.id)[:8], max_length=40)
     meta = {"project_id": _id(plan.project_id), "plan_id": str(plan.id), "plan_name": plan.name,
-            "plan_status": plan.status}
+            "plan_status": plan.status, "plan_version": plan.version}
     return Table("testlookup.test_plan_results", PLAN_RESULT_COLUMNS, rows, stem, "Results", meta)
 
 

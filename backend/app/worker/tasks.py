@@ -4445,6 +4445,9 @@ def create_ai_test_plan_task(
         from sqlalchemy import select
         from app.db.postgres import AsyncSessionLocal
         from app.models.postgres import ManagedTestCase, TestPlan, TestPlanItem
+        from app.services import test_plan_history_vocab as plan_history_vocab
+        from app.services.test_management_service import pinned_version_of
+        from app.services.test_plan_history_service import record_plan_version
 
         # R-B45-R2-5: no DB transaction rides across the LLM call (the rule
         # fixer/workflow.py states): a pooled connection would sit idle in
@@ -4463,6 +4466,8 @@ def create_ai_test_plan_task(
                     "priority": c.priority,
                     "test_type": c.test_type,
                     "estimated_duration_minutes": c.estimated_duration_minutes or 5,
+                    # TM-3 V4: the version the model is shown is the version the item is pinned to
+                    "version": c.version,
                 }
                 for c in result.scalars().all()
             ]
@@ -4471,7 +4476,9 @@ def create_ai_test_plan_task(
             # status route then said "success" and the page "done").
             raise AIPlanNotBuilt(AI_PLAN_NO_CASES)
 
-        tc_json = json.dumps([{k: v for k, v in c.items() if k != "id"} for c in cases], indent=2)
+        tc_json = json.dumps(
+            [{k: v for k, v in c.items() if k not in ("id", "version")} for c in cases], indent=2,
+        )
         constraints_text = constraints or "No specific constraints. Optimize for maximum risk coverage."
 
         raw = await run_tool_for_project(optimize_test_plan_tool, {
@@ -4506,6 +4513,7 @@ def create_ai_test_plan_task(
                     plan_id=plan.id,
                     test_case_id=tc["id"],
                     order_index=order_map.get(tc["title"], 999),
+                    pinned_case_version=pinned_version_of(tc.get("version")),
                 ))
             # TM-4 A3: the request route (POST /plans/ai-create) records this plan in the
             # sealed trail; the queued path wrote the plan and its items with no row at all.
@@ -4519,6 +4527,8 @@ def create_ai_test_plan_task(
                     new_values={"name": plan.name, "total_cases": len(cases)},
                     details="AI-built plan (background task)",
                 )
+            # TM-3 V1: the plan's first version, written with the plan.
+            await record_plan_version(db, plan, author, plan_history_vocab.CREATED, source="ai")
             await db.commit()
             return {"plan_id": str(plan.id), "total_cases": len(cases)}
 
@@ -10044,6 +10054,28 @@ def sweep_test_case_export_jobs() -> dict:
             return await test_case_export_runner.run_sweep()
 
     return cast(dict, _run_async(_run()))
+
+
+# ── TM-3 V1 / TM-9 B2: the first history version of plans from before plan history ──
+
+
+@celery_app.task(name="app.worker.tasks.backfill_test_plan_baselines", queue="default", max_retries=0, time_limit=900)
+def backfill_test_plan_baselines(max_plans: int = 50_000) -> dict:
+    """Write the first history version of every test plan that has none (``change_type`` ``baseline``).
+
+    Batches of 500 plans, one short transaction each; a plan a request is changing at that moment is skipped
+    (the request writes its baseline itself). Safe to run again and safe to stop: a plan that has a version is
+    never selected. Started by an administrator (``POST /admin/maintenance/backfill-test-plan-baselines``); a
+    plan the task has not reached yet gets the same row just before its next change, so nothing waits on it."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.test_plan_backfill_runner import run_baseline_backfill
+
+        return await run_baseline_backfill(AsyncSessionLocal, max_plans=max_plans)
+
+    result = cast(dict, _run_async(_run()))
+    logger.info("backfill_test_plan_baselines done: %s", result)
+    return result
 
 
 @celery_app.task(name="app.worker.tasks.sweep_subject_rights_jobs", queue="default", max_retries=0)

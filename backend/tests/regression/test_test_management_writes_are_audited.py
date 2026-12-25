@@ -147,8 +147,8 @@ def _resolve(node: ast.AST, scope: dict[str, Any]) -> Any:
     return None
 
 
-def _calls(func: Any) -> set[Any]:
-    """The audit writer and the ``app.*`` functions that ``func`` calls by name."""
+def _calls(func: Any, sinks: frozenset[Any] = SINKS) -> set[Any]:
+    """The sinks (the audit writer by default) and the ``app.*`` functions that ``func`` calls by name."""
     try:
         tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
     except (OSError, TypeError, SyntaxError):
@@ -159,7 +159,7 @@ def _calls(func: Any) -> set[Any]:
         if not isinstance(node, ast.Call):
             continue
         target = _resolve(node.func, scope)
-        if target in SINKS:
+        if target in sinks:
             found.add(target)
             continue
         if isinstance(target, types.FunctionType) or hasattr(target, "__wrapped__"):
@@ -169,16 +169,25 @@ def _calls(func: Any) -> set[Any]:
     return found
 
 
-def reaches_the_audit_writer(func: Any, _seen: Optional[set[Any]] = None, _depth: int = 0) -> bool:
+def reaches(func: Any, sinks: frozenset[Any], _seen: Optional[set[Any]] = None, _depth: int = 0) -> bool:
+    """Does ``func`` call one of ``sinks``, itself or through the ``app.*`` functions it calls?
+
+    The walk other guards reuse with their own sinks
+    (``test_plan_changes_write_a_version.py``).
+    """
     seen = set() if _seen is None else _seen
     func = _function(func)
     if func in seen or _depth > MAX_DEPTH:
         return False
     seen.add(func)
-    for called in _calls(func):
-        if called in SINKS or reaches_the_audit_writer(called, seen, _depth + 1):
+    for called in _calls(func, sinks):
+        if called in sinks or reaches(called, sinks, seen, _depth + 1):
             return True
     return False
+
+
+def reaches_the_audit_writer(func: Any) -> bool:
+    return reaches(func, SINKS)
 
 
 def catalogue_write_routes() -> dict[str, Callable[..., Any]]:

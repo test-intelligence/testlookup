@@ -55676,6 +55676,17 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Order Index",
       "type": "integer"
     },
+    "pinned_case_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pinned Case Version"
+    },
     "plan_id": {
       "format": "uuid",
       "title": "Plan Id",
@@ -55722,6 +55733,64 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanItemsBulkCreate
+
+```json
+{
+  "description": "Cases to add to a plan in one request, which is one plan version (TM-3 V1).",
+  "properties": {
+    "test_case_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Test Case Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "test_case_ids"
+  ],
+  "title": "TestPlanItemsBulkCreate",
+  "type": "object"
+}
+```
+
+## TestPlanItemsBulkResponse
+
+```json
+{
+  "properties": {
+    "added": {
+      "title": "Added",
+      "type": "integer"
+    },
+    "already_in_plan": {
+      "title": "Already In Plan",
+      "type": "integer"
+    },
+    "not_found": {
+      "title": "Not Found",
+      "type": "integer"
+    },
+    "plan_version": {
+      "title": "Plan Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "added",
+    "already_in_plan",
+    "not_found",
+    "plan_version"
+  ],
+  "title": "TestPlanItemsBulkResponse",
+  "type": "object"
+}
+```
+
 ## TestPlanListResponse
 
 ```json
@@ -55759,6 +55828,63 @@ These are the full generated JSON Schema definitions, including required fields,
     "pages"
   ],
   "title": "TestPlanListResponse",
+  "type": "object"
+}
+```
+
+## TestPlanPinLatestRequest
+
+```json
+{
+  "description": "Items to pin to their case's current version; no list means every item of the plan (TM-3 V4).",
+  "properties": {
+    "item_ids": {
+      "anyOf": [
+        {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Item Ids"
+    }
+  },
+  "title": "TestPlanPinLatestRequest",
+  "type": "object"
+}
+```
+
+## TestPlanPinLatestResponse
+
+```json
+{
+  "properties": {
+    "already_current": {
+      "title": "Already Current",
+      "type": "integer"
+    },
+    "plan_version": {
+      "title": "Plan Version",
+      "type": "integer"
+    },
+    "updated": {
+      "title": "Updated",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "updated",
+    "already_current",
+    "plan_version"
+  ],
+  "title": "TestPlanPinLatestResponse",
   "type": "object"
 }
 ```
@@ -55927,6 +56053,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "format": "date-time",
       "title": "Updated At",
       "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
     }
   },
   "required": [
@@ -55944,6 +56075,90 @@ These are the full generated JSON Schema definitions, including required fields,
     "updated_at"
   ],
   "title": "TestPlanResponse",
+  "type": "object"
+}
+```
+
+## TestPlanRestoreRequest
+
+```json
+{
+  "properties": {
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "expected_version": {
+      "minimum": 1.0,
+      "title": "Expected Version",
+      "type": "integer"
+    },
+    "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "expected_version"
+  ],
+  "title": "TestPlanRestoreRequest",
+  "type": "object"
+}
+```
+
+## TestPlanRestoreResponse
+
+```json
+{
+  "properties": {
+    "from_version": {
+      "title": "From Version",
+      "type": "integer"
+    },
+    "items_added": {
+      "title": "Items Added",
+      "type": "integer"
+    },
+    "items_removed": {
+      "title": "Items Removed",
+      "type": "integer"
+    },
+    "items_skipped": {
+      "title": "Items Skipped",
+      "type": "integer"
+    },
+    "owner_kept": {
+      "default": false,
+      "title": "Owner Kept",
+      "type": "boolean"
+    },
+    "plan": {
+      "$ref": "#/components/schemas/TestPlanResponse"
+    },
+    "restored": {
+      "title": "Restored",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "plan",
+    "from_version",
+    "restored",
+    "items_added",
+    "items_removed",
+    "items_skipped"
+  ],
+  "title": "TestPlanRestoreResponse",
   "type": "object"
 }
 ```
@@ -55989,6 +56204,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Assigned To Id"
     },
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
     "description": {
       "anyOf": [
         {
@@ -56000,6 +56227,18 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Description"
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
     },
     "name": {
       "anyOf": [
@@ -56077,6 +56316,666 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "TestPlanUpdate",
+  "type": "object"
+}
+```
+
+## TestPlanVersionDetailResponse
+
+```json
+{
+  "properties": {
+    "actual_end_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actual End Date"
+    },
+    "actual_start_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actual Start Date"
+    },
+    "assigned_to_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Id"
+    },
+    "assigned_to_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Name"
+    },
+    "change_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "change_type": {
+      "title": "Change Type",
+      "type": "string"
+    },
+    "changed_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Id"
+    },
+    "changed_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Name"
+    },
+    "changed_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Fields",
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "item_changes": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestPlanVersionItemChanges"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "item_count": {
+      "title": "Item Count",
+      "type": "integer"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanVersionItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "plan_id": {
+      "format": "uuid",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "planned_end_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Planned End Date"
+    },
+    "planned_start_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Planned Start Date"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "plan_id",
+    "version",
+    "name",
+    "item_count",
+    "change_type",
+    "created_at",
+    "items"
+  ],
+  "title": "TestPlanVersionDetailResponse",
+  "type": "object"
+}
+```
+
+## TestPlanVersionItem
+
+```json
+{
+  "properties": {
+    "case_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Case Version"
+    },
+    "order_index": {
+      "default": 0,
+      "title": "Order Index",
+      "type": "integer"
+    },
+    "pinned_case_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pinned Case Version"
+    },
+    "priority_override": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority Override"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    },
+    "test_case_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Case Title"
+    }
+  },
+  "required": [
+    "test_case_id"
+  ],
+  "title": "TestPlanVersionItem",
+  "type": "object"
+}
+```
+
+## TestPlanVersionItemChange
+
+```json
+{
+  "properties": {
+    "from_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "From Version"
+    },
+    "pinned_case_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pinned Case Version"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    },
+    "test_case_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Case Title"
+    },
+    "to_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "To Version"
+    }
+  },
+  "required": [
+    "test_case_id"
+  ],
+  "title": "TestPlanVersionItemChange",
+  "type": "object"
+}
+```
+
+## TestPlanVersionItemChangeList
+
+```json
+{
+  "properties": {
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanVersionItemChange"
+      },
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "required": [
+    "count",
+    "items"
+  ],
+  "title": "TestPlanVersionItemChangeList",
+  "type": "object"
+}
+```
+
+## TestPlanVersionItemChanges
+
+```json
+{
+  "properties": {
+    "added": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestPlanVersionItemChangeList"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "removed": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestPlanVersionItemChangeList"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reordered": {
+      "default": 0,
+      "title": "Reordered",
+      "type": "integer"
+    },
+    "repinned": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestPlanVersionItemChangeList"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "TestPlanVersionItemChanges",
+  "type": "object"
+}
+```
+
+## TestPlanVersionResponse
+
+```json
+{
+  "description": "One version of a plan, without its item list (TM-3 V1).",
+  "properties": {
+    "actual_end_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actual End Date"
+    },
+    "actual_start_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Actual Start Date"
+    },
+    "assigned_to_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Id"
+    },
+    "assigned_to_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Name"
+    },
+    "change_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "change_type": {
+      "title": "Change Type",
+      "type": "string"
+    },
+    "changed_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Id"
+    },
+    "changed_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Name"
+    },
+    "changed_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Fields",
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "item_changes": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/TestPlanVersionItemChanges"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "item_count": {
+      "title": "Item Count",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "plan_id": {
+      "format": "uuid",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "planned_end_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Planned End Date"
+    },
+    "planned_start_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Planned Start Date"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "plan_id",
+    "version",
+    "name",
+    "item_count",
+    "change_type",
+    "created_at"
+  ],
+  "title": "TestPlanVersionResponse",
   "type": "object"
 }
 ```

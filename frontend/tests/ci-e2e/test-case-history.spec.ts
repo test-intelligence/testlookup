@@ -10,9 +10,10 @@
  *    exactly `POST …/cases/{id}/restore` `{ version: 1, expected_version: 3 }` → `Restored v1 as v4`, v4 `restored` at
  *    the top, the pane on v4 with v1's steps, the status unchanged; Cancel sends nothing; no Restore on the current
  *    version;
- *  - Plans › a plan: the `Ran against` column between Status and Actions (Status stays the third cell): `v1 · case now
+ *  - Plans › a plan: the `Ran against` column between Pinned to (TM-3 V4, `test-plan-history.spec.ts`) and Actions
+ *    (Status stays the third cell): `v1 · case now
  *    v2` for the item executed at v1 of a case now at v2, `—` for one never run, `not recorded` for one run before
- *    versions were recorded; `v1` opens, under its row (one cell spanning the five columns), the steps v1 had — read
+ *    versions were recorded; `v1` opens, under its row (one cell spanning the six columns), the steps v1 had — read
  *    from the case history only then — not the case's current steps; the case's History v1 lists the execution.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `testCaseEditingWorld()`
@@ -133,14 +134,14 @@ test('TCM-05 Plans: the Ran against column; v1 · case now v2 opens the steps v1
   const { world, api, errors } = await open(page, '/test-management?tab=plans', { planItems: true })
   await page.getByRole('heading', { name: TM_PLAN_NAME }).click()
   const table = page.locator('table').filter({ has: page.getByRole('columnheader', { name: 'Ran against' }) })
-  await expect(table.getByRole('columnheader')).toHaveText(['#', 'Test Case', 'Status', 'Ran against', 'Actions'])
+  await expect(table.getByRole('columnheader')).toHaveText(['#', 'Test Case', 'Status', 'Pinned to', 'Ran against', 'Actions'])
   // D-62: a plan row names its case by title (never a slice of its id) and its status in words.
   const row = (i: number) => table.locator('tbody > tr:not([data-in-page-row])')
     .filter({ has: page.getByRole('cell', { name: tmCaseTitle(i), exact: true }) })
   await expect(row(ACTIVE_CASE).getByRole('cell').nth(2), 'Status stays the third cell').toHaveText('Passed')
-  await expect(row(ACTIVE_CASE).getByRole('cell').nth(3)).toHaveText('v1 · case now v2')
-  await expect(row(2).getByRole('cell').nth(3), 'never run').toHaveText('—')
-  await expect(row(6).getByRole('cell').nth(3), 'run before versions were recorded').toHaveText('not recorded')
+  await expect(row(ACTIVE_CASE).getByRole('cell').nth(4)).toHaveText('v1 · case now v2')
+  await expect(row(2).getByRole('cell').nth(4), 'never run').toHaveText('—')
+  await expect(row(6).getByRole('cell').nth(4), 'run before versions were recorded').toHaveText('not recorded')
   await networkQuiet(page, api)
   const HISTORY = `${CASES}/${tmCaseId(ACTIVE_CASE)}/history`
   expect(requestsTo(api, HISTORY), 'no history read before the version is opened').toEqual([])
@@ -148,7 +149,7 @@ test('TCM-05 Plans: the Ran against column; v1 · case now v2 opens the steps v1
   await row(ACTIVE_CASE).getByRole('button', { name: 'v1', exact: true }).click()
   const below = row(ACTIVE_CASE).locator('xpath=following-sibling::tr[1]')
   await expect(below).toHaveAttribute('data-in-page-row', '')
-  await expect(below.locator(':scope > td')).toHaveAttribute('colspan', '5')
+  await expect(below.locator(':scope > td')).toHaveAttribute('colspan', '6')
   const steps = below.locator('[data-plan-item-steps="1"]')
   await expect(steps).toContainText('Steps it ran against (v1)')
   await expect(steps.locator('[data-plan-item-step]')).toHaveText(RAN_STEPS.map((s, i) => `#${i + 1} ${s.action}Expected: ${s.expected_result}`))

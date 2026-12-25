@@ -127,7 +127,8 @@ async def world(pg_engine, monkeypatch):
             TestPlanItem(id=uuid.uuid4(), plan_id=plan.id, test_case_id=login.id, order_index=0,
                          execution_status="failed", executed_by_id=tess.id, executed_at=T0 + timedelta(days=3),
                          execution_notes="+danger: cart total wrong", actual_duration_minutes=7,
-                         executed_case_version=1, priority_override="critical"),
+                         executed_case_version=1, pinned_case_version=1, priority_override="critical"),
+            # An item from before pinning (TM-3 V4): no pinned version, it follows the case.
             TestPlanItem(id=uuid.uuid4(), plan_id=plan.id, test_case_id=made.id, order_index=1,
                          execution_status="not_run"),
             TestPlanItem(id=uuid.uuid4(), plan_id=b_plan.id, test_case_id=b_case.id, order_index=0,
@@ -299,19 +300,21 @@ async def test_a_plans_results_are_one_row_per_item_with_the_version_run_and_the
     assert [h for h in rows[0]] == [header for _key, header in data_export.PLAN_RESULT_COLUMNS]
     assert rows[0] == {
         "Order": "1", "Case ID": str(world.login.id), "Title": "'=HYPERLINK(1) login", "Current Version": "1",
-        "Version Run": "1", "Result": "failed", "Tester": "TMX Tess",
+        "Pinned Version": "1", "Version Run": "1", "Result": "failed", "Tester": "TMX Tess",
         "Executed At": (T0 + timedelta(days=3)).isoformat(), "Notes": "'+danger: cart total wrong",
         "Duration (min)": "7", "Priority": "critical",
     }
     assert (rows[1]["Order"], rows[1]["Result"], rows[1]["Tester"], rows[1]["Version Run"], rows[1]["Priority"]) == (
         "2", "not_run", "", "", "high")
+    assert rows[1]["Pinned Version"] == "", "an item from before pinning follows the case: no pinned version"
 
     assert as_xlsx.status_code == 200, as_xlsx.text
     sheet = openpyxl.load_workbook(io.BytesIO(as_xlsx.content)).active
     cells = [[cell.value for cell in line] for line in sheet.iter_rows()]
     assert cells[0] == [header for _key, header in data_export.PLAN_RESULT_COLUMNS]
-    assert cells[1][2] == "'=HYPERLINK(1) login" and cells[1][8] == "'+danger: cart total wrong"
-    assert cells[1][4] == 1 and cells[1][9] == 7 and cells[2][4] is None, "numbers stay numbers; not run is empty"
+    assert cells[1][2] == "'=HYPERLINK(1) login" and cells[1][9] == "'+danger: cart total wrong"
+    assert cells[1][5] == 1 and cells[1][10] == 7 and cells[2][5] is None, "numbers stay numbers; not run is empty"
+    assert cells[1][4] == 1 and cells[2][4] is None, "the pinned version; empty for an item that follows the case"
     assert len(cells) == 3
 
 
