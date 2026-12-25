@@ -422,7 +422,7 @@ async def _fetch_quarantine_status(state: ChatToolState, test_name: str) -> tupl
     for r in q_rows:
         lines.append(
             f"- **{r.test_name}**: quarantine state {r.status}"
-            + (f", flip rate {r.flip_rate:.0%}" if r.flip_rate is not None else "")
+            + (f", failure rate {r.flip_rate:.0%}" if r.flip_rate is not None else "")
         )
         if r.status in _ACTIVE_QUARANTINE_STATES:
             quarantined_fps.add(r.test_fingerprint)
@@ -1101,7 +1101,7 @@ async def get_failure_clusters(build_number: str = "") -> str:
 @tool
 async def check_quarantine_status(test_name: str) -> str:
     """Check whether a test is flaky and/or quarantined: quarantine manifest
-    state (proposed / quarantined / released), measured flip rate, and any
+    state (proposed / quarantined / released), measured failure rate, and any
     AI flaky flags. Use before recommending quarantine or dismissing a
     failure as flaky.
 

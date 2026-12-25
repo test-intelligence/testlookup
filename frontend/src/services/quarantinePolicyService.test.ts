@@ -31,7 +31,7 @@ describe('parseQuarantinePolicy', () => {
     ['no project id', { ...VALID, project_id: '' }],
     ['a string SLA', { ...VALID, sla_days: '14' }],
     ['a NaN SLA', { ...VALID, sla_days: Number.NaN }],
-    ['a string flip rate', { ...VALID, detection_flip_rate_threshold: '0.2' }],
+    ['a string failure rate', { ...VALID, detection_flip_rate_threshold: '0.2' }],
     ['a missing pass streak', { ...VALID, promote_after_passes: undefined }],
     ['a string boolean', { ...VALID, auto_promote: 'true' }],
     ['a string cap', { ...VALID, max_active_quarantined: '8' }],

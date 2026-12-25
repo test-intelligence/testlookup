@@ -154,7 +154,7 @@ async def test_quarantine_history_one_liner():
         recall = await mr.recall_failure_history(db, PROJECT_A, test_fingerprint=FP)
 
     report = mr.render_recall_report(recall)
-    assert "Quarantine history: QUARANTINED since 2026-06-01, flip rate 42%." in report
+    assert "Quarantine history: QUARANTINED since 2026-06-01, failure rate 42%." in report
 
 
 # ── (c) Semantic recall is project-scoped (cross-project leakage) ────────────

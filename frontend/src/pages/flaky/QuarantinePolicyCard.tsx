@@ -240,7 +240,7 @@ function PolicyForm({
 
         <div className="grid grid-cols-2 gap-4">
           <NumberField
-            label="Detection threshold (flip rate, %)"
+            label="Detection threshold (failure %)"
             value={threshold}
             onChange={setThreshold}
             disabled={disabled}

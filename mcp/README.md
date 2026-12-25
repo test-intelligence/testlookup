@@ -144,7 +144,7 @@ Show the LLM cost budget overview: which projects are closest to their cap?
 ```
 
 ```
-List open quarantine proposals and approve the one with the highest flip rate
+List open quarantine proposals and approve the one with the highest failure rate
 ```
 
 ## Tool reference (80 tools)
@@ -356,7 +356,7 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
-| `list_quarantine_requests` | `project_id?`, `status?`, `live_only?`, `limit?` | Review queue with flip rates, across the projects you can read unless `project_id` is given; says "showing N of total" when the list is cut |
+| `list_quarantine_requests` | `project_id?`, `status?`, `live_only?`, `limit?` | Review queue with failure rates, across the projects you can read unless `project_id` is given; says "showing N of total" when the list is cut |
 | `get_quarantine_stats` | `project_id?` | Count per status |
 | `approve_quarantine` | `request_id`, `notes?`, `quarantine_duration_days?`, `approval_id?` | Browser-approved activation of a quarantine |
 | `reject_quarantine` | `request_id`, `notes?`, `approval_id?` | Browser-approved rejection of a proposal |

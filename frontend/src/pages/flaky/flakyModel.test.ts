@@ -116,7 +116,7 @@ describe('the quarantine policy rules (W09 FLK-02)', () => {
     expect(slaDueText(staleAt, NOW)).toBe(expected)
   })
 
-  it('round-trips the flip rate through the card percent', () => {
+  it('round-trips the failure rate through the card percent', () => {
     expect(rateToPercent(0.2)).toBe(20)
     expect(rateToPercent(0.125)).toBe(12.5)
     expect(percentToRate(20)).toBe(0.2)

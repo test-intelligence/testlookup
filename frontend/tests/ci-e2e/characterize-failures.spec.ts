@@ -6,7 +6,7 @@
  * answered whichever way it is asked (`answerConfirm`).
  *
  *  - F1 Mute (QA lead, quarantine on) → a reason → Propose quarantine: `POST /api/v1/quarantine` with the whole
- *    body (the measured flip rate and pass count only for a row the flaky list measured); Cancel sends nothing;
+ *    body (the measured failure rate and pass count only for a row the flaky list measured); Cancel sends nothing;
  *    a QA engineer's Mute is disabled `QA Lead role required`, and with the flag off it names the flag;
  *  - F2 Jira → the server-built preview read only once the form opens → Create issue:
  *    `POST /api/v1/projects/{p}/defects/jira` with exactly `{ fingerprint, issue_type, jira_project_key?,
@@ -93,7 +93,7 @@ test('F1 Mute → a reason → Propose quarantine: the whole POST body; Cancel s
     },
   ])
 
-  // A row the flaky list measured (4 of 12 runs failed): its flip rate and pass count travel too.
+  // A row the flaky list measured (4 of 12 runs failed): its failure rate and pass count travel too.
   await table(page).getByRole('button', { name: 'Mute test token refresh' }).click()
   form = opened(page, 'Mute test (propose quarantine)')
   await expect(form).toContainText('Flake history: failed 4 of 12 runs (33% in this window).')

@@ -87,12 +87,12 @@ _MANUAL_MEASURE_DAYS = 30
 #: Detection methods where an agent, not a person, asked for the quarantine (D-53 follow-up).
 AGENT_DETECTION_METHODS = frozenset({"agent_action", "flaky_sentinel_agent"})
 #: Review of D-52: below this many results a manual proposal's flip figures
-#: stay unmeasured ("flip rate 100 %, window 1" is no measurement). The same
+#: stay unmeasured ("failure rate 100 %, window 1" is no measurement). The same
 #: floor as the recheck's ``total < 10``.
 _MANUAL_MEASURE_MIN_RESULTS = 10
 
-# Flip-rate floor below which a recheck_at row is moved back to RELEASED.
-# A test running 10+ times at <10% flip rate is considered stable enough.
+# Failure-rate floor below which a recheck_at row is moved back to RELEASED.
+# A test running 10+ times at <10% failure rate is considered stable enough.
 _RECHECK_RELEASE_THRESHOLD = 0.10
 
 # ── Lifecycle policy defaults (PMF US-5.4 / US-5.5 / US-5.6) ────────────────
@@ -550,7 +550,7 @@ def _stage_internal_defect(
             f"Test: {name}\n"
             f"Suite: {row.suite_name or 'unknown'}\n"
             f"Fingerprint: {row.test_fingerprint}\n"
-            f"Flake history: flip rate {flip} over "
+            f"Flake history: failure rate {flip} over "
             f"{row.flip_window_size if row.flip_window_size is not None else '?'} runs "
             f"(pass={row.pass_count if row.pass_count is not None else '?'}, "
             f"fail={row.fail_count if row.fail_count is not None else '?'})\n"
@@ -845,7 +845,7 @@ async def _measure_manual_proposal(
     this project over the last ``_MANUAL_MEASURE_DAYS`` days, or ``None``.
 
     A manual proposal sends no flip figures, so the Proposed tab read "—" for
-    Flip rate and Window. The rate is the recheck's own ``fails / total``
+    Failure rate and Window. The rate is the recheck's own ``fails / total``
     (PASSED vs FAILED + BROKEN; skipped results are not evidence). Scoped by
     ``TestRun.project_id``: the fingerprint carries no project salt. No stored
     result, or a failed read, leaves the figures unmeasured (``None``), never 0.
@@ -1163,7 +1163,7 @@ async def approve(
             "test_fingerprint": row.test_fingerprint,
             "suite_name": row.suite_name,
             "detail": (
-                f"flip rate {row.flip_rate:.0%}" if row.flip_rate is not None else None
+                f"failure rate {row.flip_rate:.0%}" if row.flip_rate is not None else None
             ),
         }],
     )
@@ -1485,8 +1485,8 @@ async def run_recheck_cycle() -> dict[str, int]:
     """Evaluate every RECHECK_SCHEDULED row and either RELEASE or RE_QUARANTINE.
 
     Uses ``TestCase`` history since quarantine start to compute the new
-    flip rate. A test that has run at least 10 times since quarantine and
-    has a flip rate below ``_RECHECK_RELEASE_THRESHOLD`` is released;
+    failure rate. A test that has run at least 10 times since quarantine and
+    has a failure rate below ``_RECHECK_RELEASE_THRESHOLD`` is released;
     everything else is bumped back into a fresh quarantine window.
 
     Returns a dict with per-action counts for telemetry.
@@ -1507,7 +1507,7 @@ async def run_recheck_cycle() -> dict[str, int]:
         rows = await _rows_with_flag_on(db, list(result.scalars().all()))
         now = datetime.now(timezone.utc)
 
-        # Batch the per-row flip-rate counts into ONE grouped query (was one
+        # Batch the per-row failure-rate counts into ONE grouped query (was one
         # COUNT query per RECHECK_SCHEDULED row). Each row has its own ``since``
         # cutoff, so OR per-(project, fingerprint, since) conditions and group by
         # (project, fingerprint, status). The partial unique index
@@ -1593,7 +1593,7 @@ async def run_recheck_cycle() -> dict[str, int]:
                     "suite_name": getattr(row, "suite_name", None),
                     "detail": (
                         f"auto-released after recheck "
-                        f"(flip rate {flip_rate:.0%} over {total} runs)"
+                        f"(failure rate {flip_rate:.0%} over {total} runs)"
                     ),
                 })
                 released += 1

@@ -26,7 +26,7 @@ that is flaky on night 1 and fixed from then on:
 With the fix, night 2 sweeps the row and the same pass releases it.
 
 The model's own state machine always said this should loop —
-``postgres.py``: ``flip-rate still high -> [RE_QUARANTINED] -> QUARANTINED
+``postgres.py``: ``failure-rate still high -> [RE_QUARANTINED] -> QUARANTINED
 (new window)``. Only the query disagreed, and a query is not visible in a
 docstring.
 

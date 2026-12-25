@@ -1,7 +1,7 @@
 """D-52 / D-53: a manual quarantine proposal is measured and names its proposer.
 
 D-52: a manual proposal sends no flip figures, so the Proposed tab read "—" for
-Flip rate and Window. ``propose_quarantine`` now measures them from the test's
+Failure rate and Window. ``propose_quarantine`` now measures them from the test's
 stored results in the project (the recheck's ``fails / total``).
 
 D-53: the proposer went only to the audit log. ``proposed_by_user_id`` (0260)
@@ -160,7 +160,7 @@ async def test_a_failed_measurement_still_writes_the_proposal(quiet, monkeypatch
 
 @pytest.mark.asyncio
 async def test_fewer_than_ten_results_leave_a_manual_proposal_unmeasured(quiet, monkeypatch):
-    # Review of D-52: one failure in 30 days is not "flip rate 100 %, window 1".
+    # Review of D-52: one failure in 30 days is not "failure rate 100 %, window 1".
     _session(monkeypatch, [("FAILED", 1)])
     row, _ = await _propose()
     assert (row.flip_rate, row.flip_window_size) == (None, None)

@@ -451,7 +451,7 @@ def test_stage_internal_defect_builds_local_record():
     assert defect.resolution_status == "OPEN"
     assert defect.promotion_source == "quarantine_lifecycle"
     # Flake history + review link in the body.
-    assert "flip rate 30%" in defect.description
+    assert "failure rate 30%" in defect.description
     assert "/quarantine" in defect.description
     # No Jira fields — internal record only (Epic 6 does the posting).
     assert defect.jira_ticket_id is None
