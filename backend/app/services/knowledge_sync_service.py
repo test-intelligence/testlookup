@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -102,10 +103,50 @@ def retry_countdown(retries_done: int) -> int:
     return min(int(_FIRST_RETRY_SECONDS * 2 ** retries_done), _LONGEST_RETRY_SECONDS)
 
 
+# Whose error it is, by the client library that raised it.
+_SERVICE_OF_LIBRARY = {
+    "botocore": "Document storage",
+    "aiobotocore": "Document storage",
+    "chromadb": "ChromaDB",
+    "ollama": "Embedding model",
+    "openai": "Embedding model",
+}
+
+
+async def _service_behind(exc: Exception) -> Optional[str]:
+    """The service a failed store or index step was talking to; ``None`` when the error does not tell.
+
+    ChromaDB's client lets httpx's own error out ("[Errno 111] Connection
+    refused"), whose text names nobody. The request it carries does: it is
+    ChromaDB's when it went to the address ChromaDB is configured at. A request
+    to any other address is left unnamed, not guessed at.
+    """
+    service = _SERVICE_OF_LIBRARY.get(type(exc).__module__.partition(".")[0])
+    if service is not None or not isinstance(exc, httpx.HTTPError):
+        return service
+    try:
+        url = exc.request.url
+    except RuntimeError:  # httpx's answer when the error belongs to no request
+        return None
+    from app.services.storage_config_service import get_effective_storage_config
+
+    config = await get_effective_storage_config()
+    port = url.port or (443 if url.scheme == "https" else 80)
+    if (url.host.lower(), port) == (str(config["chroma_host"]).lower(), int(config["chroma_port"])):
+        return "ChromaDB"
+    return None
+
+
+async def _failure_reason(exc: Exception) -> str:
+    """``str(exc)``, opened with the name of the service that failed where that is known."""
+    service = await _service_behind(exc)
+    return f"{service}: {exc}" if service else str(exc)
+
+
 def _record_failed_attempt(
     db: AsyncSession,
     source: KnowledgeSource,
-    exc: Exception,
+    reason: str,
     *,
     trigger: str,
     previous_hash: Optional[str],
@@ -120,7 +161,7 @@ def _record_failed_attempt(
     sweep, which takes FAILED sources, does not queue a second sync beside
     the waiting one.
     """
-    reason = str(exc)[:500]
+    reason = reason[:500]
     source.sync_status = (KnowledgeSyncStatus.SYNCING if retrying else KnowledgeSyncStatus.FAILED).value
     source.sync_error = reason
     db.add(
@@ -385,7 +426,7 @@ async def run_sync(
                 )
 
         _record_failed_attempt(
-            db, source, exc, trigger=trigger, previous_hash=previous_hash, duration_ms=duration_ms,
+            db, source, str(exc), trigger=trigger, previous_hash=previous_hash, duration_ms=duration_ms,
             retrying=exc.retryable and retry_follows,
         )
         await db.commit()
@@ -396,13 +437,14 @@ async def run_sync(
 
     except Exception as exc:
         duration_ms = int((time.monotonic() - t_start) * 1000)
+        reason = await _failure_reason(exc)
         _record_failed_attempt(
-            db, source, exc, trigger=trigger, previous_hash=previous_hash, duration_ms=duration_ms,
+            db, source, reason, trigger=trigger, previous_hash=previous_hash, duration_ms=duration_ms,
             retrying=retry_follows,
         )
         await db.commit()
 
-        logger.error("knowledge_source_sync_failed", source_id=str(source.id), error=str(exc))
+        logger.error("knowledge_source_sync_failed", source_id=str(source.id), error=reason)
         raise
 
 

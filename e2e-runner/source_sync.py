@@ -46,6 +46,11 @@ CATEGORIES = (
     "tls",
     "database",
     "storage",
+    "index_name_resolution",
+    "index_timeout",
+    "index_connection_refused",
+    "index_unreachable",
+    "index_connection_closed",
     "index",
     "embedding",
     "redis",
@@ -110,6 +115,17 @@ _RULES = (
     ("connection_closed", _CLOSED),
     ("connection", _CONNECTION),
 )
+# What follows "ChromaDB: " is its client's own message. A refused connection
+# (the host answered, nothing listens) and an address no route leads to (the
+# network, or a container that is not there) have different causes.
+_INDEX_DETAIL_RULES = (
+    ("index_name_resolution", _NAME_RESOLUTION),
+    ("index_timeout", _TIMEOUT),
+    ("index_connection_refused", r"refused"),
+    ("index_unreachable", r"unreachable|no route to host"),
+    ("index_connection_closed", _CLOSED),
+)
+_INDEX_FAILED = re.compile(r"^ChromaDB: (.*)$", re.S)
 _FETCH_FAILED = re.compile(r"^Failed to fetch Jira issue \S+: (.*)$", re.S)
 
 
@@ -123,6 +139,9 @@ def category(sync_error):
     fetch = _FETCH_FAILED.match(text)
     if fetch:
         return _first(_FETCH_DETAIL_RULES, fetch[1]) or "fetch_other"
+    index = _INDEX_FAILED.match(text)
+    if index:
+        return _first(_INDEX_DETAIL_RULES, index[1]) or "index"
     return _first(_FETCH_RULES, text) or _first(_RULES, text) or "unclassified"
 
 
