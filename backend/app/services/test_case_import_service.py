@@ -22,7 +22,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Generator, Optional
+from typing import Any, Generator, Optional, Sequence
 
 import structlog
 from fastapi import HTTPException, UploadFile
@@ -39,6 +39,7 @@ from app.core.test_library_vocab import (
     IMPORT_TOO_LARGE,
     IMPORT_TOO_MANY_ROWS,
     IMPORT_UNREADABLE,
+    IMPORT_UPSERT_HEADERS,
     IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
 )
@@ -60,6 +61,8 @@ class ParsedImport:
     recognised: list[str] = field(default_factory=list)
     ignored: list[str] = field(default_factory=list)
     unknown: list[str] = field(default_factory=list)
+    #: every field (or ``status`` / ``case_id`` / ``version``) the file has a column for
+    fields: set[str] = field(default_factory=set)
     #: (spreadsheet row number, {field or "status": raw cell text})
     rows: list[tuple[int, dict[str, str]]] = field(default_factory=list)
 
@@ -168,8 +171,10 @@ def _format_of(file_name: str) -> str:
     raise HTTPException(status_code=400, detail=IMPORT_NOT_A_FILE)
 
 
-def _columns(header: list[str], parsed: ParsedImport) -> dict[int, str]:
-    """Column index -> field (or ``status``); fills the header report. The first of a repeated header wins."""
+def _columns(header: list[str], parsed: ParsedImport, *, upsert: bool = False) -> dict[int, str]:
+    """Column index -> field (or ``status``); fills the header report. The first of a repeated header wins.
+
+    ``upsert`` also reads ``ID`` and ``Version`` (ignored otherwise)."""
     columns: dict[int, str] = {}
     taken: set[str] = set()
     for index, raw in enumerate(header):
@@ -178,6 +183,8 @@ def _columns(header: list[str], parsed: ParsedImport) -> dict[int, str]:
             continue
         key = _header_key(written)
         target = IMPORT_HEADERS.get(key) or IMPORT_V2_HEADERS.get(key) or ("status" if key == "status" else None)
+        if target is None and upsert:
+            target = IMPORT_UPSERT_HEADERS.get(key)
         if target is not None and target not in taken:
             columns[index] = target
             taken.add(target)
@@ -188,10 +195,11 @@ def _columns(header: list[str], parsed: ParsedImport) -> dict[int, str]:
             parsed.unknown.append(written)
     if "title" not in taken:
         raise HTTPException(status_code=422, detail=IMPORT_NO_TITLE_COLUMN)
+    parsed.fields = taken
     return columns
 
 
-def parse_upload(file_name: str, content: bytes) -> ParsedImport:
+def parse_upload(file_name: str, content: bytes, *, upsert: bool = False) -> ParsedImport:
     """Pure: the format, the header report and every non-empty data row (at most ``IMPORT_MAX_ROWS``).
 
     400 not a .csv / .xlsx (or an .xlsx that is no zip); 422 unreadable, a
@@ -206,7 +214,7 @@ def parse_upload(file_name: str, content: bytes) -> ParsedImport:
             if not any((c or "").strip() for c in cells):
                 continue                                   # a fully empty row is skipped, not counted
             if columns is None:
-                columns = _columns(cells, parsed)
+                columns = _columns(cells, parsed, upsert=upsert)
                 continue
             if len(parsed.rows) >= IMPORT_MAX_ROWS:
                 raise HTTPException(status_code=422, detail=IMPORT_TOO_MANY_ROWS)
@@ -229,6 +237,7 @@ _COLUMN_LABELS = {
     "automation_status": "Automation Status", "tags": "Tags", "suite_name": "Suite",
     "description": "Description", "test_data": "Test Data", "status": "Status",
     "steps_json": "Steps JSON", "parameters_json": "Parameters JSON",
+    "case_id": "ID", "version": "Version",
 }
 _TYPE_RE = re.compile(r"^[a-z0-9 _-]{1,50}$")
 _YES = {"yes", "true", "1", "y"}
@@ -433,24 +442,38 @@ def _validation_detail(exc: Exception) -> str:
 def _row_result(check: RowCheck, outcome: str, **extra: Any) -> dict:
     return {"row": check.row, "outcome": outcome, "title": check.fields.get("title") or None,
             "reasons": list(check.reasons), "warnings": list(check.warnings),
-            "duplicate_of": extra.get("duplicate_of"), "case_id": extra.get("case_id")}
+            "duplicate_of": extra.get("duplicate_of"), "case_id": extra.get("case_id"),
+            "changed_fields": list(extra.get("changed_fields") or ())}
 
 
 async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, content: bytes,
-                       dry_run: bool) -> dict:
+                       dry_run: bool, mode: str = "create") -> dict:
     """A ``TestCaseImportResponse`` body. A dry run writes nothing (no add, no flush); an apply
-    creates each valid row in its own SAVEPOINT and stages ONE ``test_case.imported`` row."""
+    creates each valid row in its own SAVEPOINT and stages ONE ``test_case.imported`` row.
+
+    ``mode="upsert"``: a row whose ``ID`` cell is filled updates that case
+    (``plan_updates``); every other row is created as in ``mode="create"``."""
     from app.core.test_library_vocab import IMPORT_DUPLICATE_EXISTING, IMPORT_DUPLICATE_ROW, IMPORT_SAVE_FAILED
     from app.models.schemas import ManagedTestCaseCreate
 
     name = safe_file_name(file_name)
-    parsed = parse_upload(name, content)
+    upsert = mode == "upsert"
+    parsed = parse_upload(name, content, upsert=upsert)
     known = await _existing_fingerprints(db, project_id)
+    stored = await _stored_cases(db, project_id, parsed) if upsert else {}
+    seen_ids: dict[Any, int] = {}
+    to_update: list[tuple[RowCheck, Any, Any]] = []
     seen_rows: dict[str, int] = {}
     results: list[dict] = []
     to_create: list[tuple[RowCheck, ManagedTestCaseCreate, str]] = []
     for row, raw in parsed.rows:
         check = check_row(row, raw)
+        if upsert and raw.get("case_id", "").strip():
+            planned = plan_update(check, raw, parsed.fields, stored, seen_ids, name)
+            results.append(planned.result)
+            if planned.payload is not None:
+                to_update.append((check, planned.case_id, planned.payload))
+            continue
         if check.reasons:
             results.append(_row_result(check, "invalid"))
             continue
@@ -473,14 +496,199 @@ async def import_cases(db: Any, *, project_id: Any, actor: Any, file_name: str, 
             results.append(_row_result(check, "create"))
             to_create.append((check, payload, fp))
     if not dry_run:
-        await _apply(db, project_id=project_id, actor=actor, file_name=name, rows=to_create, results=results)
-    return _response(project_id, dry_run, name, parsed, results, attempted=len(to_create))
+        await _apply(db, project_id=project_id, actor=actor, file_name=name, rows=to_create, results=results,
+                     updates=to_update)
+    return _response(project_id, dry_run, name, parsed, results, attempted=len(to_create),
+                     mode=mode, update_attempted=len(to_update))
+
+
+# ── TM-1 I1: update the case a row's ID names (mode=upsert) ──────────────────
+
+#: Text columns: a column the file has is applied, and an empty cell clears the field.
+_UPDATE_TEXT = ("feature_area", "objective", "preconditions", "expected_result", "suite_name", "description",
+                "test_data")
+#: Vocabulary columns: an empty cell keeps the stored value (the create defaults are not an edit).
+_UPDATE_VOCAB = ("test_type", "priority", "severity", "is_automated", "automation_status")
+_STORED_COLUMNS = ("id", "version", "status", "title", "tags", "steps", "parameters", *_UPDATE_TEXT, *_UPDATE_VOCAB)
+
+
+@dataclass
+class PlannedUpdate:
+    result: dict
+    case_id: Any = None
+    payload: Any = None                      # a ``ManagedTestCaseUpdate``; ``None`` = nothing to write
+
+
+async def _stored_cases(db: Any, project_id: Any, parsed: ParsedImport) -> dict[Any, Any]:
+    """ONE read: the cases of THIS project the file's ``ID`` cells name, id -> column row.
+
+    Columns, not entities: nothing enters the session's identity map, so the
+    apply's ``SELECT ... FOR UPDATE`` reads each case's current version.
+    """
+    import uuid as _uuid
+
+    from sqlalchemy import select
+
+    from app.models.postgres import ManagedTestCase as M
+
+    ids: set[Any] = set()
+    for _row, raw in parsed.rows:
+        try:
+            ids.add(_uuid.UUID(raw.get("case_id", "").strip()))
+        except ValueError:
+            continue
+    if not ids:
+        return {}
+    stmt = select(*(getattr(M, column) for column in _STORED_COLUMNS)).where(
+        M.project_id == project_id, M.id.in_(ids),
+    )
+    return {r.id: r for r in (await db.execute(stmt)).all()}
+
+
+def _steps_key(steps: Any) -> list[tuple[str, str]]:
+    return [(str(s.get("action") or "").strip(), str(s.get("expected_result") or ""))
+            for s in (steps if isinstance(steps, list) else []) if isinstance(s, dict)]
+
+
+def _parameters_key(parameters: Any) -> list[tuple[Any, Any, Any, bool]]:
+    return [(p.get("name"), p.get("value"), p.get("mode") or None, bool(p.get("masked")))
+            for p in (parameters if isinstance(parameters, list) else []) if isinstance(p, dict)]
+
+
+def _changes(check: RowCheck, raw: dict[str, str], columns: set[str], stored: Any) -> dict[str, Any]:
+    """Field -> new value, for every field this row would change on the stored case."""
+    from app.services.test_case_parameters import merge_masked_parameters
+
+    fields = check.fields
+    changes: dict[str, Any] = {}
+    if fields["title"] != stored.title:
+        changes["title"] = fields["title"]
+    for key in _UPDATE_TEXT:
+        if key in columns and (fields.get(key) or None) != (getattr(stored, key) or None):
+            changes[key] = fields.get(key)
+    for key in _UPDATE_VOCAB:
+        if raw.get(key, "").strip() and fields[key] != getattr(stored, key):
+            changes[key] = fields[key]
+    if "tags" in columns and list(fields.get("tags") or []) != list(stored.tags or []):
+        changes["tags"] = list(fields.get("tags") or [])
+    if "steps_json" in columns and _steps_key(fields.get("steps")) != _steps_key(stored.steps):
+        changes["steps"] = fields.get("steps") or []
+    if "parameters_json" in columns:
+        incoming = fields.get("parameters") or []
+        # A masked row exported as ``value: null`` keeps its stored secret: not a change.
+        if _parameters_key(merge_masked_parameters(stored.parameters, incoming)) != _parameters_key(stored.parameters):
+            changes["parameters"] = incoming
+    return changes
+
+
+def plan_update(check: RowCheck, raw: dict[str, str], columns: set[str], stored_cases: dict[Any, Any],
+                seen_ids: dict[Any, int], file_name: str) -> PlannedUpdate:
+    """Judge one row that names an ``ID``: invalid, conflict, unchanged, or an update with its fields.
+
+    An ID that is no case of this project (another project's, or none) reads
+    the same. ``Version`` must be the case's current version: an edit made
+    after the export is never overwritten. The ``Steps`` column is not
+    applied (it has no expected results); ``Steps JSON`` is.
+    """
+    import uuid as _uuid
+
+    from app.core import test_library_vocab as v
+    from app.models.schemas import ManagedTestCaseUpdate
+    from app.services.test_management_service import RETIRED_STATES
+
+    try:
+        case_id: Any = _uuid.UUID(raw["case_id"].strip())
+    except ValueError:
+        case_id = None
+    stored = stored_cases.get(case_id)
+    if stored is None:
+        check.reasons.append(v.IMPORT_ROW_ID)
+        return PlannedUpdate(_row_result(check, "invalid"))
+    if case_id in seen_ids:
+        check.reasons.append(v.IMPORT_ROW_ID_REPEATED.format(row=seen_ids[case_id]))
+        return PlannedUpdate(_row_result(check, "invalid", case_id=case_id))
+    seen_ids[case_id] = check.row
+    version_text = raw.get("version", "").strip()
+    if version_text.endswith(".0"):                        # a workbook's number cell
+        version_text = version_text[:-2]
+    if not version_text.isdigit() or int(version_text) < 1:
+        check.reasons.append(v.IMPORT_ROW_VERSION)
+    status = getattr(stored.status, "value", stored.status)
+    if stored.status in RETIRED_STATES:
+        check.reasons.append(v.IMPORT_ROW_RETIRED.format(status=status))
+    if check.reasons:
+        return PlannedUpdate(_row_result(check, "invalid", case_id=case_id))
+    # The Status column is never applied. Only one that differs from the case's is worth saying.
+    if check.status is not None:
+        check.warnings = [w for w in check.warnings if w != v.IMPORT_WARN_STATUS.format(value=check.status)]
+        if check.status.strip().lower() != str(status).lower():
+            check.warnings.append(v.IMPORT_WARN_STATUS_UPDATE.format(value=check.status))
+    if raw.get("status", "").strip().lower() == "draft" and str(status).lower() != "draft":
+        check.warnings.append(v.IMPORT_WARN_STATUS_UPDATE.format(value=raw["status"].strip()))
+    if int(version_text) != stored.version:
+        check.reasons.append(v.IMPORT_ROW_CONFLICT.format(current=stored.version, expected=int(version_text)))
+        return PlannedUpdate(_row_result(check, "conflict", case_id=case_id))
+    if raw.get("steps", "").strip() and "steps_json" not in columns:
+        check.warnings.append(v.IMPORT_WARN_STEPS_V1)
+    changes = _changes(check, raw, columns, stored)
+    if not changes:
+        return PlannedUpdate(_row_result(check, "unchanged", case_id=case_id))
+    try:
+        payload = ManagedTestCaseUpdate(
+            expected_version=stored.version,
+            change_summary=f"Imported from {file_name} (row {check.row})"[:500],
+            **changes,
+        )
+    except Exception as exc:  # noqa: BLE001 -- a schema limit is this row's reason
+        check.reasons.append(v.IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc)))
+        return PlannedUpdate(_row_result(check, "invalid", case_id=case_id))
+    return PlannedUpdate(_row_result(check, "update", case_id=case_id, changed_fields=sorted(changes)),
+                         case_id=case_id, payload=payload)
+
+
+async def _apply_updates(db: Any, *, project_id: Any, actor: Any, updates: Sequence[tuple[RowCheck, Any, Any]],
+                         by_row: dict[int, dict]) -> int:
+    """Each update through the editor's own path, in its own SAVEPOINT: a new version and an audit
+    row per case. A case edited since the dry run is a ``conflict``, never overwritten."""
+    from app.core.test_library_vocab import IMPORT_ROW_CONFLICT, IMPORT_ROW_ID, IMPORT_SAVE_FAILED
+    from app.services.duplicate_detection_service import compute_dup_fingerprint
+    from app.services.test_management_service import update_managed_test_case
+
+    updated = 0
+    for check, case_id, payload in updates:
+        result = by_row[check.row]
+        try:
+            async with db.begin_nested():
+                case = await update_managed_test_case(db, case_id, payload, actor)
+                if case.project_id != project_id:          # moved between the read and the lock
+                    raise HTTPException(status_code=404, detail=IMPORT_ROW_ID)
+                case.dup_fingerprint = compute_dup_fingerprint(case)
+                await db.flush()
+        except HTTPException as exc:
+            detail = exc.detail
+            if exc.status_code == 409 and isinstance(detail, dict) and "current_version" in detail:
+                result.update(outcome="conflict", changed_fields=[], reasons=[IMPORT_ROW_CONFLICT.format(
+                    current=detail["current_version"], expected=detail["expected_version"])])
+            else:
+                result.update(outcome="invalid", changed_fields=[],
+                              reasons=[IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc))])
+            continue
+        except Exception as exc:  # noqa: BLE001 -- the row is reported, the others go on
+            logger.warning("test_case_import_row_failed", row=check.row, error_type=type(exc).__name__)
+            result.update(outcome="invalid", changed_fields=[],
+                          reasons=[IMPORT_SAVE_FAILED.format(detail=_validation_detail(exc))])
+            continue
+        updated += 1
+        result.update(outcome="updated")
+    return updated
 
 
 @activity_summarised_elsewhere
 async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
-                 rows: list[tuple[RowCheck, Any, str]], results: list[dict]) -> None:
-    """Create each row in its own SAVEPOINT (a failure leaves the others), then ONE activity row."""
+                 rows: list[tuple[RowCheck, Any, str]], results: list[dict],
+                 updates: Sequence[tuple[RowCheck, Any, Any]] = ()) -> None:
+    """Create (and, for an upsert, update) each row in its own SAVEPOINT (a failure leaves the
+    others), then ONE activity row."""
     from app.core.test_library_vocab import IMPORT_SAVE_FAILED
     from app.services.activity.service import ActorRef, record as record_activity
     from app.services.test_management_audit_service import audit_event
@@ -488,6 +696,7 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
 
     by_row = {r["row"]: r for r in results}
     created = 0
+    updated = await _apply_updates(db, project_id=project_id, actor=actor, updates=updates, by_row=by_row)
     for check, payload, fp in rows:
         result = by_row[check.row]
         try:
@@ -508,7 +717,7 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
             continue
         created += 1
         result.update(outcome="created", case_id=case.id)
-    if created:
+    if created or updated:
         invalid = sum(1 for r in results if r["outcome"] == "invalid")
         duplicate = sum(1 for r in results if r["outcome"] == "duplicate")
         await record_activity(
@@ -519,21 +728,29 @@ async def _apply(db: Any, *, project_id: Any, actor: Any, file_name: str,
             entity_id=project_id,
             entity_type="test_library",
             entity_label=file_name[:200],
-            context={"count": created, "duplicate": duplicate, "invalid": invalid},
+            context=({"count": created, "duplicate": duplicate, "invalid": invalid} if not updates else
+                     {"count": created + updated, "created": created, "updated": updated,
+                      "duplicate": duplicate, "invalid": invalid}),
         )
 
 
 def _response(project_id: Any, dry_run: bool, file_name: str, parsed: ParsedImport, results: list[dict],
-              *, attempted: int) -> dict:
+              *, attempted: int, mode: str = "create", update_attempted: int = 0) -> dict:
     counts = {outcome: sum(1 for r in results if r["outcome"] == outcome)
-              for outcome in ("create", "duplicate", "invalid", "created")}
+              for outcome in ("create", "duplicate", "invalid", "created", "update", "unchanged", "conflict",
+                              "updated")}
+    summary = {"rows": len(results), "create": attempted if not dry_run else counts["create"],
+               "duplicate": counts["duplicate"], "invalid": counts["invalid"], "created": counts["created"]}
+    if mode == "upsert":
+        summary.update(update=update_attempted if not dry_run else counts["update"],
+                       unchanged=counts["unchanged"], conflict=counts["conflict"], updated=counts["updated"])
     return {
         "project_id": project_id,
         "dry_run": dry_run,
         "file_name": file_name,
         "format": parsed.format,
+        "mode": mode,
         "headers": {"recognised": parsed.recognised, "ignored": parsed.ignored, "unknown": parsed.unknown},
-        "summary": {"rows": len(results), "create": attempted if not dry_run else counts["create"],
-                    "duplicate": counts["duplicate"], "invalid": counts["invalid"], "created": counts["created"]},
+        "summary": summary,
         "rows": results,
     }

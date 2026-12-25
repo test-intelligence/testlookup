@@ -1818,6 +1818,11 @@ Import Test Cases
 
 A dry run by default (nothing written); ``dry_run=false`` creates every valid row as a Draft.
 
+``mode=upsert`` (TM-1 I1) also updates the case of THIS project that a row's
+``ID`` names, when the row's ``Version`` is the case's current version; a
+row without an ``ID`` is created as before. The default ``mode=create``
+ignores ``ID`` and ``Version``.
+
 Source: [backend/app/routers/test_management_library.py:103](../../../backend/app/routers/test_management_library.py#L103).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
@@ -1825,7 +1830,13 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID=Query(...), dry_run: bool=Query(True), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+project_id: uuid.UUID=Query(...), dry_run: bool=Query(True), mode: str=Query('create'), file: UploadFile=File(...), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=IMPORT_MODE_INVALID)
 ```
 
 ### Declared wire contract
@@ -1854,6 +1865,16 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "default": true,
         "title": "Dry Run",
         "type": "boolean"
+      }
+    },
+    {
+      "in": "query",
+      "name": "mode",
+      "required": false,
+      "schema": {
+        "default": "create",
+        "title": "Mode",
+        "type": "string"
       }
     },
     {
@@ -2696,7 +2717,7 @@ List Case Requirements
 
 The case's manual requirement links, oldest first.
 
-Source: [backend/app/routers/test_management_library.py:130](../../../backend/app/routers/test_management_library.py#L130).
+Source: [backend/app/routers/test_management_library.py:143](../../../backend/app/routers/test_management_library.py#L143).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -2777,7 +2798,7 @@ Add Case Requirement
 
 Link a requirement key to the case (TESTER+); records ``test_case.requirement_linked``.
 
-Source: [backend/app/routers/test_management_library.py:143](../../../backend/app/routers/test_management_library.py#L143).
+Source: [backend/app/routers/test_management_library.py:156](../../../backend/app/routers/test_management_library.py#L156).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -2868,7 +2889,7 @@ Remove Case Requirement
 
 Unlink one of THIS case's requirement links (TESTER+); records ``test_case.requirement_unlinked``.
 
-Source: [backend/app/routers/test_management_library.py:162](../../../backend/app/routers/test_management_library.py#L162).
+Source: [backend/app/routers/test_management_library.py:175](../../../backend/app/routers/test_management_library.py#L175).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -6642,7 +6663,7 @@ Get Traceability Gaps
 
 The project's uncovered requirements, paged, and the cases linking none.
 
-Source: [backend/app/routers/test_management_library.py:179](../../../backend/app/routers/test_management_library.py#L179).
+Source: [backend/app/routers/test_management_library.py:192](../../../backend/app/routers/test_management_library.py#L192).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

@@ -75,7 +75,19 @@ Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `
 
 The `json` format is one document (`kind: testlookup.test_cases`, `schema_version: 1`, `cases`) described by [`contracts/test-management/test-cases-export.v1.schema.json`](../contracts/test-management/test-cases-export.v1.schema.json); it carries text as stored. The spreadsheet formats write a text cell that starts like a formula with a leading `'`, as the Excel export does, and leave the two JSON cells as they are. `xlsx-v2` answers `422` when one case's steps or parameters are longer than an Excel cell holds (32,767 characters): use `csv` or `json` for that list.
 
-The import reads all three columns back. **Steps JSON** wins over **Steps** when a row has both; each step needs a text `action`. A **Steps JSON** or **Parameters JSON** cell that is not a readable list makes that row invalid with the reason, and no step is dropped silently. An imported masked parameter has no value until someone types one. The import still only creates cases (an `ID` is ignored) and still starts every case as a Draft. The **Export** button on the page downloads the Excel workbook as before; the v2 formats are API-only for now.
+The import reads all three columns back. **Steps JSON** wins over **Steps** when a row has both; each step needs a text `action`. A **Steps JSON** or **Parameters JSON** cell that is not a readable list makes that row invalid with the reason, and no step is dropped silently. An imported masked parameter has no value until someone types one. By default the import only creates cases (an `ID` is ignored) and starts every case as a Draft. The **Export** button on the page downloads the Excel workbook as before; the v2 formats are API-only for now.
+
+### Updating cases from a file
+
+`POST /api/v1/test-management/cases/import?project_id=&mode=upsert` (`TESTER`; `dry_run` defaults to `true`) also updates existing cases. Export the cases (a v2 format keeps the step detail), edit the file, and import it:
+
+- A row whose **ID** is filled updates that case. The ID must name a case of this project; another project's ID and an unknown ID are refused with the same reason. A row with no ID is created as a new Draft, as in the default mode.
+- **Version** is required and must be the case's current version. A case that changed after the export is reported as `conflict` and is not overwritten: export again and reapply the edit.
+- Only columns the file has are applied. An empty text cell (objective, preconditions, expected result, feature area, suite, description, test data, tags) clears the field; an empty **Type**, **Priority**, **Severity**, **Automated** or **Automation Status** cell keeps the stored value.
+- Steps change only from **Steps JSON**. The **Steps** column is not applied to an existing case, because it holds no expected results. A masked parameter written without its value keeps the stored value.
+- **Status** is never applied, and a retired (deprecated or archived) case is not edited.
+
+Each row answers an outcome: `update` (dry run) or `updated`, with `changed_fields`; `unchanged` when the row equals the stored case (no new version); `conflict`; `invalid` with the reason; and the create outcomes for rows without an ID. Every updated case gets one new version (its summary names the file and the row) and one audit entry, through the same path as an edit in the product; one `test_case.imported` activity entry records the counts. The import dialog on the page does not offer this mode yet.
 
 ### Reading and exporting the audit trail
 

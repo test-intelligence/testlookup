@@ -151,6 +151,28 @@ IMPORT_MAX_XLSX_UNCOMPRESSED = 50 * 1024 * 1024
 #: = ``schemas.MAX_LONG_TEXT``.
 IMPORT_MAX_CELL_CHARS = 50_000
 IMPORT_OUTCOMES: tuple[str, ...] = ("create", "duplicate", "invalid", "created")
+#: TM-1 I1: ``mode=upsert`` also updates the case a row's ``ID`` names. ``create`` (the default)
+#: is the import as it always was: ``ID`` and ``Version`` are ignored and every row is a new Draft.
+IMPORT_MODES: tuple[str, ...] = ("create", "upsert")
+IMPORT_MODE_INVALID = "mode must be create or upsert."
+#: Outcomes only ``mode=upsert`` answers: ``update`` / ``unchanged`` / ``conflict`` (dry run and apply), ``updated`` (apply).
+IMPORT_UPSERT_OUTCOMES: tuple[str, ...] = ("update", "unchanged", "conflict", "updated")
+#: header -> the key the upsert reads (never a ``ManagedTestCaseCreate`` field).
+IMPORT_UPSERT_HEADERS: dict[str, str] = {"id": "case_id", "version": "version"}
+IMPORT_ROW_ID = "ID must be the ID of a test case of this project."
+IMPORT_ROW_ID_REPEATED = "ID is also in row {row}: a case is updated once per file."
+IMPORT_ROW_VERSION = (
+    "Version is required to update a case (a whole number, as exported): export the cases again and edit that file."
+)
+IMPORT_ROW_RETIRED = "A {status} test case cannot be edited."
+IMPORT_ROW_CONFLICT = (
+    "The case is at version {current} and the file has version {expected}: it changed after the export. "
+    "Export it again and reapply the edit."
+)
+IMPORT_WARN_STATUS_UPDATE = "Status '{value}' is not applied: an import never changes a case's status."
+IMPORT_WARN_STEPS_V1 = (
+    "Steps is not applied to an existing case, because it holds no expected results: use Steps JSON."
+)
 #: header (case-insensitive, trimmed, spaces collapsed) -> ManagedTestCaseCreate field.
 IMPORT_HEADERS: dict[str, str] = {
     "title": "title", "type": "test_type", "priority": "priority", "severity": "severity",
