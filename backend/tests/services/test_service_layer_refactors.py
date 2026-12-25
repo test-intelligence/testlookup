@@ -376,7 +376,7 @@ async def test_generate_ai_cases_persists_created_cases_when_requested():
                 )
             },
         ),
-        patch.object(test_management_ai_service, "audit_event", AsyncMock()) as audit_mock,
+        patch("app.services.case_generation.audit_event", AsyncMock()) as audit_mock,
     ):
         result = await test_management_ai_service.generate_ai_cases(db, payload, user)
 

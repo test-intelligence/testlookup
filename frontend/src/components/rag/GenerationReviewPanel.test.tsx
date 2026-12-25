@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/store/authStore'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
@@ -34,7 +35,7 @@ const cardOf = (title: string) => screen.getByRole('heading', { name: title, lev
 // W27b PAN-05 (contract §2.1 assertion 4, flow L11): the citations open in the page, right after that case's card.
 describe('GenerationReviewPanel citations in the page', () => {
   it("a case's Citations open right after its card; another case's replace them; Close closes them; nothing is read", () => {
-    render(<GenerationReviewPanel result={TWO_CASES} />)
+    render(<MemoryRouter><GenerationReviewPanel result={TWO_CASES} /></MemoryRouter>)
     expect(screen.queryByRole('complementary')).toBeNull()
 
     fireEvent.click(within(cardOf('Coupon applies once')).getByRole('button', { name: 'Citations' }))
@@ -59,7 +60,7 @@ describe('GenerationReviewPanel citations in the page', () => {
   })
 
   it('Escape inside the citations closes them and focus returns to that Citations button', () => {
-    render(<GenerationReviewPanel result={TWO_CASES} />)
+    render(<MemoryRouter><GenerationReviewPanel result={TWO_CASES} /></MemoryRouter>)
     const button = within(cardOf('Coupon applies once')).getByRole('button', { name: 'Citations' })
     button.focus()
     fireEvent.click(button)
@@ -91,6 +92,7 @@ describe('GenerationReviewPanel evidence state', () => {
 
 describe('GenerationReviewPanel draft review', () => {
   it('shows expected outcomes and keeps accepted generation in the existing draft lifecycle', async () => {
+    useAuthStore.setState({ user: { role: 'QA_ENGINEER' } as never })
     vi.mocked(ragService.acceptCase).mockResolvedValueOnce({ id: 'tc-1', status: 'draft' })
     render(
       <MemoryRouter>

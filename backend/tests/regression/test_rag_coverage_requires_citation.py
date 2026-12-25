@@ -87,9 +87,9 @@ async def _generate(monkeypatch, *, persist: bool):
     monkeypatch.setattr(generation, "require_rag_enabled_async", AsyncMock())
     monkeypatch.setattr(generation, "retrieve_chunks", AsyncMock(return_value=chunks))
     monkeypatch.setattr(generation, "_call_llm_generate", AsyncMock(return_value=[dict(c) for c in CANDIDATES]))
-    monkeypatch.setattr(generation, "audit_event", AsyncMock())
+    monkeypatch.setattr("app.services.case_generation.audit_event", AsyncMock())
     monkeypatch.setattr("app.services.rag_faithfulness_service.evaluate", AsyncMock(return_value=None))
-    monkeypatch.setattr(generation, "stage_test_case_snapshot", lambda *_a, **_k: None)
+    monkeypatch.setattr("app.services.case_generation.stage_test_case_snapshot", lambda *_a, **_k: None)
     result = await generation.grounded_generate(
         db, project_id, "Verify checkout", [source_id], None, author, persist=persist,
     )

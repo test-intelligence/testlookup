@@ -70,7 +70,7 @@ async def get_rag_status(
     ))).scalar() or 0
 
     total_batches = (await db.execute(_scoped(
-        select(func.count(GenerationBatch.id)),
+        select(func.count(GenerationBatch.id)).where(GenerationBatch.generation_mode == "grounded"),
         GenerationBatch,
     ))).scalar() or 0
 

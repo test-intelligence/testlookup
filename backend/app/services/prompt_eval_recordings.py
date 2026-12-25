@@ -59,12 +59,14 @@ from typing import Any, Awaitable, Callable, Optional
 from app.services.eval_verdict import EvalVerdict
 from app.services.agent_eval_harness import prose_contract_text
 from app.services.prompt_registry import get_prompt
+from app.services.requirements_eval import EvaluationConfigurationError
 
 RECORDINGS_PATH = Path(__file__).resolve().parent / "prompt_eval_recordings.json"
 
 #: prompt id -> scoring task. Only prompts whose output is a checkable decision.
 GATED_PROMPTS: dict[str, str] = {
     "anomaly_narrative": "prose_rubric",
+    "test_case_requirements": "requirements",
     "fast_classifier_system": "classification",
     "investigator_synthesis_narrative": "prose_rubric",
     "regression_watchman_classify": "regression_classification",
@@ -186,6 +188,9 @@ def score_entry(entry: dict) -> float:
     cases = entry.get("cases") or []
     if not cases:
         return 0.0
+    if entry["task_type"] == "requirements":
+        from app.services.requirements_eval import metrics
+        return float(metrics(cases)["passed"])
     scorer = SCORERS[entry["task_type"]]
     return round(sum(scorer(case) for case in cases) / len(cases), 4)
 
@@ -242,13 +247,22 @@ def _keyed_recordings_problem(prompt_id: str, entry: dict) -> Optional[str]:
     recordings = entry.get("recordings")
     if not isinstance(recordings, dict):
         return f"{prompt_id}: recordings must be keyed by content_hash then provider/model@tier"
+    active_found = False
     for content_hash, by_model in recordings.items():
         if not isinstance(by_model, dict):
             return f"{prompt_id}: recordings[{content_hash!r}] is not a model map"
         for model_ref, recording in by_model.items():
             if not isinstance(recording, dict) or "/" not in model_ref or "@" not in model_ref:
                 return f"{prompt_id}: invalid recording key {content_hash!r}, {model_ref!r}"
-            provenance = recording.get("provenance") or {}
+            provenance = recording.get("provenance")
+            if not isinstance(provenance, dict):
+                return f"{prompt_id}: missing recording provenance"
+            if (
+                content_hash == entry["content_hash"]
+                and recording.get("cases") == entry["cases"]
+                and {k: v for k, v in provenance.items() if k != "tier"} == entry["provenance"]
+            ):
+                active_found = True
             expected_ref = (
                 f"{provenance.get('provider', '')}/{provenance.get('model', '')}"
                 f"@{provenance.get('tier', '')}"
@@ -271,6 +285,8 @@ def _keyed_recordings_problem(prompt_id: str, entry: dict) -> Optional[str]:
                     f"{prompt_id}: keyed recording {model_ref} score {score:.2f} "
                     f"< min_score {minimum:.2f}"
                 )
+    if not active_found:
+        return f"{prompt_id}: current outputs and provenance have no matching keyed recording"
     return None
 
 
@@ -331,17 +347,17 @@ def check_recordings(path: Optional[Path] = None) -> tuple[list[str], list[str]]
                 f"python -m app.services.prompt_eval_recordings --record {prompt_id}"
             )
             continue
-        keyed_problem = _keyed_recordings_problem(prompt_id, entry)
-        if keyed_problem:
-            problems.append(keyed_problem)
-            continue
         cases = entry.get("cases") or []
-        if not cases or any(not isinstance(c.get("output"), str) for c in cases):
+        if not cases or any(not isinstance(c, dict) or not isinstance(c.get("output"), str) for c in cases):
             problems.append(f"{prompt_id}: marked measured but a case has no recorded output")
             continue
         provenance_problem = _provenance_problem(prompt_id, entry)
         if provenance_problem:
             problems.append(provenance_problem)
+            continue
+        keyed_problem = _keyed_recordings_problem(prompt_id, entry)
+        if keyed_problem:
+            problems.append(keyed_problem)
             continue
         score = score_entry(entry)
         minimum = float(entry.get("min_score", 1.0))
@@ -359,6 +375,9 @@ def render_messages(prompt_id: str, case_input: dict) -> list:
     """The messages the production call site sends for this prompt."""
     from langchain_core.messages import HumanMessage, SystemMessage
 
+    if prompt_id == "test_case_requirements":
+        from app.services.test_case_ai_agent import case_messages
+        return case_messages(case_input["description"], extract=True)
     text = get_prompt(prompt_id).text
     if prompt_id == "fast_classifier_system":
         # Mirrors training/classifier.FastClassifier.classify_with_outcome.
@@ -386,6 +405,10 @@ async def record(
     and the provenance :func:`check_recordings` requires."""
     data = load_recordings(path)
     entry = dict(data["prompts"][prompt_id])
+    if prompt_id == "test_case_requirements":
+        from app.services.requirements_eval import approved_inputs
+        if not approved_inputs(entry.get("cases") or []):
+            raise EvaluationConfigurationError("Expected the 15 approved requirements evaluation inputs.")
     cases = []
     for case in entry["cases"]:
         response = await invoke(render_messages(prompt_id, case["input"]))
@@ -427,7 +450,11 @@ async def record(
 async def _record_with_llm(prompt_id: str, model: Optional[str], tier: str) -> dict:
     from app.services.llm_factory import get_llm
 
-    llm = await get_llm(model=model, temperature=0.0)
+    if prompt_id == "test_case_requirements":
+        from app.services.requirements_eval import require_openai
+        llm = await get_llm(provider="openai", model=require_openai(model), temperature=0.0)
+    else:
+        llm = await get_llm(model=model, temperature=0.0)
     provider = str(getattr(llm, "_provider", "") or "")
     model_name = str(getattr(llm, "_model", "") or model or "")
     return await record(
@@ -456,7 +483,20 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.record not in GATED_PROMPTS:
             _echo(f"{args.record} is not a gated prompt: {sorted(GATED_PROMPTS)}")
             return 2
-        entry = asyncio.run(_record_with_llm(args.record, args.model, args.tier))
+        try:
+            entry = asyncio.run(_record_with_llm(args.record, args.model, args.tier))
+        except EvaluationConfigurationError as exc:
+            _echo(str(exc))
+            return 2
+        except Exception as exc:
+            # SDK connection and authentication errors can include key fragments.
+            status = getattr(exc, "status_code", None)
+            http_status = f" (HTTP {status})" if isinstance(status, int) else ""
+            _echo(f"Recording failed: {type(exc).__name__}{http_status}. Check provider access and configuration.")
+            return 1
+        if args.record == "test_case_requirements":
+            from app.services.requirements_eval import metrics
+            _echo(json.dumps(metrics(entry["cases"])))
         _echo(f"recorded {len(entry['cases'])} case(s) for {args.record}: score {entry['score']:.2f}")
         return 0 if entry["score"] >= float(entry.get("min_score", 1.0)) else 1
     problems, unmeasured = check_recordings()

@@ -1960,6 +1960,16 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "confirmed": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/ConfirmedRequirements"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "persist": {
       "default": false,
       "title": "Persist",
@@ -10247,6 +10257,32 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## CaseDescription
+
+```json
+{
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "requirements": {
+      "maxLength": 16000,
+      "minLength": 3,
+      "title": "Requirements",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "requirements"
+  ],
+  "title": "CaseDescription",
+  "type": "object"
+}
+```
+
 ## ChangePasswordRequest
 
 ```json
@@ -12099,6 +12135,92 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "ConfidenceWhy",
+  "type": "object"
+}
+```
+
+## ConfirmedRequirement
+
+```json
+{
+  "properties": {
+    "ambiguity": {
+      "default": "",
+      "maxLength": 400,
+      "title": "Ambiguity",
+      "type": "string"
+    },
+    "answer": {
+      "default": "",
+      "maxLength": 600,
+      "title": "Answer",
+      "type": "string"
+    },
+    "blocking_ambiguity": {
+      "default": "",
+      "maxLength": 400,
+      "title": "Blocking Ambiguity",
+      "type": "string"
+    },
+    "ears": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Ears",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^R([1-9]|1[0-9]|20)$",
+      "title": "Id",
+      "type": "string"
+    },
+    "source": {
+      "default": "",
+      "maxLength": 600,
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "ears"
+  ],
+  "title": "ConfirmedRequirement",
+  "type": "object"
+}
+```
+
+## ConfirmedRequirements
+
+```json
+{
+  "properties": {
+    "continue_unanswered": {
+      "default": false,
+      "title": "Continue Unanswered",
+      "type": "boolean"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/ConfirmedRequirement"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+    },
+    "questions": {
+      "items": {
+        "$ref": "#/components/schemas/GenerationQuestion"
+      },
+      "maxItems": 12,
+      "title": "Questions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "ConfirmedRequirements",
   "type": "object"
 }
 ```
@@ -21177,6 +21299,32 @@ These are the full generated JSON Schema definitions, including required fields,
     "created_at"
   ],
   "title": "GenerationBatchResponse",
+  "type": "object"
+}
+```
+
+## GenerationQuestion
+
+```json
+{
+  "properties": {
+    "answer": {
+      "default": "",
+      "maxLength": 600,
+      "title": "Answer",
+      "type": "string"
+    },
+    "question": {
+      "maxLength": 400,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question"
+  ],
+  "title": "GenerationQuestion",
   "type": "object"
 }
 ```

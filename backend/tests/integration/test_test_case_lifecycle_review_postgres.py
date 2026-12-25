@@ -422,3 +422,127 @@ async def test_grounded_draft_disposition_and_distinct_lifecycle_reviewer(world,
         review = await session.scalar(select(ReviewModel).where(ReviewModel.test_case_id == case_id))
         assert review.reviewer_id == reviewer.id
         assert review.status == "approved"
+
+
+async def test_description_generation_and_requirements_access(world, monkeypatch):
+    import httpx
+    from fastapi import FastAPI, HTTPException
+    from unittest.mock import AsyncMock, Mock
+    from app.core.deps import get_current_active_user, get_db
+    from app.routers import test_management_ai as api
+    from app.services import test_management_ai_service as svc, test_case_ai_agent as ai
+    from app.worker import tasks
+    from app.models.postgres import RequirementCoverage
+
+    app = FastAPI()
+    app.include_router(api.router)
+
+    async def database():
+        async with world.factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = database
+    actor = world.tester
+    app.dependency_overrides[get_current_active_user] = lambda: actor
+    limit = AsyncMock()
+    monkeypatch.setattr(api, "refuse_past_the_generation_limit", limit)
+    queue = Mock(return_value=SimpleNamespace(id="job"))
+    monkeypatch.setattr(tasks.extract_case_requirements_task, "delay", queue)
+    owner = AsyncMock()
+    monkeypatch.setattr(svc, "record_ai_task_owner", owner)
+    pid = world.project.id
+    body = dict(project_id=str(pid), requirements="Check checkout")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+
+        async def extract():
+            return await client.post("/cases/ai-requirements/async", json=body)
+
+        assert (await extract()).status_code == 403
+        actor = world.owner
+        actor.role = UserRole.VIEWER
+        assert (await extract()).status_code == 403
+        actor.role = UserRole.TESTER
+        limit.side_effect = HTTPException(429, "Limit")
+        assert (await extract()).status_code == 429
+        queue.assert_not_called()
+        limit.side_effect = None
+        response = await extract()
+        assert response.status_code == 200, response.text
+        queue.assert_called_once_with("Check checkout", str(pid))
+        owner.assert_awaited_once_with("job", user_id=actor.id, project_id=pid)
+        monkeypatch.setattr(
+            svc,
+            "_read_ai_task_owner",
+            AsyncMock(return_value=(str(actor.id), str(pid))),
+        )
+        monkeypatch.setattr(
+            svc,
+            "get_ai_task_status",
+            lambda key: dict(task_id=key, status="success", result={}),
+        )
+        assert (await client.get("/cases/ai-task/job")).status_code == 200
+        actor = world.tester
+        assert (await client.get("/cases/ai-task/job")).status_code == 404
+        actor = world.owner
+        monkeypatch.setattr(
+            ai,
+            "run_tool_for_project",
+            AsyncMock(
+                return_value={
+                    "test_cases": [
+                        dict(
+                            title="Apply discount",
+                            objective="Limit",
+                            requirement_refs=["R1", "R9"],
+                            verification=["Reject 91%"],
+                        )
+                    ]
+                }
+            ),
+        )
+        confirmation = dict(
+            items=[
+                dict(
+                    id="R1",
+                    ears="Reject excess",
+                    source="checkout",
+                    blocking_ambiguity="Which tier?",
+                )
+            ],
+            continue_unanswered=True,
+        )
+        response = await client.post(
+            "/cases/ai-generate",
+            json={**body, "confirmed": confirmation, "persist": True},
+        )
+        assert response.status_code == 200, response.text
+        cid = uuid.UUID(response.json()["created_ids"][0])
+    async with world.factory() as db:
+        case = await db.get(ManagedTestCase, cid)
+        assert (
+            case.status == "draft" and case.expected_result == "Must check:\nReject 91%"
+        )
+        batch = await db.get(GenerationBatch, case.generation_batch_id)
+        assert (
+            batch.generation_mode == "raw"
+            and batch.generation_config["confirmed"]["continue_unanswered"]
+        )
+        assert batch.generation_config["case_requirements"] == {str(cid): ["R1"]}
+        assert not await db.scalar(
+            select(RequirementCoverage).filter_by(batch_id=batch.id)
+        )
+        assert (await _versions(db, cid))[0].source == "ai"
+        with pytest.raises(HTTPException) as denied:
+            await rag_review_service.get_batch_preview(db, batch.id, world.tester)
+        assert denied.value.status_code == 403
+        with pytest.raises(HTTPException) as blocked:
+            await rag_review_service.accept_case(db, batch.id, cid, None, world.tester)
+        assert blocked.value.status_code == 403
+        db.add(ProjectMember(id=uuid.uuid4(), user_id=world.lead.id, project_id=pid, role="QA_LEAD"))
+        await db.flush()
+        accepted = await rag_review_service.accept_case(db, batch.id, cid, None, world.lead)
+        await db.commit()
+        assert accepted.status == "draft"
+        assert accepted.expected_result == "Must check:\nReject 91%"
