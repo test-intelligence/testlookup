@@ -134,15 +134,16 @@ async def _query_similar_vectors(
         collection = await _get_or_create_collection()
         normalized_signature = _normalize_memory_signature(signature)
 
-        where_filter: dict[str, Any] = {"project_id": project_id}
+        where: dict[str, Any] = {"project_id": project_id}
         if entity_type:
-            where_filter["entity_type"] = entity_type
+            # ChromaDB refuses two keys side by side, and an "$and" of one.
+            where = {"$and": [where, {"entity_type": entity_type}]}
 
         results = await asyncio.to_thread(
             collection.query,
             query_texts=[normalized_signature],
             n_results=min(limit * 2, 100),  # over-fetch to filter
-            where=where_filter if len(where_filter) > 1 else {"project_id": project_id},
+            where=where,
             include=["distances", "metadatas"],
         )
 
@@ -162,7 +163,8 @@ async def _query_similar_vectors(
         return matches[:limit]
 
     except Exception as exc:
-        logger.debug("Memory vector query failed (non-critical): %s", exc)
+        # The type only: the error can quote the failure text that was searched for.
+        logger.warning("Memory vector query failed: %s", type(exc).__name__)
         return []
 
 
