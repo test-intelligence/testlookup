@@ -600,8 +600,9 @@ and the automatic Investigator run.
 - Environment variables: `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`,
   `TESTLOOKUP_PASSWORD` (stdio only), `TESTLOOKUP_REQUEST_TIMEOUT` (default `120.0`) —
   `user-guide/agent-cookbook.md:65-69`, `mcp/config.py`.
-- Authentication: a JWT access token; API keys are not accepted. Over SSE every request must carry
-  `Authorization: Bearer <access token>` and the token is checked on each request — `mcp/README.md:30-46`.
+- Authentication: a JWT access token, or an API key (`TESTLOOKUP_API_KEY` on stdio; over the network only when
+  `TESTLOOKUP_MCP_API_KEY_AUTH=true`). On the network every request must carry `Authorization: Bearer <credential>`
+  and it is checked on each request — `mcp/README.md` (Authentication).
 - Client configuration example (Claude Code `.mcp.json`, Claude Desktop `claude_desktop_config.json`, Cursor
   `.cursor/mcp.json`): `user-guide/agent-cookbook.md:22-48`.
 - AI-related tools by file: `mcp/tools/analysis.py` (2), `agents.py` (4: catalog and invocation), `deep.py` (4),

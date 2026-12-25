@@ -443,7 +443,7 @@ docker compose up -d mcp                 # or: make mcp-sse-docker; published on
 ```
 The `mcp` Compose service is part of the default stack, so `make quickstart` starts it (Streamable HTTP at `http://localhost:8002/mcp`, SSE at `/sse`).
 
-**Authentication.** A TestLookup user with a JWT. **API keys are not accepted.**
+**Authentication.** A TestLookup user with a JWT, or a TestLookup API key: `TESTLOOKUP_API_KEY` on stdio, and a network caller's bearer value only when `TESTLOOKUP_MCP_API_KEY_AUTH=true` (off by default).
 - stdio: `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`; the server logs in on the first call. The `login` tool can sign in for the session.
 - SSE: every request carries `Authorization: Bearer <access token>`, validated against the API on each request.
 
