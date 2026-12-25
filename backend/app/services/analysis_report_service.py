@@ -578,7 +578,7 @@ async def _collect_flaky(
 
     known_flaky = await _count_flaky_tests(db, str(project_id), None)
 
-    # Top flip-rate tests — cheap read off the quarantine request rows the
+    # Top failure-rate tests — cheap read off the quarantine request rows the
     # flaky coach already populates (no recomputation).
     flip_rows = (
         (

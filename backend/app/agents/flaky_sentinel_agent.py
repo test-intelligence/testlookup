@@ -323,14 +323,14 @@ class FlakySentinelAgent(BaseAgent):
         except Exception as exc:  # pragma: no cover — best-effort enrichment
             logger.debug("step attribution failed", error=str(exc))
 
-        # Tier 1 item 3 — if the flip rate crosses the quarantine floor AND the
+        # Tier 1 item 3 — if the failure rate crosses the quarantine floor AND the
         # verdict confirms the test is actually flaky, propose it for QA Lead
         # approval via the quarantine service. Gating on ``verdict.is_flaky``
         # keeps this consistent with the recommendation: a persistent regression
         # (high failure rate, not flaky) must be fixed, not quarantined — hiding
         # a real defect behind a quarantine is the wrong action. Thresholds come
         # from the per-project quarantine lifecycle policy (PMF US-5.6);
-        # defaults match the original acceptance criterion (>= 20% flip rate
+        # defaults match the original acceptance criterion (>= 20% failure rate
         # over 10 runs). The service is idempotent: repeat runs just refresh
         # the existing PROPOSED row. Feature-flag gated, never raises.
         quarantine_request_id: str | None = None

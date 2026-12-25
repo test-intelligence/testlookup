@@ -3,7 +3,7 @@
  *
  *   - the defaults sentence is built from the answer (never literals) and only
  *     while the project has no row;
- *   - a QA lead edits and saves the WHOLE policy (the flip rate sent 0-1), a
+ *   - a QA lead edits and saves the WHOLE policy (the failure rate sent 0-1), a
  *     toast, and the saved answer fills the shared cache;
  *   - a value out of range blocks Save with the range beside the field;
  *   - everyone else: disabled inputs, the sentence, no Save;
@@ -91,7 +91,7 @@ describe('QuarantinePolicyCard', () => {
     expect(card()).not.toHaveTextContent('Using defaults')
   })
 
-  it('a QA lead saves the whole policy, the flip rate as 0-1, and the answer fills the cache', async () => {
+  it('a QA lead saves the whole policy, the failure rate as 0-1, and the answer fills the cache', async () => {
     const saved = { ...DEFAULTS, sla_days: 7, auto_promote: true, is_default: false }
     svc.update.mockResolvedValue(saved)
     renderCard()

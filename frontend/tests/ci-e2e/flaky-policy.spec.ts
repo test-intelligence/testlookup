@@ -4,7 +4,7 @@
  *  - a QA lead: the card (`[data-quarantine-policy]`, in the tab, no dialog) reads the project's defaults
  *    (`Using defaults: SLA 14 days, promote after 20 passes, detection 20 % over 10 runs.`, built from the
  *    answer), `2 of 8 active now.` from the counts the page already reads; SLA 7 and auto-release on → Save →
- *    the PUT body (the whole policy, the flip rate sent as 0-1); toast; after a reload the GET answers the PUT
+ *    the PUT body (the whole policy, the failure rate sent as 0-1); toast; after a reload the GET answers the PUT
  *    and the card shows the saved values without the defaults line;
  *  - a value out of range (SLA 400) blocks Save with the range beside the field;
  *  - a QA engineer sees the same card read-only, with `Only a QA lead can change the quarantine policy.`;

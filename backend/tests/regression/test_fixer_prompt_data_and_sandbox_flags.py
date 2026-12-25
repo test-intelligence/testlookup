@@ -69,10 +69,10 @@ async def test_the_test_name_and_the_diagnosis_are_inside_data_blocks(monkeypatc
     prompt, result = await _generate(
         monkeypatch,
         test_name="tests/test_x.py::test_checkout",
-        diagnosis="Flip history: flip rate 60% over 10 runs.",
+        diagnosis="Flip history: failure rate 60% over 10 runs.",
     )
     assert f"{UNTRUSTED_OPEN}tests/test_x.py::test_checkout{UNTRUSTED_CLOSE}" in prompt
-    assert f"{UNTRUSTED_OPEN}Flip history: flip rate 60% over 10 runs.{UNTRUSTED_CLOSE}" in prompt
+    assert f"{UNTRUSTED_OPEN}Flip history: failure rate 60% over 10 runs.{UNTRUSTED_CLOSE}" in prompt
     # The legitimate path still works: the model's patch comes back.
     assert result["can_fix"] is True and result["patch"].startswith("--- a/tests/test_x.py")
 

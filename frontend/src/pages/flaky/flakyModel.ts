@@ -144,7 +144,7 @@ export function slaDueText(staleAt: string | null | undefined, now: Date = new D
   return `SLA due ${due.getUTCDate()} ${MONTHS[due.getUTCMonth()]}${year}`
 }
 
-/** A 0-1 flip rate as the card's whole-ish percent (`0.2` → `20`, `0.125` → `12.5`). */
+/** A 0-1 failure rate as the card's whole-ish percent (`0.2` → `20`, `0.125` → `12.5`). */
 export function rateToPercent(rate: number): number {
   return Math.round(rate * 1000) / 10
 }
