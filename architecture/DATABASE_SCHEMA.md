@@ -2567,6 +2567,31 @@ _Constraints:_ Index(`ix_tcal_entity`, `entity_type`, `entity_id`); Index(`ix_tc
 
 ### Knowledge, RAG & Generation
 
+
+#### `test_case_export_jobs`  <sub>(model `TestCaseExportJob`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `ForeignKey` | FK | NN | `projects.id` |
+| `requested_by_id` | `ForeignKey` | FK |  | `users.id` |
+| `kind` | `String(10)` |  | NN |  |
+| `format` | `String(10)` |  | NN |  |
+| `filters` | `JSONB` |  | NN def |  |
+| `status` | `String(12)` |  | NN def |  |
+| `row_count` | `Integer` |  |  |  |
+| `bytes` | `BigInteger` |  |  |  |
+| `storage_key` | `Text` |  |  |  |
+| `error_code` | `String(40)` |  |  |  |
+| `error` | `Text` |  |  |  |
+| `attempts` | `Integer` |  | NN def |  |
+| `requested_at` | `DateTime` |  | NN def |  |
+| `started_at` | `DateTime` |  |  |  |
+| `finished_at` | `DateTime` |  |  |  |
+| `expires_at` | `DateTime` |  |  |  |
+
+One row per background export of a project's test cases or their version history (migration 0283, TM-2 E4). `kind` is `cases` or `history`, `format` one of `xlsx-v2`, `csv`, `json`, `xlsx`, and `status` one of `queued`, `running`, `succeeded`, `failed`, `expired` (`ck_tcej_kind`, `ck_tcej_format`, `ck_tcej_status`). `filters` holds the case list's filters as the request gave them; the worker parses them again as the requester. `uq_tcej_one_live` (partial unique on `requested_by_id`, `project_id` where the status is `queued` or `running`) allows one export in progress per person and project. `storage_key` names the stored file until the hourly janitor removes it, 24 hours after the export finished; it is never returned by the API.
+
 #### `knowledge_sources`  <sub>(model `KnowledgeSource`)</sub>
 
 | Column | Type | Key | Flags | References |
@@ -3431,6 +3456,7 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `classification_hints` | `ClassificationHint` | [Fields and constraints](../docs/reference/data-dictionary.md#classification_hints) |
 | `project_data_jobs` | `ProjectDataJob` | [Fields and constraints](../docs/reference/data-dictionary.md#project_data_jobs) |
 | `subject_rights_jobs` | `SubjectRightsJob` | [Fields and constraints](../docs/reference/data-dictionary.md#subject_rights_jobs) |
+| `test_case_export_jobs` | `TestCaseExportJob` | [Fields and constraints](../docs/reference/data-dictionary.md#test_case_export_jobs) |
 | `upload_dispatch_receipts` | `UploadDispatchReceipt` | [Fields and constraints](../docs/reference/data-dictionary.md#upload_dispatch_receipts) |
 | `agent_permission_grants` | `AgentPermissionGrant` | [Fields and constraints](../docs/reference/data-dictionary.md#agent_permission_grants) |
 | `suite_membership_parity_runs` | `SuiteMembershipParityRun` | [Fields and constraints](../docs/reference/data-dictionary.md#suite_membership_parity_runs) |

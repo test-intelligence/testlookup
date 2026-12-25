@@ -46,6 +46,24 @@ from app.models.postgres import (  # noqa: E402
 # ─────────────────────────── Fakes ───────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _audit_row_is_not_the_subject(monkeypatch):
+    """TM-4 A3: a dismiss and a merge also stage an audit row, which reads the account's name.
+
+    The users here are stand-ins with an id, and these tests are about the
+    routes' own writes; ``test_test_management_audit_coverage_postgres.py``
+    reads the real rows.
+    """
+    from unittest.mock import AsyncMock
+
+    from app.services import test_management_audit_service
+
+    recorded = AsyncMock(return_value=None)
+    monkeypatch.setattr(router_mod, "audit_event", recorded)
+    monkeypatch.setattr(test_management_audit_service, "audit_event", recorded)
+    return recorded
+
+
 def _case(project_id, *, title="Login works", suite_name="auth", status="active", cid=None):
     return ManagedTestCase(
         id=cid or uuid.uuid4(),

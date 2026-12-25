@@ -145,7 +145,8 @@ Every group has `--help`, for example `testlookup upload file --help`.
 | `defects` | `jira preview`, `jira create` | Preview or file a failure signature (`--fingerprint` or `--cluster`) as a Jira issue (`--target webhook` emits the outbound event instead) |
 | `investigations` | `start <run-id>`, `list`, `show <id>` | Deep investigations: start one for a run, a project's list, one investigation's cause and confidence |
 | `activity` | `list`, `show <event-id>`, `types`, `export -o <file>` | A project's activity ledger, newest first, as on its Activity tab (`--since 7d`, `--category`, `--event`, `--release`, `--all` follows the cursor; a page with more says so); one event's before/after diff; the event vocabulary; CSV / NDJSON export (QA lead) |
-| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file.xlsx>` | A project's authored test cases from Test Management, read-only: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the Excel export (see [Test cases](#test-cases)) |
+| `cases` | `list`, `get <id>`, `history <id>`, `export -o <file>` | A project's authored test cases from Test Management, read-only: the list (`--status`, `--type`, `--priority`, `--suite`, `--search`, `--owner`, `--automation`, `--requirement`, `--include-archived`; `--all` reads every page, and a page with more says so); one case with its steps (a `TC-` short id resolves with `--project`); its saved versions; the export as a workbook, CSV or JSON (`--format`), or every saved version (`--history`) (see [Test cases](#test-cases)) |
+| `plans` | `list`, `export <plan> -o <file>` | A project's test plans with their result counts, and one plan's results as a workbook or CSV: one row per item with the case, the version run, the result, the tester, the date, the notes and the duration (see [Test plans](#test-plans)) |
 
 ## Common tasks
 
@@ -504,6 +505,12 @@ testlookup cases get TC-1A2B3C --project "Checkout Service"
 testlookup cases history TC-1A2B3C --project "Checkout Service"
 # The Excel workbook the page's Export button downloads
 testlookup cases export --project "Checkout Service" --priority P0 -o checkout-cases.xlsx
+# The lossless export, which the import reads back: xlsx-v2, csv or json
+testlookup cases export --project "Checkout Service" --format json -o checkout-cases.json
+# Every saved version of the approved cases: what changed, who, when (QA lead)
+testlookup cases export --project "Checkout Service" --status approved --history -o checkout-history.csv
+# More than 10,000 cases: a server job writes the file, the command waits for it and downloads it
+testlookup cases export --project "Checkout Service" --format csv --background -o all-cases.csv
 ```
 
 - `list` takes the list's filters: `--status`, `--type` and `--priority` (repeat them for several; `P0`-`P3`
@@ -515,10 +522,47 @@ testlookup cases export --project "Checkout Service" --priority P0 -o checkout-c
   project's cases (archived ones included) and must match exactly one case id; none or several exits `2` and
   lists the candidates. A deprecated case needs its full id.
 - `export` takes only the export's own filters (`--status`, `--type`, `--priority`, `--search`, `--owner`,
-  `--automation`, `--requirement`). It has no `--suite`, and without `--status` the workbook holds every status,
+  `--automation`, `--requirement`). It has no `--suite`, and without `--status` the file holds every status,
   deprecated and archived included.
+- `export --format` picks the file: `xlsx` is the workbook the page has always exported, with one expected
+  result per case. `xlsx-v2`, `csv` and `json` are the lossless export: every step's action and expected result,
+  the test data and the parameters (a masked value is never written), which `Import` reads back. With no
+  `--format` the file's extension decides: `.csv` and `.json` mean that format, anything else the `xlsx` workbook.
+- `export --history` writes one row per saved version of the selected cases instead of the cases: the version,
+  when it was saved, the fields that changed, who changed it, where the change came from and its summary. It
+  takes `--format csv|xlsx|json` (default `csv`, or by the file's extension) and the same filters. The server
+  asks for QA lead. A selection of more than 50,000 versions is exported in the background (next item).
+- `export --background` exports through a server job instead of one request: for more than 10,000 cases, or
+  more than 50,000 versions with `--history`. The command starts the job, reads it every two seconds, then
+  streams the file to `--output` and prints the row count. `--timeout` is how long it waits (default 1800
+  seconds; exit `6` when it passes, and running the same command again keeps waiting for the same export).
+  It writes `xlsx-v2`, `csv` or `json` (`csv`, `xlsx` or `json` with `--history`), not the plain `xlsx`
+  workbook, and at most 100,000 rows. Without the flag, `export` switches to the job by itself when the
+  server answers that the selection is too large, and says so. One export of a project runs at a time per
+  person: if another kind or format is already in progress the command exits `1` and names it. The file is
+  kept on the server for 24 hours. With an API key, starting a background export needs the `project:write`
+  scope (a `project:read` key can use only the direct export), and `--history` is refused for a key bound
+  to one project, as every QA-lead route is: sign in with `testlookup auth login`, or use a key that is
+  not bound to a project.
 - A refusal exits with the codes below: `4` for a project or case you cannot read (or a project name that
   matches none or several), `5` for no such case, `2` for an unknown status or priority.
+
+## Test plans
+
+`testlookup plans` reads the project's test plans, read-only. `list` prints them newest first with their result
+counts (`--status` narrows it; `-o json` or `-o yaml` for every field). `export` writes one plan's results as
+data, where the page's Word and PDF exports are the plan as a document: one row per item with the case, its
+current version and the version that was run, the result, the tester, the date, the notes and the duration.
+
+```bash
+testlookup plans list --project "Checkout Service"
+# By id, or by the plan's exact name with --project; .csv writes CSV, anything else the workbook
+testlookup plans export "Release 4.2 smoke" --project "Checkout Service" -o smoke-results.xlsx
+testlookup plans export 7c1d2e3f-0000-4000-8000-000000000001 --format csv -o smoke-results.csv
+```
+
+A plan name that matches no plan, or several, exits `2` and lists the candidates with their ids. A plan in a
+project you cannot read exits `4`; no such plan exits `5`.
 
 ## Release names
 
@@ -585,7 +629,7 @@ It always prints JSON (`schema_version` 1) and exits `0` when the read succeeded
 
 Commands that print data take `-o`/`--output`: `table` (default) or `json`, and
 most also accept `yaml`. Exceptions: `reports pdf`, `projects export`,
-`activity export`, `compliance-pack download` and `cases export` use `-o` for the output
+`activity export`, `compliance-pack download`, `cases export` and `plans export` use `-o` for the output
 file path, `analytics trends` and `analytics chart` take `table|csv|json`,
 `runs timing`, `analytics execution`, `ai-history` and `compare-ai` take `table|json` (or `--json`), and `intelligence refresh`,
 `deep start` and `keys revoke` print only a confirmation. Errors and warnings

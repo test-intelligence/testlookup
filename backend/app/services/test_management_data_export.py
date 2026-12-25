@@ -1,0 +1,386 @@
+"""Test-management data as files: version history, a plan's results, requirement links (TM-2 E2, E3, E5).
+
+Three tables a team could read on screen but not take away:
+
+* **Version history** (``history_table``): one row per saved version of a case,
+  with what changed, who saved it, the kind of writer and the summary. For one
+  case (any member) or for the cases the list's filters select (``QA_LEAD``).
+* **Plan results** (``plan_results_table``): one row per plan item with the
+  case, the version its recorded result ran against, the result, the tester,
+  the date, the notes and the duration.
+* **Requirement links** (``traceability_table``): one row per requirement and
+  linked case with the link type and the requirement's verified state; a known
+  requirement that nothing links is one row with no case.
+
+Every table renders as CSV (``csv_safe``: a cell that starts like a formula is
+written inert), as a workbook (the case export's cell rule) or as a JSON
+document with a ``schema_version``. A selection larger than
+``DATA_EXPORT_MAX_ROWS`` is refused with its count, never cut short.
+
+Read-only: nothing here writes, flushes or commits. The routes record each
+download in ``settings_audit_log`` (``download_audit.test_data_download_row``),
+not in the audit trail of the catalogue.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Optional, Sequence
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.postgres import (
+    ManagedTestCase,
+    TestCaseRequirementLink,
+    TestCaseVersion,
+    TestPlan,
+    TestPlanItem,
+    User,
+)
+from app.services.csv_safe import CSV_BOM, csv_line, filename_segment
+
+DATA_EXPORT_FORMATS: tuple[str, ...] = ("csv", "xlsx", "json")
+DATA_EXPORT_FORMAT_INVALID = "format must be one of csv, xlsx or json."
+DATA_EXPORT_MAX_ROWS = 50_000
+DATA_EXPORT_TOO_MANY = (
+    "{count} rows match: an export holds at most 50,000. Narrow the filters and export each part."
+)
+DATA_EXPORT_CELL_TOO_LONG = (
+    "One value is longer than an Excel cell holds (32,767 characters). Export as CSV or JSON instead."
+)
+HISTORY_NEEDS_PROJECT = "Choose a project: version history is exported one project at a time."
+DATA_EXPORT_SCHEMA_VERSION = 1
+
+MEDIA_TYPES = {
+    "csv": "text/csv; charset=utf-8",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "json": "application/json",
+}
+
+#: (JSON key, spreadsheet header), in file order.
+HISTORY_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("case_id", "Case ID"), ("title", "Title"), ("version", "Version"), ("saved_at", "Saved At"),
+    ("change_type", "Change Type"), ("changed_fields", "Changed Fields"), ("changed_by", "Changed By"),
+    ("changed_by_id", "Changed By ID"), ("source", "Source"), ("summary", "Summary"), ("status", "Status"),
+)
+PLAN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("order", "Order"), ("case_id", "Case ID"), ("title", "Title"), ("current_version", "Current Version"),
+    ("version_run", "Version Run"), ("result", "Result"), ("tester", "Tester"), ("executed_at", "Executed At"),
+    ("notes", "Notes"), ("duration_minutes", "Duration (min)"), ("priority", "Priority"),
+)
+TRACEABILITY_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("requirement_key", "Requirement"), ("requirement_title", "Requirement Title"), ("state", "State"),
+    ("sources", "Known From"), ("case_id", "Case ID"), ("case_title", "Case Title"),
+    ("case_status", "Case Status"), ("link_type", "Link Type"), ("linked_by", "Linked By"),
+    ("linked_at", "Linked At"),
+)
+#: A requirement's state in the export: the gap reasons, or ``verified``.
+REQUIREMENT_STATES: tuple[str, ...] = ("verified", "partly_verified", "related_only", "no_link")
+
+
+@dataclass(frozen=True)
+class Table:
+    """One export: its JSON ``kind``, columns, rows (dicts by column key) and document facts."""
+
+    kind: str
+    columns: tuple[tuple[str, str], ...]
+    rows: list[dict]
+    file_stem: str
+    sheet_title: str
+    meta: dict = field(default_factory=dict)
+
+
+def export_format(value: Any, *, allowed: Sequence[str] = DATA_EXPORT_FORMATS, default: str = "csv") -> str:
+    """The requested format, lower-cased; 422 for one this export does not write.
+
+    A direct Python call leaves FastAPI's ``Query`` default object: the default format.
+    """
+    fmt = value.strip().lower() if isinstance(value, str) else default
+    if fmt not in allowed:
+        raise HTTPException(status_code=422, detail=DATA_EXPORT_FORMAT_INVALID)
+    return fmt
+
+
+def _stamp(value: Any) -> Optional[str]:
+    if not isinstance(value, datetime):
+        return None
+    moment: datetime = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).isoformat()
+
+
+def _name(full_name: Any, username: Any) -> Optional[str]:
+    return (full_name or "").strip() or (username or "").strip() or None
+
+
+def _id(value: Any) -> Optional[str]:
+    return str(value) if value is not None else None
+
+
+def refuse_too_many(total: int) -> None:
+    if total > DATA_EXPORT_MAX_ROWS:
+        raise HTTPException(status_code=422, detail=DATA_EXPORT_TOO_MANY.format(count=f"{total:,}"))
+
+
+# ── version history (E2) ─────────────────────────────────────────────────────
+
+
+def history_statement() -> Any:
+    """Every saved version with its case and the account that saved it; the caller narrows the cases.
+
+    Oldest case first is not promised: cases follow the list's order (newest
+    first), and each case's versions run 1..n.
+    """
+    return (
+        select(
+            TestCaseVersion.test_case_id, TestCaseVersion.version, TestCaseVersion.title,
+            TestCaseVersion.status, TestCaseVersion.change_type, TestCaseVersion.changed_fields,
+            TestCaseVersion.change_summary, TestCaseVersion.source, TestCaseVersion.changed_by_id,
+            TestCaseVersion.created_at, User.full_name, User.username, ManagedTestCase.ai_generated,
+        )
+        .select_from(TestCaseVersion)
+        .join(ManagedTestCase, ManagedTestCase.id == TestCaseVersion.test_case_id)
+        .outerjoin(User, User.id == TestCaseVersion.changed_by_id)
+        .order_by(ManagedTestCase.created_at.desc(), TestCaseVersion.test_case_id, TestCaseVersion.version)
+    )
+
+
+def history_row(row: Any) -> dict:
+    """One version as the export writes it. Every key is always present."""
+    fields = row.changed_fields if isinstance(row.changed_fields, list) else []
+    # The history panel's rule: a version saved before the writer was recorded
+    # reads "ai" only for the first version of an AI-generated case.
+    source = row.source or ("ai" if row.version == 1 and row.ai_generated is True else None)
+    return {
+        "case_id": _id(row.test_case_id),
+        "title": row.title,
+        "version": row.version,
+        "saved_at": _stamp(row.created_at),
+        "change_type": row.change_type,
+        "changed_fields": [str(name) for name in fields],
+        "changed_by": _name(row.full_name, row.username),
+        "changed_by_id": _id(row.changed_by_id),
+        "source": source,
+        "summary": row.change_summary,
+        "status": row.status.value if hasattr(row.status, "value") else row.status,
+    }
+
+
+async def history_table(
+    db: AsyncSession, statement: Any, *, project_id: Any, case_id: Optional[uuid.UUID] = None,
+) -> Table:
+    """The versions ``statement`` selects; 422 with the count above the cap.
+
+    The selection of many cases (``case_id`` None) is refused as ``export_too_large``, which names the
+    background export (TM-2 E4); one case's history as the plain sentence.
+    """
+    total = int(
+        (await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))).scalar() or 0
+    )
+    if case_id is None and total > DATA_EXPORT_MAX_ROWS:
+        from app.services import test_case_export_job_vocab as job_vocab  # noqa: PLC0415 - it imports this module
+
+        raise HTTPException(status_code=422, detail=job_vocab.too_large(
+            "export_too_large", job_vocab.KIND_HISTORY, total, DATA_EXPORT_MAX_ROWS,
+        ))
+    refuse_too_many(total)
+    return history_table_of((await db.execute(statement)).all(), project_id=project_id, case_id=case_id)
+
+
+def history_table_of(found: Sequence[Any], *, project_id: Any, case_id: Optional[uuid.UUID] = None) -> Table:
+    """The history table of rows already read (the background export reads them on its own snapshot)."""
+    rows = [history_row(row) for row in found]
+    stem = "test-case-history" if case_id is None else f"test-case-history-{str(case_id)[:8]}"
+    meta: dict = {"project_id": _id(project_id)}
+    if case_id is not None:
+        meta["case_id"] = str(case_id)
+    return Table("testlookup.test_case_history", HISTORY_COLUMNS, rows, stem, "History", meta)
+
+
+# ── plan results (E3) ────────────────────────────────────────────────────────
+
+
+async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
+    """One row per item of ``plan``, in the plan's order."""
+    statement = (
+        select(
+            TestPlanItem.order_index, TestPlanItem.test_case_id, TestPlanItem.execution_status,
+            TestPlanItem.executed_at, TestPlanItem.execution_notes, TestPlanItem.actual_duration_minutes,
+            TestPlanItem.executed_case_version, TestPlanItem.priority_override,
+            ManagedTestCase.title, ManagedTestCase.version, ManagedTestCase.priority,
+            User.full_name, User.username,
+        )
+        .select_from(TestPlanItem)
+        .outerjoin(ManagedTestCase, ManagedTestCase.id == TestPlanItem.test_case_id)
+        .outerjoin(User, User.id == TestPlanItem.executed_by_id)
+        .where(TestPlanItem.plan_id == plan.id)
+        .order_by(TestPlanItem.order_index, TestPlanItem.id)
+        .limit(DATA_EXPORT_MAX_ROWS + 1)
+    )
+    found = (await db.execute(statement)).all()
+    refuse_too_many(len(found))
+    rows = [
+        {
+            "order": number,
+            "case_id": _id(row.test_case_id),
+            "title": row.title,
+            "current_version": row.version,
+            "version_run": row.executed_case_version,
+            "result": row.execution_status or "not_run",
+            "tester": _name(row.full_name, row.username),
+            "executed_at": _stamp(row.executed_at),
+            "notes": row.execution_notes,
+            "duration_minutes": row.actual_duration_minutes,
+            "priority": row.priority_override or row.priority,
+        }
+        for number, row in enumerate(found, start=1)
+    ]
+    stem = "test-plan-results-" + filename_segment(plan.name, fallback=str(plan.id)[:8], max_length=40)
+    meta = {"project_id": _id(plan.project_id), "plan_id": str(plan.id), "plan_name": plan.name,
+            "plan_status": plan.status}
+    return Table("testlookup.test_plan_results", PLAN_RESULT_COLUMNS, rows, stem, "Results", meta)
+
+
+# ── requirement links (E5) ───────────────────────────────────────────────────
+
+
+async def traceability_table(db: AsyncSession, *, project_id: uuid.UUID) -> Table:
+    """Every requirement the project knows, one row per linked case (one row, no case, when nothing links it).
+
+    ``state`` is the Traceability tab's: ``verified`` when a live case
+    verifies the requirement, else the gap reason. A link from a deprecated or
+    archived case is listed (with the case's status) and verifies nothing.
+    """
+    from app.core.test_library_vocab import REQUIREMENT_KEY_SOURCES  # noqa: PLC0415
+    from app.services.requirement_traceability_service import requirement_states  # noqa: PLC0415
+
+    states, truncated = await requirement_states(db, project_id)
+    link = TestCaseRequirementLink
+    statement = (
+        select(
+            link.requirement_key, link.requirement_key_norm, link.requirement_title, link.link_type,
+            link.created_at, ManagedTestCase.id, ManagedTestCase.title, ManagedTestCase.status,
+            User.full_name, User.username,
+        )
+        .select_from(link)
+        .join(ManagedTestCase, ManagedTestCase.id == link.test_case_id)
+        .outerjoin(User, User.id == link.created_by_id)
+        .where(link.project_id == project_id)
+        .order_by(link.requirement_key_norm, ManagedTestCase.title, ManagedTestCase.id)
+        .limit(DATA_EXPORT_MAX_ROWS + 1)
+    )
+    found = (await db.execute(statement)).all()
+    refuse_too_many(len(found))
+
+    def sources(normalized: str) -> list[str]:
+        known = states.get(normalized, {}).get("sources", ())
+        return [name for name in REQUIREMENT_KEY_SOURCES if name in known]
+
+    rows: list[dict] = []
+    linked: set[str] = set()
+    for row in found:
+        linked.add(row.requirement_key_norm)
+        rows.append({
+            "requirement_key": row.requirement_key,
+            "requirement_title": row.requirement_title,
+            # A link beyond the known-keys cap has no measured state: say so rather than guess.
+            "state": states.get(row.requirement_key_norm, {}).get("state"),
+            "sources": sources(row.requirement_key_norm) or ["link"],
+            "case_id": str(row.id),
+            "case_title": row.title,
+            "case_status": row.status.value if hasattr(row.status, "value") else row.status,
+            "link_type": row.link_type,
+            "linked_by": _name(row.full_name, row.username),
+            "linked_at": _stamp(row.created_at),
+        })
+    for normalized in sorted(set(states) - linked):
+        item = states[normalized]
+        rows.append({
+            "requirement_key": item["key"], "requirement_title": None, "state": item["state"],
+            "sources": sources(normalized), "case_id": None, "case_title": None, "case_status": None,
+            "link_type": None, "linked_by": None, "linked_at": None,
+        })
+    rows.sort(key=lambda r: ((r["requirement_key"] or "").upper(), r["case_title"] or ""))
+    refuse_too_many(len(rows))
+    counts = {state: 0 for state in REQUIREMENT_STATES}
+    for item in states.values():
+        counts[item["state"]] = counts.get(item["state"], 0) + 1
+    meta = {"project_id": str(project_id), "requirements": len(states), "requirement_states": counts,
+            "truncated": truncated}
+    return Table("testlookup.requirement_traceability", TRACEABILITY_COLUMNS, rows, "requirement-traceability",
+                 "Traceability", meta)
+
+
+# ── rendering ────────────────────────────────────────────────────────────────
+
+
+def _cell(value: Any) -> Any:
+    """A list is one cell (``a, b``); everything else is written as it is."""
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value)
+    return value
+
+
+def to_csv(table: Table) -> bytes:
+    """UTF-8 with a BOM, CRLF rows, spreadsheet-safe cells (``csv_safe``)."""
+    parts = [CSV_BOM + csv_line(header for _key, header in table.columns)]
+    parts.extend(csv_line(_cell(row.get(key)) for key, _header in table.columns) for row in table.rows)
+    return "".join(parts).encode("utf-8")
+
+
+def to_xlsx(table: Table) -> bytes:
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    from app.core.test_library_vocab import EXCEL_MAX_CELL_CHARS  # noqa: PLC0415
+    from app.services.test_case_export_service import _excel_cell  # noqa: PLC0415
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = table.sheet_title
+    fill = PatternFill(start_color="1E3A5F", end_color="1E3A5F", fill_type="solid")
+    font = Font(bold=True, color="FFFFFF", size=11)
+    for column, (_key, header) in enumerate(table.columns, start=1):
+        cell = sheet.cell(row=1, column=column, value=header)
+        cell.font, cell.fill = font, fill
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+        sheet.column_dimensions[cell.column_letter].width = max(14, min(len(header) + 6, 40))
+    for row_number, row in enumerate(table.rows, start=2):
+        for column, (key, _header) in enumerate(table.columns, start=1):
+            value = _excel_cell(_cell(row.get(key)))
+            if isinstance(value, str) and len(value) > EXCEL_MAX_CELL_CHARS:
+                # Never a shortened cell: the reader could not tell it from the whole text.
+                raise HTTPException(status_code=422, detail=DATA_EXPORT_CELL_TOO_LONG)
+            sheet.cell(row=row_number, column=column, value=value)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def to_json(table: Table, *, exported_at: Optional[datetime] = None) -> bytes:
+    document = {
+        "kind": table.kind,
+        "schema_version": DATA_EXPORT_SCHEMA_VERSION,
+        "exported_at": _stamp(exported_at or datetime.now(timezone.utc)),
+        **table.meta,
+        "count": len(table.rows),
+        "rows": table.rows,
+    }
+    return json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def render(table: Table, fmt: str) -> bytes:
+    if fmt == "json":
+        return to_json(table)
+    if fmt == "xlsx":
+        return to_xlsx(table)
+    return to_csv(table)
+
+
+def file_name(table: Table, fmt: str) -> str:
+    return f"{table.file_stem}.{fmt}"

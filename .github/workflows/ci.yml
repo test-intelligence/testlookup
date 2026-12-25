@@ -1336,6 +1336,9 @@ jobs:
           tests/integration/test_test_case_timeline_postgres.py
           tests/integration/test_requirement_traceability_postgres.py
           tests/integration/test_test_case_import_postgres.py
+          tests/integration/test_test_management_data_export_postgres.py
+          tests/integration/test_test_management_audit_coverage_postgres.py
+          tests/integration/test_test_case_export_jobs_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py

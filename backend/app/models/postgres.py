@@ -9190,6 +9190,68 @@ class ReleaseOverrideApproval(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class TestCaseExportJob(Base):
+    """One background export of a project's test cases or their version history (TM-2 E4; migration 0283).
+
+    A NEW table, as ``subject_rights_jobs`` is: the janitors of
+    ``project_data_jobs`` and ``subject_rights_jobs`` read their tables without
+    a kind filter, and this job has its own vocabulary
+    (``services/test_case_export_job_vocab.py``, CHECKed here). ``filters`` is
+    the case list's filters as the request gave them; the worker parses them
+    again as the requester. ``storage_key`` (the stored file) is NEVER returned
+    and never logged. Readable by the account that asked for it, while it can
+    still read the project.
+    """
+
+    __tablename__ = "test_case_export_jobs"
+    __table_args__ = (
+        CheckConstraint("kind IN ('cases', 'history')", name="ck_tcej_kind"),
+        CheckConstraint("format IN ('xlsx-v2', 'csv', 'json', 'xlsx')", name="ck_tcej_format"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'failed', 'expired')", name="ck_tcej_status",
+        ),
+        # one queued / running export per person and project (409 export_running)
+        Index(
+            "uq_tcej_one_live", "requested_by_id", "project_id", unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_tcej_requester", "requested_by_id", "project_id", text("requested_at DESC")),   # "my exports"
+        Index("ix_tcej_status_requested", "status", "requested_at"),                                # the janitor
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    requested_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    #: test_case_export_job_vocab.JOB_KINDS
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    #: test_case_export_job_vocab.ALL_FORMATS (each kind's own list is checked by the service)
+    format: Mapped[str] = mapped_column(String(10), nullable=False)
+    #: the case list's filters as asked: status / test_type / priority (lists), search, owner, automation, requirement
+    filters: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    #: test_case_export_job_vocab.JOB_STATUSES
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="queued", server_default=text("'queued'"))
+    row_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    #: the stored file (NULL once removed). NEVER in a response or a log line.
+    storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    #: a test_case_export_job_vocab.ERROR_SENTENCES code, and its sentence as the person reads it
+    error_code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    #: how many times the janitor sent a queued job again
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: a succeeded export is downloadable until then
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # Each new audit row records which credential made the request (see the module).
 from app.models import audit_credential as _audit_credential  # noqa: E402
 

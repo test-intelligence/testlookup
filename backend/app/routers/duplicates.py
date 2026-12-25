@@ -43,6 +43,7 @@ from app.models.schemas import (
 )
 from app.services import duplicate_detection_service as dup_svc
 from app.services.test_case_lifecycle_service import RETIRED_STATES
+from app.services.test_management_audit_service import audit_event
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Duplicate Detection"])
@@ -246,6 +247,12 @@ async def dismiss_duplicate_candidate(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="duplicate candidate not found in project",
         )
+    # TM-4 A3: who decided this pair is not a duplicate (the service is given an id, not the account).
+    await audit_event(
+        db, "duplicate_candidate", cand.id, project_id, "dismissed", current_user,
+        old_values={"status": "open"},
+        new_values={"status": "dismissed", "case_a_id": str(cand.case_a_id), "case_b_id": str(cand.case_b_id)},
+    )
     await db.commit()
     await emit_staged_test_management_metrics(db)
     return DuplicateActionResponse(

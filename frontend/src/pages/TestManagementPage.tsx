@@ -81,6 +81,14 @@ import CaseStatusControl from '@/pages/test-management/CaseStatusControl'
 import BulkActionBar from '@/pages/test-management/BulkActionBar'
 import { isSelectable, pruneSelection } from '@/pages/test-management/bulkActionModel'
 import CaseHistoryPanel from '@/pages/test-management/CaseHistoryPanel'
+import DataExportMenu from '@/pages/test-management/DataExportMenu'
+import {
+  PLAN_RESULTS_FAILED,
+  PLAN_RESULTS_LABEL,
+  PLAN_RESULTS_MENU_LABEL,
+  PLAN_RESULTS_NOTE,
+  planResultsExportOptions,
+} from '@/pages/test-management/dataExportModel'
 import { PlanItemVersionCell, PlanItemVersionSteps } from '@/pages/test-management/PlanItemVersion'
 import { STATUS_COLORS, PRIORITY_COLORS, fmtDate, fmtDateTime } from '@/pages/test-management/format'
 import { ModalWrap, QualityScore, StatusPill } from '@/pages/test-management/tmUi'
@@ -1669,7 +1677,7 @@ export function TestCasesTab({ projectId, lifecycleV2, requirementTraceability =
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
                 {/* TM-2 E1: one button, the formats in its menu; the file holds what the filters show. */}
-                <ExportCasesMenu projectId={projectId} params={params} compact={Boolean(activeCase)} />
+                <ExportCasesMenu projectId={projectId} params={params} compact={Boolean(activeCase)} canExportHistory={Boolean(projectId) && canRetire} />
                 {canWrite && (
                   <>
                     {/* W13 TCL-04: TESTER+ with one project (the canWrite rule); icon-only beside a case, like Export. */}
@@ -2922,6 +2930,16 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         <FileText className="h-3.5 w-3.5" />
                         {downloadingPlan?.id === plan.id && downloadingPlan.format === 'pdf' ? 'Exporting…' : 'PDF'}
                       </button>
+                      {/* TM-2 E3: the plan as data (Word and PDF are the plan as a document). */}
+                      <DataExportMenu
+                        name="plan-results"
+                        label={PLAN_RESULTS_LABEL}
+                        menuLabel={PLAN_RESULTS_MENU_LABEL}
+                        options={planResultsExportOptions(plan.id)}
+                        note={PLAN_RESULTS_NOTE}
+                        failedText={PLAN_RESULTS_FAILED}
+                        disabled={downloadingPlan !== null}
+                      />
                     </div>
                     <PlanItemsView planId={plan.id} onMutate={mutate} projectId={projectId} canWrite={canWritePlans} />
                   </div>

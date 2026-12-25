@@ -38,8 +38,9 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
-Changes to the deployment scripts and manifests. No application behaviour
-changes.
+Changes to the deployment scripts and manifests, listed first, and one change
+in application behaviour:
+[direct exports of test cases have a size limit](#direct-exports-of-test-cases-have-a-size-limit-and-larger-ones-run-on-a-worker).
 
 - **Generic Kubernetes and OpenShift overlays.** `make k8s-deploy-dev`,
   `-staging`, `-prod` and `-openshift` now run `scripts/deploy-k8s.sh`. They
@@ -67,6 +68,18 @@ changes.
 - **`make upgrade TAG=...`** refuses an install whose images are pinned by
   digest, as `install.sh` makes them. It used to report success and change
   nothing. Rerun the installer instead.
+
+### Direct exports of test cases have a size limit, and larger ones run on a worker
+
+Migration `0283` adds the table `test_case_export_jobs`. It changes no existing table, and its downgrade drops the table together with the list of exports people have run (the files themselves expire on their own).
+
+`GET /api/v1/test-management/cases/export/excel` and `GET /api/v1/test-management/cases/export/v2` now refuse a selection of more than 10,000 cases with `422` and `{"code": "export_too_large", "message", "limit"}`. They had no limit. The **Test cases** page and `testlookup cases export` (from this version of the CLI) continue with a background export on their own. A script that calls either route for a larger project must narrow its filters, or start a background export with `POST /api/v1/test-management/case-exports/cases` and fetch the file from `GET /api/v1/test-management/case-exports/{job_id}/download` once the job reads `succeeded`. An older CLI prints the refusal and exits `2`.
+
+Background exports need three things that a default install already has:
+
+- **Workers on the same version as the API.** The API queues the task `app.worker.tasks.export_test_cases_job` on the `default` queue. Deploy the workers with the API or before it. A job queued for a worker that does not know the task yet is sent again by the janitor after ten minutes, at most three times, and then fails with "The export was interrupted before it finished. Start it again."
+- **Celery beat.** The schedule gains `sweep-test-case-export-jobs`, hourly at minute 5. It removes expired files, fails a job whose worker stopped and sends a lost job again. Without beat, files are not removed after their 24 hours.
+- **The object store.** Files are written to the compliance bucket under `test-management-exports/<project id>/` and kept for 24 hours. A job fails with "The export could not be stored" when the bucket cannot be written; the direct exports do not use the object store and are not affected.
 
 ## 0.1.1
 

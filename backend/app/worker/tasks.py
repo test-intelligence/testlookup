@@ -4445,6 +4445,18 @@ def create_ai_test_plan_task(
                     test_case_id=tc["id"],
                     order_index=order_map.get(tc["title"], 999),
                 ))
+            # TM-4 A3: the request route (POST /plans/ai-create) records this plan in the
+            # sealed trail; the queued path wrote the plan and its items with no row at all.
+            from app.models.postgres import User
+            from app.services.test_management_audit_service import audit_event
+
+            author = await db.get(User, _uuid.UUID(author_id))
+            if author is not None:
+                await audit_event(
+                    db, "test_plan", plan.id, plan.project_id, "ai_generated", author,
+                    new_values={"name": plan.name, "total_cases": len(cases)},
+                    details="AI-built plan (background task)",
+                )
             await db.commit()
             return {"plan_id": str(plan.id), "total_cases": len(cases)}
 
@@ -4520,6 +4532,18 @@ def generate_ai_strategy_task(
                 created_by_id=_uuid.UUID(author_id),
             )
             db.add(strategy)
+            await db.flush()
+            # TM-4 A3: as the request route (POST /strategies/ai-generate) does.
+            from app.models.postgres import User
+            from app.services.test_management_audit_service import audit_event
+
+            author = await db.get(User, _uuid.UUID(author_id))
+            if author is not None:
+                await audit_event(
+                    db, "test_strategy", strategy.id, strategy.project_id, "ai_generated", author,
+                    new_values={"name": strategy.name},
+                    details="AI-generated strategy (background task)",
+                )
             await db.commit()
             return {"strategy_id": str(strategy.id)}
 
@@ -9855,6 +9879,35 @@ def erase_subject_data(job_id: str) -> str:
     from app.worker import subject_erasure_runner
 
     return cast(str, _run_async(subject_erasure_runner.run_erasure_job(uuid.UUID(job_id))))
+
+
+# ── TM-2 E4: background exports of test cases and their version history ──────
+
+
+@celery_app.task(name="app.worker.tasks.export_test_cases_job", queue="default", max_retries=0)
+def export_test_cases_job(job_id: str) -> str:
+    """Build and store one background test-case export (``test_case_export_jobs`` row ``job_id``).
+
+    One argument: everything else is read from the row; the runner's claim makes a redelivery a no-op. No
+    Celery retry: a failure is recorded on the row and the person starts the export again. A worker killed
+    by the hard limit leaves the row ``running`` for the janitor (``interrupted``)."""
+    from app.worker import test_case_export_runner
+
+    return cast(str, _run_async(test_case_export_runner.run_export_job(uuid.UUID(job_id))))
+
+
+@celery_app.task(name="app.worker.tasks.sweep_test_case_export_jobs", queue="default", max_retries=0)
+def sweep_test_case_export_jobs() -> dict:
+    """The test-case export janitor (hourly at :05): expire exports past 24 hours (the ONLY expiry path),
+    remove the files of failed / expired exports, fail an export a dead worker left ``running``, and re-send
+    a queued export whose message was lost (at most 3 times). Never raises out."""
+    async def _run() -> dict:
+        from app.worker import test_case_export_runner
+
+        with _beat_span("sweep_test_case_export_jobs"):
+            return await test_case_export_runner.run_sweep()
+
+    return cast(dict, _run_async(_run()))
 
 
 @celery_app.task(name="app.worker.tasks.sweep_subject_rights_jobs", queue="default", max_retries=0)

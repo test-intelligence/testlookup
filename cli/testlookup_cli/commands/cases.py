@@ -1,27 +1,45 @@
 """``testlookup cases list|get|history|export`` — a project's authored test cases, read-only (W34 STRAT-11).
 
 Reads the routes the Test Management page reads (``GET /api/v1/test-management/cases``,
-``…/cases/{case_id}``, ``…/cases/{case_id}/history`` and the Excel export
-``…/cases/export/excel``), so the CLI lists the same cases in the same order
+``…/cases/{case_id}``, ``…/cases/{case_id}/history`` and the exports under
+``…/cases/export/``), so the CLI lists the same cases in the same order
 (newest first). The group is ``cases`` because ``tests`` is a run's results.
 
 ``--project`` (id or name) is required on ``list`` and ``export``: a non-admin
 who names no project gets an empty list from the server, never an error. A page
 that has more says so ("N shown of M, more — --all or --page …"): never a silent
-cap. ``export`` sends only the Excel route's own filters (it has no suite and no
-include-archived: the workbook holds every status, as the page's export does).
+cap. ``export`` sends only the export routes' own filters (they have no suite and no
+include-archived: the file holds every status, as the page's export does).
+
+``export --format`` (TM-2): ``xlsx`` is the workbook the page has always exported;
+``xlsx-v2``, ``csv`` and ``json`` are the lossless export (every step's expected
+result, test data, parameters) that the import reads back. ``export --history``
+writes every saved version of the selected cases instead (``csv``, ``xlsx`` or
+``json``; the server asks for QA lead). With no ``--format`` the file's extension
+decides: ``.csv`` and ``.json`` mean that format, anything else the workbook.
+
+``export --background`` (TM-2 E4): a direct export holds 10,000 cases (50,000
+versions). Larger selections are exported by a server job: the command starts
+it (``POST …/case-exports/cases`` or ``…/history``), reads it every two
+seconds until it settles or ``--timeout`` passes, then streams the file to
+``--output``. Without the flag the command switches to the job by itself when
+the server answers ``export_too_large``, and says so. The plain workbook
+(``xlsx``) is not written in the background: ask for ``xlsx-v2``, ``csv`` or
+``json``. Running the command again while an export of the same kind and
+format is in progress waits for that one instead of starting another.
 """
 from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from pathlib import Path
 from typing import Any, Optional
 
 import typer
 
 from testlookup_cli import client, output, release_resolver
-from testlookup_cli.errors import EXIT_VALIDATION, CLIError, exit_code_for
+from testlookup_cli.errors import EXIT_ERROR, EXIT_TIMEOUT, EXIT_VALIDATION, CLIError, exit_code_for
 
 cases_app = typer.Typer(name="cases", help="A project's authored test cases (Test Management), read-only.")
 
@@ -33,6 +51,29 @@ DEFAULT_SIZE = 25
 #: The UI prints a case as ``TC-`` and the first six characters of its id.
 SHORT_ID = "TC-"
 FORMATS = ("table", "json", "yaml")
+EXPORT_EXCEL = "/api/v1/test-management/cases/export/excel"
+EXPORT_V2 = "/api/v1/test-management/cases/export/v2"
+EXPORT_HISTORY = "/api/v1/test-management/cases/history/export"
+#: ``cases export --format``: the v1 workbook, then the three lossless formats.
+EXPORT_FORMATS = ("xlsx", "xlsx-v2", "csv", "json")
+#: ``cases export --history --format``.
+HISTORY_FORMATS = ("csv", "xlsx", "json")
+#: TM-2 E4: the background exports. ``JOBS`` lists and reads; a kind is started on its own route.
+JOBS = "/api/v1/test-management/case-exports"
+JOB_START = {
+    "cases": "/api/v1/test-management/case-exports/cases",
+    "history": "/api/v1/test-management/case-exports/history",
+}
+#: What a background export of the cases writes (the plain ``xlsx`` workbook is direct only).
+BACKGROUND_CASE_FORMATS = ("xlsx-v2", "csv", "json")
+BACKGROUND_TIMEOUT_SECONDS = 1800.0
+_POLL_SECONDS = 2.0
+_TERMINAL = ("succeeded", "failed", "expired")
+_sleep = asyncio.sleep          # patched by the tests
+PLAIN_WORKBOOK_TOO_LARGE = (
+    "The plain workbook (xlsx) holds at most 10,000 cases and is not written in the background. "
+    "Use --format xlsx-v2, csv or json: a larger selection is then exported in the background."
+)
 
 
 def _fail(e: Exception) -> None:
@@ -120,6 +161,100 @@ def export_params(
     if requirement:
         params["requirement"] = requirement
     return params
+
+
+def export_format(value: Optional[str], out: Path, *, history: bool) -> str:
+    """The file format of ``cases export``: ``--format``, else what the file's extension says.
+
+    An unknown value is refused here with the list (exit 2), before any request.
+    """
+    allowed = HISTORY_FORMATS if history else EXPORT_FORMATS
+    if value is None:
+        suffix = out.suffix.lower()
+        if suffix in (".csv", ".json"):
+            return suffix[1:]
+        return "xlsx" if suffix == ".xlsx" or not history else "csv"
+    fmt = value.strip().lower()
+    if fmt not in allowed:
+        what = "--history takes" if history else "Use"
+        raise CLIError(f"Unknown export format '{value}'. {what} one of: {', '.join(allowed)}.", EXIT_VALIDATION)
+    return fmt
+
+
+def export_request(fmt: str, params: dict, *, history: bool) -> tuple[str, dict]:
+    """(route, query) for one export: the v1 workbook takes no ``format``."""
+    if history:
+        return EXPORT_HISTORY, {**params, "format": fmt}
+    if fmt == "xlsx":
+        return EXPORT_EXCEL, dict(params)
+    return EXPORT_V2, {**params, "format": fmt}
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+def _detail(error: Exception) -> dict:
+    """The structured ``detail`` of a refusal (``{code, message, …}``), or ``{}``."""
+    detail = getattr(error, "detail", None)
+    return detail if isinstance(detail, dict) else {}
+
+
+def job_body(fmt: str, params: dict) -> dict:
+    """A background export's request body: the format and the export's own filters (the project rides the query)."""
+    return {"format": fmt, **{name: value for name, value in params.items() if name != "project_id"}}
+
+
+def _rows(job: dict) -> str:
+    count = int(job.get("row_count") or 0)
+    noun = ("version", "versions") if job.get("kind") == "history" else ("case", "cases")
+    return f"{count:,} {noun[0] if count == 1 else noun[1]}"
+
+
+async def background_export(
+    fmt: str, params: dict, out: Path, *, history: bool, timeout: float, profile_name: Optional[str],
+) -> tuple[int, dict]:
+    """Export through a server job: start it (or wait for the same one already running), read it until it
+    settles, stream the file to ``out``. Returns (bytes written, the finished job)."""
+    kind = "history" if history else "cases"
+    if kind == "cases" and fmt not in BACKGROUND_CASE_FORMATS:
+        raise CLIError(PLAIN_WORKBOOK_TOO_LARGE, EXIT_VALIDATION)
+    try:
+        job = await client.request(
+            "POST", JOB_START[kind], params={"project_id": params["project_id"]}, json_body=job_body(fmt, params),
+            profile_name=profile_name,
+        )
+    except CLIError as error:
+        running = _detail(error)
+        if running.get("code") != "export_running" or not running.get("job_id"):
+            raise
+        job = await client.request("GET", f"{JOBS}/{running['job_id']}", profile_name=profile_name)
+        if not isinstance(job, dict) or (job.get("kind"), job.get("format")) != (kind, fmt):
+            raise CLIError(
+                f"Another export of this project is in progress ({(job or {}).get('kind')}, {(job or {}).get('format')}). "
+                "Wait for it to finish, then run this again.",
+                EXIT_ERROR,
+            ) from error
+        output.print_warning("An export of this selection's kind and format is already in progress: waiting for it.")
+    job = job if isinstance(job, dict) else {}
+    job_id = job.get("id")
+    if not job_id:
+        raise CLIError("The server did not say which export it started.", EXIT_ERROR)
+    deadline = _now() + max(0.0, timeout)
+    while job.get("status") not in _TERMINAL:
+        if _now() >= deadline:
+            raise CLIError(
+                f"The export is still being prepared after {int(timeout)} seconds (export {job_id}). "
+                "Run the same command again to keep waiting for it.",
+                EXIT_TIMEOUT,
+            )
+        await _sleep(_POLL_SECONDS)
+        read = await client.request("GET", f"{JOBS}/{job_id}", profile_name=profile_name)
+        job = read if isinstance(read, dict) else {}
+    if job.get("status") != "succeeded":
+        raise CLIError(str(job.get("error") or "The export did not finish. Start it again."), EXIT_ERROR)
+    written = await client.download_to_file(f"{JOBS}/{job_id}/download", out, profile_name=profile_name)
+    return written, job
 
 
 async def _pages(params: dict, *, fetch_all: bool, profile_name: Optional[str]) -> dict:
@@ -317,7 +452,17 @@ def case_history(
 @cases_app.command("export")
 def export_cases(
     project: str = typer.Option(..., "--project", "-p", help="Project id or name (required)."),
-    out: Path = typer.Option(..., "--output", "-o", help="Where to write the .xlsx workbook."),
+    out: Path = typer.Option(..., "--output", "-o", help="Where to write the file."),
+    file_format: str = typer.Option(
+        None, "--format", "-f",
+        help="xlsx (the page's workbook) | xlsx-v2 | csv | json (lossless: every step's expected result, test data, "
+             "parameters; the import reads them back). With --history: csv | xlsx | json. "
+             "Default: by the file's extension (.csv, .json), else the workbook.",
+    ),
+    history: bool = typer.Option(
+        False, "--history",
+        help="Write every saved version of the selected cases (what changed, who, when) instead of the cases. Needs QA lead.",
+    ),
     statuses: list[str] = typer.Option(None, "--status", help="Repeatable lifecycle state (default: every status, deprecated and archived included)."),
     test_types: list[str] = typer.Option(None, "--type", help="Repeatable test type."),
     priorities: list[str] = typer.Option(None, "--priority", help="Repeatable: critical, high, medium, low (or P0-P3)."),
@@ -325,22 +470,49 @@ def export_cases(
     owner: str = typer.Option(None, "--owner", help="'me' or a user id."),
     automation: str = typer.Option(None, "--automation", help="automated|not_automated"),
     requirement: str = typer.Option(None, "--requirement", help="Only cases linked to this requirement key."),
+    background: bool = typer.Option(
+        False, "--background",
+        help="Export through a server job and wait for it: for more than 10,000 cases (50,000 versions with --history). "
+             "Formats: xlsx-v2 | csv | json (with --history: csv | xlsx | json). Used by itself when the selection is too large.",
+    ),
+    timeout: float = typer.Option(
+        BACKGROUND_TIMEOUT_SECONDS, "--timeout", help="Seconds to wait for a background export (default 1800).",
+    ),
     profile_name: str = typer.Option(None, "--profile"),
 ):
-    """The project's cases as an Excel workbook (the page's Export). No --suite: the export reads none."""
+    """The project's cases as a file (the page's Export), or their version history. No --suite: the export reads none."""
     async def go():
+        fmt = export_format(file_format, out, history=history)
+        if background and not history and fmt not in BACKGROUND_CASE_FORMATS:
+            raise CLIError(PLAIN_WORKBOOK_TOO_LARGE, EXIT_VALIDATION)
         pid = await release_resolver.resolve_project(project, profile_name=profile_name)
         params = export_params(
             project_id=pid, statuses=statuses, test_types=test_types, priorities=priorities,
             search=search, owner=owner, automation=automation, requirement=requirement,
         )
-        return await client.download("/api/v1/test-management/cases/export/excel", params=params, profile_name=profile_name)
+        if not background:
+            path, query = export_request(fmt, params, history=history)
+            try:
+                return fmt, await client.download(path, params=query, profile_name=profile_name), None
+            except CLIError as error:
+                if _detail(error).get("code") != "export_too_large":
+                    raise
+                if history or fmt in BACKGROUND_CASE_FORMATS:      # else background_export refuses the plain workbook
+                    output.print_warning("The selection is too large for a direct export: exporting it in the background.")
+        written, job = await background_export(
+            fmt, params, out, history=history, timeout=timeout, profile_name=profile_name,
+        )
+        return fmt, written, job
 
     try:
-        data = asyncio.run(go())
+        fmt, data, job = asyncio.run(go())
     except Exception as e:
         _fail(e)
+    what = "test case history" if history else "test cases"
+    if job is not None:
+        output.print_success(f"Saved {data} bytes of {what} ({fmt}, {_rows(job)}) to {out}.")
+        return
     out.write_bytes(data)
     if not data:
         output.print_warning("The server answered an empty file: the project is not in your scope.")
-    output.print_success(f"Saved {len(data)} bytes of test cases to {out}.")
+    output.print_success(f"Saved {len(data)} bytes of {what} ({fmt}) to {out}.")

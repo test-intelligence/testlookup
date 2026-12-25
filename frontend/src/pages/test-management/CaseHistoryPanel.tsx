@@ -28,6 +28,8 @@ import {
   type ParameterChange,
   type StepChange,
 } from './caseHistoryModel'
+import DataExportMenu from './DataExportMenu'
+import { caseHistoryExportOptions, HISTORY_EXPORT_FAILED, HISTORY_EXPORT_LABEL, HISTORY_EXPORT_NOTE } from './dataExportModel'
 import { fmtDateTime } from './format'
 
 interface CaseHistoryPanelProps {
@@ -184,6 +186,18 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
 
   return (
     <div className="space-y-3" data-case-history="">
+      {/* TM-2 E2: the whole history as a file (the list below shows at most the newest 100 versions). */}
+      <div className="flex justify-end">
+        <DataExportMenu
+          name="case-history"
+          tone="link"
+          label={HISTORY_EXPORT_LABEL}
+          menuLabel={HISTORY_EXPORT_LABEL}
+          options={caseHistoryExportOptions(caseItem.id)}
+          note={HISTORY_EXPORT_NOTE}
+          failedText={HISTORY_EXPORT_FAILED}
+        />
+      </div>
       {ordered.map((v, index) => {
         const previous = ordered[index + 1]
         const changes = previous ? diffVersions(previous, v, diffOptions) : []

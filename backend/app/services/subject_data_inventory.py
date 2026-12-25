@@ -354,6 +354,7 @@ _D_RECORDS: tuple[Location, ...] = (
     _ref("report_share_links", "created_by_id", "Share links they created"),
     _ref("project_insights", "dismissed_by_id", "Insights they dismissed"),
     _ref("project_data_jobs", "requested_by_id", "Project exports and imports they ran"),
+    _ref("test_case_export_jobs", "requested_by_id", "Background test case exports they ran"),
     _ref("suite_membership_parity_runs", "requested_by_id", "Membership parity runs they requested"),
     _ref("suite_run_reviews", "reviewer_user_id", "Suite runs they reviewed"),
     _ref("test_execution_reviews", "reviewed_by_user_id", "Test executions they reviewed"),

@@ -52,6 +52,7 @@ from app.models.schemas import (
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.suite_review_service import copy_suite_owner
 from app.services.test_case_lifecycle_service import lifecycle_actions_for
+from app.services.test_management_audit_service import audit_event
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics
 from app.services import test_suite_service as svc
 from app.services.run_environment import resolve_environment
@@ -245,6 +246,15 @@ async def create_suite(
             owner_user_id=payload.owner_user_id,
         )
 
+    # TM-4 A3: a suite is part of the catalogue, so its creation is in the sealed trail.
+    await audit_event(
+        db, "test_suite", suite.id, suite.project_id, "created", current_user,
+        new_values={
+            "name": suite.name, "description": suite.description,
+            "tags": list(suite.tags) if suite.tags is not None else None,
+            "owner_user_id": str(payload.owner_user_id) if payload.owner_user_id else None,
+        },
+    )
     await db.commit()
     await db.refresh(suite)
     return TestSuiteResponse.model_validate({
@@ -316,6 +326,11 @@ async def update_suite(
             after={field: getattr(suite, field) for field in changed},
             context={"changed": ", ".join(changed)},
         )
+        await audit_event(
+            db, "test_suite", suite.id, suite.project_id, "updated", current_user,
+            old_values={field: before[field] for field in changed},
+            new_values={field: getattr(suite, field) for field in changed},
+        )
     await db.commit()
     if renamed:
         from app.services.cache_service import bump_analytics_epoch
@@ -337,7 +352,11 @@ async def delete_suite(
 ):
     suite = await svc.get_suite_or_404(db, suite_id)
     await _enforce_project_access(db, current_user, suite.project_id)
+    deleted = {"name": suite.name, "description": suite.description,
+               "tags": list(suite.tags) if suite.tags is not None else None}
+    project_id = suite.project_id
     await svc.delete_test_suite(db, suite)
+    await audit_event(db, "test_suite", suite_id, project_id, "deleted", current_user, old_values=deleted)
     await db.commit()
 
 
@@ -357,7 +376,13 @@ async def set_default(
     """
     suite = await svc.get_suite_or_404(db, suite_id)
     await _enforce_project_access(db, current_user, suite.project_id)
+    was_default = bool(suite.is_default)
     await svc.set_default_suite(db, suite)
+    if not was_default:
+        await audit_event(
+            db, "test_suite", suite.id, suite.project_id, "set_default", current_user,
+            old_values={"is_default": False}, new_values={"is_default": True, "name": suite.name},
+        )
     await db.commit()
     await db.refresh(suite)
     return TestSuiteResponse.model_validate({**suite.__dict__, "test_case_count": None})
@@ -615,6 +640,13 @@ async def _record_suite_move(db: AsyncSession, current_user, target, sources) ->
             "from_suites": ", ".join(from_suites),
             "tests": ", ".join(name for name, _ in sources[:5]),
         },
+    )
+    # TM-4 A3: one row per move request in the sealed trail too (a move that
+    # moved nothing returned above and records nothing).
+    await audit_event(
+        db, "suite_membership", target.id, target.project_id, "moved", current_user,
+        old_values={"suites": from_suites},
+        new_values={"suite": target.name, "count": len(sources), "tests": [name for name, _ in sources[:20]]},
     )
 
 
