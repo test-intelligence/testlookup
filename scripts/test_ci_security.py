@@ -1977,3 +1977,58 @@ def test_leads_branch_tells_the_tip_from_an_older_commit_and_refuses_to_guess(tm
         assert unreadable.returncode == 1 and unreadable.stdout.strip() == ""
     assert ask("abc123", url).returncode == 1
 
+
+
+# ── 2026-12-25 website backup on GitHub Pages ────────────────────────────────
+
+WEBSITE_BACKUP = WORKFLOWS / "website-backup.yml"
+
+
+def test_the_website_backup_deploys_only_a_verified_candidate_from_main() -> None:
+    """The workflow puts a public site on test-intelligence.github.io with a
+    token that reads a private repository. It stays safe only while it is
+    manual, runs from main, builds nothing, checks the candidate before the
+    upload, and keeps its write grants inside the deploy job."""
+    workflow = _workflow(WEBSITE_BACKUP)
+    triggers = workflow.get("on") or workflow.get(True)
+    # A push or pull_request trigger would run it for code nobody reviewed.
+    assert set(triggers) == {"workflow_dispatch"}
+    assert set(triggers["workflow_dispatch"]["inputs"]) == {"website_run_id", "site_sha"}
+    assert workflow["permissions"] == {"contents": "read"}
+
+    jobs = workflow["jobs"]
+    assert list(jobs) == ["verify", "deploy"]
+    verify, deploy = jobs["verify"], jobs["deploy"]
+    assert "permissions" not in verify
+    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+    assert deploy["needs"] == "verify"
+    assert deploy["environment"]["name"] == "github-pages"
+    assert "github.ref == 'refs/heads/main'" in verify["if"]
+    assert "||" not in verify["if"], "an `or` would let a run from another branch publish"
+
+    # Inputs and the token reach a script through env only, never by expansion.
+    for job in jobs.values():
+        for step in job["steps"]:
+            assert "${{" not in step.get("run", ""), step.get("name")
+    assert "secrets." not in str(deploy)
+    assert "secrets." not in str(verify["env"])
+    with_token = [s["name"] for s in verify["steps"] if "secrets." in str(s.get("env", ""))]
+    assert len(with_token) == 3, with_token
+
+    # Nothing is checked out or built: the candidate is published as packaged.
+    uses = [s["uses"].split("@")[0] for job in jobs.values() for s in job["steps"] if "uses" in s]
+    assert uses == ["actions/upload-pages-artifact", "actions/deploy-pages"]
+    scripts = "\n".join(_runs(verify))
+    for builder in ("npm ", "pip ", "curl ", "wget ", "git clone", "make "):
+        assert builder not in scripts, builder
+
+    # Every check comes before the upload, which is the last step.
+    assert [s.get("name") for s in verify["steps"]][-1] == "Upload the Pages artifact"
+    assert '.conclusion == "success"' in scripts and '.head_branch == "main"' in scripts
+    assert '.path == ".github/workflows/website-ci.yml"' in scripts
+    assert "sha256sum --check --strict" in scripts
+    assert ".archiveSha256 == $digest" in scripts and ".manifestSha256 == $digest" in scripts
+    # testlookup.app is the only indexable copy: the identity record and the
+    # manifest inside the archive must both say the candidate is not indexable.
+    assert scripts.count(".site.indexable == false") == 2
+    assert "Disallow: /" in scripts
