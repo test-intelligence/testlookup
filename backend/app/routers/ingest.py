@@ -3,7 +3,9 @@ Unified test data ingestion endpoint.
 
 Accepts either:
   1. JSON body (IngestPayload) — batch of test results from SDKs or scripts
-  2. Multipart file upload — JUnit XML, TestNG XML, or Allure JSON
+  2. Multipart file upload — a report in one of the supported formats
+     (JUnit XML, TestNG, Allure, pytest, Cucumber, Robot Framework, NUnit,
+     xUnit, TRX, Cypress or Playwright); the format is detected from the file
 
 Returns 202 Accepted with run_id. Processing is async via Celery.
 

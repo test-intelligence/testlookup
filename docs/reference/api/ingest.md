@@ -14,7 +14,7 @@ The batch is dispatched to a Celery worker which creates the TestRun,
 upserts test cases, runs post-ingestion tagging, and triggers the
 AI analysis pipeline.
 
-Source: [backend/app/routers/ingest.py:248](../../../backend/app/routers/ingest.py#L248).
+Source: [backend/app/routers/ingest.py:250](../../../backend/app/routers/ingest.py#L250).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -155,7 +155,7 @@ The Cypress and Playwright parsers are gated behind the ``cypress_ingest``
 and ``playwright_ingest`` feature flags respectively — 503 is returned if
 a disabled format is requested.
 
-Source: [backend/app/routers/ingest.py:509](../../../backend/app/routers/ingest.py#L509).
+Source: [backend/app/routers/ingest.py:511](../../../backend/app/routers/ingest.py#L511).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -303,7 +303,7 @@ upload does not remove the receipt. A scoped key needs
 ``project:read``/``project:admin``, ``project:write``, or a project-bound
 ``stream:write`` grant; this polling exception grants no other reads.
 
-Source: [backend/app/routers/ingest.py:799](../../../backend/app/routers/ingest.py#L799).
+Source: [backend/app/routers/ingest.py:801](../../../backend/app/routers/ingest.py#L801).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -390,7 +390,7 @@ Remove a terminal upload's temporary queued payload
 
 
 
-Source: [backend/app/routers/ingest.py:935](../../../backend/app/routers/ingest.py#L935).
+Source: [backend/app/routers/ingest.py:937](../../../backend/app/routers/ingest.py#L937).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 
@@ -483,7 +483,7 @@ Resume a retained upload using its original identity
 
 
 
-Source: [backend/app/routers/ingest.py:881](../../../backend/app/routers/ingest.py#L881).
+Source: [backend/app/routers/ingest.py:883](../../../backend/app/routers/ingest.py#L883).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
 

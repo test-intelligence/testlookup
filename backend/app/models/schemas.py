@@ -5383,7 +5383,8 @@ class ImportRowResult(BaseModel):
     reasons: List[str] = Field(default_factory=list)    # why invalid / duplicate (IMPORT_* sentences)
     warnings: List[str] = Field(default_factory=list)   # kept-as-written values, the ignored Status, a stripped "'"
     duplicate_of: Optional[ImportDuplicateOf] = None
-    case_id: Optional[uuid.UUID] = None        # outcome "created" only
+    case_id: Optional[uuid.UUID] = None        # "created"; with mode=upsert also the case a row's ID names
+    changed_fields: List[str] = Field(default_factory=list)   # mode=upsert: what an update changes, sorted
 
 
 class ImportSummary(BaseModel):
@@ -5392,6 +5393,10 @@ class ImportSummary(BaseModel):
     duplicate: int
     invalid: int
     created: int = 0                           # apply only
+    update: int = 0                            # mode=upsert. dry run: would be updated; apply: updates attempted
+    unchanged: int = 0                         # mode=upsert: the row equals the stored case (no new version)
+    conflict: int = 0                          # mode=upsert: the case changed after the export
+    updated: int = 0                           # mode=upsert, apply only
 
 
 class TestCaseImportResponse(BaseModel):
@@ -5399,6 +5404,7 @@ class TestCaseImportResponse(BaseModel):
     dry_run: bool
     file_name: str                             # <= 200, control characters dropped
     format: str                                # IMPORT_FORMATS: csv | xlsx
+    mode: str = "create"                       # IMPORT_MODES: create | upsert
     headers: ImportHeaderReport
     summary: ImportSummary
     rows: List[ImportRowResult]                # one per data row, file order (<= IMPORT_MAX_ROWS)

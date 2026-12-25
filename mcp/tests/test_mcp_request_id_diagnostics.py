@@ -271,7 +271,7 @@ def test_successful_public_health_fallback_does_not_mark_an_error(monkeypatch):
 
 @pytest.mark.parametrize("status, request_id", [(200, "success-response"), (403, "backend-refused"), (503, "backend-unavailable"), (500, "invalid\nrequest-id")])
 def test_real_sdk_normal_tool_preserves_safe_backend_diagnostic_on_the_wire(monkeypatch, status, request_id):
-    sdk = pytest.importorskip("mcp.server.mcpserver", reason="requires the locked MCP 2.3 SDK")
+    sdk = pytest.importorskip("mcp.server.mcpserver", reason="requires the locked MCP 2.4 SDK")
     import anyio
     from mcp.client import Client
     from tools import projects

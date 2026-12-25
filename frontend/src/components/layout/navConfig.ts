@@ -9,8 +9,9 @@
  *    links to the routes that already exist, so related pages read as one
  *    place without being merged.
  *
- * 11 items for a viewer or tester, 12 for a QA engineer (Releases), 13 for a
- * QA lead or admin (Admin). The
+ * With Ask AI shown: 11 items for a viewer or tester, 12 for a QA engineer
+ * (Releases), 13 for a QA lead or admin (Admin). Ask AI is conditional, so
+ * each count is one lower without it. The
  * routes that left the nav keep working: Documentation and Getting started
  * are in the Help menu, Search is the top bar, Upload is the primary button
  * on Runs, everything else is a section tab or under Admin.
