@@ -26,6 +26,7 @@ from app.models.postgres import SettingsAuditLog, TestCaseAuditLog, UserRole
 from app.routers import test_management_audit as audit_router
 from app.services import test_management_audit_export as export
 from app.services.canonical_json import canonical_json_bytes
+from app.services.download_audit import TEST_AUDIT_EXPORT_DOWNLOADED
 from app.services.test_management_query_service import audit_log_query
 
 NOW = datetime(2026, 11, 2, 10, 0, tzinfo=timezone.utc)
@@ -206,7 +207,7 @@ async def test_export_writes_the_manifest_and_records_the_download_before_answer
     # recorded outside the trail it exports, and committed
     (recorded,) = session.added
     assert isinstance(recorded, SettingsAuditLog) and not isinstance(recorded, TestCaseAuditLog)
-    assert recorded.action == export.AUDIT_EXPORT_DOWNLOADED and recorded.actor_id == user.id
+    assert recorded.action == TEST_AUDIT_EXPORT_DOWNLOADED and recorded.actor_id == user.id
     assert f"sha256={document['manifest']['sha256']}" in recorded.changed_fields
     assert session.events == ["add", "commit"]
     assert f"project_id = '{params['project_id']}'" in _sql(session.statements[-1])
