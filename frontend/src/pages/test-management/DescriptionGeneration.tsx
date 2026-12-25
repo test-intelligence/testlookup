@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
+import toast from 'react-hot-toast'
 import GenerationReviewPanel from '@/components/rag/GenerationReviewPanel'
 import { testManagementService as service } from '@/services/testManagementService'
 import type { ConfirmedRequirements, Extraction, RagGenerateResponse } from '@/types/rag-generation'
@@ -17,6 +18,12 @@ export default function DescriptionGeneration({ projectId, onClose }: Props) {
   const [attempt, setAttempt] = useState(0)
   const pending = review?.items.some(r => r.blocking_ambiguity && !r.answer?.trim())
   const busy = sending || !!job
+  const mounted = useRef(false)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   useEffect(() => {
     if (!job) return
@@ -68,6 +75,15 @@ export default function DescriptionGeneration({ projectId, onClose }: Props) {
         ? await service.aiRequirementsAsync(input)
         : await service.aiGenerateAsync({ ...input, persist: true, ...(review ? { confirmed: review } : {}) })
       if (!queued.task_id) throw new Error()
+      if (kind === 'generate' && !review) {
+        toast.success(
+          'Test cases are being generated in the background and will be saved as drafts — refresh the list in a moment.',
+          { duration: 7000 },
+        )
+        // A late response must not dismiss another form opened in this slot.
+        if (mounted.current) onClose()
+        return
+      }
       setJob({ id: queued.task_id, kind })
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status
