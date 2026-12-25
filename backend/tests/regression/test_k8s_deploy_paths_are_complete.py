@@ -117,7 +117,8 @@ def test_the_example_values_left_in_an_overlay_are_listed(tmp_path: Path) -> Non
     )
     assert done.returncode == 0, done.stderr
     assert "REGION-docker.pkg.dev/PROJECT/testlookup/backend:" in done.stderr
-    assert "testlookup.example.com" in done.stderr
+    listed = {line.strip() for line in done.stderr.splitlines()}  # one value per line
+    assert {"testlookup.example.com"} <= listed
 
 
 def test_nothing_is_written_before_the_placeholder_check_and_every_rollout_is_awaited() -> None:
