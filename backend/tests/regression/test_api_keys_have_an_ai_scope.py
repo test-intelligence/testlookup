@@ -79,6 +79,7 @@ def test_the_scope_is_in_the_server_vocabulary():
         (rag_generation.rag_generate, deps.AI_GENERATE),
         (test_management_ai.ai_generate_cases, deps.AI_GENERATE),
         (test_management_ai.ai_generate_cases_async, deps.AI_GENERATE),
+        (test_management_ai.ai_requirements_async, deps.AI_GENERATE),
         (test_management_ai.ai_review_case, deps.AI_GENERATE),
         (test_management_ai.ai_coverage_analysis, deps.AI_GENERATE),
         (test_management_plans.ai_create_plan, deps.AI_GENERATE),
