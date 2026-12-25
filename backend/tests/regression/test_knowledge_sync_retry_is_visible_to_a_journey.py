@@ -18,15 +18,20 @@ connectors through each way a sync can fail, and pins for each one:
 * a retry that is not coming (queue, offline mode, archived source) ends the
   source as ``failed``;
 * the one word the release harness reports for the reason
-  (``e2e-runner/source_sync.py``).
+  (``e2e-runner/source_sync.py``);
+* which service a failed store or index step was talking to. TL-TCM-004 was
+  later flaky with "connection not opened", and nothing said to what.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import socket
+import threading
 import uuid
 from contextlib import ExitStack
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -390,6 +395,91 @@ def test_a_failure_after_the_fetch_is_retried_too(worker, harness):
     assert worker.read() == {"sync_status": "syncing", "sync_error": "store unreachable"}
     assert worker.countdowns == [30]
     assert harness.category(worker.source.sync_error) == "connection_not_opened"
+
+
+class _ChromaThatGoesAway(BaseHTTPRequestHandler):
+    """Answers what ChromaDB's client asks while it is being built, and nothing after that."""
+
+    def do_GET(self):
+        identity = {"user_id": "u", "tenant": "default_tenant", "databases": ["default_database"]}
+        found = {"id": str(uuid.uuid4()), "name": "default", "tenant": "default_tenant"}
+        body = json.dumps(identity if self.path.endswith("/auth/identity") else found).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+def _chroma_configured_at(host, port):
+    return patch(
+        "app.services.storage_config_service.get_effective_storage_config",
+        AsyncMock(return_value={"chroma_host": host, "chroma_port": port}),
+    )
+
+
+def test_a_chromadb_that_refuses_the_connection_is_named(worker, harness):
+    """The real client, connected once, then refused: its own text names nobody."""
+    pytest.importorskip("chromadb")  # optional on a developer's machine; CI installs it
+    from app.db.chroma import get_chroma_client
+
+    server = HTTPServer(("127.0.0.1", 0), _ChromaThatGoesAway)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+    try:
+        client = get_chroma_client(host, port)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    async def index(*_args):
+        client.get_or_create_collection("knowledge_chunks", embedding_function=None)
+
+    worker.answers = [200]
+    worker.index.side_effect = index
+    with _chroma_configured_at(host, port):
+        assert worker.attempt() == "retry"
+
+    assert worker.source.sync_status == "syncing"
+    assert worker.source.sync_error.startswith("ChromaDB: [")
+    assert "refused" in worker.source.sync_error
+    assert harness.category(worker.source.sync_error) == "index_connection_refused"
+
+
+def _refused(url, *, sent=True):
+    return httpx.ConnectError(
+        "[Errno 111] Connection refused", request=httpx.Request("POST", url) if sent else None,
+    )
+
+
+def _of_library(module, text):
+    return type("LibraryError", (Exception,), {"__module__": module})(text)
+
+
+@pytest.mark.parametrize(("error", "sync_error", "word"), [
+    (_refused("http://CHROMA:8000/api/v2/tenants"),
+     "ChromaDB: [Errno 111] Connection refused", "index_connection_refused"),
+    # Not ChromaDB's address, or no address at all: unnamed, never guessed at.
+    (_refused("http://chroma:9000/x"), "[Errno 111] Connection refused", "connection_not_opened"),
+    (_refused("http://other.example.test:8000/x"), "[Errno 111] Connection refused", "connection_not_opened"),
+    (_refused("", sent=False), "[Errno 111] Connection refused", "connection_not_opened"),
+    (_of_library("chromadb.errors", "Collection [x] does not exist"),
+     "ChromaDB: Collection [x] does not exist", "index"),
+    (_of_library("openai", "Connection error."), "Embedding model: Connection error.", "embedding"),
+    (_of_library("ollama._types", "model not found"), "Embedding model: model not found", "embedding"),
+    (_of_library("botocore.exceptions", "An error occurred (AccessDenied)"),
+     "Document storage: An error occurred (AccessDenied)", "storage"),
+])
+def test_a_failed_store_or_index_step_names_its_service(worker, harness, error, sync_error, word):
+    worker.answers = [200]
+    worker.index.side_effect = error
+    with _chroma_configured_at("chroma", 8000):
+        assert worker.attempt() == "retry"
+
+    assert worker.read() == {"sync_status": "syncing", "sync_error": sync_error}
+    assert harness.category(sync_error) == word
 
 
 def test_a_retry_the_queue_did_not_take_leaves_the_source_failed(worker, harness):
