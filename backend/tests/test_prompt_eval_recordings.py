@@ -330,11 +330,42 @@ async def test_editing_what_the_score_depends_on_after_recording_fails_check(tmp
     assert rec.main(["--check"]) == 1
 
 
-def test_the_shipped_recordings_carry_no_digest_to_recompute():
-    """R-B45-R2-3 changed what the digest covers. Every shipped entry is
-    unmeasured (no outputs, no provenance), so there is nothing to re-record;
-    the first real recording will carry the new digest. If this fails, a
-    measured entry has landed: re-record it rather than recompute by hand."""
+def test_the_shipped_recordings_only_have_provenance_for_measured_outputs():
+    """The first measured prompt must carry a real digest covering the whole set."""
     for prompt_id, entry in rec.load_recordings()["prompts"].items():
-        assert entry.get("measured") is not True, prompt_id
-        assert "provenance" not in entry, prompt_id
+        if entry.get("measured"):
+            assert rec._provenance_problem(prompt_id, entry) is None
+            assert rec._keyed_recordings_problem(prompt_id, entry) is None
+            assert rec.score_entry(entry) >= entry["min_score"]
+        else:
+            assert prompt_id in rec.GRANDFATHERED_UNMEASURED
+            assert "provenance" not in entry
+            assert not entry.get("recordings")
+            assert all(not case.get("output") for case in entry["cases"])
+
+
+@pytest.mark.parametrize("change", ["missing", "provider", "timestamp"])
+def test_current_evidence_requires_matching_keyed_provenance(tmp_path, change):
+    data = rec.load_recordings()
+    entry = data["prompts"]["test_case_requirements"]
+    if change == "missing":
+        entry["recordings"] = {}
+    elif change == "provider":
+        entry["provenance"]["provider"] = "other"
+    else:
+        entry["provenance"]["recorded_at"] = "2000-01-01T00:00:00Z"
+    path = tmp_path / "recordings.json"
+    path.write_text(json.dumps(data))
+    problems, _ = rec.check_recordings(path)
+    assert any("no matching keyed recording" in p for p in problems)
+
+
+def test_provider_error_does_not_disclose_credentials(monkeypatch, capsys):
+    async def fail(*args):
+        raise ValueError("Sensitive fake credential")
+
+    monkeypatch.setattr(rec, "_record_with_llm", fail)
+    assert rec.main(["--record", "test_case_requirements"]) == 1
+    result = capsys.readouterr()
+    assert "Sensitive" not in result.out + result.err
+    assert "ValueError" in result.out

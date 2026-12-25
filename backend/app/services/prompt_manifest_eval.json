@@ -1,8 +1,8 @@
 {
-  "attested_at": "2026-12-25T04:22:38.745806+00:00",
-  "change_id": "requirements-first",
+  "attested_at": "2026-12-25T05:18:53.660173+00:00",
+  "change_id": "pr-835-requirements-first-review",
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "3f3710a981226fa6fe3473d6f57830dd5e820008d25d807e643c95ca903db9b6",
+  "eval_manifest_checksum": "f1a926c7c4bdc6aae40cfcda5dcfcec316d229d13dcee04ec2a2a6b085d64ca3",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -93,9 +93,20 @@
       "task_type": "release_decision"
     }
   ],
-  "manifest_digest": "a376dbc54978ef4f6156b844b0255ad3095b6aeb61858628a0752eede9ce3ad1",
-  "mode": "offline_golden",
-  "notes": "",
+  "manifest_digest": "01a362a2ecce887a787603f922085fbb5293de0b88bef21b25613e82bc9613f1",
+  "mode": "source_review",
+  "notes": "Owner-approved source review for PR #835. The automated offline verdict remains insufficient_samples, archived under the referenced checksum. Classification, root cause and release decision passed. Duplicate detection and the five unchanged legacy prompts remain insufficient. No database baseline comparison was made. The requirements prompt was evaluated on 15 synthetic inputs with the pinned OpenAI model. The separate draft generation checks used the updated test_case_generate prompt.",
+  "offline_review": {
+    "eval_manifest_checksum": "8360077ec1dcd54d6a6f58f359abd95d2ba7c8b30dd50769677aeca523d6d7bb",
+    "unmeasured_prompts": [
+      "anomaly_narrative",
+      "fast_classifier_system",
+      "investigator_synthesis_narrative",
+      "regression_watchman_classify",
+      "release_risk_reasoning"
+    ],
+    "verdict": "insufficient_samples"
+  },
   "prompt_versions": {
     "anomaly_narrative": "v1:0298a3b5009f",
     "chat_compression": "v1:68e08a32dff5",
@@ -125,12 +136,26 @@
     "test_case_coverage": "v1:16988c2ae516",
     "test_case_generate": "v2:73cbd145ff95",
     "test_case_plan_optimizer": "v1:97d09e4d78eb",
-    "test_case_requirements": "v1:bb7ac3d6884b",
+    "test_case_requirements": "v2:ee09fef522b5",
     "test_case_review": "v1:43f1dfbc6c86",
     "test_case_strategy": "v1:2070533050ae"
   },
+  "requirements_evaluation": {
+    "clear": 3,
+    "content_hash": "ee09fef522b5",
+    "contradiction": 3,
+    "exact_quotes": 33,
+    "injection": 3,
+    "model": "gpt-5.4-mini-2026-03-17",
+    "outputs_sha256": "511abd85b1b83a8ea70e515aa8c82fd91020e571dd4d6676c41ed13c056a17fd",
+    "passed": true,
+    "provider": "openai",
+    "recorded_at": "2026-12-25T05:17:04.415166+00:00",
+    "requirements": 33,
+    "valid": 15
+  },
   "schema_version": 1,
-  "verdict": "fail",
+  "verdict": "pass",
   "watched_sources": {
     "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
     "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",

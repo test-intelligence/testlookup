@@ -59,6 +59,7 @@ from typing import Any, Awaitable, Callable, Optional
 from app.services.eval_verdict import EvalVerdict
 from app.services.agent_eval_harness import prose_contract_text
 from app.services.prompt_registry import get_prompt
+from app.services.requirements_eval import EvaluationConfigurationError
 
 RECORDINGS_PATH = Path(__file__).resolve().parent / "prompt_eval_recordings.json"
 
@@ -246,13 +247,22 @@ def _keyed_recordings_problem(prompt_id: str, entry: dict) -> Optional[str]:
     recordings = entry.get("recordings")
     if not isinstance(recordings, dict):
         return f"{prompt_id}: recordings must be keyed by content_hash then provider/model@tier"
+    active_found = False
     for content_hash, by_model in recordings.items():
         if not isinstance(by_model, dict):
             return f"{prompt_id}: recordings[{content_hash!r}] is not a model map"
         for model_ref, recording in by_model.items():
             if not isinstance(recording, dict) or "/" not in model_ref or "@" not in model_ref:
                 return f"{prompt_id}: invalid recording key {content_hash!r}, {model_ref!r}"
-            provenance = recording.get("provenance") or {}
+            provenance = recording.get("provenance")
+            if not isinstance(provenance, dict):
+                return f"{prompt_id}: missing recording provenance"
+            if (
+                content_hash == entry["content_hash"]
+                and recording.get("cases") == entry["cases"]
+                and {k: v for k, v in provenance.items() if k != "tier"} == entry["provenance"]
+            ):
+                active_found = True
             expected_ref = (
                 f"{provenance.get('provider', '')}/{provenance.get('model', '')}"
                 f"@{provenance.get('tier', '')}"
@@ -275,6 +285,8 @@ def _keyed_recordings_problem(prompt_id: str, entry: dict) -> Optional[str]:
                     f"{prompt_id}: keyed recording {model_ref} score {score:.2f} "
                     f"< min_score {minimum:.2f}"
                 )
+    if not active_found:
+        return f"{prompt_id}: current outputs and provenance have no matching keyed recording"
     return None
 
 
@@ -335,17 +347,17 @@ def check_recordings(path: Optional[Path] = None) -> tuple[list[str], list[str]]
                 f"python -m app.services.prompt_eval_recordings --record {prompt_id}"
             )
             continue
-        keyed_problem = _keyed_recordings_problem(prompt_id, entry)
-        if keyed_problem:
-            problems.append(keyed_problem)
-            continue
         cases = entry.get("cases") or []
-        if not cases or any(not isinstance(c.get("output"), str) for c in cases):
+        if not cases or any(not isinstance(c, dict) or not isinstance(c.get("output"), str) for c in cases):
             problems.append(f"{prompt_id}: marked measured but a case has no recorded output")
             continue
         provenance_problem = _provenance_problem(prompt_id, entry)
         if provenance_problem:
             problems.append(provenance_problem)
+            continue
+        keyed_problem = _keyed_recordings_problem(prompt_id, entry)
+        if keyed_problem:
+            problems.append(keyed_problem)
             continue
         score = score_entry(entry)
         minimum = float(entry.get("min_score", 1.0))
@@ -393,6 +405,10 @@ async def record(
     and the provenance :func:`check_recordings` requires."""
     data = load_recordings(path)
     entry = dict(data["prompts"][prompt_id])
+    if prompt_id == "test_case_requirements":
+        from app.services.requirements_eval import approved_inputs
+        if not approved_inputs(entry.get("cases") or []):
+            raise EvaluationConfigurationError("Expected the 15 approved requirements evaluation inputs.")
     cases = []
     for case in entry["cases"]:
         response = await invoke(render_messages(prompt_id, case["input"]))
@@ -469,9 +485,15 @@ def main(argv: Optional[list[str]] = None) -> int:
             return 2
         try:
             entry = asyncio.run(_record_with_llm(args.record, args.model, args.tier))
-        except ValueError as exc:
+        except EvaluationConfigurationError as exc:
             _echo(str(exc))
             return 2
+        except Exception as exc:
+            # SDK connection and authentication errors can include key fragments.
+            status = getattr(exc, "status_code", None)
+            http_status = f" (HTTP {status})" if isinstance(status, int) else ""
+            _echo(f"Recording failed: {type(exc).__name__}{http_status}. Check provider access and configuration.")
+            return 1
         if args.record == "test_case_requirements":
             from app.services.requirements_eval import metrics
             _echo(json.dumps(metrics(entry["cases"])))

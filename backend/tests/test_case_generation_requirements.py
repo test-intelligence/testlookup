@@ -309,3 +309,67 @@ def test_task_failure_messages_are_allowlisted(monkeypatch):
     assert svc.get_ai_task_status("job")["error"] == cases.INVALID
     result.info = cases.AICasesNotBuilt("sensitive provider message")
     assert svc.get_ai_task_status("job")["error"] is None
+
+
+@pytest.mark.parametrize("change", ["duplicate", "text", "missing", "field", "malformed"])
+async def test_unapproved_inputs_never_reach_a_provider(tmp_path, change):
+    import json
+    from app.services import prompt_eval_recordings as rec
+    from app.services.requirements_eval import EvaluationConfigurationError, metrics
+
+    data = rec.load_recordings()
+    rows = data["prompts"]["test_case_requirements"]["cases"]
+    if change == "duplicate":
+        rows[-1] = rows[-2]
+    elif change == "text":
+        rows[-1]["input"]["description"] += " private"
+    elif change == "missing":
+        rows.pop()
+    elif change == "field":
+        rows[-1]["input"]["extra"] = "private"
+    else:
+        rows[-1] = None
+    path = tmp_path / "recordings.json"
+    path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    assert not metrics(rows)["passed"]
+    invoke = AsyncMock()
+    with pytest.raises(EvaluationConfigurationError, match="15 approved"):
+        await rec.record("test_case_requirements", invoke=invoke, path=path)
+    invoke.assert_not_awaited()
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("variable", ["OPENAI_BASE_URL", "OPENAI_API_BASE"])
+def test_live_evaluation_only_uses_the_official_endpoint(monkeypatch, variable):
+    from app.core.config import settings
+    from app.services.requirements_eval import EvaluationConfigurationError, require_openai
+
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "dummy")
+    monkeypatch.setenv(variable, "https://unapproved.invalid/v1")
+    with pytest.raises(EvaluationConfigurationError, match="endpoint"):
+        require_openai("sample")
+
+
+@pytest.mark.parametrize("pattern", [r"^sample-5\.4$", r"^sample\-5\.4$"])
+def test_verified_price_accepts_literal_and_escaped_hyphens(monkeypatch, pattern):
+    import json
+    from app.core.config import settings
+    from app.services import llm_pricing as pricing
+    from app.services.requirements_eval import require_openai
+
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "dummy")
+    monkeypatch.setattr(
+        settings,
+        "LLM_PRICE_OVERRIDES",
+        json.dumps({"openai:" + pattern: dict(input_per_mtok=1, output_per_mtok=2)}),
+    )
+    pricing.reset_price_cache()
+    try:
+        assert require_openai("sample-5.4") == "sample-5.4"
+        with pytest.raises(ValueError):
+            require_openai("sample-5x4")
+    finally:
+        pricing.reset_price_cache()

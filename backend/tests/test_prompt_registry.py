@@ -599,4 +599,9 @@ def test_case_generation_preserves_draft_contract_and_links_requirements():
     assert prompt.content_hash == "73cbd145ff95"
     for field in ("test_cases", "steps", "verification", "requirement_refs"):
         assert field in prompt.text
-    assert pr.get_prompt("test_case_requirements").content_hash == "bb7ac3d6884b"
+    requirements = pr.get_prompt("test_case_requirements")
+    assert requirements.version == 2
+    assert requirements.content_hash != "bb7ac3d6884b"  # v1
+    assert requirements.content_hash == "ee09fef522b5"
+    for field in ("ears", "source", "ambiguity", "blocking_ambiguity", "open_questions"):
+        assert field in requirements.text

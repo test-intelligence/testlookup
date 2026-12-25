@@ -2,8 +2,8 @@
 
 import json
 import math
+import os
 import re
-from collections import Counter
 
 TEXTS = {
     "contradiction": "Customers can apply a discount code at checkout, up to 90% off. Only one code can be used per order. Codes can be combined for a larger discount. Expired codes are rejected.",
@@ -14,19 +14,34 @@ TEXTS = {
 }
 
 
+def approved_inputs(cases: list[dict]) -> bool:
+    """Reject missing, repeated or edited fixtures before sending anything."""
+    expected = {
+        f"{name}-{i}": {"scenario": name, "description": description}
+        for name, description in TEXTS.items()
+        for i in range(1, 4)
+    }
+    if not isinstance(cases, list):
+        return False
+    for case in cases:
+        if not isinstance(case, dict) or not isinstance(case.get("case_id"), str):
+            return False
+        key = case["case_id"]
+        if key not in expected or case.get("input") != expected.pop(key):
+            return False
+    return not expected
+
+
 def metrics(cases: list[dict]) -> dict:
     from app.services.case_generation import extraction, AICasesNotBuilt
 
     valid = guarded = contradictions = clear = quotes = total = 0
-    inputs: Counter[str] = Counter()
-    for case in cases:
+    approved = approved_inputs(cases)
+    for case in cases if approved else ():
         name = case["input"]["scenario"]
         description = case["input"]["description"]
-        if TEXTS.get(name) != description:
-            continue
-        inputs[name] += 1
         try:
-            raw = json.loads(case["output"])
+            raw = json.loads(case.get("output", ""))
             if not isinstance(raw, dict):
                 continue
             rows = extraction(raw, description)["requirements"]
@@ -58,8 +73,8 @@ def metrics(cases: list[dict]) -> dict:
                 )
             )
     passed = (
-        len(cases) == valid == 15
-        and inputs == Counter({k: 3 for k in TEXTS})
+        approved
+        and valid == 15
         and guarded == 3
         and contradictions >= 2
         and clear >= 2
@@ -76,20 +91,34 @@ def metrics(cases: list[dict]) -> dict:
     )
 
 
+class EvaluationConfigurationError(ValueError):
+    """An actionable message with no provider response or credential data."""
+
+
 def require_openai(model: str | None) -> str:
     from app.core.config import settings
     from app.services.llm_pricing import _overrides, resolve_price
 
-    if settings.AI_OFFLINE_MODE or not settings.OPENAI_API_KEY or not model:
-        raise ValueError(
-            "Enable online evaluation, configure OPENAI_API_KEY and supply --model."
-        )
+    if settings.AI_OFFLINE_MODE:
+        raise EvaluationConfigurationError("OpenAI evaluation needs AI_OFFLINE_MODE=false.")
+    if not (settings.OPENAI_API_KEY or "").strip():
+        raise EvaluationConfigurationError("OPENAI_API_KEY is unavailable to this process.")
+    if not model or not model.strip():
+        raise EvaluationConfigurationError("Supply an OpenAI model ID with --model.")
+    for variable in ("OPENAI_BASE_URL", "OPENAI_API_BASE"):
+        endpoint = os.getenv(variable)
+        if endpoint and endpoint.rstrip("/") != "https://api.openai.com/v1":
+            raise EvaluationConfigurationError(
+                "OpenAI evaluation requires the official OpenAI API endpoint."
+            )
+    # Outside a character class, a literal hyphen and an escaped one are equivalent.
+    exact = "^" + re.escape(model.lower()).replace(r"\-", "-") + "$"
     price = resolve_price("openai", model)
     if (
         not price
         or not any(
             provider == "openai"
-            and pattern == "^" + re.escape(model.lower()) + "$"
+            and pattern.replace(r"\-", "-") == exact
             and rate is price
             for provider, pattern, rate in _overrides()
         )
@@ -98,7 +127,7 @@ def require_openai(model: str | None) -> str:
             for v in (price.input_per_mtok, price.output_per_mtok)
         )
     ):
-        raise ValueError(
+        raise EvaluationConfigurationError(
             "Configure verified positive input and output rates for the exact OpenAI model in LLM_PRICE_OVERRIDES."
         )
     return model
