@@ -128,7 +128,7 @@ To fail the build only on real (non-quarantined) failures after uploading, see [
 
 ## 4. Live-streaming SDKs
 
-For test-by-test streaming while the suite is still running, so the run shows up on **Runs → Live** as it happens. SDKs live under `client/` in the repository: **Python** (a pytest plugin and a `LiveStream` reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters) and **Go**.
+For test-by-test streaming while the suite is still running, so the run shows up on **Runs → Live** as it happens. SDKs live under `client/` in the repository: **Python** (a pytest plugin, a Robot Framework listener and a `LiveStream` reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go**.
 
 Every SDK follows the same lifecycle: it opens a live session, streams each test's result in batches while the tests run, and finalises the run when they finish. The session-based reporters (the pytest plugin, Java, JavaScript, Go) do that by closing the session; Python's `LiveStream`, which has no explicit session, sends a `run_complete` event. Either one finalises the run the same way. Sessions carry a heartbeat, so a run whose runner dies mid-flight is detected and recovered instead of staying "in progress" forever. While a live run is in progress, the Runs and report pages read from the live buffer, so their counts match what **Live** shows.
 
@@ -254,8 +254,8 @@ A test that starts failing without a code change often failed because something 
 
 **What each path carries**:
 
-- **Python SDK 1.2.0** (the pytest plugin, the Robot listener, `TestLookupReporter`, `LiveStream`): sends it with the live session (`POST /api/v1/stream/sessions`, `run_context`) or, for `LiveStream`, in the `meta` it posts to `POST /api/v1/stream/ingest` (`meta.run_context`).
-- **CLI 0.2.0** (`testlookup upload file` / `upload dir`): sends it as the `run_context` form field of `POST /api/v1/ingest/file` (JSON text).
+- **Python SDK 1.2.0 or later** (the pytest plugin, the Robot listener, `TestLookupReporter`, `LiveStream`): sends it with the live session (`POST /api/v1/stream/sessions`, `run_context`) or, for `LiveStream`, in the `meta` it posts to `POST /api/v1/stream/ingest` (`meta.run_context`).
+- **CLI 0.2.0 or later** (`testlookup upload file` / `upload dir`): sends it as the `run_context` form field of `POST /api/v1/ingest/file` (JSON text).
 - **REST**: `run_context` on `POST /api/v1/ingest`, `POST /api/v1/stream/sessions` and `meta.run_context` on `POST /api/v1/stream/ingest`; the `run_context` form field on `POST /api/v1/ingest/file`. The object is `{"v": 1, "runtime": {...}, "dependency_fingerprints": {...}, "image_digests": {...}, "env": {...}}`, at most 8,192 bytes.
 - **Not carried**: an upload from the dashboard (a person uploading a file has no lockfile to hash), the S3 / MinIO drop folder, and the report file itself (no report format has such a field). The JavaScript, Java and Go SDKs send no context yet. A run without a context reads **Not recorded by this reporter** on its Changes tab, never "no drift".
 

@@ -79,7 +79,7 @@ For a whole report as a PDF or Excel file, see [Reports and exports](/docs/repor
 
 | Page | Charts |
 |---|---|
-| **Overview** | Pass rate trend, status breakdown, top failing tests, failure categories |
+| **Home** | Pass rate trend, status breakdown, top failing tests, failure categories |
 | **Trends** | Pass rate by suite (with a small line per suite in Suite pass rates), Compare, execution time (wall clock vs test time, by suite, regressions, the 20 slowest tests, the duration distribution), test duration (p50 / p95), and the suite-by-day heatmap; notes on the pass rate trend |
 | **Coverage** | The test coverage map, heatmaps of suite pass rate by environment or by release, and the coverage history (**History** tab) |
 | **Failures** | Failures grouped by error message, systemic flake clusters, the drill-down, and the duration-versus-failure-rate scatter |
@@ -144,7 +144,7 @@ A suite's own page shows **Suite execution time** under **Charts**: its wall clo
 
 **Trends → Explorer** (`/explore`) draws one metric as small multiples: one panel per suite, release, branch, environment, status, failure category or ingestion source, up to 12. **Customise** gives the grid a title and sets the lines per panel (3, 5 or 7, the rest as **Other**). See [Dashboards and metrics](/docs/dashboards#explorer) for its options.
 
-**Views** saves the current filters on Overview, Trends, Coverage, Failures, Defects, the Summary report and the Explorer:
+**Views** saves the current filters on Home, Trends, Coverage, Failures, Defects, the Summary report and the Explorer:
 
 - A view keeps the top-bar release, the window, the page's suite filter, and page settings such as the Summary mode.
 - A view also keeps every chart you customised on its page — on Trends, "Pass rate by suite" and Compare (its metric, its **Compare by**, and the suites and releases you chose); on the Explorer, its title and lines per panel. Only charts that differ from their default are saved, so a teammate who opens the view sees the same charts; a chart that is still at its default is not stored at all. A saved chart setting this version no longer offers falls back to the default, and the page says so once. An unsaved customisation stays in this browser only.

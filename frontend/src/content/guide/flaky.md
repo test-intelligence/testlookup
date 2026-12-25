@@ -87,7 +87,7 @@ With the flag on, quarantine is a reviewed, audited holding state:
 1. **Propose.** A QA lead clicks **Propose quarantine** on a **Detected** test (or **Mute** on the Failures page) and gives a reason in the form that opens under the row. The detector also proposes tests whose verdict is flaky; a test that fails consistently with the same error is a regression and is never proposed.
 2. **Decide.** On **Proposed** (or **Inbox → Approvals**), a QA lead clicks **Approve** or **Reject**, then confirms. A proposal nobody decides **expires after 7 days**.
 3. **Quarantined.** An approved test is quarantined for the policy's SLA, **14 days** by default; its row shows when that is due (`SLA due 23 Oct`). It still runs and still records results; it is only left out of the release gate's failure signal and out of CI gating with `testlookup ci-verdict`. A row shows **stale** once it has been quarantined beyond its SLA, and **Ready to promote** once it has passed consistently again.
-4. **Release.** When the fix lands, **Release** (or **Promote out**, when it is ready to promote) and confirm. The test counts again.
+4. **Release.** When the fix lands, **Release** (or **Promote out**, when it is ready to promote) and confirm. The test counts again. If nobody releases it, a nightly recheck runs one day before its quarantine window ends: with at least 10 results since the quarantine started and under 10% of them failed or broken, the test is released automatically; with fewer than 10 results the quarantine is extended by 7 days; otherwise it is quarantined again for a new window.
 
 Proposing, approving, rejecting and releasing need `QA_LEAD` or higher; everyone else sees the tables without the decision buttons. **File Jira** on a proposed or quarantined test (`QA_ENGINEER` or higher) opens, under its row, the Jira form described under [Promoting to a defect](/docs/failure-analysis#promoting-to-a-defect). Every transition is recorded in the audit log.
 
@@ -100,7 +100,7 @@ The **Policy** tab holds the project's quarantine policy. Until someone saves on
 | **SLA (days a test may stay quarantined)** | 1-365 days; past it the row is **stale** |
 | **File an internal defect when a quarantine is approved** | An internal TestLookup defect; no Jira issue is created |
 | **Release automatically after N consecutive passes** | Off: the row is only flagged **Ready to promote** after N passes |
-| **Detection threshold** and **minimum runs** | The flip rate (in %) and the number of runs at which the detector proposes a test |
+| **Detection threshold** and **minimum runs** | The failure rate (in %: failed or broken results out of the test's recent results; the field is labelled flip rate) and the number of runs at which the detector proposes a test |
 | **Warn when more than N tests are quarantined** | `0` means no limit. Past it the **Quarantined** tab says `12 tests are quarantined; this project's policy warns past 8.` It warns; it never blocks an approval |
 
 A QA lead or administrator edits it and clicks **Save**; each change is recorded in the activity feed (`Quarantine policy changed: SLA days, auto-release`). Everyone else sees the card read-only. A new SLA applies to tests quarantined after the change; a quarantine already running keeps its due date.

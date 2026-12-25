@@ -8,7 +8,7 @@ Three programmatic surfaces wrap the same REST API the dashboard uses. Pick by c
 | [Reporter SDKs](#the-sdks) | Test frameworks streaming results live (Python, Java, JS/TS, Go) | [client/README.md](../client/README.md) and the per-SDK READMEs below |
 | [MCP server](#the-mcp-server) | AI assistants and agents (Claude Desktop, Claude Code, Cursor, agent frameworks) | [mcp/README.md](../mcp/README.md) |
 
-None of them is published to a package registry. A TestLookup deployment serves the CLI as a wheel (see [The CLI](#the-cli)); everything else installs from a clone of the repository (`https://github.com/test-intelligence/testlookup`).
+None of them is published to a package registry. A TestLookup deployment serves the CLI as a wheel (see [The CLI](#the-cli)) and the SDKs as downloads (`GET /api/v1/sdk/python`, `/java`, `/js` and `/go`, also behind the download button on **Runs → Live**); the MCP server installs from a clone of the repository (`https://github.com/test-intelligence/testlookup`), and so can everything else.
 
 They do not authenticate the same way:
 
@@ -67,11 +67,11 @@ Compliance packs: `testlookup compliance-pack verify pack.zip --public-key testl
 
 The CLI has its own configuration and does not read `testlookup.properties` or `testlookup.yaml`. It keeps saved profiles in `profiles.json` in the per-user config directory. When the selected profile (`--profile`, else `TESTLOOKUP_PROFILE`, else the profile `auth login` made active, else `default`) is not saved there, it falls back to `TESTLOOKUP_URL` (default `http://localhost:8000`) and `TESTLOOKUP_API_KEY`. A saved profile wins over those variables; when they are set and a saved profile is used anyway, the CLI prints one warning on stderr naming them (`Using saved profile 'default'; TESTLOOKUP_API_KEY is set and ignored.`). On a reused CI runner, set `TESTLOOKUP_PROFILE` to a name that is not saved (for example `env`) so the variables are used. The full reference, including exit codes, CI-context detection and the analytics flags, is [cli/README.md](../cli/README.md).
 
-The bread-and-butter CI pattern is in [Getting results in](getting-results-in.md#3-cli). For blocking a deploy on the release-gate decision (GO / NO_GO), see [Release gates](release-gates.md#gating-a-ci-pipeline); for letting known-flaky failures through, [`ci-verdict`](flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict).
+The bread-and-butter CI pattern is in [Getting results in](getting-results-in.md#3-cli). For blocking a deploy on the release-gate decision (GO / NO_GO), see [Release gates](release-gates.md#gating-a-ci-pipeline); for letting quarantined failures through, [`ci-verdict`](flaky-tests.md#gating-ci-on-real-failures-only-testlookup-ci-verdict).
 
 ## The SDKs
 
-The `client/` directory has reporters for **Python** (a pytest plugin, `LiveStream` and `TestLookupReporter`), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters) and **Go** (a reporter with a helper for Go's `testing` package). They stream results to the live-stream API, so a run appears on **Runs → Live** (`/live`) while it is still executing.
+The `client/` directory has reporters for **Python** (a pytest plugin, a Robot Framework listener, `LiveStream` and `TestLookupReporter`), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go** (a reporter with a helper for Go's `testing` package). They stream results to the live-stream API, so a run appears on **Runs → Live** (`/live`) while it is still executing.
 
 Per-SDK installation and usage:
 
@@ -135,7 +135,7 @@ For compliance packs, `list_compliance_packs` and `generate_compliance_pack` lis
 
 For charts, `get_chart_data` returns the same series the report pages draw: a metric (executions by default), up to two grouping dimensions, and optional project, releases, suites and window. A point with no data comes back as `y: null` with `measured: false`, never 0, and a rate-limited call returns `retry_after` (chart reads allow 120 requests a minute per user).
 
-Beyond reads, the server has **write-path tools** so an agent can close the triage loop: propose and release quarantines (approval stays with a QA Lead), bulk-promote recovered tests, file deduplicated Jira defects (with an optional `dry_run` preview the agent is told to show you first), correct AI classifications, reassign failures, and manage the notification transition policy. Stdio writes run under its configured login; network writes run under the presenting client's validated bearer token. Both are audit-logged with that identity.
+Beyond reads, the server has **write-path tools** so an agent can close the triage loop: propose and release quarantines (approval stays with a QA Lead), bulk-promote recovered tests, preview a deduplicated Jira defect (`create_defect` never files the issue; a signed-in person reviews and submits it in TestLookup), correct AI classifications, reassign failures, and manage the notification transition policy. Sensitive writes do not run unattended: the first call returns a review URL and an `approval_id`, a person opens the URL in a signed-in browser and enters a code from an enrolled MFA authenticator, and the agent then repeats the call with the `approval_id` (see [mcp/README.md](../mcp/README.md)). Stdio writes run under its configured login; network writes run under the presenting client's validated bearer token. Both are audit-logged with that identity.
 
 Typical assistant workflows: "why did last night's run fail?" (runs and analysis tools), "is this build safe to release?" (release tools), "which tests should we quarantine?" (quarantine and flakiness tools). The full tool, resource and prompt reference and the environment variables are in [mcp/README.md](../mcp/README.md); client setup (Claude Code, Claude Desktop, Cursor, SSE) and worked end-to-end recipes are in the **[Agent cookbook](agent-cookbook.md)**.
 

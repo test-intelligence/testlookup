@@ -487,7 +487,7 @@ Prompts are reusable investigation workflows that expand into sequences of tool 
 
 ## Tool observability
 
-The pinned MCP 2.3 central middleware observes `tools/call` for stdio and SSE.
+The pinned MCP 2.4 central middleware observes `tools/call` for stdio and SSE.
 It records each completed call once using a registered tool name, a closed
 outcome and its transport. `success` describes the tool response. A tool that
 queues asynchronous work still needs its normal task or durable record readback

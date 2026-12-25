@@ -69,7 +69,7 @@ Use the `filename` the first call returns; the version in it changes. If it answ
 
 ## SDKs
 
-Client libraries live under `client/` in the repository: **Python** (a pytest plugin and a live-streaming reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters) and **Go**. Use one when you want to stream results from inside your test run rather than upload a report afterwards; the run then shows on [Runs → Live](/docs/live) as it happens. The Live page's **Connect a test runner** section downloads them, and each SDK's README in the repository covers its setup.
+Client libraries live under `client/` in the repository: **Python** (a pytest plugin, a Robot Framework listener and a live-streaming reporter), **Java** (a TestNG listener and a JUnit 5 extension), **JavaScript/TypeScript** (Jest and Mocha reporters, plus Playwright, Vitest, Cypress and Cucumber JS adapters; Cypress results arrive per spec, not per test) and **Go**. Use one when you want to stream results from inside your test run rather than upload a report afterwards; the run then shows on [Runs → Live](/docs/live) as it happens. The Live page's **Connect a test runner** section downloads them, and each SDK's README in the repository covers its setup.
 
 ## MCP server
 
@@ -85,7 +85,7 @@ Where configured, TestLookup can notify external systems and file issues. All of
 
 - **Jira** — one-click issues from a failure, with duplicate detection and status mirrored back. See [Investigating failures](/docs/failure-analysis#promoting-to-a-defect) and [Settings and administration](/docs/administration#jira-splunk-openshift-slack-and-teams).
 - **GitHub and GitLab** — a sticky pull-request or merge-request comment and a check run or commit status per run. On for a new install, off on an upgraded install until an administrator turns them on (`github_checks` and `gitlab` feature flags). See [Settings and administration](/docs/administration#github-and-gitlab).
-- **Outbound webhooks** — signed events (`run.completed`, `defect.promoted`, `defect.create_requested`, `release.decided`, `flaky.quarantined`, `quota.exceeded`) to your own endpoints. Off by default (`outbound_webhooks` feature flag). `defect.promoted` fires once per defect when a defect promoted from a failure cluster takes effect: at promotion when it needs no approval, or when a QA lead approves it in [Inbox › Approvals](/docs/inbox#defects). See [Settings and administration](/docs/administration#outbound-webhooks).
+- **Outbound webhooks** — signed events (`run.completed`, `defect.promoted`, `defect.create_requested`, `release.decided`, `flaky.quarantined`, `quota.exceeded`) to your own endpoints. On for a new install, off on an upgraded install until an administrator turns it on (`outbound_webhooks` feature flag). `defect.promoted` fires once per defect when a defect promoted from a failure cluster takes effect: at promotion when it needs no approval, or when a QA lead approves it in [Inbox › Approvals](/docs/inbox#defects). See [Settings and administration](/docs/administration#outbound-webhooks).
 - **Slack, Teams and email** — notifications and digests. See [Settings and administration](/docs/administration#notifications-and-webhooks).
 
 > **Note.** Jira ticket creation requires Jira to be explicitly enabled. It is off by default, and a defect can exist in TestLookup without any external ticket.
