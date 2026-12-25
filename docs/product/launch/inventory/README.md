@@ -57,7 +57,7 @@ Short version of the "things not to claim" sections. A piece of launch content t
 - The "council" is a deterministic service that assembles a run's decision inputs. It is not a group of agents voting.
 - Quarantine always needs a QA lead's approval.
 - The Fixer is disabled by default, has `shadow` and `suggest` modes only, and generates nothing in offline mode.
-- A compliance pack is a signed bundle of evidence for one run. The product holds no SOC 2, GDPR or HIPAA certification.
+- A compliance pack is a signed bundle of the evidence behind the decision on one release. The product holds no SOC 2, GDPR or HIPAA certification.
 
 **AI**
 - No tracked file states a measured accuracy figure. Do not quote one.
@@ -140,7 +140,7 @@ The eight [use-case guides](../guides/README.md) went through the same walk and 
 - The cut-off window step of run attribution does not check the release's status.
 - `stale` and `runs_added_since` are in the API and CLI output only. No page shows them.
 - Release sync also accepts GitLab.
-- A compliance pack needs one linked run and an evaluated release gate. It does not need a run decision.
+- A compliance pack needs one linked run, and either a run with a stored decision or an evaluated release gate.
 
 **Analytics and reports**
 
@@ -213,3 +213,18 @@ The five [technical blog posts](../blog/README.md) were checked against the code
 - The approval is enforced when the write carries the approval header. A direct REST call with the same account's credential is governed by the account's role alone, on eleven of the twelve routes.
 - `GOVERNANCE_REQUIRES_INTERACTIVE_SESSION` does not restrict the MCP server.
 - `refresh_intelligence` needs only read access to the run.
+
+## Corrections found while writing the marketing material
+
+The [marketing material](../marketing/README.md) was checked against the code by independent reviewers. These further points were wrong or missing in this file or in earlier pages.
+
+- A compliance pack is the evidence behind the decision on one release, not on one run. It needs the `release_compliance_pack` flag, one linked run, and either a run with a stored decision or an evaluated release gate.
+- In the release gate only the test checks run in order. The defect verdict is worked out separately and the worse of the two is kept, so an open Critical or High defect that affects the release gives No-Go at any test count.
+- The five-test floor of the release gate counts tests with a passed, failed or broken result. A skipped result does not count.
+- `testlookup upload file` needs `--project` and `--build`.
+- Search usage events and upload receipts are cleaned up after 30 days with no retention policy set. Runs, results and analyses are kept until an administrator sets one.
+- The release install needs a signed-in GitHub CLI.
+- Email follows the same offline rule as Slack and Teams: a relay on a private or allow-listed address only.
+- Outbound webhooks need the `outbound_webhooks` flag as well as offline mode off.
+- **Mute test** and **Root cause** are labels in the product.
+- A local model keeps prompts on your own host. It is not a statement that no data leaves: see [what offline mode does not check](../blog/local-model-and-offline-mode.md).
