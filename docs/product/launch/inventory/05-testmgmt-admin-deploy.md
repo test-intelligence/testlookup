@@ -285,7 +285,7 @@ Evidence for the table: `backend/app/core/config.py:568,590-602,698-745`; `backe
 - **What it does.** An administrator registers an agent for a sponsor, in named projects, with chosen permissions and an expiry. The agent uses project-bound scoped keys; it never holds more than its sponsor and never a "never" permission (sign, decide, approve, administer, delete, create keys).
 - **Where.** **Settings -> AI agents -> Agent identities** (`/settings/ai-agents?tab=identities`); API `/api/v1/agent-principals`.
 - **Flag.** `agent_principals`, on for every install (migration 0267); turning it off makes every agent key answer 401.
-- **Limit.** The MCP server does not accept agent keys yet (doc: `user-guide/roles-and-permissions.md:198`).
+- **MCP.** An agent's key works with the MCP server on stdio, and over the network when `TESTLOOKUP_MCP_API_KEY_AUTH=true` (doc: `user-guide/roles-and-permissions.md`, "AI agents").
 - **Evidence.** `backend/app/core/agent_principals.py` (exists); `backend/app/routers/agent_principals.py` (exists); `backend/app/core/permissions.py:247-250,416-421`.
 
 ---

@@ -459,7 +459,7 @@ asyncio.run((lambda: httpx.AsyncClient(base_url='http://localhost:8000', timeout
 	@echo "==> Demo ready!"
 	@echo "    Dashboard:  http://localhost:3000"
 	@echo "    API docs:   http://localhost:8000/api-docs"
-	@echo "    MCP SSE:    http://localhost:8002/sse"
+	@echo "    MCP:        http://localhost:8002/mcp  (SSE: http://localhost:8002/sse)"
 	@echo ""
 	@echo "    Default login: choose Admin under quick login on the sign-in page."
 	@echo "    To stop: make stop"
@@ -485,9 +485,12 @@ mcp-install: ## Install MCP server Python dependencies
 mcp-start: ## Start MCP server (stdio mode — for MCP Clients)
 	$(MAKE) -C mcp start
 
+mcp-http: ## Start MCP server (Streamable HTTP at /mcp, plus SSE — for assistant connectors on port 8002)
+	$(MAKE) -C mcp http
+
 mcp-sse: ## Start MCP server (SSE mode — for web/CI clients on port 8002)
 	$(MAKE) -C mcp sse
 
-mcp-sse-docker: ## Start MCP SSE server via Docker Compose
+mcp-sse-docker: ## Start the MCP network server via Docker Compose
 	$(DOCKER_COMPOSE) up -d mcp
-	@echo "MCP SSE server running at http://localhost:8002/sse"
+	@echo "MCP server running at http://localhost:8002/mcp (Streamable HTTP) and http://localhost:8002/sse (SSE)"

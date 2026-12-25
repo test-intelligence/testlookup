@@ -201,7 +201,7 @@ For the API reference and MCP server, tunnel from your workstation instead of op
 gcloud compute ssh testlookup-vm --zone=us-central1-a -- -N -L 8000:127.0.0.1:8000 -L 8002:127.0.0.1:8002
 ```
 
-Browse [localhost:8000/api-docs](http://localhost:8000/api-docs), and point MCP clients at `http://127.0.0.1:8002/sse` with their own `Authorization: Bearer <access token>` header. Client configuration: [`mcp/README.md`](../../mcp/README.md).
+Browse [localhost:8000/api-docs](http://localhost:8000/api-docs), and point MCP clients at `http://127.0.0.1:8002/mcp` (or `/sse` for a client that only speaks SSE) with their own `Authorization: Bearer <credential>` header. Client configuration: [`mcp/README.md`](../../mcp/README.md).
 
 ## Upgrades
 

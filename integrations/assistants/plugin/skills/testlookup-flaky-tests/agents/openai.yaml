@@ -1,0 +1,4 @@
+interface:
+  display_name: "TestLookup: Flaky Tests"
+  short_description: "Find flaky tests, pin the unstable step, and review the quarantine queue"
+  default_prompt: "Use $testlookup-flaky-tests to list the flakiest tests in my project this month."

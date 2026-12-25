@@ -230,7 +230,7 @@ Useful URLs:
   - Health:         http://localhost:8000/health/ready
   - Flower:         http://localhost:5555
   - S3 API:         http://localhost:9000  (no web console)
-  - MCP SSE:        http://localhost:8002/sse
+  - MCP:            http://localhost:8002/mcp  (SSE: /sse)
 
 Helpful follow-up commands:
   - docker compose ps

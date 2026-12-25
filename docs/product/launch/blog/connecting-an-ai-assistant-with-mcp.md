@@ -12,21 +12,22 @@ TestLookup is an open-source software test intelligence product. Its MCP server,
 
 ## A thin server that acts as a user
 
-The MCP server holds no data and no permissions of its own. Every tool builds a REST request to the TestLookup API and formats the answer. It runs in one of two ways (`mcp/server.py`):
+The MCP server holds no data and no permissions of its own. Every tool builds a REST request to the TestLookup API and formats the answer. It runs in one of three ways (`mcp/server.py`):
 
 | Transport | How it starts | Who the caller is |
 |---|---|---|
-| stdio (the default) | `python mcp/server.py`, started by the client as a subprocess | The account in `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD` |
-| SSE | `python mcp/server.py --transport sse --port 8002`, or the `mcp` service of the Compose stack | Whoever owns the bearer token on each request |
+| stdio (the default) | `python mcp/server.py`, started by the client as a subprocess | The account in `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`, or the API key in `TESTLOOKUP_API_KEY` |
+| Streamable HTTP | `python mcp/server.py --transport http --port 8002`, or the `mcp` service of the Compose stack. Serves `/mcp`, and `/sse` for older clients | Whoever owns the bearer credential on each request |
+| SSE alone | `python mcp/server.py --transport sse --port 8002` | Whoever owns the bearer credential on each request |
 
-Port 8002 is the default for `--port` and the port the container image starts on. In SSE mode the server binds `0.0.0.0`. Only the Compose port mapping keeps it on `127.0.0.1:8002`.
+Port 8002 is the default for `--port` and the port the container image starts on. On the network transports the server binds `0.0.0.0`. Only the Compose port mapping keeps it on `127.0.0.1:8002`.
 
-**The MCP server does not accept API keys.** It authenticates as a TestLookup user with a session access token:
+**The MCP server calls the API as the caller, with an access token or an API key:**
 
-- On stdio, the first tool call posts the configured username and password to `/api/v1/auth/login` and keeps the access token in process memory.
-- On SSE there is no server-wide identity. Each request must carry `Authorization: Bearer <access token>`, and the server checks that token against `GET /api/v1/auth/me` every time, with no cache, so a deactivated account stops working at once. Access tokens last 30 minutes by default (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES`).
+- On stdio, the server sends the API key in `TESTLOOKUP_API_KEY` if one is set. Otherwise the first tool call posts the configured username and password to `/api/v1/auth/login` and keeps the access token in process memory.
+- On the network there is no server-wide identity. Each request must carry `Authorization: Bearer <credential>`, and the server checks it against `GET /api/v1/auth/me` every time, with no cache, so a deactivated account or a revoked key stops working at once. The credential is an access token, which lasts 30 minutes by default (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES`), or an API key once the operator sets `TESTLOOKUP_MCP_API_KEY_AUTH=true`. That setting is off by default.
 
-So no key scopes apply. Scopes such as `project:read` belong to API keys, which the CLI and REST callers use. An assistant on MCP has exactly the role and project memberships of its account, checked by the API on every request. Create a dedicated user for each assistant.
+An assistant that signs in as a user has exactly the role and project memberships of its account. One that uses an API key is also held to the key's scopes and project: a key with only `project:read` cannot write. A key with no scopes has its owner's full access, so do not give one to an assistant. The API checks every request either way. Give each assistant its own user or its own key.
 
 The stdio configuration from the repository's own documentation looks like this:
 
@@ -151,7 +152,7 @@ Rate limits are the API's, and few apply here. Of its per-user hourly limits, on
 
 - **It gates calls made through the MCP server, not the account.** The API enforces the approval only when a write carries the `X-MCP-Write-Approval` header. Without it, eleven of the twelve routes treat the request as an ordinary API call, governed by role alone. Only `POST /api/v1/quarantine/promote-ready` makes the header mandatory. So anyone or anything that holds the assistant account's credential can call those routes directly with no approval: the password on stdio, where the model can also call the `login` tool with any credentials it learns, or the bearer token on SSE.
 - **The account's role is the real limit.** Give the assistant account the lowest role that does the job. A Viewer account cannot make any of the gated writes, through MCP or around it. Grant QA Engineer or QA Lead only when you accept that the credential alone carries that power.
-- **It does not accept API keys or agent identities.** An agent identity has only a project-bound key and never a session token, so it cannot use the MCP server. Its keys are mostly for reading over REST: they can hold `project:read`, `project:write` and `stream:write`, never `project:admin`. Streaming ingest with a `stream:write` key and the `run.ingest` permission is the one write path open to an agent. Role-gated writes are refused whatever permissions were granted.
+- **An agent identity is mostly for reading.** It has only a project-bound key and never a session token, so it connects with that key: `TESTLOOKUP_API_KEY` on stdio, or the bearer credential where the operator allows keys. Its keys can hold `project:read`, `project:write` and `stream:write`, never `project:admin`. Streaming ingest with a `stream:write` key and the `run.ingest` permission is the one write path open to an agent. Role-gated writes are refused whatever permissions were granted.
 - **The CLI has no `quarantine propose` command.** It has `list`, `approve`, `reject` and `release`. A proposal comes from `propose_quarantine`, the REST route or the app.
 - **MFA cuts both ways.** stdio cannot sign in an account that has MFA, so such an account connects over SSE with its own bearer token. A reviewer without MFA cannot approve.
 - **The six direct writes need no approval.** Three of them start work that can call a language model when one is configured. `TESTLOOKUP_MCP_DISABLED_TOOLS` removes any you do not want.

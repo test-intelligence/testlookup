@@ -1,0 +1,30 @@
+{
+  "name": "testlookup",
+  "version": "0.1.1",
+  "description": "Ask about test runs, failures, flaky tests and release readiness in your own TestLookup workspace. Connects to the TestLookup MCP server you run.",
+  "author": {
+    "name": "TestLookup maintainers",
+    "url": "https://github.com/test-intelligence/testlookup"
+  },
+  "homepage": "https://github.com/test-intelligence/testlookup/blob/main/user-guide/assistant-connectors.md",
+  "repository": "https://github.com/test-intelligence/testlookup",
+  "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://github.com/test-intelligence/testlookup/blob/main/DATA_AND_PRIVACY.md",
+  "keywords": ["testing", "qa", "ci", "test-results", "flaky-tests", "release-readiness", "mcp"],
+  "userConfig": {
+    "mcp_url": {
+      "type": "string",
+      "title": "TestLookup MCP URL",
+      "description": "The Streamable HTTP endpoint of your TestLookup MCP server, ending in /mcp. For the local Docker Compose stack this is http://localhost:8002/mcp.",
+      "default": "http://localhost:8002/mcp",
+      "required": true
+    },
+    "credential": {
+      "type": "string",
+      "title": "TestLookup API key or access token",
+      "description": "Sent as the bearer credential on every request. Use a TestLookup API key (Settings > API Keys) scoped to project:read when the server has TESTLOOKUP_MCP_API_KEY_AUTH=true; otherwise a TestLookup access token, which lasts 30 minutes.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

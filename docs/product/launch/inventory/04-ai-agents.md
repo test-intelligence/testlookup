@@ -580,9 +580,10 @@ and the automatic Investigator run.
   switch: every agent key answers 401 and the routes answer 404 (`agent_principals.py:46-48`).
 - Revocation: by the sponsor or an administrator (`POST /{agent_id}/revoke`), and **Revoke all agents**
   (`POST /revoke-all`, ADMIN) — `routers/agent_principals.py:181,239`.
-- **Limit: the MCP server does not accept agent keys.** It signs in with a username and password (stdio) or a JWT
-  bearer token (SSE). An MCP client therefore uses a dedicated user account; agent identities work with the REST
-  API (`X-API-Key`) only — `mcp/README.md:33,46`.
+- **Agent keys and the MCP server.** An agent's key works on stdio (`TESTLOOKUP_API_KEY`) and, when the operator
+  sets `TESTLOOKUP_MCP_API_KEY_AUTH=true`, as a network caller's bearer credential. The setting is off by default,
+  and a dedicated user account is the alternative — `mcp/client.py`, `mcp/token_verifier.py`, `mcp/README.md`
+  (Authentication).
 - Caveat on "propose" and "draft" ceilings: in code `AgentCeiling.PROPOSE` and `DRAFT` are only referenced inside
   `permissions.py` (they decide what may be granted). I found no separate code path that turns an agent's write
   into a proposal or a draft because of the ceiling. Describe them as "may be granted", not as an enforced
@@ -594,7 +595,7 @@ and the automatic Investigator run.
   VS Code. Every tool call becomes a REST call as the signed-in user, so role and project checks apply.
 - Size: **80 tools, 11 resources, 7 prompts** (counted: 80 `@mcp.tool()` decorators across `mcp/tools/*.py`;
   11 in `mcp/resources/registry.py`; 7 in `mcp/prompts/templates.py`; stated in `mcp/README.md:3`).
-- Transports: stdio (`python mcp/server.py`) and SSE (`python mcp/server.py --transport sse`, port 8002)
+- Transports: stdio (`python mcp/server.py`), Streamable HTTP at `/mcp` (`python mcp/server.py --transport http`, port 8002, which also serves SSE) and SSE alone (`--transport sse`)
   **(port from `user-guide/agent-cookbook.md:12`)**.
 - Environment variables: `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`,
   `TESTLOOKUP_PASSWORD` (stdio only), `TESTLOOKUP_REQUEST_TIMEOUT` (default `120.0`) —

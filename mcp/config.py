@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     api_url: str = "http://localhost:8000"
     username: str = ""
     password: str = ""
+    # stdio only: a TestLookup API key, sent as ``X-API-Key`` in place of the
+    # username and password login. Never used as a network identity.
+    api_key: str = ""
 
     # HTTP client
     request_timeout: float = 120.0  # seconds; AI analysis can take 60+s
@@ -53,6 +56,10 @@ class Settings(BaseSettings):
     mcp_read_only: bool = False
     # Comma-separated tool names that are not registered at all.
     mcp_disabled_tools: str = ""
+    # Network transports: also accept a TestLookup API key (``qai_...``) as the
+    # caller's bearer credential, forwarded to the API as ``X-API-Key``. Off by
+    # default: a network caller then needs a TestLookup access token.
+    mcp_api_key_auth: bool = False
     otlp_logs_endpoint: str = ""
     otlp_traces_endpoint: str = ""
     otlp_metrics_endpoint: str = ""

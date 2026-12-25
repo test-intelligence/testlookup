@@ -1,0 +1,4 @@
+interface:
+  display_name: "TestLookup: Triage a Run"
+  short_description: "Explain why a stored test run failed, from TestLookup's own analysis"
+  default_prompt: "Use $testlookup-triage-run to explain why the latest failed run in my project failed."

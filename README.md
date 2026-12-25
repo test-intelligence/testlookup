@@ -213,7 +213,7 @@ AI is optional. Classification, flakiness scores and the release gate work witho
 
 - **REST API** with an OpenAPI reference on every instance at `/api-docs`, and a `testlookup` **CLI** that the server itself serves for download.
 - **SDKs and live reporters** for Python, Java, JavaScript/TypeScript and Go.
-- **MCP server** over stdio and SSE for AI assistants and agents.
+- **MCP server** over stdio, Streamable HTTP and SSE for AI assistants and agents, with a [plugin and configuration for Claude and Codex](user-guide/assistant-connectors.md).
 - **Issue trackers and code hosts:** Jira defects, and for GitHub and GitLab a comment on the pull or merge request plus a check or commit status.
 - **Notifications:** Slack, Microsoft Teams and email, and signed outbound webhooks.
 - **Knowledge sources** for retrieval-backed test generation.

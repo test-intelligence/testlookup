@@ -41,7 +41,7 @@ Short version of the "things not to claim" sections. A piece of launch content t
 - The CLI, SDKs and MCP server are not on PyPI, npm, Maven Central or an MCP registry. A deployment serves the CLI wheel and SDK downloads; otherwise install from a clone.
 - There is no general GitHub Action and no Jenkins plugin. Jenkins, GitHub Actions and GitLab pipelines upload results with the CLI or `curl`.
 - GitHub checks, pull request comments, GitLab notes and statuses post nothing while `AI_OFFLINE_MODE=true`, which is the default.
-- The MCP server does not accept API keys, and its `create_defect` tool only previews. Twelve MCP write tools need approval in the browser with a fresh MFA code.
+- The MCP server accepts an API key from a network caller only when the operator turns that on (`TESTLOOKUP_MCP_API_KEY_AUTH`), and ChatGPT on the web cannot connect to it. Its `create_defect` tool only previews. Twelve MCP write tools need approval in the browser with a fresh MFA code.
 
 **Analytics and reports**
 - There is no code coverage. "Coverage" means which tests ran.
