@@ -111,7 +111,7 @@ services:
       PG_FLEET_REQUIRED_CONNECTIONS: ${PG_COMPOSE_REQUIRED_CONNECTIONS:-23}
 
   mongo:
-    image: mongo:7
+    image: mongo:9
     container_name: testlookup_mongo
     restart: unless-stopped
     environment:
