@@ -10,14 +10,14 @@ Get Audit Log
 
 
 
-Source: [backend/app/routers/test_management_audit.py:19](../../../backend/app/routers/test_management_audit.py#L19).
+Source: [backend/app/routers/test_management_audit.py:47](../../../backend/app/routers/test_management_audit.py#L47).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: Optional[uuid.UUID]=None, entity_type: str | None=None, action: str | None=None, page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=200), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+project_id: Optional[uuid.UUID]=None, entity_type: str | None=None, action: Optional[List[str]]=Query(None), actor_id: Optional[uuid.UUID]=None, entity_id: Optional[uuid.UUID]=None, created_from: Optional[datetime]=Query(None, alias='from'), created_to: Optional[datetime]=Query(None, alias='to'), page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=200), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
 ```
 
 ### Declared wire contract
@@ -68,13 +68,84 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       "schema": {
         "anyOf": [
           {
-            "type": "string"
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           {
             "type": "null"
           }
         ],
         "title": "Action"
+      }
+    },
+    {
+      "in": "query",
+      "name": "actor_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Actor Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "entity_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Entity Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "From"
+      }
+    },
+    {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "To"
       }
     },
     {
@@ -146,6 +217,225 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
   ]
 }
 ```
+
+## GET `/api/v1/test-management/audit/export`
+
+Export Audit Log
+
+The filtered audit trail of ONE project as ``csv`` or ``json`` (``QA_LEAD`` or higher).
+
+The file's manifest (row count, SHA-256 of the entries, the newest signed
+checkpoint) is in the JSON document, and in ``X-Audit-Export-*`` headers
+for either format. More than 50,000 matching entries is a 422 with the
+count, never a shortened file. The download is recorded before it is sent.
+
+Source: [backend/app/routers/test_management_audit.py:99](../../../backend/app/routers/test_management_audit.py#L99).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=None, format: str=Query('csv'), entity_type: str | None=None, action: Optional[List[str]]=Query(None), actor_id: Optional[uuid.UUID]=None, entity_id: Optional[uuid.UUID]=None, created_from: Optional[datetime]=Query(None, alias='from'), created_to: Optional[datetime]=Query(None, alias='to'), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=export.AUDIT_EXPORT_FORMAT_INVALID)
+HTTPException(status_code=422, detail=export.AUDIT_EXPORT_NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_audit_log_api_v1_test_management_audit_export_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+        "default": "csv",
+        "title": "Format",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "entity_type",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Entity Type"
+      }
+    },
+    {
+      "in": "query",
+      "name": "action",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Action"
+      }
+    },
+    {
+      "in": "query",
+      "name": "actor_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Actor Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "entity_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Entity Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "From"
+      }
+    },
+    {
+      "in": "query",
+      "name": "to",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "To"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+Response(content=body, media_type=export.MEDIA_TYPES[fmt], headers={'Content-Disposition': f'attachment; filename=test-management-audit.{fmt}', 'X-Audit-Export-Rows': str(manifest['row_count']), 'X-Audit-Export-SHA256': manifest['sha256'], 'X-Audit-Export-Seal-Seq': str(seal.get('seq', '')), 'X-Audit-Export-Seal-Hash': str(seal.get('hash', ''))})
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
 ## GET `/api/v1/test-management/cases`
 

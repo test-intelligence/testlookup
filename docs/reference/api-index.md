@@ -680,6 +680,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-cases/{test_case_id}/review` | Get Test Case Review | [Test Execution Reviews](api/test-execution-reviews.md) |
 | PUT | `/api/v1/test-cases/{test_case_id}/review` | Upsert Test Case Review | [Test Execution Reviews](api/test-execution-reviews.md) |
 | GET | `/api/v1/test-management/audit` | Get Audit Log | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/audit/export` | Export Audit Log | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}` | Read one generation batch | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/batches/{batch_id}/accept` | Accept several generated cases of one batch; they stay Drafts | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/batches/{batch_id}/cases/{case_id}/accept` | Accept one generated case; it stays a Draft | [RAG Generation](api/rag-generation.md) |
@@ -798,4 +799,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **789 HTTP operations**, **668 paths**, **95 domain pages**.
+Total: **790 HTTP operations**, **669 paths**, **95 domain pages**.
