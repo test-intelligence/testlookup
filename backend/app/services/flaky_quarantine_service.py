@@ -550,7 +550,7 @@ def _stage_internal_defect(
             f"Test: {name}\n"
             f"Suite: {row.suite_name or 'unknown'}\n"
             f"Fingerprint: {row.test_fingerprint}\n"
-            f"Flake history: flip rate {flip} over "
+            f"Flake history: failure rate {flip} over "
             f"{row.flip_window_size if row.flip_window_size is not None else '?'} runs "
             f"(pass={row.pass_count if row.pass_count is not None else '?'}, "
             f"fail={row.fail_count if row.fail_count is not None else '?'})\n"
@@ -1163,7 +1163,7 @@ async def approve(
             "test_fingerprint": row.test_fingerprint,
             "suite_name": row.suite_name,
             "detail": (
-                f"flip rate {row.flip_rate:.0%}" if row.flip_rate is not None else None
+                f"failure rate {row.flip_rate:.0%}" if row.flip_rate is not None else None
             ),
         }],
     )
@@ -1593,7 +1593,7 @@ async def run_recheck_cycle() -> dict[str, int]:
                     "suite_name": getattr(row, "suite_name", None),
                     "detail": (
                         f"auto-released after recheck "
-                        f"(flip rate {flip_rate:.0%} over {total} runs)"
+                        f"(failure rate {flip_rate:.0%} over {total} runs)"
                     ),
                 })
                 released += 1

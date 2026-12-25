@@ -151,7 +151,7 @@ async def gather_diagnosis(
 
     if candidate.flip_rate is not None:
         lines.append(
-            f"Flip history: flip rate {candidate.flip_rate:.0%} over "
+            f"Flip history: failure rate {candidate.flip_rate:.0%} over "
             f"{candidate.flip_window_size or '?'} runs."
         )
         sources.append("flip_history")

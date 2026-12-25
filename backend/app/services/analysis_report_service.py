@@ -1316,7 +1316,7 @@ def render_analysis_report_html(data: dict) -> str:
                 for t in top_flip
             )
             flaky_body += (
-                "<table><thead><tr><th>Test</th><th>Suite</th><th>Flip rate</th>"
+                "<table><thead><tr><th>Test</th><th>Suite</th><th>Failure rate</th>"
                 f"<th>Status</th></tr></thead><tbody>{rows}</tbody></table>"
             )
     out.append(_section_html(

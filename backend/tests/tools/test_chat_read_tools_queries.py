@@ -435,7 +435,7 @@ async def test_quarantine_status_reads_only_the_callers_records(world):
     state = world.state()
     text, summary = await crt._fetch_quarantine_status(state, "payment")
 
-    assert text == "- **test_payment**: quarantine state QUARANTINED, flip rate 40%"
+    assert text == "- **test_payment**: quarantine state QUARANTINED, failure rate 40%"
     assert (
         summary
         == "checked flaky/quarantine status for 'payment' — 1 record(s), 1 actively quarantined"

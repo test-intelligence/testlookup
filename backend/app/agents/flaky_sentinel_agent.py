@@ -82,7 +82,7 @@ def _reconcile_recommendation(failure_rate: float, verdict: dict) -> str:
     if failure_rate > 0.5:
         return "QUARANTINE -- flaky and failing more than 50% of the time, blocking CI reliability"
     if failure_rate > 0.25:
-        return "INVESTIGATE URGENTLY -- flaky with a high flip rate, significant noise source"
+        return "INVESTIGATE URGENTLY -- flaky with a high failure rate, significant noise source"
     return "MONITOR -- flaky at a low rate, worth tracking but not yet critical"
 
 
