@@ -484,7 +484,7 @@ Batch Eval
 
 
 
-Source: [backend/app/routers/rag_generation.py:450](../../../backend/app/routers/rag_generation.py#L450).
+Source: [backend/app/routers/rag_generation.py:463](../../../backend/app/routers/rag_generation.py#L463).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`.
 
@@ -1164,7 +1164,7 @@ read the whole install's totals. ``get_accessible_project_ids`` returns
 project, so it says "not enabled" exactly when generation would 503); a
 non-member is refused before anything is read.
 
-Source: [backend/app/routers/rag_generation.py:416](../../../backend/app/routers/rag_generation.py#L416).
+Source: [backend/app/routers/rag_generation.py:429](../../../backend/app/routers/rag_generation.py#L429).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

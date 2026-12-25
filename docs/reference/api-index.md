@@ -679,6 +679,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | DELETE | `/api/v1/test-cases/{test_case_id}/review` | Clear Test Case Review | [Test Execution Reviews](api/test-execution-reviews.md) |
 | GET | `/api/v1/test-cases/{test_case_id}/review` | Get Test Case Review | [Test Execution Reviews](api/test-execution-reviews.md) |
 | PUT | `/api/v1/test-cases/{test_case_id}/review` | Upsert Test Case Review | [Test Execution Reviews](api/test-execution-reviews.md) |
+| GET | `/api/v1/test-management-downloads/{job_id}` | Download Case Export By Ticket | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/audit` | Get Audit Log | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/audit/export` | Export Audit Log | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}` | Read one generation batch | [RAG Generation](api/rag-generation.md) |
@@ -687,6 +688,12 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/batches/{batch_id}/cases/{case_id}/reject` | Reject one generated case | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}/coverage` | List the requirement coverage of one generation batch | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}/eval` | Batch Eval | [RAG Generation](api/rag-generation.md) |
+| GET | `/api/v1/test-management/case-exports` | List Case Exports | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-exports/cases` | Start Case Export | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-exports/history` | Start Case History Export | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-exports/{job_id}` | Get Case Export | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/case-exports/{job_id}/download` | Download Case Export | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/case-exports/{job_id}/download-ticket` | Issue Case Export Download Ticket | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases` | List Test Cases | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases` | Create Test Case | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/ai-coverage` | Ai Coverage Analysis | [Test Management](api/test-management.md) |
@@ -698,6 +705,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/cases/evidence-gaps` | Get Test Case Evidence Gaps | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/export/excel` | Export Test Cases Excel | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/export/v2` | Export Test Cases V2 | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/cases/history/export` | Export Test Case History Bulk | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/import` | Import Test Cases | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/needs-review` | Cases Needing Review | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/cases/rag-generate` | Generate Draft test cases from the project's synced knowledge sources | [RAG Generation](api/rag-generation.md) |
@@ -713,6 +721,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/cases/{case_id}/comments` | Add Comment | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/dismiss-stale` | Clear the stale mark of a generated case | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history` | Get Test Case History | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/cases/{case_id}/history/export` | Export Test Case History | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/request-review` | Request Review | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/requirements` | List Case Requirements | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/requirements` | Add Case Requirement | [Test Management](api/test-management.md) |
@@ -729,8 +738,10 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/plans/ai-create/async` | Ai Create Plan Async | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}` | Get Plan | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/plans/{plan_id}` | Update Plan | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plans/{plan_id}/export/csv` | Export Test Plan Results Csv | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/pdf` | Export Test Plan Pdf | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/export/word` | Export Test Plan Word | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plans/{plan_id}/export/xlsx` | Export Test Plan Results Xlsx | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans/{plan_id}/items` | List Plan Items | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/{plan_id}/items` | Add Plan Item | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/plans/{plan_id}/items/{item_id}` | Remove Plan Item | [Test Management](api/test-management.md) |
@@ -754,6 +765,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/suites/{suite_name}/deleted` | Get Suite Deleted | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/suites/{suite_name}/membership` | Get Suite Membership | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/suites/{suite_name}/trend` | Get Suite Trend In Scope | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/traceability/export` | Export Traceability | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/traceability/gaps` | Get Traceability Gaps | [Test Management](api/test-management.md) |
 | POST | `/api/v1/training/export` | Trigger Export | [Feedback & Training](api/feedback-training.md) |
 | POST | `/api/v1/training/finetune` | Trigger Finetune | [Feedback & Training](api/feedback-training.md) |
@@ -800,4 +812,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **791 HTTP operations**, **670 paths**, **95 domain pages**.
+Total: **803 HTTP operations**, **682 paths**, **95 domain pages**.

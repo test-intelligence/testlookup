@@ -21,7 +21,7 @@ Static declarations, not observations of running consumers. Deployment profiles 
 ## beat_schedule
 
 ```python
-{'daily-coverage-snapshot': {'task': 'app.worker.tasks.take_coverage_snapshot', 'schedule': crontab(hour=0, minute=5)}, 'daily-agent-eval': {'task': 'app.worker.tasks.run_scheduled_agent_eval', 'schedule': crontab(hour=4, minute=0), 'options': {'queue': 'default'}}, 'weekly-agent-quality-drift': {'task': 'app.worker.tasks.run_weekly_agent_quality_drift', 'schedule': crontab(hour=6, minute=0, day_of_week='monday'), 'options': {'queue': 'default'}}, 'hourly-retention-purge': {'task': 'app.worker.tasks.run_retention_purges', 'schedule': crontab(minute=0)}, 'nightly-search-usage-purge': {'task': 'app.worker.tasks.purge_search_usage_events', 'schedule': crontab(hour=2, minute=40), 'options': {'queue': 'default'}}, 'expire-unlabelled-shadow-pairs': {'task': 'app.worker.tasks.expire_unlabelled_shadow_pairs', 'schedule': crontab(hour=2, minute=50), 'options': {'queue': 'default'}}, 'golden-match-shadow-pairs': {'task': 'app.worker.tasks.golden_match_shadow_pairs', 'schedule': crontab(hour=3, minute=50), 'options': {'queue': 'default'}}, 'reconcile-stale-eval-runs': {'task': 'app.worker.tasks.reconcile_stale_eval_runs', 'schedule': crontab(minute='*/10'), 'options': {'queue': 'default'}}, 'nightly-report-export-sweep': {'task': 'app.worker.tasks.sweep_report_exports', 'schedule': crontab(hour=1, minute=15)}, 'weekly-training-export': {'task': 'app.worker.training_tasks.export_training_data', 'schedule': crontab(hour=2, minute=0, day_of_week='sunday')}, 'daily-finetune-trigger-check': {'task': 'app.worker.training_tasks.check_finetune_trigger', 'schedule': crontab(hour=3, minute=0)}, 'nightly-ml-classifier-training': {'task': 'app.worker.tasks.train_ml_classifier', 'schedule': crontab(hour=3, minute=10), 'kwargs': {'triggered_by': 'beat'}}, 'hourly-search-reindex': {'task': 'app.worker.tasks.reindex_search', 'schedule': crontab(minute=30)}, 'daily-digest-dispatch': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=0)}, 'integration-health-probes': {'task': 'app.worker.tasks.run_integration_health_probes', 'schedule': crontab(minute='*/15')}, 'jira-defect-status-sync': {'task': 'app.worker.tasks.sync_jira_defect_statuses', 'schedule': crontab(minute='5-59/15')}, 'knowledge-source-resync': {'task': 'app.worker.tasks.resync_stale_knowledge_sources', 'schedule': crontab(minute=0, hour='*/4')}, 'reconcile-active-releases': {'task': 'app.worker.tasks.reconcile_active_releases', 'schedule': crontab(minute=20)}, 'reconcile-primary-releases': {'task': 'app.worker.tasks.reconcile_primary_releases', 'schedule': crontab(minute=50)}, 'reconcile-release-sort-keys': {'task': 'app.worker.tasks.reconcile_release_sort_keys', 'schedule': crontab(minute=35)}, 'nightly-flaky-confidence-training': {'task': 'app.worker.tasks.train_flaky_confidence_model', 'schedule': crontab(hour=3, minute=30)}, 'close-stale-live-sessions': {'task': 'app.worker.tasks.close_stale_live_sessions', 'schedule': crontab(minute='*/2'), 'kwargs': {'idle_minutes': 5}}, 'reap-stuck-agent-pipelines': {'task': 'app.worker.tasks.reap_stuck_agent_pipelines', 'schedule': crontab(minute='*/10')}, 'relay-agent-child-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_child_dispatch_outbox', 'schedule': crontab(minute='*')}, 'process-decision-report-supersessions': {'task': 'app.worker.tasks.process_decision_report_supersessions', 'schedule': crontab(minute='*')}, 'relay-agent-action-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_action_dispatch_outbox', 'schedule': crontab(minute='*')}, 'reap-stuck-agent-actions': {'task': 'app.worker.tasks.reap_stuck_agent_actions', 'schedule': crontab(minute='*/5')}, 'relay-run-downstream-outbox': {'task': 'app.worker.tasks.relay_run_downstream_outbox', 'schedule': crontab(minute='*')}, 'relay-pipeline-event-outbox': {'task': 'app.worker.tasks.relay_pipeline_event_outbox', 'schedule': crontab(minute='*'), 'options': {'expires': 55}}, 'relay-queued-criteria-deletions': {'task': 'app.worker.tasks.relay_queued_criteria_deletions', 'schedule': crontab(minute='*')}, 'sweep-deletion-exports': {'task': 'app.worker.tasks.sweep_deletion_exports', 'schedule': crontab(minute='*/15'), 'options': {'queue': 'default'}}, 'sweep-project-data-jobs': {'task': 'app.worker.tasks.sweep_project_data_jobs', 'schedule': crontab(minute=35), 'options': {'queue': 'default'}}, 'sweep-subject-rights-jobs': {'task': 'app.worker.tasks.sweep_subject_rights_jobs', 'schedule': crontab(minute=50), 'options': {'queue': 'default'}}, 'recover-waiting-run-finalizations': {'task': 'app.worker.tasks.recover_waiting_run_finalizations', 'schedule': crontab(minute='*')}, 'relay-pending-webhook-deliveries': {'task': 'app.worker.tasks.relay_pending_webhook_deliveries', 'schedule': crontab(minute='*')}, 'relay-pending-notification-deliveries': {'task': 'app.worker.tasks.relay_pending_notification_deliveries', 'schedule': crontab(minute='*')}, 'nightly-flaky-quarantine-maintenance': {'task': 'app.worker.tasks.run_flaky_quarantine_maintenance', 'schedule': crontab(hour=QUARANTINE_MAINTENANCE.hour, minute=QUARANTINE_MAINTENANCE.minute), 'options': {'headers': {SCHEDULE_HEADER: QUARANTINE_MAINTENANCE.key}}}, 'nightly-perf-baseline-refresh': {'task': 'app.worker.tasks.refresh_perf_baselines', 'schedule': crontab(hour=PERF_BASELINE_REFRESH.hour, minute=PERF_BASELINE_REFRESH.minute), 'options': {'headers': {SCHEDULE_HEADER: PERF_BASELINE_REFRESH.key}}}, 'monday-weekly-retro-digests': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=5, day_of_week='monday')}, 'monday-weekly-flaky-debt-reviews': {'task': 'app.worker.tasks.dispatch_weekly_flaky_debt_reviews', 'schedule': crontab(hour=7, minute=10, day_of_week='monday')}, 'daily-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=0), 'args': ('daily',)}, 'weekly-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=15, day_of_week='monday'), 'args': ('weekly',)}, 'poll-fixer-pr-outcomes': {'task': 'app.worker.tasks.poll_fixer_pr_outcomes', 'schedule': crontab(minute='*/30')}, 'nightly-orphan-test-suite-flag': {'task': 'app.worker.tasks.flag_orphan_test_suites', 'schedule': crontab(hour=5, minute=0)}, 'nightly-canonical-deletion-reconcile': {'task': 'app.worker.tasks.reconcile_canonical_deletions', 'schedule': crontab(hour=5, minute=30)}, 'daily-suite-membership-parity': {'task': 'app.worker.tasks.run_suite_membership_parity', 'schedule': crontab(hour=6, minute=15), 'kwargs': {'trigger': 'beat'}, 'options': {'queue': 'default', 'ignore_result': True}}, 'nightly-flaky-classifier-calibration': {'task': 'app.worker.tasks.calibrate_flaky_classifiers', 'schedule': crontab(hour=5, minute=45)}, 'nightly-flaky-score-recompute': {'task': 'app.worker.tasks.recompute_flaky_scores', 'schedule': crontab(hour=6, minute=10)}, 'nightly-systemic-cluster-recompute': {'task': 'app.worker.tasks.recompute_systemic_clusters', 'schedule': crontab(hour=6, minute=40)}, 'screen-new-test-fingerprints': {'task': 'app.worker.tasks.screen_new_test_fingerprints', 'schedule': crontab(minute='*/30')}, 'nightly-flaky-detection-sweep': {'task': 'app.worker.tasks.sweep_flaky_detection', 'schedule': crontab(hour=6, minute=55)}, 'backfill-unassigned-failures': {'task': 'app.worker.tasks.backfill_unassigned_failures', 'schedule': crontab(minute='*/15')}, 'drain-active-live-sessions': {'task': 'app.worker.tasks.drain_active_live_sessions', 'schedule': timedelta(seconds=30)}, 'backfill-placeholder-test-cases': {'task': 'app.worker.tasks.backfill_placeholder_test_cases', 'schedule': crontab(minute=10)}, 'backfill-suite-executions': {'task': 'app.worker.tasks.backfill_suite_executions', 'schedule': crontab(minute='*/10')}, 'backfill-ai-run-versions': {'task': 'app.worker.tasks.backfill_ai_run_versions', 'schedule': crontab(minute='5,15,25,35,45,55')}, 'auto-recover-completed-live-runs': {'task': 'app.worker.tasks.auto_recover_completed_live_runs', 'schedule': timedelta(minutes=2)}, 'nightly-duplicate-detection': {'task': 'app.worker.tasks.run_duplicate_detection', 'schedule': crontab(hour=6, minute=0)}, 'hourly-cross-run-insights': {'task': 'app.worker.tasks.detect_cross_run_insights', 'schedule': crontab(minute=40), 'options': {'queue': 'default'}}, 'quarter-hourly-run-cadence-check': {'task': 'app.worker.tasks.check_run_cadences', 'schedule': crontab(minute='7-59/15'), 'options': {'queue': 'default'}}, 'watch-drop-folders': {'task': 'app.worker.tasks.watch_drop_folders', 'schedule': crontab(minute='*'), 'options': {'queue': 'default'}}}
+{'daily-coverage-snapshot': {'task': 'app.worker.tasks.take_coverage_snapshot', 'schedule': crontab(hour=0, minute=5)}, 'daily-agent-eval': {'task': 'app.worker.tasks.run_scheduled_agent_eval', 'schedule': crontab(hour=4, minute=0), 'options': {'queue': 'default'}}, 'weekly-agent-quality-drift': {'task': 'app.worker.tasks.run_weekly_agent_quality_drift', 'schedule': crontab(hour=6, minute=0, day_of_week='monday'), 'options': {'queue': 'default'}}, 'hourly-retention-purge': {'task': 'app.worker.tasks.run_retention_purges', 'schedule': crontab(minute=0)}, 'nightly-search-usage-purge': {'task': 'app.worker.tasks.purge_search_usage_events', 'schedule': crontab(hour=2, minute=40), 'options': {'queue': 'default'}}, 'expire-unlabelled-shadow-pairs': {'task': 'app.worker.tasks.expire_unlabelled_shadow_pairs', 'schedule': crontab(hour=2, minute=50), 'options': {'queue': 'default'}}, 'golden-match-shadow-pairs': {'task': 'app.worker.tasks.golden_match_shadow_pairs', 'schedule': crontab(hour=3, minute=50), 'options': {'queue': 'default'}}, 'reconcile-stale-eval-runs': {'task': 'app.worker.tasks.reconcile_stale_eval_runs', 'schedule': crontab(minute='*/10'), 'options': {'queue': 'default'}}, 'nightly-report-export-sweep': {'task': 'app.worker.tasks.sweep_report_exports', 'schedule': crontab(hour=1, minute=15)}, 'weekly-training-export': {'task': 'app.worker.training_tasks.export_training_data', 'schedule': crontab(hour=2, minute=0, day_of_week='sunday')}, 'daily-finetune-trigger-check': {'task': 'app.worker.training_tasks.check_finetune_trigger', 'schedule': crontab(hour=3, minute=0)}, 'nightly-ml-classifier-training': {'task': 'app.worker.tasks.train_ml_classifier', 'schedule': crontab(hour=3, minute=10), 'kwargs': {'triggered_by': 'beat'}}, 'hourly-search-reindex': {'task': 'app.worker.tasks.reindex_search', 'schedule': crontab(minute=30)}, 'daily-digest-dispatch': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=0)}, 'integration-health-probes': {'task': 'app.worker.tasks.run_integration_health_probes', 'schedule': crontab(minute='*/15')}, 'jira-defect-status-sync': {'task': 'app.worker.tasks.sync_jira_defect_statuses', 'schedule': crontab(minute='5-59/15')}, 'knowledge-source-resync': {'task': 'app.worker.tasks.resync_stale_knowledge_sources', 'schedule': crontab(minute=0, hour='*/4')}, 'reconcile-active-releases': {'task': 'app.worker.tasks.reconcile_active_releases', 'schedule': crontab(minute=20)}, 'reconcile-primary-releases': {'task': 'app.worker.tasks.reconcile_primary_releases', 'schedule': crontab(minute=50)}, 'reconcile-release-sort-keys': {'task': 'app.worker.tasks.reconcile_release_sort_keys', 'schedule': crontab(minute=35)}, 'nightly-flaky-confidence-training': {'task': 'app.worker.tasks.train_flaky_confidence_model', 'schedule': crontab(hour=3, minute=30)}, 'close-stale-live-sessions': {'task': 'app.worker.tasks.close_stale_live_sessions', 'schedule': crontab(minute='*/2'), 'kwargs': {'idle_minutes': 5}}, 'reap-stuck-agent-pipelines': {'task': 'app.worker.tasks.reap_stuck_agent_pipelines', 'schedule': crontab(minute='*/10')}, 'relay-agent-child-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_child_dispatch_outbox', 'schedule': crontab(minute='*')}, 'process-decision-report-supersessions': {'task': 'app.worker.tasks.process_decision_report_supersessions', 'schedule': crontab(minute='*')}, 'relay-agent-action-dispatch-outbox': {'task': 'app.worker.tasks.relay_agent_action_dispatch_outbox', 'schedule': crontab(minute='*')}, 'reap-stuck-agent-actions': {'task': 'app.worker.tasks.reap_stuck_agent_actions', 'schedule': crontab(minute='*/5')}, 'relay-run-downstream-outbox': {'task': 'app.worker.tasks.relay_run_downstream_outbox', 'schedule': crontab(minute='*')}, 'relay-pipeline-event-outbox': {'task': 'app.worker.tasks.relay_pipeline_event_outbox', 'schedule': crontab(minute='*'), 'options': {'expires': 55}}, 'relay-queued-criteria-deletions': {'task': 'app.worker.tasks.relay_queued_criteria_deletions', 'schedule': crontab(minute='*')}, 'sweep-deletion-exports': {'task': 'app.worker.tasks.sweep_deletion_exports', 'schedule': crontab(minute='*/15'), 'options': {'queue': 'default'}}, 'sweep-project-data-jobs': {'task': 'app.worker.tasks.sweep_project_data_jobs', 'schedule': crontab(minute=35), 'options': {'queue': 'default'}}, 'sweep-subject-rights-jobs': {'task': 'app.worker.tasks.sweep_subject_rights_jobs', 'schedule': crontab(minute=50), 'options': {'queue': 'default'}}, 'sweep-test-case-export-jobs': {'task': 'app.worker.tasks.sweep_test_case_export_jobs', 'schedule': crontab(minute=5), 'options': {'queue': 'default'}}, 'recover-waiting-run-finalizations': {'task': 'app.worker.tasks.recover_waiting_run_finalizations', 'schedule': crontab(minute='*')}, 'relay-pending-webhook-deliveries': {'task': 'app.worker.tasks.relay_pending_webhook_deliveries', 'schedule': crontab(minute='*')}, 'relay-pending-notification-deliveries': {'task': 'app.worker.tasks.relay_pending_notification_deliveries', 'schedule': crontab(minute='*')}, 'nightly-flaky-quarantine-maintenance': {'task': 'app.worker.tasks.run_flaky_quarantine_maintenance', 'schedule': crontab(hour=QUARANTINE_MAINTENANCE.hour, minute=QUARANTINE_MAINTENANCE.minute), 'options': {'headers': {SCHEDULE_HEADER: QUARANTINE_MAINTENANCE.key}}}, 'nightly-perf-baseline-refresh': {'task': 'app.worker.tasks.refresh_perf_baselines', 'schedule': crontab(hour=PERF_BASELINE_REFRESH.hour, minute=PERF_BASELINE_REFRESH.minute), 'options': {'headers': {SCHEDULE_HEADER: PERF_BASELINE_REFRESH.key}}}, 'monday-weekly-retro-digests': {'task': 'app.worker.tasks.dispatch_scheduled_digests', 'schedule': crontab(hour=7, minute=5, day_of_week='monday')}, 'monday-weekly-flaky-debt-reviews': {'task': 'app.worker.tasks.dispatch_weekly_flaky_debt_reviews', 'schedule': crontab(hour=7, minute=10, day_of_week='monday')}, 'daily-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=0), 'args': ('daily',)}, 'weekly-fixer-runs': {'task': 'app.worker.tasks.dispatch_scheduled_fixer_runs', 'schedule': crontab(hour=6, minute=15, day_of_week='monday'), 'args': ('weekly',)}, 'poll-fixer-pr-outcomes': {'task': 'app.worker.tasks.poll_fixer_pr_outcomes', 'schedule': crontab(minute='*/30')}, 'nightly-orphan-test-suite-flag': {'task': 'app.worker.tasks.flag_orphan_test_suites', 'schedule': crontab(hour=5, minute=0)}, 'nightly-canonical-deletion-reconcile': {'task': 'app.worker.tasks.reconcile_canonical_deletions', 'schedule': crontab(hour=5, minute=30)}, 'daily-suite-membership-parity': {'task': 'app.worker.tasks.run_suite_membership_parity', 'schedule': crontab(hour=6, minute=15), 'kwargs': {'trigger': 'beat'}, 'options': {'queue': 'default', 'ignore_result': True}}, 'nightly-flaky-classifier-calibration': {'task': 'app.worker.tasks.calibrate_flaky_classifiers', 'schedule': crontab(hour=5, minute=45)}, 'nightly-flaky-score-recompute': {'task': 'app.worker.tasks.recompute_flaky_scores', 'schedule': crontab(hour=6, minute=10)}, 'nightly-systemic-cluster-recompute': {'task': 'app.worker.tasks.recompute_systemic_clusters', 'schedule': crontab(hour=6, minute=40)}, 'screen-new-test-fingerprints': {'task': 'app.worker.tasks.screen_new_test_fingerprints', 'schedule': crontab(minute='*/30')}, 'nightly-flaky-detection-sweep': {'task': 'app.worker.tasks.sweep_flaky_detection', 'schedule': crontab(hour=6, minute=55)}, 'backfill-unassigned-failures': {'task': 'app.worker.tasks.backfill_unassigned_failures', 'schedule': crontab(minute='*/15')}, 'drain-active-live-sessions': {'task': 'app.worker.tasks.drain_active_live_sessions', 'schedule': timedelta(seconds=30)}, 'backfill-placeholder-test-cases': {'task': 'app.worker.tasks.backfill_placeholder_test_cases', 'schedule': crontab(minute=10)}, 'backfill-suite-executions': {'task': 'app.worker.tasks.backfill_suite_executions', 'schedule': crontab(minute='*/10')}, 'backfill-ai-run-versions': {'task': 'app.worker.tasks.backfill_ai_run_versions', 'schedule': crontab(minute='5,15,25,35,45,55')}, 'auto-recover-completed-live-runs': {'task': 'app.worker.tasks.auto_recover_completed_live_runs', 'schedule': timedelta(minutes=2)}, 'nightly-duplicate-detection': {'task': 'app.worker.tasks.run_duplicate_detection', 'schedule': crontab(hour=6, minute=0)}, 'hourly-cross-run-insights': {'task': 'app.worker.tasks.detect_cross_run_insights', 'schedule': crontab(minute=40), 'options': {'queue': 'default'}}, 'quarter-hourly-run-cadence-check': {'task': 'app.worker.tasks.check_run_cadences', 'schedule': crontab(minute='7-59/15'), 'options': {'queue': 'default'}}, 'watch-drop-folders': {'task': 'app.worker.tasks.watch_drop_folders', 'schedule': crontab(minute='*'), 'options': {'queue': 'default'}}}
 ```
 
 ## worker_prefetch_multiplier
@@ -588,7 +588,7 @@ create_ai_test_plan_task(self, project_id: str, author_id: str, plan_name: str |
 
 ## generate_ai_strategy_task
 
-[backend/app/worker/tasks.py:4477](../../backend/app/worker/tasks.py#L4477)
+[backend/app/worker/tasks.py:4489](../../backend/app/worker/tasks.py#L4489)
 
 Background task: run LLM strategy generation and persist to DB.
 
@@ -599,7 +599,7 @@ generate_ai_strategy_task(self, project_id: str, author_id: str, project_context
 
 ## take_coverage_snapshot
 
-[backend/app/worker/tasks.py:4544](../../backend/app/worker/tasks.py#L4544)
+[backend/app/worker/tasks.py:4568](../../backend/app/worker/tasks.py#L4568)
 
 Scheduled task (beat 00:05 UTC): one coverage snapshot a project a UTC day (W08 TRND-07).
 
@@ -621,7 +621,7 @@ take_coverage_snapshot(project_id: str | None=None)
 
 ## reindex_search
 
-[backend/app/worker/tasks.py:4604](../../backend/app/worker/tasks.py#L4604)
+[backend/app/worker/tasks.py:4628](../../backend/app/worker/tasks.py#L4628)
 
 Background task: reindex test cases into ChromaDB for semantic search.
 Uses incremental indexing by default; pass full=True for complete rebuild.
@@ -633,7 +633,7 @@ reindex_search(self, project_id: str | None=None, full: bool=False)
 
 ## rebuild_embedding_generation
 
-[backend/app/worker/tasks.py:4908](../../backend/app/worker/tasks.py#L4908)
+[backend/app/worker/tasks.py:4932](../../backend/app/worker/tasks.py#L4932)
 
 Build the TARGET embedding generation, one ≤ 480 s slice per invocation.
 
@@ -650,7 +650,7 @@ rebuild_embedding_generation(self, generation_tag: str, fence: int)
 
 ## retire_embedding_generations
 
-[backend/app/worker/tasks.py:5033](../../backend/app/worker/tasks.py#L5033)
+[backend/app/worker/tasks.py:5057](../../backend/app/worker/tasks.py#L5057)
 
 Drop the collections of generations retired ≥ RETIRE_GRACE_SECONDS ago.
 
@@ -666,7 +666,7 @@ retire_embedding_generations(self)
 
 ## purge_search_usage_events
 
-[backend/app/worker/tasks.py:5073](../../backend/app/worker/tasks.py#L5073)
+[backend/app/worker/tasks.py:5097](../../backend/app/worker/tasks.py#L5097)
 
 Nightly: delete ``search_query_events`` older than the fixed 30-day window.
 
@@ -681,7 +681,7 @@ purge_search_usage_events(self)
 
 ## sync_knowledge_source
 
-[backend/app/worker/tasks.py:5089](../../backend/app/worker/tasks.py#L5089)
+[backend/app/worker/tasks.py:5113](../../backend/app/worker/tasks.py#L5113)
 
 Fetch content for a KnowledgeSource, chunk, index in ChromaDB, and update sync state.
 
@@ -695,7 +695,7 @@ sync_knowledge_source(self, source_id: str, trigger: str='manual')
 
 ## resync_stale_knowledge_sources
 
-[backend/app/worker/tasks.py:5155](../../backend/app/worker/tasks.py#L5155)
+[backend/app/worker/tasks.py:5179](../../backend/app/worker/tasks.py#L5179)
 
 Periodic task: find stale/failed sources and enqueue individual sync tasks.
 
@@ -717,7 +717,7 @@ resync_stale_knowledge_sources(self)
 
 ## refresh_perf_baselines
 
-[backend/app/worker/tasks.py:5217](../../backend/app/worker/tasks.py#L5217)
+[backend/app/worker/tasks.py:5241](../../backend/app/worker/tasks.py#L5241)
 
 Nightly sweep that extends each per-test duration baseline with
 the newest observations from the TestCase table.
@@ -731,7 +731,7 @@ refresh_perf_baselines(self)
 
 ## deliver_webhook
 
-[backend/app/worker/tasks.py:5252](../../backend/app/worker/tasks.py#L5252)
+[backend/app/worker/tasks.py:5276](../../backend/app/worker/tasks.py#L5276)
 
 Deliver a single webhook subscription event.
 
@@ -747,7 +747,7 @@ deliver_webhook(self, delivery_id: str, dispatch_token: str | None=None)
 
 ## run_flaky_quarantine_maintenance
 
-[backend/app/worker/tasks.py:5312](../../backend/app/worker/tasks.py#L5312)
+[backend/app/worker/tasks.py:5336](../../backend/app/worker/tasks.py#L5336)
 
 Nightly housekeeping for the flaky auto-quarantine workflow.
 
@@ -777,7 +777,7 @@ run_flaky_quarantine_maintenance(self)
 
 ## train_flaky_confidence_model
 
-[backend/app/worker/tasks.py:5385](../../backend/app/worker/tasks.py#L5385)
+[backend/app/worker/tasks.py:5409](../../backend/app/worker/tasks.py#L5409)
 
 Nightly retrain of the FLK-P3 flaky-confidence model from human
 quarantine approve/reject decisions.
@@ -796,7 +796,7 @@ train_flaky_confidence_model(self)
 
 ## train_ml_classifier
 
-[backend/app/worker/tasks.py:5427](../../backend/app/worker/tasks.py#L5427)
+[backend/app/worker/tasks.py:5451](../../backend/app/worker/tasks.py#L5451)
 
 Train the failure classifier once (``services/ml/trainer.train_classifier``).
 
@@ -818,7 +818,7 @@ train_ml_classifier(self, triggered_by: str='beat')
 
 ## run_integration_health_probes
 
-[backend/app/worker/tasks.py:5539](../../backend/app/worker/tasks.py#L5539)
+[backend/app/worker/tasks.py:5563](../../backend/app/worker/tasks.py#L5563)
 
 Periodic task: probe all configured integrations and record health status.
 
@@ -834,7 +834,7 @@ run_integration_health_probes(self)
 
 ## enrich_run_ocp_metadata
 
-[backend/app/worker/tasks.py:5581](../../backend/app/worker/tasks.py#L5581)
+[backend/app/worker/tasks.py:5605](../../backend/app/worker/tasks.py#L5605)
 
 Fetch the OpenShift pod metadata of a run the sentinel ingest committed.
 
@@ -853,7 +853,7 @@ enrich_run_ocp_metadata(self, run_id: str)
 
 ## sync_jira_defect_statuses
 
-[backend/app/worker/tasks.py:5630](../../backend/app/worker/tasks.py#L5630)
+[backend/app/worker/tasks.py:5654](../../backend/app/worker/tasks.py#L5654)
 
 Periodic task: mirror Jira issue status onto linked OPEN defects.
 
@@ -870,7 +870,7 @@ sync_jira_defect_statuses(self)
 
 ## dispatch_scheduled_digests
 
-[backend/app/worker/tasks.py:5663](../../backend/app/worker/tasks.py#L5663)
+[backend/app/worker/tasks.py:5687](../../backend/app/worker/tasks.py#L5687)
 
 Periodic task: find all digest subscriptions due for delivery and dispatch.
 
@@ -885,7 +885,7 @@ dispatch_scheduled_digests(self)
 
 ## dispatch_weekly_flaky_debt_reviews
 
-[backend/app/worker/tasks.py:6131](../../backend/app/worker/tasks.py#L6131)
+[backend/app/worker/tasks.py:6155](../../backend/app/worker/tasks.py#L6155)
 
 Weekly beat (Mondays 07:10 UTC): send each channel-mapped team its
 flaky-debt review draft through its team notification channel. Teams
@@ -905,7 +905,7 @@ dispatch_weekly_flaky_debt_reviews(self)
 
 ## close_stale_live_sessions
 
-[backend/app/worker/tasks.py:6167](../../backend/app/worker/tasks.py#L6167)
+[backend/app/worker/tasks.py:6191](../../backend/app/worker/tasks.py#L6191)
 
 Periodic safety net for live sessions whose clients forget to send a
 ``run_complete`` event.
@@ -931,7 +931,7 @@ close_stale_live_sessions(self, idle_minutes: int=15)
 
 ## reap_stuck_agent_pipelines
 
-[backend/app/worker/tasks.py:6297](../../backend/app/worker/tasks.py#L6297)
+[backend/app/worker/tasks.py:6321](../../backend/app/worker/tasks.py#L6321)
 
 Reclaim pipelines whose worker stopped renewing its lease (E7.3).
 
@@ -961,7 +961,7 @@ reap_stuck_agent_pipelines(self, stale_minutes: int=30)
 
 ## flag_orphan_test_suites
 
-[backend/app/worker/tasks.py:6458](../../backend/app/worker/tasks.py#L6458)
+[backend/app/worker/tasks.py:6482](../../backend/app/worker/tasks.py#L6482)
 
 Detect and structured-log orphan ``TestSuite`` rows for ops review.
 
@@ -991,7 +991,7 @@ flag_orphan_test_suites(self, min_age_minutes: int=60)
 
 ## reconcile_canonical_deletions
 
-[backend/app/worker/tasks.py:6557](../../backend/app/worker/tasks.py#L6557)
+[backend/app/worker/tasks.py:6581](../../backend/app/worker/tasks.py#L6581)
 
 Nightly safety net for canonical-deletion detection (Phase I follow-up).
 
@@ -1018,7 +1018,7 @@ reconcile_canonical_deletions(self)
 
 ## drain_active_live_sessions
 
-[backend/app/worker/tasks.py:6640](../../backend/app/worker/tasks.py#L6640)
+[backend/app/worker/tasks.py:6664](../../backend/app/worker/tasks.py#L6664)
 
 Phase 4.5 — drain every active live session's Redis event buffer
 into Postgres ``test_cases`` rows.
@@ -1040,7 +1040,7 @@ drain_active_live_sessions(self)
 
 ## backfill_placeholder_test_cases
 
-[backend/app/worker/tasks.py:6671](../../backend/app/worker/tasks.py#L6671)
+[backend/app/worker/tasks.py:6695](../../backend/app/worker/tasks.py#L6695)
 
 Retroactively synthesize placeholder TestCase rows.
 
@@ -1064,7 +1064,7 @@ backfill_placeholder_test_cases(self, max_runs_per_project: int=500)
 
 ## backfill_suite_executions
 
-[backend/app/worker/tasks.py:6727](../../backend/app/worker/tasks.py#L6727)
+[backend/app/worker/tasks.py:6751](../../backend/app/worker/tasks.py#L6751)
 
 EXEC-02: time every run that predates ``suite_executions`` -- one-shot, chunked, re-entrant.
 
@@ -1089,7 +1089,7 @@ backfill_suite_executions(self, chunk_size: int=500, max_chunks: int=40, time_bu
 
 ## backfill_ai_run_versions
 
-[backend/app/worker/tasks.py:6911](../../backend/app/worker/tasks.py#L6911)
+[backend/app/worker/tasks.py:6935](../../backend/app/worker/tasks.py#L6935)
 
 AIH-01: give every run analysed before AI history existed its first versions -- one-shot,
 chunked, re-entrant.
@@ -1115,7 +1115,7 @@ backfill_ai_run_versions(self, chunk_size: int=100, max_chunks: int=40, time_bud
 
 ## auto_recover_completed_live_runs
 
-[backend/app/worker/tasks.py:6948](../../backend/app/worker/tasks.py#L6948)
+[backend/app/worker/tasks.py:6972](../../backend/app/worker/tasks.py#L6972)
 
 Recover REAL per-test rows from ``TestRun.event_archive`` for
 completed live_stream runs whose ``test_cases`` table is empty.
@@ -1140,7 +1140,7 @@ auto_recover_completed_live_runs(self, lookback_hours: int=24, max_runs: int=100
 
 ## backfill_unassigned_failures
 
-[backend/app/worker/tasks.py:7019](../../backend/app/worker/tasks.py#L7019)
+[backend/app/worker/tasks.py:7043](../../backend/app/worker/tasks.py#L7043)
 
 Retroactively assign FAILED/BROKEN TestCases left unassigned.
 
@@ -1165,7 +1165,7 @@ backfill_unassigned_failures(self, max_runs_per_project: int=200)
 
 ## notify_test_suite_owner
 
-[backend/app/worker/tasks.py:7148](../../backend/app/worker/tasks.py#L7148)
+[backend/app/worker/tasks.py:7172](../../backend/app/worker/tasks.py#L7172)
 
 Dispatch the "test is failing repeatedly" notification email.
 
@@ -1180,7 +1180,7 @@ notify_test_suite_owner(self, *, to_email: str, test_name: str, fail_count: int 
 
 ## run_duplicate_detection
 
-[backend/app/worker/tasks.py:7220](../../backend/app/worker/tasks.py#L7220)
+[backend/app/worker/tasks.py:7244](../../backend/app/worker/tasks.py#L7244)
 
 Phase 4 — tiered duplicate authored-test-case detection per project.
 
@@ -1209,7 +1209,7 @@ run_duplicate_detection(self, project_id: str | None=None, enable_semantic: bool
 
 ## persist_ai_eval_shadow_pair
 
-[backend/app/worker/tasks.py:7547](../../backend/app/worker/tasks.py#L7547)
+[backend/app/worker/tasks.py:7571](../../backend/app/worker/tasks.py#L7571)
 
 Persist one sampled live pair as a pending labelling candidate.
 
@@ -1220,7 +1220,7 @@ persist_ai_eval_shadow_pair(self, *, project_id: str, agent_id: str, sample_key:
 
 ## run_scheduled_agent_eval
 
-[backend/app/worker/tasks.py:7592](../../backend/app/worker/tasks.py#L7592)
+[backend/app/worker/tasks.py:7616](../../backend/app/worker/tasks.py#L7616)
 
 Evaluate the agent stack against the golden datasets, on a schedule (F-11).
 
@@ -1244,7 +1244,7 @@ run_scheduled_agent_eval(self, change_id: str | None=None)
 
 ## run_weekly_agent_quality_drift
 
-[backend/app/worker/tasks.py:7683](../../backend/app/worker/tasks.py#L7683)
+[backend/app/worker/tasks.py:7707](../../backend/app/worker/tasks.py#L7707)
 
 Run G5 and commit capability review pins once each Monday.
 
@@ -1255,7 +1255,7 @@ run_weekly_agent_quality_drift(self)
 
 ## run_candidate_evaluation
 
-[backend/app/worker/tasks.py:7777](../../backend/app/worker/tasks.py#L7777)
+[backend/app/worker/tasks.py:7801](../../backend/app/worker/tasks.py#L7801)
 
 Replay one queued candidate evaluation (W16 AGT-09 b).
 
@@ -1271,7 +1271,7 @@ run_candidate_evaluation(self, run_id: str)
 
 ## reconcile_stale_eval_runs
 
-[backend/app/worker/tasks.py:7817](../../backend/app/worker/tasks.py#L7817)
+[backend/app/worker/tasks.py:7841](../../backend/app/worker/tasks.py#L7841)
 
 Every 10 min: a replay silent for 15 min -> ``partial`` / ``worker_lost``;
 a ``queued`` one never delivered -> ``failed``. Never re-dispatched.
@@ -1283,7 +1283,7 @@ reconcile_stale_eval_runs(self)
 
 ## golden_match_shadow_pairs
 
-[backend/app/worker/tasks.py:7850](../../backend/app/worker/tasks.py#L7850)
+[backend/app/worker/tasks.py:7874](../../backend/app/worker/tasks.py#L7874)
 
 Nightly (03:50 UTC, after the 03:10 ML training): label pending
 ``root_cause:`` shadow pairs from the test case's OWN human feedback
@@ -1296,7 +1296,7 @@ golden_match_shadow_pairs(self)
 
 ## expire_unlabelled_shadow_pairs
 
-[backend/app/worker/tasks.py:7883](../../backend/app/worker/tasks.py#L7883)
+[backend/app/worker/tasks.py:7907](../../backend/app/worker/tasks.py#L7907)
 
 Nightly (02:50 UTC, after the 02:40 search-usage purge): delete PENDING
 shadow pairs older than 30 days, deployment-wide, in committed batches
@@ -1309,7 +1309,7 @@ expire_unlabelled_shadow_pairs(self)
 
 ## generate_report_export
 
-[backend/app/worker/tasks.py:7901](../../backend/app/worker/tasks.py#L7901)
+[backend/app/worker/tasks.py:7925](../../backend/app/worker/tasks.py#L7925)
 
 VIZ-607: render one background report export and store the file.
 
@@ -1327,7 +1327,7 @@ generate_report_export(export_id: str)
 
 ## sweep_report_exports
 
-[backend/app/worker/tasks.py:7917](../../backend/app/worker/tasks.py#L7917)
+[backend/app/worker/tasks.py:7941](../../backend/app/worker/tasks.py#L7941)
 
 VIZ-607: delete report export files and rows past their 7 days.
 
@@ -1340,7 +1340,7 @@ sweep_report_exports()
 
 ## run_retention_purges
 
-[backend/app/worker/tasks.py:7937](../../backend/app/worker/tasks.py#L7937)
+[backend/app/worker/tasks.py:7961](../../backend/app/worker/tasks.py#L7961)
 
 Hourly retention purge sweep (the ``:00`` beat), or a single-project
 execute-mode purge when enqueued from the router with ``project_id``.
@@ -1358,7 +1358,7 @@ run_retention_purges(self, project_id: str | None=None)
 
 ## calibrate_flaky_classifiers
 
-[backend/app/worker/tasks.py:8152](../../backend/app/worker/tasks.py#L8152)
+[backend/app/worker/tasks.py:8176](../../backend/app/worker/tasks.py#L8176)
 
 Measure how well the flaky classifier actually works, per project.
 
@@ -1377,7 +1377,7 @@ calibrate_flaky_classifiers(self, project_id: str | None=None)
 
 ## recompute_flaky_scores
 
-[backend/app/worker/tasks.py:8226](../../backend/app/worker/tasks.py#L8226)
+[backend/app/worker/tasks.py:8250](../../backend/app/worker/tasks.py#L8250)
 
 Recompute the continuous flakiness score per project (roadmap Phase 2).
 
@@ -1395,7 +1395,7 @@ recompute_flaky_scores(self, project_id: str | None=None)
 
 ## recompute_systemic_clusters
 
-[backend/app/worker/tasks.py:8291](../../backend/app/worker/tasks.py#L8291)
+[backend/app/worker/tasks.py:8315](../../backend/app/worker/tasks.py#L8315)
 
 Rebuild systemic co-failure clusters per project (roadmap Phase 3).
 
@@ -1412,7 +1412,7 @@ recompute_systemic_clusters(self, project_id: str | None=None)
 
 ## screen_new_test_fingerprints
 
-[backend/app/worker/tasks.py:8372](../../backend/app/worker/tasks.py#L8372)
+[backend/app/worker/tasks.py:8396](../../backend/app/worker/tasks.py#L8396)
 
 Tier 1 of roadmap Phase 6: screen the new and directly-modified.
 
@@ -1434,7 +1434,7 @@ screen_new_test_fingerprints(self, project_id: str | None=None)
 
 ## sweep_flaky_detection
 
-[backend/app/worker/tasks.py:8455](../../backend/app/worker/tasks.py#L8455)
+[backend/app/worker/tasks.py:8479](../../backend/app/worker/tasks.py#L8479)
 
 Tier 2 of roadmap Phase 6: the continuous whole-corpus pass.
 
@@ -1457,7 +1457,7 @@ sweep_flaky_detection(self, project_id: str | None=None)
 
 ## purge_reset_run_stores
 
-[backend/app/worker/tasks.py:8536](../../backend/app/worker/tasks.py#L8536)
+[backend/app/worker/tasks.py:8560](../../backend/app/worker/tasks.py#L8560)
 
 After a project reset: delete the runs' uploaded originals and search-index entries.
 
@@ -1474,7 +1474,7 @@ purge_reset_run_stores(self, project_id: str, run_ids: list[str], prefixes: list
 
 ## delete_run_everywhere
 
-[backend/app/worker/tasks.py:8578](../../backend/app/worker/tasks.py#L8578)
+[backend/app/worker/tasks.py:8602](../../backend/app/worker/tasks.py#L8602)
 
 Delete ONE run across all five stores. Irreversible.
 
@@ -1504,7 +1504,7 @@ delete_run_everywhere(self, run_id: str, job_id: str | None=None, reason: str=''
 
 ## sweep_deletion_exports
 
-[backend/app/worker/tasks.py:8877](../../backend/app/worker/tasks.py#L8877)
+[backend/app/worker/tasks.py:8901](../../backend/app/worker/tasks.py#L8901)
 
 The export janitor (W22b ACT-03 E-10, every 15 minutes): expire
 uncollected archives (their jobs end ``expired``, nothing deleted), fail
@@ -1518,7 +1518,7 @@ sweep_deletion_exports(self)
 
 ## execute_criteria_deletion_task
 
-[backend/app/worker/tasks.py:8895](../../backend/app/worker/tasks.py#L8895)
+[backend/app/worker/tasks.py:8919](../../backend/app/worker/tasks.py#L8919)
 
 Replay a frozen candidate set, one run at a time.
 
@@ -1540,7 +1540,7 @@ execute_criteria_deletion_task(self, job_id: str, project_id: str, requested_by_
 
 ## reconcile_active_releases
 
-[backend/app/worker/tasks.py:9195](../../backend/app/worker/tasks.py#L9195)
+[backend/app/worker/tasks.py:9219](../../backend/app/worker/tasks.py#L9219)
 
 Sweep for projects with no active release, repair them, and REPORT.
 
@@ -1568,7 +1568,7 @@ reconcile_active_releases(self)
 
 ## reconcile_primary_releases
 
-[backend/app/worker/tasks.py:9287](../../backend/app/worker/tasks.py#L9287)
+[backend/app/worker/tasks.py:9311](../../backend/app/worker/tasks.py#L9311)
 
 Repair drift between ``test_runs.primary_release_id`` and the link table.
 
@@ -1590,7 +1590,7 @@ reconcile_primary_releases(self)
 
 ## reconcile_release_sort_keys
 
-[backend/app/worker/tasks.py:9374](../../backend/app/worker/tasks.py#L9374)
+[backend/app/worker/tasks.py:9398](../../backend/app/worker/tasks.py#L9398)
 
 Fill in ``releases.sort_key`` for rows that have none.
 
@@ -1613,7 +1613,7 @@ reconcile_release_sort_keys(self)
 
 ## run_agent_invocation
 
-[backend/app/worker/tasks.py:9443](../../backend/app/worker/tasks.py#L9443)
+[backend/app/worker/tasks.py:9467](../../backend/app/worker/tasks.py#L9467)
 
 Run one agent invoked through ``POST /api/v1/agents/{agent_id}/invoke`` (E1.2).
 
@@ -1630,7 +1630,7 @@ run_agent_invocation(self, invocation_id: str)
 
 ## detect_cross_run_insights
 
-[backend/app/worker/tasks.py:9708](../../backend/app/worker/tasks.py#L9708)
+[backend/app/worker/tasks.py:9732](../../backend/app/worker/tasks.py#L9732)
 
 Scheduled task (beat, hourly at :40): the cross-run insights (W23a FAIL-11).
 
@@ -1647,7 +1647,7 @@ detect_cross_run_insights(self)
 
 ## check_run_cadences
 
-[backend/app/worker/tasks.py:9737](../../backend/app/worker/tasks.py#L9737)
+[backend/app/worker/tasks.py:9761](../../backend/app/worker/tasks.py#L9761)
 
 Scheduled task (beat, every 15 min at :07 / :22 / :37 / :52): the
 expected run cadences (W23a TRND-03).
@@ -1665,7 +1665,7 @@ check_run_cadences(self)
 
 ## export_project_data
 
-[backend/app/worker/tasks.py:9764](../../backend/app/worker/tasks.py#L9764)
+[backend/app/worker/tasks.py:9788](../../backend/app/worker/tasks.py#L9788)
 
 Build, sign, store and verify one project export (``project_data_jobs`` row ``job_id``).
 
@@ -1682,7 +1682,7 @@ export_project_data(job_id: str)
 
 ## import_project_data
 
-[backend/app/worker/tasks.py:9778](../../backend/app/worker/tasks.py#L9778)
+[backend/app/worker/tasks.py:9802](../../backend/app/worker/tasks.py#L9802)
 
 Import one uploaded export as a NEW project, in ONE transaction (``project_data_jobs`` row ``job_id``).
 Claim-guarded like the export; a failure rolls the whole project back and is recorded on the row.
@@ -1694,7 +1694,7 @@ import_project_data(job_id: str)
 
 ## sweep_project_data_jobs
 
-[backend/app/worker/tasks.py:9787](../../backend/app/worker/tasks.py#L9787)
+[backend/app/worker/tasks.py:9811](../../backend/app/worker/tasks.py#L9811)
 
 The project-data janitor (hourly at :35): expire exports past 72 hours (the ONLY expiry path),
 remove uploads and objects no job may keep, fail jobs a dead worker left ``running``, re-send jobs
@@ -1707,7 +1707,7 @@ sweep_project_data_jobs()
 
 ## run_suite_membership_parity
 
-[backend/app/worker/tasks.py:9811](../../backend/app/worker/tasks.py#L9811)
+[backend/app/worker/tasks.py:9835](../../backend/app/worker/tasks.py#L9835)
 
 Compare the legacy suite memberships with the canonical model (beat daily at 06:15 UTC, or "Compare now").
 
@@ -1725,7 +1725,7 @@ run_suite_membership_parity(self, trigger: str='beat', requested_by_id: str | No
 
 ## export_subject_data
 
-[backend/app/worker/tasks.py:9839](../../backend/app/worker/tasks.py#L9839)
+[backend/app/worker/tasks.py:9863](../../backend/app/worker/tasks.py#L9863)
 
 Build, sign, store and verify one person's data export (``subject_rights_jobs`` row ``job_id``).
 
@@ -1740,7 +1740,7 @@ export_subject_data(job_id: str)
 
 ## erase_subject_data
 
-[backend/app/worker/tasks.py:9851](../../backend/app/worker/tasks.py#L9851)
+[backend/app/worker/tasks.py:9875](../../backend/app/worker/tasks.py#L9875)
 
 Run the erasure phases after the lock-out (``subject_rights_jobs`` row ``job_id``): Postgres, objects,
 Redis, done — each committed on the job row, each idempotent. Claim-guarded; a phase that raises leaves the
@@ -1751,9 +1751,37 @@ celery_app.task(name='app.worker.tasks.erase_subject_data', queue='default', max
 erase_subject_data(job_id: str)
 ```
 
+## export_test_cases_job
+
+[backend/app/worker/tasks.py:9888](../../backend/app/worker/tasks.py#L9888)
+
+Build and store one background test-case export (``test_case_export_jobs`` row ``job_id``).
+
+One argument: everything else is read from the row; the runner's claim makes a redelivery a no-op. No
+Celery retry: a failure is recorded on the row and the person starts the export again. A worker killed
+by the hard limit leaves the row ``running`` for the janitor (``interrupted``).
+
+```python
+celery_app.task(name='app.worker.tasks.export_test_cases_job', queue='default', max_retries=0)
+export_test_cases_job(job_id: str)
+```
+
+## sweep_test_case_export_jobs
+
+[backend/app/worker/tasks.py:9900](../../backend/app/worker/tasks.py#L9900)
+
+The test-case export janitor (hourly at :05): expire exports past 24 hours (the ONLY expiry path),
+remove the files of failed / expired exports, fail an export a dead worker left ``running``, and re-send
+a queued export whose message was lost (at most 3 times). Never raises out.
+
+```python
+celery_app.task(name='app.worker.tasks.sweep_test_case_export_jobs', queue='default', max_retries=0)
+sweep_test_case_export_jobs()
+```
+
 ## sweep_subject_rights_jobs
 
-[backend/app/worker/tasks.py:9861](../../backend/app/worker/tasks.py#L9861)
+[backend/app/worker/tasks.py:9914](../../backend/app/worker/tasks.py#L9914)
 
 The subject-rights janitor (hourly at :50): expire exports past 72 hours (the ONLY expiry path), remove
 the objects of failed / expired exports, fail an export a dead worker left ``running``, re-send a queued
@@ -1766,7 +1794,7 @@ sweep_subject_rights_jobs()
 
 ## watch_drop_folders
 
-[backend/app/worker/tasks.py:10030](../../backend/app/worker/tasks.py#L10030)
+[backend/app/worker/tasks.py:10083](../../backend/app/worker/tasks.py#L10083)
 
 Scheduled task (beat, every minute): the drop-folder polling watcher (W34 STRAT-13).
 

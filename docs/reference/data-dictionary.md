@@ -156,6 +156,7 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 | [test_attachments](#test_attachments) | TestAttachment | 8 |
 | [test_case_audit_logs](#test_case_audit_logs) | TestCaseAuditLog | 17 |
 | [test_case_comments](#test_case_comments) | TestCaseComment | 10 |
+| [test_case_export_jobs](#test_case_export_jobs) | TestCaseExportJob | 17 |
 | [test_case_history](#test_case_history) | TestCaseHistory | 8 |
 | [test_case_requirement_links](#test_case_requirement_links) | TestCaseRequirementLink | 9 |
 | [test_case_reviews](#test_case_reviews) | TestCaseReview | 13 |
@@ -5807,6 +5808,53 @@ Constraints and indexes:
 - `ForeignKeyConstraint` `unnamed`: `test_case_id`
 - `PrimaryKeyConstraint` `unnamed`: `id`
 - Index `ix_tcc_test_case` (unique=False): `test_case_comments.test_case_id`; options `{}`
+
+## test_case_export_jobs
+
+[backend/app/models/postgres.py:9193](../../backend/app/models/postgres.py#L9193)
+
+One background export of a project's test cases or their version history (TM-2 E4; migration 0283).
+
+A NEW table, as ``subject_rights_jobs`` is: the janitors of
+``project_data_jobs`` and ``subject_rights_jobs`` read their tables without
+a kind filter, and this job has its own vocabulary
+(``services/test_case_export_job_vocab.py``, CHECKed here). ``filters`` is
+the case list's filters as the request gave them; the worker parses them
+again as the requester. ``storage_key`` (the stored file) is NEVER returned
+and never logged. Readable by the account that asked for it, while it can
+still read the project.
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `UUID` | False | True | `application=uuid4` |  |
+| `project_id` | `UUID` | False | False | `—` | projects.id / CASCADE |
+| `requested_by_id` | `UUID` | True | False | `—` | users.id / SET NULL |
+| `kind` | `VARCHAR(10)` | False | False | `—` |  |
+| `format` | `VARCHAR(10)` | False | False | `—` |  |
+| `filters` | `JSONB` | False | False | `server='{}'::jsonb; application=dict` |  |
+| `status` | `VARCHAR(12)` | False | False | `server='queued'; application=queued` |  |
+| `row_count` | `INTEGER` | True | False | `—` |  |
+| `bytes` | `BIGINT` | True | False | `—` |  |
+| `storage_key` | `TEXT` | True | False | `—` |  |
+| `error_code` | `VARCHAR(40)` | True | False | `—` |  |
+| `error` | `TEXT` | True | False | `—` |  |
+| `attempts` | `INTEGER` | False | False | `server=0; application=0` |  |
+| `requested_at` | `DATETIME` | False | False | `server=now()` |  |
+| `started_at` | `DATETIME` | True | False | `—` |  |
+| `finished_at` | `DATETIME` | True | False | `—` |  |
+| `expires_at` | `DATETIME` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `ck_tcej_format`: `format IN ('xlsx-v2', 'csv', 'json', 'xlsx')`
+- `CheckConstraint` `ck_tcej_kind`: `kind IN ('cases', 'history')`
+- `CheckConstraint` `ck_tcej_status`: `status IN ('queued', 'running', 'succeeded', 'failed', 'expired')`
+- `ForeignKeyConstraint` `unnamed`: `project_id`
+- `ForeignKeyConstraint` `unnamed`: `requested_by_id`
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- Index `ix_tcej_requester` (unique=False): `test_case_export_jobs.requested_by_id, test_case_export_jobs.project_id, requested_at DESC`; options `{}`
+- Index `ix_tcej_status_requested` (unique=False): `test_case_export_jobs.status, test_case_export_jobs.requested_at`; options `{}`
+- Index `uq_tcej_one_live` (unique=True): `test_case_export_jobs.requested_by_id, test_case_export_jobs.project_id`; options `{"postgresql_where": "status IN ('queued', 'running')"}`
 
 ## test_case_history
 
