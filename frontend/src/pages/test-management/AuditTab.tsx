@@ -15,6 +15,7 @@
 import { useId, useState } from 'react'
 import { Download, History, User } from 'lucide-react'
 import { clsx } from 'clsx'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
@@ -67,7 +68,7 @@ export default function AuditTab({ projectId }: AuditTabProps) {
   const badRange = rangeIsInvalid(filters)
   const query = auditQuery(filters)
   // A range the server would refuse is not sent: the list keeps the last good answer and the tab says why.
-  const { data, isLoading } = useAuditLog(badRange ? { page, size: 25, entity_type: filters.entityType || undefined } : { page, size: 25, ...query })
+  const { data, error, isLoading, mutate } = useAuditLog(badRange ? { page, size: 25, entity_type: filters.entityType || undefined } : { page, size: 25, ...query })
   // The people who can appear as an actor: this project's members (All Projects has no one list).
   const { data: members } = useProjectMembers(projectId)
   const actorOptions = (members ?? [])
@@ -231,6 +232,8 @@ export default function AuditTab({ projectId }: AuditTabProps) {
       <div className="card p-0">
         {isLoading ? (
           <div className="flex items-center justify-center h-48"><LoadingSpinner size="lg" /></div>
+        ) : error && !data ? (
+          <DataUnavailable error={error} onRetry={() => { void mutate() }} />
         ) : entries.length === 0 ? (
           <EmptyState
             icon={<History className="h-10 w-10" />}

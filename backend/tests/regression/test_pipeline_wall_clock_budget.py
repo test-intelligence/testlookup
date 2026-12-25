@@ -51,7 +51,7 @@ def quiet_workflow(monkeypatch):
     skips: list[dict] = []
 
     async def _record_skip(pipeline_run_id, stage_name, skipped_reason,
-                           execution_path, stop_reason=None):
+                           execution_path, stop_reason=None, fencing_token=None):
         skips.append({
             "stage_name": stage_name,
             "skipped_reason": skipped_reason,

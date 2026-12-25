@@ -97,6 +97,7 @@ import { snapToAllowed, useTimeWindowStore } from '@/store/timeWindowStore'
 import type { CoverageSuite, CoverageSummary } from '@/types/analytics'
 import type { TrendPoint } from '@/types/metrics'
 import { shiftDayIso, utcDayIso } from '@/utils/calendarDay'
+import { describeLoadError } from '@/utils/loadError'
 import GaugeBar from '@/components/charts/GaugeBar'
 import DayStrip from '@/components/charts/DayStrip'
 import { useContainerWidth } from '@/components/charts/chartLayout'
@@ -522,7 +523,8 @@ function verdictAction(v: Verdict, model: ReturnType<typeof computeHealthModel>)
  *  look like one product. */
 type CoverageCompareStats = {
   passed: number; failed: number; skipped: number; total: number;
-  passRate: number; days: number; daysWithRuns: number
+  /** null: nothing passed or failed, so there is no rate. */
+  passRate: number | null; days: number; daysWithRuns: number
 }
 
 export function CoverageComparisonStrip({
@@ -533,7 +535,7 @@ export function CoverageComparisonStrip({
   windowDays: number
 }) {
   const totalDelta        = current.total - prior.total
-  const passRateDelta     = current.passRate - prior.passRate
+  const passRateDelta     = current.passRate === null || prior.passRate === null ? null : current.passRate - prior.passRate
   const daysWithRunsDelta = current.daysWithRuns - prior.daysWithRuns
 
   // ``deltaColour`` returns CSS values rather than Tailwind classes so the
@@ -542,12 +544,13 @@ export function CoverageComparisonStrip({
   const RED   = 'var(--ui-danger-ink)'
   const GREEN = 'var(--ui-success-ink)'
   const NEUTRAL = 'var(--color-text-muted)'
-  const colourForRateDelta = (delta: number): string =>
-    Math.abs(delta) < 0.01 ? NEUTRAL : (delta > 0 ? GREEN : RED)
+  const colourForRateDelta = (delta: number | null): string =>
+    delta === null || Math.abs(delta) < 0.01 ? NEUTRAL : (delta > 0 ? GREEN : RED)
   const colourForCadenceDelta = (delta: number): string =>
     delta === 0 ? NEUTRAL : (delta > 0 ? GREEN : RED)
 
   const fmtInt = (n: number) => formatNumber(Math.round(n))
+  const fmtRate = (rate: number | null) => rate === null ? '—' : `${rate.toFixed(1)}%`
   const arrow = (delta: number) => delta === 0 ? '—' : (delta > 0 ? '↑' : '↓')
 
   return (
@@ -570,7 +573,7 @@ export function CoverageComparisonStrip({
         </span>
       </div>
       <p className="m-0 mb-3 text-xs text-[var(--color-text-muted)]" style={{ lineHeight: 1.5 }}>
-        Aggregated from daily trends. Prior window = the {prior.days} days immediately before this window.
+        Aggregated from daily trends. Prior window = the {windowDays} day{windowDays === 1 ? '' : 's'} immediately before this window.
       </p>
       <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <CoverageCompareCell
@@ -582,9 +585,9 @@ export function CoverageComparisonStrip({
         />
         <CoverageCompareCell
           label="Pass rate"
-          currentText={`${current.passRate.toFixed(1)}%`}
-          deltaText={`${arrow(passRateDelta)} ${Math.abs(passRateDelta).toFixed(1)}%`}
-          priorText={`vs prior ${prior.passRate.toFixed(1)}%`}
+          currentText={fmtRate(current.passRate)}
+          deltaText={passRateDelta === null ? '' : `${arrow(passRateDelta)} ${fmtRate(Math.abs(passRateDelta))}`}
+          priorText={`vs prior ${fmtRate(prior.passRate)}`}
           deltaColor={colourForRateDelta(passRateDelta)}
         />
         <CoverageCompareCell
@@ -1370,7 +1373,7 @@ export default function CoveragePage() {
   // as the primary trend above, so SWR dedupes and no extra request fires.
   const [comparing, setComparing] = useState(false)
   const compareDays = comparing ? days * 2 : days
-  const { data: compareTrendData } = useTrendData(compareDays, suiteFilter)
+  const { data: compareTrendData, isLoading: compareLoading, error: compareError, mutate: retryCompare } = useTrendData(compareDays, suiteFilter)
 
   const comparison = useMemo(() => {
     if (!comparing) return null
@@ -1395,7 +1398,7 @@ export default function CoveragePage() {
         0,
       )
       const denom    = passed + failed + broken
-      const passRate = denom > 0 ? (passed / denom) * 100 : 0
+      const passRate = denom > 0 ? (passed / denom) * 100 : null
       // ``days with runs`` is what /coverage's KPI strip surfaces — the
       // count of days that have ANY run activity, prior vs current.
       const daysWithRuns = pts.filter(
@@ -1633,7 +1636,16 @@ export default function CoveragePage() {
                   <span>last {days}d vs prior {days}d</span>
                 </div>
                 <p className="m-0 mt-2 text-sm text-[var(--color-text-muted)]">
-                  Not enough trend data to compare against the prior window yet.
+                  {compareLoading
+                    ? 'Loading prior-window data…'
+                    : compareError && !compareTrendData
+                      ? (
+                        <span role="alert">
+                          {describeLoadError(compareError).message}{' '}
+                          <button type="button" onClick={() => void retryCompare()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+                        </span>
+                      )
+                      : 'Not enough trend data to compare against the prior window yet.'}
                 </p>
               </section>
             )

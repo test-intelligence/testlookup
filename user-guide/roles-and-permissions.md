@@ -195,8 +195,9 @@ permissions and an expiry.
 - Deactivating or erasing the sponsor revokes the agent and its keys. **Revoke all agents** and the
   `agent_principals` feature flag stop every agent at once.
 
-The MCP server does not accept agent keys yet; an MCP client still signs in as a dedicated user (see the
-[agent cookbook](agent-cookbook.md)). The full procedure is in
+An agent's key works with the MCP server: as `TESTLOOKUP_API_KEY` on stdio, and as the client's bearer
+credential on the network once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set (see
+[Connecting AI assistants](assistant-connectors.md)). The full procedure is in
 [Agent identities](administration.md#agent-identities--an-ai-agent-as-an-accountable-principal-settingsai-agentstabidentities).
 
 The **Investigator** and **Fixer** are a different thing: built-in agents that work inside TestLookup under the

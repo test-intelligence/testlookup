@@ -1241,14 +1241,21 @@ class ConversationAgent:
         report_version: Optional[int],
     ) -> tuple[str, list[dict]]:
         """Load only the immutable report explicitly bound to this session."""
-        if not project_id or not test_run_id or not report_id:
+        if not report_id:
             return "", []
         source_base = {
             "type": "decision_report",
             "id": str(report_id),
-            "test_run_id": str(test_run_id),
+            "test_run_id": str(test_run_id) if test_run_id else None,
             "report_version": report_version,
         }
+        gone = (
+            "### Bound Decision Report\nThe selected DecisionReport version is unavailable. Do not substitute an unbound or latest report.",
+            [{**source_base, "status": "unavailable"}],
+        )
+        if not project_id or not test_run_id:
+            # The run was deleted: the session keeps the report's id, not the run's.
+            return gone
         try:
             query = {
                 "report_id": str(report_id),
@@ -1260,10 +1267,7 @@ class ConversationAgent:
                 query["report_version"] = int(report_version)
             report = await get_mongo_db()[Collections.DECISION_REPORTS].find_one(query, {"_id": 0})
             if report is None:
-                return (
-                    "### Bound Decision Report\nThe selected DecisionReport version is unavailable. Do not substitute an unbound or latest report.",
-                    [{**source_base, "status": "unavailable"}],
-                )
+                return gone
             version = int(report.get("report_version") or report_version or 0)
             projection = {
                 "report_id": report.get("report_id"),
@@ -1386,6 +1390,12 @@ class ConversationAgent:
                 )
 
                 detail = await failure_detail(db, rows[0].id)
+                if detail.get("unavailable"):
+                    # Not cached: the next question may be able to read them.
+                    return (
+                        f"{result_text}\n\n### The most recent run ({rows[0].build_number})\n"
+                        + format_for_prompt(detail)
+                    ), src
                 if detail.get("failures"):
                     result_text += (
                         f"\n\n### Failing tests in the most recent run "

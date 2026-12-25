@@ -35,7 +35,7 @@ vi.mock('@/store/projectStore', () => {
   const state = { activeProjectId: 'project-1', activeProject: { id: 'project-1', name: 'Project One' } }
   return {
     ALL_PROJECTS_ID: '__ALL__',
-    useProjectStore: (selector: (s: typeof state) => unknown) => selector(state),
+    useProjectStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), { subscribe: () => () => undefined }),
   }
 })
 

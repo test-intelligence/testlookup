@@ -1,4 +1,5 @@
 
+import copy
 from datetime import datetime, timezone
 
 import pytest
@@ -315,6 +316,30 @@ def test_pending_settlement_retries_and_clears_receipt():
     assert metadata["pending_settlements"] == {}
     assert metadata["budget_spend"]["reservations"] == {}
     assert metadata["budget_spend"]["tokens"] == 8
+
+
+@pytest.mark.parametrize("damage, outcome, reasons", [
+    ({}, "settled", []), ({"tokens": -1}, "budget_ledger_invalid", ["budget_settlement_failed"]),
+], ids=["settled", "cannot be settled"])
+def test_settling_replaces_the_stored_objects_and_never_edits_them(damage, outcome, reasons):
+    """Callers hold a shallow copy of a JSON column, which SQLAlchemy writes only if it differs from what it loaded."""
+    receipt = {"reservation_id": "r-1", "attempt": 1}
+    stored = {**_metadata(), "pending_settlements": {}}
+    reserve_stage_in_metadata(stored, **receipt, stage_name="summary", llm_calls=1, tokens=10, cost_usd=0.1)
+
+    def unchanged(column, change):
+        loaded, copied = copy.deepcopy(column), dict(column)
+        result = change(copied)
+        assert column == loaded, "the loaded value was edited, so the change would not be saved"
+        return copied, result
+
+    queued, _ = unchanged(stored, lambda metadata: queue_stage_settlement(
+        metadata, **receipt, stage_name="summary", actual_llm_calls=1, actual_tokens=8, actual_cost_usd=0.08))
+    assert list(queued["pending_settlements"]) == ["r-1"]
+    queued["budget_spend"]["reservations"]["r-1"].update(damage)
+    settled, results = unchanged(queued, retry_pending_stage_settlements)
+    assert results == {"r-1": outcome} and settled != queued
+    assert settled["budget_spend"]["budget_stop_reasons"] == reasons
 
 
 def test_pending_settlement_is_reconciled_before_reaper_charge():

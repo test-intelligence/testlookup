@@ -12,6 +12,7 @@ import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import InlineFormSection from '@/components/ui/inPage/InlineFormSection'
 import InlineRowSection from '@/components/ui/inPage/InlineRowSection'
 import { useInlineSlot, type InlineSlot } from '@/components/ui/inPage/useInlineSlot'
+import { serverReason } from '@/services/apiErrors'
 import { apiKeyService } from '@/services/apiKeyService'
 import { refreshApiKeys, useApiKeys } from '@/hooks/useApiKeys'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -97,7 +98,7 @@ function GenerateKeyForm({
       onCreated(created)
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to generate API key'
       toast.error(detail)
@@ -348,7 +349,7 @@ function ApiKeysPageContent({ isAdmin }: { isAdmin: boolean }) {
       toast.success('API key revoked')
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to revoke key'
       toast.error(detail)

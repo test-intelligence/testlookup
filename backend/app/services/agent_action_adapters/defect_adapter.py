@@ -9,7 +9,7 @@ the severity and labels are fixed here.
 ``promote_cluster`` reads the cluster ``WHERE test_run_id AND cluster_id`` and
 never filters it by project, so the run is checked against ``action.project_id``
 FIRST (the IDOR boundary), then the current-snapshot cluster, then that no
-active defect of the project already covers the cluster.
+active defect promoted from this run already covers the cluster.
 
 The undo is W06's: a defect still ``pending_review`` is rejected the way the
 Inbox › Defects queue rejects it (``reject_action`` + ``reject_pending_defect``,
@@ -36,7 +36,7 @@ from app.services.activity.service import ActorRef, record as record_activity
 from app.services.agent_action_adapters.adapter_base import ActionOutcome, ActionRefused
 from app.services.agent_action_types import DefectPromotePayload
 from app.services.cluster_snapshot import is_current_snapshot
-from app.services.defect_promotion_service import promote_cluster
+from app.services.defect_promotion_service import DefectAlreadyOpen, defect_from_run, promote_cluster
 from app.services.defect_triage_service import defect_label, reject_pending_defect
 from app.services.intelligence_snapshot_service import mark_stale
 
@@ -102,6 +102,7 @@ class DefectPromoteAdapter:
                 select(Defect.id).where(
                     Defect.project_id == action.project_id,
                     Defect.cluster_id == p.cluster_id,
+                    defect_from_run(run_id),
                     Defect.resolution_status.in_(defect_status.ACTIVE_STATUSES),
                 ).limit(1)
             )
@@ -123,6 +124,8 @@ class DefectPromoteAdapter:
                 db,
                 actor=approver,
             )
+        except DefectAlreadyOpen as exc:
+            raise ActionRefused("defect_already_exists") from exc
         except ValueError as exc:  # the service's "Cluster … not found for run …"
             raise ActionRefused("cluster_not_found") from exc
         # As the promote route does: the run's intelligence snapshot is stale now.

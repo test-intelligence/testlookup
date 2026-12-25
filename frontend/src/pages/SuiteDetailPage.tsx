@@ -77,15 +77,15 @@ export const SUITE_CHART_HEIGHT = 240
  * through here; SWR shares the requests with any other caller of the same
  * suite and window.
  */
-function useSuiteBody(suiteName: string, days: number) {
-  const { data, isLoading, error } = useSuiteDetail(suiteName || null, days)
+function useSuiteBody(suiteName: string, days: number, projectId?: string | null) {
+  const { data, isLoading, error } = useSuiteDetail(suiteName || null, days, { projectId })
 
   // Per-day trend (run_count + passed/failed/skipped) for the same time
   // window. Owned by the new ``suite_history_service`` so every page
-  // shows the same numbers. Keyed on (suiteName, activeProjectId, days) so
-  // the chart refreshes in lockstep with the days selector and the active
-  // project, without driving state from an effect.
-  const { points: trendPoints, isLoading: trendLoading } = useSuiteTrend(suiteName || null, days)
+  // shows the same numbers. Keyed on (suiteName, project, days) so the chart
+  // refreshes in lockstep with the days selector and the project, without
+  // driving state from an effect.
+  const { points: trendPoints, isLoading: trendLoading } = useSuiteTrend(suiteName || null, days, projectId)
   const trendHasRuns = trendPoints.some((p) => p.run_count > 0)
 
   const summary: Partial<SuiteDetailSummary> = data?.summary ?? {}
@@ -223,12 +223,12 @@ function SuiteTrendCharts({
  * Runs tab the recent runs, so none of them is repeated here.
  */
 export function SuiteChartsPanel({ suiteName, days, projectId }: { suiteName: string; days: number; projectId?: string | null }) {
-  const body = useSuiteBody(suiteName, days)
+  const body = useSuiteBody(suiteName, days, projectId)
   return (
     <SuiteBodyState body={body} days={days}>
       <div className="space-y-4" data-suite-charts="">
         {body.trendHasRuns && <SuiteTrendCharts days={days} trendPoints={body.trendPoints} primary />}
-        {/* EXEC-04b: the composite's last section, "Suite execution time", reads the suite's own project. */}
+        {/* EXEC-04b: of the composite, only its last section, "Suite execution time", reads the suite's own project. */}
         <SuiteDetailAdvanced days={days} suiteName={suiteName} projectId={projectId} />
       </div>
     </SuiteBodyState>

@@ -286,7 +286,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
                   type="text"
                   value={commandTemplate}
                   aria-label="Command template"
-                  placeholder="e.g. pytest {test} -x"
+                  placeholder="e.g. pytest {test_selector} -x"
                   onChange={(e) => setCommandTemplate(e.target.value)}
                   className={clsx(inputClass, 'font-mono')}
                   style={inputBorder}
@@ -301,7 +301,7 @@ function FixerForm({ config, projectId, onSaved }: { config: FixerConfig; projec
                 type="text"
                 value={workflowRef}
                 aria-label="Workflow ref"
-                placeholder="e.g. .github/workflows/fixer-validate.yml@main"
+                placeholder="e.g. fixer-validate.yml"
                 onChange={(e) => setWorkflowRef(e.target.value)}
                 className={clsx(inputClass, 'font-mono')}
                 style={inputBorder}
@@ -458,7 +458,7 @@ export default function FixerConfigCard({ projectId }: { projectId: string }) {
     <FixerForm
       // Key on the server state so a successful save (or revalidation) re-seeds
       // the form — no set-state-in-effect syncing (same pattern as PolicyCard).
-      key={JSON.stringify(data)}
+      key={`${projectId}:${JSON.stringify(data)}`}
       config={data}
       projectId={projectId}
       onSaved={() => void mutate()}

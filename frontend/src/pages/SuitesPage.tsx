@@ -21,6 +21,7 @@ import { helpTopicParam } from '@/components/help/helpTopics'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { usePermissions } from '@/hooks/usePermissions'
 import { refreshSuites, useSuites } from '@/hooks/useSuites'
+import { serverReason } from '@/services/apiErrors'
 import { suitesService } from '@/services/suitesService'
 import type { Project } from '@/types/projects'
 import type { TestSuite } from '@/types/suites'
@@ -171,7 +172,7 @@ function CreateSuiteModal({
       onClose()
     } catch (err: unknown) {
       const message =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        serverReason(err) ||
         'Failed to create suite'
       toast.error(message)
     } finally {
@@ -309,7 +310,7 @@ export default function SuitesPage() {
       refreshSuites()
     } catch (err: unknown) {
       const message =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        serverReason(err) ||
         'Failed to set default'
       toast.error(message)
     }
@@ -327,7 +328,7 @@ export default function SuitesPage() {
       refreshSuites()
     } catch (err: unknown) {
       const message =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
+        serverReason(err) ||
         'Delete failed'
       toast.error(message)
     }

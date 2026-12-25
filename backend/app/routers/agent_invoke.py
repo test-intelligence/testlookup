@@ -38,6 +38,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, Optional
 
+import structlog
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_serializer
@@ -107,6 +108,8 @@ router = APIRouter(prefix="/api/v1/agents", tags=["Agent Invocations"])
 # router and authenticates with the invocation-bound, single-use ticket that
 # the protected ticket endpoint issues.
 stream_router = APIRouter(prefix="/api/v1/agents", tags=["Agent Invocations"])
+
+logger = structlog.get_logger("routers.agent_invoke")
 
 #: An invocation whose pipeline run has not appeared this long after it was
 #: dispatched was lost (broker down, worker gone). It reads ``failed`` so a
@@ -822,6 +825,7 @@ async def retry_invocation(
             raise HTTPException(status_code=409, detail={**base, "message": "Invocation has not started yet"})
         mode = "redispatch"
         # Restart the dispatch clock; created_at keeps the original request time.
+        dispatched_before = invocation.dispatched_at
         invocation.dispatched_at = datetime.now(timezone.utc)
     else:
         current = normalize_status(pipeline.status)
@@ -915,7 +919,8 @@ async def retry_invocation(
         # an in-progress run, and lets cancellation terminalise the parked
         # retry before a queued worker can claim it.
         apply_transition(pipeline, "retry_wait", error=pipeline.error)
-        pipeline.next_retry_at = None
+        # Due now: the reaper queues a retry again whose message got lost.
+        pipeline.next_retry_at = datetime.now(timezone.utc)
         mode = "resume"
 
     await record_activity(
@@ -937,18 +942,35 @@ async def retry_invocation(
     if mode == "resume":
         from app.worker.tasks import resume_agent_pipeline
 
-        resume_agent_pipeline.apply_async(
-            kwargs={
-                "pipeline_run_id": str(invocation.pipeline_run_id),
-                "build_number": "manual-retry",
-                "expected_attempt": int(pipeline.attempt or 1) + 1,
-            },
-            queue="ai_analysis",
-        )
+        try:
+            resume_agent_pipeline.apply_async(
+                kwargs={
+                    "pipeline_run_id": str(invocation.pipeline_run_id),
+                    "build_number": "manual-retry",
+                    "expected_attempt": int(pipeline.attempt or 1) + 1,
+                },
+                queue="ai_analysis",
+            )
+        except Exception as exc:  # noqa: BLE001 -- accepted all the same: the reaper queues an overdue retry
+            logger.warning("invocation_retry_not_queued_yet", invocation_id=str(invocation.id), error=type(exc).__name__)
     else:
         from app.worker.tasks import run_agent_invocation
 
-        run_agent_invocation.apply_async(kwargs={"invocation_id": str(invocation.id)}, queue="ai_analysis")
+        try:
+            run_agent_invocation.apply_async(kwargs={"invocation_id": str(invocation.id)}, queue="ai_analysis")
+        except Exception as exc:
+            logger.warning("invocation_not_dispatched_again", invocation_id=str(invocation.id), error=type(exc).__name__)
+            # It is as lost as before, so it may be retried at once.
+            invocation.dispatched_at = dispatched_before
+            await db.commit()
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    **base,
+                    "message": "The analysis queue is unavailable, so the invocation was not started. "
+                               "Check that the worker and Redis are running.",
+                },
+            ) from exc
     return await _invocation_view(db, invocation)
 
 

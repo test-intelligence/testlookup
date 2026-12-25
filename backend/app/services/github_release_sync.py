@@ -39,7 +39,7 @@ import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.http_client import create_integration_http_client
+from app.core.http_client import create_integration_http_client, json_body
 from app.core.config import settings
 from app.models.postgres import Release
 from app.services.github_checks_service import (
@@ -69,8 +69,12 @@ async def _authorized_get(
     project_id: uuid.UUID,
     path: str,
     params: Optional[dict] = None,
+    *,
+    shape: type = list,
 ) -> Any:
     """GET a GitHub path for *project_id*, or raise ``GitHubSyncUnavailable``.
+
+    ``shape``: what the path answers with, a ``list`` or one object (``dict``).
 
     Every outbound request funnels through here so the three gates cannot be
     bypassed by a future caller: offline mode, a stored credential, and the
@@ -121,7 +125,10 @@ async def _authorized_get(
         resp = await client.get(url, headers=headers, params=params or {})
     if resp.status_code != 200:
         raise GitHubSyncUnavailable(f"GitHub returned {resp.status_code} for {path}")
-    return resp.json() if resp.content else []
+    body = json_body(resp, shape)
+    if body is None:
+        raise GitHubSyncUnavailable(f"GitHub's answer for {path} could not be read")
+    return body
 
 
 def _milestone_fields(raw: dict) -> dict:
@@ -236,7 +243,7 @@ async def resolve_release_for_run(
         return None
 
     try:
-        pr = await _authorized_get(db, project_id, f"/pulls/{pr_number}")
+        pr = await _authorized_get(db, project_id, f"/pulls/{pr_number}", shape=dict)
     except GitHubSyncUnavailable as exc:
         # Expected and common: not configured, offline, no credential. Info,
         # not a warning — this is the normal state for most projects.

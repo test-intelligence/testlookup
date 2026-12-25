@@ -180,6 +180,24 @@ def failure_proves_no_request(exc: BaseException) -> bool:
     return proven
 
 
+def refused_before_send(exc: BaseException) -> bool:
+    """True when one of the app's own gates refused the call: no request was made.
+
+    ``BudgetedLLM`` asks every gate before it calls the provider's client: the
+    stage's budget, an open circuit, the provider policy, the monthly cap and
+    the wait for a cluster slot. Whether a failure of the client itself proves
+    that nothing was sent is :func:`failure_proves_no_request`'s question.
+    """
+    from app.services.llm_circuit_breaker import CircuitBreakerOpen
+    from app.services.llm_cluster_semaphore import LLMSlotTimeout
+    from app.services.llm_factory import PipelineBudgetExceeded
+    from app.services.llm_policy_service import LLMPolicyViolation
+
+    return isinstance(exc, (
+        CircuitBreakerOpen, CostCapExceeded, LLMPolicyViolation, LLMSlotTimeout, PipelineBudgetExceeded,
+    ))
+
+
 def _redis() -> Any:
     from app.db.redis_client import get_redis
 

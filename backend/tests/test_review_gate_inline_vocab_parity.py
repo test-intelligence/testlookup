@@ -125,7 +125,7 @@ def test_gate_sentences_carry_exactly_their_placeholders():
 
 def test_gated_channels_are_unique_and_labelled():
     codes = [code for code, _ in rv.GATED_CHANNELS]
-    assert len(codes) == len(set(codes)) == 13
+    assert len(codes) == len(set(codes)) == 14
     assert all(label and label.strip() == label for _, label in rv.GATED_CHANNELS)
 
 

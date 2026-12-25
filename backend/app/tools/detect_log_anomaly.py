@@ -25,6 +25,7 @@ logger = logging.getLogger("tools.detect_log_anomaly")
 
 INVALID_INDEX_ASSESSMENT = "Splunk index is not valid — cannot measure log rate anomaly."
 NOT_ALLOWED_ASSESSMENT = f"Splunk lookup refused: {TARGET_NOT_ALLOWED}."
+NOT_ANSWERED_ASSESSMENT = "Splunk refused or did not answer the log searches — the log rate was not measured."
 
 
 async def _count_splunk_events(
@@ -33,21 +34,23 @@ async def _count_splunk_events(
     start: str,
     end: str,
     cfg: Optional[IntegrationRuntimeConfig] = None,
-) -> int:
-    """One ``| stats count`` search. ``cfg`` is the config the tool already
-    gated (index, egress host); without one (a direct caller) the environment
-    of this module's settings is used and the host is checked here."""
+) -> Optional[int]:
+    """One ``| stats count`` search; ``None`` when Splunk did not answer it: a
+    refused search counted nothing, which is not the same as "0 events".
+    ``cfg`` is the config the tool already gated (index, egress host); without
+    one (a direct caller) the environment of this module's settings is used and
+    the host is checked here."""
     gated = cfg is not None
     if cfg is None:
         cfg = IntegrationRuntimeConfig.from_settings(settings)
     if settings.AI_OFFLINE_MODE or not cfg.splunk_enabled or not cfg.splunk_base_url:
-        return 0
+        return None
     if not valid_splunk_index(cfg.splunk_index):
-        return 0
+        return None
     if not gated and await egress_block_reason(
         cfg.splunk_base_url, scope=IntegrationScope.SPLUNK
     ) is not None:
-        return 0
+        return None
     # Phase 4: Sanitise query components
     service = sanitize_service_name(service)
     level = sanitize_query_param(level)
@@ -62,14 +65,16 @@ async def _count_splunk_events(
             timeout=15.0,
         )
         if resp.status_code != 200:
-            return 0
+            logger.info("Splunk refused a count search: HTTP %s", resp.status_code)
+            return None
         import json
         for line in resp.text.strip().split("\n"):
             if line:
                 result = json.loads(line).get("result", {})
                 return int(result.get("count", 0))
     except Exception as exc:
-        logger.debug("Splunk count query failed: %s", type(exc).__name__)
+        logger.info("Splunk count query failed: %s", type(exc).__name__)
+        return None
     return 0
 
 
@@ -129,15 +134,25 @@ async def detect_log_rate_anomaly(params_json: str) -> str:
     window_end = ts.strftime("%Y-%m-%dT%H:%M:%S")
 
     results = {}
+    not_measured: list[str] = []
     for level in levels:
         current = await _count_splunk_events(service, level, window_start, window_end, cfg=cfg)
-        # Baseline: average per window across last N days
-        baseline_total = 0
+        if current is None:
+            not_measured.append(level)
+            continue
+        # Baseline: average per window across the last N days, over the days
+        # Splunk answered: a refused day is no day without errors.
+        baseline_counts: list[int] = []
         for day_offset in range(1, baseline_days + 1):
             base_end = (ts - timedelta(days=day_offset)).strftime("%Y-%m-%dT%H:%M:%S")
             base_start = (ts - timedelta(days=day_offset, minutes=window_min)).strftime("%Y-%m-%dT%H:%M:%S")
-            baseline_total += await _count_splunk_events(service, level, base_start, base_end, cfg=cfg)
-        baseline_avg = baseline_total / baseline_days if baseline_days > 0 else 0
+            counted = await _count_splunk_events(service, level, base_start, base_end, cfg=cfg)
+            if counted is not None:
+                baseline_counts.append(counted)
+        if baseline_days > 0 and not baseline_counts:
+            not_measured.append(level)
+            continue
+        baseline_avg = sum(baseline_counts) / len(baseline_counts) if baseline_counts else 0
         ratio = (current / baseline_avg) if baseline_avg > 0 else (float("inf") if current > 0 else 1.0)
         results[level] = {
             "current_count": current,
@@ -145,6 +160,12 @@ async def detect_log_rate_anomaly(params_json: str) -> str:
             "ratio": round(ratio, 2),
             "anomaly_detected": ratio > 3.0 and current > 5,
         }
+
+    if not_measured and not results:
+        return json.dumps({
+            "error": "splunk_not_answered", "service": service,
+            "anomaly_detected": False, "assessment": NOT_ANSWERED_ASSESSMENT,
+        })
 
     anomalies = [lvl for lvl, r in results.items() if r["anomaly_detected"]]
     if anomalies:
@@ -158,6 +179,8 @@ async def detect_log_rate_anomaly(params_json: str) -> str:
         )
     else:
         assessment = f"No anomaly detected in service '{service}'. Log rates are within normal range."
+    if not_measured:
+        assessment += f" Not measured, because Splunk refused or did not answer: {', '.join(not_measured)}."
 
     return json.dumps({
         "service": service,

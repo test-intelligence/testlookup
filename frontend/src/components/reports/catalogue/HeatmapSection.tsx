@@ -141,7 +141,7 @@ function KindSelector({
   )
 }
 
-function HeatmapSectionBody({ days, suiteFilter, kinds, title, sectionId }: HeatmapSectionOwnProps & { sectionId: string }) {
+function HeatmapSectionBody({ days, suiteFilter, projectId, kinds, title, sectionId }: HeatmapSectionOwnProps & { sectionId: string }) {
   const [chosen, setChosen] = useState<HeatmapKind>(kinds[0])
   // A host that changes its kinds never leaves the selector on one it no longer offers.
   const kind = kinds.includes(chosen) ? chosen : kinds[0]
@@ -154,11 +154,11 @@ function HeatmapSectionBody({ days, suiteFilter, kinds, title, sectionId }: Heat
   const sortId = useId()
 
   const windowDays = clampCatalogueDays(days, ROW_GRAIN_MAX_WINDOW_DAYS)
-  const params = useCatalogueParams(days, suiteFilter, { kind }, { maxDays: ROW_GRAIN_MAX_WINDOW_DAYS })
+  const params = useCatalogueParams(days, suiteFilter, { kind }, { maxDays: ROW_GRAIN_MAX_WINDOW_DAYS, projectId })
   const allProjects = params !== null && params.project_id === undefined
   const reason =
     windowDays < spec.minDays ? ONE_DAY_HEATMAP_REASON : allProjects && spec.allProjectsReason ? spec.allProjectsReason : null
-  const everHadData = useEverHadRun(reason === null)
+  const everHadData = useEverHadRun(reason === null, projectId)
   const fetched = useCatalogChartData('heatmap', { params: reason === null ? params : null, everHadData })
   const answers = useAnswersKind(kind, hasChartData(fetched) ? fetched.data : null)
   // Another kind's matrix while this kind loads: loading (no cells to click), never drawn under this kind's words.
@@ -181,7 +181,7 @@ function HeatmapSectionBody({ days, suiteFilter, kinds, title, sectionId }: Heat
   // `rows` key, and the owner entry says whose selection it is — for a click,
   // a pasted link and Back/Forward alike.
   const drill = useDrillPath()
-  const rowsScope = useCatalogueParams(days, suiteFilter, undefined, { maxDays: ROW_GRAIN_MAX_WINDOW_DAYS })
+  const rowsScope = useCatalogueParams(days, suiteFilter, undefined, { maxDays: ROW_GRAIN_MAX_WINDOW_DAYS, projectId })
   const asOf = hasChartData(state) ? (state.meta?.as_of ?? null) : null
   // The clicked cell's title and figures, while this page view still has them.
   const [opened, setOpened] = useState<{ key: string; title: string; expected: RowsExpectation | null } | null>(null)

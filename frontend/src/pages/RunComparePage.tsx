@@ -36,6 +36,7 @@ import {
   type RunDetailAvailability,
 } from '@/services/runCompareService'
 import type { TestRun } from '@/types/runs'
+import { describeLoadError } from '@/utils/loadError'
 import { runIdent } from '@/utils/runOption'
 import { measuredRunPassRate, noPassRateReason } from '@/utils/runPassRate'
 
@@ -78,7 +79,7 @@ export default function RunComparePage() {
   const selectedProjectId = activeProjectId && activeProjectId !== ALL_PROJECTS_ID ? activeProjectId : null
   // The suite options only: the run pickers ask the server (FAIL-06).
   const runsQuery = useMemo(() => ({ page: 1, size: 100, days: 0 }), [])
-  const { data: runsData, isLoading: runsLoading } = useRuns(runsQuery)
+  const { data: runsData, isLoading: runsLoading, error: runsError, mutate: retryRuns } = useRuns(runsQuery)
   const runs = useMemo<TestRun[]>(() => runsData?.items ?? [], [runsData?.items])
   const suiteOptions = useMemo(() => collectSuiteOptions(runs), [runs])
   const manual = useRunCompare(leftId, rightId, mode === 'manual' ? suiteName : null)
@@ -181,7 +182,7 @@ export default function RunComparePage() {
               className="mt-1 w-full px-2 py-1.5 text-sm bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded"
             >
               <option value="">Select suite</option>
-              {suiteOptions.map((suite) => (
+              {withChosen(suiteOptions, suiteInput).map((suite) => (
                 <option key={suite} value={suite}>{suite}</option>
               ))}
             </select>
@@ -218,7 +219,7 @@ export default function RunComparePage() {
               className="mt-1 w-full px-2 py-1.5 text-sm bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded"
             >
               <option value="">All suites</option>
-              {suiteOptions.map((suite) => (
+              {withChosen(suiteOptions, manualSuiteInput).map((suite) => (
                 <option key={suite} value={suite}>{suite}</option>
               ))}
             </select>
@@ -258,6 +259,12 @@ export default function RunComparePage() {
         </div>
         {runsLoading && (
           <p className="text-2xs text-[var(--color-text-muted)] m-0">Loading available suites…</p>
+        )}
+        {runsError && !runsData && (
+          <p role="alert" className="text-xs text-[var(--color-text-muted)] m-0">
+            The list of suites could not be read. {describeLoadError(runsError).message}{' '}
+            <button type="button" onClick={() => void retryRuns()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+          </p>
         )}
       </section>
 
@@ -393,6 +400,11 @@ function collectSuiteOptions(runs: TestRun[]): string[] {
   return [...suites.values()].sort((a, b) => a.localeCompare(b))
 }
 
+/** The options with the chosen suite among them: a link can name one that no recent run has. */
+function withChosen(options: string[], chosen: string): string[] {
+  return !chosen || options.includes(chosen) ? options : [chosen, ...options]
+}
+
 /**
  * "Runs in suite" for the latest-suite comparison (FAIL-06): what the server
  * holds for the suite, as text — `12 runs in suite · latest Run #431 · main`
@@ -401,7 +413,7 @@ function collectSuiteOptions(runs: TestRun[]): string[] {
  */
 function RunsInSuiteSummary({ suiteName, onPickBaseline }: { suiteName: string; onPickBaseline: () => void }) {
   const suite = suiteName.trim()
-  const { data, isLoading } = useRunSearch({ q: '', suiteName: suite, page: 1, enabled: Boolean(suite) })
+  const { data, isLoading, error, mutate } = useRunSearch({ q: '', suiteName: suite, page: 1, enabled: Boolean(suite) })
   const latest = data?.items[0]
   const total = data?.total ?? 0
   const text = !suite
@@ -414,6 +426,12 @@ function RunsInSuiteSummary({ suiteName, onPickBaseline }: { suiteName: string; 
   return (
     <div className="text-xs" data-runs-in-suite="">
       <span className="text-[var(--color-text-muted)]">Runs in suite</span>
+      {error && !data ? (
+        <p role="alert" className="mt-1 mb-0 text-[var(--color-text-muted)]">
+          {describeLoadError(error).message}{' '}
+          <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+        </p>
+      ) : (
       <div className="mt-1 flex items-center justify-between gap-2 px-2 py-1.5 text-sm rounded border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
         <span className="min-w-0 truncate font-mono" data-runs-in-suite-text="">{text}</span>
         {suite && (
@@ -426,6 +444,7 @@ function RunsInSuiteSummary({ suiteName, onPickBaseline }: { suiteName: string; 
           </button>
         )}
       </div>
+      )}
     </div>
   )
 }

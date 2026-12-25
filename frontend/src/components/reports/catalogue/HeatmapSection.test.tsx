@@ -32,10 +32,11 @@ import type { HeatmapKind } from './sectionContracts'
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/services/api', () => ({ api: { get } }))
 
-const probe = vi.hoisted(() => ({ enabled: [] as boolean[] }))
+const probe = vi.hoisted(() => ({ enabled: [] as boolean[], projects: new Set<string | null | undefined>() }))
 vi.mock('./useEverHadRun', () => ({
-  useEverHadRun: (enabled: boolean) => {
+  useEverHadRun: (enabled: boolean, projectId?: string | null) => {
     probe.enabled.push(enabled)
+    probe.projects.add(projectId)
     return enabled ? true : null
   },
 }))
@@ -465,6 +466,17 @@ describe('HeatmapSection: View rows on a cell (VIZ-602 seam)', () => {
       'day~2026-09-01',
     ])
     expect(await screen.findByRole('heading', { name: 'Executions in legacy-import, 2026-09-01' })).toBeInTheDocument()
+  })
+
+  it.each([['p1'], ['__ALL__']])('a page about project p9 shows its tests and rows while %s is active', async (active) => {
+    project.id = active
+    probe.projects.clear()
+    renderSection({ kinds: ['test_run'], projectId: 'p9' })
+    await clickCell(0, 0)
+    await waitFor(() => expect(rowsCalls()).toHaveLength(1))
+    expect([...probe.projects], 'whether it ever had a run is asked of the same project').toEqual(['p9'])
+    expect(heatmapCalls().map((params) => params.project_id)).toEqual(['p9'])
+    expect(rowsCalls()[0]).toMatchObject({ project_id: 'p9', bucket_test: 'fp-0001' })
   })
 
   it('closing the panel clears the URL and the panel', async () => {

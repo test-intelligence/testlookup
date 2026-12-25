@@ -360,9 +360,9 @@ class TestAgentSanitizationIntegration:
             patch("app.services.agent._store_audit_trail"),
             patch("app.services.agent._store_analysis_cache"),
             patch("app.services.agent.sanitize_service_name") as mock_svc,
-            patch("app.services.agent.sanitize_error_message") as mock_err,
-            patch("app.services.agent.sanitize_stack_trace") as mock_st,
-            patch("app.services.agent.sanitize_free_text") as mock_ft,
+            patch("app.services.input_sanitizer.sanitize_error_message") as mock_err,
+            patch("app.services.input_sanitizer.sanitize_stack_trace") as mock_st,
+            patch("app.services.input_sanitizer.sanitize_free_text") as mock_ft,
         ):
             mock_svc.return_value = "clean-service"
             mock_err.return_value = "clean error"

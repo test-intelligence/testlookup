@@ -11,6 +11,7 @@ import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
+import { serverReason } from '@/services/apiErrors'
 import { analyticsService } from '@/services/analyticsService'
 import type {
   DefectIntakeCategory,
@@ -126,10 +127,10 @@ export default function DefectIntakeModal({
       onClose()
     } catch (err: unknown) {
       const msg =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+        serverReason(err)
         ?? (err as { message?: string })?.message
         ?? 'Failed to create defect'
-      setError(typeof msg === 'string' ? msg : 'Failed to create defect')
+      setError(msg)
       setSubmitting(false)
     }
   }

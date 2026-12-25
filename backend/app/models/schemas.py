@@ -13,6 +13,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    StringConstraints,
     computed_field,
     field_validator,
     model_serializer,
@@ -145,6 +146,11 @@ from app.services.prometheus_vocab import (
 # content (behaviour-preserving). Fields backed by ``String(N)`` instead match
 # ``N`` directly so an over-long value returns a clean 422 rather than a DB 500.
 MAX_LONG_TEXT = 50_000
+
+#: A text a person types that is stored without the blanks around it. The blanks
+#: go before ``min_length`` counts; trimmed afterwards, a name of three spaces
+#: passed as three characters and was stored empty.
+TrimmedText = Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
 # ── Base ─────────────────────────────────────────────────────
@@ -5148,7 +5154,7 @@ class SuiteSyncSummary(BaseModel):
 
 class TestSuiteCreate(BaseModel):
     project_id: uuid.UUID
-    name: str = Field(..., min_length=1, max_length=500)
+    name: TrimmedText = Field(..., min_length=1, max_length=500)
     description: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
     tags: Optional[List[str]] = None
     # Optional owner picked at creation. When provided, the suite-owner
@@ -5161,7 +5167,7 @@ class TestSuiteCreate(BaseModel):
 
 class TestSuiteUpdate(BaseModel):
     """None = keep existing value."""
-    name: Optional[str] = Field(None, min_length=1, max_length=500)
+    name: Optional[TrimmedText] = Field(None, min_length=1, max_length=500)
     description: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
     tags: Optional[List[str]] = None
 
@@ -7247,8 +7253,8 @@ class ApiKeyCreatedResponse(ApiKeyResponse):
 
 class AgentPrincipalCreate(BaseModel):
     """Register an AI agent for a human sponsor, limited to named projects and permissions."""
-    name: str = Field(..., min_length=1, max_length=100, description="Shown wherever the agent acts")
-    purpose: str = Field(..., min_length=1, max_length=2000, description="What the agent is for")
+    name: TrimmedText = Field(..., min_length=1, max_length=100, description="Shown wherever the agent acts")
+    purpose: TrimmedText = Field(..., min_length=1, max_length=2000, description="What the agent is for")
     sponsor_user_id: uuid.UUID = Field(..., description="The human accountable for the agent")
     project_ids: List[uuid.UUID] = Field(..., min_length=1, max_length=50)
     permissions: List[str] = Field(
@@ -7260,14 +7266,14 @@ class AgentPrincipalCreate(BaseModel):
 
 class AgentPrincipalUpdate(BaseModel):
     """Change an agent's grants, projects, purpose or expiry. Omitted fields stay as they are."""
-    purpose: Optional[str] = Field(None, min_length=1, max_length=2000)
+    purpose: Optional[TrimmedText] = Field(None, min_length=1, max_length=2000)
     project_ids: Optional[List[uuid.UUID]] = Field(None, min_length=1, max_length=50)
     permissions: Optional[List[str]] = Field(None, max_length=60)
     expires_days: Optional[int] = Field(None, ge=1, le=365, description="Days from now")
 
 
 class AgentPrincipalRevoke(BaseModel):
-    reason: str = Field(..., min_length=1, max_length=500)
+    reason: TrimmedText = Field(..., min_length=1, max_length=500)
 
 
 class AgentProjectGrant(BaseModel):
@@ -7300,7 +7306,7 @@ class AgentPrincipalRevokeAllResponse(BaseModel):
 class AgentKeyCreate(BaseModel):
     """An agent key: always bound to one project, always scoped, always expiring."""
     project_id: uuid.UUID
-    name: str = Field("agent key", min_length=1, max_length=100)
+    name: TrimmedText = Field("agent key", min_length=1, max_length=100)
     scopes: List[str] = Field(..., min_length=1, description="project:read, project:write and/or stream:write")
     expires_days: int = Field(7, ge=1, le=30, description="Days until the key expires (default 7, at most 30)")
 
@@ -8214,6 +8220,11 @@ class PolicySimulateResponse(BaseModel):
 # ── Service Ownership Schemas (ENT-04) ───────────────────────────────────────
 
 
+#: Rules imported from a CODEOWNERS file take priorities 0 to 4999; a hand-made
+#: rule that must win over them takes this one (``codeowners_service``).
+OWNERSHIP_PRIORITY_MAX = 1_000_000
+
+
 class OwnershipRuleCreate(BaseModel):
     """Create a new ownership rule."""
     match_type: str = Field(..., pattern="^(suite_name|component|package|path|label)$")
@@ -8221,7 +8232,7 @@ class OwnershipRuleCreate(BaseModel):
     service_name: str = Field(..., min_length=1, max_length=255)
     team_name: str = Field(..., min_length=1, max_length=255)
     team_contact: Optional[str] = Field(None, max_length=500)
-    priority: int = Field(default=0, ge=0, le=1000)
+    priority: int = Field(default=0, ge=0, le=OWNERSHIP_PRIORITY_MAX)
 
 
 class OwnershipRuleUpdate(BaseModel):
@@ -8231,7 +8242,7 @@ class OwnershipRuleUpdate(BaseModel):
     service_name: Optional[str] = Field(None, min_length=1, max_length=255)
     team_name: Optional[str] = Field(None, min_length=1, max_length=255)
     team_contact: Optional[str] = Field(None, max_length=500)
-    priority: Optional[int] = Field(None, ge=0, le=1000)
+    priority: Optional[int] = Field(None, ge=0, le=OWNERSHIP_PRIORITY_MAX)
     is_active: Optional[bool] = None
 
 

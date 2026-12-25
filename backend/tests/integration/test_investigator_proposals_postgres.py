@@ -347,7 +347,8 @@ async def test_already_done_targets_are_not_proposed(world):
     taken = await _cases(w, 1, assigned=w.owner, start=1)
     cluster = {"failure_cluster_id": str(uuid.uuid4()), "cluster_id": f"cl_{w.tag}", "label": "NPE", "size": 2}
     async with w.sessions.begin() as db:
-        db.add(Defect(project_id=w.P, cluster_id=cluster["cluster_id"], resolution_status="OPEN", title="open"))
+        db.add(Defect(project_id=w.P, cluster_id=cluster["cluster_id"], resolution_status="OPEN", title="open",
+                      policy_evaluation={"source_run_id": str(w.run_p)}))
     bundle = _bundle(w, free + taken, clusters=[cluster])
     _inv, pipeline_id, verdict = await _run(w, "suggest", "regression", bundle)
 
@@ -358,14 +359,18 @@ async def test_already_done_targets_are_not_proposed(world):
     assert rows[0].request_payload["assignee_user_id"] == str(w.owner)
 
 
-async def test_an_open_defect_in_another_project_does_not_block_this_one(world):
+@pytest.mark.parametrize("where", ["another project", "another run"])
+async def test_an_open_defect_for_somewhere_elses_cluster_does_not_block_this_one(world, where):
+    """Cluster ids are ordinals: every run has a ``cl_001``."""
     from app.models.postgres import Defect
 
     w = world
     cases = await _cases(w, 2)
     cluster = {"failure_cluster_id": str(uuid.uuid4()), "cluster_id": f"cl_{w.tag}", "label": "NPE", "size": 2}
+    project, run = (w.Q, w.run_p) if where == "another project" else (w.P, w.run_q)
     async with w.sessions.begin() as db:
-        db.add(Defect(project_id=w.Q, cluster_id=cluster["cluster_id"], resolution_status="OPEN", title="q"))
+        db.add(Defect(project_id=project, cluster_id=cluster["cluster_id"], resolution_status="OPEN", title="q",
+                      policy_evaluation={"source_run_id": str(run)}))
     _inv, pipeline_id, _v = await _run(w, "suggest", "regression", _bundle(w, cases, clusters=[cluster]))
     rows = await _ledger(w, pipeline_id=pipeline_id)
     assert ("defect.promote", cluster["cluster_id"]) in {(r.action_type, r.target_id) for r in rows}

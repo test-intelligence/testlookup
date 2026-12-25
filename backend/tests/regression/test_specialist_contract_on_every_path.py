@@ -51,6 +51,7 @@ pytest.importorskip("asyncpg")
 
 from app.agents import workflow as wf  # noqa: E402
 from app.agents.contract_agent import ContractAgent  # noqa: E402
+from app.agents.decision_report_critic_agent import _missing_contracts  # noqa: E402
 from app.agents.log_intelligence_agent import LogIntelligenceAgent  # noqa: E402
 from app.services.agent_planner import _check_contract_evidence_support  # noqa: E402
 
@@ -118,6 +119,18 @@ async def test_log_intelligence_without_context_still_contracts(quiet_lifecycle)
     assert running.await_count == 1, "the stage ran but never marked itself running"
     assert done.await_count == 1, "the stage finished but never marked itself done"
     assert done.await_args.kwargs["fallback_reason"] == "no_log_context"
+
+
+@pytest.mark.asyncio
+async def test_a_watchman_without_failures_to_classify_still_contracts():
+    """The critic asks every finished stage for a contract, also one with nothing to report: a run without
+    failure clusters had none, and its decision report was held back."""
+    delta = await wf.regression_watchman_node({"regression_watchman_enabled": True, "failure_clusters": []})
+
+    contract = delta["agent_contracts"]["regression_watchman"]
+    assert (contract["fallback_used"], contract["decision_reason"]) == (True, "no_failure_clusters")
+    assert delta["completed_stages"] == ["regression_watchman"] and "skipped_stages" not in delta
+    assert _missing_contracts(delta) == []
 
 
 # ── The same hole in the flag-disabled branches ──────────────────────────────

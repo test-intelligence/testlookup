@@ -12,11 +12,15 @@ import useSWR from 'swr'
 import toast from 'react-hot-toast'
 import { KeyRound, ShieldOff, UserPlus } from 'lucide-react'
 import { agentPrincipalsService } from '@/services/agentPrincipalsService'
+import { serverReason } from '@/services/apiErrors'
 import { userManagementService, type UserItem } from '@/services/userManagementService'
 import { useProjectStore } from '@/store/projectStore'
+import { useNow } from '@/hooks/useNow'
 import { usePermissions } from '@/hooks/usePermissions'
 import { AGENT_FORBIDDEN, AGENT_FORBIDDEN_REASON, AGENT_PERMISSION_GROUPS } from '@/content/agentPermissions'
+import { copyTextToClipboard } from '@/utils/clipboard'
 import { formatDay } from '@/utils/formatters'
+import { describeLoadError } from '@/utils/loadError'
 import { AGENT_KEY_SCOPES, type AgentKeyCreated, type AgentPrincipal } from '@/types/agentPrincipals'
 
 const DEFAULT_AGENT_DAYS = 90
@@ -24,10 +28,17 @@ const MAX_AGENT_DAYS = 365
 const DEFAULT_KEY_DAYS = 7
 const MAX_KEY_DAYS = 30
 
-/** The server's sentence (a string `detail`), else the fallback. */
-function errorText(err: unknown, fallback: string): string {
-  const detail = (err as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail
-  return typeof detail === 'string' && detail.trim() ? detail.trim() : fallback
+/** The server's reason, else the fallback. */
+const errorText = (err: unknown, fallback: string): string => serverReason(err) ?? fallback
+
+/** A list that could not be read, said where it would be. */
+function Unread({ what, error, onRetry }: { what: string; error: unknown; onRetry: () => void }) {
+  return (
+    <p role="alert" className="text-sm text-[var(--color-text-muted)] m-0">
+      {what} {describeLoadError(error).message}{' '}
+      <button type="button" className="text-[var(--color-accent)] hover:underline" onClick={onRetry}>Retry</button>
+    </p>
+  )
 }
 
 const formatDate = (value: string | null): string => formatDay(value)
@@ -39,7 +50,7 @@ function toggle(list: string[], value: string): string[] {
 function RegisterForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const ids = useId()
   const projects = useProjectStore((s) => s.projects)
-  const { data: users } = useSWR<UserItem[]>(['agent-sponsor-candidates'], () =>
+  const { data: users, error: usersError, mutate: retryUsers } = useSWR<UserItem[]>(['agent-sponsor-candidates'], () =>
     userManagementService.listUsers({ is_active: true, page_size: 200 }),
   )
   const sponsors = useMemo(
@@ -91,6 +102,7 @@ function RegisterForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =
           </select>
         </label>
       </div>
+      {usersError && !users ? <Unread what="The people who can sponsor an agent could not be read." error={usersError} onRetry={() => void retryUsers()} /> : null}
       <label className="text-sm space-y-1 block" htmlFor={`${ids}-purpose`}>
         <span>Purpose</span>
         <textarea id={`${ids}-purpose`} className="input w-full text-sm" rows={2} value={purpose} maxLength={2000}
@@ -237,12 +249,15 @@ function ReasonForm({ label, action, onConfirm, onCancel }: {
 function AgentRow({ agent, canKey, onChanged }: { agent: AgentPrincipal; canKey: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState<'key' | 'revoke' | null>(null)
   const [minted, setMinted] = useState<AgentKeyCreated | null>(null)
+  // The server refuses an agent past its expiry, though it is not revoked.
+  const now = useNow(60_000)
+  const expired = agent.expires_at !== null && Date.parse(agent.expires_at) <= now
   return (
     <li className="card p-3 space-y-1" data-testid={`agent-row-${agent.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-sm">{agent.name}</span>
-        <span className={`text-2xs rounded px-1.5 py-px ${agent.is_active ? 'bg-[var(--color-accent-bg-soft)]' : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]'}`}>
-          {agent.is_active ? 'Active' : 'Revoked'}
+        <span className={`text-2xs rounded px-1.5 py-px ${agent.is_active && !expired ? 'bg-[var(--color-accent-bg-soft)]' : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]'}`}>
+          {!agent.is_active ? 'Revoked' : expired ? 'Expired' : 'Active'}
         </span>
         <span className="text-xs text-[var(--color-text-muted)]">
           Sponsor: {agent.sponsor_username ?? 'unknown'}
@@ -263,9 +278,12 @@ function AgentRow({ agent, canKey, onChanged }: { agent: AgentPrincipal; canKey:
       </ul>
       {agent.is_active && canKey ? (
         <div className="flex gap-2 pt-1">
-          <button type="button" className="btn-secondary btn-sm inline-flex items-center gap-1" onClick={() => { setMinted(null); setOpen('key') }}>
-            <KeyRound className="h-3.5 w-3.5" /> New key
-          </button>
+          {/* Not over a key still on screen: it is shown once. */}
+          {!expired && !minted && (
+            <button type="button" className="btn-secondary btn-sm inline-flex items-center gap-1" onClick={() => setOpen('key')}>
+              <KeyRound className="h-3.5 w-3.5" /> New key
+            </button>
+          )}
           <button type="button" className="btn-ghost btn-sm inline-flex items-center gap-1" onClick={() => setOpen('revoke')}>
             <ShieldOff className="h-3.5 w-3.5" /> Revoke
           </button>
@@ -281,7 +299,11 @@ function AgentRow({ agent, canKey, onChanged }: { agent: AgentPrincipal; canKey:
           <p className="m-0 text-xs">Bound to one project · {minted.scopes.join(', ')} · expires {formatDate(minted.expires_at)}</p>
           <div className="flex gap-2 pt-1">
             <button type="button" className="btn-secondary btn-sm"
-                    onClick={() => { void navigator.clipboard?.writeText(minted.raw_key); toast.success('Key copied') }}>
+                    onClick={async () => {
+                      const ok = await copyTextToClipboard(minted.raw_key)
+                      if (ok) toast.success('Key copied')
+                      else toast.error('Clipboard access denied — copy manually')
+                    }}>
               Copy
             </button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => setMinted(null)}>Done</button>
@@ -360,8 +382,8 @@ export default function AgentIdentitiesPanel() {
       ) : null}
       {isLoading ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading agents…</p>
-      ) : error ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Could not load the agents.</p>
+      ) : error && !data ? (
+        <Unread what="The agents could not be read." error={error} onRetry={refresh} />
       ) : agents.length === 0 ? (
         <p className="text-sm text-[var(--color-text-muted)]">
           {isAdmin ? 'No agents are registered yet.' : 'You do not sponsor any agents.'}

@@ -48,6 +48,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { isAxiosError } from 'axios'
+import { serverReason } from '@/services/apiErrors'
 import toast from 'react-hot-toast'
 import PageHeader from '@/components/ui/PageHeader'
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
@@ -629,8 +630,7 @@ export default function RetentionPage() {
       setPreview(null)
       setPreviewError(
         isAxiosError(err)
-          ? ((err.response?.data as { detail?: string } | undefined)?.detail ??
-              'Preview request failed')
+          ? (serverReason(err) ?? 'Preview request failed')
           : (err as Error).message,
       )
     } finally {

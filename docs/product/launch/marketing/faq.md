@@ -60,7 +60,7 @@ Not by default. The review gate records who accepted or rejected a report and bl
 
 ### Can an AI assistant use TestLookup?
 
-Yes, through the MCP server in the repository. It has 80 tools: 62 read-only, 6 that write directly and 12 that wait for a person's approval. It signs in as a TestLookup user and does not accept API keys, so the assistant has exactly that account's role. Its `create_defect` tool only previews, and no MCP tool creates a Jira issue. See [Connecting an AI assistant through MCP](../blog/connecting-an-ai-assistant-with-mcp.md).
+Yes, through the MCP server in the repository. It has 80 tools: 62 read-only, 6 that write directly and 12 that wait for a person's approval. It acts as a TestLookup user or, where the operator allows it, as a scoped API key, so the assistant has exactly that account's role, narrowed by the key's scopes. Claude and Codex connect today; ChatGPT on the web needs OAuth sign-in, which the server does not have yet. Its `create_defect` tool only previews, and no MCP tool creates a Jira issue. See [Connecting an AI assistant through MCP](../blog/connecting-an-ai-assistant-with-mcp.md).
 
 ## Flaky tests and releases
 

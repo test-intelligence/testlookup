@@ -1,0 +1,20 @@
+{
+  "name": "testlookup",
+  "owner": {
+    "name": "TestLookup maintainers",
+    "url": "https://github.com/test-intelligence/testlookup"
+  },
+  "metadata": {
+    "description": "Assistant plugins for TestLookup, the local-first test-failure intelligence platform."
+  },
+  "plugins": [
+    {
+      "name": "testlookup",
+      "source": "./integrations/assistants/plugin",
+      "description": "Ask about test runs, failures, flaky tests and release readiness in your own TestLookup workspace. Connects to the TestLookup MCP server you run.",
+      "category": "development",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/test-intelligence/testlookup/blob/main/user-guide/assistant-connectors.md"
+    }
+  ]
+}

@@ -467,4 +467,8 @@ async def batch_eval(
     _: User = Depends(require_generation_batch_access()),
 ):
     from app.services.rag_eval_service import run_eval_for_batch
-    return await run_eval_for_batch(db, batch_id)
+
+    report = await run_eval_for_batch(db, batch_id)
+    if "error" in report:  # an administrator reads any batch, so the check above let the id through unseen
+        raise HTTPException(status_code=404, detail=report["error"])
+    return report

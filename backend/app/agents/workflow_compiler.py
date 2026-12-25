@@ -84,6 +84,16 @@ _STATE_FIELDS: dict[str, _FieldSpec] = {
         "str", frozenset({"continue", "retry", "finalize"})
     ),
 }
+# Steps whose output the reviewer has no model for: a review would refuse every
+# run, however good the step's answer is.
+_NOT_REVIEWABLE = frozenset({
+    "agent.cluster_investigation_dispatch.v1",
+    "agent.cluster_investigation_join.v1",
+    "agent.decision_report.v1",
+    "agent.defect_commander.v1",
+    "agent.ingestion.v1",
+    "agent.reviewer.v1",
+})
 _LEAF_OPS = frozenset({
     "eq", "ne", "lt", "lte", "gt", "gte", "in",
     "count_eq", "count_gt", "count_gte", "count_lt", "count_lte",
@@ -462,9 +472,23 @@ def validate_workflow(
                     )
         if len(step.tools) != len(set(step.tools)):
             errors.append(f"step {step.id}: tools must be unique")
+        reviewed_agents: list[str] = []
         for reviewed in step.reviews:
             if reviewed not in step_ids:
                 errors.append(f"step {step.id}: reviews unknown step {reviewed!r}")
+                continue
+            reviewed_agent = steps[reviewed].agent_id
+            reviewed_agents.append(reviewed_agent)
+            if reviewed_agent in _NOT_REVIEWABLE:
+                errors.append(
+                    f"step {step.id}: the output of step {reviewed!r} ({reviewed_agent}) cannot be reviewed"
+                )
+        for agent_id in sorted(set(reviewed_agents)):
+            if reviewed_agents.count(agent_id) > 1:
+                # The reviewer tells its steps apart by what they do.
+                errors.append(
+                    f"step {step.id}: reviews more than one step of {agent_id!r}; give each a review step of its own"
+                )
         if step.reviews and stage != "reviewer":
             errors.append(f"step {step.id}: only agent.reviewer.v1 may declare reviews")
 
@@ -743,7 +767,12 @@ def compile_workflow(
             label: END if target == END_STEP else target
             for label, _condition, target, _loop_limit in branches
         }
-        if not any(condition.get("op") == "else" for _, condition, _, _ in branches):
+        # A loop's own "else" is no way on: the router passes the loop over once
+        # its turns are used up, and then needs the end when no edge matches.
+        if not any(
+            condition.get("op") == "else" and loop_limit is None
+            for _label, condition, _target, loop_limit in branches
+        ):
             destinations.setdefault(END_STEP, END)
         graph.add_conditional_edges(
             source,

@@ -69,7 +69,7 @@ DDL = [
        )""",
 ]
 
-STATUS = {"p": "PASSED", "f": "FAILED", "e": "BROKEN"}
+STATUS = {"p": "PASSED", "f": "FAILED", "e": "BROKEN", "s": "SKIPPED"}
 
 # The seeded reference K3s install project, verbatim.
 SEEDED = {
@@ -180,6 +180,7 @@ class TestSingleTransitionsExcluded:
             ("ppppf", "just broke — a fresh regression"),
             ("ffppp", "got fixed — a state change, not a flake"),
             ("pppff", "broke near the end"),
+            ("fsfsp", "failed each time it ran until it was fixed; a skip is no result"),
         ],
     )
     async def test_one_flip_is_not_oscillation(self, session, pattern, why):
@@ -189,7 +190,7 @@ class TestSingleTransitionsExcluded:
 
 class TestRealFlakesStillDetected:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("pattern", ["pfpfp", "ppeep", "pffpp", "fpfpf", "pfpff"])
+    @pytest.mark.parametrize("pattern", ["pfpfp", "ppeep", "pffpp", "fpfpf", "pfpff", "psfsp"])
     async def test_oscillating_tests_are_still_reported(self, session, pattern):
         await _seed(session, {"t": pattern})
         assert await _auto_names(session) == {"t"}, (

@@ -10,8 +10,8 @@
  *    fields untrimmed, only steps with an action, their numbers as typed, the duration rounded); both case rolls
  *    re-read; a 2-character title is refused with a toast and nothing sent; Cancel sends nothing;
  *  - L2 AI Generate › From a description → `POST …/cases/ai-generate/async` `{ project_id, requirements (trimmed),
- *    persist: true }`, the toast, the form closes and the list is NOT re-read; › From documents reads the RAG
- *    status and the knowledge sources and nothing else;
+ *    persist: true }`, the toast, the form closes; once the task has ended its drafts are said and the list is
+ *    re-read; › From documents reads the RAG status and the knowledge sources and nothing else;
  *  - L3 a row's Delete (legacy) / Deprecate (lifecycle v2) → the reason → `DELETE …/cases/{id}` `{ reason }` /
  *    `POST …/cases/{id}/transition` `{ action, reason, expected_version }`; Cancel and Escape send nothing; the
  *    row's click never ran (no case opened);
@@ -146,7 +146,7 @@ test('L1 New test case: Cancel sends nothing; a 2-character title is refused; th
         objective: 'Prove the basket survives a reload ',
         steps: [
           { step_number: 1, action: 'Add an item', expected_result: 'Badge shows 1' },
-          { step_number: 3, action: 'Reload the page', expected_result: 'Basket kept' },
+          { step_number: 2, action: 'Reload the page', expected_result: 'Basket kept' },
         ],
         expected_result: 'The basket is unchanged',
         estimated_duration_minutes: 5,
@@ -162,7 +162,7 @@ test('L1 New test case: Cancel sends nothing; a 2-character title is refused; th
   assertHermetic(api, errors)
 })
 
-test('L2 AI Generate: Cancel sends nothing; a description → the async POST, the toast, no list re-read; From documents reads only its two sources', async ({ page }) => {
+test('L2 AI Generate: Cancel sends nothing; a description → the async POST, the toast, the list re-read when it has ended; From documents reads only its two sources', async ({ page }) => {
   const { world, api, errors } = await open(page, '/test-management')
   await expect(caseRow(page, 0)).toBeVisible()
   await networkQuiet(page, api)
@@ -187,13 +187,14 @@ test('L2 AI Generate: Cancel sends nothing; a description → the async POST, th
   await form.getByRole('button', { name: 'Generate & Save' }).click()
   await expect(form).toHaveCount(0)
   await expect(
-    page.getByText('Test cases are being generated in the background and will be saved as drafts — refresh the list in a moment.', { exact: true }),
+    page.getByText('Test cases are being generated in the background and will be saved as drafts.', { exact: true }),
   ).toBeVisible()
+  await expect(page.getByText('3 generated test cases were saved as drafts.', { exact: true })).toBeVisible()
   await networkQuiet(page, api)
   expect(world.writes).toEqual([
     { line: `POST ${CASES}/ai-generate/async`, body: { project_id: P, requirements: 'Guest checkout with a saved card', persist: true } },
   ])
-  expect(requestsTo(api, CASES).length, 'no list re-read after a background generation').toBe(casesBefore)
+  expect(requestsTo(api, CASES).length, 'the list is re-read once the generation has ended').toBeGreaterThan(casesBefore)
 
   // From documents: the knowledge flow's two reads, nothing else.
   await generate()

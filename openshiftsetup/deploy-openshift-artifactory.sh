@@ -513,7 +513,7 @@ if [ "$DRY_RUN" = false ]; then
 fi
 log "Push registry:  $ARTIFACTORY_REGISTRY"
 log "Pull registry:  $ARTIFACTORY_PULL_REGISTRY"
-log "Routes (HTTPS): https://$ROUTE_HOST_FRONTEND  |  https://$ROUTE_HOST_API  |  https://$ROUTE_HOST_MCP/sse"
+log "Routes (HTTPS): https://$ROUTE_HOST_FRONTEND  |  https://$ROUTE_HOST_API  |  https://$ROUTE_HOST_MCP/mcp"
 
 # ── Registry login ──────────────────────────────────────────────────────────
 ARTIFACTORY_HOST="${ARTIFACTORY_REGISTRY%%/*}"   # strip repo path → host[:port]
@@ -1085,7 +1085,7 @@ fi
 echo ""
 echo "  Dashboard:  https://${ROUTE_HOST_FRONTEND}"
 echo "  API:        https://${ROUTE_HOST_API}/api-docs"
-echo "  MCP (SSE):  https://${ROUTE_HOST_MCP}/sse"
+echo "  MCP:        https://${ROUTE_HOST_MCP}/mcp  (SSE: /sse)"
 if [ "$ADMIN_CREATED" = true ] && [ "$ADMIN_PASSWORD_GENERATED" = true ] && [ "${ADMIN_PASSWORD_STORED:-false}" = true ]; then
   echo "  Admin:      ${ADMIN_USERNAME}"
   echo "  Password:   generated, and not printed. Read it from the Secret testlookup-initial-admin:"

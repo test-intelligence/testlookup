@@ -47,14 +47,13 @@ const propsOf = (testId: string) => JSON.parse(screen.getByTestId(testId).getAtt
 const LAZY_TIMEOUT = 5_000
 
 describe('SuiteDetailAdvanced', () => {
-  it('the test x run heatmap, the suite scatter and the suite execution time, all for the page’s one suite and window', async () => {
+  it('the test x run heatmap, the suite scatter and the suite execution time, all for the page’s one suite, its project and window', async () => {
     render(<SuiteDetailAdvanced days={14} suiteName="Auth" projectId="proj-1" />)
     await waitFor(() => expect(screen.getByTestId('scatter')).toBeInTheDocument(), { timeout: LAZY_TIMEOUT })
     expect(await screen.findByTestId('heatmap', {}, { timeout: LAZY_TIMEOUT })).toBeInTheDocument()
     expect(await screen.findByTestId('execution', {}, { timeout: LAZY_TIMEOUT })).toBeInTheDocument()
-    expect(propsOf('heatmap')).toEqual({ days: 14, suiteFilter: ['Auth'], kinds: ['test_run'] })
-    expect(propsOf('scatter')).toEqual({ days: 14, suiteFilter: ['Auth'], placement: 'suite' })
-    // EXEC-04b: the suite's own project reaches the execution-time read.
+    expect(propsOf('heatmap')).toEqual({ days: 14, suiteFilter: ['Auth'], projectId: 'proj-1', kinds: ['test_run'] })
+    expect(propsOf('scatter')).toEqual({ days: 14, suiteFilter: ['Auth'], projectId: 'proj-1', placement: 'suite' })
     expect(propsOf('execution')).toEqual({ days: 14, suiteName: 'Auth', projectId: 'proj-1' })
     // The heatmap first, the scatter under it, the execution time last.
     const order = Array.from(document.querySelectorAll('[data-testid]'), (el) => el.getAttribute('data-testid'))

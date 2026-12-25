@@ -13,8 +13,22 @@ describe('describeMfaError', () => {
     expect(info.retryAfterSeconds).toBe(900)
   })
 
+  it.each([
+    ['names no wait', 'Account temporarily locked after repeated failed attempts.', 'Account temporarily locked after repeated failed attempts. Try again in about 15 minutes.'],
+    ['names the wait itself', 'Account temporarily locked. Try again in about 14 minute(s).', 'Account temporarily locked. Try again in about 14 minute(s).'],
+    ['says nothing', '', 'Too many failed attempts. This account is locked for about 15 minutes.'],
+  ])('says once how long an account is locked when the server %s', (_what, detail, message) => {
+    expect(describeMfaError(err(429, detail, { 'retry-after': '900' })).message).toBe(message)
+  })
+
   it('reads a 429 without Retry-After as an IP throttle, not a lockout', () => {
     expect(describeMfaError(err(429, 'Too many login attempts.')).kind).toBe('rate_limited')
+  })
+
+  it('reads a limit on attempts that says how long to wait as a throttle too', () => {
+    const info = describeMfaError(err(429, 'Too many sign-in attempts for this account name. Wait a minute and try again.', { 'retry-after': '60' }))
+    expect(info).toMatchObject({ kind: 'rate_limited', message: 'Too many sign-in attempts for this account name. Wait a minute and try again.' })
+    expect(describeMfaError(err(429, '', { 'retry-after': '60' })).kind).toBe('locked_out')
   })
 
   it('never blames the credentials on a 503', () => {

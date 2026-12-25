@@ -1,0 +1,159 @@
+# Assistant connectors: Claude, ChatGPT and Codex
+
+[Documentation home](../README.md) · [Integration map](integrations.md) · [MCP server](../../mcp/README.md) · [Set-up guide](../../user-guide/assistant-connectors.md)
+
+This page sets the scope of TestLookup's integrations with AI assistants: which assistant products can connect, through which interface, as which identity, what they can read and change, and what is not built yet. The set-up steps are in the [assistant connectors guide](../../user-guide/assistant-connectors.md).
+
+Statements about Anthropic's and OpenAI's products are taken from their public documentation as read on 2026-12-24. Those products change often, so check the vendor's page before you depend on one of them. Everything about TestLookup links to the code that does it.
+
+## Summary
+
+- **One integration surface.** Every assistant reaches TestLookup through the [MCP server](../../mcp/server.py), which turns each tool call into a REST call made as a TestLookup user or API key. The REST API stays the system of record and keeps every role, project and scope check. There is no second connector code path to keep in step.
+- **Three transports.** stdio for an assistant that starts the server on the same machine; Streamable HTTP at `/mcp` for hosted assistants and API connectors; the older SSE transport at `/sse` for clients that still use it.
+- **Two credentials.** A TestLookup access token (a person's sign-in, 30 minutes) or a TestLookup API key (long-lived, scoped, limited to one project). Network callers may present an API key only when the operator turns that on.
+- **Works now:** Claude Code, Claude Desktop, Claude custom connectors, the Claude API, Codex and the OpenAI API.
+- **Does not work yet:** ChatGPT on the web, and a listing in either vendor's public directory. Both require the MCP server to be an OAuth 2.1 resource, which TestLookup does not implement. See [What is not built](#what-is-not-built).
+
+```text
+ Claude Code · Codex · Claude Desktop        Claude (web, desktop, mobile) · Claude API · OpenAI API
+          │ stdio, or HTTP on your network                 │ HTTPS from the vendor's cloud
+          ▼                                                ▼
+ ┌──────────────────────── TestLookup MCP server (mcp/) ────────────────────────┐
+ │  stdio            POST /mcp (Streamable HTTP)         /sse (older clients)   │
+ │  tools · prompts · resources · read-only mode · write approval · marking     │
+ └───────────────────────────────────┬──────────────────────────────────────────┘
+                                     │ REST, as the caller: Authorization: Bearer <token> or X-API-Key
+                                     ▼
+                     TestLookup API (/api/v1) → PostgreSQL · MongoDB · Redis · MinIO
+```
+
+## What an assistant can work with
+
+The server publishes tools, prompts and resources. The [tool catalogue snapshot](../../mcp/tests/snapshots/tool_catalogue.json) is the exact list; the areas are:
+
+| Area | Reads | Changes (each marked as a write) |
+|---|---|---|
+| Projects and runs | Projects, runs, test cases, steps, timing, search across tests, runs, suites, defects and releases | Create a project |
+| Failure analysis | Run intelligence, run summary, failure clusters, root-cause findings, AI history and version diffs, comparison with the previous run, the decision trail | Start AI analysis, deep analysis or an investigation; refresh run intelligence |
+| Flaky tests | Flakiness leaderboard, step flips across runs, execution metrics, quarantine queue and statistics | Propose, approve, reject or release a quarantine; promote recovered tests |
+| Release readiness | Stored release-gate verdict, project and run readiness, gate policies, dashboard metrics and trends | Record a new gate evaluation; create a share link |
+| Defects and ownership | Defects, defect previews, assignment options, ownership rules, pending reviews | Assign a failure; correct an AI classification; record a fix outcome |
+| Governance | Activity ledger, agent actions, feature flags, saved views, digest subscriptions, compliance packs and their verification | Generate a compliance pack; set a notification policy |
+| Agents and cost | Agent catalogue and invocations, LLM usage and quota | Invoke an agent |
+
+Seven prompts package whole workflows (failure investigation, release readiness report, weekly digest, flakiness investigation, defect triage, suite health, fixing one flaky test); their text is pinned in [prompts/templates.py](../../mcp/prompts/templates.py). Resources expose the same data by address (`testlookup://projects/{project_id}/flaky-tests`, `testlookup://runs/{run_id}/failures` and others).
+
+Not every client uses all three. Hosted API connectors call tools only, so anything an assistant needs there has to be a tool; the plugin's skills carry the workflow guidance for clients that do not show prompts.
+
+## Interfaces
+
+| Interface | Address | Credential | Used by | Code |
+|---|---|---|---|---|
+| MCP over stdio | `python mcp/server.py` | `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD` | Claude Desktop, Claude Code, Codex, Cursor, VS Code | [server.py](../../mcp/server.py), [client.py](../../mcp/client.py) |
+| MCP over Streamable HTTP | `POST /mcp` on port 8002; stateless, JSON responses | `Authorization: Bearer <access token or API key>` on every request | Claude custom connectors, Claude Code, Codex, Claude API, OpenAI API | `http_app` in [server.py](../../mcp/server.py) |
+| MCP over SSE | `GET /sse` and `POST /messages/` on the same port | The same header | Older MCP clients | `http_app` and `sse_app` in [server.py](../../mcp/server.py) |
+| Health | `GET /health/live`, `GET /health/ready` | None | Load balancers, Kubernetes probes | [server.py](../../mcp/server.py) |
+| REST API | `/api/v1/*` on port 8000; [OpenAPI document](../reference/openapi.json) | `Authorization: Bearer <access token>` or `X-API-Key` | The MCP server; your own code that defines its own tools | [API guide](../api/README.md) |
+
+The Streamable HTTP endpoint keeps no session between requests. Each request carries its own credential and is checked on its own, so the server scales behind a load balancer without sticky sessions, and a revoked credential stops working on the next request. The container image and the Kubernetes deployment start the server with `--transport http`, which serves `/mcp` and `/sse` together.
+
+## Identity and authorization
+
+**Every call acts as one TestLookup identity, and the API decides what it may do.** The MCP server holds no service account for network callers ([token_verifier.py](../../mcp/token_verifier.py)). It checks the caller's credential against `GET /api/v1/auth/me` on every request with no caching, then forwards the same credential with each API call.
+
+| Credential | How it is presented | Lifetime | What limits it |
+|---|---|---|---|
+| Access token | `Authorization: Bearer` | 30 minutes by default | The person's role and project membership |
+| API key (`qai_…`) | To the MCP server as `Authorization: Bearer`; forwarded to the API as `X-API-Key` | Until its expiry or revocation | Its scopes and its project, on top of its owner's role ([deps.py](../../backend/app/core/deps.py)) |
+
+API-key sign-in over the network is **off by default** and turned on with `TESTLOOKUP_MCP_API_KEY_AUTH=true`. With it off, a `qai_` value is treated as an access token and refused. The reason for the switch: an API key is a long-lived single-factor credential, and accepting one on a network endpoint is a decision the operator should make. Over stdio, `TESTLOOKUP_API_KEY` needs no switch, because the key never leaves the machine.
+
+Scopes that matter for an assistant:
+
+| Scope | Lets the key |
+|---|---|
+| `project:read` | Read project data. Every write is refused by the API. The right scope for an assistant that answers questions |
+| `project:write` | Also write below the QA-lead role: triage, feedback, proposals |
+| `ai` | Ask questions and start generation and agent runs |
+| `project:admin` | Administer the key's project. Not for an assistant |
+
+A key created with no scopes is a legacy full-access key with its owner's whole role. Never give one to an assistant; `API_KEY_REQUIRE_SCOPES` makes the API refuse to create them.
+
+**Which identity to use**
+
+| Connection | Identity |
+|---|---|
+| One person's own assistant on their machine (Claude Code, Codex, Claude Desktop) | That person's key, scoped `project:read`, or their sign-in over stdio |
+| A shared or hosted connector (Claude custom connector, API connectors, CI agents) | An [AI agent identity](../../user-guide/roles-and-permissions.md#ai-agents) with a key bound to one project, scoped and expiring, so its actions are recorded under the agent's own name |
+
+**Controls on writes**, from the outside in:
+
+1. The key's scopes. A `project:read` key cannot write, whatever the assistant asks for.
+2. `TESTLOOKUP_MCP_READ_ONLY=true` refuses every write in the MCP server before a request is sent; `TESTLOOKUP_MCP_DISABLED_TOOLS` removes named tools from the list.
+3. Tool hints. Each tool is published with a title and with read-only, destructive, idempotent and open-world hints from one table ([tool_annotations.py](../../mcp/tool_annotations.py)). Clients use them to run reads without asking and to ask before a write. A test compares each read-only hint with the requests the tool's code can send, so a tool cannot gain a write and keep the hint.
+4. Browser approval. Decisions that belong to a QA lead return a TestLookup review URL instead of acting; the person approves in the web app with their own sign-in and MFA ([write_approval.py](../../mcp/write_approval.py)). An API key can ask for an approval and use one, and cannot grant one.
+5. The audit log records the acting identity for every write.
+
+**Text from test reports is data.** Names, errors, stack traces and project settings are returned between `<test-output>` markers with a statement that they are not instructions ([untrusted.py](../../mcp/untrusted.py)). A failing test can contain any text its author chose; this is the defence against a report that tries to instruct the assistant.
+
+## Claude
+
+| Product | Route | Requirements | State |
+|---|---|---|---|
+| Claude Code | The [plugin](../../integrations/assistants/plugin/README.md) (MCP entry and three skills), or `claude mcp add --transport http`, or a stdio entry | The MCP server reachable from the developer's machine | Built. Plugin and marketplace manifests pass `claude plugin validate --strict` |
+| Claude Desktop | A stdio entry in `claude_desktop_config.json` ([example](../../integrations/assistants/claude-desktop/claude_desktop_config.example.json)) | Python and a checkout on the machine | Built |
+| Claude custom connector (web, desktop and mobile apps) | Add the `/mcp` URL as a custom connector, with the API key as a request header | The URL must be public HTTPS on port 443: Anthropic's servers make the connection, not the person's device. `TESTLOOKUP_MCP_API_KEY_AUTH=true` | Server side built; needs a public deployment |
+| Claude API | The Messages API MCP connector ([example](../../integrations/assistants/api/README.md)) | Public HTTPS URL; tools only | Example provided |
+| Claude connector directory | A public listing | OAuth sign-in | Not built |
+
+What Anthropic's connector documentation requires of a server, and where TestLookup stands:
+
+| Requirement | TestLookup |
+|---|---|
+| Streamable HTTP transport | `/mcp` |
+| Every tool has a title and read-only / destructive hints; tool names are at most 64 characters | Enforced at start-up: a tool with no row in the hints table, or a longer name, stops the server ([tool_annotations.py](../../mcp/tool_annotations.py)) |
+| Results stay under the documented size limit, and calls finish within the documented time limit | List tools page their results and some tools shorten long text; `TESTLOOKUP_REQUEST_TIMEOUT` defaults to 120 seconds. There is no server-wide cap on result size yet |
+| OAuth for a directory listing | Not built |
+
+## ChatGPT and Codex
+
+| Product | Route | Requirements | State |
+|---|---|---|---|
+| Codex (CLI and IDE extension) | `codex mcp add … --url` with `--bearer-token-env-var`, or a stdio entry ([example](../../integrations/assistants/codex/config.toml.example)); the same plugin package for the skills | Streamable HTTP or stdio. Codex does not use SSE | Built. The Codex CLI parses the example and installs the plugin from this repository's marketplace file |
+| OpenAI Responses API | The remote MCP tool ([example](../../integrations/assistants/api/README.md)) | Public HTTPS URL; the credential is sent with every request | Example provided |
+| OpenAI Agents SDK | Its Streamable HTTP or stdio MCP client | Runs in your process, so a private server works | Covered by the same endpoints |
+| ChatGPT on the web (custom MCP server) | Add the `/mcp` URL in ChatGPT | ChatGPT offers OAuth or no authentication for a custom server. It has no field for a fixed key or token | **Not available.** TestLookup requires a credential and does not implement OAuth |
+| ChatGPT plugin directory | A public listing | OAuth, and `readOnlyHint`, `destructiveHint` and `openWorldHint` on every tool | Hints are in place; OAuth is not |
+| Custom GPT Actions (OpenAPI) | Importing the OpenAPI document | Retired by OpenAI in December 2026 | Not a route |
+
+OpenAI documents a Secure MCP Tunnel that lets ChatGPT reach a server inside a private network through an outbound connection. It would let ChatGPT use a TestLookup stdio server that signs in with one read-only key, which means everyone using that connector shares one identity. It is untested here and is not a substitute for per-person sign-in.
+
+## Data that leaves your network
+
+TestLookup's offline mode (`AI_OFFLINE_MODE`, on by default) governs the calls TestLookup itself makes: hosted models, issue trackers, webhooks. A connected assistant is the other direction. It calls TestLookup, and whatever a tool returns goes to the assistant's provider: test names, error messages, stack traces, AI analysis, and people's names where a tool returns an owner or assignee. Offline mode does not stop this, and the MCP server applies no redaction of its own.
+
+What does limit it:
+
+- Do not run the MCP server, or do not expose it. Nothing reaches an assistant unless you connect one.
+- A key bound to one project confines the assistant to that project.
+- A local assistant with a local model (stdio) keeps the data on the machine.
+- Hosted connectors need the server published on the internet. Put it behind TLS, set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to the public host name, and allow only the vendor's published address ranges at the firewall.
+
+[Data and privacy](../../DATA_AND_PRIVACY.md) lists this with the other ways data can leave.
+
+## What is not built
+
+| Gap | Blocks | What it would take |
+|---|---|---|
+| OAuth 2.1 sign-in for the MCP server | ChatGPT on the web; both public directories; per-person sign-in on hosted Claude connectors without sharing a key | An authorization server in the TestLookup API (authorization-code flow with PKCE, token and metadata endpoints, client registration or client-ID metadata documents, the `resource` parameter) and protected-resource metadata on the MCP server, with tokens that map to a TestLookup user and project. `build_auth_settings` in [token_verifier.py](../../mcp/token_verifier.py) is where the MCP side attaches |
+| `search` and `fetch` tools in the shape ChatGPT's deep research and company knowledge expect | Those two ChatGPT features only | Two read tools over the existing global search and record reads: `search(query)` returning ids, titles and URLs, and `fetch(id)` returning the record's text. Useful only after OAuth, since those features connect the same way |
+| A cap on tool result size | Nothing today; a very large run could exceed a hosted client's limit | A server-wide truncation with a "narrow your query" message |
+| A one-file Claude Desktop extension | Convenience only | Bundling the Python server and its dependencies; the stdio entry works meanwhile |
+| A plugin icon | A Claude plugin directory submission | A square PNG in the plugin folder |
+
+## How this was checked
+
+- Unit and protocol tests in [mcp/tests](../../mcp/tests): the HTTP transport (credential required, host allowlist, two callers kept apart, the older SSE paths still served), API-key sign-in (off by default, header forwarded, refusals, stdio), the tool hints against each tool's code, and the packaging against the server's catalogue.
+- A real server process on a loopback port, driven by the MCP SDK's Streamable HTTP and SSE clients with an access token and with an API key, against a stand-in for the TestLookup API.
+- `claude plugin validate --strict` on the plugin and the marketplace file; `codex mcp list`, `codex plugin marketplace add` and `codex plugin add` in a throwaway Codex home.
+- Not done: a run against a full TestLookup stack, a session inside Claude, ChatGPT or Codex, or a call to either vendor's hosted API. The API examples are written from documentation.

@@ -206,6 +206,41 @@ async def test_multi_artifact_evidence_escalates_even_with_high_confidence(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("tier", "calls", "large", "reason", "escalations"), [
+    ("slm", 2, None, "tier_pinned", 0),
+    ("auto", 1, None, "step_llm_budget", 0),
+    ("auto", 2, {"root_cause_summary": "Analysis failed", "_routing": {"mode_used": "stub"}},
+     "llm_explanation_unavailable", 1),
+])
+async def test_a_sure_small_answer_is_kept_when_the_large_model_cannot_explain_it(
+    monkeypatch, tier_stubs, tier, calls, large, reason, escalations
+):
+    """Only the fuller explanation is missing then, and the rules' guess replaced a sure verdict."""
+    import app.services.agent as agent_service
+
+    react = AsyncMock(return_value=large)
+    monkeypatch.setattr(agent_service, "run_triage_agent", react)
+
+    result = await classify_root_cause_tiered(
+        {"test_case_id": "tc-6", "test_name": "checkout", "error_message": "boom", "stack_trace": "trace"},
+        None,
+        None,
+        resolved=_resolved(tier=tier),
+        budget_remaining_usd=1.0,
+        step_llm_calls_remaining=calls,
+    )
+
+    assert react.await_count == escalations
+    assert (result["failure_category"], result["confidence_score"]) == ("PRODUCT_BUG", 95)
+    assert result["root_cause_summary"] == "small model explanation"
+    routing = result["_routing"]
+    assert (routing["classification_tier"], routing["explanation_tier"], routing["tier_used"]) == ("slm",) * 3
+    assert (routing["escalation_trigger"], routing["model_tier_reason"]) == ("multi_artifact_evidence", reason)
+    assert (routing["escalations"], routing["fallback_used"]) == (escalations, False)
+    assert "fallback_from" not in routing
+
+
+@pytest.mark.asyncio
 async def test_explicit_slm_pin_refuses_explanation_escalation(
     monkeypatch, tier_stubs
 ):

@@ -73,11 +73,11 @@ Client libraries live under `client/` in the repository: **Python** (a pytest pl
 
 ## MCP server
 
-The Model Context Protocol server lets an AI client (Claude Desktop, Claude Code, Cursor and others) query TestLookup as a set of tools — asking about runs, failures, flaky tests and release gates in natural language — and, with the right role, act: propose a quarantine, correct a classification, file a Jira issue. It runs as its own service and speaks stdio and SSE. The list of tools, resources and prompts is in the repository's MCP README (`mcp/README.md`).
+The Model Context Protocol server lets an AI client (Claude Desktop, Claude Code, Cursor and others) query TestLookup as a set of tools — asking about runs, failures, flaky tests and release gates in natural language — and, with the right role, act: propose a quarantine, correct a classification, file a Jira issue. It runs as its own service and speaks stdio, Streamable HTTP and SSE. The list of tools, resources and prompts is in the repository's MCP README (`mcp/README.md`).
 
 Its `get_chart_data` tool returns one chart's data: a metric (executions by default), up to two grouping dimensions, and optional project, releases, suites and window. A point with no data comes back as `y: null` with `measured: false`, never 0, so a client can tell "nothing to measure" from "zero". When rate limited, the tool returns `retry_after`.
 
-> **Important.** An MCP client reaches your test data with the permissions of the account it signs in as: a username and password for a local (stdio) server, or the access token the client presents to a networked (SSE) server. Give each AI client its own account with only the role it needs, and remember that anything it reads may be sent to whatever model backs that client. See [Security and privacy](/docs/security).
+> **Important.** An MCP client reaches your test data with the permissions of the account it signs in as: a username and password or an API key for a local (stdio) server, or the access token or API key the client presents to a networked server. Give each AI client its own account with only the role it needs, and remember that anything it reads may be sent to whatever model backs that client. See [Security and privacy](/docs/security).
 
 ## Webhooks and issue trackers
 

@@ -32,20 +32,23 @@ _UNAVAILABLE_TEXT = {
     "integration_disabled": "the project's GitHub integration is turned off",
     "repo_mismatch": "the run's repository is not the project's GitHub repository",
     "no_token": "no GitHub token is stored for this project",
+    "github_not_answered": "GitHub refused or did not answer the request for commits",
+    "gitlab_not_answered": "GitLab refused or did not answer the request for commits",
 }
 
 
-async def _fetch_github_commits(target: GitHubTarget, since: str, until: str) -> list[dict]:
+async def _fetch_github_commits(target: GitHubTarget, since: str, until: str) -> Optional[list[dict]]:
     """Commits of the project's repository between two ISO timestamps.
 
     Plain connector coordinates, NO session. The base is checked by the egress
-    guard before the PAT is sent; any failure answers ``[]``."""
+    guard before the PAT is sent; any failure answers ``None``, because ``[]``
+    says that the window has no commits."""
     url = f"{target.api_base}/repos/{target.repo}/commits"
     try:
         block = await egress_block_reason(url, scope=IntegrationScope.GITHUB)
         if block:
             logger.info("GitHub commits refused: target host is not allowed (%s)", block)
-            return []
+            return None
         client = get_http_client(IntegrationScope.GITHUB)
         resp = await client.get(
             url,
@@ -58,7 +61,8 @@ async def _fetch_github_commits(target: GitHubTarget, since: str, until: str) ->
             timeout=15.0,
         )
         if resp.status_code != 200:
-            return []
+            logger.info("GitHub refused the request for commits: HTTP %s", resp.status_code)
+            return None
         commits = resp.json()
         return [
             {
@@ -71,12 +75,14 @@ async def _fetch_github_commits(target: GitHubTarget, since: str, until: str) ->
             for c in commits
         ]
     except Exception as exc:
-        logger.debug("GitHub API call failed: %s", type(exc).__name__)
-        return []
+        logger.info("GitHub API call failed: %s", type(exc).__name__)
+        return None
 
 
-async def _fetch_gitlab_commits(base_url: str, project_path: str, pat: str, since: str, until: str) -> list[dict]:
-    """W19 INT-05: the GitLab branch — ``/repository/commits?since=&until=``; same shape, any failure ``[]``."""
+async def _fetch_gitlab_commits(
+    base_url: str, project_path: str, pat: str, since: str, until: str,
+) -> Optional[list[dict]]:
+    """W19 INT-05: the GitLab branch — ``/repository/commits?since=&until=``; same shape, any failure ``None``."""
     from app.services.gitlab_integration_service import _api_root, _project_ref
 
     url = f"{_api_root(base_url)}/projects/{_project_ref(project_path)}/repository/commits"
@@ -84,12 +90,13 @@ async def _fetch_gitlab_commits(base_url: str, project_path: str, pat: str, sinc
         block = await egress_block_reason(url, scope=IntegrationScope.GITLAB)
         if block:
             logger.info("GitLab commits refused: target host is not allowed (%s)", block)
-            return []
+            return None
         client = get_http_client(IntegrationScope.GITLAB)
         resp = await client.get(url, headers={"PRIVATE-TOKEN": pat, "Accept": "application/json"},
                                 params={"since": since, "until": until, "per_page": 20}, timeout=15.0)
         if resp.status_code != 200:
-            return []
+            logger.info("GitLab refused the request for commits: HTTP %s", resp.status_code)
+            return None
         return [
             {
                 "sha": str(c.get("id") or "")[:8],
@@ -101,8 +108,8 @@ async def _fetch_gitlab_commits(base_url: str, project_path: str, pat: str, sinc
             for c in resp.json() if isinstance(c, dict)
         ]
     except Exception as exc:
-        logger.debug("GitLab API call failed: %s", type(exc).__name__)
-        return []
+        logger.info("GitLab API call failed: %s", type(exc).__name__)
+        return None
 
 
 def _project_uuid(project_id: str) -> Optional[uuid.UUID]:
@@ -175,10 +182,14 @@ async def fetch_build_changes(params_json: str) -> str:
     since_ts = stable_run.created_at.isoformat() if stable_run else datetime.now(timezone.utc).isoformat()
     until_ts = flaky_run.created_at.isoformat() if flaky_run else datetime.now(timezone.utc).isoformat()
 
-    commits: list[dict] = await _fetch_github_commits(target, since_ts, until_ts) if target else []
-    if not target and gitlab:
-        commits = await _fetch_gitlab_commits(*gitlab, since_ts, until_ts)
-        github_status = None if commits else github_status
+    host, answered = "GitHub", None
+    if target:
+        answered = await _fetch_github_commits(target, since_ts, until_ts)
+        github_status = "github_not_answered" if answered is None else None
+    elif gitlab:
+        host, answered = "GitLab", await _fetch_gitlab_commits(*gitlab, since_ts, until_ts)
+        github_status = "gitlab_not_answered" if answered is None else None
+    commits: list[dict] = answered or []
 
     # Build change summary from available data
     if commits:
@@ -192,9 +203,9 @@ async def fetch_build_changes(params_json: str) -> str:
         stable_info = f"build {stable_build} at {since_ts}" if stable_build else "unknown"
         flaky_info = f"build {flaky_build} at {until_ts}" if flaky_build else "unknown"
         why = (
-            f"GitHub commits unavailable for this project ({_UNAVAILABLE_TEXT.get(github_status, github_status)})."
+            f"{host} commits unavailable for this project ({_UNAVAILABLE_TEXT.get(github_status, github_status)})."
             if github_status
-            else "No GitHub commits were found in this window."
+            else f"No {host} commits were found in this window."
         )
         change_summary = (
             f"{why} "

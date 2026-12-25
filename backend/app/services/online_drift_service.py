@@ -162,6 +162,12 @@ async def ensure_drift_review(
 
 
 async def _eval_counts(db: AsyncSession, task_type: str, start: datetime, end: datetime) -> tuple[int, int]:
+    """Correct and total items of the nightly series only.
+
+    A candidate replay is compared by the gate and never averaged into drift
+    (as in ``ai_eval_service.detect_quality_drift``); one still queued has all
+    its items and no correct one yet.
+    """
     row = (
         await db.execute(
             select(
@@ -169,6 +175,7 @@ async def _eval_counts(db: AsyncSession, task_type: str, start: datetime, end: d
                 func.coalesce(func.sum(AIEvalRun.total_items), 0),
             ).where(
                 AIEvalRun.task_type == task_type,
+                AIEvalRun.metric_kind == "label_agreement",
                 AIEvalRun.evaluated_at >= start,
                 AIEvalRun.evaluated_at < end,
             )

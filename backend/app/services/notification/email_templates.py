@@ -38,7 +38,8 @@ def render_executive_panel_email(panel: dict) -> str:
         return ""
 
     metrics = panel.get("metrics", {})
-    signal = panel.get("status_signal", "CONDITIONAL_GO")
+    # No stored release decision, no badge: the panel never guesses one (D-145).
+    signal = panel.get("status_signal") or ""
     signal_colour = _SIGNAL_COLOURS.get(signal, "#D97706")
     signal_bg = _SIGNAL_BG.get(signal, "#78350f")
     risk = panel.get("risk_score")
@@ -48,6 +49,9 @@ def render_executive_panel_email(panel: dict) -> str:
 
     # Header: headline + status badge
     risk_html = f'<span style="color:#94a3b8;font-size:12px;margin-left:8px;">Risk {_n(risk)}/100</span>' if risk is not None else ""
+    signal_html = f"""<span style="display:inline-block;background:{signal_bg};color:{signal_colour};border:1px solid {signal_colour};padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;">
+            {_e(str(signal).replace('_', ' '))}
+          </span>""" if signal else ""
     parts.append(f"""
     <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
       <tr>
@@ -57,9 +61,7 @@ def render_executive_panel_email(panel: dict) -> str:
       </tr>
       <tr>
         <td>
-          <span style="display:inline-block;background:{signal_bg};color:{signal_colour};border:1px solid {signal_colour};padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;">
-            {_e(str(signal).replace('_', ' '))}
-          </span>
+          {signal_html}
           {risk_html}
         </td>
       </tr>

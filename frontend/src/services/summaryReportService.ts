@@ -104,6 +104,7 @@ export const summaryReportService = {
     const response = await api.get('/api/v1/reports/summary/pdf', {
       params: summaryReportQueryParams(params),
       responseType: 'blob',
+      suppressToast: true,
     })
     return response.data as Blob
   },
@@ -117,6 +118,7 @@ export const summaryReportService = {
     const response = await api.get('/api/v1/reports/summary/xlsx', {
       params: summaryReportQueryParams(params),
       responseType: 'blob',
+      suppressToast: true,
     })
     return response.data as Blob
   },
@@ -142,13 +144,14 @@ export const summaryReportService = {
   },
 
   retryExport: async (exportId: string): Promise<ReportExport> => {
-    const response = await api.post(`/api/v1/reports/summary/exports/${encodeURIComponent(exportId)}/retry`)
+    const response = await api.post(`/api/v1/reports/summary/exports/${encodeURIComponent(exportId)}/retry`, undefined, { suppressToast: true })
     return response.data as ReportExport
   },
 
   downloadExport: async (exportId: string): Promise<Blob> => {
     const response = await api.get(`/api/v1/reports/summary/exports/${encodeURIComponent(exportId)}/download`, {
       responseType: 'blob',
+      suppressToast: true,
     })
     return response.data as Blob
   },
@@ -164,7 +167,7 @@ export const summaryReportService = {
   }): Promise<Blob> => {
     const response = await api.get(
       `/api/v1/projects/${params.project_id}/reports/analysis`,
-      { params: { window: params.window }, responseType: 'blob' },
+      { params: { window: params.window }, responseType: 'blob', suppressToast: true },
     )
     return response.data as Blob
   },

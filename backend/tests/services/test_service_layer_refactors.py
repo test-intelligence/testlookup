@@ -71,6 +71,7 @@ class FakeAsyncDB:
         self.delete = AsyncMock()
         self.flush = AsyncMock()
         self.refresh = AsyncMock()
+        self.scalar = AsyncMock(return_value=None)
         # Default identity-load for project-existence guards (e.g.
         # ``create_manual_defect`` does ``db.get(Project, project_id)``
         # before staging). Returns a truthy stub so the guard passes;
@@ -531,6 +532,7 @@ async def test_list_audit_logs_returns_paginated_filtered_entries():
 async def test_upsert_notification_preference_updates_existing_preference():
     current_user = SimpleNamespace(id=uuid.uuid4())
     pref = SimpleNamespace(
+        id=uuid.uuid4(),
         enabled=False,
         events=[],
         failure_rate_threshold=None,
@@ -550,7 +552,8 @@ async def test_upsert_notification_preference_updates_existing_preference():
             "teams_webhook_url": None,
         },
     )
-    db = FakeAsyncDB([FakeExecuteResult(scalar=pref)])
+    # The stored row, then the removal of any second one: no unique key covers "every project".
+    db = FakeAsyncDB([FakeExecuteResult(scalar=pref), FakeExecuteResult()])
 
     result = await notification_service.upsert_preference(db, payload, current_user)
 
@@ -924,15 +927,20 @@ async def test_stream_service_create_session_stores_token_and_initializes_live_s
         patch("app.services.stream_service.uuid.uuid4", side_effect=[uuid.UUID("11111111-1111-1111-1111-111111111111")]),
     ):
         result = await stream_service.create_session(db, payload)
+        # Item #2: the router handler owns the commit. Redis is written after
+        # it, so an aborted transaction never leaves a dangling session token.
+        db.commit.assert_not_awaited()
+        redis.setex.assert_not_awaited()
+        live_state_module.RedisLiveRunState.start.assert_not_awaited()
+        await stream_service.register_opened_session(result, payload)
 
     assert result.session_id == "11111111-1111-1111-1111-111111111111"
     assert result.session_token == "token-123"
-    redis.setex.assert_awaited_once()
-    live_state_module.RedisLiveRunState.start.assert_awaited_once()
-    # Item #2: service stages + flushes so Redis ops can see the row, but
-    # the router handler owns the commit so an aborted transaction never
-    # leaves a dangling Redis session token.
-    db.commit.assert_not_awaited()
+    assert redis.setex.await_args.args[2] == result.session_id
+    live_state_module.RedisLiveRunState.start.assert_awaited_once_with(
+        run_id=result.run_id, project_id=str(project_id), build_number="build-99", total_tests=25,
+        launch_name=None, suite_name=None,
+    )
     # Two flushes: the LiveSession row, then the companion TestRun stub
     # (SAVEPOINT-wrapped). The stub path runs now that FakeAsyncDB supports
     # begin_nested(); previously it AttributeError'd into the broad except.

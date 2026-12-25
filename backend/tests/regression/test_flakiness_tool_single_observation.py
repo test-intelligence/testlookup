@@ -94,6 +94,16 @@ async def test_four_failures_are_still_too_few(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_skipped_execution_is_no_result(monkeypatch):
+    """Skipped five times and failed five: it fails whenever it runs, and that is no flakiness."""
+    out, _ = await _ask(monkeypatch, [("FAILED", 5), ("SKIPPED", 5)])
+    assert "Total executions analysed: 5" in out and "Skipped: 5" in out
+    assert "Failure rate: 100.0%" in out and "CONSISTENTLY FAILING" in out
+    out, _ = await _ask(monkeypatch, [("FAILED", 4), ("SKIPPED", 6)])
+    assert "TOO FEW EXECUTIONS — 4 recorded" in out
+
+
+@pytest.mark.asyncio
 async def test_ten_failures_are_consistently_failing(monkeypatch):
     out, _ = await _ask(monkeypatch, [("FAILED", 10)])
     assert "CONSISTENTLY FAILING" in out

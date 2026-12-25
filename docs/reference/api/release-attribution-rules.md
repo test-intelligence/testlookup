@@ -14,7 +14,7 @@ Listed in evaluation order rather than by creation, because which rule wins
 is the whole question when two could match — sorting by anything else would
 show a list that does not explain the outcome.
 
-Source: [backend/app/routers/release_attribution_rules.py:200](../../../backend/app/routers/release_attribution_rules.py#L200).
+Source: [backend/app/routers/release_attribution_rules.py:201](../../../backend/app/routers/release_attribution_rules.py#L201).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -101,7 +101,7 @@ Create Attribution Rule
 
 Create a rule. Rung 3 can fire for this project from the next run on.
 
-Source: [backend/app/routers/release_attribution_rules.py:265](../../../backend/app/routers/release_attribution_rules.py#L265).
+Source: [backend/app/routers/release_attribution_rules.py:266](../../../backend/app/routers/release_attribution_rules.py#L266).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -202,7 +202,7 @@ In ``AttributionMatchField`` declaration order. Static: the vocabulary is
 the ORM enum, the glob flag the evaluator's own set, so the handler runs
 no statement (the dependency checks the caller's access to the project).
 
-Source: [backend/app/routers/release_attribution_rules.py:240](../../../backend/app/routers/release_attribution_rules.py#L240).
+Source: [backend/app/routers/release_attribution_rules.py:241](../../../backend/app/routers/release_attribution_rules.py#L241).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -298,7 +298,7 @@ PATH project (the access check above), so another project's rule id is
 simply never found — the answer is the same as without it, no oracle.
 Plain defaults, not ``Query(...)``: tests call this handler directly.
 
-Source: [backend/app/routers/release_attribution_rules.py:402](../../../backend/app/routers/release_attribution_rules.py#L402).
+Source: [backend/app/routers/release_attribution_rules.py:403](../../../backend/app/routers/release_attribution_rules.py#L403).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -433,7 +433,7 @@ carries ``link_source=rule_match`` and the release it produced; rewriting
 history because a rule was retired would change what a past gate decision
 was based on, silently.
 
-Source: [backend/app/routers/release_attribution_rules.py:366](../../../backend/app/routers/release_attribution_rules.py#L366).
+Source: [backend/app/routers/release_attribution_rules.py:367](../../../backend/app/routers/release_attribution_rules.py#L367).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -516,7 +516,7 @@ Update Attribution Rule
 
 
 
-Source: [backend/app/routers/release_attribution_rules.py:316](../../../backend/app/routers/release_attribution_rules.py#L316).
+Source: [backend/app/routers/release_attribution_rules.py:317](../../../backend/app/routers/release_attribution_rules.py#L317).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

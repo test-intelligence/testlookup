@@ -73,7 +73,8 @@ export default function DefectPromotionModal({
   // again. It used to start empty, because the cached candidate never
   // "changed" below.
   const [title, setTitle] = useState(() => candidate?.title ?? '')
-  const [severity, setSeverity] = useState<Severity>(() => (candidate?.severity as Severity | undefined) ?? 'HIGH')
+  const [chosenSeverity, setSeverity] = useState(() => candidate?.severity as Severity | undefined)
+  const severity = chosenSeverity ?? 'HIGH'
   const [component, setComponent] = useState(() => candidate?.component ?? '')
   const [ownerTeam, setOwnerTeam] = useState(() => candidate?.owner_team ?? '')
   const [labelsInput, setLabelsInput] = useState(() => candidate?.labels.join(', ') ?? '')
@@ -82,20 +83,18 @@ export default function DefectPromotionModal({
   const [showEvidence, setShowEvidence] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  // Populate form from candidate when it loads (or changes). Seeded during
-  // render via previous-value tracking rather than a setState-in-effect;
-  // re-seeds whenever the candidate object changes, matching the prior effect.
-  const [prevCandidate, setPrevCandidate] = useState(candidate)
-  if (candidate !== prevCandidate) {
-    setPrevCandidate(candidate)
-    if (candidate) {
-      setTitle(candidate.title)
-      setSeverity((candidate.severity as Severity) ?? 'HIGH')
-      setComponent(candidate.component)
-      setOwnerTeam(candidate.owner_team)
-      setLabelsInput(candidate.labels.join(', '))
-      setDescription(candidate.description)
-    }
+  // Populate form from candidate when it loads. Seeded during render rather
+  // than by a setState-in-effect. The draft can arrive while someone types: it
+  // fills the fields that are still empty, and a later one changes nothing.
+  const [seeded, setSeeded] = useState(Boolean(candidate))
+  if (candidate && !seeded) {
+    setSeeded(true)
+    if (!title) setTitle(candidate.title)
+    if (!chosenSeverity) setSeverity(candidate.severity as Severity)
+    if (!component) setComponent(candidate.component)
+    if (!ownerTeam) setOwnerTeam(candidate.owner_team)
+    if (!labelsInput) setLabelsInput(candidate.labels.join(', '))
+    if (!description) setDescription(candidate.description)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

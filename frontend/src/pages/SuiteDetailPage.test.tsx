@@ -89,12 +89,12 @@ vi.mock('recharts', async (importOriginal) => {
   }
 })
 
-/** The Charts tab body for the suite "Auth" and a window (the routed page passes both). */
-function renderPanel(days = 30) {
+/** The Charts tab body for the suite "Auth", a window and the suite's project (the routed page passes all three). */
+function renderPanel(days = 30, projectId?: string) {
   return render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <MemoryRouter>
-        <SuiteChartsPanel suiteName="Auth" days={days} />
+        <SuiteChartsPanel suiteName="Auth" days={days} projectId={projectId} />
       </MemoryRouter>
     </SWRConfig>,
   )
@@ -338,6 +338,13 @@ describe('SuiteChartsPanel — the suite page Charts tab', () => {
     expect(advanced).toHaveAttribute('data-days', '14')
     expect(advanced).toHaveAttribute('data-suite', 'Auth')
     expect(mockGetSuiteTrend).toHaveBeenCalledWith('Auth', expect.anything(), 14)
+  })
+
+  it("reads the runs and the pass rate in the suite's own project, not in the selected one", async () => {
+    renderPanel(14, 'proj-9')
+    await screen.findByRole('heading', { level: 3, name: /^Run history/ })
+    expect(useSuiteDetail).toHaveBeenLastCalledWith('Auth', 14, { projectId: 'proj-9' })
+    expect(mockGetSuiteTrend.mock.calls).toEqual([['Auth', 'proj-9', 14]])
   })
 
   it('none of the body the suite page shows in its other places: no KPI cards, per-test table or recent runs', async () => {

@@ -60,7 +60,7 @@ from sqlalchemy import func as sa_func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.http_client import get_integration_http_client
+from app.core.http_client import get_integration_http_client, json_body
 from app.models.postgres import (
     AccessAuditLog,
     AIAnalysis,
@@ -398,12 +398,16 @@ async def build_prefill(
     *,
     fingerprint: Optional[str] = None,
     cluster_id: Optional[str] = None,
+    run_id: Optional[_uuid.UUID] = None,
 ) -> dict[str, Any]:
     """Assemble the pre-filled Jira payload for a failure signature.
 
     Read-only — used by the preview endpoint to populate the dialog and by
     the create path as the single source of the payload. Raises 404 when
     the signature matches nothing in the project.
+
+    ``run_id`` says which run's cluster is meant: cluster ids start again at
+    ``cl_001`` in every run. Without it the newest run's cluster is taken.
     """
     if not fingerprint and not cluster_id:
         raise HTTPException(
@@ -455,6 +459,7 @@ async def build_prefill(
                 .where(
                     TestRun.project_id == pid,
                     FailureCluster.cluster_id == cluster_id,
+                    *([FailureCluster.test_run_id == run_id] if run_id else []),
                 )
                 .order_by(FailureCluster.created_at.desc())
                 .limit(1)
@@ -524,10 +529,10 @@ async def build_prefill(
     branch = getattr(latest_run, "branch", None)
     build_number = getattr(latest_run, "build_number", None)
     ci_run_url = getattr(latest_run, "ci_run_url", None)
-    run_id = str(latest_run.id) if latest_run is not None else None
+    latest_run_id = str(latest_run.id) if latest_run is not None else None
 
     deep_link = (
-        f"{settings.public_base_url}/runs/{run_id}" if run_id
+        f"{settings.public_base_url}/runs/{latest_run_id}" if latest_run_id
         else f"{settings.public_base_url}/failures"
     )
 
@@ -573,7 +578,7 @@ async def build_prefill(
         },
         "ai_analysis": ai_block,
         "deep_link": deep_link,
-        "latest_run_id": run_id,
+        "latest_run_id": latest_run_id,
         "existing_defect": (
             {
                 "defect_id": str(existing.id),
@@ -1473,27 +1478,42 @@ async def transition_issue(cfg: dict[str, Any], key: str, target_status: str) ->
 NO_SIGNATURE_DETAIL = "This defect names no failing test or cluster to file."
 
 
+def _promoted_from_run(defect: Defect) -> Optional[_uuid.UUID]:
+    """The run recorded when the defect was promoted, or ``None``."""
+    recorded = defect.policy_evaluation if isinstance(defect.policy_evaluation, dict) else {}
+    run_id = recorded.get("source_run_id") or recorded.get("requested_run_id")
+    try:
+        return _uuid.UUID(str(run_id)) if run_id else None
+    except ValueError:
+        return None
+
+
 async def _prefill_for_defect(db: AsyncSession, defect: Defect) -> Optional[dict[str, Any]]:
     """The filing payload for an EXISTING defect, or ``None`` when it names nothing.
 
     Signature: the defect's own ``signature_fingerprint``, else its test
     case's ``test_fingerprint`` (read through the run, scoped to the defect's
     project), else the cluster signature ``build_prefill(cluster_id=…)`` gives.
+    The cluster is read from the run the defect came from; when no run is known
+    the cluster id alone could name another failure, so it is not used.
     The ticket text is the prefill's evidence with the defect's own (reviewed)
     title as the summary; its description travels as the extra comment.
     """
     pid = defect.project_id
     fingerprint: Optional[str] = None
+    run_id = _promoted_from_run(defect)
     if defect.test_case_id is not None:
         row = (
             await db.execute(
-                select(TestCase.test_fingerprint)
+                select(TestCase.test_fingerprint, TestCase.test_run_id)
                 .join(TestRun, TestCase.test_run_id == TestRun.id)
                 .where(TestCase.id == defect.test_case_id, TestRun.project_id == pid)
                 .limit(1)
             )
         ).first()
-        fingerprint = row[0] if row is not None and row[0] else None
+        if row is not None:
+            fingerprint = row[0] or None
+            run_id = run_id or row[1]
 
     prefill: Optional[dict[str, Any]] = None
     if fingerprint:
@@ -1501,9 +1521,11 @@ async def _prefill_for_defect(db: AsyncSession, defect: Defect) -> Optional[dict
             prefill = await build_prefill(db, str(pid), fingerprint=fingerprint)
         except HTTPException:
             prefill = None
-    if prefill is None and defect.cluster_id:
+    if prefill is None and defect.cluster_id and run_id is not None:
         try:
-            prefill = await build_prefill(db, str(pid), cluster_id=defect.cluster_id)
+            prefill = await build_prefill(
+                db, str(pid), cluster_id=defect.cluster_id, run_id=run_id,
+            )
         except HTTPException:
             prefill = None
 
@@ -1877,14 +1899,15 @@ async def sync_external_statuses(
                 issue_key=defect.jira_ticket_id, error=str(exc),
             )
             continue
-        if resp.status_code >= 400:
+        body = json_body(resp, dict) if resp.status_code < 400 else None
+        if body is None:
             errors += 1
             # Still stamp the timestamp so one perpetually-404 issue can't
             # monopolise the cap-limited window every cycle.
             defect.external_status_at = now
             continue
 
-        status_obj = (resp.json().get("fields") or {}).get("status") or {}
+        status_obj = (body.get("fields") or {}).get("status") or {}
         status_name = status_obj.get("name")
         category_key = ((status_obj.get("statusCategory") or {}).get("key") or "").lower()
 

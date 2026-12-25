@@ -363,7 +363,7 @@ async def request_release_override(
     if required == 0:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Overrides need no approval here. Use POST /api/v1/release-readiness/{run_id}/override.",
+            detail=f"Overrides need no approval here. Use POST /api/v1/release-readiness/{run_id}/override.",
         )
     project_id, label = await _run_label(db, run_id)
     decision = (await db.execute(

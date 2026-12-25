@@ -6,7 +6,7 @@
  * the `enabled` gate (list mode) and the id guard (edit mode) skip the fetch
  * when not applicable, that the single-policy hook re-keys on the id, that
  * `usePolicies` exposes `mutate` for post-deactivate refresh, and that a failed
- * load reports `isError` while keeping the data empty/null.
+ * load reports `isError` and the reason while keeping the data empty/null.
  */
 import { createElement, type ReactNode } from 'react'
 import { renderHook, waitFor } from '@testing-library/react'
@@ -72,6 +72,7 @@ describe('usePolicies', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.policies).toEqual([])
+    expect(result.current.error).toEqual(new Error('boom'))
   })
 })
 
@@ -118,5 +119,6 @@ describe('usePolicy', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.policy).toBeNull()
+    expect(result.current.error).toEqual(new Error('not found'))
   })
 })

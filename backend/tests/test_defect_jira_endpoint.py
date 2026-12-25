@@ -622,14 +622,17 @@ async def test_sync_respects_per_cycle_cap_in_query(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_sync_stamps_timestamp_on_http_error_so_bad_issue_cannot_starve_batch(monkeypatch):
+@pytest.mark.parametrize("answer", [
+    httpx.Response(404, json={}), httpx.Response(200, text="<html>Sign in</html>"), httpx.Response(200, json=[]),
+], ids=["not found", "a sign-in page", "a list"])
+async def test_sync_stamps_timestamp_on_http_error_so_bad_issue_cannot_starve_batch(monkeypatch, answer):
     monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
 
     async def _cfg(db):
         return dict(_ONLINE_CFG)
 
     async def _get(cfg, path, params=None):
-        return _FakeResp(404, {})
+        return answer
 
     monkeypatch.setattr(svc, "resolve_jira_config", _cfg)
     monkeypatch.setattr(svc, "_jira_get", _get)

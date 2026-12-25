@@ -3,7 +3,7 @@
 import { Diagram } from './lib.mjs';
 const d = new Diagram(1200, 922, {
   title: 'Three ways to automate TestLookup: the MCP server, the CLI and the REST API',
-  desc: 'Three columns. An AI assistant or coding agent uses the MCP server, which signs in as a user (username and password on stdio, a bearer access token on SSE port 8002) and does not accept API keys; its read tools answer directly, six tools write directly, twelve tools wait for a person to approve in the browser with a fresh MFA code, and create_defect only previews. A CI job or script uses the testlookup CLI with an API key or a saved login; it writes with the role and scopes of that key. An integration or a registered agent identity uses the REST API with an API key or a session token. All three end at the same API, which checks role, project and key scope on every call and records changes in the activity log.',
+  desc: 'Three columns. An AI assistant or coding agent uses the MCP server, which signs in as a user (username and password on stdio, a bearer access token on port 8002) or with an API key where the operator allows it; its read tools answer directly, six tools write directly, twelve tools wait for a person to approve in the browser with a fresh MFA code, and create_defect only previews. A CI job or script uses the testlookup CLI with an API key or a saved login; it writes with the role and scopes of that key. An integration or a registered agent identity uses the REST API with an API key or a session token. All three end at the same API, which checks role, project and key scope on every call and records changes in the activity log.',
 });
 d.heading('Three ways to automate TestLookup', 'Each one signs in differently. All three end at the same API, with the same role and project checks.');
 
@@ -29,10 +29,10 @@ d.frame(cx(2), FY, W, FH, 'REST API (/api/v1)');
 
 // Row 1: how it signs in
 const r1 = FY + 24, h1 = 128;
-d.box(cx(0) + bx, r1, bw, h1, 'Signs in as a user', [
-  'stdio: TESTLOOKUP_USERNAME and TESTLOOKUP_PASSWORD.',
-  'SSE, port 8002: a bearer access token on every request.',
-  'API keys are not accepted.',
+d.box(cx(0) + bx, r1, bw, h1, 'Signs in as a user or an API key', [
+  'stdio: a username and password, or TESTLOOKUP_API_KEY.',
+  'Port 8002: an access token on every request,',
+  'or an API key where the operator allows it.',
 ], { tone: 'neutral' });
 d.box(cx(1) + bx, r1, bw, h1, 'API key or saved login', [
   'TESTLOOKUP_URL and TESTLOOKUP_API_KEY in the environment,',

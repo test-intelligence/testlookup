@@ -32,7 +32,7 @@ export interface SuiteDetailAdvancedProps {
   days: number
   /** The page's suite (`?name=`). Empty: nothing is rendered. */
   suiteName: string
-  /** EXEC-04b: the suite's own project, for its execution-time read (default: the active project). */
+  /** The suite's own project, whatever the top bar shows (default: the active project). */
   projectId?: string | null
 }
 

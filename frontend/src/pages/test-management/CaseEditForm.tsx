@@ -32,6 +32,7 @@ import {
   differingFields,
   fieldLabels,
   formFromCase,
+  keepsMaskedValue,
   moveStep,
   NO_CHANGES,
   payloadFrom,
@@ -129,6 +130,11 @@ export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, o
     setError(null)
     if (form.title.trim().length < 3) {
       setError(TITLE_TOO_SHORT)
+      return
+    }
+    const dropped = form.parameters.find((row) => row.storedMasked && row.name.trim() && !row.value && !keepsMaskedValue(base, row))
+    if (dropped) {
+      setError(`Type the value of "${dropped.name.trim()}" again. A masked value is kept only while its name and its mask stay the same.`)
       return
     }
     const changes = payloadFrom(base, form)
@@ -385,7 +391,11 @@ export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, o
                     aria-label={`Parameter ${n} value`}
                     type={parameter.masked ? 'password' : 'text'}
                     autoComplete="off"
-                    placeholder={parameter.masked ? (parameter.storedMasked ? 'Unchanged (masked)' : 'Masked value') : 'Value'}
+                    placeholder={
+                      keepsMaskedValue(base, parameter) ? 'Unchanged (masked)'
+                        : parameter.storedMasked ? 'Type the value again'
+                          : parameter.masked ? 'Masked value' : 'Value'
+                    }
                     className="input w-full text-sm"
                     value={parameter.value}
                     onChange={(e) => setForm((f) => ({ ...f, parameters: updateParameter(f.parameters, index, { value: e.target.value }) }))}

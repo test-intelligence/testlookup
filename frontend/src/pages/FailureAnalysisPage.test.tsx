@@ -468,10 +468,10 @@ describe('FailureAnalysisPage', () => {
     ;(useTrendData as ReturnType<typeof vi.fn>).mockReturnValue({
       data: {
         data: [
-          { date: '2026-04-01', passed: 10, failed: 1, skipped: 0, broken: 0, total: 11, pass_rate: 90 },
-          { date: '2026-04-02', passed: 10, failed: 1, skipped: 0, broken: 0, total: 11, pass_rate: 90 },
-          { date: '2026-04-03', passed: 8,  failed: 3, skipped: 0, broken: 0, total: 11, pass_rate: 72 },
-          { date: '2026-04-04', passed: 7,  failed: 2, skipped: 0, broken: 0, total: 9,  pass_rate: 78 },
+          { date: shiftDayIso(utcDayIso(), -40), passed: 10, failed: 1, skipped: 0, broken: 0, total: 11, pass_rate: 90 },
+          { date: shiftDayIso(utcDayIso(), -30), passed: 10, failed: 1, skipped: 0, broken: 0, total: 11, pass_rate: 90 },
+          { date: shiftDayIso(utcDayIso(), -29), passed: 8,  failed: 3, skipped: 0, broken: 0, total: 11, pass_rate: 72 },
+          { date: utcDayIso(), passed: 7,  failed: 2, skipped: 0, broken: 0, total: 9,  pass_rate: 78 },
         ],
       },
       isLoading: false,

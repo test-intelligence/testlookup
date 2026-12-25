@@ -38,9 +38,10 @@ backup taken in step 2 together with the previous version's images.
 
 ## Unreleased
 
-Changes to the deployment scripts and manifests, listed first, and one change
-in application behaviour:
-[direct exports of test cases have a size limit](#direct-exports-of-test-cases-have-a-size-limit-and-larger-ones-run-on-a-worker).
+### Deployment scripts and manifests
+
+Changes to the deployment scripts and manifests. No application behaviour
+changes.
 
 - **Generic Kubernetes and OpenShift overlays.** `make k8s-deploy-dev`,
   `-staging`, `-prod` and `-openshift` now run `scripts/deploy-k8s.sh`. They
@@ -68,6 +69,15 @@ in application behaviour:
 - **`make upgrade TAG=...`** refuses an install whose images are pinned by
   digest, as `install.sh` makes them. It used to report success and change
   nothing. Rerun the installer instead.
+
+### Evidence bundles wait for the report review
+
+`GET /api/v1/runs/{run_id}/evidence-bundle` follows the same rule as the run's
+PDF. Where the review gate is enforced, it answers 409 instead of the file while
+the run's AI report awaits review. Accept the report first, or pass
+`include_unreviewed=true` as a QA lead or an administrator: the bundle is then
+marked as a draft, and the download is audited. Installs that do not enforce
+the gate are not affected.
 
 ### Direct exports of test cases have a size limit, and larger ones run on a worker
 

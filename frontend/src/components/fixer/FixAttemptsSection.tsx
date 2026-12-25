@@ -9,8 +9,8 @@
  * governance-ledger run id. The list polls every 5 s while any attempt on the
  * page is still in flight (see useFixAttempts) and stops when all are terminal.
  */
-import { Fragment, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, ChevronRight, ExternalLink, Wrench } from 'lucide-react'
 import { clsx } from 'clsx'
 import AISuggestion from '@/components/ai/AISuggestion'
@@ -182,12 +182,19 @@ export default function FixAttemptsSection({ projectId }: { projectId: string })
   const [offset, setOffset] = useState(0)
   const { data, isLoading, error } = useFixAttempts(projectId, { limit: PAGE_SIZE, offset })
   const { data: config } = useFixerConfig(projectId)
+  // "Open details" of a Fixer entry in the ledger above and the Fixer's pull requests link to
+  // `#fix-attempts`. The key makes a second click on the same link work too.
+  const { hash, key } = useLocation()
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (hash === '#fix-attempts') section.current?.scrollIntoView?.({ block: 'start' })
+  }, [hash, key])
 
   const items = data?.items ?? []
   const total = data?.total ?? 0
 
   return (
-    <section className="space-y-3" data-testid="fix-attempts-section">
+    <section ref={section} id="fix-attempts" className="space-y-3" data-testid="fix-attempts-section">
       <div>
         <h2 className="text-lg font-semibold text-[var(--color-text)] m-0">Fix Attempts</h2>
         <p className="mt-0.5 text-sm text-[var(--color-text-muted)]">

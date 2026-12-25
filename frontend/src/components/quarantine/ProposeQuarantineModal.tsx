@@ -15,6 +15,7 @@
  */
 import { useState } from 'react'
 import toast from 'react-hot-toast'
+import { serverReason } from '@/services/apiErrors'
 import { flakyQuarantineService, quarantineStatusWords } from '@/services/flakyQuarantineService'
 import { InlineFormSection } from '@/components/ui/inPage/InlineFormSection'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
@@ -63,7 +64,7 @@ export default function ProposeQuarantineModal({
       onClose()
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to create the quarantine proposal'
       toast.error(detail)

@@ -122,26 +122,35 @@ const REVIEWED: Record<string, ErrorState> = {
   'settings/ProjectDataPage': 'own-error-ui',
 
   // Backlog. Ranked by impact in docs/reaudit_reviews/b45_m21_enumeration.md.
-  FailureAnalysisPage: 'known-silent',
-  TestManagementPage: 'known-silent',
-  LiveExecutionPage: 'known-silent', // useLiveExecution drops the SWR error
+  // An unread list says so with Retry, never "every recent run passed" (FailureAnalysisPage.requests.test.tsx).
+  FailureAnalysisPage: 'data-unavailable',
+  // Each tab's failed read says so with Retry, never "none" (TestManagementPage.*.test.tsx).
+  TestManagementPage: 'data-unavailable',
+  // A failed first read shows the reason and Retry, never "No sessions" (LiveExecutionPage.stream.test.tsx).
+  LiveExecutionPage: 'data-unavailable',
   AgentStatusPage: 'known-silent',
   DeepInvestigationPage: 'known-silent',
-  ProjectsPage: 'known-silent',
-  SearchPage: 'known-silent',
+  // A failed read says so over the cards it had, never "No projects yet" (ProjectsPage.changes.test.tsx).
+  ProjectsPage: 'data-unavailable',
+  // A search that got no answer says why, with Retry (SearchPage.keysAndPages.test.tsx).
+  SearchPage: 'data-unavailable',
   // UX redesign P4: Flaky tests (/flaky) replaces /flaky-coach + /quarantine;
   // a failed load says so (DataUnavailable), FlakyTestsPage.test.tsx.
   FlakyTestsPage: 'data-unavailable',
   ValueMetricsPage: 'data-unavailable',
-  UserManagementPage: 'known-silent',
+  // users list; its forms say why projects are missing
+  UserManagementPage: 'data-unavailable',
   OnboardingPage: 'known-silent', // useOnboardingStatus drops the SWR error
-  SuiteCasesPage: 'known-silent',
-  RunComparePage: 'known-silent', // run picker only; the compare body is handled
+  // The suite and its tests: a failed read says so, never "not found" or "No test cases" (SuiteCasesPage.moves.test.tsx).
+  SuiteCasesPage: 'data-unavailable',
+  // the suites, a suite's runs and the comparison say why; the run picker (a child) is still silent
+  RunComparePage: 'own-error-ui',
   RunDetailPage: 'known-silent', // useRun drops its error; the header vanishes
   TestCasePage: 'known-silent', // failure shows "not found"
   CanonicalDetailPage: 'known-silent', // failure shows "not found"
   ReleaseGatePage: 'known-silent', // failure shows "no decision found"
-  PolicyEditorPage: 'known-silent', // policy failure shows "not found"
+  // A failed list or policy says so with Retry, never "No policies" or "not found" (PolicyEditorPage.{saving,list-simulator}.test.tsx).
+  PolicyEditorPage: 'data-unavailable',
   // P5: the admin page (SMTP + shared channels) shows each read's failure: SMTP's
   // SmtpLoadFailure, the shared channels' alert (NotificationsPage.test.tsx).
   'settings/NotificationsPage': 'own-error-ui',
@@ -157,13 +166,13 @@ const REVIEWED: Record<string, ErrorState> = {
   'settings/AuditDashboardPage': 'known-silent',
   'settings/AIEvalDashboardPage': 'known-silent',
   'settings/PerformancePage': 'known-silent',
-  'settings/GitHubIntegrationPage': 'known-silent',
-  'settings/OutboundWebhooksPage': 'known-silent',
+  'settings/GitHubIntegrationPage': 'data-unavailable',
+  'settings/OutboundWebhooksPage': 'data-unavailable',
   'settings/ApiKeysPage': 'own-error-ui',
 }
 
 /** The backlog's size when this guard landed. Lower it as pages are fixed. */
-const KNOWN_SILENT_CEILING = 25
+const KNOWN_SILENT_CEILING = 13
 
 // Tolerant of spacing and quote style: a route written differently must not
 // fall out of the guard.

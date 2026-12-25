@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "testlookup": {
+      "command": "python",
+      "args": ["/absolute/path/to/testlookup/mcp/server.py"],
+      "env": {
+        "TESTLOOKUP_API_URL": "http://localhost:8000",
+        "TESTLOOKUP_API_KEY": "qai_your_api_key_here",
+        "TESTLOOKUP_MCP_READ_ONLY": "true"
+      }
+    }
+  }
+}

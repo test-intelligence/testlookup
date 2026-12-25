@@ -52,12 +52,12 @@ async def check_test_flakiness(test_name: str) -> str:
         if not rows:
             return f"No historical data found for test: '{test_name}'. This may be a new test."
 
-        total = sum(r.cnt for r in rows)
         status_counts = {r.status: r.cnt for r in rows}
 
         passed = status_counts.get("PASSED", 0)
         failed = status_counts.get("FAILED", 0) + status_counts.get("BROKEN", 0)
         skipped = status_counts.get("SKIPPED", 0)
+        total = passed + failed  # a skipped execution has no result to judge
 
         fail_pct = round((failed / total) * 100, 1) if total > 0 else 0.0
         is_flaky = 10.0 < fail_pct < 90.0

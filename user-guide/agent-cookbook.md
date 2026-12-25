@@ -2,22 +2,23 @@
 
 Recipes for driving TestLookup from an AI agent — Claude Code, Claude Desktop, Cursor, or any MCP-capable client — through the [MCP server](cli-sdk-mcp.md#the-mcp-server). The server's tools cover the read path (runs, failures, flakiness, release gates), the **write path** — an agent can complete a triage loop end-to-end: investigate a failure, correct a wrong AI classification, propose a quarantine, file the Jira ticket, and re-route the failure to the right engineer — the **Investigator agent** (start and poll shadow-mode investigations), and the **fix-outcome learning loop** (`record_fix_outcome`) that lets a coding agent's merged fix teach the classifier. The complete list of tools, resources and prompts is in [mcp/README.md](../mcp/README.md).
 
-Everything here is **local-first**: the MCP server talks to *your* TestLookup backend on *your* network. Your test data never leaves your infrastructure — the recipes work fully offline against a default `AI_OFFLINE_MODE=true` deployment with no LLM configured at all (the agent on your side does the reasoning; TestLookup supplies the data and the actions).
+Everything here is **local-first**: the MCP server talks to *your* TestLookup backend on *your* network. TestLookup sends nothing out — the recipes work against a default `AI_OFFLINE_MODE=true` deployment with no LLM configured at all (the agent on your side does the reasoning; TestLookup supplies the data and the actions). What the agent reads goes to whatever model backs it, so the data stays on your network only when that model runs there too.
 
 ## Connecting your agent
 
-The server lives in the repo's `mcp/` directory and supports two transports:
+The server lives in the repo's `mcp/` directory and supports three transports. [Connecting AI assistants](assistant-connectors.md) has the steps for each assistant product.
 
 - **stdio** — the client launches `python mcp/server.py` as a subprocess. Use for desktop clients and IDEs on the same machine.
-- **SSE** — `python mcp/server.py --transport sse` listens on port **8002** (`https://your-host/sse` behind the ingress). Use for networked agents and CI. Each client must attach its own TestLookup bearer token.
+- **Streamable HTTP** — `python mcp/server.py --transport http` listens on port **8002** (`https://your-host/mcp` behind the ingress). Use for networked agents, CI and hosted assistants. Each client must attach its own TestLookup credential.
+- **SSE** — the same command also serves `https://your-host/sse`, for clients that do not use Streamable HTTP yet.
 
-Stdio authenticates to the backend as the user in `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` (JWT auto-login, transparent re-auth on expiry). Network SSE has no configured service identity: each client supplies its own access token. **Create a dedicated user for each agent** and give it exactly the role its job needs — see [Security model](#security-model-rbac-and-audit) below.
+Stdio authenticates to the backend with the API key in `TESTLOOKUP_API_KEY`, or as the user in `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` (JWT auto-login, transparent re-auth on expiry). The network transports have no configured service identity: each client supplies its own access token, or an API key when the server runs with `TESTLOOKUP_MCP_API_KEY_AUTH=true`. **Create a dedicated user for each agent** and give it exactly the role its job needs — see [Security model](#security-model-rbac-and-audit) below.
 
 > **Agent identities.** TestLookup can also register an agent as its own principal, with the AI Agent role, a human
 > sponsor, chosen permissions and project-bound expiring keys (**Settings › AI agents › Agent identities**; see
-> [Roles and permissions](roles-and-permissions.md#ai-agents)). Those keys work with the REST API (`X-API-Key`).
-> The MCP server does not accept them yet: it signs in with a username and password (stdio) or a bearer token
-> (SSE), and an agent identity never signs in. Until it does, an MCP client uses a dedicated user as above.
+> [Roles and permissions](roles-and-permissions.md#ai-agents)). Those keys work with the REST API (`X-API-Key`)
+> and with the MCP server: as `TESTLOOKUP_API_KEY` on stdio, or as the client's bearer credential on the network
+> once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. A dedicated user, as above, is the alternative.
 
 ### Claude Code
 
@@ -47,20 +48,21 @@ Same block under `mcpServers` in `claude_desktop_config.json` (**Settings → De
 
 Same block in `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global).
 
-### Networked / CI agents (SSE)
+### Networked / CI agents
 
 ```json
 {
   "mcpServers": {
     "testlookup": {
-      "url": "https://your-host/sse",
+      "type": "http",
+      "url": "https://your-host/mcp",
       "headers": { "Authorization": "Bearer ${TESTLOOKUP_ACCESS_TOKEN}" }
     }
   }
 }
 ```
 
-The access token is configured per SSE client and must be sent on both `/sse` and `/messages/`. Reconnect after rotating it. The server refuses an absent, expired, revoked, or cross-session token.
+The credential is configured per client and sent with every request: an access token, or an API key when the server allows it. A client that only speaks SSE uses `https://your-host/sse` and must send the credential on both `/sse` and `/messages/`; reconnect after rotating it. The server refuses an absent, expired, revoked, or cross-session credential.
 
 | Variable | Default | Purpose |
 |---|---|---|

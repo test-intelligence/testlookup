@@ -10,7 +10,7 @@ List Projects
 
 
 
-Source: [backend/app/routers/projects.py:67](../../../backend/app/routers/projects.py#L67).
+Source: [backend/app/routers/projects.py:68](../../../backend/app/routers/projects.py#L68).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -103,7 +103,7 @@ Create Project
 
 
 
-Source: [backend/app/routers/projects.py:192](../../../backend/app/routers/projects.py#L192).
+Source: [backend/app/routers/projects.py:193](../../../backend/app/routers/projects.py#L193).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -195,7 +195,7 @@ revoked nothing: the auto-provisioned QA-lead account stayed live, and
 API keys and anonymous report share links stayed usable. See
 ``project_access_revocation_service`` for the revocation contract.
 
-Source: [backend/app/routers/projects.py:339](../../../backend/app/routers/projects.py#L339).
+Source: [backend/app/routers/projects.py:340](../../../backend/app/routers/projects.py#L340).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -275,7 +275,7 @@ Get Project
 
 
 
-Source: [backend/app/routers/projects.py:239](../../../backend/app/routers/projects.py#L239).
+Source: [backend/app/routers/projects.py:240](../../../backend/app/routers/projects.py#L240).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -362,7 +362,7 @@ Update Project
 
 Update a project's attributes. Only non-None fields are applied. Requires QA_LEAD or higher.
 
-Source: [backend/app/routers/projects.py:252](../../../backend/app/routers/projects.py#L252).
+Source: [backend/app/routers/projects.py:253](../../../backend/app/routers/projects.py#L253).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -469,7 +469,7 @@ yet (covers projects created before this feature shipped). Returns
 the new password so the operator can hand it off; the response is
 not persisted anywhere else.
 
-Source: [backend/app/routers/projects.py:550](../../../backend/app/routers/projects.py#L550).
+Source: [backend/app/routers/projects.py:556](../../../backend/app/routers/projects.py#L556).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -583,7 +583,7 @@ Two-step confirmation: ``payload.confirmation_name`` must equal
 the project's ``name`` exactly (case-sensitive). A mismatch
 returns 422 and nothing is deleted.
 
-Source: [backend/app/routers/projects.py:437](../../../backend/app/routers/projects.py#L437).
+Source: [backend/app/routers/projects.py:438](../../../backend/app/routers/projects.py#L438).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -690,7 +690,7 @@ and links can be created; the QA lead is re-enabled by resetting its
 password from Members). Members keep their memberships; runs and history
 are untouched. 409 when the project is not archived.
 
-Source: [backend/app/routers/projects.py:392](../../../backend/app/routers/projects.py#L392).
+Source: [backend/app/routers/projects.py:393](../../../backend/app/routers/projects.py#L393).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

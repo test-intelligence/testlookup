@@ -16,7 +16,7 @@ They do not authenticate the same way:
 |---|---|
 | CLI | A username/password login (`testlookup auth login`, stores a JWT profile) or an API key in `TESTLOOKUP_API_KEY` (sent as `X-API-Key`) |
 | SDKs | An API key from **Settings → API Keys** or a JWT access token, depending on the SDK (see the [table below](#configuration-discovery-per-sdk)) |
-| MCP server | A TestLookup user: `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` on stdio, or each client's own bearer access token on SSE. It does not accept API keys. |
+| MCP server | On stdio, `TESTLOOKUP_API_KEY` or `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`. On the network, each client's own bearer credential: an access token, or an API key when `TESTLOOKUP_MCP_API_KEY_AUTH=true` |
 
 ## The CLI
 
@@ -120,10 +120,12 @@ The `mcp/` directory runs a Model Context Protocol server exposing **80 tools**,
 ```bash
 pip install -r mcp/requirements.txt
 python mcp/server.py                    # stdio: for a local client that launches the server
-python mcp/server.py --transport sse    # SSE on port 8002: for networked agent clients
+python mcp/server.py --transport http   # port 8002: Streamable HTTP at /mcp, and SSE at /sse
 ```
 
-Authentication: on stdio the server logs in as `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the JWT; on SSE every request must carry the client's own `Authorization: Bearer <access token>`, validated against the API on each request. API keys are not accepted. `TESTLOOKUP_API_URL` (default `http://localhost:8000`) points it at the API.
+Authentication: on stdio the server sends `TESTLOOKUP_API_KEY`, or logs in as `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the JWT. On the network every request must carry the client's own `Authorization: Bearer <credential>`, validated against the API on each request: an access token, or an API key once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. `TESTLOOKUP_API_URL` (default `http://localhost:8000`) points it at the API.
+
+To connect Claude, Codex or another assistant product, see [Connecting AI assistants](assistant-connectors.md).
 
 Tool coverage mirrors the app's domains, one module each under `mcp/tools/`: `activity`, `agent_actions`, `agents`, `analysis`, `analytics`, `assignments`, `auth`, `billing`, `compliance_pack`, `decision_trail`, `deep`, `defects`, `feedback`, `governance`, `intelligence`, `investigations`, `metrics`, `notifications`, `projects`, `quarantine`, `release`, `reports`, `reviews`, `runs` (including `get_test_step_flips` for step-level flakiness), `search` and `test_management`. `health_check` reports the API's per-dependency health.
 

@@ -1,0 +1,39 @@
+# TestLookup MCP server for Codex.
+#
+# Copy the entry you want into ~/.codex/config.toml, or into .codex/config.toml
+# in a project you trust. Codex connects over stdio or Streamable HTTP; it does
+# not use the older SSE transport.
+#
+# The same entry from the command line:
+#   codex mcp add testlookup --url http://localhost:8002/mcp \
+#     --bearer-token-env-var TESTLOOKUP_MCP_TOKEN
+
+# --- Streamable HTTP: a TestLookup MCP server that is already running ---------
+# `docker compose up -d mcp` serves it on http://localhost:8002/mcp.
+[mcp_servers.testlookup]
+url = "http://localhost:8002/mcp"
+# The NAME of an environment variable. Codex reads the variable and sends its
+# value as "Authorization: Bearer <value>". Put a TestLookup API key in it when
+# the server has TESTLOOKUP_MCP_API_KEY_AUTH=true, otherwise an access token
+# (30 minutes). The credential itself never goes in this file.
+bearer_token_env_var = "TESTLOOKUP_MCP_TOKEN"
+startup_timeout_sec = 20
+# AI analysis can take a minute; the default is 60 seconds.
+tool_timeout_sec = 120
+# Ask before a tool the server marks as a write; run the read-only ones.
+default_tools_approval_mode = "writes"
+# Hide tools this assistant should never see:
+# disabled_tools = ["invoke_agent", "create_share_link"]
+
+# --- stdio: Codex starts the server itself ------------------------------------
+# Use this instead of the entry above when no MCP server is running. Give it a
+# different table name if you keep both.
+#
+# [mcp_servers.testlookup]
+# command = "python"                                    # the interpreter with mcp/requirements.txt installed
+# args = ["/absolute/path/to/testlookup/mcp/server.py"]
+# env_vars = ["TESTLOOKUP_API_KEY"]                     # forwarded from your shell, so the key stays out of this file
+#
+# [mcp_servers.testlookup.env]
+# TESTLOOKUP_API_URL = "http://localhost:8000"
+# TESTLOOKUP_MCP_READ_ONLY = "true"                     # refuse every write, whatever the key allows

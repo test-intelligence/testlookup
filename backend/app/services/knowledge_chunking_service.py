@@ -88,6 +88,9 @@ def _split_into_chunks(content: FetchedContent) -> list[Chunk]:
         segments = _split_by_requirements(section_text)
 
         buffer = ""
+        # The first requirement in the buffer. Read from its segment and not
+        # from the start of the buffer, where the overlap words stand.
+        buffer_req_id: Optional[str] = None
         for seg_text in segments:
             req_id = _extract_requirement_id(seg_text)
             combined = (buffer + "\n" + seg_text).strip() if buffer else seg_text.strip()
@@ -95,6 +98,7 @@ def _split_into_chunks(content: FetchedContent) -> list[Chunk]:
 
             if combined_tokens <= target:
                 buffer = combined
+                buffer_req_id = buffer_req_id or req_id
                 continue
 
             # Buffer is full — flush it
@@ -102,7 +106,7 @@ def _split_into_chunks(content: FetchedContent) -> list[Chunk]:
                 chunks.append(Chunk(
                     text=buffer.strip(),
                     section_heading=heading,
-                    requirement_id=_extract_requirement_id(buffer),
+                    requirement_id=buffer_req_id,
                     chunk_index=idx,
                     token_count=_estimate_tokens(buffer),
                 ))
@@ -119,7 +123,7 @@ def _split_into_chunks(content: FetchedContent) -> list[Chunk]:
                         token_count=_estimate_tokens(sub),
                     ))
                     idx += 1
-                buffer = ""
+                buffer, buffer_req_id = "", None
             else:
                 # Carry overlap from previous chunk
                 if chunks and overlap > 0:
@@ -128,13 +132,14 @@ def _split_into_chunks(content: FetchedContent) -> list[Chunk]:
                     buffer = (overlap_text + " " + seg_text).strip()
                 else:
                     buffer = seg_text.strip()
+                buffer_req_id = req_id
 
         # Flush remaining buffer
         if buffer.strip():
             chunks.append(Chunk(
                 text=buffer.strip(),
                 section_heading=heading,
-                requirement_id=_extract_requirement_id(buffer),
+                requirement_id=buffer_req_id,
                 chunk_index=idx,
                 token_count=_estimate_tokens(buffer),
             ))

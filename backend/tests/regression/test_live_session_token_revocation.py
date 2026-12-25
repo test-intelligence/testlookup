@@ -142,6 +142,7 @@ def world(monkeypatch):
         response = await stream_service.create_session(
             db, payload, bound_project_id=project_id, user=opener,
         )
+        await stream_service.register_opened_session(response, payload, user=opener)
         batch = SimpleNamespace(
             session_id=response.session_id,
             run_id=response.run_id,

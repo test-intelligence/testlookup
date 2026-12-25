@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { clsx } from 'clsx'
+import toast from 'react-hot-toast'
 import { Copy, Check, User, Code, Server, Shield } from 'lucide-react'
 import { copyTextToClipboard } from '@/utils/clipboard'
 
@@ -18,21 +19,28 @@ interface RoleActionCardProps {
 
 export default function RoleActionCard({ roleActions, filterRoles, compact }: RoleActionCardProps) {
   const [copiedRole, setCopiedRole] = useState<string | null>(null)
-  const [activeFilter, setActiveFilter] = useState<Set<string>>(
-    new Set(filterRoles ?? Object.keys(ROLE_CONFIG))
-  )
+  const [hidden, setHidden] = useState<string[]>([])
 
-  const roles = Object.entries(ROLE_CONFIG).filter(
-    ([key]) => roleActions[key] && activeFilter.has(key)
-  )
+  const given = Object.entries(ROLE_CONFIG).filter(([key]) => roleActions[key] && (!filterRoles || filterRoles.includes(key)))
+  const chosen = given.filter(([key]) => !hidden.includes(key))
+  // Never none: without the card there is no chip to bring a role back.
+  const roles = chosen.length ? chosen : given
 
   if (roles.length === 0) return null
 
-  const handleCopy = (role: string, text: string) => {
-    void copyTextToClipboard(text).then(() => {
-      setCopiedRole(role)
-      setTimeout(() => setCopiedRole(null), 1500)
-    })
+  const shown = roles.map(([key]) => key)
+  const toggle = (role: string) => {
+    const next = shown.includes(role) ? shown.filter((key) => key !== role) : [...shown, role]
+    if (next.length) setHidden(given.map(([key]) => key).filter((key) => !next.includes(key)))
+  }
+
+  const handleCopy = async (role: string, text: string) => {
+    if (!(await copyTextToClipboard(text))) {
+      toast.error('Clipboard access denied — copy manually')
+      return
+    }
+    setCopiedRole(role)
+    setTimeout(() => setCopiedRole(null), 1500)
   }
 
   const showFilterChips = !filterRoles  // only show filter chips if no preset filter
@@ -42,26 +50,20 @@ export default function RoleActionCard({ roleActions, filterRoles, compact }: Ro
       {/* Filter chips */}
       {showFilterChips && Object.keys(roleActions).length > 1 && (
         <div className="flex flex-wrap gap-1.5">
-          {Object.entries(ROLE_CONFIG)
-            .filter(([key]) => roleActions[key])
-            .map(([key, cfg]) => (
-              <button
-                key={key}
-                onClick={() => {
-                  const next = new Set(activeFilter)
-                  if (next.has(key)) next.delete(key); else next.add(key)
-                  if (next.size > 0) setActiveFilter(next)
-                }}
-                className={clsx(
-                  'px-2 py-0.5 rounded text-2xs font-medium transition-colors border',
-                  activeFilter.has(key)
-                    ? `${cfg.colour} border-current bg-[var(--color-bg-secondary)]`
-                    : 'text-[var(--color-text-faint)] border-[var(--color-border)] bg-transparent hover:text-[var(--color-text-muted)]',
-                )}
-              >
-                {cfg.label}
-              </button>
-            ))}
+          {given.map(([key, cfg]) => (
+            <button
+              key={key}
+              onClick={() => toggle(key)}
+              className={clsx(
+                'px-2 py-0.5 rounded text-2xs font-medium transition-colors border',
+                shown.includes(key)
+                  ? `${cfg.colour} border-current bg-[var(--color-bg-secondary)]`
+                  : 'text-[var(--color-text-faint)] border-[var(--color-border)] bg-transparent hover:text-[var(--color-text-muted)]',
+              )}
+            >
+              {cfg.label}
+            </button>
+          ))}
         </div>
       )}
 
@@ -81,7 +83,7 @@ export default function RoleActionCard({ roleActions, filterRoles, compact }: Ro
                 <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">{roleActions[key]}</p>
               </div>
               <button
-                onClick={() => handleCopy(key, roleActions[key])}
+                onClick={() => void handleCopy(key, roleActions[key])}
                 className="opacity-0 group-hover:opacity-100 transition-opacity text-[var(--color-text-faint)] hover:text-[var(--color-text-muted)] mt-0.5"
                 title="Copy to clipboard"
               >

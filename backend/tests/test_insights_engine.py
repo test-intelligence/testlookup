@@ -364,7 +364,9 @@ async def test_flake_statement_is_the_flaky_tests_rule_over_two_windows() -> Non
     result = await det.detect_flake_rising(db, project_id, now=now)
     [statement] = db.statements
     sql = " ".join(str(statement.compile(dialect=postgresql.dialect())).split())
-    assert "PARTITION BY w, suite_key, fp" in sql
+    # A skipped run is no result: it is never compared with a pass or a failure.
+    assert "PARTITION BY w, suite_key, fp, has_result" in sql
+    assert "CASE WHEN tch.status IN ('PASSED', 'FAILED', 'BROKEN') THEN 1 ELSE 0 END AS has_result" in sql
     assert "n >= 3" in sql and "BETWEEN 0.05 AND 0.95" in sql and "flips >= 2" in sql
     for bind in (":start", ":mid", ":now", ":p"):
         assert bind in str(statement)

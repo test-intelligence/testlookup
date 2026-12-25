@@ -55,6 +55,7 @@ import { useSuggestedSearches } from '@/hooks/useSuggestedSearches'
 import { useSearchUsage } from '@/hooks/useSearchUsage'
 import PageShell from '@/components/layout/PageShell'
 import PageHeader from '@/components/ui/PageHeader'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import Pagination from '@/components/ui/Pagination'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import RecentSearchesCard, { Kbd, SearchCardShell } from '@/components/search/RecentSearchesCard'
@@ -214,7 +215,7 @@ function SearchCommandBar({
               ariaChecked={scope === s.id}
               active={scope === s.id}
               onClick={() => onScopeChange(s.id)}
-              title={scopeCounts[s.id] === null ? FLAKY_NO_INVENTORY : undefined}
+              title={s.id === 'flaky' && scopeCounts.flaky === null ? FLAKY_NO_INVENTORY : undefined}
             >
               {s.label}
               {scopeCounts[s.id] !== null && (
@@ -395,6 +396,8 @@ export default function SearchPage() {
   const [switchNote, setSwitchNote] = useState<string | null>(initial.note)
   const [isSearching, setIsSearching] = useState(false)
   const [response, setResponse] = useState<PageSearchResponse | null>(null)
+  // The search that got no answer: the page says why, and asks the same one again.
+  const [failed, setFailed] = useState<(SearchSpec & { page: number; error: unknown }) | null>(null)
   // The search `response` answers (Save search stores it; a chip's × edits it).
   const [lastSearch, setLastSearch] = useState<SearchSpec | null>(null)
   // 2026-05-15: the Results card previously sliced response.items down
@@ -477,6 +480,7 @@ export default function SearchPage() {
     const recordable = trimmed !== '' && page === 1
 
     setIsSearching(true)
+    setFailed(null)
     try {
       let data: PageSearchResponse
       if (trimmed && isSemanticMode(effectiveMode)) {
@@ -518,9 +522,9 @@ export default function SearchPage() {
         }
         void mutateRecents(withRecent(recentsDataRef.current, entry), { revalidate: false })
       }
-    } catch {
+    } catch (error) {
       if (requestId !== searchRequestIdRef.current) return
-      toast.error('Search failed')
+      setFailed({ q: trimmed, scope: effectiveScope, mode: effectiveMode, page, error })
       setResponse(null)
     } finally {
       if (requestId === searchRequestIdRef.current) setIsSearching(false)
@@ -560,8 +564,9 @@ export default function SearchPage() {
   useEffect(() => {
     if (previousProjectIdRef.current === scopedProjectId) return
     previousProjectIdRef.current = scopedProjectId
-    void runSearch(query, mode, scope)
-  }, [scopedProjectId, query, mode, scope, runSearch])
+    // The words that were sent (the address has them), not those still being typed.
+    void runSearch(searchParams.get('q') ?? '', mode, scope)
+  }, [scopedProjectId, searchParams, mode, scope, runSearch])
 
   // ── The one-time move of this browser's saved searches (SRCH-03) ─────
   // Once per load, when the server's list answered (or refused: then nothing
@@ -692,13 +697,13 @@ export default function SearchPage() {
   // wouldn't match the table either since the browse adapters cap
   // their LIMIT below the real project total.
   // Match counts (an All-scope query) vs the project inventory (everything else).
-  const useResponseCounts = !!response && scope === 'all' && query.trim() !== ''
-  const entityCounts: Record<SearchEntityType, number> = useMemo(() => {
+  const useResponseCounts = !!response && scope === 'all' && !!lastSearch?.q
+  // null: not known (being read, or the read failed), which is not 0.
+  const entityCounts: Record<SearchEntityType, number | null> = useMemo(() => {
     const responseCounts = (response?.entity_counts ?? {}) as Partial<Record<SearchEntityType, number>>
-    const fallback = (totalCounts ?? {}) as Partial<Record<SearchEntityType, number>>
-    const pick = (type: SearchEntityType): number => {
+    const pick = (type: SearchEntityType): number | null => {
       if (useResponseCounts) return Number(responseCounts[type] ?? 0)
-      return Number(fallback[type] ?? 0)
+      return totalCounts && Number(totalCounts[type] ?? 0)
     }
     return {
       test_case:  pick('test_case'),
@@ -719,10 +724,10 @@ export default function SearchPage() {
     [totalCounts],
   )
   const scopeCounts: Record<EntityScope, number | null> = useMemo(() => {
-    const summed = Object.values(entityCounts).reduce((s, n) => s + n, 0)
+    const summed = Object.values(entityCounts).reduce<number>((s, n) => s + (n ?? 0), 0)
     return {
       // "All": with a query, the per-type matches; otherwise the inventory the chips show.
-      all:      useResponseCounts ? summed : (keywordRowTotal ?? 0),
+      all:      useResponseCounts ? summed : keywordRowTotal,
       tests:    entityCounts.test_case,
       runs:     entityCounts.test_run,
       suites:   entityCounts.suite,
@@ -819,6 +824,14 @@ export default function SearchPage() {
         </div>
       )}
 
+      {failed && (
+        <DataUnavailable
+          testId="search-failed"
+          error={failed.error}
+          onRetry={() => void runSearch(failed.q, failed.mode, failed.scope, failed.page)}
+        />
+      )}
+
       {/* Live results — only when a query has been run */}
       {response && response.items.length > 0 && (
         <>
@@ -865,7 +878,7 @@ export default function SearchPage() {
                   // Rerun the same query with the new page. Scroll to top
                   // of the Results card so the user sees the first row
                   // of the new page rather than the last one of the old.
-                  void runSearch(query, mode, scope, p)
+                  if (lastSearch) void runSearch(lastSearch.q, lastSearch.mode, lastSearch.scope, p)
                   if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
               />
@@ -878,9 +891,9 @@ export default function SearchPage() {
         <SearchCardShell title="No results" rightSlot={<>{saveButton}<span>0 matches</span></>}>
           {saveForm}
           <div className="px-4 py-8 text-center text-sm text-[var(--color-text-secondary)]">
-            {query.trim() ? (
+            {lastSearch?.q ? (
               <>
-                <p className="m-0 mb-2">Nothing matched <code className="font-mono text-xs">{query}</code>.</p>
+                <p className="m-0 mb-2">Nothing matched <code className="font-mono text-xs">{lastSearch.q}</code>.</p>
                 <p className="text-xs m-0 text-[var(--color-text-muted)]">
                   Broaden the scope or try a shorter part of the name.
                 </p>

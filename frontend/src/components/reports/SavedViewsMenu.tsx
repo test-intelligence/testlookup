@@ -153,14 +153,17 @@ export default function SavedViewsMenu({
   const trimmed = name.trim()
   const duplicate = nameTaken(views, trimmed)
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  /** Whether it was done. */
+  async function run(action: () => Promise<unknown>, done: string): Promise<boolean> {
     setBusy(true)
     try {
       await action()
       await mutate()
       toast.success(done)
+      return true
     } catch {
-      toast.error('The view could not be saved. Try again.')
+      toast.error('The change could not be saved. Try again.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -180,7 +183,8 @@ export default function SavedViewsMenu({
           is_default: makeDefault,
         }),
       `Saved "${trimmed}"`,
-    ).then(() => {
+    ).then((saved) => {
+      if (!saved) return
       setName('')
       setShared(false)
       setMakeDefault(false)

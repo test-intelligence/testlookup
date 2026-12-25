@@ -48,6 +48,7 @@ import { useMyImports, useProjectExports } from '@/hooks/useProjectDataJobs'
 import ProjectExportCard from './ProjectExportCard'
 import ProjectImportCard from './ProjectImportCard'
 import { newestJob, PAGE_SUBTITLE, UI_SENTENCES } from './projectDataModel'
+import { serverReason } from '@/services/apiErrors'
 
 const HELP_TOPIC = helpTopicParam('/settings/project-data')
 
@@ -132,7 +133,7 @@ function ResetConfirmModal({ spec, projectId, projectName, onClose, onSuccess, s
       onSuccess(resp)
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         'Reset failed'
       toast.error(detail)
     } finally {

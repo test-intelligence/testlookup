@@ -54,17 +54,8 @@ export function isDemoReadOnly(detail: unknown): boolean {
     && (detail as { code?: unknown }).code === 'demo_read_only'
 }
 
-/**
- * Best-effort human-readable message from a FastAPI error ``detail``.
- *
- * ``detail`` may be a plain string (``HTTPException(detail="…")``) OR, for a 422,
- * an ARRAY of ``{ loc, msg, type }`` validation items — in which case naively
- * doing ``detail || message`` renders "[object Object]". Joins the item ``msg``s
- * (with their field path) so a validation error reads like
- * "Validation error: body.status — value is not a valid enumeration member".
- */
-export function extractErrorMessage(detail: unknown, fallback: string): string {
-  if (typeof detail === 'string' && detail.trim()) return detail
+function readableDetail(detail: unknown): string | undefined {
+  if (typeof detail === 'string' && detail.trim()) return detail.trim()
   if (Array.isArray(detail)) {
     const parts = (detail as ValidationErrorItem[])
       .map((item) => {
@@ -107,5 +98,30 @@ export function extractErrorMessage(detail: unknown, fallback: string): string {
       .map(([key, value]) => `${key}: ${String(value)}`)
     if (bounded.length) return bounded.join('; ')
   }
-  return fallback || 'Request failed'
+  return undefined
+}
+
+/**
+ * Best-effort human-readable message from a FastAPI error ``detail``.
+ *
+ * ``detail`` may be a plain string (``HTTPException(detail="…")``) OR, for a 422,
+ * an ARRAY of ``{ loc, msg, type }`` validation items — in which case naively
+ * doing ``detail || message`` renders "[object Object]". Joins the item ``msg``s
+ * (with their field path) so a validation error reads like
+ * "Validation error: body.status — value is not a valid enumeration member".
+ */
+export function extractErrorMessage(detail: unknown, fallback: string): string {
+  return readableDetail(detail) ?? (fallback || 'Request failed')
+}
+
+/**
+ * What the server said about a failed request, as one text; undefined when it said nothing.
+ *
+ * Read a refusal with this, not with ``err.response.data.detail``: a 422 sends a LIST there, and showing a list of
+ * objects takes the whole page down.
+ */
+export function serverReason(err: unknown): string | undefined {
+  return readableDetail(
+    (err as { response?: { data?: { detail?: unknown } } } | null | undefined)?.response?.data?.detail,
+  )
 }

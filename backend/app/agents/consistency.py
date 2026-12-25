@@ -20,6 +20,8 @@ from __future__ import annotations
 import structlog
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.pass_rate import failing_count
+
 logger = structlog.get_logger("agents.consistency")
 
 _VALID_SEVERITIES = {"warning", "error"}
@@ -222,7 +224,7 @@ def check_summary_consistency(
     ))
 
     # 3. cross_layer_release_signal
-    failed = run_data.get("failed_tests")
+    failed = None if run_data.get("failed_tests") is None else failing_count(run_data)
     pass_rate = run_data.get("pass_rate")
     release_impact = layer2.get("release_impact")
     signal_ok = True

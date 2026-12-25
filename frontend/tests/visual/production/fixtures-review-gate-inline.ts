@@ -72,7 +72,7 @@ const isRefusal = (value: unknown): value is WorldRefusal =>
 
 // ── Review gate: the REAL shapes ─────────────────────────────────────────────
 
-/** `review_gate_vocab.GATED_CHANNELS`, labels included, in order. */
+/** `review_gate_vocab.GATED_CHANNELS` as the stored pictures show it: labels included, in order, without `evidence_bundle`. */
 export const WORLD_CHANNELS: GatedChannel[] = [
   { channel: 'report_pdf', label: 'PDF export of a run report' },
   { channel: 'share_link_html', label: 'Shared report link (web page)' },

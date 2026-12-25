@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+import { serverReason } from '@/services/apiErrors'
 import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import WorkflowDefaultSwitch from '@/components/workflow/WorkflowDefaultSwitch'
 
@@ -146,14 +147,12 @@ function parseBody(text: string): WorkflowBody {
 }
 
 function errorMessage(error: unknown): string {
-  const responseDetail = (error as {
-    response?: { data?: { detail?: string | { message?: string; errors?: string[] } } }
-  })?.response?.data?.detail
-  if (typeof responseDetail === 'string') return responseDetail
-  if (responseDetail && typeof responseDetail === 'object') {
-    return [responseDetail.message, ...(responseDetail.errors ?? [])].filter(Boolean).join(': ')
+  const detail = (error as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail
+  const errors = (detail as { errors?: unknown } | null | undefined)?.errors
+  if (Array.isArray(errors)) {
+    return [(detail as { message?: unknown }).message, ...errors].filter(Boolean).join(': ')
   }
-  return error instanceof Error ? error.message : 'Workflow operation failed'
+  return serverReason(error) ?? (error instanceof Error ? error.message : 'Workflow operation failed')
 }
 
 function formatCoverage(coverage: number | null): string {
@@ -245,10 +244,23 @@ function ValidationPanel({ validation }: { validation: WorkflowValidation | null
 export default function WorkflowEditorPage() {
   const activeProjectId = useProjectStore(state => state.activeProjectId)
   const projectId = activeProjectId && activeProjectId !== ALL_PROJECTS_ID ? activeProjectId : null
+
+  if (!projectId) {
+    return (
+      <ProjectRequiredEmptyState
+        icon={<Network className="h-10 w-10" />}
+        description="Workflow definitions, evaluation evidence, and publish authority belong to one project."
+      />
+    )
+  }
+  return <WorkflowEditorForProject key={projectId} projectId={projectId} />
+}
+
+function WorkflowEditorForProject({ projectId }: { projectId: string }) {
   const { isQaLead } = usePermissions()
   const { data: workflows = [], error, isLoading, mutate } = useSWR(
-    projectId ? ['workflow-definitions', projectId] : null,
-    () => listWorkflows(projectId as string),
+    ['workflow-definitions', projectId],
+    () => listWorkflows(projectId),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   )
 
@@ -314,7 +326,7 @@ export default function WorkflowEditorPage() {
   const canDeleteDraft = !!selected && isQaLead && !selected.built_in && selected.status === 'draft' && selectedIsLatest
 
   async function handleDeleteDraft() {
-    if (!projectId || !selected || !canDeleteDraft) return
+    if (!selected || !canDeleteDraft) return
     setBusy('delete')
     setDeleteError(null)
     try {
@@ -339,7 +351,7 @@ export default function WorkflowEditorPage() {
   }
 
   async function handleSave() {
-    if (!projectId || !selected || !canEdit) return
+    if (!selected || !canEdit) return
     if (!parsed.body) {
       toast.error(parsed.error ?? 'Workflow JSON is invalid')
       return
@@ -351,10 +363,14 @@ export default function WorkflowEditorPage() {
     setBusy('save')
     try {
       const saved = await updateWorkflow(projectId, selected.workflow_id, parsed.body)
+      // It is saved, whether or not the check that follows can be made.
+      let unchecked: unknown = null
       const result = await validateWorkflow(projectId, saved.workflow_id, saved.version)
+        .catch((checkError: unknown) => { unchecked = checkError; return null })
       await refreshAndChoose(saved)
       setValidation(result)
       toast.success(saved.created_version ? `Draft version ${saved.version} created` : 'Draft saved')
+      if (unchecked) toast.error(`The draft was not validated: ${errorMessage(unchecked)}`)
     } catch (saveError) {
       toast.error(errorMessage(saveError))
     } finally {
@@ -363,7 +379,7 @@ export default function WorkflowEditorPage() {
   }
 
   async function handleValidate(): Promise<WorkflowValidation | null> {
-    if (!projectId || !selected) return null
+    if (!selected) return null
     setBusy('validate')
     try {
       const result = await validateWorkflow(projectId, selected.workflow_id, selected.version)
@@ -379,7 +395,7 @@ export default function WorkflowEditorPage() {
   }
 
   async function handleFork() {
-    if (!projectId || !selected || !isQaLead) return
+    if (!selected || !isQaLead) return
     setBusy('fork')
     try {
       const forked = await forkWorkflow(projectId, selected.workflow_id, {
@@ -399,7 +415,7 @@ export default function WorkflowEditorPage() {
   }
 
   async function handleEvaluate() {
-    if (!projectId || !selected || selected.built_in || !isQaLead || dirty) return
+    if (!selected || selected.built_in || !isQaLead || dirty) return
     setBusy('evaluate')
     try {
       const result = await evaluateWorkflow(projectId, selected.workflow_id, selected.version)
@@ -414,7 +430,7 @@ export default function WorkflowEditorPage() {
   }
 
   async function handlePublish() {
-    if (!projectId || !selected || !canEdit || dirty) return
+    if (!selected || !canEdit || dirty) return
     setBusy('publish')
     try {
       const result = await validateWorkflow(projectId, selected.workflow_id, selected.version)
@@ -438,15 +454,6 @@ export default function WorkflowEditorPage() {
     } finally {
       setBusy(null)
     }
-  }
-
-  if (!projectId) {
-    return (
-      <ProjectRequiredEmptyState
-        icon={<Network className="h-10 w-10" />}
-        description="Workflow definitions, evaluation evidence, and publish authority belong to one project."
-      />
-    )
   }
 
   return (

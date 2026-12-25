@@ -280,12 +280,12 @@ describe('CompliancePacks — the packs that exist', () => {
 
   it('a failed download toasts the reason, as the release panel does', async () => {
     svc.listForProject.mockResolvedValue({ items: [pack()], total: 1 })
-    svc.download.mockRejectedValue(new Error('Request failed with status code 404'))
+    svc.download.mockRejectedValue(Object.assign(new Error('Request failed with status code 404'), { response: { data: { detail: 'The file of this pack is gone' } } }))
     renderRail(<CompliancePacks releases={[shipped]} onOpen={vi.fn()} projectId={PROJECT} />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Download' }))
 
-    await waitFor(() => expect(svc.toastError).toHaveBeenCalledWith('Download failed: Request failed with status code 404'))
+    await waitFor(() => expect(svc.toastError).toHaveBeenCalledWith('Download failed: The file of this pack is gone'))
   })
 
   it('names a pack whose release was deleted, and tags a retired one', async () => {

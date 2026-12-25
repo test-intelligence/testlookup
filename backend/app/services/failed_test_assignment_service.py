@@ -29,8 +29,9 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import structlog
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.postgres import (
     Project,
@@ -40,6 +41,7 @@ from app.models.postgres import (
     TestRun,
     TestStatus,
     TestSuiteOwner,
+    User,
     UserRole,
 )
 
@@ -71,13 +73,16 @@ async def _resolve_qa_lead_pool(
     ``TestSuiteOwner`` row nor the suite's configured owner matches.
     The user's stated requirement is "failures should be assigned to
     all users with QA Lead roles for the project" — i.e. spread, don't
-    concentrate.
+    concentrate. Somebody whose account is off is not one of them: nobody
+    would look at what they get.
     """
     result = await db.execute(
         select(ProjectMember.user_id, ProjectMember.role)
+        .join(User, User.id == ProjectMember.user_id)
         .where(
             ProjectMember.project_id == project_id,
             ProjectMember.role.in_(_FALLBACK_MEMBER_ROLES),
+            User.is_active.is_(True),
         )
         .order_by(ProjectMember.created_at.asc())
     )
@@ -135,10 +140,17 @@ class ProjectAssignmentContext:
 async def _load_project_context(
     db: AsyncSession, project_id: uuid.UUID,
 ) -> ProjectAssignmentContext:
-    """Load the project-invariant assignment inputs (pools + config)."""
+    """Load the project-invariant assignment inputs (pools + config).
+
+    The configured lead and the manager count only while their account is on.
+    """
+    lead, manager = aliased(User), aliased(User)
     project_row = (
         await db.execute(
-            select(Project.default_qa_lead_user_id, Project.manager_user_id)
+            select(lead.id, manager.id)
+            .select_from(Project)
+            .outerjoin(lead, and_(lead.id == Project.default_qa_lead_user_id, lead.is_active.is_(True)))
+            .outerjoin(manager, and_(manager.id == Project.manager_user_id, manager.is_active.is_(True)))
             .where(Project.id == project_id)
         )
     ).first()
@@ -317,9 +329,11 @@ async def assign_failed_tests_to_suite_owners(
         owner_rows = (
             await db.execute(
                 select(TestSuiteOwner.suite_name, TestSuiteOwner.owner_user_id)
+                .join(User, User.id == TestSuiteOwner.owner_user_id)
                 .where(
                     TestSuiteOwner.project_id == project_id,
                     TestSuiteOwner.suite_name.in_(suite_names_in_run),
+                    User.is_active.is_(True),
                 )
             )
         ).all()

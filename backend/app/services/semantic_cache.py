@@ -122,6 +122,28 @@ def _build_signature(test_name: str, error_message: str, stack_trace: str) -> st
     return " | ".join(parts)
 
 
+def _entry_of(test_name: str, error_message: str, stack_trace: str) -> tuple[str, str]:
+    """``(document id, stored text)`` of a failure: the same for storing and for taking out."""
+    import hashlib
+
+    from app.services.evidence_sanitizer import sanitize_reference_text
+    from app.services.ingestion_sanitization import sanitize_test_result_payload
+
+    safe_failure = sanitize_test_result_payload({
+        "error_message": error_message,
+        "stack_trace": stack_trace,
+    })
+    signature, _, _ = sanitize_reference_text(
+        _build_signature(
+            test_name,
+            safe_failure["error_message"] or "",
+            safe_failure["stack_trace"] or "",
+        ),
+        limit=6000,
+    )
+    return hashlib.sha256(signature.encode()).hexdigest()[:32], signature
+
+
 async def semantic_cache_lookup(
     test_name: str,
     error_message: str,
@@ -178,6 +200,9 @@ async def semantic_cache_lookup(
             return None
 
         analysis = cast(dict[str, Any], json.loads(cached_json))
+        if (analysis.get("_routing") or {}).get("fallback_from"):
+            # Kept here once: the rules' answer from while the model was down.
+            return None
         analysis["semantic_cache_hit"] = True
         analysis["semantic_similarity"] = round(similarity, 4)
 
@@ -236,35 +261,16 @@ async def semantic_cache_store(
 
     try:
         collection = await _get_or_create_collection(project_id)
-        from app.services.evidence_sanitizer import (
-            sanitize_persistence_payload,
-            sanitize_reference_text,
-        )
-        from app.services.ingestion_sanitization import sanitize_test_result_payload
+        from app.services.evidence_sanitizer import sanitize_persistence_payload
 
-        safe_failure = sanitize_test_result_payload({
-            "error_message": error_message,
-            "stack_trace": stack_trace,
-        })
-        signature, _, _ = sanitize_reference_text(
-            _build_signature(
-                test_name,
-                safe_failure["error_message"] or "",
-                safe_failure["stack_trace"] or "",
-            ),
-            limit=6000,
-        )
-
-        # Build a unique ID from the signature hash
-        import hashlib
-        doc_id = hashlib.sha256(signature.encode()).hexdigest()[:32]
+        doc_id, signature = _entry_of(test_name, error_message, stack_trace)
 
         # Strip transient fields before caching
         cacheable = {
             k: v for k, v in analysis.items()
             if k not in (
                 "cache_hit", "semantic_cache_hit", "semantic_similarity",
-                "evidence_references",
+                "evidence_references", "_classifier_outcome",
             )
         }
         cacheable, stats = sanitize_persistence_payload(cacheable)
@@ -348,8 +354,9 @@ async def semantic_cache_invalidate(
 
     Called when a human corrects an AI classification (feedback_service) so the
     now-known-wrong verdict isn't re-served from the semantic cache to this or a
-    similar test. Rebuilds the same ``doc_id`` ``semantic_cache_store`` used and
-    deletes it from the tenant's collection. Best-effort — never raises."""
+    similar test. The caller passes the failure as triage read it
+    (``input_sanitizer.sanitize_failure_text``); ``_entry_of`` then names the
+    document ``semantic_cache_store`` wrote. Best-effort — never raises."""
     if not error_message and not stack_trace:
         return
     if not project_id:
@@ -357,9 +364,7 @@ async def semantic_cache_invalidate(
         return
     try:
         collection = await _get_or_create_collection(project_id)
-        signature = _build_signature(test_name or "", error_message or "", stack_trace or "")
-        import hashlib
-        doc_id = hashlib.sha256(signature.encode()).hexdigest()[:32]
+        doc_id, _ = _entry_of(test_name or "", error_message or "", stack_trace or "")
         await asyncio.to_thread(collection.delete, ids=[doc_id])
         logger.debug("Invalidated semantic cache entry id=%s test=%s", doc_id, (test_name or "")[:40])
     except Exception as exc:

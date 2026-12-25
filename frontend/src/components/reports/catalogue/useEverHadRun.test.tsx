@@ -74,6 +74,13 @@ describe('useEverHadRun (K6)', () => {
     await waitFor(() => expect(list).toHaveBeenCalledWith(null, { page: 1, size: 1, days: 0 }, { suppressToast: true }))
   })
 
+  it('a page about another project asks about that one', async () => {
+    list.mockImplementation(async (projectId: string) => page(projectId === 'proj-9' ? 1 : 0))
+    const { result } = renderHook(() => useEverHadRun(true, 'proj-9'), { wrapper })
+    await waitFor(() => expect(result.current).toBe(true))
+    expect(list.mock.calls.map(([projectId]) => projectId)).toEqual(['proj-9'])
+  })
+
   it('beside Overview’s own probe (same params), asks QUIETLY on its own key: one loud and one quiet request (R1B-7)', async () => {
     list.mockResolvedValue(page(1))
     const { result } = renderHook(

@@ -200,8 +200,8 @@ async def _run_pipeline(track: str) -> dict:
             if status["status"] == "succeeded":
                 candidate_model = status.get("fine_tuned_model") or candidate_model
                 break
-            elif status["status"] == "failed":
-                raise RuntimeError(f"Fine-tuning job {provider_job_id} failed")
+            elif status["status"] in ("failed", "cancelled"):
+                raise RuntimeError(f"Fine-tuning job {provider_job_id} {status['status']}")
         else:
             raise TimeoutError(f"Fine-tuning job {provider_job_id} timed out after 90 minutes")
 

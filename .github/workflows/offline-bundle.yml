@@ -509,7 +509,7 @@ jobs:
           # mcp/tests keeps this line in step with the server's mcp imports.
           docker run --rm --network none --pull=never \
             "ci.invalid/testlookup/mcp:${BUNDLE_VERSION}" \
-            python -c "from mcp.server.mcpserver import MCPServer; from mcp.server.transport_security import TransportSecuritySettings; from mcp.server.auth.provider import AccessToken; from mcp.server.auth.settings import AuthSettings; import mcp; print('mcp runtime present offline OK')"
+            python -c "from mcp.server.mcpserver import MCPServer; from mcp.server.transport_security import TransportSecuritySettings; from mcp.server.auth.provider import AccessToken; from mcp.server.auth.settings import AuthSettings; from mcp.types import ToolAnnotations; import mcp; print('mcp runtime present offline OK')"
 
       - name: MANIFEST.json is internally consistent and honest about SBOMs
         run: |

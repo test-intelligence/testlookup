@@ -137,16 +137,16 @@ The MCP server lets an assistant or coding agent call TestLookup. It offers 80 t
 ```bash
 pip install -r mcp/requirements.txt
 python mcp/server.py                          # stdio, for a local client
-python mcp/server.py --transport sse --port 8002   # SSE, for a networked client
+python mcp/server.py --transport http --port 8002  # Streamable HTTP at /mcp and SSE at /sse, for a networked client
 ```
 
-The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:8002` with the SSE endpoint at `/sse`.
+The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:8002` with Streamable HTTP at `/mcp` and SSE at `/sse`.
 
-**Sign in.** The server accepts a TestLookup user and nothing else:
+**Sign in.** The server acts as the caller: a TestLookup user, or an API key.
 
-- stdio: set `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. The server signs in on the first call and keeps the session token in memory.
-- SSE: send `Authorization: Bearer <access token>` on every request. The server checks the token with the API each time. Access tokens last 30 minutes.
-- API keys are not accepted, and neither are agent identity keys. Create a dedicated user for each assistant and give it the lowest role that does its job (QA Lead if it must propose quarantines).
+- stdio: set `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. With a username and password the server signs in on the first call and keeps the session token in memory.
+- Network: send `Authorization: Bearer <credential>` on every request. The server checks it with the API each time. Access tokens last 30 minutes. An API key, an agent identity's key included, is accepted once the server runs with `TESTLOOKUP_MCP_API_KEY_AUTH=true`.
+- Give each assistant its own user or key with the least access that does its job: a key with the `project:read` scope to answer questions, QA Lead if it must propose quarantines.
 
 **Configure a desktop assistant** (stdio). Most clients take this block:
 
@@ -166,20 +166,21 @@ The Compose stack also runs it as the `mcp` service, published on `127.0.0.1:800
 }
 ```
 
-**Configure a coding agent over the network** (SSE):
+**Configure a coding agent over the network** (Streamable HTTP):
 
 ```json
 {
   "mcpServers": {
     "testlookup": {
-      "url": "https://testlookup-mcp.example.com/sse",
+      "type": "http",
+      "url": "https://testlookup-mcp.example.com/mcp",
       "headers": { "Authorization": "Bearer ${TESTLOOKUP_ACCESS_TOKEN}" }
     }
   }
 }
 ```
 
-The file that holds the block depends on the client, and some clients name the top-level key `servers`. `mcp/README.md` lists the common ones. For SSE, set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to your public host name. The default allows loopback only.
+The file that holds the block depends on the client, and some clients name the top-level key `servers`. `mcp/README.md` lists the common ones. For a network transport, set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to your public host name. The default allows loopback only.
 
 **Read tools.** These answer directly:
 

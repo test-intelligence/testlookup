@@ -23,7 +23,7 @@ import {
   type MfaEnrollmentRequiredResponse,
   type TokenResponse,
 } from '@/types/mfa';
-import { describeMfaError, formatRetryAfter } from '@/utils/mfaErrors';
+import { describeMfaError } from '@/utils/mfaErrors';
 import { returnPathFrom } from '@/utils/returnPath';
 
 // Only an account that must set up two-factor authentication ever sees this
@@ -186,11 +186,7 @@ export default function LoginPage() {
       // reset a credential that was fine.
       const info = describeMfaError(err);
       if (info.kind === 'locked_out') {
-        const wait =
-          info.retryAfterSeconds !== undefined
-            ? ` Try again in about ${formatRetryAfter(info.retryAfterSeconds)}.`
-            : '';
-        setLoginNotice(`${info.message}${wait}`);
+        setLoginNotice(info.message);
         toast.error('Account temporarily locked');
       } else if (info.kind === 'rate_limited' || info.kind === 'unavailable') {
         setLoginNotice(info.message);
@@ -198,8 +194,17 @@ export default function LoginPage() {
       } else if (info.status === 403) {
         setLoginNotice(info.message);
         toast.error(info.message);
-      } else {
+      } else if (info.status === 401) {
         toast.error('Invalid username or password');
+      } else {
+        // No answer, or one about something else: the password was not judged.
+        const serverFailed = 'The server could not check your password. This is a problem on our side. Try again shortly.';
+        setLoginNotice(
+          info.status === undefined
+            ? 'The server did not answer, so your password was not checked. Check your connection and try again.'
+            : info.status >= 500 ? serverFailed : info.message,
+        );
+        toast.error('Sign-in unavailable right now');
       }
     } finally {
       setIsSubmitting(false);

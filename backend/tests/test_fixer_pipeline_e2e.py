@@ -101,7 +101,7 @@ def _wire(monkeypatch, store, *, config, candidates, kill_switch=False, github=N
         return config
     monkeypatch.setattr(fixer_service, "get_effective_config", _cfg)
 
-    async def _select(_db, _pid, max_tests=None):
+    async def _select(_db, _pid, max_tests=None, max_attempts=None):
         return list(candidates)
     monkeypatch.setattr(pipeline, "select_candidates", _select)
 

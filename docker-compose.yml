@@ -598,10 +598,11 @@ services:
       - testlookup_net
 
   # ──────────────────────────────────────────────────────────
-  # MCP SERVER — AI assistant integration (SSE transport)
+  # MCP SERVER — AI assistant integration (network transport)
   # ──────────────────────────────────────────────────────────
   # Primary use: stdio (Desktop Clients) — run `make mcp-start` locally.
-  # This container enables SSE transport for CI pipelines and web clients.
+  # This container serves Streamable HTTP at /mcp (Claude, ChatGPT, Codex and
+  # API connectors) and the older SSE transport at /sse, for CI and web clients.
 
   mcp:
     build:
@@ -613,6 +614,14 @@ services:
       - "127.0.0.1:8002:8002"
     environment:
       - TESTLOOKUP_API_URL=http://backend:8000
+      # Off by default. true lets a network caller present a TestLookup API key as
+      # its bearer credential (connectors that hold one long-lived credential).
+      - TESTLOOKUP_MCP_API_KEY_AUTH=${TESTLOOKUP_MCP_API_KEY_AUTH:-false}
+      # true refuses every write before it is sent, whatever the caller may do.
+      - TESTLOOKUP_MCP_READ_ONLY=${TESTLOOKUP_MCP_READ_ONLY:-false}
+      # The Host names the server answers to. Add the public name when a reverse
+      # proxy publishes the server; any other Host is refused with 421.
+      - TESTLOOKUP_MCP_ALLOWED_HOSTS=${TESTLOOKUP_MCP_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*,[::1]:*}
     depends_on:
       backend:
         condition: service_healthy

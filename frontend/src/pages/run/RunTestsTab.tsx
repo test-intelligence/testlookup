@@ -44,6 +44,7 @@ import { KindBadgeWithEvidence } from '@/components/failures/KindEvidence'
 import AttributionVerdictBadge from '@/components/failures/AttributionVerdictBadge'
 import { useRunAttribution, useTestCases } from '@/hooks/useRuns'
 import { useTableSort } from '@/hooks/useTableSort'
+import { serverReason } from '@/services/apiErrors'
 import { api } from '@/services/api'
 import type { AttributionItem } from '@/types/attribution'
 import type { TestRun } from '@/types/runs'
@@ -242,7 +243,7 @@ export default function RunTestsTab({
       setTimeout(() => { appMutate(['test-cases', runId, { page, size: PAGE_SIZE }]) }, 2500)
     } catch (err: unknown) {
       const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+        serverReason(err) ??
         (err as Error)?.message ??
         'Failed to queue recovery'
       toast.error(detail)

@@ -17,7 +17,8 @@ import re
 import uuid as _uuid
 from typing import Any, Optional, cast
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import (
@@ -35,12 +36,15 @@ from app.services.action_policy import (
     ActionStatus,
     check_defect_promotion_policy,
 )
-from app.services.criticality_service import get_scoring_model_info, score_cluster
+from app.services.criticality_service import diagnosis_confidence, get_scoring_model_info, score_cluster
 from app.services.defect_status import ACTIVE_STATUSES
 from app.services.prompt_registry import get_prompt_text
 from app.services.cluster_snapshot import is_current_snapshot
 
 logger = logging.getLogger("services.defect_promotion")
+
+#: ``defects.title`` is VARCHAR(255); a drafted title may be longer.
+DEFECT_TITLE_MAX = 255
 
 # Prompt text lives in the prompt registry (AI-F2) — edit there, with a
 # manifest bump + eval-gate attestation.
@@ -52,6 +56,23 @@ async def get_llm(*args, **kwargs):
     from app.services.llm_factory import get_llm as _factory_get_llm
 
     return await _factory_get_llm(*args, **kwargs)
+
+
+def defect_from_run(run_id: _uuid.UUID) -> ColumnElement[bool]:
+    """SQL condition: the defect was promoted from this run.
+
+    Needed wherever a defect is looked up by ``cluster_id``: that id is an
+    ordinal of its run ("cl_001" exists in every one), so matching it across a
+    project finds defects of unrelated failures.
+    """
+    return or_(
+        Defect.policy_evaluation["source_run_id"].as_string() == str(run_id),
+        Defect.test_case_id.in_(select(TestCase.id).where(TestCase.test_run_id == run_id)),
+    )
+
+
+class DefectAlreadyOpen(Exception):
+    """The cluster's test case already has an open defect; the database allows one."""
 
 
 def _failure_category_value(category: Any) -> str:
@@ -226,6 +247,9 @@ async def promote_cluster(
     the ``defect.promoted`` ledger row on this session (DEF-07); the router
     sends the webhook after its commit.
 
+    Raises :class:`DefectAlreadyOpen` when the cluster's test case already has
+    an open defect.
+
     A Jira project key in the request is checked first, before anything is
     read or staged: it must be one ``actor`` may use from this project
     (``defect_jira_service.resolve_jira_project_key``; no ``actor``: the
@@ -292,18 +316,12 @@ async def promote_cluster(
 
     # Compute criticality scores
     all_dim_scores = _dim_scores_from_analyses(analyses)
-    model_info = get_scoring_model_info()
     dim_scores = score_cluster(
         cluster={"member_test_ids": member_ids},
         all_dim_scores=all_dim_scores,
         total_analyses=max(len(member_ids), 1),
         member_count=len(member_ids),
     )
-    composite = sum(
-        dim_scores.get(d["name"], 0) * d["weight"]
-        for d in model_info["dimensions"]
-    )
-    composite = round(composite, 1)
 
     memory_ownership = await _resolve_defect_owner_from_memory(
         db,
@@ -343,12 +361,13 @@ async def promote_cluster(
     project_key = request.get("project_key")
 
     # Phase 4: Policy check — determine if human approval is required
+    confidence = diagnosis_confidence(dim_scores)
     policy_result = await check_defect_promotion_policy(
         db,
         project_id=project_id,
         severity=severity,
         has_jira_key=bool(project_key),
-        confidence_score=int(composite),
+        confidence_score=confidence,
         is_duplicate=duplicate_detected,
     )
 
@@ -364,7 +383,7 @@ async def promote_cluster(
         test_case_id=tc_id,
         project_id=_uuid.UUID(project_id),
         cluster_id=cluster_id,
-        title=request.get("title", cluster.label[:80]),
+        title=request.get("title", cluster.label[:80])[:DEFECT_TITLE_MAX],
         description=request.get("description", ""),
         severity=severity,
         component=request.get("component", "Unknown"),
@@ -372,7 +391,7 @@ async def promote_cluster(
         labels=request.get("labels", []),
         criticality_scores=dim_scores,
         evidence_bundle=evidence_bundle,
-        ai_confidence_score=int(composite),
+        ai_confidence_score=confidence,
         failure_category=failure_cat,
         release_id=run_release_id,
         resolution_status="OPEN",
@@ -386,7 +405,12 @@ async def promote_cluster(
         },
     )
     db.add(defect)
-    await db.flush()  # materialize defect.id so jira ticket writes can reference it
+    try:
+        await db.flush()  # materialize defect.id so jira ticket writes can reference it
+    except IntegrityError as exc:
+        if "ix_defects_test_case_open_unique" not in str(getattr(exc, "orig", exc)):
+            raise
+        raise DefectAlreadyOpen("An open defect already covers this cluster.") from exc
 
     # Only create Jira ticket if approved (not pending review).
     # Jira is an *external* side effect, so we commit the defect record
@@ -690,6 +714,37 @@ def _normalize_jira_content(parsed: Any, cluster: FailureCluster) -> dict[str, A
     return content
 
 
+async def _still_open(db: AsyncSession, project_id: Any, defect_ids: list[str]) -> set[str]:
+    """Which of ``defect_ids`` are open defects of the project, and no duplicates themselves.
+
+    The memory and the vector collection keep what they were given. A defect
+    they name can have been fixed since, or be a proposal that never became one.
+    """
+    wanted: list[_uuid.UUID] = []
+    for value in defect_ids:
+        try:
+            wanted.append(_uuid.UUID(str(value)))
+        except ValueError:
+            continue
+    if not wanted:
+        return set()
+    rows = await db.scalars(
+        select(Defect.id).where(
+            Defect.id.in_(wanted),
+            Defect.project_id == _uuid.UUID(str(project_id)),
+            Defect.resolution_status.in_(ACTIVE_STATUSES),
+            Defect.is_duplicate.is_(False),
+        )
+    )
+    return {str(row) for row in rows}
+
+
+#: How many of the closest entries one search looks at, and how many searches
+#: follow each other while everything close is a defect that is no longer open.
+_NEAREST_DEFECTS = 10
+_DEFECT_SEARCHES = 5
+
+
 async def _find_duplicate_semantic(
     project_id: str,
     duplicate_hint: str,
@@ -709,9 +764,10 @@ async def _find_duplicate_semantic(
             duplicate_hint,
         )
         if memory_match.get("found"):
-            return str(memory_match.get("duplicate_defect_id")), True
-        audit = memory_match.get("retrieval_audit") or {}
-        if audit.get("memory_entry_count"):
+            remembered = str(memory_match.get("duplicate_defect_id"))
+            if remembered in await _still_open(db, project_id, [remembered]):
+                return remembered, True
+        elif (memory_match.get("retrieval_audit") or {}).get("memory_entry_count"):
             return None, False
     except Exception as exc:
         logger.debug("Canonical memory duplicate check skipped: %s", exc)
@@ -755,7 +811,7 @@ async def _find_duplicate_semantic(
         # resolved BEFORE the thread (the local bundled one on the legacy generation).
         target = await chroma_collections.resolve("open_defects", project_id=str(project_id))
 
-        def _chroma_dedup() -> Optional[str]:
+        def _index_open_defects() -> Any:
             from app.db.chroma import get_chroma_client
             client = get_chroma_client(
                 host=str(chroma_config["chroma_host"]),
@@ -767,18 +823,26 @@ async def _find_duplicate_semantic(
             docs = [d.title or d.cluster_id or "" for d in open_defects if d.title]
             if ids and docs:
                 coll.upsert(ids=ids, documents=docs)
-            # Query for similar
-            results = coll.query(query_texts=[duplicate_hint[:200]], n_results=1)
-            ids_list = results.get("ids", [[]])[0]
-            distance_rows = cast(list[list[float]], results.get("distances") or [[]])
-            distances = distance_rows[0] if distance_rows else []
-            if ids_list and distances and distances[0] < 0.4:
-                return ids_list[0]
-            return None
+            return coll
 
-        match_id = await asyncio.to_thread(_chroma_dedup)
-        if match_id:
-            return match_id, True
+        def _close_ones(coll: Any) -> list[str]:
+            results = coll.query(query_texts=[duplicate_hint[:200]], n_results=_NEAREST_DEFECTS)
+            ids_list = cast(list[list[str]], results.get("ids") or [[]])[0]
+            distances = cast(list[list[float]], results.get("distances") or [[]])[0]
+            return [found for found, distance in zip(ids_list, distances) if distance < 0.4]
+
+        collection = await asyncio.to_thread(_index_open_defects)
+        for _search in range(_DEFECT_SEARCHES):
+            close = await asyncio.to_thread(_close_ones, collection)
+            if not close:
+                break
+            still_open = await _still_open(db, project_id, close)
+            match_id = next((found for found in close if found in still_open), None)
+            if match_id:
+                return match_id, True
+            # All fixed, deleted or marked duplicate since. They leave the
+            # collection here, or they would hide the open one behind them.
+            await asyncio.to_thread(collection.delete, ids=close)
     except Exception as exc:
         logger.debug(
             "ChromaDB duplicate check failed, falling back to difflib: %s", exc

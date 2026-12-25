@@ -442,6 +442,35 @@ describe('buildCoverageCsv', () => {
     const strip = await screen.findByLabelText(/Coverage comparison/i)
     expect(strip.textContent).toContain('vs prior 0')
     expect(strip.textContent).toContain('10')
+    // The window has its length whether or not something ran in it, and a rate needs a result.
+    expect(strip).toHaveTextContent(/Prior window = the [1-9]\d* days immediately before this window\./)
+    expect(strip).toHaveTextContent(/Pass rate100\.0%\s*vs prior —/)
+  })
+
+  it('a comparison that could not be read says so and can be asked again', async () => {
+    const { useCoverage, useTrendData } = await import('@/hooks/useMetrics')
+    const retry = vi.fn()
+    ;(useCoverage as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: {
+        summary: { unique_tests: 1, suite_count: 1, total_executions: 10, avg_pass_rate: 100, days_with_runs: 2 },
+        suites: [{ suite_name: 'Sparse', unique_tests: 1, passed: 10, failed: 0, skipped: 0, pass_rate: 100 }],
+      },
+      isLoading: false,
+    })
+    ;(useTrendData as ReturnType<typeof vi.fn>).mockReturnValue({
+      data: undefined, isLoading: false, error: { response: { status: 504, data: { detail: 'The read took too long.' } } }, mutate: retry,
+    })
+    render(
+      <MemoryRouter initialEntries={['/coverage']}>
+        <Routes><Route path="/coverage" element={<CoveragePage />} /></Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('heading', { name: 'Test Coverage' })
+    pickFromMenu('Compare to previous window')
+    const failure = (await screen.findByText('The read took too long.')).closest('[role="alert"]') as HTMLElement
+    expect(screen.queryByText(/^Not enough trend data/)).toBeNull()
+    fireEvent.click(within(failure).getByRole('button', { name: 'Retry' }))
+    expect(retry).toHaveBeenCalledTimes(1)
   })
 
   it('falls back to safe defaults for missing summary fields and empty data', () => {

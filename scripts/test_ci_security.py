@@ -117,7 +117,7 @@ def test_mcp_coverage_has_its_own_measured_floor() -> None:
     ):
         assert f"--cov={target}" in script
     assert "--cov-report=xml:coverage.xml" in script
-    assert "--cov-fail-under=41" in script
+    assert "--cov-fail-under=93" in script
 
 
 def test_cli_coverage_has_an_independent_measured_floor() -> None:
@@ -128,7 +128,7 @@ def test_cli_coverage_has_an_independent_measured_floor() -> None:
     assert "python -m pytest cli/tests -q" in script
     assert "--cov=testlookup_cli" in script
     assert "--cov-report=xml:cli-coverage.xml" in script
-    assert "--cov-fail-under=62" in script
+    assert "--cov-fail-under=84" in script
     assert "--cov=client" not in script
 
 

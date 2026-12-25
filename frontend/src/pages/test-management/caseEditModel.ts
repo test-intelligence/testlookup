@@ -124,6 +124,11 @@ export function isMaskedParameter(parameter: Pick<TestCaseParameter, 'masked' | 
   return parameter.masked === true || (typeof parameter.mode === 'string' && MASKED_MODES.has(parameter.mode))
 }
 
+/** The server keeps a masked value left empty under its name only, and only while the row stays masked. */
+export function keepsMaskedValue(base: ManagedTestCase, row: Pick<ParameterForm, 'name' | 'masked'>): boolean {
+  return row.masked && (base.parameters ?? []).some((stored) => stored && isMaskedParameter(stored) && stored.name === row.name.trim())
+}
+
 function text(value: string | null | undefined): string {
   return typeof value === 'string' ? value : ''
 }

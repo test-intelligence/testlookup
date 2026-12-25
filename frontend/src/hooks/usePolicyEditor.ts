@@ -21,7 +21,8 @@ import {
  * instead of calling the loader imperatively. `usePolicy` is gated by `enabled`
  * plus a concrete id, mirroring the old `if (!isNew && policyId)` branch; the
  * page seeds its editable form fields from the returned policy during render
- * (the "adjust state during render" pattern) rather than from an effect.
+ * (the "adjust state during render" pattern) rather than from an effect. Both
+ * return the `error` and `mutate` for the page's failure panel and its Retry.
  *
  * `shouldRetryOnError: false` surfaces a failed load immediately, like the old
  * single-shot `try/catch`.
@@ -37,14 +38,14 @@ export function usePolicies(enabled: boolean) {
     () => listPolicies(),
     OPTS,
   )
-  return { policies: data ?? [], isLoading, isError: !!error, mutate }
+  return { policies: data ?? [], isLoading, isError: !!error, error, mutate }
 }
 
 export function usePolicy(policyId: string | undefined, enabled: boolean) {
-  const { data, error, isLoading } = useSWR<PolicySummary>(
+  const { data, error, isLoading, mutate } = useSWR<PolicySummary>(
     enabled && policyId ? ([POLICY_KEY, policyId] as const) : null,
     ([, id]: readonly [string, string]) => getPolicy(id),
     OPTS,
   )
-  return { policy: data ?? null, isLoading, isError: !!error }
+  return { policy: data ?? null, isLoading, isError: !!error, error, mutate }
 }

@@ -471,6 +471,7 @@ _ROUTE_ROLE_FLOOR_ATTR = "_testlookup_route_role_floor"
 _ROUTE_ROLE_REQUIREMENTS_ATTR = "_testlookup_route_role_requirements"
 _PROJECT_ROLE_FLOOR_ATTR = "_testlookup_project_role_floor"
 _PROJECT_ROLE_REQUIREMENTS_ATTR = "_testlookup_project_role_requirements"
+_REQUEST_WRITES_ATTR = "_testlookup_request_writes"
 
 #: One role guard on a route: (minimum rank, permission that also admits, conditional grants ok).
 RoleRequirement = tuple[UserRole, Optional[Permission], bool]
@@ -557,6 +558,7 @@ def _bind_project_role_floor(user: User, request) -> User:
     # would not apply it, so a failure here must fail the request, not pass.
     setattr(user, _PROJECT_ROLE_FLOOR_ATTR, floor)
     setattr(user, _PROJECT_ROLE_REQUIREMENTS_ATTR, requirements)
+    setattr(user, _REQUEST_WRITES_ATTR, write)
     return user
 
 
@@ -1814,6 +1816,21 @@ async def get_accessible_project_ids(
     return {row[0] for row in result.all()}
 
 
+async def refuse_write_to_unknown_project(db: AsyncSession, user: User, project_id: uuid.UUID) -> None:
+    """404 when an administrator writes to a project that does not exist.
+
+    Anyone else is stopped by the membership they lack. An administrator went
+    on, and the write ended at the database's foreign key: a 500. Asked only of
+    a user that came through ``get_current_active_user``, like the role floor.
+    """
+    if getattr(user, _REQUEST_WRITES_ATTR, False) is not True:
+        return
+    from app.models.postgres import Project
+
+    if await db.scalar(select(Project.id).where(Project.id == project_id)) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
+
 async def resolve_project_scope(
     db: AsyncSession,
     user: User,
@@ -1847,6 +1864,8 @@ async def resolve_project_scope(
     accessible = await get_accessible_project_ids(db, user)
     # ADMIN: accessible is None, no restriction
     if accessible is None:
+        if parsed is not None:
+            await refuse_write_to_unknown_project(db, user, parsed)
         return parsed, None
 
     # Non-admin
@@ -1882,7 +1901,8 @@ async def invalidate_membership_cache(user_id: uuid.UUID) -> None:
 def require_project_access(project_id_param: str = "project_id"):
     """
     Dependency that verifies the current user has access to a project.
-    ADMIN bypasses. Non-members get 403.
+    ADMIN needs no membership, but a write needs a project that exists.
+    Non-members get 403.
 
     A write (any method but GET/HEAD/OPTIONS) through a scoped API key also
     needs ``project:admin`` (QA-R4-1), checked before the ADMIN bypass. The
@@ -1899,7 +1919,8 @@ def require_project_access(project_id_param: str = "project_id"):
     ) -> User:
         _refuse_scoped_key_write(request, current_user)
         bound_project_id = _api_key_bound_project(current_user)
-        if bound_project_id is None and _normalize_user_role(current_user.role) == UserRole.ADMIN:
+        administrator = bound_project_id is None and _normalize_user_role(current_user.role) == UserRole.ADMIN
+        if administrator and getattr(current_user, _REQUEST_WRITES_ATTR, False) is not True:
             return current_user
 
         project_id_str = request.path_params.get(project_id_param)
@@ -1910,6 +1931,10 @@ def require_project_access(project_id_param: str = "project_id"):
             project_uuid = uuid.UUID(project_id_str)
         except ValueError:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid project ID")
+
+        if administrator:
+            await refuse_write_to_unknown_project(db, current_user, project_uuid)
+            return current_user
 
         _enforce_api_key_project_binding(current_user, project_uuid)
         if _normalize_user_role(current_user.role) == UserRole.ADMIN:
@@ -2066,7 +2091,7 @@ def _make_project_scoped_guard(
       2. ``SELECT project_id FROM <table> WHERE id = :pid`` to find the
          owning project.
       3. Check ``ProjectMember`` for the current user against that project.
-         ADMIN bypasses.
+         ADMIN needs no membership, but a write needs a row that exists.
 
     ``model_getter`` is a callable that returns the SQLAlchemy model class,
     so we can lazy-import the model inside and avoid circular imports at
@@ -2085,7 +2110,8 @@ def _make_project_scoped_guard(
     ) -> User:
         _refuse_scoped_key_write(request, current_user)
         bound_project_id = _api_key_bound_project(current_user)
-        if bound_project_id is None and _normalize_user_role(current_user.role) == UserRole.ADMIN:
+        administrator = bound_project_id is None and _normalize_user_role(current_user.role) == UserRole.ADMIN
+        if administrator and getattr(current_user, _REQUEST_WRITES_ATTR, False) is not True:
             return current_user
 
         raw = request.path_params.get(id_param)

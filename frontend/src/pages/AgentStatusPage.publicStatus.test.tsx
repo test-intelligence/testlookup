@@ -39,8 +39,10 @@ vi.mock('@/hooks/usePermissions', () => ({
 }))
 vi.mock('@/store/projectStore', () => ({
   ALL_PROJECTS_ID: '__ALL__',
-  useProjectStore: vi.fn((selector: (state: typeof mockProjectState) => unknown) =>
-    selector(mockProjectState)),
+  useProjectStore: Object.assign(
+    (selector: (state: typeof mockProjectState) => unknown) => selector(mockProjectState),
+    { subscribe: () => () => {} },
+  ),
 }))
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 

@@ -15,6 +15,7 @@ from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.config import settings
+from app.core.pass_rate import failing_count, no_failure_text
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import (
     DigestSubscription,
@@ -202,7 +203,7 @@ def _safe_withheld_body_prefix(metadata: dict[str, Any]) -> str:
     Older queued rows stored the accepted prefix in the withheld slot. Rebuild
     it from durable run facts so an upgrade also repairs those rows at egress.
     """
-    failed_tests = int(metadata.get("failed_tests") or 0)
+    failed_tests = failing_count(metadata)
     if failed_tests <= 0:
         return ""
     project_name = str(metadata.get("project_name") or "the project")
@@ -995,7 +996,7 @@ def _stock_run_email_summary(event: NotificationEventType, metrics: dict) -> str
     """Recognize the original per-run message in a queued or current snapshot."""
     rate, total, failed = metrics.get("pass_rate"), metrics.get("total_tests"), metrics.get("failed_tests")
     if isinstance(rate, (int, float)) and isinstance(total, int) and isinstance(failed, int):
-        return _run_message(event, "", "", rate, total, failed, "")[1]
+        return _run_message(event, "", "", rate, total, failing_count(metrics), "")[1]
     return None
 
 
@@ -1069,7 +1070,7 @@ def _run_email_content(
                                 f"{counts['broken']} broken and {counts['skipped']} skipped.")
                     replaces_summary = True
         else:
-            for key in ("total_tests", "failed_tests", "pass_rate"):
+            for key in ("total_tests", "failed_tests", "broken_tests", "pass_rate"):
                 if metadata.get(key) is not None:
                     projected[key] = metadata[key]
     if "run" in sections:
@@ -1556,10 +1557,14 @@ async def dispatch_run_notifications(
     project_name: str,
     dashboard_url: str = "#",
     delivery_scope: Optional[str] = None,
+    broken_tests: int = 0,
 ) -> None:
     """
     Evaluate which run-level events apply and send to all subscribed users.
     Called from the `dispatch_run_notifications` Celery task.
+
+    A run fails on its broken tests as on its failed ones: reading
+    ``failed_tests`` alone announced a run whose tests all broke as passed.
     """
     # Per-project policy gate (PMF US-7.1): new projects default to
     # transition-only notifications; the per-run fan-out is suppressed.
@@ -1571,8 +1576,9 @@ async def dispatch_run_notifications(
         )
         return
 
+    failing = failed_tests + broken_tests
     events: list[NotificationEventType] = []
-    if failed_tests > 0:
+    if failing > 0:
         events.append(NotificationEventType.RUN_FAILED)
     else:
         events.append(NotificationEventType.RUN_PASSED)
@@ -1585,13 +1591,14 @@ async def dispatch_run_notifications(
         "pass_rate": pass_rate,
         "total_tests": total_tests,
         "failed_tests": failed_tests,
+        **({"broken_tests": broken_tests} if broken_tests else {}),
         "dashboard_url": dashboard_url,
     }
 
     def _msg(event: NotificationEventType) -> tuple[str, str]:
         return _run_message(
             event, project_name, build_number, pass_rate,
-            total_tests, failed_tests, dashboard_url,
+            total_tests, failing, dashboard_url,
         )
 
     await _load_and_notify(
@@ -1655,42 +1662,49 @@ async def dispatch_ai_summary_notifications(
     summary_is_ai: bool = False,
     pipeline_run_id: Optional[str] = None,
     evidence_bundle_sha256: Optional[str] = None,
+    broken_tests: int = 0,
+    passed_tests: Optional[int] = None,
+    skipped_tests: Optional[int] = None,
 ) -> None:
     """
     Send AI executive-summary email after the AI pipeline completes.
 
     Triggered from the run_agent_pipeline Celery task after the summary
     stage finishes and the intelligence snapshot is persisted.
+
+    A panel names a release signal only when a stored release decision gave it
+    one (D-145). Without one the message says nothing about the release.
     """
+    failing = failed_tests + broken_tests
     events = [NotificationEventType.AI_ANALYSIS_COMPLETE]
 
     title = f"🤖 AI Summary — Build {build_number}"
     def _body_prefix(panel: Optional[dict]) -> str:
-        if failed_tests == 0:
-            return ""
-        status_signal = "CONDITIONAL_GO"
-        risk_score = None
-        if panel:
-            status_signal = panel.get("status_signal", "CONDITIONAL_GO")
-            risk_score = panel.get("risk_score")
+        status_signal = (panel or {}).get("status_signal")
+        if failing == 0 or not status_signal:
+            return _withheld_body_prefix()
+        risk_score = (panel or {}).get("risk_score")
         return (
-            f"{failed_tests} failure{'s' if failed_tests != 1 else ''} detected in {project_name} "
+            f"{failing} failure{'s' if failing != 1 else ''} detected in {project_name} "
             f"(build {build_number}, {pass_rate:.1f}% pass rate). "
-            f"Release signal: {status_signal.replace('_', ' ')}"
+            f"Release signal: {str(status_signal).replace('_', ' ')}"
             + (f" (risk {risk_score}/100)" if risk_score is not None else "")
             + ".\n\n"
         )
 
     def _withheld_body_prefix() -> str:
-        if failed_tests == 0:
+        if failing == 0:
             return ""
         return (
-            f"{failed_tests} failure{'s' if failed_tests != 1 else ''} detected in "
+            f"{failing} failure{'s' if failing != 1 else ''} detected in "
             f"{project_name} (build {build_number}, {pass_rate:.1f}% pass rate).\n\n"
         )
 
-    if failed_tests == 0:
-        body = f"All {total_tests} tests passed in {project_name} (build {build_number}). No issues detected."
+    if failing == 0:
+        outcome = no_failure_text(total_tests, passed_tests, skipped_tests)
+        body = f"{outcome} in {project_name} (build {build_number})."
+        if passed_tests is None or passed_tests >= total_tests:
+            body += " No issues detected."
     else:
         body = f"{_body_prefix(executive_panel)}{executive_summary}"
 
@@ -1700,10 +1714,11 @@ async def dispatch_ai_summary_notifications(
         "pass_rate": pass_rate,
         "total_tests": total_tests,
         "failed_tests": failed_tests,
+        **({"broken_tests": broken_tests} if broken_tests else {}),
         "dashboard_url": dashboard_url,
         "executive_panel": executive_panel,
     }
-    if original_executive_summary is not None and failed_tests > 0:
+    if original_executive_summary is not None and failing > 0:
         meta[_REVIEW_GATE_METADATA_KEY] = {
             "original_summary": original_executive_summary,
             "accepted_body_prefix": _body_prefix(original_executive_panel),

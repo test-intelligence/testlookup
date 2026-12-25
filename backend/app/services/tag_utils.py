@@ -29,6 +29,10 @@ SYSTEM_TAGS: frozenset[str] = frozenset({
     "needs_review",
 })
 
+# What a test's or a run's own result says. A new result replaces the old tag.
+TEST_OUTCOME_TAGS: frozenset[str] = frozenset({"passed", "failed", "skipped", "broken"})
+RUN_OUTCOME_TAGS: frozenset[str] = frozenset({"all_passed", "has_failures", "has_skips"})
+
 # Regex: only allow alphanumeric, hyphens, underscores, dots
 _TAG_PATTERN = re.compile(r"[^a-z0-9\-_.]")
 
@@ -77,3 +81,13 @@ def merge_tags(
             combined.append(tag)
             existing_set.add(tag)
     return combined
+
+
+def replace_outcome_tags(
+    existing: list[str] | None,
+    outcome_tags: frozenset[str],
+    current: list[str],
+) -> list[str]:
+    """``existing`` with ``current`` as its only tags out of ``outcome_tags``. Keeps the order."""
+    kept = [tag for tag in existing or [] if tag not in outcome_tags or tag in current]
+    return merge_tags(kept, current)

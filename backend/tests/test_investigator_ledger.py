@@ -95,7 +95,7 @@ async def test_record_agent_run_writes_entry_and_mirrors_mongo(monkeypatch):
     assert entry.actions_taken == []  # ALWAYS empty this slice
     assert entry.actions_proposed == ["Check runner health"]
     assert entry.mode == "shadow" and entry.trigger == "auto:newly_failing"
-    assert entry.details_path == f"/investigations/{inv.id}"
+    assert entry.details_path == f"/deep-investigate?run={inv.run_id}"
 
     # Durable Mongo mirror carries the full ledger payload.
     ((stream_id, event_type, kwargs),) = mirrored
@@ -135,6 +135,16 @@ def test_serialize_agent_run_shape():
     assert data["run_id"] is None
     assert data["created_at"] is not None
     assert isinstance(data["cost_usd"], float)
+
+
+@pytest.mark.parametrize("agent, stored, shown", [
+    ("investigator", "/investigations/1", "/deep-investigate?run=00000000-0000-0000-0000-000000000005"),
+    ("fixer", "/fixer/runs/1", "/settings/agent-activity#fix-attempts"),
+    ("another", "/runs/5", "/runs/5"),
+])
+def test_an_entry_stored_with_a_page_that_never_existed_links_to_the_right_one(agent, stored, shown):
+    entry = AgentRun(id=uuid.uuid4(), agent_id=agent, project_id=PROJECT_ID, run_id=uuid.UUID(int=5), details_path=stored)
+    assert svc.serialize_agent_run(entry)["details_path"] == shown
 
 
 # ─────────────────────────── Trigger-time gates ───────────────────────────

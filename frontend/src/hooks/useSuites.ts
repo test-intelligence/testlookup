@@ -1,13 +1,17 @@
 import useSWR from 'swr'
 import { appMutate } from '@/utils/swrCacheMutate'
-import { useProjectScopedSWR } from './useProjectScopedSWR'
+import { ALL_PROJECTS_ID } from '@/store/projectStore'
+import { useActiveProjectId, useProjectScopedSWR } from './useProjectScopedSWR'
 import { suitesService } from '@/services/suitesService'
 import { REFRESH_INTERVALS } from '@/config/refreshIntervals'
 
-export function useSuites() {
-  return useProjectScopedSWR(
-    'suites',
-    (projectId) => suitesService.list(projectId),
+/** `ownProjectId`: the project of a suite page, which need not be the selected one. */
+export function useSuites(ownProjectId?: string) {
+  const activeProjectId = useActiveProjectId()
+  const projectId = activeProjectId === ALL_PROJECTS_ID ? activeProjectId : ownProjectId ?? activeProjectId
+  return useSWR(
+    projectId ? ['suites', projectId] : null,
+    () => suitesService.list(projectId === ALL_PROJECTS_ID ? null : projectId),
     { refreshInterval: REFRESH_INTERVALS.BACKGROUND },
   )
 }

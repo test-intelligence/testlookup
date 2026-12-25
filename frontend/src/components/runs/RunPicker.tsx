@@ -21,6 +21,7 @@ const SEARCH_DEBOUNCE_MS = 300
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOT_A_RUN_ID = 'Not a run ID (expected a UUID).'
 const RUN_NOT_FOUND = 'Run not found or not accessible.'
+const NOT_CHECKED = 'The run could not be checked. Try again.'
 
 export interface RunPickerProps {
   /** The field's caption and the popover's accessible name. */
@@ -156,10 +157,11 @@ function RunPickerPanel({
     setChecking(true)
     try {
       await runListService.getRun(id, { suppressToast: true })
-    } catch {
+    } catch (err) {
       // 403 and 404 alike: one text, so the field reveals nothing.
+      const status = (err as { response?: { status?: number } }).response?.status
       setChecking(false)
-      setPasteError(RUN_NOT_FOUND)
+      setPasteError(status === 403 || status === 404 ? RUN_NOT_FOUND : NOT_CHECKED)
       return
     }
     onSelect(id)
@@ -196,7 +198,7 @@ function RunPickerPanel({
         )}
       </div>
       <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
-        <span data-run-picker-count="">Showing {loaded} of {total} · all releases</span>
+        {first.data && <span data-run-picker-count="">Showing {loaded} of {total} · all releases</span>}
         {loaded < total && (
           <button
             type="button"
@@ -250,9 +252,17 @@ function RunSearchPage({
   page: number
   onSelect: (runId: string) => void
 }) {
-  const { data, isLoading } = useRunSearch({ q, suiteName, page, enabled: true, projectId })
+  const { data, error, isLoading, mutate } = useRunSearch({ q, suiteName, page, enabled: true, projectId })
   if (isLoading && !data) {
     return <p className="m-0 px-2 py-2 text-xs text-[var(--color-text-muted)]">Loading runs…</p>
+  }
+  if (error && !data) {
+    return (
+      <p role="alert" className="m-0 px-2 py-2 text-xs text-[var(--color-text-muted)]">
+        The runs could not be read.{' '}
+        <button type="button" onClick={() => void mutate()} className="text-[var(--color-accent)] hover:underline">Retry</button>
+      </p>
+    )
   }
   return (
     <>

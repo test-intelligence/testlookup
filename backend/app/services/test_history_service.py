@@ -21,6 +21,7 @@ project, bounded to a recent window, and ordered, so the intermittency label
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from statistics import median
 from typing import Any, Iterable
 
 import structlog
@@ -47,8 +48,11 @@ def summarise_history(records: list[dict]) -> dict:
     """Turn an ordered list of results (oldest first) into the history dict.
 
     ``records`` hold ``status`` and, optionally, ``error_message``,
-    ``stack_trace``, ``retry_count`` and ``is_flaky_run``. Skipped and other
-    statuses count towards neither passes nor failures.
+    ``stack_trace``, ``retry_count``, ``is_flaky_run`` and ``duration_ms``.
+    Skipped and other statuses count towards neither passes nor failures.
+
+    ``median_duration_ms`` is how long the test usually takes when it passes
+    (a failure ends early or waits for a timeout); ``None`` when unknown.
     """
     statuses = [_status_text(r.get("status")) for r in records]
     pass_count = sum(1 for s in statuses if s in _PASSED)
@@ -66,6 +70,9 @@ def summarise_history(records: list[dict]) -> dict:
         index -= 1
 
     signals = compute_intermittency_signals(records)
+    usual = [
+        r["duration_ms"] for r, s in zip(records, statuses) if s in _PASSED and r.get("duration_ms")
+    ]
     return {
         "pass_count": pass_count,
         "fail_count": fail_count,
@@ -74,6 +81,7 @@ def summarise_history(records: list[dict]) -> dict:
         "intermittency_label": signals.intermittency_label,
         "status_volatility": signals.status_volatility,
         "error_signature_diversity": signals.error_signature_diversity,
+        "median_duration_ms": round(median(usual)) if usual else None,
         "window_days": HISTORY_WINDOW_DAYS,
     }
 
@@ -113,6 +121,7 @@ async def load_test_history(
             TestCase.error_message.label("error_message"),
             TestCase.retry_count.label("retry_count"),
             TestCase.is_flaky_run.label("is_flaky_run"),
+            TestCase.duration_ms.label("duration_ms"),
             run_time.label("run_time"),
             TestCase.created_at.label("created_at"),
             rank,
@@ -132,6 +141,7 @@ async def load_test_history(
             ranked.c.error_message,
             ranked.c.retry_count,
             ranked.c.is_flaky_run,
+            ranked.c.duration_ms,
         )
         .where(ranked.c.rn <= max_results)
         .order_by(ranked.c.fp, ranked.c.run_time.asc(), ranked.c.created_at.asc())
@@ -145,6 +155,7 @@ async def load_test_history(
                 "error_message": row.error_message,
                 "retry_count": row.retry_count,
                 "is_flaky_run": row.is_flaky_run,
+                "duration_ms": row.duration_ms,
             }
         )
     return {fp: summarise_history(records) for fp, records in by_fp.items()}

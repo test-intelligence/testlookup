@@ -950,13 +950,15 @@ def _backend_stdlib_logger_kwargs() -> list[Violation]:
                 continue
             if not (isinstance(func.value, ast.Name) and func.value.id in stdlib_names):
                 continue
+            # ``**fields`` too: two scheduled jobs failed on every run for a
+            # spread this check used to skip.
             bad = sorted(
-                k.arg for k in node.keywords
-                if k.arg is not None and k.arg not in _STDLIB_LOG_KWARGS
+                "**" if k.arg is None else f"{k.arg}=" for k in node.keywords
+                if k.arg not in _STDLIB_LOG_KWARGS
             )
             if not bad:
                 continue
-            fields = ", ".join(f"{name}=" for name in bad)
+            fields = ", ".join(bad)
             violations.append(Violation(
                 path,
                 node.lineno,

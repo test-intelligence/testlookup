@@ -20,12 +20,7 @@ from typing import Any, Optional, cast
 from app.core.config import settings
 from app.core.tracing import get_tracer
 from app.db.mongo import Collections, get_mongo_db
-from app.services.input_sanitizer import (
-    sanitize_error_message,
-    sanitize_free_text,
-    sanitize_service_name,
-    sanitize_stack_trace,
-)
+from app.services.input_sanitizer import sanitize_failure_text, sanitize_service_name
 from app.services.llm_factory import get_llm, llm_call_timeout
 from app.services.agent_config_resolver import ResolvedEndpoint
 from app.services.pipeline_event_log import emit_event as _emit_event
@@ -294,11 +289,7 @@ async def run_triage_agent(
     # ── Phase 4: Sanitise inputs before any LLM/tool interaction ────────────
     if service_name:
         service_name = sanitize_service_name(service_name)
-    if error_message:
-        error_message = sanitize_error_message(error_message)
-    if stack_trace:
-        stack_trace = sanitize_stack_trace(stack_trace)
-    test_name = sanitize_free_text(test_name, max_length=500)
+    test_name, error_message, stack_trace = sanitize_failure_text(test_name, error_message, stack_trace)
 
     # ── Cache lookup: skip LLM for identical failures ──────────────────────
     cached = (
@@ -773,8 +764,13 @@ async def run_triage_agent(
     # Store full audit trail to MongoDB
     await _store_audit_trail(test_case_id, user_question, analysis, intermediate_steps)
 
-    # Cache successful analyses for future identical AND similar failures
-    if not skip_cache and analysis.get("confidence_score", 0) > 0 and error_message:
+    # Cache successful analyses for future identical AND similar failures. A
+    # stand-in given while the model was down is not one: the next failure asks
+    # the model again.
+    if (
+        not skip_cache and analysis.get("confidence_score", 0) > 0 and error_message
+        and not routing["fallback_from"]
+    ):
         await _store_analysis_cache(test_name, error_message or "", stack_trace or "", analysis, project_id)
         try:
             from app.services.semantic_cache import semantic_cache_store
@@ -1111,6 +1107,21 @@ async def _check_analysis_cache(
     return None
 
 
+async def evict_analysis_cache(
+    test_name: str, error_message: str, stack_trace: str, project_id: Optional[str],
+) -> None:
+    """Take one failure's answer out of the Redis cache (a person said it is wrong)."""
+    cache_key = _scoped_cache_key(test_name, error_message, stack_trace, project_id)
+    if cache_key is None:
+        return
+    try:
+        from app.db.redis_client import get_redis
+
+        await get_redis().delete(cache_key)
+    except Exception as exc:
+        logger.debug("Analysis cache eviction failed (non-critical): %s", exc)
+
+
 async def _store_analysis_cache(
     test_name: str, error_message: str, stack_trace: str, analysis: dict,
     project_id: Optional[str] = None,
@@ -1129,7 +1140,8 @@ async def _store_analysis_cache(
 
         cacheable = {
             k: v for k, v in analysis.items()
-            if k not in ("cache_hit", "evidence_references")
+            # ``_classifier_outcome`` counts a call; reusing the answer makes none.
+            if k not in ("cache_hit", "evidence_references", "_classifier_outcome")
         }
         cacheable, stats = sanitize_persistence_payload(cacheable)
         if stats.omitted_items or stats.truncated_strings:

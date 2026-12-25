@@ -297,10 +297,11 @@ def _normalize_test(
         return None
 
     state = str(test.get("state") or "").lower()
-    # Mocha flags ``pending=true`` for skipped/pending tests that don't carry
-    # a state string; catch that fallback before defaulting to broken.
+    # Mocha flags ``pending=true`` for pending tests that don't carry a state
+    # string, and ``skipped=true`` for those it left out after a failed hook;
+    # catch that fallback before defaulting to broken.
     if not state:
-        if test.get("pending"):
+        if test.get("pending") or test.get("skipped"):
             state = "pending"
         elif test.get("pass"):
             state = "passed"

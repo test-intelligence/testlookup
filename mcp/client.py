@@ -1,9 +1,11 @@
 """
 Async HTTP client for the TestLookup backend.
 
-Handles JWT authentication automatically:
-- Authenticates on first request (if credentials are configured)
-- Re-authenticates transparently on 401
+Handles authentication automatically:
+- A network caller's own credential is forwarded as it arrived (an access
+  token as ``Authorization: Bearer``, an API key as ``X-API-Key``)
+- stdio sends ``TESTLOOKUP_API_KEY`` when one is configured; otherwise it
+  logs in on the first request and again, once, on a 401
 - Falls back to unauthenticated requests if no credentials are set
 """
 
@@ -237,8 +239,8 @@ def warn_if_credentials_leave_in_plain_http() -> None:
         _plain_http_warned = True
         logger.warning(
             "TESTLOOKUP_API_URL is plain http to %s, which is not this machine: the TestLookup "
-            "username and password are sent unencrypted and anyone on the network path can read them. "
-            "Use an https:// URL. (This warning is logged once per process.)",
+            "username and password, or the API key, are sent unencrypted and anyone on the network path "
+            "can read them. Use an https:// URL. (This warning is logged once per process.)",
             url.host,
         )
 
@@ -326,13 +328,59 @@ def _request_access_token() -> Optional[str]:
     return access.token if access is not None else None
 
 
+# ── API keys ──────────────────────────────────────────────────────────────────
+#
+# A TestLookup API key is ``qai_`` followed by 43 url-safe characters
+# (``backend/app/routers/api_keys.py``), and the API takes it only in the
+# ``X-API-Key`` header: sent as ``Authorization: Bearer`` it is refused as a
+# malformed access token. An assistant connector can only send its credential
+# as a bearer value, so the server recognises the prefix and moves the key to
+# the header the API reads. Nothing else about the key is decided here: whose
+# it is, whether it expired, its project and its scopes are the API's answer.
+
+#: How every TestLookup API key starts. ``tests/test_mcp_api_key_auth.py`` holds this to the backend's.
+API_KEY_PREFIX = "qai_"
+API_KEY_HEADER = "X-API-Key"
+
+
+def is_api_key(credential: str) -> bool:
+    """Whether a network caller's bearer value is treated as a TestLookup API key.
+
+    Only with ``TESTLOOKUP_MCP_API_KEY_AUTH`` on. With it off the value is
+    checked as an access token, which a key can never pass.
+    """
+    return bool(settings.mcp_api_key_auth) and credential.startswith(API_KEY_PREFIX)
+
+
+def caller_credential_headers(credential: str) -> dict[str, str]:
+    """The header a network caller's credential travels to the API in.
+
+    One function for checking the credential and for every request made with
+    it, so a credential is never verified in one header and used in another.
+    """
+    if is_api_key(credential):
+        return {API_KEY_HEADER: credential}
+    return {"Authorization": f"Bearer {credential}"}
+
+
 async def verify_bearer_token(token: str) -> Optional[dict[str, Any]]:
     """Ask the backend to validate a network caller without using fallback auth."""
+    return await _verified_profile({"Authorization": f"Bearer {token}"})
+
+
+async def verify_api_key(api_key: str) -> Optional[dict[str, Any]]:
+    """Ask the backend whose API key this is: no fallback, and no cache.
+
+    ``GET /api/v1/auth/me`` checks the key's hash, its expiry and its owner, and
+    a scoped key needs ``project:read`` to pass. Asked on every request, like an
+    access token, so a revoked key stops working at once.
+    """
+    return await _verified_profile({API_KEY_HEADER: api_key})
+
+
+async def _verified_profile(credential_headers: dict[str, str]) -> Optional[dict[str, Any]]:
     try:
-        resp = await _get_auth_client().get(
-            "/api/v1/auth/me",
-            headers={"Authorization": f"Bearer {token}"},
-        )
+        resp = await _get_auth_client().get("/api/v1/auth/me", headers=credential_headers)
     except httpx.HTTPError:
         return None
     if resp.status_code != 200:
@@ -372,10 +420,19 @@ async def public_health() -> dict[str, Any]:
 
 
 async def _auth_context() -> tuple[dict[str, str], bool]:
-    """Return headers plus whether they belong to an authenticated MCP caller."""
+    """Return headers plus whether their credential is fixed.
+
+    Fixed means a 401 is final: a network caller's own credential, or the API
+    key stdio was configured with. Only the stdio password login is repeated.
+    """
     request_token = _request_access_token()
     if request_token is not None:
-        return {**outgoing_operation_headers(), "Authorization": f"Bearer {request_token}"}, True
+        return {**outgoing_operation_headers(), **caller_credential_headers(request_token)}, True
+
+    if settings.api_key:
+        # stdio with a configured key: nothing to log in to and nothing to renew.
+        warn_if_credentials_leave_in_plain_http()
+        return {**outgoing_operation_headers(), API_KEY_HEADER: settings.api_key}, True
 
     global _stdio_access_token
     if _stdio_access_token is None and settings.username:

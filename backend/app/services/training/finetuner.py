@@ -227,9 +227,19 @@ class FineTuningPipeline:
             import tempfile
             import pathlib
             storage = get_storage_provider()
-            gguf_bytes = await storage.get_object_content(
-                gguf_path, bucket=settings.FINETUNE_EXPORT_BUCKET
-            )
+            try:
+                gguf_bytes = await storage.get_object_content(
+                    gguf_path, bucket=settings.FINETUNE_EXPORT_BUCKET
+                )
+            except FileNotFoundError:
+                # Only the adapter: a missing ``ollama`` program raises the same
+                # error further down, and that one is a failure.
+                logger.warning(
+                    "GGUF adapter not found at %s — skipping Ollama fine-tune. "
+                    "Run Unsloth training separately and upload adapter.gguf to MinIO.",
+                    gguf_path,
+                )
+                return {"provider_job_id": None, "model_name": base_model, "status": "skipped"}
 
             with tempfile.TemporaryDirectory() as tmpdir:
                 gguf_file = pathlib.Path(tmpdir) / "model.gguf"
@@ -260,13 +270,6 @@ class FineTuningPipeline:
                 "status": "succeeded",
             }
 
-        except FileNotFoundError:
-            logger.warning(
-                "GGUF adapter not found at %s — skipping Ollama fine-tune. "
-                "Run Unsloth training separately and upload adapter.gguf to MinIO.",
-                gguf_path,
-            )
-            return {"provider_job_id": None, "model_name": base_model, "status": "skipped"}
         except Exception as exc:
             logger.error("Ollama fine-tune failed: %s", exc)
             raise

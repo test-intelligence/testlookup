@@ -57,9 +57,11 @@ from app.agents.fixer.state import (
     TestIdentity,
     ValidationSpec,
 )
+from app.core.config import settings
 from app.db.postgres import AsyncSessionLocal
 from app.models.postgres import FixAttempt
 from app.services import fixer_service
+from app.services.agent_investigation_service import FIX_ATTEMPTS_PAGE
 from app.services.llm_cost_reservation import cost_budget_scope
 
 logger = structlog.get_logger("agents.fixer.workflow")
@@ -179,8 +181,6 @@ async def _github_ctx(project_id: uuid.UUID) -> Optional[dict[str, Any]]:
     None when offline / not configured. Also resolves the repo's real default
     branch (AFTER the DB session closes — it's an HTTP call) so validation
     never hardcodes "main"."""
-    from app.core.config import settings
-
     if settings.AI_OFFLINE_MODE:
         return None
     try:
@@ -258,6 +258,28 @@ async def _advance(db, row: FixAttempt, status: str, *, terminal: bool = False, 
     await db.commit()
 
 
+async def _close_unfinished_attempts(*of: Any, reason: str) -> int:
+    """End the attempts that no run works on any more, and return how many.
+
+    One left as it was reads as running for good, and for an hour it keeps the
+    project's next run from starting. A fix that was already validated stays so."""
+    try:
+        async with AsyncSessionLocal() as db:
+            left = (
+                await db.execute(select(FixAttempt).where(FixAttempt.completed_at.is_(None), *of))
+            ).scalars().all()
+            unfinished = [row for row in left if row.status not in FixAttempt.TERMINAL_STATUSES]
+            for row in unfinished:
+                row.status, row.reason = STATUS_ERROR, reason
+            for row in left:
+                row.completed_at = datetime.now(timezone.utc)
+            await db.commit()
+            return len(unfinished)
+    except Exception as exc:  # noqa: BLE001 — the run's ledger entry must still be written
+        logger.warning("fixer_close_attempts_failed", error=str(exc))
+        return 0
+
+
 async def run_fixer_run(
     project_id: str,
     fixer_run_id: str,
@@ -303,9 +325,16 @@ async def run_fixer_run(
     ghctx = await _github_ctx(pid)
     runner = runner_override or build_runner(runner_cfg, github_ctx=ghctx)
 
+    # Past the window no worker is at an attempt any more: the one that was, died.
+    await _close_unfinished_attempts(
+        FixAttempt.project_id == pid,
+        FixAttempt.created_at < datetime.now(timezone.utc) - fixer_service.ACTIVE_RUN_WINDOW,
+        reason="the worker stopped during this attempt",
+    )
     async with AsyncSessionLocal() as db:
-        candidates = await pipeline.select_candidates(db, pid, max_tests=max_tests)
-    candidates = candidates[:max_tests]
+        candidates = await pipeline.select_candidates(
+            db, pid, max_tests=max_tests, max_attempts=max_attempts,
+        )
 
     logger.info(
         "fixer_run_started", project_id=project_id, fixer_run_id=fixer_run_id,
@@ -343,6 +372,8 @@ async def run_fixer_run(
                         reason=f"max_attempts_per_test ({max_attempts}) reached for this test",
                     )
                     counters["skipped_budget"] += 1
+                    continue
+                if counters["selected"] >= max_tests:
                     continue
 
                 row = await _new_attempt(
@@ -488,7 +519,7 @@ async def run_fixer_run(
                 patch=patch,
                 validation=open_pr_payload["validation"],
                 reasoning=open_pr_payload["reasoning"],
-                ledger_deep_link=f"/fixer/runs/{fixer_run_id}",
+                ledger_deep_link=settings.public_base_url + FIX_ATTEMPTS_PAGE,
                 runner_type=runner.type,
             )
 
@@ -519,6 +550,10 @@ async def run_fixer_run(
     except Exception as exc:  # noqa: BLE001 — _finalize must still run
         run_error = f"{type(exc).__name__}: {exc}"
         logger.error("fixer_run_crashed", fixer_run_id=fixer_run_id, error=run_error)
+        counters["error"] += await _close_unfinished_attempts(
+            FixAttempt.fixer_run_id == frid,
+            reason=f"run aborted by an unexpected error: {type(exc).__name__}",
+        )
 
     status = "error" if run_error else "completed"
     summary = _run_summary(mode, runner.type, counters)

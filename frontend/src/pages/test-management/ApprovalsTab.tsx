@@ -56,6 +56,16 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
   for (const caseItem of claimedQuery.data?.items ?? []) {
     entriesById.set(caseItem.id, { caseItem, source: 'claimed' })
   }
+  // The answer of an action stands in until a list shows that version, or a later one.
+  const caughtUp = Array.from(reviewOverrides.values()).filter((updated) => {
+    const listed = entriesById.get(updated.id)?.caseItem
+    return !!listed && (listed.version > updated.version || (listed.version === updated.version && listed.status === updated.status))
+  })
+  if (caughtUp.length > 0) {
+    const left = new Map(reviewOverrides)
+    caughtUp.forEach((updated) => left.delete(updated.id))
+    setReviewOverrides(left)
+  }
   for (const updated of reviewOverrides.values()) {
     if (updated.status === 'review_requested') {
       entriesById.set(updated.id, { caseItem: updated, source: 'requested' })
@@ -66,6 +76,7 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
     }
   }
   const reviewEntries = Array.from(entriesById.values())
+  const beyondLists = [requestedQuery.data, claimedQuery.data].reduce((sum, list) => sum + (list ? list.total - list.items.length : 0), 0)
   const isLoading = requestedQuery.isLoading || claimedQuery.isLoading
   const reviewError = requestedQuery.error ?? claimedQuery.error
 
@@ -89,7 +100,9 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
     setReviewingId(tc.id)
     setQueueRefreshWarning(null)
     try {
-      await testManagementService.aiReview(tc.id)
+      const result = await testManagementService.aiReview(tc.id)
+      // A review that failed on the server is answered 200, with `error` and a score of 0.
+      if (result.error) throw new Error(result.error)
     } catch {
       toast.error('AI review failed')
       setReviewingId(null)
@@ -155,7 +168,10 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-[var(--color-text-muted)]">{reviewEntries.length} test cases awaiting review</p>
+        <p className="text-sm text-[var(--color-text-muted)]">
+          {reviewEntries.length + beyondLists} test cases awaiting review
+          {beyondLists > 0 && ` · ${reviewEntries.length} shown. The Cases tab lists them all by status.`}
+        </p>
       </div>
 
       {reviewError && (
@@ -204,7 +220,7 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
                       <Clock className="h-3.5 w-3.5" />
                       Requested {fmtDate(tc.updated_at)}
                     </div>
-                    {tc.ai_quality_score != null && (
+                    {tc.ai_quality_score != null && !tc.ai_review_notes?.error && (
                       <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
                         <Star className="h-3.5 w-3.5" />
                         AI Score: <QualityScore score={tc.ai_quality_score} />

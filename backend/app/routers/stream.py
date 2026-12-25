@@ -139,6 +139,7 @@ async def create_session(
         context={"framework": getattr(payload, "framework", None)},
     )
     await db.commit()
+    await stream_service.register_opened_session(response, payload, user=current_user)
     # VIZ-212: the session start commits an IN_PROGRESS TestRun stub, which
     # the dashboard's run counts already include.
     from app.services.cache_service import bump_analytics_epoch

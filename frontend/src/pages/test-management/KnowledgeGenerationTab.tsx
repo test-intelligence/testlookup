@@ -9,6 +9,7 @@ import GenerationReviewPanel from '@/components/rag/GenerationReviewPanel'
 import { ragService } from '@/services/ragGenerationService'
 import { extractErrorMessage } from '@/services/apiErrors'
 import type { RagGenerateResponse, RetrievedChunk } from '@/types/rag-generation'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
 
@@ -21,7 +22,7 @@ export default function KnowledgeGenerationTab() {
 
 function KnowledgeGenerationProject({ projectId }: { projectId: string | null }) {
   const { data: ragStatus } = useRagStatus(projectId)
-  const { data: sourcesData, isLoading: sourcesLoading } = useKnowledgeSources(projectId)
+  const { data: sourcesData, error: sourcesError, isLoading: sourcesLoading, mutate: reloadSources } = useKnowledgeSources(projectId)
 
   const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([])
   const [promptText, setPromptText] = useState('')
@@ -148,14 +149,18 @@ function KnowledgeGenerationProject({ projectId }: { projectId: string | null })
         <h3 className={PANEL_TITLE_CLASS}>
           Knowledge Sources
         </h3>
-        <KnowledgeSourcePicker
-          sources={sourcesData?.items ?? []}
-          selectedIds={selectedSourceIds}
-          onToggle={handleToggleSource}
-          onSync={handleSyncSource}
-          loading={sourcesLoading}
-          disabled={submitting}
-        />
+        {sourcesError && !sourcesData ? (
+          <DataUnavailable error={sourcesError} onRetry={() => void reloadSources()} />
+        ) : (
+          <KnowledgeSourcePicker
+            sources={sourcesData?.items ?? []}
+            selectedIds={selectedSourceIds}
+            onToggle={handleToggleSource}
+            onSync={handleSyncSource}
+            loading={sourcesLoading}
+            disabled={submitting}
+          />
+        )}
       </section>
 
       {/* Prompt input */}
@@ -204,7 +209,7 @@ function KnowledgeGenerationProject({ projectId }: { projectId: string | null })
         </p>
       )}
 
-      {retrievedChunks && retrievedChunks.length > 0 && !result && (
+      {retrievedChunks && retrievedChunks.length > 0 && (
         <section className="card flex flex-col gap-3">
           <h3 className={PANEL_TITLE_CLASS}>
             Retrieved Evidence ({retrievedChunks.length})

@@ -1,0 +1,4 @@
+interface:
+  display_name: "TestLookup: Release Readiness"
+  short_description: "Report a release's stored gate verdict with its evidence"
+  default_prompt: "Use $testlookup-release-readiness to report whether the next release is ready to ship."

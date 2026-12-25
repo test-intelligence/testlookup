@@ -36,6 +36,7 @@ import SSORoleMappingEditor from './SSORoleMappingEditor'
 import SCIMGroupsSection from './SCIMGroupsSection'
 import ScimDeleteActionSection from './ScimDeleteActionSection'
 import { helpTopicParam } from '@/components/help/helpTopics'
+import { serverReason } from '@/services/apiErrors'
 import { usePermissions } from '@/hooks/usePermissions'
 
 const HELP_TOPIC = helpTopicParam('/settings/sso')
@@ -108,7 +109,7 @@ export default function SSOSettingsPage() {
       setFormData({});
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create SSO config');
+      setError(serverReason(err) ?? 'Failed to create SSO config');
     }
   };
 
@@ -119,7 +120,7 @@ export default function SSOSettingsPage() {
       await updateSSOConfig(config.id, { is_active: !config.is_active });
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to toggle SSO config');
+      setError(serverReason(err) ?? 'Failed to toggle SSO config');
     }
   };
 
@@ -128,7 +129,7 @@ export default function SSOSettingsPage() {
       await updateSSOConfig(config.id, { link_existing_accounts_by_email: allowed });
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to change account linking');
+      setError(serverReason(err) ?? 'Failed to change account linking');
     }
   };
 
@@ -137,7 +138,7 @@ export default function SSOSettingsPage() {
       const result = await testSSOConnection(configId);
       setTestResult(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Test connection failed');
+      setError(serverReason(err) ?? 'Test connection failed');
     }
   };
 
@@ -149,7 +150,7 @@ export default function SSOSettingsPage() {
       setSecretDraft(d => ({ ...d, [configId]: '' }));
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to replace the client secret');
+      setError(serverReason(err) ?? 'Failed to replace the client secret');
     }
   };
 
@@ -158,7 +159,7 @@ export default function SSOSettingsPage() {
       await deleteSSOConfig(configId);
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete SSO config');
+      setError(serverReason(err) ?? 'Failed to delete SSO config');
     }
   };
 
@@ -170,7 +171,7 @@ export default function SSOSettingsPage() {
       setTokenName('');
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create SCIM token');
+      setError(serverReason(err) ?? 'Failed to create SCIM token');
     }
   };
 
@@ -179,7 +180,7 @@ export default function SSOSettingsPage() {
       await revokeSCIMToken(tokenId);
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to revoke SCIM token');
+      setError(serverReason(err) ?? 'Failed to revoke SCIM token');
     }
   };
 

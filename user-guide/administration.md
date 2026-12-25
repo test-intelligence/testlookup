@@ -387,8 +387,9 @@ in, the permissions it gets there, and when it stops working (default 90 days, a
   refused and the page's routes answer 404. Agents and grants are kept for when it is turned back on.
 
 Agents are left out of the user directory, and the user and member routes refuse to change one; manage them
-here (API: `/api/v1/agent-principals`). The MCP server does not accept agent keys yet; until it does, an MCP
-client signs in as a dedicated user, as the [agent cookbook](agent-cookbook.md) describes.
+here (API: `/api/v1/agent-principals`). The MCP server accepts an agent's key: as
+`TESTLOOKUP_API_KEY` on stdio, and as the client's bearer credential on the network once
+`TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. See [Connecting AI assistants](assistant-connectors.md).
 
 ### The Fixer never merges
 

@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import (
     get_accessible_project_ids,
     get_current_active_user,
+    refuse_write_to_unknown_project,
     require_role,
 )
 from app.db.postgres import get_db
@@ -223,6 +224,7 @@ async def create_suite(
     current_user: User = Depends(get_current_active_user),
 ):
     await _enforce_project_access(db, current_user, payload.project_id)
+    await refuse_write_to_unknown_project(db, current_user, payload.project_id)
     suite = await svc.create_test_suite(
         db,
         project_id=payload.project_id,

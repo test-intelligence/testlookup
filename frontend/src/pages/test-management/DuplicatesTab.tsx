@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { AlertCircle, Copy, GitMerge, Layers, Search as SearchIcon, XCircle } from 'lucide-react'
 import { clsx } from 'clsx'
 import toast from 'react-hot-toast'
+import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -236,7 +237,7 @@ export default function DuplicatesTab({ projectId }: DuplicatesTabProps) {
     () => ({ ...(band ? { band } : {}), status: statusFilter, size: 200 }),
     [band, statusFilter],
   )
-  const { data, isLoading, mutate } = useDuplicateCandidates(projectId ?? undefined, params)
+  const { data, error, isLoading, mutate } = useDuplicateCandidates(projectId ?? undefined, params)
 
   const candidates = data?.items ?? []
 
@@ -333,6 +334,8 @@ export default function DuplicatesTab({ projectId }: DuplicatesTabProps) {
       {/* Body */}
       {isLoading ? (
         <div className="flex items-center justify-center py-16"><LoadingSpinner size="lg" /></div>
+      ) : error && !data ? (
+        <DataUnavailable error={error} onRetry={() => void mutate()} testId="duplicates-unavailable" />
       ) : candidates.length === 0 ? (
         <EmptyState
           icon={<Copy className="h-8 w-8" />}

@@ -199,7 +199,9 @@ async def flaky_tests(
                 CASE WHEN tch.status IN ('FAILED', 'BROKEN') THEN 1 ELSE 0 END AS is_failed,
                 CASE WHEN tch.status = 'PASSED' THEN 1 ELSE 0 END AS is_passed,
                 LAG(CASE WHEN tch.status IN ('FAILED', 'BROKEN') THEN 1 ELSE 0 END) OVER (
-                    PARTITION BY tch.test_fingerprint
+                    -- A skipped run is no result: neither a pass nor a flip.
+                    PARTITION BY tch.test_fingerprint,
+                                 CASE WHEN tch.status IN ('PASSED', 'FAILED', 'BROKEN') THEN 1 ELSE 0 END
                     ORDER BY tch.created_at, tch.id
                 ) AS prev_failed
             FROM test_case_history tch

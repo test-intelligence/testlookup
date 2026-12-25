@@ -32,12 +32,15 @@ export interface SuiteTrendPoint {
  * is part of the SWR key so switching projects refetches. `shouldRetryOnError`
  * is off so a failed load surfaces as empty immediately, matching the old
  * `.catch(() => setTrendPoints([]))`.
+ *
+ * `projectId`: the suite's own project, for a page about one suite.
  */
-export function useSuiteTrend(suiteName: string | null, days = 30) {
+export function useSuiteTrend(suiteName: string | null, days = 30, projectId?: string | null) {
   const activeProjectId = useActiveProjectId()
-  const fetchProjectId = activeProjectId === ALL_PROJECTS_ID ? null : activeProjectId
+  const scopeId = projectId ?? activeProjectId
+  const fetchProjectId = scopeId === ALL_PROJECTS_ID ? null : scopeId
   const { data, isLoading } = useSWR(
-    suiteName ? ['suite-trend', activeProjectId, suiteName, days] : null,
+    suiteName ? ['suite-trend', scopeId, suiteName, days] : null,
     () => testManagementService.getSuiteTrend(suiteName as string, fetchProjectId, days),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   )

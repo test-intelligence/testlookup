@@ -74,6 +74,14 @@ describe('FixerConfigCard', () => {
     expect(act).toHaveAttribute('title', 'The Fixer never acts autonomously — merging is always human')
   })
 
+  it('what was typed for one project is not offered for saving in the next, though both have the same settings', async () => {
+    await mockConfig()
+    const { rerender } = render(<FixerConfigCard projectId="proj-1" />)
+    fireEvent.change(screen.getByLabelText('Max tests / run'), { target: { value: '9' } })
+    rerender(<FixerConfigCard projectId="proj-2" />)
+    expect(screen.getByLabelText('Max tests / run')).toHaveValue(3)
+  })
+
   it('PUTs the exact contract payload for a docker runner (workflow_ref stays null)', async () => {
     await mockConfig()
     const { fixerService } = await import('@/services/fixerService')

@@ -308,6 +308,7 @@ async def test_runtime_reviewer_binds_declared_output_and_frozen_policy(monkeypa
             "named_summary": {
                 "summary_markdown": "verified",
                 "tools_used": ["list_run_failures"],
+                "_workflow_step_llm_budgets": {"named_summary": {"limit": 2}},
             }
         },
         "failed_test_ids": ["case-1"],
@@ -319,7 +320,8 @@ async def test_runtime_reviewer_binds_declared_output_and_frozen_policy(monkeypa
     })
     reviewed = seen[0]["reviewed_steps"][0]
     assert reviewed == {
-        "step_name": "named_summary",
+        # The stage, not the step's own name: the reviewer looks the schema up by it.
+        "step_name": "summary",
         "output": {
             "summary_markdown": "verified",
             "tools_used": ["list_run_failures"],
@@ -336,6 +338,48 @@ async def test_runtime_reviewer_binds_declared_output_and_frozen_policy(monkeypa
         "cluster_ids": ["cluster-1"],
         "artifact_ids": [],
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("gap_report", [None, {"completed_stages": ["gaps"], "gap_report": {}}])
+async def test_a_review_passes_over_a_step_that_did_not_run(gap_report, monkeypatch) -> None:
+    """A step switched off for the project has no answer, and its review refused every run."""
+    from app.agents.reviewer_agent import ReviewerAgent
+
+    body = WorkflowBodyV1.model_validate({
+        "workflow_id": "wf.runtime.review", "name": "Review of an optional step", "base": "deep",
+        "steps": [
+            {"id": "refined", "agent_id": "agent.report_refinement.v1"},
+            {"id": "gaps", "agent_id": "agent.gap_detection.v1"},
+            {"id": "check", "agent_id": "agent.reviewer.v1", "reviews": ["refined", "gaps"]},
+        ],
+        "edges": [{"from": "refined", "to": "gaps"}, {"from": "gaps", "to": "check"}],
+    })
+    seen: list[str] = []
+    noted: list[tuple] = []
+
+    async def review(_self, state):
+        seen.extend(step["step_name"] for step in state["reviewer_input"]["reviewed_steps"])
+        return {"supervisor": {"route": "continue"}}
+
+    async def note(pipeline_run_id, stage, **details):
+        noted.append((pipeline_run_id, stage, details["skipped_reason"], details["fencing_token"]))
+
+    monkeypatch.setattr(ReviewerAgent, "run", review)
+    monkeypatch.setattr(workflow, "_write_stage_skipped", note)
+    raw = workflow._workflow_runtime_executors(body)["check"].__workflow_original_node__
+    answer = await raw({
+        "pipeline_run_id": "pipe-1", "_fencing_token": "worker-1",
+        "_workflow_step_outputs": {
+            "refined": {"completed_stages": ["refined"], "skipped_stages": ["refined"]},
+            "gaps": gap_report or {"completed_stages": ["gaps"], "skipped_stages": ["gaps"]},
+        },
+    })
+    if gap_report:
+        assert (seen, noted, answer["supervisor"]) == (["gap_detection"], [], {"route": "continue"})
+    else:
+        assert noted == [("pipe-1", "check", "Every step this review covers was skipped", "worker-1")]
+        assert seen == [] and answer["skipped_stages"] == answer["completed_stages"] == ["check"]
 
 
 @pytest.mark.asyncio

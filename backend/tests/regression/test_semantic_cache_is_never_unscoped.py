@@ -18,6 +18,8 @@ future caller can reach the shared collection by omission.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from app.services import semantic_cache
@@ -110,6 +112,27 @@ async def test_an_unscoped_eviction_touches_nothing(chroma):
 
 
 # ── Scoped behaviour is unchanged ────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_an_eviction_takes_out_the_entry_that_was_stored(chroma, monkeypatch):
+    """The text is cleaned before it is stored. Asked for by its uncleaned text, an entry was never found, and a
+    verdict that a person had corrected came back for the next test that failed like it."""
+    stored: list[dict] = []
+    gone: list[str] = []
+    monkeypatch.setattr(chroma.collection, "upsert", lambda **kw: stored.append(kw), raising=False)
+    monkeypatch.setattr(chroma.collection, "delete", lambda **kw: gone.extend(kw["ids"]), raising=False)
+    failure = ("test_login", "401 for a request with password=open-sesame-1", "at login.py:41, api_key=0000000000000000")
+
+    await semantic_cache.semantic_cache_store(
+        *failure, {"root_cause": "x", "confidence_score": 90, "_classifier_outcome": "classified"}, project_id=PROJECT)
+    await semantic_cache.semantic_cache_invalidate(*failure, project_id=PROJECT)
+
+    (entry,) = stored
+    assert "open-sesame-1" not in entry["documents"][0], "this failure is one whose text is changed on the way in"
+    assert gone == entry["ids"]
+    kept = json.loads(entry["metadatas"][0]["analysis_json"])
+    assert kept == {"root_cause": "x", "confidence_score": 90}, "a reused verdict is not another classifier call"
 
 
 @pytest.mark.asyncio

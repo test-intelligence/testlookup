@@ -237,7 +237,7 @@ const W27B: Array<[string, Container]> = [
     focus: (root) => within(root).getByLabelText('Plan Name *'),
   }],
   ['AIGenerateModal', {
-    render: (onClose) => <AIGenerateModal projectId="p-1" onClose={onClose} />,
+    render: (onClose) => <AIGenerateModal projectId="p-1" onClose={onClose} followAiTask={vi.fn()} onGenerated={vi.fn()} />,
     focus: (root) => within(root).getByRole('textbox', { name: 'What to generate test cases for' }),
   }],
   ['InsightsPanel', {

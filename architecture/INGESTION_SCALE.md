@@ -17,7 +17,7 @@ ingest path:
 | Unbounded live buffers | per-run **buffer cap** (LTRIM) |
 | Long sessions outliving the cap | incremental **drainer** |
 | Persist crashing silently | **DLQ** + recovery beats |
-| LLM cost blow-up on high volume | one pipeline per run (**outbox** and admission key), **budget gate**, **sampling** |
+| LLM cost blow-up on high volume | one pipeline per run (**outbox** and admission key), **budget gate** |
 
 ## 1. The admission gate (two layers, order matters)
 
@@ -144,13 +144,12 @@ Ingestion volume must not translate 1:1 into LLM spend:
   work. At 100 % of the cap LLM work is blocked whatever the action. A project
   with no quota, or a cap of zero, has no limit: there is no built-in default
   budget. See [feature flags](../docs/operations/feature-flags.md).
-- **High-volume sampling.** A project that sustains
+- **High-volume flag.** A project that sustains
   `HIGH_VOLUME_TESTS_PER_MINUTE` (default 1,000) live test events a minute for
-  `HIGH_VOLUME_CONSECUTIVE_MINUTES` (default 3) is flagged, and
-  `persist_live_session` then stores one test row in
-  `HIGH_VOLUME_SAMPLE_EVERY_N` (default 2); `1` disables sampling. Run totals
-  stay exact because they come from the live counters, and each sampled run is
-  logged.
+  `HIGH_VOLUME_CONSECUTIVE_MINUTES` (default 3) is flagged. The flag is
+  information only. It used to make `persist_live_session` store one test row in
+  `HIGH_VOLUME_SAMPLE_EVERY_N`; the drainer stores every row before that step
+  runs, so the setting has no effect.
 
 ## 7. The scaled path end-to-end
 
