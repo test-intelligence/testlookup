@@ -45,7 +45,6 @@ AUDIT_EXPORT_TOO_MANY = (
 AUDIT_EXPORT_NEEDS_PROJECT = "Choose a project: the audit trail is exported one project at a time."
 AUDIT_RANGE_INVALID = "'from' must be earlier than 'to'."
 AUDIT_EXPORT_SCHEMA_VERSION = 1
-AUDIT_EXPORT_DOWNLOADED = "test_audit_export_downloaded"
 
 #: CSV columns, in order. JSON values (old / new values, the policy) are one compact JSON cell each.
 COLUMNS: tuple[str, ...] = (
@@ -146,19 +145,11 @@ def to_csv(entries: Sequence[dict]) -> bytes:
     return "".join(parts).encode("utf-8")
 
 
-def download_row(*, project_id: uuid.UUID, actor: Any, manifest_doc: dict, fmt: str):
-    """The ``settings_audit_log`` row for one download: who took which selection, and its digest."""
-    from app.models.postgres import SettingsAuditLog  # noqa: PLC0415
+def download_row(*, project_id: uuid.UUID, actor: Any, manifest_doc: dict, fmt: str) -> Any:
+    """The ``settings_audit_log`` row for one download (built by ``download_audit``, with the other bulk downloads)."""
+    from app.services.download_audit import audit_trail_download_row  # noqa: PLC0415
 
-    return SettingsAuditLog(
-        setting_key=f"test_audit_export:{project_id}",
-        action=AUDIT_EXPORT_DOWNLOADED,
-        actor_id=getattr(actor, "id", None),
-        actor_name=getattr(actor, "username", None) or getattr(actor, "email", None),
-        changed_fields=[
-            f"project_id={project_id}",
-            f"format={fmt}",
-            f"rows={manifest_doc['row_count']}",
-            f"sha256={manifest_doc['sha256']}",
-        ],
+    return audit_trail_download_row(
+        project_id=project_id, actor=actor, fmt=fmt,
+        rows=manifest_doc["row_count"], sha256=manifest_doc["sha256"],
     )
