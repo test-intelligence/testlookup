@@ -170,8 +170,8 @@ const appRoutes: AppRoute[] = [
   { path: 'canonical-test-cases/:canonicalId', component: CanonicalDetailPage },
   { path: 'failures', component: FailureAnalysisPage },
   { path: 'trends', component: TrendsPage },
-  // VIZ-505: small multiples over chart-data. The Sidebar entry is gated on
-  // the advanced-charts rollout; a direct URL with it off says so.
+  // VIZ-505: small multiples over chart-data. The Explorer tab is always
+  // shown; the advanced-charts rollout flags are retired.
   { path: 'explore', component: ExplorePage },
   { path: 'defects', component: DefectsPage },
   { path: 'search', component: SearchPage },

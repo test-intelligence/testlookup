@@ -1,8 +1,8 @@
 """``testlookup ci-verdict`` — gate CI on REAL failures only (US-5.2).
 
 Fetches a run's failed/broken tests plus the project's quarantine manifest
-and exits 0 when every failure is a currently-quarantined (known-flaky)
-test — so flaky tests stop blocking merges with zero test-code changes.
+and exits 0 when every failure is a currently-quarantined test (a test the
+flaky detector flagged but nobody quarantined still counts as a real failure) — so flaky tests stop blocking merges with zero test-code changes.
 
 Exit-code contract (stable, for CI):
 
@@ -364,7 +364,7 @@ def ci_verdict(
     profile_name: Optional[str] = typer.Option(None, "--profile"),
     output_format: str = typer.Option("table", "--output", "-o", help="table|json"),
 ):
-    """Exit 0 when the only failures in a run are quarantined/known-flaky tests.
+    """Exit 0 when the only failures in a run are quarantined tests.
 
     Matches the run's FAILED/BROKEN tests against the project's quarantine
     manifest — primarily by test fingerprint (sha256(class::name)[:16],

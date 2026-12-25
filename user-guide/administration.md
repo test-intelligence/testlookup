@@ -28,7 +28,7 @@ A job role ranks as `VIEWER`: wherever a page or action asks for a rank, a job r
 
 **Who may give which role.** Only administrators change instance roles and instance extra roles, and only administrators give the release manager, project manager and product manager roles, in any project: those people own sign-offs, schedules and acceptance. A QA lead may give any other project role, or project extra role, when they hold every permission it carries in that project: they can make someone a developer, tester, QA engineer or viewer there, but not an administrator. **Members & access** offers a QA lead only the roles they may give (a manager role a member already holds stays shown, and can be removed). When adding a member, QA leads can find people they share an active project with. Ask an administrator to add or invite someone outside those projects. The refusal names what is missing. Nobody changes their own role, and these pages never give `AGENT`.
 
-**SSO, SCIM and MFA.** An identity-provider group mapped to a job role adds it as an extra role; it never competes for the rank (see [Single sign-on](#single-sign-on-saml-and-scim)). Release and product managers sign off releases, so an MFA policy that applies from QA lead up covers them; **Also require it from** names job roles that need MFA whatever the level (see [Workspace policy](#workspace-policy-admin)).
+**SSO, SCIM and MFA.** An identity-provider group mapped to a job role adds it as an extra role; it never competes for the rank (see [Single sign-on](#single-sign-on-saml-openid-connect-and-scim)). Release and product managers sign off releases, so an MFA policy that applies from QA lead up covers them; **Also require it from** names job roles that need MFA whatever the level (see [Workspace policy](#workspace-policy-admin)).
 
 The pages below are offered by rank:
 
@@ -51,7 +51,7 @@ Some pages show a button to a QA lead that the API then refuses (for example **S
 - **Invitations.** **Invite User** (administrators) creates an invitation link that is valid for 7 days. The link is shown once, and it is also emailed when SMTP is configured. The person opens it, sets a password on the accept page (`/accept-invite`) and gets the role chosen on the invitation.
 - **Development quick login.** The sign-in page's passwordless "quick login" panel exists only in development frontend builds, and the backend honours it only with `APP_ENV=development` and `DEV_AUTO_LOGIN_ENABLED`. A production build never shows it.
 
-## Single sign-on (SAML) and SCIM
+## Single sign-on (SAML, OpenID Connect) and SCIM
 
 TestLookup supports **SAML 2.0** and **OpenID Connect** single sign-on (no LDAP) and **SCIM 2.0** provisioning. Both are off until the deployment enables them:
 
@@ -457,6 +457,8 @@ When a cap is exceeded the **oldest** versions go first, with two exceptions tha
 Every purge — scheduled or manual — writes a **purge-audit record** (`settings_audit_log`, key `retention_purge:<project_id>`) with the cutoffs, per-store deletion counts, duration and errors; the latest is `last_purge` on the policy.
 
 **Search usage rows** (`search_query_events`: one row per search run on the Search page, with a keyed hash of the query and no query text, no user) are on a fixed 30-day window that no policy changes: a nightly task (02:40 UTC) deletes older rows in every project, and for rows with no project (searches in All Projects). A project's preview also lists its own rows past 30 days as **Search usage rows (kept 30 days)** (`search_usage_rows`), and its purge deletes them.
+
+**Upload receipts** (the record `GET /api/v1/ingest/uploads/{task_id}` returns for an uploaded report) are also outside every policy. The hourly purge task removes the queued copy of an upload's file once processing has ended, and deletes the receipt itself 30 days after the upload finished. An upload that has not finished keeps its receipt and its file. See [REST API](getting-results-in.md#2-rest-api) for what a receipt holds.
 
 **Unlabelled shadow pairs** (`ai_eval_shadow_pairs` still `pending`: the incumbent and candidate outputs a shadow-mode agent recorded for labelling on **AI evaluation › Tiers**) are also on a fixed 30-day window: a nightly task (02:50 UTC) deletes older pending pairs in every project. A labelled pair is G2 evidence and is never deleted by this rule. A project's preview lists its own as **Unlabelled shadow pairs (kept 30 days)** (`shadow_pairs_unlabelled`), and its purge deletes them.
 
