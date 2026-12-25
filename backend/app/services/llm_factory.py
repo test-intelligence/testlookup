@@ -1,7 +1,8 @@
 """
 Provider-agnostic LLM factory.
-Switch between Ollama (offline), OpenAI, Gemini, or any compatible provider
-by changing the LLM_PROVIDER environment variable — no agent code changes needed.
+Switch between the local providers (Ollama, LM Studio, LocalAI, vLLM) and the
+hosted ones (OpenAI, Gemini, Anthropic, OpenRouter) by changing the
+LLM_PROVIDER environment variable — no agent code changes needed.
 """
 import asyncio
 import contextlib
