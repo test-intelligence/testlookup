@@ -1,6 +1,6 @@
 """Protocol proof that MCP defect requests stop at the human review handoff.
 
-The pinned MCP 2.3 SDK has a default connection path and a legacy compatibility
+The pinned MCP 2.4 SDK has a default connection path and a legacy compatibility
 path. Both must return the same structured pending-review response without a
 server-initiated elicitation or an outbound TestLookup write.
 """
@@ -40,7 +40,7 @@ def _payload(result) -> dict:  # noqa: ANN001
     ids=["modern", "legacy"],
 )
 def test_real_sdk_clients_receive_review_handoff_and_cannot_auto_approve(monkeypatch, mode, protocol_version):
-    sdk = pytest.importorskip("mcp.server.mcpserver", reason="requires the locked MCP 2.3 SDK")
+    sdk = pytest.importorskip("mcp.server.mcpserver", reason="requires the locked MCP 2.4 SDK")
     import anyio
     from mcp.client import Client
     from mcp.types import ElicitResult

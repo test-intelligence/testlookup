@@ -23,7 +23,7 @@ from a `validated` result in suggest mode.
 
 ## Config
 
-`GET /api/v1/projects/{project_id}/fixer/config` returns the effective settings below. The route is deprecated and read-only: its `PUT` answers 405. To change the settings, use `PUT /api/v1/projects/{project_id}/agent-configs/fixer` (requires QA Lead), which has its own body format:
+`GET /api/v1/projects/{project_id}/fixer/config` returns the effective settings below. The route is deprecated and read-only: its `PUT` answers 405. To change the settings, use `PUT /api/v1/projects/{project_id}/agent-configs/fixer` (requires QA Lead), which has its own body format, shown under [Changing the settings](#changing-the-settings). The read-only route answers:
 
 ```json
 {
@@ -46,6 +46,35 @@ from a `validated` result in suggest mode.
   fixer PRs stay open at once.
 - **schedule** — `daily` / `weekly` / `off`. Runs also start manually via
   `POST /api/v1/projects/{project_id}/fixer/run`.
+
+
+### Changing the settings
+
+`PUT /api/v1/projects/{project_id}/agent-configs/fixer` replaces the Fixer's whole settings document for the project, so send every field and not only the one you are changing:
+
+1. Read the current document with `GET /api/v1/projects/{project_id}/agent-configs/fixer`. The answer holds `config_version` and the document under `config`.
+2. Change the fields you need in `config`.
+3. Send `config` back as the body of the `PUT`, with the header `If-Match: <config_version>` from step 1.
+
+The Fixer's own settings sit under `extensions.fixer`; `enabled` and `mode` are at the top level beside `agent_id`, which must be `fixer`:
+
+```json
+{
+  "agent_id": "fixer",
+  "enabled": true,
+  "mode": "shadow",
+  "extensions": {
+    "fixer": {
+      "runner": {"type": "none", "runner_image": null, "command_template": null, "workflow_ref": null},
+      "test_globs": ["tests/**", "**/*.spec.*", "**/*.test.*"],
+      "budgets": {"max_tests_per_run": 3, "max_attempts_per_test": 2, "validation_reruns": 5, "max_concurrent_open_prs": 2},
+      "schedule": "off"
+    }
+  }
+}
+```
+
+The document also holds the settings every agent has (`model`, `thresholds`, `retry`, `timeout_seconds`, `tools`, `budget`, `shadow`, `review`, `override_policy`). A field you leave out goes back to its default, which is why step 1 matters. A `PUT` without `If-Match` answers `428`. One whose version is no longer current answers `409` with the code `agent_config_version_conflict`: read the document again and repeat the change.
 
 ## Runners
 

@@ -168,7 +168,7 @@ The table is generated from `backend/app/core/permissions.py`, and a test fails 
 - **Single sign-on and SCIM.** An identity-provider group mapped to a job role adds it as an extra role; the
   highest mapped rank still sets the role. The SSO role-mapping preview lists both. A project granted only through
   job-role groups gives the person `VIEWER` there plus the job role. See
-  [Single sign-on](administration.md#single-sign-on-saml-and-scim).
+  [Single sign-on](administration.md#single-sign-on-saml-openid-connect-and-scim).
 - **MFA.** A policy that applies from `QA_LEAD` up also covers release and product managers, who sign releases.
   **Also require it from** names job roles that need MFA whatever their rank. See
   [Workspace policy](administration.md#workspace-policy-admin).

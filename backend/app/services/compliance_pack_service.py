@@ -19,6 +19,7 @@ GO/NO_GO, and by what policy?":
   * ``clusters.json``        — failure clusters with member test IDs
   * ``defects.json``         — defect rows + Jira ticket links
   * ``audit_events.json``    — release overrides, settings changes, access events
+  * ``agent_activity.json``  — agent runs and actions recorded for the release's run
   * ``ai_history.json``      — every stored version of the run's AI analysis, the
                                diffs between them and the per-test versions (AIH-06)
 
