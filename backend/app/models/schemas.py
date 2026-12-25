@@ -5500,7 +5500,48 @@ class CanonicalTestCaseBulkLinkResponse(BaseModel):
     missing_ids: List[uuid.UUID]
 
 
+class CaseDescription(BaseModel):
+    project_id: uuid.UUID
+    requirements: str = Field(min_length=3, max_length=16000)
+
+
+class ConfirmedRequirement(BaseModel):
+    id: str = Field(pattern=r"^R([1-9]|1[0-9]|20)$")
+    ears: str = Field(min_length=1, max_length=600)
+    source: str = Field(default="", max_length=600)
+    ambiguity: str = Field(default="", max_length=400)
+    blocking_ambiguity: str = Field(default="", max_length=400)
+    answer: str = Field(default="", max_length=600)
+
+
+class GenerationQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=400)
+    answer: str = Field(default="", max_length=600)
+
+
+class ConfirmedRequirements(BaseModel):
+    items: list[ConfirmedRequirement] = Field(min_length=1, max_length=20)
+    questions: list[GenerationQuestion] = Field(default_factory=list, max_length=12)
+    continue_unanswered: bool = False
+
+    @model_validator(mode="after")
+    def decisions(self):
+        if len({r.id for r in self.items}) != len(self.items) or any(
+            not r.ears.strip() for r in self.items
+        ):
+            raise ValueError("Choose distinct, non-empty requirements.")
+        pending = any(
+            r.blocking_ambiguity.strip() and not r.answer.strip() for r in self.items
+        )
+        if pending != self.continue_unanswered:
+            raise ValueError(
+                "Answer the required questions or confirm continuing without answers."
+            )
+        return self
+
+
 class AIGenerateTestCasesRequest(BaseModel):
+    confirmed: Optional[ConfirmedRequirements] = None
     project_id: uuid.UUID
     requirements: str = Field(..., min_length=3)
     persist: bool = False  # if True, save generated cases as DRAFT

@@ -44,7 +44,6 @@ _ORIGINAL_HASHES = {
     "defect_promotion_ticket": "45d88cc4d33b",
     "fast_classifier_system": "9d46ffbbed7b",
     "finetune_reasoning_system": "3ea37c087b6b",
-    "test_case_generate": "fb6a09db0b78",
     "test_case_review": "43f1dfbc6c86",
     "test_case_coverage": "16988c2ae516",
     "test_case_strategy": "2070533050ae",
@@ -591,3 +590,13 @@ def test_summary_prompt_versions_map_uses_registry_tags():
     assert sa._SUMMARY_PROMPT_VERSIONS["system"] == pr.get_prompt("summary_system").version_tag
     assert sa._SYSTEM_PROMPT == pr.get_prompt_text("summary_system")
     assert sa._ACTION_PLAN_PROMPT == pr.get_prompt_text("summary_action_plan")
+
+
+def test_case_generation_preserves_draft_contract_and_links_requirements():
+    prompt = pr.get_prompt("test_case_generate")
+    assert prompt.version == 2
+    assert prompt.content_hash != "fb6a09db0b78"  # v1
+    assert prompt.content_hash == "73cbd145ff95"
+    for field in ("test_cases", "steps", "verification", "requirement_refs"):
+        assert field in prompt.text
+    assert pr.get_prompt("test_case_requirements").content_hash == "bb7ac3d6884b"

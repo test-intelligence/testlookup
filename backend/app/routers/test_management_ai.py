@@ -15,6 +15,7 @@ from app.models.schemas import (
     AICoverageAnalysisResponse,
     AIGenerateTestCasesRequest,
     AIGenerateTestCasesResponse,
+    CaseDescription,
     AITaskEnqueueResponse,
     AITaskStatusResponse,
     AIReviewTestCaseResponse,
@@ -22,6 +23,7 @@ from app.models.schemas import (
 from app.services.test_management_ai_service import (
     analyze_case_coverage,
     enqueue_ai_case_generation,
+    enqueue_case_requirements,
     generate_ai_cases,
     get_ai_task_status_for_caller,
     review_test_case_with_ai,
@@ -49,6 +51,19 @@ async def ai_generate_cases(
     result = await generate_ai_cases(db, payload, current_user)
     await db.commit()
     return result
+
+
+# activity: none — extraction previews requirements without changing any project data.
+@router.post("/cases/ai-requirements/async", response_model=AITaskEnqueueResponse)
+@uses_ai(AI_GENERATE)
+async def ai_requirements_async(
+    payload: CaseDescription,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+):
+    await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
+    return await enqueue_case_requirements(payload, current_user)
 
 
 @router.post("/cases/ai-generate/async", response_model=AITaskEnqueueResponse)

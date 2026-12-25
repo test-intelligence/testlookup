@@ -23,8 +23,8 @@ CLASSIFIER = "fast_classifier_system"
 def test_the_tree_passes_and_names_every_unmeasured_prompt():
     problems, unmeasured = rec.check_recordings()
     assert problems == []
-    # Honest: no real outputs have been recorded yet, and the gate says so.
-    assert unmeasured == sorted(rec.GATED_PROMPTS)
+    # The new requirements prompt must be measured. Only legacy hashes may be pending.
+    assert unmeasured == sorted(rec.GRANDFATHERED_UNMEASURED)
     assert rec.recordings_verdict(problems, unmeasured) is rec.EvalVerdict.INSUFFICIENT_SAMPLES
     assert rec.main(["--check"]) == 0
 

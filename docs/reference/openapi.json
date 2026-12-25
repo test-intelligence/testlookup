@@ -1857,6 +1857,16 @@
       },
       "AIGenerateTestCasesRequest": {
         "properties": {
+          "confirmed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmedRequirements"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "persist": {
             "default": false,
             "title": "Persist",
@@ -9622,6 +9632,27 @@
         "title": "CanonicalTestCaseResponse",
         "type": "object"
       },
+      "CaseDescription": {
+        "properties": {
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "requirements": {
+            "maxLength": 16000,
+            "minLength": 3,
+            "title": "Requirements",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "requirements"
+        ],
+        "title": "CaseDescription",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -11306,6 +11337,82 @@
           }
         },
         "title": "ConfidenceWhy",
+        "type": "object"
+      },
+      "ConfirmedRequirement": {
+        "properties": {
+          "ambiguity": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Ambiguity",
+            "type": "string"
+          },
+          "answer": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Answer",
+            "type": "string"
+          },
+          "blocking_ambiguity": {
+            "default": "",
+            "maxLength": 400,
+            "title": "Blocking Ambiguity",
+            "type": "string"
+          },
+          "ears": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Ears",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^R([1-9]|1[0-9]|20)$",
+            "title": "Id",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ears"
+        ],
+        "title": "ConfirmedRequirement",
+        "type": "object"
+      },
+      "ConfirmedRequirements": {
+        "properties": {
+          "continue_unanswered": {
+            "default": false,
+            "title": "Continue Unanswered",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedRequirement"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/GenerationQuestion"
+            },
+            "maxItems": 12,
+            "title": "Questions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConfirmedRequirements",
         "type": "object"
       },
       "ConnectorConfigTestRequest": {
@@ -19724,6 +19831,27 @@
           "created_at"
         ],
         "title": "GenerationBatchResponse",
+        "type": "object"
+      },
+      "GenerationQuestion": {
+        "properties": {
+          "answer": {
+            "default": "",
+            "maxLength": 600,
+            "title": "Answer",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "GenerationQuestion",
         "type": "object"
       },
       "GitHubAppInstallUrl": {
@@ -107383,6 +107511,70 @@
           }
         ],
         "summary": "Ai Generate Cases Async",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/ai-requirements/async": {
+      "post": {
+        "operationId": "ai_requirements_async_api_v1_test_management_cases_ai_requirements_async_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseDescription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITaskEnqueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Ai Requirements Async",
         "tags": [
           "Test Management"
         ]

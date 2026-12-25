@@ -307,6 +307,7 @@
  "POST /api/v1/test-management/cases/ai-coverage": {"role": "QA_ENGINEER"},
  "POST /api/v1/test-management/cases/ai-generate": {"role": "TESTER"},
  "POST /api/v1/test-management/cases/ai-generate/async": {"role": "TESTER"},
+ "POST /api/v1/test-management/cases/ai-requirements/async": {"role": "TESTER"},
  "POST /api/v1/test-management/cases/bulk": {"role": "TESTER"},
  "POST /api/v1/test-management/cases/import": {"role": "TESTER"},
  "POST /api/v1/test-management/cases/rag-generate": {"role": "QA_ENGINEER"},

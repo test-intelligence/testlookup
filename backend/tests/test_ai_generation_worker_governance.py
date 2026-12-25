@@ -27,7 +27,7 @@ def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monk
 
     project_id = uuid.uuid4()
     author_id = uuid.uuid4()
-    actor = SimpleNamespace(
+    actor = SimpleNamespace(is_active=True, role="TESTER",
         id=author_id,
         full_name="AI Generation Author",
         username="ai.author",
@@ -46,6 +46,7 @@ def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monk
 
     session.add = add
     session.get = AsyncMock(return_value=actor)
+    session.execute = AsyncMock(return_value=SimpleNamespace(scalar_one_or_none=lambda: "TESTER"))
     session.flush = AsyncMock(side_effect=flush)
     session.commit = AsyncMock(side_effect=lambda: calls.append("commit"))
     monkeypatch.setattr(
@@ -78,7 +79,8 @@ def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monk
         str(author_id),
     )
 
-    assert result == {"saved": 1}
+    assert result["saved"] == 1 and result["batch_id"]
+    assert result["generation_mode"] == "raw"
     managed = [row for row in added if isinstance(row, ManagedTestCase)]
     snapshots = [
         row for row in added if row.__class__.__name__ == "TestCaseVersion"

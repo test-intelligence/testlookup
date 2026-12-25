@@ -60,6 +60,10 @@ The list of test cases, filtered and searched from the bar above it (see [Filter
 
 - **New test case** writes one by hand (`TESTER` or higher).
 - **AI Generate** drafts test cases from a description (**Generate & Save**) or from your documents (see [Generating from documents](#generating-from-documents)); `TESTER` or higher, and **From documents** needs `QA_ENGINEER` or higher. The drafts are marked with the AI sparkle and land in **AI drafts**.
+  - Choose **Find requirements** to check the proposed wording and source quotes. Edit or remove requirements before generating. A quote marked **Not found in your text** could not be verified against the redacted description.
+  - Answer questions marked **Needs an answer**, or explicitly choose to continue without answering. The draft results show your decision. Finding requirements and generating cases each use one request from the hourly limit.
+  - **Generate test cases** saves drafts and shows which ones relate to each requirement. Check **Must check** in the expected result. A draft link does not count as verified document coverage.
+  - Testers can open drafts. A QA engineer or higher can accept or reject a generation. Accepted cases still follow the project’s review process.
 - **Import** reads test cases from a CSV or Excel file (`TESTER` or higher, one project; see [Importing cases](#importing-cases)).
 - **Export** downloads the cases the list shows (its filters and search apply) as Excel.
 

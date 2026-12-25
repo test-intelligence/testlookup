@@ -57,35 +57,68 @@ def _redact_for_llm(text: str) -> str:
 
 # ── Tool definitions ──────────────────────────────────────────────────────────
 
+def case_messages(
+    requirements: str,
+    *,
+    extract: bool = False,
+    confirmed: dict | None = None,
+    llm: Any = None,
+) -> list:
+    from app.services.case_generation import AICasesNotBuilt, LONG
+    from app.core.config import settings
+
+    data: dict[str, Any] = {"description": _redact_for_llm(requirements)}
+    if confirmed:
+        data["confirmed"] = confirmed
+    system = get_prompt_text(
+        "test_case_requirements" if extract else "test_case_generate"
+    )
+    human = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    # Reserve output and framing using a conservative UTF-8 byte bound.
+    if getattr(llm, "_provider", "ollama") == "ollama":
+        inner = getattr(llm, "_inner", None)
+        window = getattr(inner, "num_ctx", None) or settings.OLLAMA_NUM_CTX
+        output = getattr(inner, "num_predict", None) or settings.LLM_MAX_TOKENS
+        if output <= 0 or len((system + human).encode()) + 128 > window - output:
+            raise AICasesNotBuilt(LONG)
+    return [SystemMessage(content=system), HumanMessage(content=human)]
+
+
 @tool
-async def generate_test_cases_tool(requirements: str) -> str:
-    """Generate test cases from a requirements or feature description.
+async def generate_test_cases_tool(
+    requirements: str, extract: bool = False, confirmed: dict | None = None
+) -> str:
+    """Extract requirements or generate draft test cases from untrusted project text."""
+    import asyncio
+    from app.services.case_generation import AICasesNotBuilt, TIMEOUT, UNAVAILABLE
+    from app.services.llm_factory import llm_call_timeout, BudgetedLLM
+    from app.services.llm_pricing import SELF_HOSTED_PROVIDERS, resolve_price
 
-    Args:
-        requirements: Natural language description of the feature/requirement to test.
-
-    Returns:
-        JSON string with a list of test case objects.
-    """
-    system = SystemMessage(content=get_prompt_text("test_case_generate"))
-    human = HumanMessage(content=f"Generate test cases for:\n\n{_redact_for_llm(requirements)}")
     try:
         llm = await get_llm()
-        response = await llm.ainvoke([system, human])
-        content = _content_to_text(response.content if hasattr(response, "content") else response)
-        # Extract JSON from response
-        start = content.find("{")
-        end = content.rfind("}") + 1
-        if start >= 0 and end > start:
-            return content[start:end]
-        return content
+        messages = case_messages(
+            requirements, extract=extract, confirmed=confirmed, llm=llm
+        )
+        if (
+            isinstance(llm, BudgetedLLM)
+            and llm._provider not in SELF_HOSTED_PROVIDERS
+            and resolve_price(llm._provider, llm._model) is None
+        ):
+            raise AICasesNotBuilt(UNAVAILABLE)
+        async with asyncio.timeout(llm_call_timeout(llm, cap=240)):
+            response = await llm.ainvoke(messages)
+        return _content_to_text(getattr(response, "content", response))
+    except AICasesNotBuilt:
+        raise
+    except TimeoutError:
+        raise AICasesNotBuilt(TIMEOUT) from None
     except Exception:
-        logger.error("generate_test_cases_tool failed", extra={"reason": "model_unavailable"})
-        return json.dumps({
-            "error": "test case generation provider is unavailable",
-            "error_code": "model_unavailable",
-            "test_cases": [],
-        })
+        logger.error(
+            "generate_test_cases_tool failed", extra={"reason": "model_unavailable"}
+        )
+        return json.dumps(
+            {"error": UNAVAILABLE, "error_code": "model_unavailable", "test_cases": []}
+        )
 
 
 @tool
@@ -206,13 +239,21 @@ async def optimize_test_plan_tool(test_cases_json: str, constraints: str) -> str
 
 # ── High-level service functions ──────────────────────────────────────────────
 
-async def ai_generate_test_cases(requirements: str, *, project_id: Any = None) -> dict[str, Any]:
-    """Generate test cases from requirements text. Returns parsed dict."""
-    raw = await run_tool_for_project(generate_test_cases_tool, {"requirements": requirements}, project_id)
-    try:
-        return cast(dict[str, Any], json.loads(raw)) if isinstance(raw, str) else cast(dict[str, Any], raw)
-    except json.JSONDecodeError:
-        return {"test_cases": [], "error": "Failed to parse AI response"}
+async def ai_generate_test_cases(
+    requirements: str, *, project_id: Any = None, confirmed: dict | None = None
+) -> dict[str, Any]:
+    """Run the project-scoped tool and parse the same JSON for each caller."""
+    from app.services.llm_json_parser import parse_llm_json
+
+    payload: dict[str, Any] = {"requirements": requirements}
+    if confirmed:
+        payload["confirmed"] = confirmed
+    raw = await run_tool_for_project(generate_test_cases_tool, payload, project_id)
+    if isinstance(raw, str):
+        raw, error = parse_llm_json(raw, context="case generation")
+        if error:
+            return {"test_cases": [], "error": "Failed to parse AI response"}
+    return cast(dict[str, Any], raw)
 
 
 async def ai_review_test_case(test_case: dict[str, Any], *, project_id: Any = None) -> dict[str, Any]:

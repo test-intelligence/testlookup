@@ -17,7 +17,6 @@ from app.models.postgres import (
     GenerationBatch,
     GenerationCaseSource,
     KnowledgeSource,
-    ManagedTestCase,
     RequirementCoverage,
     User,
 )
@@ -26,8 +25,6 @@ import structlog
 from app.services.knowledge_source_service import require_rag_enabled_async
 from app.services.async_utils import await_if_needed
 from app.services.rag_retrieval_service import RagRetrievalUnavailable, RetrievedChunk, retrieve_chunks
-from app.services.test_management_audit_service import audit_event
-from app.services.test_case_lifecycle_service import stage_test_case_snapshot
 
 logger = structlog.get_logger(__name__)
 
@@ -390,7 +387,7 @@ def _case_text_for_faithfulness(case_data: dict) -> str:
     pass almost anything, since a plausible title is the easiest part of a
     hallucinated case to get right.
     """
-    parts = [str(case_data.get("title") or ""), str(case_data.get("description") or "")]
+    parts = [str(case_data.get("title") or ""), str(case_data.get("description") or case_data.get("objective") or "")]
     steps = case_data.get("steps")
     if isinstance(steps, list):
         parts.extend(
@@ -424,24 +421,11 @@ async def _persist_cases(
         )
         source_hashes = {row.id: row.content_hash or "" for row in result.all()}
 
+    from app.services.case_generation import content, stage_generated_case
+
     for i, case_data in enumerate(cases):
-        case = ManagedTestCase(
-            project_id=project_id,
-            title=case_data.get("title", f"Generated Case {i + 1}")[:500],
-            description=case_data.get("description"),
-            steps=case_data.get("steps"),
-            test_type=case_data.get("test_type", "functional"),
-            priority=case_data.get("priority", "medium"),
-            severity=case_data.get("severity", "major"),
-            status="draft",
-            version=1,
-            author_id=user.id,
-            ai_generated=True,
-            ai_generation_prompt=batch.prompt_text[:1000] if batch.prompt_text else None,
-            generation_batch_id=batch.id,
-        )
-        db.add(case)
-        await db.flush()
+        fields = content({"title": f"Generated Case {i + 1}", **case_data}, project_id)
+        case = await stage_generated_case(db, batch, user, fields)
         created_ids.append(str(case.id))
 
         # Faithfulness evaluation (Tier 2 item 9).
@@ -482,28 +466,6 @@ async def _persist_cases(
                 case_id=str(case.id),
                 error=str(exc)[:200],
             )
-
-        stage_test_case_snapshot(
-            db,
-            case,
-            actor_id=user.id,
-            change_type="created",
-            change_summary="Created by grounded generation",
-            source="ai",
-            changed_fields=[
-                "title", "description", "steps", "test_type", "priority",
-                "severity", "status",
-            ],
-        )
-        await audit_event(
-            db,
-            "test_case",
-            case.id,
-            case.project_id,
-            "created",
-            user,
-            details=f"Created by generation batch {batch.id}",
-        )
 
         # Create citation links
         for chunk in _cited_chunks_for_case(case_data, chunks):

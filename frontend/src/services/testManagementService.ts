@@ -1,3 +1,4 @@
+import type { ConfirmedRequirements } from '@/types/rag-generation'
 import type {
   TestCaseTransitionAction,
   AICoverageResponse,
@@ -123,10 +124,13 @@ export const testManagementService = {
   aiGenerate: (data: { project_id: string; requirements: string; persist: boolean }): Promise<AIGenerateResponse> =>
     postData('/api/v1/test-management/cases/ai-generate', data),
 
-  aiGenerateAsync: (data: { project_id: string; requirements: string; persist: boolean }): Promise<{ task_id: string; status: string }> =>
+  aiRequirementsAsync: (data: { project_id: string; requirements: string }): Promise<{ task_id: string; status: string }> =>
+    postData('/api/v1/test-management/cases/ai-requirements/async', data),
+
+  aiGenerateAsync: (data: { project_id: string; requirements: string; persist: boolean; confirmed?: ConfirmedRequirements }): Promise<{ task_id: string; status: string }> =>
     postData('/api/v1/test-management/cases/ai-generate/async', data),
 
-  aiTaskStatus: (taskId: string): Promise<{ task_id: string; status: string; result?: AIGenerateResponse; error?: string }> =>
+  aiTaskStatus: <T = AIGenerateResponse>(taskId: string): Promise<{ task_id: string; status: string; result?: T; error?: string }> =>
     getData(`/api/v1/test-management/cases/ai-task/${taskId}`),
 
   aiReview: (id: string): Promise<AIReviewResult> =>

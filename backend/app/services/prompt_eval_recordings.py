@@ -65,6 +65,7 @@ RECORDINGS_PATH = Path(__file__).resolve().parent / "prompt_eval_recordings.json
 #: prompt id -> scoring task. Only prompts whose output is a checkable decision.
 GATED_PROMPTS: dict[str, str] = {
     "anomaly_narrative": "prose_rubric",
+    "test_case_requirements": "requirements",
     "fast_classifier_system": "classification",
     "investigator_synthesis_narrative": "prose_rubric",
     "regression_watchman_classify": "regression_classification",
@@ -186,6 +187,9 @@ def score_entry(entry: dict) -> float:
     cases = entry.get("cases") or []
     if not cases:
         return 0.0
+    if entry["task_type"] == "requirements":
+        from app.services.requirements_eval import metrics
+        return float(metrics(cases)["passed"])
     scorer = SCORERS[entry["task_type"]]
     return round(sum(scorer(case) for case in cases) / len(cases), 4)
 
@@ -359,6 +363,9 @@ def render_messages(prompt_id: str, case_input: dict) -> list:
     """The messages the production call site sends for this prompt."""
     from langchain_core.messages import HumanMessage, SystemMessage
 
+    if prompt_id == "test_case_requirements":
+        from app.services.test_case_ai_agent import case_messages
+        return case_messages(case_input["description"], extract=True)
     text = get_prompt(prompt_id).text
     if prompt_id == "fast_classifier_system":
         # Mirrors training/classifier.FastClassifier.classify_with_outcome.
@@ -427,7 +434,11 @@ async def record(
 async def _record_with_llm(prompt_id: str, model: Optional[str], tier: str) -> dict:
     from app.services.llm_factory import get_llm
 
-    llm = await get_llm(model=model, temperature=0.0)
+    if prompt_id == "test_case_requirements":
+        from app.services.requirements_eval import require_openai
+        llm = await get_llm(provider="openai", model=require_openai(model), temperature=0.0)
+    else:
+        llm = await get_llm(model=model, temperature=0.0)
     provider = str(getattr(llm, "_provider", "") or "")
     model_name = str(getattr(llm, "_model", "") or model or "")
     return await record(
@@ -456,7 +467,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.record not in GATED_PROMPTS:
             _echo(f"{args.record} is not a gated prompt: {sorted(GATED_PROMPTS)}")
             return 2
-        entry = asyncio.run(_record_with_llm(args.record, args.model, args.tier))
+        try:
+            entry = asyncio.run(_record_with_llm(args.record, args.model, args.tier))
+        except ValueError as exc:
+            _echo(str(exc))
+            return 2
+        if args.record == "test_case_requirements":
+            from app.services.requirements_eval import metrics
+            _echo(json.dumps(metrics(entry["cases"])))
         _echo(f"recorded {len(entry['cases'])} case(s) for {args.record}: score {entry['score']:.2f}")
         return 0 if entry["score"] >= float(entry.get("min_score", 1.0)) else 1
     problems, unmeasured = check_recordings()

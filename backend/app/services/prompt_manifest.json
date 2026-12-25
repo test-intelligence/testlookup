@@ -134,11 +134,15 @@
       "version": 1
     },
     "test_case_generate": {
-      "content_hash": "fb6a09db0b78",
-      "version": 1
+      "content_hash": "73cbd145ff95",
+      "version": 2
     },
     "test_case_plan_optimizer": {
       "content_hash": "97d09e4d78eb",
+      "version": 1
+    },
+    "test_case_requirements": {
+      "content_hash": "bb7ac3d6884b",
       "version": 1
     },
     "test_case_review": {

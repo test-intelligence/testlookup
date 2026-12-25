@@ -39,6 +39,16 @@ The API reports the actions available to the signed-in user (`allowed_actions` o
 
 The lifecycle is controlled by the **`test_case_lifecycle_v2`** feature flag, which is **on** by default. With it off for a project, the direct transition API is not exposed (it answers `404`, and so does a bulk `transition`), the **Lifecycle** tab and the status moves disappear, and the older request-review / review-action / **Delete** paths remain (Delete deprecates the case). Those older paths enforce the same row-locked policy with review required.
 
+## Generating drafts from a description
+
+In **Test Management → Cases → AI Generate → From a description**, describe the action and expected outcome. **Generate & Save** creates drafts directly. To check the model’s interpretation first, choose **Find requirements**. This step previews requirements without saving cases. Both actions require at least the Tester role. The two-step flow uses two requests from the hourly allowance.
+
+Edit or remove requirements and check their source quotes. **Not found in your text** means the quote could not be verified against the redacted description. Resolve each question marked **Needs an answer**, or explicitly choose to continue without answering. Select **Generate test cases** and keep the form open to follow progress.
+
+The results show your answers, any choice to skip answers, and draft links for each requirement. Check the **Must check** lines in the expected result. Review requirements with **No draft case** and drafts marked **Not linked to a requirement**. These draft links are separate from manually entered requirement keys and verified document coverage.
+
+Testers can open the drafts. A QA engineer or higher can accept or reject the generation. Accepted cases remain in Draft until they go through the project’s lifecycle.
+
 ## Reviewing a generated draft
 
 The knowledge-generation route scopes explicit source selections to the selected project and current source availability. A missing, archived or out-of-project selection returns a generic `404` before vector retrieval or a model request. A valid selection with no usable evidence returns `409` for generation. The browser shows the result beside the form. Grounded generation needs the `knowledge_rag` flag on for the project and a reachable model. When an administrator has paused generation for the project, a new request is refused with `503` ("Knowledge RAG feature is not enabled…"); a request the server had already accepted still saves its Drafts, and saved Drafts stay reviewable ([Pausing generation for a project](knowledge-base.md#pausing-generation-for-a-project)). An unreachable model or knowledge index is also `503`, and nothing is saved.

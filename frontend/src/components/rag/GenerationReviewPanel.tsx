@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions'
 import { Fragment, useState } from 'react'
 import { Check, FileText, Loader2, X } from 'lucide-react'
 import { clsx } from 'clsx'
@@ -19,6 +20,7 @@ interface Props {
  */
 export default function GenerationReviewPanel({ result, onCaseAccepted }: Props) {
   const [citationDrawerIdx, setCitationDrawerIdx] = useState<number | null>(null)
+  const { isQaEngineer } = usePermissions()
   const [acceptedIndices, setAcceptedIndices] = useState<Set<number>>(new Set())
   const [rejectedIndices, setRejectedIndices] = useState<Set<number>>(new Set())
   const [processing, setProcessing] = useState<number | null>(null)
@@ -62,10 +64,10 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
             ? 'bg-[var(--status-passed-bg)]/20 text-[var(--status-passed)]'
             : 'bg-[var(--status-broken-bg)]/20 text-[var(--status-broken)]',
         )}>
-          {result.generation_mode}
+          {result.generation_mode === 'raw' ? 'From a description' : 'From documents'}
         </span>
         <span className="text-[var(--color-text-muted)]">
-          {result.test_cases.length} cases generated
+          {result.test_cases.length} {result.test_cases.length === 1 ? 'case' : 'cases'} generated
         </span>
         {result.coverage_summary && (
           <span className="text-[var(--color-text-muted)]">
@@ -75,8 +77,28 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
       </div>
 
       <p className="text-xs text-[var(--color-text-muted)]">
-        Accept or reject the generation result. Accepted cases stay in Draft and use the case lifecycle for review and activation.
+        {isQaEngineer ? 'Accept or reject the generation result. Accepted cases stay in Draft and use the case lifecycle for review and activation.'
+          : 'These cases are saved as drafts. A QA engineer can review them.'}
       </p>
+
+      {result.confirmed && <section aria-label="Drafts by requirement" className="space-y-3 text-sm [overflow-wrap:anywhere]">
+        <h3 className="font-semibold">Drafts by requirement</h3>
+        {result.confirmed.continue_unanswered && <p>Continued without answering all required questions.</p>}
+        {result.confirmed.items.map(r => {
+          const linked = result.test_cases.filter(tc => tc.requirement_refs?.includes(r.id))
+          return <div key={r.id} className="border-l-2 border-[var(--color-border)] pl-3">
+            <p><strong>{r.id}</strong> · {r.ears}</p>
+            {r.blocking_ambiguity && <p>{r.blocking_ambiguity}</p>}
+            {r.ambiguity && <p>{r.ambiguity}</p>}
+            {r.answer && <p>Answer · {r.answer}</p>}
+            {!linked.length ? <p>No draft case</p> : <ul>{linked.map(tc => {
+              const idx = result.test_cases.indexOf(tc)
+              return <li key={idx}><a className="underline" href={`#draft-${result.created_ids[idx]}`}>{tc.title}</a></li>
+            })}</ul>}
+          </div>
+        })}
+        {result.confirmed.questions.map((q, i) => <p key={i}>{q.question} · {q.answer || 'Unanswered'}</p>)}
+      </section>}
 
       {/* Gaps */}
       {result.gaps_noted.length > 0 && (
@@ -101,7 +123,7 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
 
           return (
             <Fragment key={idx}>
-            <div
+            <div id={caseId ? `draft-${caseId}` : undefined}
               className={clsx(
                 'rounded-lg border p-4 space-y-2',
                 isAccepted && 'border-[var(--status-passed-bd)]/30 bg-[var(--status-passed-bg)]/5',
@@ -126,6 +148,8 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
                 </div>
               </div>
 
+              {result.confirmed && <p className="text-xs">{tc.requirement_refs?.join(', ') || 'Not linked to a requirement'}</p>}
+              {tc.expected_result && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{tc.expected_result}</p>}
               {tc.steps?.length > 0 && (
                 <details className="text-xs text-[var(--color-text-secondary)]">
                   <summary className="cursor-pointer">Steps and expected results</summary>
@@ -142,7 +166,8 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
 
               {/* Actions */}
               <div className="flex items-center gap-2 pt-1">
-                {caseId && !isAccepted && !isRejected && (
+                {caseId && !isQaEngineer && <Link className="underline" to={`/test-management?tab=cases&case=${encodeURIComponent(caseId)}`}>Open draft</Link>}
+                {caseId && isQaEngineer && !isAccepted && !isRejected && (
                   <>
                     <button
                       className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-[var(--status-passed-bg)]/20 text-[var(--status-passed)] hover:bg-[var(--status-passed-bg)]/30 transition-colors"

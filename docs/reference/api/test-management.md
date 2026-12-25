@@ -539,7 +539,7 @@ Ai Coverage Analysis
 
 
 
-Source: [backend/app/routers/test_management_ai.py:91](../../../backend/app/routers/test_management_ai.py#L91).
+Source: [backend/app/routers/test_management_ai.py:106](../../../backend/app/routers/test_management_ai.py#L106).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -620,7 +620,7 @@ Ai Generate Cases
 
 
 
-Source: [backend/app/routers/test_management_ai.py:38](../../../backend/app/routers/test_management_ai.py#L38).
+Source: [backend/app/routers/test_management_ai.py:40](../../../backend/app/routers/test_management_ai.py#L40).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -701,7 +701,7 @@ Ai Generate Cases Async
 
 
 
-Source: [backend/app/routers/test_management_ai.py:54](../../../backend/app/routers/test_management_ai.py#L54).
+Source: [backend/app/routers/test_management_ai.py:69](../../../backend/app/routers/test_management_ai.py#L69).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -776,13 +776,94 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/cases/ai-requirements/async`
+
+Ai Requirements Async
+
+
+
+Source: [backend/app/routers/test_management_ai.py:57](../../../backend/app/routers/test_management_ai.py#L57).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: CaseDescription, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "ai_requirements_async_api_v1_test_management_cases_ai_requirements_async_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/CaseDescription"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AITaskEnqueueResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/cases/ai-task/{task_id}`
 
 Get Ai Task Status
 
 
 
-Source: [backend/app/routers/test_management_ai.py:67](../../../backend/app/routers/test_management_ai.py#L67).
+Source: [backend/app/routers/test_management_ai.py:82](../../../backend/app/routers/test_management_ai.py#L82).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1655,7 +1736,7 @@ Ai Review Case
 
 
 
-Source: [backend/app/routers/test_management_ai.py:78](../../../backend/app/routers/test_management_ai.py#L78).
+Source: [backend/app/routers/test_management_ai.py:93](../../../backend/app/routers/test_management_ai.py#L93).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
