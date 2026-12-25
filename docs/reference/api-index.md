@@ -695,6 +695,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/cases/bulk` | Bulk Edit Test Cases | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/evidence-gaps` | Get Test Case Evidence Gaps | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/export/excel` | Export Test Cases Excel | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/cases/export/v2` | Export Test Cases V2 | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/import` | Import Test Cases | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/needs-review` | Cases Needing Review | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/cases/rag-generate` | Generate Draft test cases from the project's synced knowledge sources | [RAG Generation](api/rag-generation.md) |
@@ -797,4 +798,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **788 HTTP operations**, **667 paths**, **95 domain pages**.
+Total: **789 HTTP operations**, **668 paths**, **95 domain pages**.

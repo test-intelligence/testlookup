@@ -65,6 +65,18 @@ The same list, cases, history and Excel export are readable from a terminal and 
 
 Imported text is untrusted and stored as typed: a cell starting `=`, `+`, `-`, `@`, tab or CR stays text; the Excel export escapes it with a leading `'` and the import removes exactly that one `'`, so export → import round-trips. A 2,000-row apply takes about 12 seconds on a local PostgreSQL (about 8 statements per row); if it ever exceeds 30 seconds on your hardware, split the file.
 
+### Lossless export and import (v2 columns)
+
+`GET /api/v1/test-management/cases/export/v2?format=` (any member; the list's filters, as on the Excel export) writes the same cases as `xlsx-v2`, `csv` or `json`. The Excel export's **Steps** column holds each step's action only, so a step's expected result does not survive it. The v2 formats keep columns 1-21 as they are and append three:
+
+- **Test Data**: the case's test data.
+- **Steps JSON**: a JSON list, one object per step with `step_number`, `action` and `expected_result`.
+- **Parameters JSON**: a JSON list of `name`, `value`, `mode`, `masked`. A masked parameter is written with `value: null`; its value never leaves the product.
+
+The `json` format is one document (`kind: testlookup.test_cases`, `schema_version: 1`, `cases`) described by [`contracts/test-management/test-cases-export.v1.schema.json`](../contracts/test-management/test-cases-export.v1.schema.json); it carries text as stored. The spreadsheet formats write a text cell that starts like a formula with a leading `'`, as the Excel export does, and leave the two JSON cells as they are. `xlsx-v2` answers `422` when one case's steps or parameters are longer than an Excel cell holds (32,767 characters): use `csv` or `json` for that list.
+
+The import reads all three columns back. **Steps JSON** wins over **Steps** when a row has both; each step needs a text `action`. A **Steps JSON** or **Parameters JSON** cell that is not a readable list makes that row invalid with the reason, and no step is dropped silently. An imported masked parameter has no value until someone types one. The import still only creates cases (an `ID` is ignored) and still starts every case as a Draft. The **Export** button on the page downloads the Excel workbook as before; the v2 formats are API-only for now.
+
 ## The case timeline
 
 `GET /api/v1/test-management/cases/{id}/timeline?kinds=&cursor=&limit=` (any member of the case's project; `limit` 1-100, default 50) merges eight kinds: `version`, `review_requested`, `review_decided`, `comment`, `plan_execution` (every execution from the audit trail, not just the latest), `automated_execution` and `defect` (through the case's automation identity, in its project only; never `test_case_history`, which has no project column), and `requirement` (the link / unlink activity entries). It is keyset-paged newest first: `next_cursor` continues it and is valid for that case only (`422` otherwise); one bounded statement per kind.

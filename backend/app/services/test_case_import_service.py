@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ from app.core.test_library_vocab import (
     IMPORT_TOO_LARGE,
     IMPORT_TOO_MANY_ROWS,
     IMPORT_UNREADABLE,
+    IMPORT_V2_HEADERS,
     IMPORT_XLSX_TOO_BIG,
 )
 from app.services.test_management_audit_service import activity_summarised_elsewhere
@@ -175,7 +177,7 @@ def _columns(header: list[str], parsed: ParsedImport) -> dict[int, str]:
         if not written:
             continue
         key = _header_key(written)
-        target = IMPORT_HEADERS.get(key) or ("status" if key == "status" else None)
+        target = IMPORT_HEADERS.get(key) or IMPORT_V2_HEADERS.get(key) or ("status" if key == "status" else None)
         if target is not None and target not in taken:
             columns[index] = target
             taken.add(target)
@@ -226,6 +228,7 @@ _COLUMN_LABELS = {
     "steps": "Steps", "expected_result": "Expected Result", "is_automated": "Automated",
     "automation_status": "Automation Status", "tags": "Tags", "suite_name": "Suite",
     "description": "Description", "test_data": "Test Data", "status": "Status",
+    "steps_json": "Steps JSON", "parameters_json": "Parameters JSON",
 }
 _TYPE_RE = re.compile(r"^[a-z0-9 _-]{1,50}$")
 _YES = {"yes", "true", "1", "y"}
@@ -252,6 +255,62 @@ def parse_steps(text: str) -> list[dict]:
     parts = _STEP_SPLIT.split(text) if _STEP_HEAD.match(text) else text.splitlines()
     actions = [_STEP_HEAD.sub("", part, count=1).strip() for part in parts]
     return [{"step_number": n, "action": a, "expected_result": ""} for n, a in enumerate((a for a in actions if a), 1)]
+
+
+def _json_objects(text: str) -> Optional[list[dict]]:
+    """A JSON list of objects, or ``None`` when the cell is anything else."""
+    try:
+        value = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        return None
+    return value
+
+
+def parse_steps_json(text: str) -> Optional[list[dict]]:
+    """``Steps JSON`` -> steps renumbered 1..n, each expected result kept; ``None`` = not readable.
+
+    Every item needs a text ``action``; ``expected_result`` is text or absent.
+    A blank action is refused (never dropped): a lossless column that silently
+    lost a step would not be lossless.
+    """
+    items = _json_objects(text)
+    if items is None:
+        return None
+    steps: list[dict] = []
+    for item in items:
+        action = item.get("action")
+        expected = item.get("expected_result")
+        if not isinstance(action, str) or not action.strip():
+            return None
+        if expected is not None and not isinstance(expected, str):
+            return None
+        steps.append({"step_number": len(steps) + 1, "action": action.strip(), "expected_result": expected or ""})
+    return steps
+
+
+def parse_parameters_json(text: str) -> Optional[list[dict]]:
+    """``Parameters JSON`` -> parameter rows (name, value, mode, masked); ``None`` = not readable.
+
+    An export writes a masked row with ``value: null``; it is imported as that:
+    a masked parameter with no value, for its owner to fill in.
+    """
+    items = _json_objects(text)
+    if items is None:
+        return None
+    rows: list[dict] = []
+    for item in items:
+        name, value, mode = item.get("name"), item.get("value"), item.get("mode")
+        masked = item.get("masked", False)
+        if not isinstance(name, str) or not name.strip():
+            return None
+        if (value is not None and not isinstance(value, str)) or (mode is not None and not isinstance(mode, str)):
+            return None
+        if not isinstance(masked, bool):
+            return None
+        rows.append({"name": name.strip(), "value": value, "mode": mode, "masked": masked})
+    return rows
 
 
 def check_row(row: int, raw: dict[str, str]) -> RowCheck:
@@ -300,8 +359,24 @@ def check_row(row: int, raw: dict[str, str]) -> RowCheck:
     if len(tags) > 20 or any(len(t) > 100 for t in tags):
         check.reasons.append(v.IMPORT_ROW_TAGS)
     check.fields["tags"] = tags or None
-    steps = parse_steps(cells.get("steps", ""))
+    # TM-1 I2: ``Steps JSON`` (a v2 export's lossless column) wins over ``Steps``,
+    # which carries the actions alone.
+    steps_json = cells.get("steps_json", "").strip()
+    if steps_json:
+        steps = parse_steps_json(steps_json)
+        if steps is None:
+            check.reasons.append(v.IMPORT_ROW_STEPS_JSON)
+            steps = []
+    else:
+        steps = parse_steps(cells.get("steps", ""))
     check.fields["steps"] = steps or None
+    parameters_json = cells.get("parameters_json", "").strip()
+    if parameters_json:
+        parameters = parse_parameters_json(parameters_json)
+        if parameters is None:
+            check.reasons.append(v.IMPORT_ROW_PARAMETERS_JSON)
+        else:
+            check.fields["parameters"] = parameters or None
     for key in ("feature_area", "objective", "preconditions", "expected_result", "suite_name", "description",
                 "test_data"):
         text = cells.get(key, "")

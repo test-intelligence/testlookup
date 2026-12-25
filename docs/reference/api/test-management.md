@@ -1285,6 +1285,243 @@ Response(content=buf.getvalue(), media_type='application/vnd.openxmlformats-offi
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## GET `/api/v1/test-management/cases/export/v2`
+
+Export Test Cases V2
+
+Export test cases without losing step detail: ``format`` is ``xlsx-v2``, ``csv`` or ``json``.
+
+The same rows and filters as ``/cases/export/excel``. Columns 1-21 are that
+workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
+result) and ``Parameters JSON`` (a masked value is never written) follow.
+The import reads all three back.
+
+Source: [backend/app/routers/test_management_exports.py:246](../../../backend/app/routers/test_management_exports.py#L246).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+format: str=Query('xlsx-v2'), project_id: Optional[uuid.UUID]=None, status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=EXPORT_V2_FORMAT_INVALID)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_test_cases_v2_api_v1_test_management_cases_export_v2_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+        "default": "xlsx-v2",
+        "title": "Format",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Status"
+      }
+    },
+    {
+      "in": "query",
+      "name": "test_type",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Test Type"
+      }
+    },
+    {
+      "in": "query",
+      "name": "priority",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Priority"
+      }
+    },
+    {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Search"
+      }
+    },
+    {
+      "in": "query",
+      "name": "owner",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Owner"
+      }
+    },
+    {
+      "in": "query",
+      "name": "automation",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Automation"
+      }
+    },
+    {
+      "in": "query",
+      "name": "requirement",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Requirement"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+Response(content=b'', media_type='application/octet-stream')
+Response(content=export_service.render(fmt, records, project_id=project_id), media_type=export_service.MEDIA_TYPES[fmt], headers={'Content-Disposition': f'attachment; filename={export_service.FILE_NAMES[fmt]}'})
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
 ## POST `/api/v1/test-management/cases/import`
 
 Import Test Cases
@@ -3579,7 +3816,7 @@ Export Test Plan Pdf
 
 Export a test plan to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:423](../../../backend/app/routers/test_management_exports.py#L423).
+Source: [backend/app/routers/test_management_exports.py:488](../../../backend/app/routers/test_management_exports.py#L488).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3672,7 +3909,7 @@ Export Test Plan Word
 
 Export a test plan to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:328](../../../backend/app/routers/test_management_exports.py#L328).
+Source: [backend/app/routers/test_management_exports.py:393](../../../backend/app/routers/test_management_exports.py#L393).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4558,7 +4795,7 @@ Export Test Strategy Pdf
 
 Export a test strategy to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:654](../../../backend/app/routers/test_management_exports.py#L654).
+Source: [backend/app/routers/test_management_exports.py:719](../../../backend/app/routers/test_management_exports.py#L719).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4651,7 +4888,7 @@ Export Test Strategy Word
 
 Export a test strategy to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:542](../../../backend/app/routers/test_management_exports.py#L542).
+Source: [backend/app/routers/test_management_exports.py:607](../../../backend/app/routers/test_management_exports.py#L607).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5325,7 +5562,7 @@ summary of the analytics envelope (ids and counts, no names, <= 2 KB;
 ``analytics_meta.header_summary``) travels in the ``X-Analytics-Meta``
 header (VIZ-204).
 
-Source: [backend/app/routers/test_management_exports.py:780](../../../backend/app/routers/test_management_exports.py#L780).
+Source: [backend/app/routers/test_management_exports.py:845](../../../backend/app/routers/test_management_exports.py#L845).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5468,7 +5705,7 @@ Suite-match semantics: per-row ``tc.suite_name`` OR run-level
 the Java class as the per-row name but ``testlookup.suite`` at the
 run level still surfaces the case under the run-level suite.
 
-Source: [backend/app/routers/test_management_exports.py:1285](../../../backend/app/routers/test_management_exports.py#L1285).
+Source: [backend/app/routers/test_management_exports.py:1350](../../../backend/app/routers/test_management_exports.py#L1350).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5613,7 +5850,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1544](../../../backend/app/routers/test_management_exports.py#L1544).
+Source: [backend/app/routers/test_management_exports.py:1609](../../../backend/app/routers/test_management_exports.py#L1609).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5747,7 +5984,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1595](../../../backend/app/routers/test_management_exports.py#L1595).
+Source: [backend/app/routers/test_management_exports.py:1660](../../../backend/app/routers/test_management_exports.py#L1660).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5852,7 +6089,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1490](../../../backend/app/routers/test_management_exports.py#L1490).
+Source: [backend/app/routers/test_management_exports.py:1555](../../../backend/app/routers/test_management_exports.py#L1555).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5978,7 +6215,7 @@ Per-day trend points for one suite over the time window.
 suite is the path segment; a ``suite_name`` query parameter cannot widen
 or narrow it and is reported in ``meta.ignored_filters``.
 
-Source: [backend/app/routers/test_management_exports.py:1192](../../../backend/app/routers/test_management_exports.py#L1192).
+Source: [backend/app/routers/test_management_exports.py:1257](../../../backend/app/routers/test_management_exports.py#L1257).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
