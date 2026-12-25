@@ -40,7 +40,7 @@ def _bash() -> str:
     for candidate in candidates:
         if candidate and Path(candidate).exists():
             return candidate
-    pytest.skip("no bash on this machine")
+    raise pytest.skip.Exception("no bash on this machine")
 
 
 def _run_with_stubs(tmp_path: Path, stubs: dict[str, str], command: str, cwd: Path, **extra: str):

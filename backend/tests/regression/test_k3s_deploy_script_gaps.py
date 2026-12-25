@@ -91,7 +91,7 @@ def _render() -> str:
             done = subprocess.run([*argv, str(OVERLAY)], capture_output=True, text=True, encoding="utf-8", timeout=120)
             assert done.returncode == 0, done.stderr
             return done.stdout
-    pytest.skip("no kustomize or kubectl on PATH")
+    raise pytest.skip.Exception("no kustomize or kubectl on PATH")
 
 
 # ── teardown and the TLS switch, through the script itself ──────────────────
