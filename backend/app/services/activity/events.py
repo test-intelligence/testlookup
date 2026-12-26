@@ -484,6 +484,13 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("baseline.created", "test_management", "test", "Baseline {entity_label} froze {count} test cases"),
     _spec("baseline.superseded", "test_management", "test", "Baseline {entity_label} was superseded by {superseded_by}"),
     _spec("baseline.deleted", "test_management", "test", "Baseline {entity_label} was deleted: {reason}"),
+    # TM-5: staged by services/test_plan_run_service.py on the request session (context: run, plan, count,
+    # result, reason). "test_plan_run", not "test_run": a test run is an automated run. An audit row of a run
+    # is not mirrored, so these are its feed rows.
+    _spec("test_plan_run.created", "test_management", "test", "{entity_label} of plan {plan} started"),
+    _spec("test_plan_run.closed", "test_management", "test", "{entity_label} of plan {plan} was closed"),
+    _spec("test_plan_run.reopened", "test_management", "test", "{entity_label} of plan {plan} was reopened: {reason}"),
+    _spec("test_plan_run.result_recorded", "test_management", "test", "{entity_label}: {result} in {run} of plan {plan}"),
     _spec("suite.sync_deleted", "test_management", "suite", "{count} tests were removed from suite {entity_label}"),
     # W28 TCM-03 / TCM-04: staged by services/test_case_editing_service.py on
     # the request session (outcome: a rolled-back request leaves no row).

@@ -27,6 +27,7 @@ from app.core.deps import get_current_active_user, require_instance_admin
 from app.db.postgres import get_db
 from app.models.postgres import FeatureFlag, Project, SuiteMembershipParityRun, User
 from app.models.schemas import (
+    DataBackfillResponse,
     SuiteParityCutover,
     SuiteParityCutoverResult,
     SuiteParityHistory,
@@ -299,6 +300,74 @@ async def trigger_test_strategy_baseline_backfill(
             status_code=503,
             detail="The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.",
         ) from exc
+
+
+@router.post(
+    "/backfill-test-plan-runs",
+    dependencies=[Depends(require_instance_admin())],
+)
+async def trigger_test_plan_run_backfill(
+    dry_run: bool = True,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Put the plan results recorded before test plan runs into runs (TM-5, TM-9 B1).
+
+    A plan with results gets one run named "Imported results", with every
+    result its audit trail holds. The plan itself reads as before. With
+    ``dry_run`` (the default) nothing is queued and nothing is written: the
+    answer says how many plans and recorded results are waiting.
+
+    Idempotent and safe to stop: a result is imported once, and the task goes
+    on where it stopped. A plan it has not reached is imported just before its
+    next result. ``GET /data-backfills`` shows the report.
+    """
+    from app.services.test_plan_run_import_service import pending_import  # noqa: PLC0415
+
+    counts = await pending_import(db)
+    if dry_run:
+        return {"queued": False, "dry_run": True, **counts}
+    try:
+        from app.worker.tasks import backfill_test_plan_runs
+        result = backfill_test_plan_runs.apply_async()
+        logger.info(
+            "admin_triggered_test_plan_run_backfill",
+            actor_user_id=str(current_user.id), task_id=result.id, **counts,
+        )
+        await _record_trigger(db, current_user, "backfill_test_plan_runs", result.id, **counts)
+        return {
+            "queued": True,
+            "dry_run": False,
+            "task_id": result.id,
+            "task_name": "backfill_test_plan_runs",
+            "actor_user_id": str(current_user.id),
+            **counts,
+        }
+    except Exception as exc:
+        logger.error(
+            "admin_test_plan_run_backfill_dispatch_failed", actor_user_id=str(current_user.id), error=str(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.",
+        ) from exc
+
+
+@router.get(
+    "/data-backfills",
+    response_model=list[DataBackfillResponse],
+    dependencies=[Depends(require_instance_admin())],
+)
+async def list_data_backfills(
+    name: Optional[str] = Query(None, max_length=80),
+    limit: int = Query(20, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    """Backfills and parity checks with their reports, newest first. ``name`` narrows to one:
+    ``test_plan_runs`` or ``test_plan_run_parity``."""
+    from app.services.data_backfill_service import recent  # noqa: PLC0415
+
+    return await recent(db, name, limit=limit)
 
 
 @router.post(

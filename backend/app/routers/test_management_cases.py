@@ -496,9 +496,11 @@ async def get_test_case_history(
     # W28 TCM-04 / TCM-05: newest first, at most 100 versions, each with who
     # saved it (name), its source, its owner, masked parameters and the plan
     # executions recorded against it (services/test_case_editing_service.py).
+    # TM-5: with test plan runs on, those come from the runs.
     from app.services.test_case_editing_service import case_history  # noqa: PLC0415
+    from app.services.test_plan_run_service import runs_enabled  # noqa: PLC0415
 
-    return await case_history(db, _case)
+    return await case_history(db, _case, runs=await runs_enabled(db, project_id=_case.project_id, user=current_user))
 
 
 @router.get("/cases/{case_id}/diff", response_model=TestCaseVersionDiffResponse)

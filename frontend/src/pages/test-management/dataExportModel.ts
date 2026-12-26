@@ -72,9 +72,11 @@ export function casesHistoryExportOptions(projectId: string | null, params?: Rec
 export const PLAN_RESULTS_LABEL = 'Results'
 export const PLAN_RESULTS_MENU_LABEL = 'Export plan results'
 export const PLAN_RESULTS_NOTE = 'One row per case in the plan: the version run, the result, the tester, the date, the notes and the duration.'
+/** With test plan runs on (TM-5), a test case has a row per result of every run. */
+export const PLAN_RUN_RESULTS_NOTE = 'One row per result of every run, and one per test case that has not run in it: the run, the version run, the result, the tester, the date, the notes and the duration.'
 export const PLAN_RESULTS_FAILED = 'The results export failed. Try again.'
 
-/** A plan's results as data, one row per item. */
+/** A plan's results as data. */
 export function planResultsExportOptions(planId: string): DataExportOption[] {
   return options(['xlsx', 'csv'], 'test-plan-results', (format) => testManagementService.exportPlanResultsUrl(planId, format as 'xlsx' | 'csv'))
 }
