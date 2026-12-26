@@ -436,6 +436,79 @@ class Project(Base):
     )
 
 
+class ChangeRequestSettings(Base):
+    """Absent and newly created rows both opt out of pull request drafting."""
+    __tablename__ = "change_request_settings"
+    __table_args__ = (
+        CheckConstraint("max_cases BETWEEN 1 AND 8", name="ck_change_request_max_cases"),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    sponsor_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    max_cases: Mapped[int] = mapped_column(Integer, server_default="8")
+    comment_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    excluded_paths: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))
+    excluded_bots: Mapped[list[str]] = mapped_column(
+        JSONB, server_default=text("""'["dependabot[bot]", "renovate[bot]"]'"""),
+    )
+
+
+class ChangeRequest(Base):
+    """One project’s view of a pull or merge request."""
+    __tablename__ = "change_requests"
+    __table_args__ = (
+        UniqueConstraint("project_id", "provider", "repository", "number", name="uq_change_request_identity"),
+        CheckConstraint("number > 0", name="ck_change_request_number"),
+        CheckConstraint("state IN ('open', 'draft', 'closed', 'merged')", name="ck_change_request_state"),
+        Index("ix_change_requests_closed", "closed_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    provider: Mapped[str] = mapped_column(String(24))
+    repository: Mapped[str] = mapped_column(String(512))
+    number: Mapped[int] = mapped_column(BigInteger)
+    title: Mapped[str] = mapped_column(String(512))
+    author_login: Mapped[Optional[str]] = mapped_column(String(255))
+    login_erased: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    url: Mapped[str] = mapped_column(String(2048))
+    state: Mapped[str] = mapped_column(String(16))
+    base_branch: Mapped[str] = mapped_column(String(255))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class ChangeSnapshot(Base):
+    """File metadata for one head. Patches and file bodies stay in memory."""
+    __tablename__ = "change_snapshots"
+    __table_args__ = (
+        UniqueConstraint("change_request_id", "head_sha", name="uq_change_snapshot_head"),
+        CheckConstraint("revision > 0 AND attempt > 0", name="ck_change_snapshot_counters"),
+        CheckConstraint(
+            "state IN ('received', 'fetching', 'ready', 'generating', 'drafted', "
+            "'no_tests', 'skipped', 'failed', 'superseded')", name="ck_change_snapshot_state",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    change_request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"))
+    head_sha: Mapped[str] = mapped_column(String(64))
+    base_sha: Mapped[str] = mapped_column(String(64))
+    is_fork: Mapped[bool] = mapped_column(Boolean)
+    state: Mapped[str] = mapped_column(String(16), server_default="received")
+    reason: Mapped[Optional[str]] = mapped_column(String(160))
+    files: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
+    omitted_files: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
+    context_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    attempt: Mapped[int] = mapped_column(Integer, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class TestRun(Base):
     """Represents a single CI/CD pipeline execution (Jenkins build)."""
     __tablename__ = "test_runs"

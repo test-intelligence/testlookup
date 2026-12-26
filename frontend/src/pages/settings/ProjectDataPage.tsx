@@ -94,6 +94,7 @@ const MODE_SPECS: ModeSpec[] = [
       'Everything in “Delete test runs”',
       'test_suites, canonical_test_cases',
       'suite_memberships, suite_membership_events',
+      'change_request_settings, change_requests, change_snapshots (CASCADE)',
       'releases, release_gate_policies, perf_baselines',
       'flaky_quarantine_requests',
       'managed_test_cases, test_plans, test_strategies',

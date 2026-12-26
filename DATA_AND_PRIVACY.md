@@ -114,6 +114,14 @@ environment can.
 
 ## Your controls
 
+- **Pull request snapshots** keep file names, hashes and omission reasons. Patches
+  and source files stay in memory. Project exports exclude the integration settings,
+  requests and snapshots. A full reset removes all three. The hourly sweep removes
+  requests and their snapshots 60 days after closure or merge, subject to project
+  holds. Accepted cases and their evidence have the lifetime of the case, subject
+  to erasure. Erasing a matching username or email clears the stored author login
+  and prevents refreshes from restoring it for that request.
+
 - **Export:** anyone can download everything TestLookup holds about them from
   their profile, and an administrator can export it for any person (GDPR
   Articles 15 and 20).

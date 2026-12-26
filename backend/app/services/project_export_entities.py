@@ -486,6 +486,10 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
 #: Project-scoped tables that do NOT travel → one EXCLUSION_REASONS key each. (W30: the former
 #: ``run_history`` rows are EXPORTED as history or excluded below with a specific reason — X-1 … X-19.)
 EXCLUDED: Mapping[str, str] = {
+    # Imported projects must opt in against their own repository and sponsor.
+    "change_request_settings": "access_grant",
+    "change_requests": "external_tracker",
+    "change_snapshots": "external_tracker",
     # queues a sweep would pick up — an import must never hand one a copied row (§0.10)
     "run_downstream_outbox": "ingest_machinery",            # X-1: relay / recover_waiting_run_finalizations → finalize_run
     "agent_child_dispatch_outbox": "ingest_machinery",      # X-2: child-investigation dispatch queue

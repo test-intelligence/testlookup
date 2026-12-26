@@ -482,16 +482,17 @@ def test_7_pinned_counts():
     # plan was assigned to (200 -> 202, postgres_fk 136 -> 138, reference 103 -> 105, exported 133 -> 135).
     # TM-3 V2 (deliberate): + test_strategy_versions.changed_by_id, a reference, exported: who saved or approved a
     # strategy version (202 -> 203, postgres_fk 138 -> 139, reference 105 -> 106, exported 135 -> 136).
-    assert counts == (203, 139, 28, 8, 10, 16, 1, 1), (
+    # Pull request drafting adds one sponsor reference and one erasable author login.
+    assert counts == (205, 140, 29, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (27, 117, 24, 16, 13, 6), erase
-    assert (erase["pseudonymise"], erase["reference"]) == (11, 106), erase  # E01: + 3 agent references (97 -> 100)
+            erase["no_personal_data"], erase["out_of_scope"]) == (27, 119, 24, 16, 13, 6), erase
+    assert (erase["pseudonymise"], erase["reference"]) == (12, 107), erase
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (136, 67)
+    assert (exported, len(locations) - exported) == (137, 68)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────

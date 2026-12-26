@@ -257,6 +257,8 @@ def _people() -> SimpleNamespace:
 #: The B-list rows: (location key, the values that name the subject) — ``S`` is the subject, ``B`` the bystander.
 def _b_rows(ids: SimpleNamespace, S: SimpleNamespace, B: SimpleNamespace) -> list[tuple[str, str, dict]]:
     return [
+        ("change_requests.author_login", "change_requests",
+         {"author_login": S.username, "number": 42, "state": "open", "login_erased": False}),
         ("project_insights.dismissed_by_name", "project_insights",
          {"dismissed_by_id": ids.subject, "dismissed_by_name": S.full_name}),
         ("report_share_links.created_by_name", "report_share_links",

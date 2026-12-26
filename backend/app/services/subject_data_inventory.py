@@ -163,6 +163,9 @@ _B: tuple[Location, ...] = (
              where="username → erased-<hex8>, email → <pseudonym>@erased.invalid, full_name → \"Erased user\", "
                    "avatar_color NULL, hashed_password → the marker, MFA off, login fields cleared, is_active false, "
                    "erased_at set; id / role / created_at kept"),
+    _row("change_requests", "author_login", match="value", export_as="none", category=None,
+         erase="pseudonymise", label="Pull requests matching their login",
+         where="Exact match to the former username or email ignoring case, clear and suppress on refresh"),
     _row("project_insights", "dismissed_by_name", match="value", export_as="none", category=None,
          erase="pseudonymise", label="Insights they dismissed (name shown)", where="dismissed_by_id = :uid → \"Erased user\""),
     _row("report_share_links", "created_by_name", match="value", export_as="none", category=None,
@@ -267,6 +270,7 @@ _D_WORK: tuple[Location, ...] = (
     _ref("managed_test_cases", "assignee_id", "Authored test cases assigned to them", open_item=True),
     _ref("managed_test_cases", "reviewer_id", "Authored test cases they review", open_item=True),
     _ref("managed_test_cases", "author_id", "Test cases they authored"),
+    _ref("change_request_settings", "sponsor_id", "Projects they sponsored for pull request drafting"),
     _ref("managed_test_cases", "approved_by_id", "Test cases they approved"),
     _ref("managed_test_cases", "deprecated_by_id", "Test cases they deprecated"),
     _ref("managed_test_cases", "archived_by_id", "Test cases they archived"),

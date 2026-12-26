@@ -1,0 +1,234 @@
+"""Single writer for PR snapshot state. Callers own the transaction.
+
+All writers lock the request first. A worker carries the snapshot ID and revision
+across network I/O, never a database session. Refresh locked rows even in a
+session that has seen a previous version.
+"""
+
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.postgres import ChangeRequest, ChangeSnapshot
+from app.services import commit_author_pseudonym
+from app.services.change_source import Change, FetchedChange
+from app.services.redaction_service import redact_credential_shapes, redact_text
+from app.services.retention_hold_service import project_not_held
+
+RETENTION = timedelta(days=60)
+_NEXT = {
+    "received": {"fetching", "skipped"},
+    "fetching": {"ready", "failed"},
+    "ready": {"generating"},
+    "generating": {"drafted", "no_tests", "failed"},
+}
+_RETRY = {"failed": "received", "skipped": "received", "drafted": "ready", "no_tests": "ready"}
+
+
+class StaleSnapshot(ValueError):
+    """The caller lost a race, or the row is outside the caller's project."""
+
+
+def next_state(current: str, target: str, *, manual: bool = False) -> str:
+    if manual and _RETRY.get(current) == target:
+        return target
+    if not manual and target in _NEXT.get(current, set()):
+        return target
+    raise ValueError("Invalid change snapshot transition")
+
+
+def _move(snapshot: ChangeSnapshot, target: str, reason: str | None = None) -> None:
+    snapshot.state = target
+    snapshot.reason = reason
+    snapshot.revision += 1
+
+
+def _restart(snapshot: ChangeSnapshot) -> None:
+    snapshot.attempt += 1
+    snapshot.files = []
+    snapshot.omitted_files = []
+    snapshot.context_hash = None
+    _move(snapshot, "received")
+
+
+async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeSnapshot:
+    """Serialize poll and webhook observations. Repeat delivery preserves work."""
+    identity = dict(
+        project_id=project_id,
+        provider=change.provider,
+        repository=change.repository,
+        number=change.number,
+    )
+    title = redact_text(change.title)
+    branch = redact_credential_shapes(change.base_branch)[:255]
+    login = change.author_login
+    if login and await commit_author_pseudonym.enabled_for(db, project_id):
+        login = commit_author_pseudonym.pseudonym(project_id, login)
+    await db.execute(
+        insert(ChangeRequest)
+        .values(
+            **identity,
+            head_sha=change.head_sha,
+            base_branch=branch,
+            state=change.state,
+            closed_at=change.closed_at,
+            url=change.url,
+            title=title[:512],
+            author_login=login,
+        )
+        .on_conflict_do_nothing(constraint="uq_change_request_identity")
+    )
+    request = (
+        await db.scalars(
+            select(ChangeRequest)
+            .filter_by(**identity)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    previous_state = request.state
+    branch_changed = request.base_branch != branch
+
+    async def find(head: str) -> ChangeSnapshot | None:
+        return await db.scalar(
+            select(ChangeSnapshot)
+            .filter_by(change_request_id=request.id, head_sha=head)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    if request.head_sha != change.head_sha:
+        old = await find(request.head_sha)
+        if old is not None:
+            _move(old, "superseded")
+    request.head_sha = change.head_sha
+    request.base_branch = branch
+    request.title = title[:512]
+    request.url = change.url
+    request.state = change.state
+    request.closed_at = change.closed_at
+    if not request.login_erased:
+        request.author_login = login
+
+    snapshot = await find(change.head_sha)
+    if snapshot is None:
+        snapshot = ChangeSnapshot(
+            change_request_id=request.id,
+            head_sha=change.head_sha,
+            base_sha=change.base_sha,
+            state="received",
+            revision=1,
+            attempt=1,
+            is_fork=change.is_fork,
+        )
+        db.add(snapshot)
+    elif (
+        branch_changed
+        or snapshot.base_sha != change.base_sha
+        or snapshot.is_fork != change.is_fork
+        or snapshot.state == "superseded"
+        or (previous_state != "open" and change.state == "open" and snapshot.state == "skipped")
+    ):
+        # An authoritative return to an old head reuses its unique row.
+        _restart(snapshot)
+        snapshot.base_sha = change.base_sha
+        snapshot.is_fork = change.is_fork
+    if change.state != "open" and snapshot.state not in {"drafted", "no_tests"}:
+        if snapshot.state != "skipped" or snapshot.reason != change.state:
+            _move(snapshot, "skipped", change.state)
+    await db.flush()
+    return snapshot
+
+
+async def advance(
+    db: AsyncSession,
+    project_id: UUID,
+    snapshot_id: UUID,
+    revision: int,
+    target: str,
+    *,
+    manual: bool = False,
+    reason: str | None = None,
+    fetched: FetchedChange | None = None,
+) -> ChangeSnapshot:
+    """Apply a worker result only to the exact active observation it claimed."""
+    request = await db.scalar(
+        select(ChangeRequest)
+        .join(ChangeSnapshot)
+        .where(ChangeRequest.project_id == project_id, ChangeSnapshot.id == snapshot_id)
+        .with_for_update(of=ChangeRequest)
+        .execution_options(populate_existing=True)
+    )
+    if request is None or request.state != "open":
+        raise StaleSnapshot
+    snapshot = await db.get(ChangeSnapshot, snapshot_id, with_for_update=True, populate_existing=True)
+    if (
+        snapshot is None
+        or snapshot.change_request_id != request.id
+        or snapshot.head_sha != request.head_sha
+        or snapshot.revision != revision
+    ):
+        raise StaleSnapshot
+    next_state(snapshot.state, target, manual=manual)
+    if (target == "ready" and not manual) != (fetched is not None):
+        raise ValueError("Only completion of a fetch requires file metadata")
+    if fetched is not None:
+        info = fetched.change
+        if (
+            info.repository != request.repository
+            or info.provider != request.provider
+            or info.number != request.number
+            or info.state != request.state
+            or info.head_sha != snapshot.head_sha
+            or info.base_sha != snapshot.base_sha
+            or redact_credential_shapes(info.base_branch)[:255] != request.base_branch
+            or info.is_fork != snapshot.is_fork
+        ):
+            raise StaleSnapshot
+        included: list[dict] = []
+        omitted: list[dict] = []
+        for item in fetched.files:
+            path = redact_credential_shapes(item.path)
+            metadata = {"path": path[:1024], "digest": item.digest, "omitted": item.omitted}
+            (omitted if item.omitted else included).append(metadata)
+        snapshot.files, snapshot.omitted_files = included, omitted
+    if target in {"skipped", "failed", "no_tests"}:
+        if not reason or not reason.strip():
+            raise ValueError("A reason is required")
+        reason = redact_text(reason)[:160]
+    else:
+        reason = None
+    if manual and target == "received":
+        _restart(snapshot)
+    else:
+        if manual:
+            snapshot.attempt += 1
+        _move(snapshot, target, reason)
+    await db.flush()
+    return snapshot
+
+
+async def expire_closed(db: AsyncSession, *, now: datetime, limit: int = 500) -> int:
+    """Drop closed request metadata and its snapshots, never the project's cases."""
+    # Lock parents in the same order as observations. A concurrent reopen either
+    # wins before the age check or creates a new active row after expiry.
+    expired = (
+        select(ChangeRequest.id)
+        .where(
+            ChangeRequest.closed_at <= now - RETENTION,
+            ChangeRequest.state.in_(("closed", "merged")),
+            project_not_held(ChangeRequest.project_id, now=now),
+        )
+        .order_by(ChangeRequest.closed_at, ChangeRequest.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    result = await db.execute(
+        delete(ChangeRequest)
+        .where(ChangeRequest.id.in_(expired))
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(result, "rowcount", 0) or 0)

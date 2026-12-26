@@ -289,6 +289,9 @@ def match_clause(location: Location, person: Identity) -> Optional[Any]:
         return and_(t.c.scope == TOTP_SECRET_SCOPE, t.c.key_name == str(uid))
     if key == "user_invitations.email":
         return and_(func.lower(t.c.email) == person.email.lower(), t.c.accepted_user_id.is_(None))
+    if key == "change_requests.author_login":
+        aliases = [v.lower() for v in (person.username, person.email) if v]
+        return and_(t.c.login_erased.is_(False), func.lower(t.c.author_login).in_(aliases))
     if key == "project_insights.dismissed_by_name":
         return and_(t.c.dismissed_by_id == uid, t.c.dismissed_by_name.isnot(None))
     if key == "report_share_links.created_by_name":
@@ -616,6 +619,8 @@ async def _rewrite_values(db: AsyncSession, person: Identity, pseudonym: str) ->
     order. Every match uses the OLD values held in ``person``."""
     by_key = {location.key: location for location in INVENTORY}
     counts: dict[str, int] = {}
+    counts["change_requests.author_login"] = await _update_where(
+        db, by_key["change_requests.author_login"], person, author_login=None, login_erased=True)
     counts["project_insights.dismissed_by_name"] = await _update_where(
         db, by_key["project_insights.dismissed_by_name"], person, dismissed_by_name=ERASED_DISPLAY)
     counts["report_share_links.created_by_name"] = await _update_where(

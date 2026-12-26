@@ -54,6 +54,8 @@ from app.services import retention_hold_service
 
 from app.models.postgres import (
     CanonicalTestCase,
+    ChangeRequest,
+    ChangeRequestSettings,
     FlakyQuarantineRequest,
     KnowledgeSource,
     ManagedTestCase,
@@ -105,6 +107,8 @@ logger = structlog.get_logger(__name__)
 # run pointers are SET NULL), the transaction rolled back, and nothing at
 # all was deleted, ``test_runs`` included.
 _FULL_RESET_TABLES = [
+    ("change_requests", ChangeRequest),  # snapshots cascade
+    ("change_request_settings", ChangeRequestSettings),
     ("canonical_test_cases", CanonicalTestCase),
     ("test_suites", TestSuite),
     ("suite_memberships", SuiteMembership),
@@ -273,7 +277,7 @@ async def reset_project(
         for table_name, model in _FULL_RESET_TABLES:
             n = (
                 await db.execute(
-                    select(func.count(model.id)).where(model.project_id == project_id)
+                    select(func.count()).select_from(model).where(model.project_id == project_id)
                 )
             ).scalar_one()
             counts[table_name] = int(n or 0)

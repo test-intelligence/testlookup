@@ -1,0 +1,91 @@
+"""Provider boundary. A fetch runs after releasing the settings transaction."""
+
+import re
+from typing import Annotated, Literal, Protocol
+from urllib.parse import urlsplit
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+Commit = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
+
+
+def github_repository(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", value) or value.split("/")[1] in {".", ".."}:
+        raise ValueError("Expected a GitHub owner/repository")
+    return value.lower()
+
+
+class Change(BaseModel):
+    """Authoritative host state, never a webhook's assertion about current state."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    provider: Literal["github", "gitlab", "bitbucket_dc", "bitbucket_cloud", "ci"]
+    repository: str = Field(min_length=1, max_length=512)
+    number: int = Field(gt=0, lt=2**63, strict=True)
+    head_sha: Commit
+    base_sha: Commit
+    base_branch: str = Field(min_length=1, max_length=255)
+    title: str = Field(max_length=512)
+    author_login: str | None = Field(default=None, max_length=255)
+    url: str = Field(max_length=2048)
+    is_fork: bool
+    state: Literal["open", "draft", "closed", "merged"]
+    closed_at: AwareDatetime | None = None
+
+    @field_validator("repository")
+    @classmethod
+    def canonical_repository(cls, value: str, info: ValidationInfo) -> str:
+        return github_repository(value) if info.data.get("provider") == "github" else value
+
+    @field_validator("url")
+    @classmethod
+    def public_link(cls, value: str) -> str:
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.query
+            or parsed.fragment
+            or "\\" in value
+            or not value.isprintable()
+        ):
+            raise ValueError("Expected a credential-free HTTPS link")
+        return value
+
+    @model_validator(mode="after")
+    def consistent_closure(self):
+        if (self.state in {"closed", "merged"}) != (self.closed_at is not None):
+            raise ValueError("Closed and merged requests require a closure time")
+        return self
+
+
+class ChangedFile(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    path: str = Field(min_length=1, max_length=1024)
+    digest: Commit | None = None
+    omitted: Literal["excluded", "binary", "limit", "unavailable"] | None = None
+    patch: str | None = Field(default=None, exclude=True, repr=False)
+    content: str | None = Field(default=None, exclude=True, repr=False)
+
+
+class FetchedChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    change: Change
+    description: str = Field(default="", exclude=True, repr=False)
+    files: tuple[ChangedFile, ...] = Field(default=(), max_length=3000)
+
+
+class ChangeSource(Protocol):
+    async def read(self, repository: str, number: int) -> FetchedChange:
+        """Return one consistent head and base, or fail without a partial result."""
+        ...
