@@ -263,7 +263,15 @@ def generation_price(provider: str, model: str, *, require_override: bool = Fals
             return None
     elif require_override or pattern == ".*" or m not in _GENERATION_MODELS.get(p, set()):
         return None
-    if not all(math.isfinite(rate) and rate > 0 for rate in (price.input_per_mtok, price.output_per_mtok)):
+    # Metering applies cache rates even to zero token counts. Reject invalid
+    # overrides before dispatch, while omitted rates inherit the input price.
+    rates = (
+        price.input_per_mtok,
+        price.output_per_mtok,
+        price.cached_read_rate(),
+        price.cache_write_rate(),
+    )
+    if not all(math.isfinite(rate) and rate > 0 for rate in rates):
         return None
     return price
 

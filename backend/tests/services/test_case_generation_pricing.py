@@ -109,3 +109,29 @@ def test_first_matching_rule_is_also_used_for_admission(monkeypatch):
     monkeypatch.setattr(pricing, "_overrides", lambda: rules)
     assert pricing.resolve_price("openai", "gpt-4o") is rules[0][2]
     assert pricing.generation_price("openai", "gpt-4o") is None
+
+
+@pytest.mark.parametrize("field", ["cached_input_per_mtok", "cache_write_per_mtok"])
+@pytest.mark.parametrize("rate", [0, -1, float("nan"), float("inf"), float("-inf")])
+async def test_invalid_cache_rate_stops_generation_before_dispatch(
+    monkeypatch, field, rate
+):
+    price = pricing.ModelPrice(1, 2, **{field: rate})
+    monkeypatch.setattr(pricing, "_overrides", lambda: [("openai", "^gpt-4o$", price)])
+    llm = BudgetedLLM(SimpleNamespace(), provider="openai", model="gpt-4o")
+    call = AsyncMock(return_value=SimpleNamespace(content="{}"))
+    monkeypatch.setattr(llm, "ainvoke", call)
+    monkeypatch.setattr(ai, "get_llm", AsyncMock(return_value=llm))
+    with pytest.raises(cases.AICasesNotBuilt, match="price"):
+        await ai.ai_generate_test_cases("Limit", project_id=uuid4())
+    call.assert_not_awaited()
+    assert pricing.generation_price("openai", "gpt-4o", require_override=True) is None
+
+
+@pytest.mark.parametrize(
+    "read,write", [(None, None), (0.01, None), (None, 1.2), (0.01, 1.2)]
+)
+def test_positive_or_omitted_cache_rates_are_accepted(monkeypatch, read, write):
+    price = pricing.ModelPrice(1, 2, read, write)
+    monkeypatch.setattr(pricing, "_overrides", lambda: [("openai", "^gpt-4o$", price)])
+    assert pricing.generation_price("openai", "gpt-4o", require_override=True) is price
