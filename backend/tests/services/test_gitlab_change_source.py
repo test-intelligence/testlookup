@@ -104,6 +104,8 @@ def host(monkeypatch):
         if path.startswith(MR + "/diffs?"):
             page = int(request.url.params["page"])
             return httpx.Response(200, json=w.rows[(page - 1) * 100 : page * 100])
+        if path.startswith(PROJECT + "/repository/archive.tar.gz?"):
+            return httpx.Response(200, content=w.content)
         assert path.startswith(PROJECT + "/repository/files/")
         return httpx.Response(200, content=w.content)
 

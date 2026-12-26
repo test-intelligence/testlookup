@@ -236,3 +236,33 @@ async def test_limit_files_per_case(proposal, monkeypatch):
                 w.snapshot,
                 **(w.args | {"path": "tests/test_extra.py"}),
             )
+
+
+async def test_fork_requires_project_maintainer_and_pinned_workspace(
+    proposal, monkeypatch
+):
+    from unittest.mock import AsyncMock
+    from app.services import pytest_workspace as work, change_snapshots
+
+    w = proposal
+    attempt = work.Attempt(w.pid, w.cid, w.file_id, 1)
+    reader = AsyncMock()
+    reader.python_tree.return_value = {"lib.py": "x=1"}
+    reader.read.return_value = w.source
+    source = AsyncMock(return_value=reader)
+    monkeypatch.setattr(work, "_source", source)
+    assert w.source.change.is_fork
+    for actor in (None, w.tester, w.limited):
+        with pytest.raises(HTTPException) as err:
+            await work.prepare(w.sessions, attempt, started_by=actor)
+        assert err.value.status_code == 403
+    source.assert_not_awaited()
+    job = await work.prepare(w.sessions, attempt, started_by=w.lead)
+    assert job.target == PATH and job.content == SRC
+    reader.python_tree.assert_awaited_once_with("acme/demo", w.args["head_sha"])
+    reader.read.return_value = w.source.model_copy(
+        update={"change": w.source.change.model_copy(update={"head_sha": "f" * 40})}
+    )
+    with pytest.raises(change_snapshots.StaleSnapshot):
+        await work.prepare(w.sessions, attempt, started_by=w.lead, base=True)
+    reader.python_tree.assert_awaited_with("acme/demo", w.args["base_sha"])

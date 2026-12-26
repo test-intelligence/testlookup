@@ -249,6 +249,26 @@ class GitLabChangeSource:
             )
         return root
 
+    async def python_tree(self, repository: str, commit: str) -> dict[str, str]:
+        from app.services.pytest_sandbox import read_archive
+
+        if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", commit):
+            raise ChangeUnavailable(_INVALID)
+        root = await self._root(repository)
+        try:
+            async with create_integration_http_client(
+                scope=IntegrationScope.GITLAB, timeout=15.0, **change_hosts.read_options()
+            ) as client:
+                client.headers["PRIVATE-TOKEN"] = self.target.pat
+                raw = await _Download(client).get(
+                    f"{root}/repository/archive.tar.gz?sha={commit}&include_lfs_blobs=false"
+                )
+            return read_archive(raw or b"", self.excluded_paths)
+        except httpx.HTTPError:
+            raise ChangeUnavailable("Unable to reach GitLab.") from None
+        except ValueError:
+            raise ChangeUnavailable(_INVALID) from None
+
     async def updates(
         self, repository: str, page: int, since: datetime | None
     ) -> tuple[list[UpdatedPull], bool]:

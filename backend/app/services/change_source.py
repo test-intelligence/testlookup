@@ -166,3 +166,12 @@ class ChangeSource(Protocol):
     async def read(self, repository: str, number: int) -> FetchedChange:
         """Return one consistent head and base, or fail without a partial result."""
         ...
+
+
+class PythonChangeSource(ChangeSource, Protocol):
+    @property
+    def excluded_paths(self) -> tuple[str, ...]: ...
+
+    async def python_tree(self, repository: str, commit: str) -> dict[str, str]:
+        """Bounded Python sources only from the configured host at an exact commit."""
+        ...

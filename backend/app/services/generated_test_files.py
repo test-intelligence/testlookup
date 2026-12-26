@@ -233,7 +233,7 @@ async def propose(
     return row
 
 
-async def _locked(
+async def locked_file(
     db: AsyncSession,
     project_id: UUID,
     case_id: UUID,
@@ -291,7 +291,7 @@ async def record_checks(
     class_name: str = "",
 ) -> None:
     """Worker only. Bind the actual discovered test identity and verdict to one revision."""
-    _, row = await _locked(db, project_id, case_id, file_id, revision, visible=False)
+    _, row = await locked_file(db, project_id, case_id, file_id, revision, visible=False)
     if row.state != "pending" or row.digest != digest:
         raise HTTPException(409, STALE)
     passed = results.passed()
@@ -398,7 +398,7 @@ async def review(
     require_reader(user)
     if not await pr_draft_decisions.can_decide(db, user, case.project_id):
         raise HTTPException(403, "Review requires QA engineer access to this project.")
-    case, row = await _locked(
+    case, row = await locked_file(
         db, case.project_id, case.id, file_id, payload.revision, visible=True
     )
     if payload.action == "edit":

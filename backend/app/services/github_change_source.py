@@ -255,6 +255,60 @@ class GitHubChangeSource:
         host = "github.com" if parts.hostname == "api.github.com" else parts.netloc
         return repo, root, host
 
+    async def python_tree(self, repository: str, commit: str) -> dict[str, str]:
+        """Use only Git objects on the configured host, never an archive redirect."""
+        from app.services.pytest_sandbox import MAX_PACKET, validate_python_path
+
+        sha_pattern = r"[a-f0-9]{40}(?:[a-f0-9]{24})?"
+        if not re.fullmatch(sha_pattern, commit):
+            raise ChangeUnavailable(_BAD_DATA)
+        _, root, _ = await self._root(repository)
+        try:
+            async with create_integration_http_client(
+                scope=IntegrationScope.GITHUB, timeout=15.0, **change_hosts.read_options()
+            ) as client:
+                client.headers["Authorization"] = f"Bearer {self.target.pat}"
+                download = _Download(client, _MAX_TRANSFER)
+                info = await download.json(f"{root}/git/commits/{commit}")
+                tree = info["tree"]["sha"]
+                if info["sha"] != commit or not re.fullmatch(sha_pattern, tree):
+                    raise ChangeUnavailable(_BAD_DATA)
+                body = await download.json(f"{root}/git/trees/{tree}?recursive=1")
+                if body["sha"] != tree or body["truncated"] is not False or len(body["tree"]) > 10000:
+                    raise ChangeUnavailable(_TOO_LARGE)
+                result: dict[str, str] = {}
+                seen = set()
+                remaining = MAX_PACKET
+                for item in body["tree"]:
+                    path = item["path"]
+                    if path.casefold() in seen:
+                        raise ChangeUnavailable(_BAD_DATA)
+                    seen.add(path.casefold())
+                    if (item["type"], item["mode"]) == ("tree", "040000"):
+                        continue
+                    if item["type"] != "blob" or item["mode"] not in {"100644", "100755"}:
+                        raise ChangeUnavailable(_BAD_DATA)
+                    if not path.endswith(".py") or excluded_path(path, self.excluded_paths) or ignored_source_path(path):
+                        continue
+                    validate_python_path(path)
+                    sha = item["sha"]
+                    if not re.fullmatch(sha_pattern, sha):
+                        raise ChangeUnavailable(_BAD_DATA)
+                    if len(result) >= 80 or item["size"] > min(remaining, _MAX_CONTENT):
+                        raise ChangeUnavailable(_TOO_LARGE)
+                    data = await download.get(f"{root}/git/blobs/{sha}", blob=True)
+                    if data is None or len(data) != item["size"]:
+                        raise ChangeUnavailable(_BAD_DATA)
+                    remaining -= len(data)
+                    result[path] = data.decode("utf-8")
+                if result:
+                    return result
+        except httpx.HTTPError:
+            raise ChangeUnavailable(_UNAVAILABLE) from None
+        except (ValueError, AttributeError, KeyError, TypeError, RecursionError):
+            pass
+        raise ChangeUnavailable(_BAD_DATA)
+
     async def updates(
         self, repository: str, page: int, since: datetime | None
     ) -> tuple[list[UpdatedPull], bool]:
