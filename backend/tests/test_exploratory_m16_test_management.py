@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from app.models import schemas
 from app.services import test_case_lifecycle_service as lifecycle
 from app.services import test_management_service as service
+from app.services import test_plan_run_service as runs
 
 
 @pytest.mark.asyncio
@@ -182,6 +183,12 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
         },
     )
 
+    # TM-5 X2: the same result goes into the plan's current run, under the audit row written here.
+    run = SimpleNamespace(id=uuid.uuid4())
+    find_run = AsyncMock(return_value=(run, True))
+    add_result = AsyncMock()
+    monkeypatch.setattr(runs, "run_for_a_plan_result", find_run)
+    monkeypatch.setattr(runs, "add_plan_result", add_result)
     audit.reset_mock()
     db.scalar.return_value = None  # no PR review restriction on this case
     db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: 3)
@@ -216,6 +223,8 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
             "executed_at": item.executed_at.isoformat(),
         },
     )
+    find_run.assert_awaited_once_with(db, plan, actor)
+    add_result.assert_awaited_once_with(db, plan, run, item, actor, audit_id=audit.return_value, enabled=True)
     assert get_plan.await_args_list == [
         call(db, plan.id, for_update=True),
         call(db, plan.id, for_update=True),
@@ -252,6 +261,8 @@ async def test_adding_plan_membership_writes_attributable_audit(monkeypatch) -> 
     version = AsyncMock()
     monkeypatch.setattr(service, "ensure_plan_baseline", baseline)
     monkeypatch.setattr(service, "record_plan_version", version)
+    show = AsyncMock()
+    monkeypatch.setattr(runs, "show_the_current_run", show)
 
     result = await service.add_test_plan_item(
         db,
@@ -266,6 +277,7 @@ async def test_adding_plan_membership_writes_attributable_audit(monkeypatch) -> 
     get_plan.assert_awaited_once_with(db, plan.id, for_update=True)
     baseline.assert_awaited_once_with(db, plan)
     version.assert_awaited_once_with(db, plan, actor, "items_added")
+    show.assert_awaited_once_with(db, plan, actor)      # TM-5 X2: a case its run already holds shows its result
     audit.assert_awaited_once_with(
         db,
         "test_plan_item",

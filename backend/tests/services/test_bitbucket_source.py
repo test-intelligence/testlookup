@@ -18,6 +18,37 @@ OLD = "b" * 40
 REPO = "shop/cart"
 
 
+@pytest.mark.parametrize(
+    "value",
+    ["SHOP/Cart", "team_A-1/Cart-api_2.0", "team/.config", "x/" + "A" * 254],
+)
+async def test_repository_normalizes_project_keys_and_workspaces(value):
+    assert base.repository(value) == value.lower()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        "shop",
+        "/cart",
+        "shop/",
+        "shop/.",
+        "shop/..",
+        "shop/cart/extra",
+        "a.b/cart",
+        "shöp/cart",
+        "shop/čart",
+        "shop/cart\n",
+        "shop/cart%2Fextra",
+        "x/" + "a" * 255,
+    ],
+)
+async def test_repository_requires_two_bounded_ascii_components(value):
+    with pytest.raises(ValueError, match="repository slug"):
+        base.repository(value)
+
+
 def details(cloud, head=HEAD):
     common = dict(id=17, title="Price total", description="Use the total", state="OPEN")
     if cloud:
