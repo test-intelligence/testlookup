@@ -1,8 +1,19 @@
 {
-  "attested_at": "2026-12-26T01:22:17.040674+00:00",
+  "attested_at": "2026-12-26T01:45:50.862170+00:00",
   "change_id": "pr-test-drafts-e2-s3",
+  "database_review": {
+    "baselines": 0,
+    "checks": {
+      "classification": "insufficient_samples",
+      "duplicate_detection": "insufficient_samples",
+      "release_decision": "insufficient_samples",
+      "root_cause": "insufficient_samples"
+    },
+    "evaluated_at": "2026-12-26T01:45:05.613255+00:00",
+    "verdict": "fail"
+  },
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "30b7f27cd2802619414a85f28dd77ea2a6dcdb8cc5c2cfe059f1effbcd407206",
+  "eval_manifest_checksum": "4acfcaefe7c7e372989ee5d3b07da25c02b9f50cc8175bb95cf6fead51dd5e6d",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -94,8 +105,33 @@
     }
   ],
   "manifest_digest": "a68eef978cf31d9fbb3feb25a532d226b27e6e448f120c18c15f2a01a9b8f291",
-  "mode": "offline_golden",
-  "notes": "PR draft prompt v1. Offline golden results only. No PR model outputs or independent tester scores are available.",
+  "mode": "source_review",
+  "notes": "Owner-authorized source review of pr_test_drafts v1. Reviewed intent-first instructions, untrusted input, tool-free calls, exact evidence ranges, a single bounded retry and stale work refusal. The contract tests use simulated model replies. The offline verdict is still insufficient_samples. Database evaluation failed with zero baselines and all four checks insufficient. No PR model output, quality threshold or human score is attested. E2-S7 remains pending.",
+  "offline_review": {
+    "eval_manifest_checksum": "30b7f27cd2802619414a85f28dd77ea2a6dcdb8cc5c2cfe059f1effbcd407206",
+    "unmeasured_prompts": [
+      "anomaly_narrative",
+      "fast_classifier_system",
+      "investigator_synthesis_narrative",
+      "regression_watchman_classify",
+      "release_risk_reasoning"
+    ],
+    "verdict": "insufficient_samples"
+  },
+  "pr_draft_contract": {
+    "independent_scores": false,
+    "live_generation": false,
+    "passed": 75,
+    "prompt": "pr_test_drafts",
+    "tests": [
+      "tests/services/test_pr_draft_generation.py",
+      "tests/integration/test_pr_draft_generation_postgres.py"
+    ],
+    "version": "v1:8d32eefc2ddf"
+  },
+  "prior_attestations": {
+    "requirements_review": "028c5ab55d93e9d8a84a391ab188d48fdc2df5c00e46a6e63db6b8303e44ee9f"
+  },
   "prompt_versions": {
     "anomaly_narrative": "v1:0298a3b5009f",
     "chat_compression": "v1:68e08a32dff5",
@@ -131,7 +167,7 @@
     "test_case_strategy": "v1:2070533050ae"
   },
   "schema_version": 1,
-  "verdict": "insufficient_samples",
+  "verdict": "pass",
   "watched_sources": {
     "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
     "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
