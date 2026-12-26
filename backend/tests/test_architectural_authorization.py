@@ -231,6 +231,12 @@ def _route_is_protected(route: APIRoute) -> bool:
         return _route_role_floor(SimpleNamespace(scope={"route": route})) is UserRole.ADMIN
 
     # Outermost project scope covers everything nested under it.
+    # A GitHub repository webhook has no user session. Only this POST accepts
+    # its project's signing secret, then checks the saved repo and host.
+    if (path == "/api/v1/webhooks/github/projects/{project_id}"
+            and route.endpoint.__module__ == "app.routers.github_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_project_webhook_signature" in n for n in dep_names)
     if "{project_id}" in path and any("require_project_access" in n for n in dep_names):
         return True
     # Run scope covers nested cluster/finding/test IDs under a run.

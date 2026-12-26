@@ -57,6 +57,7 @@ from app.routers import (
     flaky_quarantine,
     github_integration,
     change_request_settings,
+    github_deliveries,
     github_app,
     scim_groups_admin,
     secret_providers,
@@ -153,6 +154,7 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
     # credential (routers/feedback.py). Registered before PROTECTED_ROUTERS,
     # so the literal path also wins over /feedback/{analysis_id}.
     feedback.jira_webhook_router,
+    github_deliveries.router,  # GitHub signs the raw body with the project or App secret.
     webhooks.router,
     stream.router,
     observability_router,

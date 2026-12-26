@@ -3651,6 +3651,8 @@ _ROLE_FREE_WRITE_ROUTES: dict[tuple[str, str], str] = {
     ("reports.py", "revoke_share_link_endpoint"): "require_link_access: the link's creator, a project member or an admin",
     # Callbacks and machine endpoints that carry their own credential.
     ("feedback.py", "jira_resolution_webhook"): "Jira webhook, authenticated by its shared secret",
+    ("github_deliveries.py", "github_project_delivery"): "GitHub HMAC for exactly one project and repository",
+    ("github_deliveries.py", "github_app_delivery"): "GitHub App HMAC and installation, host and repository binding",
     ("github_app.py", "github_app_setup_callback"): "GitHub App setup redirect, checked by its state token",
     ("live.py", "ingest_live_event"): "live runner events, authenticated by an API key or webhook secret",
     ("observability.py", "receive_frontend_telemetry"): "browser telemetry; stores no user choice",

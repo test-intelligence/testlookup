@@ -58,6 +58,7 @@ async def for_project(
     repository: str,
     *,
     excluded_paths: tuple[str, ...] = (),
+    excluded_bots: tuple[str, ...] = (),
 ) -> GitHubChangeSource:
     """Resolve the project on a disposable session. Check runs have a separate gate."""
     _check_online()
@@ -73,7 +74,7 @@ async def for_project(
                 "repo_mismatch": "The repository does not match this project's GitHub integration.",
             }.get(result.reason or "", _NO_ACCESS)
         )
-    return GitHubChangeSource(result.target, excluded_paths=excluded_paths)
+    return GitHubChangeSource(result.target, excluded_paths=excluded_paths, excluded_bots=excluded_bots)
 
 
 @dataclass
@@ -217,6 +218,7 @@ class _Files:
 class GitHubChangeSource:
     target: github_target.GitHubTarget
     excluded_paths: tuple[str, ...] = ()
+    excluded_bots: tuple[str, ...] = ()
 
     async def read(self, repository: str, number: int) -> FetchedChange:
         _check_online()
@@ -246,7 +248,10 @@ class GitHubChangeSource:
                 download = _Download(client, _MAX_TRANSFER)
                 for _ in range(3):
                     before = await _details(download, url, repo, number, link)
-                    if before.change.state != "open":
+                    if (
+                        before.change.state != "open"
+                        or (before.change.author_login or "").lower() in self.excluded_bots
+                    ):
                         return FetchedChange(change=before.change, description=before.description)
                     files = []
                     budget = _Files(self.excluded_paths, _MAX_TOTAL, _MAX_FILES)

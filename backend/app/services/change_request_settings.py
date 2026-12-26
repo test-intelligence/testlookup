@@ -342,6 +342,8 @@ async def save(
         row = ChangeRequestSettings(project_id=project_id)
         db.add(row)
     previous = row.enabled and row.target_hash == update.target
+    if row.enabled and (not update.enabled or not previous):
+        await github_checks_service.cancel_pending_refreshes(db, project_id)
     if row.target_hash != update.target:
         row.webhook_ciphertext = None
     values = update.model_dump(exclude={"target"})

@@ -319,7 +319,17 @@ In **Settings → GitHub**, save the repository before configuring drafts. A QA 
 - For a personal access token, create a project webhook secret. Copy it immediately to the GitHub repository webhook. Rotating it invalidates the old value. For a GitHub App, the administrator manages the App signing secret.
 - **Send test event** checks a signed event locally. Check actual network delivery separately in GitHub. The local check never submits source to a model or posts a comment.
 
-This release step adds configuration. Saving preferences alone does not start a model job.
+Configure a **Pull requests** webhook in GitHub using the displayed HTTPS URL,
+JSON payloads and the corresponding secret. Enable TLS verification. The App URL
+serves every matching installation and project. A repository webhook uses its
+own project URL and secret. Deliveries are limited to 2 MiB and 120 requests per
+minute per client address. An unavailable rate limiter returns HTTP 503.
+
+Run Celery beat and a worker on the default queue. Beat checks for committed
+notifications every ten seconds. The worker reads the current PR from GitHub,
+even after a redelivery, before changing PR state. Duplicate deliveries are
+acknowledged without scheduling another read. A 202 response acknowledges intake
+and does not guarantee a matching project, a successful GitHub read or generation.
 
 ### GitLab (`/settings/gitlab`)
 

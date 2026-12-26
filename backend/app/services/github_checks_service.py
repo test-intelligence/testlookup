@@ -138,6 +138,19 @@ async def get_integration(
     return result.scalar_one_or_none()
 
 
+async def cancel_pending_refreshes(db: AsyncSession, project_id: uuid.UUID) -> None:
+    """Do not let a later opt-in revive queued work or a leased worker's write."""
+    from sqlalchemy import update
+
+    from app.models.postgres import ChangeDelivery
+
+    await db.execute(
+        update(ChangeDelivery)
+        .where(ChangeDelivery.project_id == project_id, ChangeDelivery.finished_at.is_(None))
+        .values(finished_at=datetime.now(timezone.utc), reason="PR drafting consent changed.")
+    )
+
+
 async def revoke_draft_consent(db: AsyncSession, project_id: uuid.UUID, actor: User) -> None:
     """While holding the integration lock, prevent a switch back from reviving old consent."""
     from sqlalchemy import update
@@ -155,6 +168,7 @@ async def revoke_draft_consent(db: AsyncSession, project_id: uuid.UUID, actor: U
         .returning(ChangeRequestSettings.project_id)
     )
     if revoked == project_id:
+        await cancel_pending_refreshes(db, project_id)
         await record(
             db, project_id=project_id, event_type="project.updated", actor=ActorRef.from_user(actor),
             entity_id=project_id, entity_label="Pull request drafting",

@@ -117,6 +117,10 @@ environment can.
 - **Pull request drafting** is off by default. Repository webhook secrets are
   encrypted and shown once. Changing the GitHub target or removing the integration
   clears the project secret and opt-in. GitHub App secrets are managed separately.
+- **GitHub delivery receipts** keep the project and PR number, target and delivery
+  hashes, timestamps, retry counts and a short outcome. The webhook body is discarded.
+  Receipts expire seven days after completion, subject to project holds. They stay
+  out of project exports and a full reset clears them, including queued work.
 - **Pull request snapshots** keep file names, hashes and omission reasons. Patches
   and source files stay in memory. Project exports exclude the integration settings,
   requests and snapshots. A full reset removes all three. The hourly sweep removes

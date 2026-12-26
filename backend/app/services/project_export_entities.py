@@ -488,6 +488,7 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
 EXCLUDED: Mapping[str, str] = {
     # Imported projects must opt in against their own repository and sponsor.
     "change_request_settings": "access_grant",
+    "change_deliveries": "external_tracker",
     "change_requests": "external_tracker",
     "change_snapshots": "external_tracker",
     # queues a sweep would pick up — an import must never hand one a copied row (§0.10)

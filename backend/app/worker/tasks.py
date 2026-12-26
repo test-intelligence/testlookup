@@ -10271,6 +10271,25 @@ async def _drop_folder_watcher_sweep(*, owner: str, now: datetime | None = None)
 
 
 @celery_app.task(
+    name="app.worker.tasks.refresh_github_pull_requests",
+    queue="default",
+    soft_time_limit=145,
+    time_limit=160,
+)
+def refresh_github_pull_requests() -> dict[str, int]:
+    """Consume committed GitHub refresh requests. Expired claims can be retried."""
+    from app.db.postgres import get_session_factory
+    from app.services.github_refresh import sweep
+
+    async def _run() -> dict[str, int]:
+        with _beat_span("refresh_github_pull_requests"):
+            return await sweep(get_session_factory())
+
+    counts: dict[str, int] = _run_async(_run())
+    return counts
+
+
+@celery_app.task(
     name="app.worker.tasks.watch_drop_folders",
     bind=True,
     queue="default",

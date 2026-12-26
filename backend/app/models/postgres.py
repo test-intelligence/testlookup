@@ -457,6 +457,31 @@ class ChangeRequestSettings(Base):
     webhook_ciphertext: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
 
 
+class ChangeDelivery(Base):
+    """Durable refresh request. No GitHub body, branch, author or source."""
+    __tablename__ = "change_deliveries"
+    __table_args__ = (
+        UniqueConstraint("project_id", "target_hash", "delivery_hash", name="uq_change_delivery"),
+        UniqueConstraint("project_id", "target_hash", "body_hash", name="uq_change_delivery_body"),
+        Index("ix_change_delivery_due", "next_attempt_at", postgresql_where=text("finished_at IS NULL")),
+        Index("ix_change_delivery_pr", "project_id", "number", "received_at"),
+        Index("ix_change_delivery_expiry", "finished_at"),
+        CheckConstraint("number > 0", name="ck_change_delivery_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    target_hash: Mapped[str] = mapped_column(String(64))
+    delivery_hash: Mapped[str] = mapped_column(String(64))
+    body_hash: Mapped[str] = mapped_column(String(64))
+    number: Mapped[int] = mapped_column(BigInteger)
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[Optional[str]] = mapped_column(String(160))
+
+
 class ChangeRequest(Base):
     """One project’s view of a pull or merge request."""
     __tablename__ = "change_requests"

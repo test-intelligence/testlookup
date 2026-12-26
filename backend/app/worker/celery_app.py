@@ -140,6 +140,11 @@ celery_app.conf.update(
     # recovery path for cluster investigations.
     broker_transport_options={"visibility_timeout": 3600},
     beat_schedule={
+        "github-pr-refresh": {
+            "task": "app.worker.tasks.refresh_github_pull_requests",
+            "schedule": 10.0,
+            "options": {"queue": "default", "expires": 10},
+        },
         "daily-coverage-snapshot": {
             "task": "app.worker.tasks.take_coverage_snapshot",
             "schedule": crontab(hour=0, minute=5),

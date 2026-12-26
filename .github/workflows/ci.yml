@@ -1307,6 +1307,7 @@ jobs:
           tests/integration/test_test_case_lifecycle_review_postgres.py
           tests/integration/test_change_snapshots_postgres.py
           tests/integration/test_change_request_settings_postgres.py
+          tests/integration/test_github_deliveries_postgres.py
           tests/integration/test_review_decisions_need_the_project_role_postgres.py
           tests/integration/test_test_case_editing_postgres.py
           tests/integration/test_plan_counts_follow_the_change_postgres.py

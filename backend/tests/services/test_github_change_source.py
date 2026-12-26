@@ -74,6 +74,14 @@ def route(monkeypatch):
     return setup
 
 
+async def test_excluded_bot_does_not_read_files_or_source(route):
+    calls = route(lambda _: httpx.Response(200, json=details(user={"login": "Updates[bot]"})))
+    reader = github.GitHubChangeSource(source().target, excluded_bots=("updates[bot]",))
+    result = await reader.read(REPO, 7)
+    assert len(calls) == 1
+    assert result.change.author_login == "Updates[bot]" and not result.files
+
+
 @pytest.mark.parametrize(
     ("base", "link"),
     [(BASE, "https://github.com"), ("https://git.example.org:444/api/v3", "https://git.example.org:444")],
