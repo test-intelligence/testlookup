@@ -48,6 +48,8 @@ export default defineConfig({
       // back to localhost.
       '/api': { target: process.env.VITE_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true, ws: true },
       '/webhooks': { target: process.env.VITE_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
+      // OAuth clients look for this at the site's root, beside the pages (nginx.conf.template does the same).
+      '/.well-known/oauth-authorization-server': { target: process.env.VITE_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true },
       '/ws': { target: process.env.VITE_PROXY_TARGET || 'http://localhost:8000', changeOrigin: true, ws: true },
     },
   },

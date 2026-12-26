@@ -389,7 +389,9 @@ in, the permissions it gets there, and when it stops working (default 90 days, a
 Agents are left out of the user directory, and the user and member routes refuse to change one; manage them
 here (API: `/api/v1/agent-principals`). The MCP server accepts an agent's key: as
 `TESTLOOKUP_API_KEY` on stdio, and as the client's bearer credential on the network once
-`TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. See [Connecting AI assistants](assistant-connectors.md).
+`TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. See [Connecting AI assistants](assistant-connectors.md). People can also
+connect an assistant as themselves by signing in, once you [turn that on](assistant-connectors.md#sign-in-with-oauth);
+that page also says how to end someone's connections.
 
 ### The Fixer never merges
 

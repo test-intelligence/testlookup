@@ -69,7 +69,10 @@ async def signed_in_person(current_user: User = Depends(require_role(UserRole.VI
     return current_user
 
 
-async def signed_in_administrator(current_user: User = Depends(require_role(UserRole.ADMIN))) -> User:
+_administrator = require_role(UserRole.ADMIN)
+
+
+async def signed_in_administrator(current_user: User = Depends(_administrator)) -> User:
     if credential_kind(current_user) != CREDENTIAL_KIND_JWT:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=SESSION_REQUIRED)
     return current_user
@@ -98,7 +101,7 @@ async def authorization_server_metadata() -> dict[str, Any]:
     }
 
 
-class TokenResponse(BaseModel):
+class OAuthTokenOut(BaseModel):
     access_token: str
     token_type: Literal["Bearer"] = "Bearer"
     expires_in: int
@@ -118,7 +121,7 @@ def _within_length(*values: Optional[str]) -> None:
         raise OAuthError("invalid_request", "A parameter is too long")
 
 
-@public_router.post("/api/v1/oauth/token", response_model=TokenResponse, operation_id="oauth_token")
+@public_router.post("/api/v1/oauth/token", response_model=OAuthTokenOut, operation_id="oauth_token")
 async def issue_tokens(
     grant_type: Optional[str] = Form(None),
     code: Optional[str] = Form(None),
@@ -150,7 +153,7 @@ async def issue_tokens(
         logger.info("oauth_token_refused", error=exc.error, grant_type=(grant_type or "")[:40])
         return _oauth_error(exc)
     await db.commit()
-    body = TokenResponse(
+    body = OAuthTokenOut(
         access_token=issued.access_token, expires_in=issued.expires_in, refresh_token=issued.refresh_token,
         scope=" ".join(issued.scopes),
     )
@@ -237,7 +240,7 @@ class ReviewIn(BaseModel):
         return authorization.AuthorizationRequest(**self.model_dump(include=set(ReviewIn.model_fields)))
 
 
-class DecisionIn(ReviewIn):
+class ConsentDecisionIn(ReviewIn):
     decision: Literal["approved", "refused"]
     project_id: Optional[uuid.UUID] = None
     scopes: list[str] = Field(default_factory=list, max_length=10)
@@ -272,7 +275,7 @@ class ReviewOut(BaseModel):
     redirect_to: Optional[str] = None
 
 
-class DecisionOut(BaseModel):
+class ConsentDecisionOut(BaseModel):
     redirect_to: str
 
 
@@ -345,7 +348,7 @@ _FACTOR_MESSAGES = {
 }
 
 
-async def _require_second_factor(db: AsyncSession, user: User, body: DecisionIn) -> None:
+async def _require_second_factor(db: AsyncSession, user: User, body: ConsentDecisionIn) -> None:
     """An account with MFA enters a fresh code to connect an assistant.
 
     A script running in the page holds the person's session. It does not hold
@@ -371,22 +374,22 @@ async def _require_second_factor(db: AsyncSession, user: User, body: DecisionIn)
         ) from None
 
 
-async def _require_own_project(db: AsyncSession, user: User, project_id: Optional[uuid.UUID]) -> None:
+async def _require_own_project(db: AsyncSession, user: User, project_id: Optional[uuid.UUID]) -> uuid.UUID:
     """The project must be one the page offered: the person's own, and active."""
     if project_id is not None:
         await resolve_project_scope(db, user, str(project_id))
         if project_id in {project.id for project in await connections.projects_for(db, user)}:
-            return
+            return project_id
     raise HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         detail={"code": "project_required", "message": "Choose one of your projects."},
     )
 
 
-@router.post("/authorize/decision", response_model=DecisionOut)
+@router.post("/authorize/decision", response_model=ConsentDecisionOut)
 async def decide_authorization(
-    body: DecisionIn, db: AsyncSession = Depends(get_db), current_user: User = Depends(signed_in_person),
-) -> DecisionOut:
+    body: ConsentDecisionIn, db: AsyncSession = Depends(get_db), current_user: User = Depends(signed_in_person),
+) -> ConsentDecisionOut:
     """Record the person's answer and say where to send the browser."""
     client, request = await _checked(db, body)
     try:
@@ -395,15 +398,15 @@ async def decide_authorization(
             connections.record_refusal(db, user=current_user, request=checked)
             await db.commit()
             raise OAuthError("access_denied", "The person refused the connection")
-        await _require_own_project(db, current_user, body.project_id)
+        project_id = await _require_own_project(db, current_user, body.project_id)
         await _require_second_factor(db, current_user, body)
         code = await connections.approve(
-            db, user=current_user, request=checked, project_id=body.project_id, scopes=body.scopes,
+            db, user=current_user, request=checked, project_id=project_id, scopes=body.scopes,
         )
     except OAuthError as exc:
-        return DecisionOut(redirect_to=_error_address(request, exc))
+        return ConsentDecisionOut(redirect_to=_error_address(request, exc))
     await db.commit()
-    return DecisionOut(redirect_to=authorization.answer_address(request.redirect_uri, state=request.state, code=code))
+    return ConsentDecisionOut(redirect_to=authorization.answer_address(request.redirect_uri, state=request.state, code=code))
 
 
 # ── Connections ───────────────────────────────────────────────────────────────
@@ -532,7 +535,7 @@ async def list_clients(
     return ClientsOut(clients=[_client_out(client, live.get(client.id, 0)) for client in rows])
 
 
-@router.post("/clients", response_model=ClientOut, status_code=201)
+@router.post("/clients", response_model=ClientOut, status_code=201, dependencies=[Depends(_administrator)])
 async def register_client(
     body: ClientIn, db: AsyncSession = Depends(get_db), admin: User = Depends(signed_in_administrator),
 ) -> ClientOut:
@@ -548,7 +551,7 @@ async def register_client(
     return _client_out(client)
 
 
-@router.delete("/clients/{client_pk}", status_code=204)
+@router.delete("/clients/{client_pk}", status_code=204, dependencies=[Depends(_administrator)])
 async def disable_client(
     client_pk: uuid.UUID, db: AsyncSession = Depends(get_db), admin: User = Depends(signed_in_administrator),
 ) -> None:
@@ -561,7 +564,7 @@ async def disable_client(
         await db.commit()
 
 
-@router.post("/clients/{client_pk}/enable", response_model=ClientOut)
+@router.post("/clients/{client_pk}/enable", response_model=ClientOut, dependencies=[Depends(_administrator)])
 async def enable_client(
     client_pk: uuid.UUID, db: AsyncSession = Depends(get_db), admin: User = Depends(signed_in_administrator),
 ) -> ClientOut:

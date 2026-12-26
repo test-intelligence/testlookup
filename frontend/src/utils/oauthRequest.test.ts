@@ -30,7 +30,8 @@ describe("reading an assistant's request", () => {
     ['', 'an empty address'],
     ['?client_id=a', 'no address to answer to'],
     ['?redirect_uri=https://assistant.example/callback', 'no client'],
-    [`${SEARCH}&redirect_uri=https%3A%2F%2Fevil.example%2F`, 'a parameter sent twice'],
+    [`${SEARCH}&redirect_uri=https%3A%2F%2Fevil.example%2F`, 'a second address to answer to'],
+    [`${SEARCH}&scope=ai`, 'any other parameter sent twice'],
   ])('is not a request: %s (%s)', (search) => {
     expect(readAuthorizationRequest(search)).toBeNull()
   })

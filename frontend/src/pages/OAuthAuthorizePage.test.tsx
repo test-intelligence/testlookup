@@ -75,7 +75,7 @@ describe('the page where an assistant is allowed or refused', () => {
       '(assistant.example)', 'answers.assistant.example', 'https://mcp.example.com/mcp', 'Sam Lee, sam@example.com',
       'Continue only if you started this yourself from Example Assistant',
       'leaves your network and goes to the company that runs Example Assistant',
-      'test names, error messages, stack traces, AI analysis, and the names of people',
+      'test names, error messages, stack traces, failure analysis, and the names of people',
       'ends after 90 days', 'Settings, Profile, Connected assistants',
     ]) expect(page()).toHaveTextContent(text)
     expect(page()).not.toHaveTextContent('a program on this computer')
@@ -113,7 +113,9 @@ describe('the page where an assistant is allowed or refused', () => {
   it('offers no permission the API did not list, and chooses the project when there is one', async () => {
     shows({ scopes: ['project:read'], projects: [{ id: 'p1', name: 'Checkout' }] })
     open()
-    fireEvent.click(await allow())
+    const button = await allow()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.click(button)
     await waitFor(() => expect(decide).toHaveBeenCalledWith(REQUEST, {
       decision: 'approved', project_id: 'p1', scopes: ['project:read'],
     }))

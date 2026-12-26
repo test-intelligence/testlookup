@@ -1147,7 +1147,7 @@ def _audit_row_names(nodes: list[ast.AST]) -> set[str]:
 #: instead, which is where they belong: those tables have no project column
 #: because the events genuinely have no project.
 _ACTIVITY_UNSCOPED_ROUTERS = frozenset({
-    "auth.py", "sso.py", "scim.py", "mfa.py", "users.py", "health.py",
+    "auth.py", "oauth.py", "sso.py", "scim.py", "mfa.py", "users.py", "health.py",
     "app_settings.py", "feature_flags.py", "seed.py", "debug.py",
     "identity_events.py", "audit_dashboard.py", "observability.py",
     "performance.py", "metrics.py", "sdk.py",
@@ -3618,6 +3618,13 @@ _ROLE_FREE_WRITE_ROUTES: dict[tuple[str, str], str] = {
     ("chat.py", "*"): "the caller's own chat sessions",
     ("digests.py", "*"): "the caller's own digest subscriptions",
     ("saved_views.py", "*"): "the caller's own saved views",
+    # Signing an assistant in, and what it was given.
+    ("oauth.py", "issue_tokens"): "an authorization code or a refresh token is exchanged: sign-in, no session exists",
+    ("oauth.py", "revoke_token"): "whoever holds a token may end it",
+    ("oauth.py", "introspect_token"): "reads one token for the MCP server, which proves itself with a shared key",
+    ("oauth.py", "review_authorization"): "what the consent page shows the caller about their own sign-in",
+    ("oauth.py", "decide_authorization"): "the caller's own consent; the connection never does more than they may",
+    ("oauth.py", "end_connection"): "the caller's own connection; the handler lets only an administrator end another's",
     # The caller's own things.
     ("notifications.py", "upsert_preference"): "the caller's own notification preferences",
     ("notifications.py", "update_preference"): "the caller's own notification preferences",

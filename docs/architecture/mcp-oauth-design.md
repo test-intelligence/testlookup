@@ -2,7 +2,9 @@
 
 [Documentation home](../README.md) · [Assistant connectors](assistant-connectors.md) · [MCP server](../../mcp/README.md) · [Threat model](../../THREAT_MODEL.md)
 
-**Status: proposed on 2026-12-24, not built.** Nothing on this page is in the product. It is the design the owner is asked to approve before any code is written. Once it is built, this page becomes the description of what was built, and the gaps it closes move out of [What is not built](assistant-connectors.md#what-is-not-built).
+**Status: built on 2026-12-25, off by default.** The owner approved the design as recommended, and this page now describes what the code does. The switch is `MCP_OAUTH_ENABLED` on the API and `TESTLOOKUP_MCP_OAUTH` on the MCP server. How to turn it on is in the [set-up guide](../../user-guide/assistant-connectors.md#sign-in-with-oauth).
+
+**No connection from ChatGPT or Claude has been made.** What was checked, and with what, is under [How this was checked](#how-this-was-checked).
 
 ## Summary
 
@@ -12,22 +14,22 @@
 - **It works only through the MCP server it was issued for.** The API refuses it on a direct call, and another MCP server refuses it.
 - **Checked on every request, no cache.** Revoking a connection, deactivating the account or switching the feature off stops the next request.
 - **Off by default, and closed when first switched on.** No client can register itself. The operator names which assistant vendors may connect and which redirect addresses may receive a sign-in.
-- **The two existing credentials are untouched.** With OAuth off, the MCP server behaves exactly as it does today.
+- **The two existing credentials are untouched.** With OAuth off, the MCP server behaves exactly as it did before.
 
 ## Decisions for the owner
 
-Each has a recommendation. The rest of the page assumes the recommendations.
+All eight were approved as recommended. The last column is what was turned down, and what it would have cost.
 
-| # | Decision | Recommended | Alternative, and what it costs |
+| # | Decision | Chosen | Alternative, and what it costs |
 |---|---|---|---|
-| D1 | How a client is identified | Client-ID metadata documents from hosts the operator lists, plus clients an administrator registers by hand. **No dynamic client registration** | Add dynamic registration behind its own switch. It is an unauthenticated write endpoint, it creates one client row per connection, the names clients give themselves cannot be checked, and the MCP specification deprecated it in the 2026-07-28 revision. Both vendors document the recommended route |
+| D1 | How a client is identified | Client-ID metadata documents from hosts the operator lists, plus clients an administrator registers by hand. **No dynamic client registration** | Add dynamic registration behind its own switch. It is an unauthenticated write endpoint, it creates one client row per connection, the names clients give themselves cannot be checked, and the MCP specification deprecated it in the 2026-07-28 revision. Both vendors document the chosen route |
 | D2 | How the MCP server uses the token toward the API | Forward the same opaque token together with a proof that the request comes from the MCP server (a shared secret, used as an HMAC key). The API accepts the token only with that proof | Exchange the token for a second, short-lived token for the API. Closer to the letter of the MCP specification's rule against passing tokens on, but it adds a third credential type to the API's authorization code. See [Why the token is forwarded](#why-the-token-is-forwarded) |
 | D3 | Scopes offered | `project:read` only until the operator adds `project:write` or `ai`. `project:admin` is never offered | Offer all three from the start. More tools work at once; a new connection can then write |
 | D4 | Lifetimes | Access token 30 minutes, refresh token 30 days and replaced on every use, the whole connection ends after 90 days and the person signs in again | Longer or unlimited connections. Fewer sign-ins; a forgotten connection lives longer |
 | D5 | Extra check at consent | An account that has MFA enters a fresh authenticator or recovery code to approve, as it does for an MCP write approval | The signed-in session alone. One step fewer; a script running in the page could then approve a connection silently |
 | D6 | Redirects to the person's own machine (Claude Code, Codex, MCP Inspector) | Off until the operator turns them on. Those tools can already sign in with a key | On by default. Any program on the person's machine can then start a sign-in under a familiar name |
-| D7 | Screens in the first version | The consent page, and a "Connected assistants" list where a person ends their own connections. Administrators list and end anyone's connections, and register clients, through the API | Administrator screens in the first version too. More to build and review before anything ships |
-| D8 | The issuer address | The web app's public address (`PUBLIC_BASE_URL`), with no path. The web server and the Kubernetes ingress route one new path, `/.well-known/oauth-authorization-server`, to the API | An issuer under `/api/v1/oauth`. No routing change, but clients look for the metadata at the root first and today's web server answers that with the app's HTML page |
+| D7 | Screens in the first version | The consent page, and a "Connected assistants" list where a person ends their own connections. Administrators list and end anyone's connections, and register, disable and enable clients, through the API | Administrator screens in the first version too. More to build and review before anything ships |
+| D8 | The issuer address | The web app's public address (`PUBLIC_BASE_URL`), with no path. The web server and the Kubernetes ingress route one new path, `/.well-known/oauth-authorization-server`, to the API | An issuer under `/api/v1/oauth`. No routing change, but clients look for the metadata at the root first and the web server would answer that with the app's HTML page |
 
 ## What was read
 
@@ -44,7 +46,7 @@ The vendors' requirements change. These are the pages read on **2026-12-24**; no
 
 Not read: the two Anthropic support articles on custom connectors (the addresses tried returned 404), the client-ID metadata document draft itself, and OpenAI's pages on review and submission errors. A search result quoted a support article as saying Claude's callback may move to `https://claude.com/api/mcp/auth_callback`; the page could not be opened, so that address is not treated as confirmed.
 
-Nothing here was tried against ChatGPT or Claude. See [What cannot be checked from here](#what-cannot-be-checked-from-here).
+Nothing here was tried against ChatGPT or Claude. See [How this was checked](#how-this-was-checked).
 
 ## How it fits together
 
@@ -114,11 +116,11 @@ The issuer is the web app's public address, `settings.public_base_url`, for exam
 | `POST /api/v1/oauth/revoke` (RFC 7009) | API | The client | The token being revoked |
 | `POST /api/v1/oauth/introspect` | API | The MCP server only | A token with the MCP server's proof. Not listed in the metadata |
 | `GET /api/v1/oauth/grants`, `DELETE /api/v1/oauth/grants/{id}` | API | The person (own connections); an administrator (anyone's) | A signed-in browser session only |
-| `GET`, `POST`, `DELETE /api/v1/oauth/clients` | API | An administrator | A signed-in browser session only |
+| `GET`, `POST /api/v1/oauth/clients`; `DELETE /api/v1/oauth/clients/{id}` (disable); `POST …/{id}/enable` | API | An administrator | A signed-in browser session only |
 
-With OAuth off every one of these answers 404, the way `POST /api/v1/auth/demo-login` does when demo mode is off.
+With OAuth off every one of these answers 404, the way `POST /api/v1/auth/demo-login` does when demo mode is off. They also answer 404 on a demo deployment.
 
-The metadata, token, revocation and introspection routes go on a new public router. The public-router table in the threat model gets a row for it; the existing test fails until it does.
+The metadata, token, revocation and introspection routes are on a public router, listed with the others in the [threat model](../../THREAT_MODEL.md#public-entry-points).
 
 ### How clients are identified
 
@@ -132,8 +134,11 @@ Every client is a public client: it holds no secret, and PKCE protects the excha
 - The document must be JSON, its `client_id` must equal the address exactly, it must name `redirect_uris` and a `client_name`, and it must allow the `none` authentication method and the `authorization_code` grant.
 - The checked document is stored and reused for as long as its HTTP cache headers say, between 5 minutes and 24 hours. A refresh of a token never waits on a fetch.
 - A fetch happens only when a signed-in person opens the consent page. An anonymous caller cannot make the API fetch anything.
+- Taking a host off the list stops its clients on the next request, connections that already exist included.
 
 **2. A registered client.** An administrator creates it with a name and its redirect addresses and gets back a client ID to type into the assistant ("Your own OAuth client" in Claude, static credentials in ChatGPT). This is the route when the API cannot reach the vendor's host, and for a client that publishes no metadata document.
+
+An administrator can disable a client of either kind. That ends its connections, and fetching its document again does not bring it back. Enabling it lets people connect again; the ended connections stay ended.
 
 Dynamic client registration is left out. The reasons are in decision D1.
 
@@ -153,7 +158,7 @@ The values to put on the list, as read on 2026-12-24:
 | Claude Code | `claude.ai` | A loopback address; see below |
 | Codex, MCP Inspector | Not checked | Expected to be a loopback address too; their client documents were not read |
 
-The set-up guide will tell the operator to copy the address from the vendor's own connection screen when it differs from this table, since these are the vendor's to change.
+These are the vendor's to change. When the vendor's own connection screen shows another address, use that one.
 
 **Loopback redirects** (`http://localhost/…`, `http://127.0.0.1/…`, `http://[::1]/…`) are accepted only with `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=true`. The port is ignored when comparing, as RFC 8252 says, because these tools listen on a random port; the path must match. The consent page shows a warning for them: any program on the machine could have started the sign-in.
 
@@ -171,7 +176,7 @@ The authorization endpoint is a page of the web app, not an API route. The web a
 
 The checks, in order. A failure in the first group is shown on the page and nothing is sent anywhere, because the redirect address is not yet trusted:
 
-- OAuth is on, and the caller is a signed-in browser session. An API key, an OAuth token, a demo session, an AI agent identity and a session that must first change its password are all refused.
+- OAuth is on, and the caller is a signed-in browser session. An API key, an OAuth token, a demo session, an AI agent identity and a session that must first change its password are all refused. Any role may connect an assistant, a viewer included, because the connection never does more than the person may.
 - The client is known: a registered client that is active, or a metadata document from a listed host that passes its checks.
 - `redirect_uri` is present and passes both conditions above.
 
@@ -192,11 +197,11 @@ A failure in the second group is returned to the redirect address as an OAuth er
 | The account that is signed in | So a person on a shared machine sees whose data this is |
 | A project picker with the person's projects; exactly one is chosen | One connection, one project |
 | The permissions: "Read this project's data" always; "Triage and write below the QA-lead role" and "Ask questions and start AI runs" only if the operator allows them and the client asked, and not ticked until the person ticks them | The person can grant less than was asked |
-| What leaves the network: test names, error messages, stack traces, AI analysis, and people's names where a tool returns an owner, all sent to the assistant's provider | The same statement as [Data that leaves your network](assistant-connectors.md#data-that-leaves-your-network) |
+| What leaves the network: test names, error messages, stack traces, failure analysis, and people's names where a tool returns an owner, all sent to the assistant's provider | The same statement as [Data that leaves your network](assistant-connectors.md#data-that-leaves-your-network) |
 | How long it lasts and where to end it (Settings, Profile, Connected assistants) | So the person knows it is not permanent and not hidden |
 | "Continue only if you started this yourself from *client name*" | A link sent by someone else can start a sign-in that ends in their assistant |
 | A warning, for a loopback redirect | See above |
-| A field for a fresh authenticator or recovery code, when the account has MFA | Decision D5 |
+| A field for a fresh authenticator or recovery code, when the account has MFA | Decision D5. Wrong codes count towards the account's lock-out, as they do at sign-in |
 
 Approving stores an authorization code and returns the redirect. The code is random, is stored as a hash, lasts 60 seconds, works once, and is tied to the client, the redirect address, the PKCE challenge, the MCP server, the person, the project and the permissions.
 
@@ -210,15 +215,15 @@ Approving stores an authorization code and returns the redirect. The code is ran
 
 The answer is `{"access_token", "token_type": "Bearer", "expires_in", "refresh_token", "scope"}`. Errors use the RFC 6749 names (`invalid_grant`, `invalid_client`, `invalid_request`, `unsupported_grant_type`) and `invalid_target` from RFC 8707.
 
-The endpoint is rate-limited per address and per client with the limiter the sign-in routes use.
+The endpoint is rate-limited per address (300 requests a minute) with the limiter the sign-in routes use. It is not limited per client: every user of ChatGPT is one client, and one of them could then lock out the rest. A hosted assistant's servers share a few addresses, which is why the limit is higher than at sign-in.
 
 ## The MCP server as a protected resource
 
-The pinned MCP SDK (2.4.0) already contains this side. The work is configuration in `build_auth_settings` and a third branch in the token verifier ([token_verifier.py](../../mcp/token_verifier.py)).
+The pinned MCP SDK (2.4.0) contains most of this side. TestLookup adds its configuration in `build_auth_settings` and a third branch in the token verifier ([token_verifier.py](../../mcp/token_verifier.py)).
 
 ### Metadata and the challenge
 
-With `TESTLOOKUP_MCP_OAUTH=true` the server needs its own public address, `TESTLOOKUP_MCP_RESOURCE_URL` (for example `https://mcp.example.com/mcp`), and the issuer, `TESTLOOKUP_MCP_OAUTH_ISSUER`.
+With `TESTLOOKUP_MCP_OAUTH=true` the server needs its own public address, `TESTLOOKUP_MCP_RESOURCE_URL` (for example `https://mcp.example.com/mcp`), the issuer, `TESTLOOKUP_MCP_OAUTH_ISSUER`, and the shared secret, `TESTLOOKUP_MCP_RESOURCE_SECRET`.
 
 `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728) answers:
 
@@ -231,7 +236,7 @@ With `TESTLOOKUP_MCP_OAUTH=true` the server needs its own public address, `TESTL
 }
 ```
 
-The same document is served at `/.well-known/oauth-protected-resource`, because ChatGPT's documentation names the root address and Claude tries both.
+The same document is served at `/.well-known/oauth-protected-resource` when the server runs with `--transport http`, as the container image does, because ChatGPT's documentation names the root address and Claude tries both.
 
 A request with no token, or with one that is refused, gets:
 
@@ -242,7 +247,7 @@ WWW-Authenticate: Bearer resource_metadata="https://mcp.example.com/.well-known/
 
 A refused token adds `error="invalid_token"`. `scopes_supported` here is the whole vocabulary the MCP server understands; which of them a connection can actually get is the authorization server's decision. `offline_access` is not listed, as the 2026-07-28 revision asks; a refresh token is issued with every connection.
 
-There is no step-up in the first version. A tool that needs a permission the connection lacks returns the API's refusal as a tool error that names the missing scope. To widen a connection the person ends it and connects again.
+There is no step-up. A tool that needs a permission the connection lacks returns the API's refusal as a tool error that names the missing scope. To widen a connection the person ends it and connects again.
 
 ### A token for the MCP server is not accepted elsewhere
 
@@ -289,13 +294,14 @@ When the API accepts an OAuth token it binds the request exactly as it binds an 
 | Credential kind `api_key` | The same kind, so every rule written for "not an interactive session" already applies: it cannot decide an MCP write approval, approve a consent, or use the routes reserved for a signed-in person |
 | The audit stamp: kind `api_key` and the key's id | Kind `oauth_grant` and the connection's id, so the audit log can answer "everything this connection did" |
 
-What follows without new code:
+What follows from that:
 
 - **No wider than the person.** The person's role and project membership are read on every request. Remove them from the project and the connection stops.
 - **No wider than the scopes.** A read-only connection cannot write. Writes at QA-lead level and above, and every route reserved for an instance role at that level, need `project:admin`, which a connection never has. So an administrator's connection reads what the administrator may read in that one project and writes only below the QA-lead level.
 - **One project.** A request that names another project is refused by `_enforce_api_key_project_binding`.
+- **No wider than the operator allows now.** Taking a scope off `MCP_OAUTH_SCOPES` takes it from existing connections on the next request.
 
-One refusal is added on purpose: a request made with an OAuth token cannot create, list or revoke API keys, and cannot reach the OAuth consent and connection routes. Otherwise a connection could turn itself into a key that outlives it. No MCP tool calls those routes; the refusal is there in case one ever does.
+One refusal is added on purpose: a request made with an OAuth token cannot create, list or revoke API keys, and cannot reach the OAuth consent and connection routes. Otherwise a connection could turn itself into a key that outlives it. No MCP tool calls those routes; the refusal is there in case one ever does. With `IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION` on, the routes that setting reserves for a person refuse an OAuth token as they refuse a key.
 
 ### Format and storage
 
@@ -321,25 +327,25 @@ All of these take effect on the next request:
 | Who | How | Effect |
 |---|---|---|
 | The person | Settings, Profile, Connected assistants, "Disconnect"; `DELETE /api/v1/oauth/grants/{id}` | That connection |
-| An administrator | `DELETE /api/v1/oauth/grants/{id}`; the existing "end every session" action for an account | That connection; every connection of the account |
+| An administrator | `DELETE /api/v1/oauth/grants/{id}`; the "end every session" action for an account; disabling a client | That connection; every connection of the account; every connection of the client |
 | The client | `POST /api/v1/oauth/revoke` with either token | The whole connection |
-| The system | A refresh token or code presented twice; a password change or reset; the account deactivated; the client disabled | The connection or connections concerned |
+| The system | A refresh token or code presented twice; a password change or reset; the account deactivated or erased; the person removed from the project; signing out everywhere with the API keys included | The connection or connections concerned |
 | The operator | `MCP_OAUTH_ENABLED=false` | Every OAuth token is refused and every OAuth route answers 404 |
 
-A person removed from a project keeps the row until it expires, but it is refused on every request and at the next refresh.
+Signing out of one browser, or signing out everywhere without the keys, leaves connections alone: like an API key, a connection is not a browser session. Membership is also read on every request, so a person who lost it in a way that told nothing else is refused all the same.
 
 ### What the audit log records
 
-In the identity audit table, with the person, the client, the project, the scopes, the MCP server, the redirect host, the address and the browser:
+In the identity audit table, with the person, the client, the project, the scopes, the MCP server and the address the request came from. The browser that approved is kept on the connection itself.
 
 - a connection approved, and a connection refused by the person;
 - a connection revoked, with who or what revoked it and why;
 - a refresh token or a code presented twice;
-- a client registered, changed or disabled by an administrator.
+- a client registered, disabled or enabled by an administrator.
 
 Every audit row written while serving a request made with an OAuth token carries the connection's id, through the stamping that already records which API key made a request ([credential_context.py](../../backend/app/core/credential_context.py)).
 
-Not written as audit rows: each token issued or refreshed (the connection row keeps the last time and a count), and each refused token (counted in `auth_failures_total` by reason and logged without the token). A stranger can cause unlimited refusals, and the audit table should not be theirs to fill.
+Not written as audit rows: each token issued or refreshed (the connection keeps the time it was last used), and each refused token (counted in `auth_failures_total` by reason and logged without the token). A stranger can cause unlimited refusals, and the audit table should not be theirs to fill.
 
 ## Coexistence and settings
 
@@ -349,7 +355,7 @@ Not written as audit rows: each token issued or refreshed (the connection row ke
 | API key `qai_…` | Its prefix | `X-API-Key` | `TESTLOOKUP_MCP_API_KEY_AUTH`, off by default |
 | OAuth token `tlat_…` | Its prefix | `Authorization: Bearer` with the proof headers | `TESTLOOKUP_MCP_OAUTH`, off by default |
 
-With `TESTLOOKUP_MCP_OAUTH` off, a `tlat_` value is treated as an access token and refused, no protected-resource metadata is served, and the 401 is byte for byte today's. A test pins that.
+With `TESTLOOKUP_MCP_OAUTH` off, a `tlat_` value is treated as an access token and refused, no protected-resource metadata is served, and the 401 is the one the server gave before this existed. A test pins that.
 
 With it on, the other two credentials keep working on the same endpoint: a Claude connector that sends a key in a header, a Codex entry with a bearer token and a ChatGPT connection over OAuth can use one server. The SDK's resource check then applies to every credential, so the verifier reports the server's own address for the two first-party credentials, which are valid at this server by definition.
 
@@ -361,7 +367,8 @@ The stdio transport is unchanged. OAuth is a network sign-in.
 |---|---|---|---|
 | API | `MCP_OAUTH_ENABLED` | `false` | The feature. Off: every route 404, every token refused |
 | API | `MCP_OAUTH_RESOURCES` | empty | The MCP server addresses tokens may be issued for |
-| API | `MCP_OAUTH_RESOURCE_SECRET` | empty | The proof secret shared with the MCP server |
+| API | `MCP_OAUTH_RESOURCE_SECRET` | empty | The proof secret shared with the MCP server; at least 32 characters, and not the value of another secret |
+| API | `MCP_OAUTH_RESOURCE_SECRET_PREVIOUS` | empty | The proof secret before a rotation; accepted while it is set |
 | API | `MCP_OAUTH_CLIENT_ID_HOSTS` | empty | Hosts whose client metadata documents are accepted |
 | API | `MCP_OAUTH_REDIRECT_URIS` | empty | Redirect addresses that may receive a sign-in |
 | API | `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS` | `false` | Accept redirects to the person's own machine |
@@ -372,26 +379,15 @@ The stdio transport is unchanged. OAuth is a network sign-in.
 | MCP server | `TESTLOOKUP_MCP_OAUTH_ISSUER` | empty | The issuer, exactly as the API states it |
 | MCP server | `TESTLOOKUP_MCP_RESOURCE_SECRET` | empty | The same proof secret |
 
-Turned on with a setting missing, a secret too short, or an address that is neither `https` nor loopback, the API or the MCP server refuses to start and names the setting. A half-configured sign-in should not run.
+Turned on with a setting missing, a secret too short, or an address that is neither `https` nor loopback, the API or the MCP server refuses to start and names the setting. A half-configured sign-in should not run. The API also refuses the combination with `DEMO_MODE`.
 
-**What the operator must publish.** Today a hosted connector needs only the MCP server on the internet. With OAuth the assistant's servers also call the issuer's metadata, token and revocation routes, and the person's browser opens the consent page. So the web address must be reachable from the vendor for those three paths, and by the person for the page.
+Docker Compose fills the four MCP server settings from the API's (`MCP_OAUTH_ENABLED`, `PUBLIC_BASE_URL`, `MCP_OAUTH_RESOURCES`, `MCP_OAUTH_RESOURCE_SECRET`), so they are written once. The Kubernetes manifests route the metadata path and leave the switches to the operator.
+
+**What the operator must publish.** A hosted connector that sends a key needs only the MCP server on the internet. With OAuth the assistant's servers also call the issuer's metadata, token and revocation routes, and the person's browser opens the consent page. So the web address must be reachable from the vendor for those three paths, and by the person for the page.
 
 ## Threats and controls
 
-This section is the proposed addition to [THREAT_MODEL.md](../../THREAT_MODEL.md). It goes into that file with the implementation, not before: the threat model describes what the product does.
-
-**Rows to add to existing tables**
-
-| Table | Row |
-|---|---|
-| Trust boundaries | **An assistant's OAuth client to Backend.** Authorization codes, refresh tokens. Public clients with PKCE (S256); clients identified by a metadata document from an operator-listed host or registered by an administrator; redirect addresses on an operator list; tokens bound to one user, one project, a scope set and one MCP server; off unless `MCP_OAUTH_ENABLED` |
-| Trust boundaries, the MCP row | Add: an OAuth token is forwarded with a proof keyed by a secret the MCP server shares with the API, and the API accepts the token only with it |
-| Public entry points | **`routers/oauth.py`.** Authorization-server metadata; the token and revocation endpoints (an authorization code with its PKCE verifier, a refresh token, or the token being revoked; rate-limited); introspection (a token with the MCP server's proof). All answer 404 unless `MCP_OAUTH_ENABLED` |
-| Authentication and authorization | **OAuth connections.** Per user, per project, scoped, at most 90 days. Hashes only in Postgres. Checked against the database on every request |
-| Offline mode | **Client metadata documents.** Fetched only from hosts the operator lists in `MCP_OAUTH_CLIENT_ID_HOSTS`, also in offline mode: listing a host is the written exception. With the list empty nothing is fetched. What a connected assistant reads goes to its provider, as limitation 3 already says |
-| Known limitations, item 3 | Add: with OAuth on, the issuer's metadata, token and revocation routes are reachable from the internet as well |
-
-**Threats specific to this change**
+The boundary, the entry points and the credential are in the tables of [THREAT_MODEL.md](../../THREAT_MODEL.md). These are the threats specific to the sign-in.
 
 | # | Threat | Control | What remains |
 |---|---|---|---|
@@ -405,7 +401,7 @@ This section is the proposed addition to [THREAT_MODEL.md](../../THREAT_MODEL.md
 | 8 | A consent is forged: by another site, by framing the page, or by a script running in the page | The session travels in a header, never a cookie, so another site's request carries no credential. The page cannot be framed (`frame-ancestors 'none'`, already set). An account with MFA must enter a fresh code | An account without MFA is protected by its session alone, as it is when it creates an API key today |
 | 9 | An attacker starts a sign-in in their own assistant and sends the link to a victim, who approves, and the attacker's assistant gets the victim's project | The consent page says to continue only if the person started it, and shows the account and project being shared. The real defence is the client tying `state` to the browser that started the sign-in, which is the vendor's code | Depends on the client |
 | 10 | The API is made to fetch an internal address (SSRF) through a client ID | Only listed hosts, `https` only, the public-only transport that connects to the address it checked, no redirects, 5 seconds, 64 KiB, and only for a signed-in person | |
-| 11 | The public routes are flooded | No route creates rows for an anonymous caller. The token route is rate-limited per address and per client. Expired rows are swept hourly | |
+| 11 | The public routes are flooded | No route creates rows for an anonymous caller. The token and revocation routes are rate-limited per address. Expired rows are swept hourly | |
 | 12 | The proof secret leaks | It opens nothing without a valid token. Each proof covers one token for five minutes. It can be rotated without a gap | A compromised MCP server sees the tokens that pass through it, as it sees keys and session tokens today |
 | 13 | A refresh token is copied from the client | Replaced on every use; a second use revokes the connection; the connection ends after 90 days; the person and the administrator can end it | Until the real client next refreshes, the copy works |
 | 14 | A refresh is used to get more | `scope` can only shrink at refresh; the resource and the project cannot change | |
@@ -439,33 +435,39 @@ A directory listing of a self-hosted product raises questions this change does n
 | Administrator screens for connections and clients | Decision D7 | A later change |
 | OpenID Connect (ID tokens, user info) | Nothing here needs it | None planned |
 
-## Building it
-
-One branch and one pull request, behind the two switches, both off.
+## Where it is
 
 | Part | Where |
 |---|---|
-| Tables: `oauth_clients`, `oauth_authorization_codes`, `oauth_grants`, `oauth_tokens`; new identity event types | One Alembic migration on the head at the time; the personal fields (address, browser) registered in the subject-data inventory, export and erasure |
-| Settings and start-up checks | `backend/app/core/config.py` |
-| The service: clients and the document fetch, codes, tokens, rotation, revocation, the proof | `backend/app/services/oauth/` |
-| Routes | `backend/app/routers/oauth.py`, added to the public and protected router lists |
-| Accepting the token | One branch in `get_current_user_or_api_key` in `deps.py`, binding as described above; the refusal on key and OAuth routes |
-| Revocation hooks | Password change and reset, "end every session", account deactivation |
-| Sweep | `expired_credential_cleanup.py` |
-| Web app | The consent page at `/oauth/authorize`, behind the sign-in guard and with no navigation around it, and a Connected assistants card on the profile page beside the session list |
-| Routing | `/.well-known/oauth-authorization-server` to the API in `frontend/nginx.conf.template` and the Kubernetes ingress |
-| MCP server | `config.py` (four settings), `token_verifier.py` (the third branch, `build_auth_settings`), `client.py` (the proof headers), `server.py` (the root metadata address) |
-| Redaction and scanning | The three prefixes in the log redactor and the secret-scan rules |
-| Documentation | `assistant-connectors.md` (this gap closed), the ChatGPT and Claude sections of the set-up guide, `mcp/README.md`, `THREAT_MODEL.md`, `DATA_AND_PRIVACY.md`, the generated API reference and schema reference, `CHANGELOG.md` |
+| Tables `oauth_clients`, `oauth_authorization_codes`, `oauth_grants`, `oauth_tokens` | [Migration 0285](../../backend/migrations/versions/0285_oauth_connections.py), [models](../../backend/app/models/postgres.py), the [data dictionary](../reference/data-dictionary.md#oauth_grants) |
+| Settings and start-up checks | [oauth_settings.py](../../backend/app/core/oauth_settings.py), [config.py](../../backend/app/core/config.py) |
+| Clients and the document fetch, the checks of a request, codes, tokens, rotation, revocation, the proof | [services/oauth](../../backend/app/services/oauth) |
+| Routes | [routers/oauth.py](../../backend/app/routers/oauth.py) |
+| Accepting the token, and the routes closed to it | [deps.py](../../backend/app/core/deps.py) |
+| What ends connections | [auth.py](../../backend/app/routers/auth.py), [user_lockout.py](../../backend/app/services/user_lockout.py), [subject_erasure_service.py](../../backend/app/services/subject_erasure_service.py) |
+| The hourly sweep | [expired_credential_cleanup.py](../../backend/app/services/expired_credential_cleanup.py) |
+| The consent page | [OAuthAuthorizePage.tsx](../../frontend/src/pages/OAuthAuthorizePage.tsx) at `/oauth/authorize` |
+| The Connected assistants list | [ConnectedAssistantsCard.tsx](../../frontend/src/components/account/ConnectedAssistantsCard.tsx) on the profile page |
+| The metadata path | [nginx.conf.template](../../frontend/nginx.conf.template) and the [Kubernetes ingress](../../k8s/base/ingress.yaml) |
+| MCP server | [config.py](../../mcp/config.py), [token_verifier.py](../../mcp/token_verifier.py), [client.py](../../mcp/client.py), [server.py](../../mcp/server.py) |
+| Redaction and scanning | [redaction_service.py](../../backend/app/services/redaction_service.py), [errorReporting.ts](../../frontend/src/utils/errorReporting.ts), `.gitleaks.toml` |
 
-**Tests.** Each is a guard that fails when the behaviour breaks, and each is checked by breaking the code on purpose and seeing it fail, as the existing MCP tests were.
+## How this was checked
 
-- API: every refusal in the authorization request (unknown client, host not listed, redirect not declared, redirect not on the list, missing challenge, `plain`, unknown resource); the document fetch (wrong `client_id`, redirect followed, too large, private address); the code (expired, used twice, wrong verifier, wrong client, wrong redirect); the refresh (rotation, a replaced token revokes the connection, scope cannot grow); the token on the API (no proof, wrong MAC, old timestamp, another resource, revoked connection, expired, inactive person, removed from project, other project, a write with a read scope, creating a key); consent refused for an API key, an OAuth token, a demo session and a missing MFA code; every route 404 with the feature off; an OAuth token refused wherever an API key is refused, walked over every place that branches on the credential kind.
-- MCP server: the metadata at both addresses; the 401 with `resource_metadata`; the proof headers on the introspection and on a tool's REST call; a token for another resource, an expired token and a revoked connection each refused; the two existing credentials still accepted with OAuth on; today's 401 unchanged with OAuth off.
-- End to end: the MCP SDK's own OAuth client, given only the `/mcp` address and its client ID, runs discovery, the authorization request with PKCE, the code exchange and a tool call against a running MCP server and the real authorization-server code. The browser step is replaced by a call to the decision route with a session, and the test says so.
+Each rule has a test that fails when the rule is taken out. That was checked by taking out about a hundred of them, one at a time, in a copy of the code.
 
-## What cannot be checked from here
+| What | How |
+|---|---|
+| The whole sign-in | [An end-to-end test](../../backend/tests/integration/test_mcp_oauth_sign_in_end_to_end.py). The MCP SDK's own OAuth client is given only the `/mcp` address of a running MCP server. It discovers the sign-in, sends the authorization request with PKCE, exchanges the code and calls a tool. The same test shows a token for another MCP server, an expired token and an ended connection each refused. Two things are stood in for: the browser (the test sends the consent page's two requests itself) and the web site that publishes the client's document |
+| The consent, the token endpoint, the connection and what ends it | [Consent](../../backend/tests/routers/test_oauth_consent_routes.py) and [token and connection](../../backend/tests/routers/test_oauth_token_and_connection_routes.py) route tests, on the real application |
+| Two requests with one code or one refresh token at the same moment | [Tests on PostgreSQL](../../backend/tests/integration/test_oauth_connection_races_postgres.py) |
+| Every place that ends sessions decides about connections too | [A test](../../backend/tests/regression/test_every_session_cutoff_decides_about_connected_assistants.py) that fails when a new one is added without a decision |
+| The MCP server: metadata, the 401, the proof, refusals, the two older credentials | [mcp/tests/test_mcp_oauth_resource.py](../../mcp/tests/test_mcp_oauth_resource.py) |
+| The pages | Component tests, and once by hand in a browser on 2026-12-25: the SDK client asked, a person signed in, chose one of two projects and allowed it, the tool call returned that project only, and after Disconnect the client had to ask again |
 
-- **ChatGPT and Claude themselves.** The design is built from their documentation and from the two client documents they publish. No connection from either product will have been made when the change merges, unless the owner tries one against a public deployment. The documentation and the set-up guide will say exactly that.
+**Not checked:**
+
+- **ChatGPT and Claude themselves.** The sign-in is built from their documentation and from the two client documents they publish. No connection from either product has been made.
 - **Which route each product takes in practice.** Both document client metadata documents as preferred. If one of them does not use it against this server, the registered-client route is the fallback, and dynamic registration (decision D1) is the one after that.
 - **How each client behaves when a refresh answer is lost.** See [Lifetimes, refresh and rotation](#lifetimes-refresh-and-rotation).
+- **A deployment behind a public host name.** The web server and ingress rules are tested as configuration, not on a live cluster.

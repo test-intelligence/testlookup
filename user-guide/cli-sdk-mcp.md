@@ -16,7 +16,7 @@ They do not authenticate the same way:
 |---|---|
 | CLI | A username/password login (`testlookup auth login`, stores a JWT profile) or an API key in `TESTLOOKUP_API_KEY` (sent as `X-API-Key`) |
 | SDKs | An API key from **Settings → API Keys** or a JWT access token, depending on the SDK (see the [table below](#configuration-discovery-per-sdk)) |
-| MCP server | On stdio, `TESTLOOKUP_API_KEY` or `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`. On the network, each client's own bearer credential: an access token, or an API key when `TESTLOOKUP_MCP_API_KEY_AUTH=true` |
+| MCP server | On stdio, `TESTLOOKUP_API_KEY` or `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`. On the network, each client's own bearer credential: an access token, an API key when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, or an OAuth token when [OAuth sign-in](assistant-connectors.md#sign-in-with-oauth) is on |
 
 ## The CLI
 
@@ -123,7 +123,7 @@ python mcp/server.py                    # stdio: for a local client that launche
 python mcp/server.py --transport http   # port 8002: Streamable HTTP at /mcp, and SSE at /sse
 ```
 
-Authentication: on stdio the server sends `TESTLOOKUP_API_KEY`, or logs in as `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the JWT. On the network every request must carry the client's own `Authorization: Bearer <credential>`, validated against the API on each request: an access token, or an API key once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. `TESTLOOKUP_API_URL` (default `http://localhost:8000`) points it at the API.
+Authentication: on stdio the server sends `TESTLOOKUP_API_KEY`, or logs in as `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and holds the JWT. On the network every request must carry the client's own `Authorization: Bearer <credential>`, validated against the API on each request: an access token, an API key once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set, or an OAuth token once [OAuth sign-in](assistant-connectors.md#sign-in-with-oauth) is on. `TESTLOOKUP_API_URL` (default `http://localhost:8000`) points it at the API.
 
 To connect Claude, Codex or another assistant product, see [Connecting AI assistants](assistant-connectors.md).
 

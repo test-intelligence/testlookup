@@ -9,6 +9,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | Method | Path | Summary | Reference |
 |---|---|---|---|
 | GET | `/` | Root | [System](api/system.md) |
+| GET | `/.well-known/oauth-authorization-server` | Authorization Server Metadata | [OAuth](api/oauth.md) |
 | GET | `/api/v1/activity/event-types` | The activity event registry, grouped by category | [Activity](api/activity.md) |
 | GET | `/api/v1/activity/mine` | What I did and what involves me, across my projects (keyset paginated) | [Activity](api/activity.md) |
 | GET | `/api/v1/admin/dlq` | List Dead Letters | [Admin DLQ](api/admin-dlq.md) |
@@ -292,6 +293,17 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/notifications/projects/{project_id}/transition-policy` | Get Transition Policy | [Notifications](api/notifications.md) |
 | PUT | `/api/v1/notifications/projects/{project_id}/transition-policy` | Update Transition Policy | [Notifications](api/notifications.md) |
 | POST | `/api/v1/notifications/test` | Send Test | [Notifications](api/notifications.md) |
+| POST | `/api/v1/oauth/authorize/decision` | Decide Authorization | [OAuth](api/oauth.md) |
+| POST | `/api/v1/oauth/authorize/review` | Review Authorization | [OAuth](api/oauth.md) |
+| GET | `/api/v1/oauth/clients` | List Clients | [OAuth](api/oauth.md) |
+| POST | `/api/v1/oauth/clients` | Register Client | [OAuth](api/oauth.md) |
+| DELETE | `/api/v1/oauth/clients/{client_pk}` | Disable Client | [OAuth](api/oauth.md) |
+| POST | `/api/v1/oauth/clients/{client_pk}/enable` | Enable Client | [OAuth](api/oauth.md) |
+| GET | `/api/v1/oauth/grants` | List Connections | [OAuth](api/oauth.md) |
+| DELETE | `/api/v1/oauth/grants/{grant_id}` | End Connection | [OAuth](api/oauth.md) |
+| POST | `/api/v1/oauth/introspect` | Introspect Token | [OAuth](api/oauth.md) |
+| POST | `/api/v1/oauth/revoke` | Revoke Token | [OAuth](api/oauth.md) |
+| POST | `/api/v1/oauth/token` | Issue Tokens | [OAuth](api/oauth.md) |
 | POST | `/api/v1/observability/frontend` | Receive frontend telemetry batch | [Observability](api/observability.md) |
 | GET | `/api/v1/onboarding/events` | List Usage Events | [Onboarding](api/onboarding.md) |
 | POST | `/api/v1/onboarding/track` | Track Usage Event | [Onboarding](api/onboarding.md) |
@@ -818,4 +830,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **809 HTTP operations**, **688 paths**, **95 domain pages**.
+Total: **821 HTTP operations**, **699 paths**, **96 domain pages**.

@@ -55,7 +55,7 @@ export default function ConnectedAssistantsCard() {
         Connected assistants
       </h2>
       <p className="text-sm text-[var(--color-text-muted)]">
-        Assistants such as ChatGPT or Claude that you allowed to read a project as you. Disconnecting one stops its next
+        Assistants such as ChatGPT or Claude that you allowed to use a project as you. Disconnecting one stops its next
         request. API keys are separate and are not listed here.
       </p>
 

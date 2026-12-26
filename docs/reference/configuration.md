@@ -219,6 +219,17 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `REGISTRATION_ENABLED` | `bool` | `False` |
 | `DEMO_MODE` | `bool` | `False` |
 | `DEMO_USERNAME` | `str` | `''` |
+| `MCP_OAUTH_ENABLED` | `bool` | `False` |
+| `MCP_OAUTH_RESOURCES` | `str` | `''` |
+| `MCP_OAUTH_RESOURCE_SECRET` | `str` | `''` |
+| `MCP_OAUTH_RESOURCE_SECRET_PREVIOUS` | `str` | `''` |
+| `MCP_OAUTH_CLIENT_ID_HOSTS` | `str` | `''` |
+| `MCP_OAUTH_REDIRECT_URIS` | `str` | `''` |
+| `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS` | `bool` | `False` |
+| `MCP_OAUTH_SCOPES` | `str` | `'project:read'` |
+| `MCP_OAUTH_ACCESS_TOKEN_MINUTES` | `int` | `30` |
+| `MCP_OAUTH_REFRESH_TOKEN_DAYS` | `int` | `30` |
+| `MCP_OAUTH_GRANT_MAX_DAYS` | `int` | `90` |
 | `MFA_ISSUER_NAME` | `str` | `'TestLookup'` |
 | `MFA_CHALLENGE_TTL_SECONDS` | `int` | `300` |
 | `MFA_RECOVERY_CODE_COUNT` | `int` | `10` |

@@ -52,7 +52,7 @@ function DeadEnd({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Shell>
       <div role="alert" className="space-y-2 text-center">
-        <h1 className="text-lg font-semibold text-[var(--color-text)]">{title}</h1>
+        <h2 className="text-lg font-semibold text-[var(--color-text)]">{title}</h2>
         <p className="text-sm text-[var(--color-text-secondary)]">{children}</p>
       </div>
     </Shell>
@@ -62,9 +62,9 @@ function DeadEnd({ title, children }: { title: string; children: ReactNode }) {
 function Waiting({ children }: { children: ReactNode }) {
   return (
     <Shell>
-      <p role="status" className="flex items-center justify-center gap-2 text-sm text-[var(--color-text-muted)]">
+      <div role="status" className="flex items-center justify-center gap-2 text-sm text-[var(--color-text-muted)]">
         <LoadingSpinner size="sm" /> {children}
-      </p>
+      </div>
     </Shell>
   )
 }
@@ -191,9 +191,9 @@ function Consent({ request, consent, onAnswered }: {
 
   return (
     <Shell>
-      <h1 className="text-center text-xl font-semibold text-[var(--color-text)]">
+      <h2 className="text-center text-xl font-semibold text-[var(--color-text)]">
         Connect {consent.client_name} to TestLookup
-      </h1>
+      </h2>
 
       <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[9rem_1fr]">
         <Fact label="Application">
@@ -274,7 +274,7 @@ function Consent({ request, consent, onAnswered }: {
         <div className="space-y-2 text-sm text-[var(--color-text-secondary)]">
           <p>
             What it reads leaves your network and goes to the company that runs {consent.client_name}: test names, error
-            messages, stack traces, AI analysis, and the names of people who own a failure.
+            messages, stack traces, failure analysis, and the names of people who own a failure.
           </p>
           <p>
             The connection ends after {consent.access_ends_after_days} days. End it sooner in Settings, Profile, Connected
