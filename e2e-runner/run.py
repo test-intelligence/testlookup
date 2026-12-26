@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
+from generation_evidence import events as generation_events
 from policy import evaluate
 from source_sync import CATEGORIES, KINDS, PROPERTY
 
@@ -148,6 +149,8 @@ def client_results(xml, clients):
             "status": client_status(test_case, properties),
             "evidence": client_evidence(test_case.get("name"), problem, properties),
         }
+        if key.startswith("TL-TCM-") and (observed := generation_events(properties)):
+            results[key]["generation_events"] = observed
     return results
 
 

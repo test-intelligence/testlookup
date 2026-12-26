@@ -8,6 +8,20 @@ from unittest.mock import AsyncMock
 from app.models.postgres import ManagedTestCase
 
 
+def test_generation_success_logs_omit_drafts_and_source_excerpts():
+    from celery.utils.saferepr import saferepr
+    from app.worker import tasks
+
+    marker = "canaryprivaterequirement"
+    for task, result in (
+        (tasks.generate_ai_test_cases_task, {"saved": 1, "test_cases": [{"description": marker}]}),
+        (tasks.extract_case_requirements_task, {"requirements": [{"source": marker}]}),
+    ):
+        # This is how celery.app.trace formats a successful result at INFO.
+        assert marker in saferepr(result, 1024)
+        assert marker not in saferepr(result, task.resultrepr_maxsize)
+
+
 class _SessionContext:
     def __init__(self, session):
         self.session = session
