@@ -88,7 +88,7 @@ function EarlierResults({ results }: { results: TestPlanRunResult[] }) {
 
 interface ResultFormProps {
   item: TestPlanRunItemDetail
-  /** False: the run is closed, or the person may not record results; the steps are shown without the form. */
+  /** False: the run is closed, the person may not record results, or the test case is assigned to someone else. */
   canRecord: boolean
   slot: InlineSlot
   /** After a save: the next test case without a result (`Save and next`), or none. */
@@ -249,7 +249,7 @@ export default function RunExecution({
   runId, itemId, canExecute, slot, title, onClose, onNext, position, onStepBack, onStepForward, expanded, onToggleExpand,
 }: RunExecutionProps) {
   const { data: item, error, mutate } = usePlanRunItem(runId, itemId)
-  const canRecord = canExecute && item?.run_state === 'open'
+  const canRecord = canExecute && item?.run_state === 'open' && !item.record_refusal
 
   return (
     <DetailPane
@@ -261,6 +261,7 @@ export default function RunExecution({
           <RunStatusChip status={item.status} />
           <span className="text-xs text-[var(--color-text-muted)]">{versionText(item)}</span>
           {item.suite_name && <span className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{item.suite_name}</span>}
+          {item.assigned_to_name && <span className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">Assigned to {item.assigned_to_name}</span>}
           {item.current_version && (
             <Link className="text-xs text-[var(--color-accent-ink)] hover:underline" to={`/test-management?tab=cases&case=${item.test_case_id}`}>Open the test case</Link>
           )}
@@ -279,6 +280,11 @@ export default function RunExecution({
         <div className="flex justify-center py-8"><LoadingSpinner /></div>
       ) : (
         <>
+          {canExecute && item.run_state === 'open' && item.record_refusal && (
+            <p className="m-0 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2 text-sm text-[var(--color-text)] [overflow-wrap:anywhere]" data-run-held="">
+              {item.record_refusal}
+            </p>
+          )}
           <Field label="Objective" text={item.objective} />
           <Field label="Preconditions" text={item.preconditions} />
           <Field label="Test data" text={item.test_data} />

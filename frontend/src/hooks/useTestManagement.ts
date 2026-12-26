@@ -285,7 +285,9 @@ export function usePlanRun(runId: string | null) {
   )
 }
 
-export function usePlanRunItems(runId: string, params: { page: number; size: number; status?: string; search?: string }) {
+export function usePlanRunItems(
+  runId: string, params: { page: number; size: number; status?: string; search?: string; assigned_to?: string },
+) {
   return useSWR(
     ['tm-plan-run-items', runId, params],
     () => testManagementService.listPlanRunItems(runId, params),
@@ -297,6 +299,32 @@ export function usePlanRunItem(runId: string, itemId: string) {
   return useSWR(
     ['tm-plan-run-item', runId, itemId],
     () => testManagementService.getPlanRunItem(runId, itemId),
+    { shouldRetryOnError: false },
+  )
+}
+
+/** Who a run's test cases can be assigned to. Asked for while a QA lead is assigning (null: ask nothing). */
+export function usePlanRunAssignOptions(runId: string | null) {
+  return useSWR(
+    runId ? ['tm-plan-run-assign-options', runId] : null,
+    () => testManagementService.getPlanRunAssignOptions(runId as string),
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+}
+
+export function usePlanRunReport(runId: string) {
+  return useSWR(
+    ['tm-plan-run-report', runId],
+    () => testManagementService.getPlanRunReport(runId),
+    { refreshInterval: REFRESH_INTERVALS.BACKGROUND, shouldRetryOnError: false },
+  )
+}
+
+/** The project's test environments, each with how many runs name it. */
+export function useTestEnvironments(projectId: string | null) {
+  return useSWR(
+    projectId ? ['tm-plan-environments', projectId] : null,
+    () => testManagementService.listTestEnvironments(projectId as string),
     { shouldRetryOnError: false },
   )
 }

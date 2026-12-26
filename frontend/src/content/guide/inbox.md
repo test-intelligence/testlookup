@@ -1,6 +1,6 @@
 # Your inbox and approvals
 
-**Inbox** (`/my-failures`) is your personal queue: the failures assigned to you, and the decisions waiting for you. It has four tabs: **Assigned to me**, **Approvals**, **Activity** and **Insights**. The badge on **Inbox** in the sidebar counts the failures assigned to you across all projects in the last 30 days, so it can be larger than the list for one project; the list then says how many more are in other projects. The old `/reviews` address opens the **Approvals** tab.
+**Inbox** (`/my-failures`) is your personal queue: the failures assigned to you, and the decisions waiting for you. It has four tabs: **Assigned to me**, **Approvals**, **Activity** and **Insights**. In a project with test plan runs there is a fifth, **My executions**. The badge on **Inbox** in the sidebar counts the failures assigned to you across all projects in the last 30 days, so it can be larger than the list for one project; the list then says how many more are in other projects. The old `/reviews` address opens the **Approvals** tab.
 
 ## How failures get assigned
 
@@ -37,6 +37,10 @@ Each row shows the test (with its error, the step it failed at, and why it was a
 Notes are optional (up to 2,000 characters). The assignee, or a QA lead or administrator in the project, can update a failure's status.
 
 **Reassign** (QA leads and administrators) moves a failure to the suite owner or to a QA engineer in the project. If neither exists, add a QA engineer to the project first (**Admin → Project → Members & access**). Each reassignment is recorded in the project's [Activity log](/docs/administration#activity-log) (`Failure <test> reassigned from <A> to <B>`); choosing the person it is already assigned to changes nothing and records nothing.
+
+## My executions
+
+The test cases of open test plan runs that a QA lead assigned to you, first the ones without a result. The tab is there when the project has test plan runs on; its number is how many are still to run. Each row shows the test case, its plan and run, the environment, its result, and who assigned it. Click a test case to open its run at that test case and record the result. Choose **All in open runs** to see the ones you already ran. When a run is closed, its test cases leave the list. See [Plans, strategy and duplicates](/docs/test-management#plans-strategy-and-duplicates).
 
 ## Approvals
 

@@ -1085,6 +1085,27 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
             </div>
           </Disclosure>
 
+          {/* TM-5 X8: a release's test plan runs, advisory unless this is on. */}
+          <Disclosure title="Test plan runs" summary={doc.manual_runs?.blocking ? 'Block the release' : 'For information'}>
+            <div className="space-y-3">
+              <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                <input
+                  type="checkbox"
+                  checked={doc.manual_runs?.blocking ?? false}
+                  onChange={e => setDoc(d => ({ ...d, manual_runs: { blocking: e.target.checked } }))}
+                  disabled={!editable}
+                />
+                Test plan runs block the release
+              </label>
+              <p className="text-2xs text-[var(--color-text-muted)]">
+                A release&apos;s gate lists its newest test plan run for each plan and environment. With this on, a failed or
+                blocked test case in a closed run makes the verdict No-Go, and a run that is still open or has test cases
+                without a result leaves the release not evaluated. A release without a test plan run is judged as before.
+                It applies in projects with test plan runs turned on.
+              </p>
+            </div>
+          </Disclosure>
+
           {/* Dimension Weights */}
           <Disclosure
             title="Dimension weights"

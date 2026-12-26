@@ -10,8 +10,6 @@ import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const granted = vi.hoisted(() => ({ list: [] as string[] }))
-const flag = vi.hoisted(() => ({ on: true as boolean | undefined }))
-vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureFlagStatus: () => flag.on }))
 vi.mock('@/hooks/useMyPermissions', () => ({ useMyPermissions: () => ({ can: (name: string) => granted.list.includes(name) }) }))
 vi.mock('@/hooks/useReleases', () => ({ useReleases: () => ({ data: { items: [] } }) }))
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }))
@@ -19,17 +17,25 @@ vi.mock('@/services/testManagementService', () => ({
   testManagementService: {
     getPlanRun: vi.fn(), listPlanRunItems: vi.fn(), getPlanRunItem: vi.fn(), recordPlanRunResult: vi.fn(), updatePlanRun: vi.fn(),
     closePlanRun: vi.fn(), reopenPlanRun: vi.fn(), deletePlanRun: vi.fn(), addNewCasesToPlanRun: vi.fn(),
+    getPlanRunAssignOptions: vi.fn(), assignPlanRunCases: vi.fn(), getPlanRunReport: vi.fn(), listTestEnvironments: vi.fn(),
+    exportPlanResultsUrl: () => '/export',
   },
 }))
+// The chart kit draws nothing in jsdom.
+vi.mock('@/components/charts/BurndownChart', () => ({ default: () => <div>The burndown</div> }))
 
 import { SwrMutateBridge } from '@/components/SwrMutateBridge'
 import { testManagementService } from '@/services/testManagementService'
-import { PLAN_ID, RUN_ID, counts, listOf, planRun, refused, runItem, runItemDetail } from '@/test/planRunMocks'
+import { useProjectStore } from '@/store/projectStore'
+import {
+  PLAN_ID, RUN_ID, counts, environment, listOf, planRun, refused, reportPerson, runItem, runItemDetail, runReport,
+} from '@/test/planRunMocks'
 import RunPage from './RunPage'
 import { ALL_RECORDED, FAILED_STEP_NEEDS_NOTE, NO_STEPS, RUNS_OFF_TITLE, STEPS_NOT_SAVED } from './planRunsModel'
 
 const service = vi.mocked(testManagementService)
 const onBack = vi.fn()
+const onOpenRun = vi.fn()
 const ALL = ['testplan.write', 'testplan.execute', 'testplan.schedule']
 const ROWS = [
   runItem(1, 'Pay by card', { status: 'passed', result_count: 2, executed_by_name: 'Tess Tester', executed_at: '2026-12-20T10:00:00Z' }),
@@ -37,11 +43,11 @@ const ROWS = [
 ]
 const DETAILS = Object.fromEntries(ROWS.map((row, n) => [row.id, runItemDetail(n + 1, row.case_title, { ...row, next_not_run_id: n === 1 ? ROWS[2].id : null })]))
 
-async function show() {
+async function show(at: string | { pathname: string; state: unknown } = '/') {
   const view = render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
       <SwrMutateBridge />
-      <MemoryRouter><RunPage runId={RUN_ID} onBack={onBack} /></MemoryRouter>
+      <MemoryRouter initialEntries={[at]}><RunPage runId={RUN_ID} onBack={onBack} onOpenRun={onOpenRun} /></MemoryRouter>
     </SWRConfig>,
   )
   await screen.findByRole('heading', { name: 'Run 2' })
@@ -59,18 +65,22 @@ const names = () => screen.queryAllByRole('button').map((b) => b.textContent?.tr
 beforeEach(() => {
   vi.resetAllMocks()
   granted.list = [...ALL]
-  flag.on = true
   service.getPlanRun.mockResolvedValue(planRun())
   service.listPlanRunItems.mockResolvedValue(listOf(ROWS))
   service.getPlanRunItem.mockImplementation(async (_run, id) => DETAILS[id])
 })
 
 describe('the run', () => {
-  it.each([[false, 1], [undefined, 0]])('with the feature %s nothing is asked, and off is said (%i)', (on, said) => {
-    flag.on = on
-    render(<MemoryRouter><RunPage runId={RUN_ID} onBack={onBack} /></MemoryRouter>)
-    expect(screen.queryAllByText(RUNS_OFF_TITLE)).toHaveLength(said)
-    expect(service.getPlanRun).not.toHaveBeenCalled()
+  it('a run of a project that has them off says so, and offers the way back', async () => {
+    service.getPlanRun.mockRejectedValue(refused(409, `${RUNS_OFF_TITLE}.`))
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <MemoryRouter><RunPage runId={RUN_ID} onBack={onBack} onOpenRun={onOpenRun} /></MemoryRouter>
+      </SWRConfig>,
+    )
+    expect(await screen.findByText(RUNS_OFF_TITLE)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'All plans' }))
+    expect(onBack).toHaveBeenCalledWith(null)
   })
 
   it('says what it is and how far it is', async () => {
@@ -173,6 +183,201 @@ describe('the run', () => {
     fireEvent.click(resultButton('Passed'))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('button', { name: 'Pay by card' })).toBeInTheDocument()
+  })
+})
+
+const PEOPLE = [{ id: 'u-1', name: 'Tess Tester', username: 'tess' }, { id: 'u-2', name: 'Quinn Engineer', username: 'quinn' }]
+const SUITES = [{ suite_name: 'Checkout', cases: 3, unassigned: 3 }, { suite_name: null, cases: 1, unassigned: 1 }]
+const assignBar = () => document.querySelector('[data-plan-run-assign]') as HTMLElement
+
+describe('assigning', () => {
+  beforeEach(() => { service.getPlanRunAssignOptions.mockResolvedValue({ people: PEOPLE, suites: SUITES }) })
+  async function startAssigning() {
+    await show()
+    await screen.findByRole('button', { name: 'Pay by card' })
+    fireEvent.click(screen.getByRole('button', { name: 'Assign' }))
+    await waitFor(() => expect(within(assignBar()).getByLabelText('To')).toBeInTheDocument())
+  }
+  const send = () => fireEvent.click(within(assignBar()).getByRole('button', { name: 'Assign' }))
+
+  it.each([
+    ['open', ALL, true], ['closed', ALL, false], ['open', ['testplan.write', 'testplan.execute'], false],
+  ] as const)('a run that is %s, with %j: offered %s, and nothing is asked before', async (state, permissions, offered) => {
+    granted.list = [...permissions]
+    service.getPlanRun.mockResolvedValue(planRun({ state, closed_at: state === 'closed' ? '2026-12-21T08:00:00Z' : null }))
+    await show()
+    expect(screen.queryByRole('button', { name: 'Assign' }) !== null).toBe(offered)
+    expect(service.getPlanRunAssignOptions).not.toHaveBeenCalled()
+    expect(screen.queryAllByRole('checkbox')).toEqual([])
+  })
+
+  it('covers the whole run until test cases are ticked, then only those', async () => {
+    service.assignPlanRunCases.mockResolvedValue({ assigned: 2, assignee_name: 'Tess Tester' })
+    await startAssigning()
+    expect(within(assignBar()).getByLabelText('Assign')).toHaveDisplayValue('All 4 test cases of the run')
+    expect(within(assignBar()).getByRole('button', { name: 'Assign' })).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('Tick Pay by card'))
+    fireEvent.click(screen.getByLabelText('Tick Refund an order'))
+    expect(pane()).toBeNull()
+    expect(within(assignBar()).getByLabelText('Assign')).toHaveDisplayValue('2 ticked test cases')
+    fireEvent.change(within(assignBar()).getByLabelText('To'), { target: { value: 'u-1' } })
+    send()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 test cases assigned to Tess Tester'))
+    expect(service.assignPlanRunCases.mock.calls).toEqual([[RUN_ID, { assignee_id: 'u-1', scope: 'cases', run_item_ids: [ROWS[0].id, ROWS[2].id] }]])
+    // Nothing is ticked any more, and the bar stays for the next person.
+    expect(screen.getByLabelText('Tick Pay by card')).not.toBeChecked()
+    expect(within(assignBar()).getByLabelText('Assign')).toHaveDisplayValue('All 4 test cases of the run')
+  })
+
+  it('takes one suite, the one without a name too, and gives it to nobody', async () => {
+    service.assignPlanRunCases.mockResolvedValue({ assigned: 1, assignee_name: null })
+    await startAssigning()
+    const covers = within(assignBar()).getByLabelText('Assign')
+    expect(within(covers).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All 4 test cases of the run', 'Checkout (3 test cases)', 'No suite (1 test case)',
+    ])
+    fireEvent.change(covers, { target: { value: 'suite:1' } })
+    fireEvent.change(within(assignBar()).getByLabelText('To'), { target: { value: 'nobody' } })
+    send()
+    await waitFor(() => expect(service.assignPlanRunCases.mock.calls).toEqual([[RUN_ID, { assignee_id: null, scope: 'suite', suite_name: null }]]))
+    expect(toast.success).toHaveBeenCalledWith('1 test case assigned to nobody')
+  })
+
+  it('ticks the page and unticks it, and Done puts the list back', async () => {
+    await startAssigning()
+    fireEvent.click(screen.getByLabelText('Tick every test case on this page'))
+    expect(within(assignBar()).getByLabelText('Assign')).toHaveDisplayValue(`${ROWS.length} ticked test cases`)
+    fireEvent.click(screen.getByLabelText('Tick every test case on this page'))
+    expect(screen.getByLabelText('Tick Pay by card')).not.toBeChecked()
+    fireEvent.click(within(assignBar()).getByRole('button', { name: 'Done' }))
+    expect(assignBar()).toBeNull()
+    expect(screen.queryAllByRole('checkbox')).toEqual([])
+  })
+
+  it('a refusal stays in the bar in the server\'s sentence, once', async () => {
+    const gone = 'This person cannot record results in this project. Choose somebody else.'
+    service.assignPlanRunCases.mockRejectedValue(refused(422, gone))
+    await startAssigning()
+    fireEvent.change(within(assignBar()).getByLabelText('To'), { target: { value: 'u-2' } })
+    send()
+    expect(await within(assignBar()).findByRole('alert')).toHaveTextContent(gone)
+    expect(toast.error).not.toHaveBeenCalled()
+    fireEvent.change(within(assignBar()).getByLabelText('To'), { target: { value: 'u-1' } })
+    expect(within(assignBar()).queryByRole('alert')).toBeNull()
+  })
+
+  it('filters by who a test case is assigned to; "me" only for someone who records', async () => {
+    const { unmount } = await show()
+    const whose = () => screen.getByLabelText('Assigned to')
+    expect(within(whose()).getAllByRole('option').map((option) => option.textContent)).toEqual(['Assigned to anyone', 'Assigned to me', 'Assigned to nobody'])
+    fireEvent.change(whose(), { target: { value: 'me' } })
+    await waitFor(() => expect(service.listPlanRunItems).toHaveBeenLastCalledWith(RUN_ID, expect.objectContaining({ page: 1, assigned_to: 'me' })))
+    unmount()
+    granted.list = []
+    await show()
+    expect(within(whose()).queryByRole('option', { name: 'Assigned to me' })).toBeNull()
+  })
+})
+
+describe('a test case assigned to someone else', () => {
+  const HELD = 'This test case is assigned to Quinn Engineer. Only Quinn Engineer, a QA engineer or a QA lead can record its result.'
+
+  it('shows the steps and says who can record its result, without a form', async () => {
+    service.getPlanRunItem.mockImplementation(async (_run, id) => ({ ...DETAILS[id], assigned_to_id: 'u-2', assigned_to_name: 'Quinn Engineer', record_refusal: HELD }))
+    await show()
+    await openCase('Pay by voucher')
+    expect(screen.getByText(HELD)).toBeInTheDocument()
+    expect(document.querySelector('[data-run-result-form]')).toBeNull()
+    expect(screen.getByText('Open the basket')).toBeInTheDocument()
+  })
+
+  it('a reader is not told about a permission they do not have anyway', async () => {
+    granted.list = []
+    service.getPlanRunItem.mockImplementation(async (_run, id) => ({ ...DETAILS[id], assigned_to_id: 'u-2', assigned_to_name: 'Quinn Engineer', record_refusal: HELD }))
+    await show()
+    await openCase('Pay by voucher')
+    expect(screen.queryByText(HELD)).toBeNull()
+    expect(pane()).toHaveTextContent('Assigned to Quinn Engineer')
+  })
+
+  it('assigned meanwhile: the refusal stays in the form with what was typed', async () => {
+    service.recordPlanRunResult.mockRejectedValue(refused(403, HELD))
+    await show()
+    await openCase('Pay by voucher')
+    fireEvent.click(resultButton('Blocked'))
+    fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'No access' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(HELD)
+    expect(screen.getByLabelText('Notes')).toHaveValue('No access')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('the ways into and out of the run', () => {
+  it('My executions opens it at the test case, a page away or not', async () => {
+    await show({ pathname: '/', state: { runItem: { run: RUN_ID, item: ROWS[2].id } } })
+    await waitFor(() => expect(pane()).toHaveAttribute('data-run-execution', ROWS[2].id))
+  })
+
+  it('a test case of another run in the history opens nothing', async () => {
+    await show({ pathname: '/', state: { runItem: { run: 'another-run', item: ROWS[2].id } } })
+    await screen.findByRole('button', { name: 'Pay by card' })
+    expect(pane()).toBeNull()
+  })
+
+  it('names the project when it is not the one in the top bar', async () => {
+    useProjectStore.setState({ activeProjectId: 'pr-2', projects: [{ id: 'pr-1', name: 'Shop' }, { id: 'pr-2', name: 'Search' }] as never })
+    const { unmount } = await show()
+    expect(screen.getByText(/Project: Shop\./)).toBeInTheDocument()
+    unmount()
+    useProjectStore.setState({ activeProjectId: 'pr-1' })
+    await show()
+    expect(screen.queryByText(/Project: Shop/)).toBeNull()
+    useProjectStore.setState({ activeProjectId: null, projects: [] })
+  })
+
+  it('the report is a view of its own address, and leads back to a test case and to a person\'s list', async () => {
+    service.getPlanRunReport.mockResolvedValue(runReport({ people: [reportPerson({ user_id: 'u-1' })] }))
+    await show('/?view=report')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tess Tester' }))
+    await waitFor(() => expect(service.listPlanRunItems).toHaveBeenLastCalledWith(RUN_ID, expect.objectContaining({ assigned_to: 'u-1' })))
+    expect(screen.getByLabelText('Assigned to')).toHaveDisplayValue('Assigned to Tess Tester')
+    fireEvent.click(screen.getByRole('button', { name: 'Report' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay by voucher' }))
+    await waitFor(() => expect(pane()).toHaveAttribute('data-run-execution', runItem(2, '').id))
+    expect(screen.getByRole('button', { name: 'Test cases', pressed: true })).toBeInTheDocument()
+  })
+
+  it('a value the address does not know shows the test cases', async () => {
+    await show('/?view=burndown')
+    expect(screen.getByRole('button', { name: 'Test cases', pressed: true })).toBeInTheDocument()
+    expect(service.getPlanRunReport).not.toHaveBeenCalled()
+  })
+})
+
+describe('editing the environment of a run', () => {
+  async function edit(over: Parameters<typeof planRun>[0]) {
+    service.getPlanRun.mockResolvedValue(planRun(over))
+    service.updatePlanRun.mockResolvedValue(planRun(over))
+    service.listTestEnvironments.mockResolvedValue({ items: [environment(1, 'Chrome'), environment(2, 'Staging')] })
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    await within(screen.getByLabelText('Environment (optional)')).findByRole('option', { name: 'Chrome' })
+  }
+
+  it('sends it only when it was changed', async () => {
+    await edit({ environment_id: 'env-2', environment_name: 'Staging' })
+    expect(screen.getByLabelText('Environment (optional)')).toHaveDisplayValue('Staging')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(service.updatePlanRun.mock.calls).toEqual([[RUN_ID, { name: 'Run 2', release_id: null, build: '2.4.0-rc1' }]]))
+  })
+
+  it('keeps the name of a deleted one until another is chosen', async () => {
+    await edit({ environment_id: null, environment_name: 'Old lab' })
+    expect(screen.getByLabelText('Environment (optional)')).toHaveDisplayValue('Old lab (deleted)')
+    fireEvent.change(screen.getByLabelText('Environment (optional)'), { target: { value: 'env-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(service.updatePlanRun.mock.calls[0][1]).toMatchObject({ environment_id: 'env-1' }))
   })
 })
 

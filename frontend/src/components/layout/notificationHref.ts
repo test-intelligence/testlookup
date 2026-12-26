@@ -1,10 +1,12 @@
 /**
  * NTF-01: where a bell entry links, if anywhere.
  *
- * The server sets `link` only from its own allow-list of three path shapes
+ * The server sets `link` only from its own allow-list of path shapes
  * (`gate_notifications.APP_PATH_RE`): a release (`/releases/<uuid>`), a run's
- * release decision (`/release-gate/<uuid>`) and (W21d ACT-02, a comment
- * mention) a test case (`/test-management?case=<uuid>`). The SPA re-checks the
+ * release decision (`/release-gate/<uuid>`), (W21d ACT-02, a comment
+ * mention) a test case (`/test-management?case=<uuid>`) and (TM-5 X5, an
+ * assignment) a test plan run (`/test-management?tab=plans&planRun=<uuid>`).
+ * The SPA re-checks the
  * shape (a link is never built from text, and nothing else is followed) and the
  * role where one matters. `/releases/<id>` opens for a QA engineer and above
  * (D-118: read-only below QA lead), so for a viewer or tester that entry stays
@@ -23,7 +25,7 @@ import type { NotificationLog } from '@/types/notifications'
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const RELEASE_GATE_PATH = new RegExp(`^/release-gate/${UUID}$`)
 const RELEASE_PATH = new RegExp(`^/releases/${UUID}$`)
-const TEST_CASE_PATH = new RegExp(`^/test-management[?]case=${UUID}$`)
+const TEST_MANAGEMENT_PATH = new RegExp(`^/test-management[?](?:case|tab=plans&planRun)=${UUID}$`)
 /** W38: compared as whole strings (=== ), never as patterns. */
 const ERASURE_REQUESTS_PATH = '/users?tab=erasure-requests'
 const PROFILE_PATH = '/settings/profile'
@@ -35,7 +37,7 @@ export function notificationHref(
   const link = log?.link
   if (typeof link !== 'string') return null
   if (RELEASE_GATE_PATH.test(link)) return link
-  if (TEST_CASE_PATH.test(link)) return link
+  if (TEST_MANAGEMENT_PATH.test(link)) return link
   if (RELEASE_PATH.test(link)) return opts.canReadReleases ? link : null
   if (link === PROFILE_PATH) return link
   if (link === ERASURE_REQUESTS_PATH) return opts.canAccessManagement ? link : null

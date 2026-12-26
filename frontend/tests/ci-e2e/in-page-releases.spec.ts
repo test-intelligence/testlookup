@@ -5,7 +5,7 @@
  *
  *  - S1 at 1280 and 1440: a card → `?open=<id>`, no overlay, the release in a pane BESIDE the cards (it starts at
  *    or right of the cards column), the pane ≥ 440 px, the cards column ≥ 480 px at 1280, the rail folded, nothing
- *    scrolling sideways (`#main-content`, every card), the five detail reads exactly once; `INPAGE /releases`;
+ *    scrolling sideways (`#main-content`, every card), the six detail reads exactly once; `INPAGE /releases`;
  *  - S2 another card switches the pane (the URL replaced: Back lands on the list); a refresh keeps it; Back closes;
  *  - S3 `?open=../../admin` and an unknown id → the not-found card with no stray request; Close drops the key;
  *  - S4 a typed edit inside the pane asks before another card replaces it (Keep editing / Discard changes); Save
@@ -38,15 +38,16 @@ const cardsColumn = (page: Page) => page.locator('[data-master-detail] > div').f
 const NOT_FOUND = 'This release could not be found, or you cannot open it.'
 const UNKNOWN_ID = 'aaaaaaaa-0000-4000-8000-00000000dead'
 
-// A release's reads: its detail and packs, its recorded gate, its baseline and its phases' live gates.
+// A release's reads: its detail and packs, its recorded gate, its baseline, its phases' live gates and its test plan runs.
 const detailRequests = (seen: readonly string[]) =>
-  seen.filter((line) => /^GET \/api\/v1\/releases\/[^/?]+(\/compliance-packs|\/gate|\/gate\/baseline|\/phases\/gate)?$/.test(line))
-const fiveReads = (id: string) =>
+  seen.filter((line) => /^GET \/api\/v1\/releases\/[^/?]+(\/compliance-packs|\/gate|\/gate\/baseline|\/phases\/gate|\/manual-runs)?$/.test(line))
+const releaseReads = (id: string) =>
   [
     `GET /api/v1/releases/${id}`,
     `GET /api/v1/releases/${id}/compliance-packs`,
     `GET /api/v1/releases/${id}/gate`,
     `GET /api/v1/releases/${id}/gate/baseline`,
+    `GET /api/v1/releases/${id}/manual-runs`,
     `GET /api/v1/releases/${id}/phases/gate`,
   ].sort()
 
@@ -67,7 +68,7 @@ for (const width of [1280, 1440]) {
   test.describe(`${width} x 900`, () => {
     test.use({ viewport: { width, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 
-    test(`S1 @${width}: a release opens beside the cards, the rail folds, nothing scrolls sideways, five reads once`, async ({ page }) => {
+    test(`S1 @${width}: a release opens beside the cards, the rail folds, nothing scrolls sideways, six reads once`, async ({ page }) => {
       const { api, errors } = await openList(page)
       await expect(page.getByRole('heading', { name: 'Due this week' })).toBeVisible()
       await networkQuiet(page, api)
@@ -97,7 +98,7 @@ for (const width of [1280, 1440]) {
       inPageLine('/releases', width, { pane: paneBox.width, cards: cardsBox.width, slack: Math.min(...slacks) })
 
       await networkQuiet(page, api)
-      expect([...detailRequests(api.seen)].sort(), 'the five reads of an opened release, once each').toEqual(fiveReads(RELEASE.active))
+      expect([...detailRequests(api.seen)].sort(), 'the six reads of an opened release, once each').toEqual(releaseReads(RELEASE.active))
       assertHermetic(api, errors)
     })
   })

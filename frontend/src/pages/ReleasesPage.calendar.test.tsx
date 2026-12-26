@@ -24,6 +24,7 @@ vi.mock('@/hooks/useRuns', () => ({ useRuns: vi.fn(() => ({ data: { items: [] } 
 vi.mock('@/hooks/useCompliancePacks', () => ({
   useCompliancePacks: () => ({ packs: [], isLoading: false, isError: false, refresh: vi.fn() }),
 }))
+vi.mock('@/hooks/useReleaseManualRuns', () => ({ useReleaseManualRuns: () => ({ data: { enabled: false, blocking: false, truncated: false, runs: [] } }) }))
 vi.mock('@/hooks/useReleaseGate', () => ({
   useReleaseGate: vi.fn(() => ({ data: null, isLoading: false, mutate: vi.fn() })),
   useReleaseBaseline: vi.fn(() => ({ data: { comparable: false, reason: 'this release has no baseline' } })),

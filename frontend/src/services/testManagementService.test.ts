@@ -35,6 +35,40 @@ describe('testManagementService request contracts', () => {
     })
   })
 
+  it('test plan runs: environments, assignment, the report and my executions (TM-5)', () => {
+    const quiet = { suppressToast: true }
+    testManagementService.startPlanRun('plan-1', { environment_ids: ['env-1', 'env-2'] })
+    testManagementService.assignPlanRunCases('run-1', { assignee_id: null, scope: 'suite', suite_name: null })
+    testManagementService.createTestEnvironment({ project_id: 'project-1', name: 'Staging', type: 'staging' })
+    expect(vi.mocked(postData).mock.calls).toEqual([
+      ['/api/v1/test-management/plans/plan-1/runs', { environment_ids: ['env-1', 'env-2'] }, quiet],
+      // Both nulls are sent: nobody, and the test cases without a suite.
+      ['/api/v1/test-management/plan-runs/run-1/assign', { assignee_id: null, scope: 'suite', suite_name: null }, quiet],
+      ['/api/v1/test-management/environments', { project_id: 'project-1', name: 'Staging', type: 'staging' }, quiet],
+    ])
+    testManagementService.updateTestEnvironment('env-1', { name: 'Staging EU' })
+    testManagementService.deleteTestEnvironment('env-1')
+    expect(patchData).toHaveBeenCalledWith('/api/v1/test-management/environments/env-1', { name: 'Staging EU' }, quiet)
+    expect(deleteData).toHaveBeenCalledWith('/api/v1/test-management/environments/env-1', quiet)
+    testManagementService.listPlanRunItems('run-1', { page: 1, size: 50, assigned_to: 'none' })
+    testManagementService.getPlanRunAssignOptions('run-1')
+    testManagementService.getPlanRunReport('run-1')
+    testManagementService.listMyExecutions({ to_do: true, page: 1, size: 25 })
+    testManagementService.listTestEnvironments('project-1')
+    expect(vi.mocked(getData).mock.calls).toEqual([
+      ['/api/v1/test-management/plan-runs/run-1/items', { params: { page: 1, size: 50, assigned_to: 'none' }, ...quiet }],
+      ['/api/v1/test-management/plan-runs/run-1/assign-options', quiet],
+      ['/api/v1/test-management/plan-runs/run-1/report', quiet],
+      ['/api/v1/test-management/my-executions', { params: { to_do: true, page: 1, size: 25 }, ...quiet }],
+      ['/api/v1/test-management/environments', { params: { project_id: 'project-1' }, ...quiet }],
+    ])
+  })
+
+  it('exports a plan, or one of its runs', () => {
+    expect(testManagementService.exportPlanResultsUrl('plan-1', 'xlsx')).toBe('/api/v1/test-management/plans/plan-1/export/xlsx')
+    expect(testManagementService.exportPlanResultsUrl('plan-1', 'csv', 'run-1')).toBe('/api/v1/test-management/plans/plan-1/export/csv?run_id=run-1')
+  })
+
   it('omits project_id instead of sending an all-project sentinel', () => {
     testManagementService.listCases(null, { page: 1 })
     testManagementService.listPlans(null)

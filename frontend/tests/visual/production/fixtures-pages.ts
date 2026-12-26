@@ -449,6 +449,9 @@ function agentActionHandlers(writes: InboxWrite[], agentActions: readonly AgentA
   ]
 }
 
+/** TM-5 X5: `GET /my-executions` of a project without test plan runs, so the Inbox does not offer the tab. */
+export const NO_EXECUTIONS = { items: [], total: 0, page: 1, size: 25, pages: 0, enabled: false, to_do: 0 }
+
 /**
  * Fresh state per test: a decision taken in one test never leaks into the
  * next. `writes` records the defect reviews it answered (W06 DEF-06) and the
@@ -498,6 +501,7 @@ export function inboxHandlers(writes: InboxWrite[] = [], { agentActions = [] }: 
     ],
     ...LAYOUT,
     ['/api/v1/me/assigned-failures', () => ASSIGNED],
+    ['/api/v1/test-management/my-executions', () => NO_EXECUTIONS],
     [
       `/api/v1/projects/${P}/reviews`,
       ({ url }) => {
@@ -1372,6 +1376,8 @@ export function releasesReadHandlers(world: ReleasesWorld): ApiHandlers {
     [/^\/api\/v1\/releases\/[^/]+\/gate$/, ({ path }) => gateDetailOf(world, idAt(path, 1))],
     [/^\/api\/v1\/releases\/[^/]+\/gate\/baseline$/, ({ path }) => world.baselines[idAt(path, 2)] ?? { comparable: false, reason: 'No baseline.' }],
     [/^\/api\/v1\/releases\/[^/]+\/phases\/gate$/, ({ path }) => phaseGatesOf(world, idAt(path, 2))],
+    // TM-5 X8: test plan runs are off here, so the gate panel says nothing about them.
+    [/^\/api\/v1\/releases\/[^/]+\/manual-runs$/, () => ({ enabled: false, blocking: false, truncated: false, runs: [] })],
     [/^\/api\/v1\/releases\/[^/]+$/, ({ path }) => releaseDetailOf(world, idAt(path, 0))],
   ]
 }

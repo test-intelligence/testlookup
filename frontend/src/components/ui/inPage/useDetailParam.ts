@@ -17,6 +17,9 @@
  *    with the key removed.
  * `'replace'`: every write replaces (the /test-management behaviour).
  *
+ * `with` names the params that only mean something beside this one (the view of
+ * the open item): close() takes them out of the URL too.
+ *
  * The value is checked by `accept` (default `isUuid`) before it is returned
  * as `id`: a value that fails is reported as `rejected` and is never handed
  * to the page, so it can never reach a request path.
@@ -41,7 +44,11 @@ export interface DetailParamOptions {
   history?: DetailHistory
   /** A raw value that fails it is never returned as `id` (and so never reaches a request path). Default isUuid. */
   accept?: (raw: string) => boolean
+  /** Params that leave the URL together with this one. Pass a constant: a new array on every render makes new callbacks. */
+  with?: readonly string[]
 }
+
+const NONE: readonly string[] = []
 
 export interface DetailParam {
   /** The accepted value of ?<key>=, else null. */
@@ -62,6 +69,7 @@ function stateRecord(state: unknown): Record<string, unknown> {
 export function useDetailParam(key: string, options: DetailParamOptions = {}): DetailParam {
   const history: DetailHistory = options.history ?? 'push-open'
   const accept = options.accept ?? isUuid
+  const together = options.with ?? NONE
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -105,11 +113,12 @@ export function useDetailParam(key: string, options: DetailParamOptions = {}): D
       (prev) => {
         const out = new URLSearchParams(prev)
         out.delete(key)
+        together.forEach((name) => out.delete(name))
         return out
       },
       { replace: true, state },
     )
-  }, [history, key, locationKey, navigate, raw, setSearchParams, state])
+  }, [history, key, locationKey, navigate, raw, setSearchParams, state, together])
 
   return useMemo(() => ({ id, rejected, open, close }), [id, rejected, open, close])
 }

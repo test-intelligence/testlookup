@@ -67,6 +67,11 @@ export interface PolicyKindRules {
   test_code?: PolicyKindBudget | null;
 }
 
+/** TM-5 X8: whether a release's test plan runs count in its gate. */
+export interface PolicyManualRuns {
+  blocking: boolean;
+}
+
 export interface PolicyDocument {
   schema_version: number;
   thresholds: PolicyThresholds;
@@ -77,6 +82,8 @@ export interface PolicyDocument {
   hard_caps?: PolicyHardCaps;
   /** Optional on read — older rows omit it; defaults to disabled. */
   kind_rules?: PolicyKindRules;
+  /** Optional on read: older rows omit it, and it reads as not blocking. */
+  manual_runs?: PolicyManualRuns;
 }
 
 export interface PolicySummary {

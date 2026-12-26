@@ -125,6 +125,23 @@ describe('PolicyEditorPage: saving a draft', () => {
     expect(createPolicy).not.toHaveBeenCalled()
   })
 
+  it('test plan runs block the release only once that is switched on (TM-5)', async () => {
+    open('/policies/draft-a')
+    await screen.findByDisplayValue('Payments gate')
+    press(/Test plan runs/)
+    const box = screen.getByLabelText('Test plan runs block the release')
+    expect(box).not.toBeChecked()
+    press('Save Draft')
+    await waitFor(() => expect(updatePolicy).toHaveBeenCalledTimes(1))
+    // A document that never had the setting is not given one.
+    expect(vi.mocked(updatePolicy).mock.calls[0][1].rules).not.toHaveProperty('manual_runs')
+    await screen.findByRole('button', { name: 'Save Draft' })
+    fireEvent.click(screen.getByLabelText('Test plan runs block the release'))
+    press('Save Draft')
+    await waitFor(() => expect(updatePolicy).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updatePolicy).mock.calls[1][1].rules).toHaveProperty('manual_runs', { blocking: true })
+  })
+
   it('a refused save keeps what was typed and claims nothing', async () => {
     vi.mocked(updatePolicy).mockRejectedValueOnce(new Error('Network Error'))
     open('/policies/draft-a')

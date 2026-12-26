@@ -66,6 +66,12 @@ describe('diffPolicyDocuments', () => {
     expect(texts(on, tighter)).toEqual(['Failure-kind budget infrastructure max_failures 5 → 3'])
   })
 
+  it('test plan runs in the release gate: a document without the setting reads as off', () => {
+    expect(texts(doc(), doc({ manual_runs: { blocking: true } }))).toEqual(['Test plan runs block the release off → on'])
+    expect(texts(doc({ manual_runs: { blocking: true } }), doc({ manual_runs: { blocking: false } }))).toEqual(['Test plan runs block the release on → off'])
+    expect(texts(doc(), doc({ manual_runs: { blocking: false } }))).toEqual([])
+  })
+
   it('a rule is matched by id: added, removed, toggled, re-parametrised, renamed', () => {
     const withRule = doc({ rules: [P0_RULE] })
     expect(texts(doc(), withRule)).toEqual(['Rule "Block on P0" added'])

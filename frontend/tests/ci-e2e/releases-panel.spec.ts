@@ -31,9 +31,10 @@ async function primaryTop(page: Page) {
 
 const card = (page: Page, name: string) => page.getByRole('article', { name: new RegExp(`^${name.replace('.', '\\.')} `) })
 const release = (page: Page, name: string) => page.getByRole('complementary', { name, exact: true })
-// A release's reads: its detail and packs, and (W05 REL-01) its recorded gate, its baseline and its phases' live gates.
+// A release's reads: its detail and packs, and (W05 REL-01) its recorded gate, its baseline, its phases' live gates
+// and (TM-5 X8) its test plan runs.
 const detailRequests = (seen: readonly string[]) =>
-  seen.filter((line) => /^GET \/api\/v1\/releases\/[^/?]+(\/compliance-packs|\/gate|\/gate\/baseline|\/phases\/gate)?$/.test(line))
+  seen.filter((line) => /^GET \/api\/v1\/releases\/[^/?]+(\/compliance-packs|\/gate|\/gate\/baseline|\/phases\/gate|\/manual-runs)?$/.test(line))
 
 test('a release opens beside the list, in the rail\'s place, and the list does not move', async ({ page }) => {
   watchNativeDialogs(page)
@@ -65,6 +66,7 @@ test('a release opens beside the list, in the rail\'s place, and the list does n
     `GET /api/v1/releases/${ACTIVE_ID}/compliance-packs`,
     `GET /api/v1/releases/${ACTIVE_ID}/gate`,
     `GET /api/v1/releases/${ACTIVE_ID}/gate/baseline`,
+    `GET /api/v1/releases/${ACTIVE_ID}/manual-runs`,
     `GET /api/v1/releases/${ACTIVE_ID}/phases/gate`,
   ].sort())
   // Beside the list, not in it: the list's top has not moved, the detail is not inside it, and the pane sits where
