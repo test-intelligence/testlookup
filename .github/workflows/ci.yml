@@ -134,12 +134,9 @@ jobs:
           python3 scripts/ci_policy.py classify --event "$EVENT_NAME" \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
-  # The one check that says what the run as a whole decided. It always runs,
-  # also after a failure or a cancellation, and passes only when the
-  # classifier succeeded and every job the ``main`` ruleset requires from this
-  # workflow ended the way the classification allows: ``success`` when the
-  # change needs the jobs, ``success`` or ``skipped`` when it is documentation
-  # or QA records only. A failed, cancelled or missing job fails it.
+  # Reconcile the ruleset jobs and the combined visual regression result,
+  # even after a failure or cancellation. Full changes need success. Only
+  # docs and QA records can skip these jobs. Missing results always fail.
   #
   # Why it exists next to the per-job checks: a job that never started
   # because the run was cancelled during ``changes`` is reported as skipped,
@@ -147,7 +144,7 @@ jobs:
   # jobs one by one cannot tell the two apart. This job can. Once
   # "CI — Policy result" is a required check in the ``main`` ruleset
   # (docs/operations/testing.md), that gap is closed. Keep ``needs`` in
-  # step with REQUIRED_JOBS in scripts/ci_policy.py; scripts/test_ci_policy.py
+  # step with POLICY_CHECKS in scripts/ci_policy.py; scripts/test_ci_policy.py
   # fails if they differ.
   ci-result:
     name: CI — Policy result
@@ -160,6 +157,7 @@ jobs:
         backend-test,
         postgres-integration,
         frontend-test,
+        visual-regression,
         security-deps,
       ]
     if: ${{ always() }}

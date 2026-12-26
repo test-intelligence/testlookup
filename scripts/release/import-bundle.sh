@@ -402,6 +402,19 @@ if [ ! -f "$SRC_YAML" ]; then
   K8S_APPLY_COMMAND="kubectl apply -k ${GENERATED_OVERLAY_DIR}"
 else
   mkdir -p "$(dirname "$OUT_FILE")"
+  # The backup and restore CronJobs share the deployment's Mongo image.
+  # Kustomize has already expanded their catalogue name to a registry
+  # placeholder and tag. Bind those image fields to the same identity.
+  awk -v ref="ARTIFACTORY_REGISTRY_PLACEHOLDER/$MONGO_CATALOGUE_REF" '
+    function matches(value) {
+      return value == ref || value == "\"" ref "\"" || value == "\047" ref "\047"
+    }
+    ($1 == "image:" && matches($2)) || ($1 == "-" && $2 == "image:" && matches($3)) {
+      pos = index($0, ref)
+      $0 = substr($0, 1, pos - 1) "MONGO_SOURCE_IMAGE_PLACEHOLDER" substr($0, pos + length(ref))
+    }
+    { print }
+  ' "$SRC_YAML" |
   sed -e "s|ARTIFACTORY_REGISTRY_PLACEHOLDER|${REGISTRY}|g" \
       -e "s|APP_TAG_PLACEHOLDER|${VERSION}|g" \
       -e "s|MONGO_SOURCE_IMAGE_PLACEHOLDER|${MONGO_IMAGE}|g" \
@@ -409,7 +422,7 @@ else
       -e "s|ROUTE_HOST_FRONTEND_PLACEHOLDER|${RH_FRONTEND}|g" \
       -e "s|ROUTE_HOST_API_PLACEHOLDER|${RH_API}|g" \
       -e "s|ROUTE_HOST_MCP_PLACEHOLDER|${RH_MCP}|g" \
-      "$SRC_YAML" > "$OUT_FILE"
+      > "$OUT_FILE"
 
   REMAINING="$(grep -c '_PLACEHOLDER' "$OUT_FILE" || true)"
   if [ "${REMAINING:-0}" -gt 0 ]; then
