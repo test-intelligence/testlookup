@@ -180,6 +180,12 @@ Secrets (PATs, SMTP credentials, LLM API keys) are stored via `secret_service` u
 - Never included in compliance pack exports
 - Rotatable via the Settings UI (ADMIN only, audited)
 
+## Pull request inputs
+
+The [pull request draft design](architecture/PR_TEST_DRAFTS.md) treats every title, path, patch, ticket and model output as untrusted. The storage layer keeps identifiers and file metadata separate from source content. A parent lock and a revision check protect against stale results. Project reset and expiry must remove source metadata without deleting independent case history.
+
+Before enabling intake, verify the signature against the original request body, bind the current repository to each authorized project, and re-read host state before acting on a delivery. Prevent redirects to unapproved hosts and treat delivery IDs as untrusted. Render text without executing markup. Never give repository credentials or tools to the model. Redact inputs and validate references against the bounded source before saving evidence. Comments may expose counts and a review link only.
+
 ## Known limitations
 
 1. **Ollama has no auth.** Anyone with network access to the Ollama port (default 11434) can send inference requests. Deploy behind a firewall or use Docker network isolation.

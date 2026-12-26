@@ -1,0 +1,29 @@
+# Decision record for pull request test drafts
+
+**Status** — Approved design. Implementation is incremental. This document describes the target behavior. The presence of database tables alone does not enable GitHub access or case generation.
+
+## Scope and trust
+
+GitHub is the first source. A project opts in under a QA lead's sponsorship, subject to an installation-wide switch. Disabling either stops new work. A project can exclude paths and dependency-update bots. Agent-authored changes remain eligible. The initial trial uses this repository with comments off.
+
+A signed GitHub App delivery, a signed project webhook and polling all cause a read of authoritative PR state. A delivery ID only filters obvious repeats. The current project integration binds the repository, host and credentials. One repository can serve several projects. Each enabled project owns separate settings, snapshots, budgets and at most one updating draft comment per PR. Comment failure leaves drafts intact. A later CI upload must be labelled as reported by the build.
+
+## Identity and concurrency
+
+- `change_request_settings` holds a project's opt-in, exclusions, sponsor, draft limit and comment preference. An absent setting is off.
+- `change_requests` uses project, provider, repository and number as its key. `change_snapshots` uses the request and head commit. Serialize observations on the parent. Keep the head and base together and require a matching revision before applying a worker result.
+- A changed head supersedes the old snapshot, including a failed or skipped one. A new base for the same head invalidates inputs. A reopened request or a draft marked ready can resume when its skip condition clears. A return to a previous head reuses its row with a new revision. Duplicate observations do not restart completed work.
+- The processing path is received, fetching, ready, generating, then drafted or no tests. Record skipped or failed outcomes with a safe reason. Explicit regeneration increments the attempt before producing another batch. Never replace edited or decided cases. Replace untouched drafts only after the replacement batch saves successfully.
+- Network calls run outside database transactions. A provider implements `ChangeSource` and returns a bounded snapshot. Repository content stays in memory during generation. Persist file metadata and hashes, never a full patch. Run the 60-day retention window from closure, respecting project holds. Keep accepted evidence with the case until case deletion, subject to erasure.
+
+## Generation and review
+
+PR text and Jira supply intent. A diff alone can show existing behavior but cannot establish a correct expected outcome. The server checks evidence IDs and excerpts, removes exact duplicates and labels close matches. A sponsored service account creates up to eight drafts per attempt. Calculate actual project cost and enforce the budget before a paid call. Refuse unknown rates. Keep the minimum quality recommendation separate from price admission.
+
+Human QA engineers or leads decide drafts, with reasons on rejection. Acceptance leaves the case in Draft. PR-generated cases always require human lifecycle review before activation. The proposed project routes are `change-requests`, `change-requests/{id}`, `change-requests/{id}/generate` and `change-request-settings`. Signed intake uses separate `webhooks/github/app` and `webhooks/github/projects/{project_id}` paths. Draft decisions reuse generation batches. Do not count unreviewed drafts as coverage.
+
+Runnable tests come later. Separate the author from the executor. Use Kubernetes Jobs in a dedicated deny-all namespace with gVisor, no credentials and no network. Require a maintainer to start fork code. Tests kept hidden from agents must stay out of repository delivery and agent-visible output.
+
+## Release evidence
+
+Use a versioned set of 30–50 real PRs including at least ten known bug introductions. At least two project testers score a common sample blind and reconcile disagreements. Record the model decision separately from description-prompt evaluations. Run a trial, then a two- or three-project pilot with comments on. Require at least 50% acceptance of reviewed drafts and no open security tests for general availability.

@@ -6,6 +6,7 @@
 > and the code are authoritative where they differ.
 >
 > - **README.md** (this file) — system & runtime architecture, with diagrams.
+> - **[PR_TEST_DRAFTS.md](./PR_TEST_DRAFTS.md)** — decision record for project-scoped pull request snapshots, draft generation and human review.
 > - **[DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md)** — ER diagrams + schema reference for the PostgreSQL tables, plus the MongoDB / Valkey / object-store / ChromaDB layout ([generated table reference](../docs/reference/data-dictionary.md)).
 > - **[DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md)** — conventions, quality-gate ratchets, how to add/fix code, and the recurring bug classes.
 > - **[FLAKY_INTELLIGENCE.md](./FLAKY_INTELLIGENCE.md)** — the flaky-detection subsystem (FLK P1–P6): evidence layers, verdict assembly, quarantine lifecycle, step-flip surfaces.
