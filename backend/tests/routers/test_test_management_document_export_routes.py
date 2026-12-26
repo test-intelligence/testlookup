@@ -10,7 +10,7 @@ import pytest
 from docx import Document
 from pypdf import PdfReader
 
-from app.models.postgres import ManagedTestCase, TestPlan, TestPlanItem, TestRun, TestStrategy, UserRole
+from app.models.postgres import ManagedTestCase, TestPlan, TestPlanItem, TestRun, TestStrategy, TestStrategyVersion, UserRole
 from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
 BASE = "/api/v1/test-management"
@@ -19,7 +19,7 @@ CONTROL = "\x0b"  # legal in a database, refused by XML
 
 @pytest.fixture
 async def sessions():
-    async with database(ManagedTestCase, TestPlan, TestPlanItem, TestRun, TestStrategy) as maker:
+    async with database(ManagedTestCase, TestPlan, TestPlanItem, TestRun, TestStrategy, TestStrategyVersion) as maker:
         yield maker
 
 
@@ -121,7 +121,8 @@ async def test_a_strategy_document_holds_every_section(client, sessions, project
     strategy = await _strategy(sessions, project, **FULL_STRATEGY)
 
     pdf = _pdf(await client.get(f"{BASE}/strategies/{strategy.id}/export/pdf", headers=auth(viewer)))
-    for expected in ("Checkout strategy", "Version: v2.1 | Status: active", "Protect <revenue>", "Payments & refunds",
+    for expected in ("Checkout strategy", "Version: 1 (v2.1) | Status: active", "Approval: not approved",
+                     "Protect <revenue>", "Payments & refunds",
                      "Reports", "Risk based", "API first", "Triage daily", "Build is green", "No open blocker",
                      "Gateway down low high Retry", "Unstructured risk"):
         assert expected in pdf, expected
@@ -133,10 +134,36 @@ async def test_a_strategy_document_holds_every_section(client, sessions, project
     assert "stage (cloud) - sign-off" in paragraphs and "a laptop" in paragraphs
 
 
+@pytest.mark.parametrize("objective, tail", [
+    ("Protect revenue", ""),
+    ("Protect margins", "; the text has changed since, and version 3 is not approved"),
+])
+async def test_a_strategy_document_names_the_approved_version(client, sessions, project, viewer, objective, tail):
+    """TM-3 V2: who approved which version and when, and whether the text printed is still that text."""
+    strategy = await _strategy(
+        sessions, project, name="Signed", version_label="2026 H1", status="approved", objective=objective, version=3,
+        approved_version=2, approved_by_id=viewer.id, approved_at=datetime(2026, 12, 20, tzinfo=timezone.utc),
+    )
+    await save(sessions, TestStrategyVersion(
+        id=uuid.uuid4(), strategy_id=strategy.id, version=2, name="Signed", status="approved",
+        objective="Protect revenue", change_type="approved", changed_fields=["status"],
+    ))
+    who = viewer.full_name or viewer.username
+    expected = f"Approval: version 2 approved by {who} on 2026-12-20{tail}"
+
+    paragraphs, _tables = _word(
+        await client.get(f"{BASE}/strategies/{strategy.id}/export/word", headers=auth(viewer)))
+    assert paragraphs[1:3] == ["Version: 3 (2026 H1) | Status: approved", expected]
+    pdf = " ".join(_pdf(
+        await client.get(f"{BASE}/strategies/{strategy.id}/export/pdf", headers=auth(viewer))).split())
+    assert f"Version: 3 (2026 H1) | Status: approved {expected}" in pdf
+    assert ("changed since" in pdf) is bool(tail)
+
+
 async def test_a_bare_strategy_has_no_empty_headings(client, sessions, project, viewer):
     strategy = await _strategy(sessions, project)
     pdf = _pdf(await client.get(f"{BASE}/strategies/{strategy.id}/export/pdf", headers=auth(viewer)))
-    assert pdf.startswith("Bare Version: v1.0 | Status: draft")
+    assert pdf.startswith("Bare Version: 1 (v1.0) | Status: draft Approval: not approved")
     for heading in ("Objective", "Scope", "Criteria", "Risk"):
         assert heading not in pdf
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_request_limit import refuse_past_the_generation_limit
@@ -15,20 +15,29 @@ from app.core.deps import (
 )
 from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
-from app.models.postgres import User, UserRole
+from app.models.postgres import TestStrategy, User, UserRole
 from app.models.schemas import (
     AIGenerateStrategyRequest,
     AITaskEnqueueResponse,
     TestStrategyResponse,
+    TestStrategyRestoreRequest,
+    TestStrategyRestoreResponse,
     TestStrategyUpdate,
+    TestStrategyVersionResponse,
 )
 from app.routers.test_management_shared import row
+from app.services import test_strategy_history_vocab as strategy_history_vocab
 from app.services.test_management_ai_service import (
     enqueue_ai_strategy_generation,
     generate_ai_strategy,
     get_strategy_or_404,
     list_strategies as list_strategy_models,
     update_strategy as update_strategy_model,
+)
+from app.services.test_strategy_history_service import (
+    restore_strategy_version,
+    strategies_read,
+    strategy_history,
 )
 
 router = APIRouter()
@@ -44,6 +53,13 @@ STRATEGY_STATUS_CHANGE_REFUSED = (
     "Changing a strategy's status requires at least QA_LEAD role. Ask a QA lead to "
     "change the status, or save your other edits without it."
 )
+
+
+async def _strategy_response(db: AsyncSession, strategy: TestStrategy) -> TestStrategyResponse:
+    """The strategy with its approver's name and whether its text changed since the approval (TM-3 V2)."""
+    facts = await strategies_read(db, [strategy])
+    response: TestStrategyResponse = row(strategy, TestStrategyResponse)
+    return response.model_copy(update=facts.get(strategy.id, {}))
 
 
 @router.get("/strategies", response_model=list[TestStrategyResponse])
@@ -65,7 +81,11 @@ async def list_strategies(
         db, current_user, str(project_id) if project_id else None
     )
     strategies = await list_strategy_models(db, scoped_project_id, allowed_project_ids=allowed)
-    return [row(strategy, TestStrategyResponse) for strategy in strategies]
+    facts = await strategies_read(db, strategies)
+    return [
+        row(strategy, TestStrategyResponse).model_copy(update=facts.get(strategy.id, {}))
+        for strategy in strategies
+    ]
 
 
 @router.post("/strategies/ai-generate", response_model=TestStrategyResponse)
@@ -82,7 +102,7 @@ async def ai_generate_strategy(
     strategy = await generate_ai_strategy(db, payload, current_user)
     await db.commit()
     await db.refresh(strategy)
-    return row(strategy, TestStrategyResponse)
+    return await _strategy_response(db, strategy)
 
 
 @router.post("/strategies/ai-generate/async", response_model=AITaskEnqueueResponse)
@@ -111,7 +131,44 @@ async def get_strategy(
     # victim's project naming the attacker as actor.
     strategy = await get_strategy_or_404(db, strategy_id)
     await resolve_project_scope(db, current_user, str(strategy.project_id))
-    return row(strategy, TestStrategyResponse)
+    return await _strategy_response(db, strategy)
+
+
+@router.get("/strategies/{strategy_id}/history", response_model=list[TestStrategyVersionResponse])
+async def get_strategy_history(
+    strategy_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    limit: int = Query(strategy_history_vocab.HISTORY_LIMIT, ge=1, le=strategy_history_vocab.HISTORY_LIMIT),
+):
+    """The strategy's newest versions, newest first (``limit``, at most 100): each whole document, who saved it
+    and what it changed. A version whose ``change_type`` is ``approved`` is an approval."""
+    strategy = await get_strategy_or_404(db, strategy_id)
+    await resolve_project_scope(db, current_user, str(strategy.project_id))
+    return await strategy_history(db, strategy, limit=limit)
+
+
+@router.post("/strategies/{strategy_id}/restore", response_model=TestStrategyRestoreResponse)
+async def restore_strategy(
+    strategy_id: uuid.UUID,
+    payload: TestStrategyRestoreRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+):
+    """Bring the strategy's text back to an older version, saved as a new version (TM-3 V2).
+
+    The status, the label and the approval record stay as they are.
+    """
+    existing = await get_strategy_or_404(db, strategy_id)
+    await resolve_project_scope(db, current_user, str(existing.project_id))
+    strategy, restored = await restore_strategy_version(
+        db, strategy_id, payload.version, payload.expected_version, payload.change_summary, current_user,
+    )
+    await db.commit()
+    await db.refresh(strategy)
+    return TestStrategyRestoreResponse(
+        strategy=await _strategy_response(db, strategy), from_version=payload.version, restored=restored,
+    )
 
 
 @router.put("/strategies/{strategy_id}", response_model=TestStrategyResponse)
@@ -134,7 +191,9 @@ async def update_strategy(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=STRATEGY_STATUS_CHANGE_REFUSED,
         )
-    strategy = await update_strategy_model(db, strategy_id, payload, current_user)
+    strategy = await update_strategy_model(
+        db, strategy_id, payload, current_user, status_checked=existing.status,
+    )
     await db.commit()
     await db.refresh(strategy)
-    return row(strategy, TestStrategyResponse)
+    return await _strategy_response(db, strategy)

@@ -476,6 +476,9 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # from_version, to_version). The restore's audit row is not mirrored as
     # ``test_plan.updated`` as well: its action is ``restored``.
     _spec("test_plan.restored", "test_management", "test", "Test plan {entity_label} restored from v{from_version}"),
+    # TM-3 V2: staged by services/test_strategy_history_service.py record_strategy_version, one row per saved
+    # version (context: version, change). A strategy's audit rows are not mirrored, so this is its only feed row.
+    _spec("test_strategy.versioned", "test_management", "test", "Test strategy {entity_label} saved as v{version} ({change})"),
     _spec("suite.sync_deleted", "test_management", "suite", "{count} tests were removed from suite {entity_label}"),
     # W28 TCM-03 / TCM-04: staged by services/test_case_editing_service.py on
     # the request session (outcome: a rolled-back request leaves no row).
@@ -484,6 +487,9 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # saved a new version (context: from_version, to_version).
     _spec("test_case.bulk_changed", "test_management", "test_library", "Bulk edit of {count} test cases: {change}"),
     _spec("test_case.restored", "test_management", "test_case", "Test case {entity_label} restored from v{from_version}"),
+    # TM-3 V6: staged by services/test_case_version_service.py label_version (context: version, label).
+    _spec("test_case.version_labelled", "test_management", "test_case",
+          "Test case {entity_label}: v{version} labelled {label}"),
     # W21d ACT-02: recorded by routers/test_management_cases.py add_comment on
     # the request session, one row per comment (outcome: it commits with the
     # comment or not at all). context: comment_id, mentions (user IDS, never

@@ -22,7 +22,7 @@ export const AUDIT_ACTIONS = [
   'request_review', 'claim_review', 'withdraw_review', 'unclaim', 'approve', 'reject', 'request_changes',
   'activate', 'flag_stale', 'revise', 'deprecate', 'reinstate', 'archive',
   'ai_generated', 'ai_reviewed', 'generation_accepted', 'generation_rejected', 'dismiss_stale',
-  'added', 'removed', 'executed', 'repinned', 'restored',
+  'added', 'removed', 'executed', 'repinned', 'restored', 'version_labelled',
   'requirement_linked', 'requirement_unlinked',
   'promote', 'confirm_retirement', 'unlink_managed_case', 'sync_deleted',
   'deleted', 'set_default', 'moved', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',

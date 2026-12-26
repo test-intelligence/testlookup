@@ -2379,9 +2379,13 @@ _Constraints:_ Index(`ix_mtc_project_status`, `project_id`, `status`); Index(`ix
 | `change_type` | `String(30)` |  | NN def |  |
 | `source` | `String(16)` |  |  |  |
 | `assignee_id` | `UUID` | FK |  | → `users.id` |
+| `requirement_links` | `JSONB` |  |  |  |
+| `label` | `String(60)` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tcv_test_case`, `test_case_id`)
+
+`requirement_links` holds the case's requirement links when the version was saved, as `[{requirement_key, requirement_key_norm, requirement_title, link_type}]` (migration 0285, TM-3 V5): NULL = not recorded (a version from before 0285), `[]` = the case linked none. `label` is an optional short name, set once (TM-3 V6).
 
 #### `test_case_reviews`  <sub>(model `TestCaseReview`)</sub>
 
@@ -2575,10 +2579,44 @@ One immutable row per version of a test plan (migration 0284, TM-3 V1): the plan
 | `created_by_id` | `UUID` | FK |  | → `users.id` |
 | `approved_by_id` | `UUID` | FK |  | → `users.id` |
 | `approved_at` | `DateTime` |  |  |  |
+| `version` | `Integer` |  | NN def |  |
+| `approved_version` | `Integer` |  |  |  |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_ts_project`, `project_id`)
+
+#### `test_strategy_versions`  <sub>(model `TestStrategyVersion`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `strategy_id` | `UUID` | FK | NN | → `test_strategies.id` |
+| `version` | `Integer` |  | NN |  |
+| `name` | `String(500)` |  | NN |  |
+| `version_label` | `String(50)` |  |  |  |
+| `status` | `String(30)` |  |  |  |
+| `objective` | `Text` |  |  |  |
+| `scope` | `Text` |  |  |  |
+| `out_of_scope` | `Text` |  |  |  |
+| `test_approach` | `Text` |  |  |  |
+| `risk_assessment` | `JSONB` |  |  |  |
+| `test_types` | `JSONB` |  |  |  |
+| `entry_criteria` | `JSONB` |  |  |  |
+| `exit_criteria` | `JSONB` |  |  |  |
+| `environments` | `JSONB` |  |  |  |
+| `automation_approach` | `Text` |  |  |  |
+| `defect_management` | `Text` |  |  |  |
+| `change_type` | `String(30)` |  | NN |  |
+| `change_summary` | `String(500)` |  |  |  |
+| `changed_fields` | `JSONB` |  |  |  |
+| `changed_by_id` | `UUID` | FK |  | → `users.id` |
+| `source` | `String(16)` |  |  |  |
+| `created_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UniqueConstraint(`strategy_id`, `version`); CheckConstraint(`ck_tsv_change_type`); CheckConstraint(`ck_tsv_source`)
+
+One immutable row per version of a test strategy (migration 0285, TM-3 V2): the whole document, its label and its status as they stood after a change; `changed_fields` names what the version changed. `change_type` is one of `created`, `updated`, `status_changed`, `approved`, `restored`, `baseline` (the first row of a strategy that existed before 0285, written by the backfill task or just before the strategy's next change). An `approved` row is the approval: `changed_by_id` approved and `created_at` says when. `test_strategies.version` is the number of the newest row and `approved_version` the version the last approval was of.
 
 #### `test_case_audit_logs`  <sub>(model `TestCaseAuditLog`)</sub>
 

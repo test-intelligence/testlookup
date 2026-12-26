@@ -7,13 +7,17 @@
  * expected result changed). A masked parameter's value is never printed: the
  * server sends it as null, and any change touching one reads "masked value
  * changed". An empty or missing value prints as "—".
+ *
+ * `GET /cases/{id}/diff` answers the same question for the API
+ * (backend/app/services/test_case_version_diff.py). Both are tested on
+ * `__fixtures__/caseVersionDiffs.json`.
  */
-import type { ManagedTestCase, TestCaseParameter, TestCaseVersion, TestStep } from '@/types/test-management'
+import type { ManagedTestCase, TestCaseParameter, TestCaseVersion, TestCaseVersionLink, TestStep } from '@/types/test-management'
 import { statusLabel } from './caseStatusModel'
 
 export type HistoryFieldKey =
   | 'title' | 'status' | 'assignee_id' | 'description' | 'objective' | 'preconditions' | 'steps' | 'expected_result'
-  | 'parameters' | 'test_data' | 'test_type' | 'priority' | 'severity' | 'feature_area' | 'suite_name' | 'tags'
+  | 'parameters' | 'test_data' | 'requirement_links' | 'test_type' | 'priority' | 'severity' | 'feature_area' | 'suite_name' | 'tags'
   | 'estimated_duration_minutes' | 'is_automated' | 'automation_status'
 
 /** The restorable fields + status + owner, labelled, in reading order. */
@@ -28,6 +32,7 @@ export const HISTORY_FIELDS: Array<{ key: keyof TestCaseVersion & HistoryFieldKe
   { key: 'expected_result', label: 'Expected result' },
   { key: 'parameters', label: 'Parameters' },
   { key: 'test_data', label: 'Test data' },
+  { key: 'requirement_links', label: 'Requirements' },
   { key: 'test_type', label: 'Test type' },
   { key: 'priority', label: 'Priority' },
   { key: 'severity', label: 'Severity' },
@@ -68,6 +73,15 @@ export interface ParameterChange {
   after?: string
 }
 
+/** A requirement linked, unlinked, or linked in another way, since the version before (TM-3 V5). */
+export interface RequirementChange {
+  requirement: string
+  kind: 'added' | 'removed' | 'changed'
+  /** The link types. */
+  before?: string
+  after?: string
+}
+
 export interface FieldChange {
   key: HistoryFieldKey
   label: string
@@ -78,6 +92,7 @@ export interface FieldChange {
   long?: boolean
   steps?: StepChange[]
   parameters?: ParameterChange[]
+  requirements?: RequirementChange[]
 }
 
 type Side = TestCaseVersion | ManagedTestCase
@@ -168,6 +183,30 @@ export function diffParameters(
   return changes
 }
 
+/** Requirement links by key (the before side's order, then the new ones). */
+export function diffRequirementLinks(before: TestCaseVersionLink[], after: TestCaseVersionLink[]): RequirementChange[] {
+  const byKey = (list: TestCaseVersionLink[]) => new Map(list.map((link) => [link.requirement_key_norm || link.requirement_key, link]))
+  const old = byKey(before)
+  const now = byKey(after)
+  const changes: RequirementChange[] = []
+  for (const key of [...old.keys(), ...[...now.keys()].filter((k) => !old.has(k))]) {
+    const was = old.get(key)
+    const is = now.get(key)
+    if (was && is) {
+      if (was.link_type !== is.link_type) {
+        changes.push({ requirement: is.requirement_key, kind: 'changed', before: was.link_type, after: is.link_type })
+      }
+    } else if (is) changes.push({ requirement: is.requirement_key, kind: 'added', after: is.link_type })
+    else if (was) changes.push({ requirement: was.requirement_key, kind: 'removed', before: was.link_type })
+  }
+  return changes
+}
+
+/** The links a side recorded; null when it recorded none of them (an older version, or the case itself). */
+function linksOf(side: Side): TestCaseVersionLink[] | null {
+  return isVersion(side) && Array.isArray(side.requirement_links) ? side.requirement_links : null
+}
+
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 }
@@ -218,6 +257,14 @@ export function diffVersions(before: Side, after: Side, options: DiffOptions = {
           parameters.push({ name: text(anyMasked[0].name), kind: 'masked' })
         }
         if (parameters.length) changes.push({ key, label: 'Parameters', parameters })
+        break
+      }
+      case 'requirement_links': {
+        const old = linksOf(before)
+        const now = linksOf(after)
+        if (!old || !now) break
+        const requirements = diffRequirementLinks(old, now)
+        if (requirements.length) changes.push({ key, label: 'Requirements', requirements })
         break
       }
       case 'tags': {

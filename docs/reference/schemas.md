@@ -54029,6 +54029,77 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestCaseFieldChange
+
+```json
+{
+  "properties": {
+    "after": {
+      "title": "After"
+    },
+    "before": {
+      "title": "Before"
+    },
+    "field": {
+      "title": "Field",
+      "type": "string"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "parameters": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseParameterChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parameters"
+    },
+    "requirement_links": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseRequirementChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Links"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseStepChange"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    }
+  },
+  "required": [
+    "field",
+    "label"
+  ],
+  "title": "TestCaseFieldChange",
+  "type": "object"
+}
+```
+
 ## TestCaseFlakinessResponse
 
 ```json
@@ -54740,6 +54811,57 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestCaseParameterChange
+
+```json
+{
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "After"
+    },
+    "before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Before"
+    },
+    "kind": {
+      "enum": [
+        "added",
+        "removed",
+        "changed",
+        "masked"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "kind"
+  ],
+  "title": "TestCaseParameterChange",
+  "type": "object"
+}
+```
+
 ## TestCaseParameterSchema
 
 ```json
@@ -54879,6 +55001,56 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "TestCaseProvenanceSection",
+  "type": "object"
+}
+```
+
+## TestCaseRequirementChange
+
+```json
+{
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "After"
+    },
+    "before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Before"
+    },
+    "kind": {
+      "enum": [
+        "added",
+        "removed",
+        "changed"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "requirement_key": {
+      "title": "Requirement Key",
+      "type": "string"
+    }
+  },
+  "required": [
+    "requirement_key",
+    "kind"
+  ],
+  "title": "TestCaseRequirementChange",
   "type": "object"
 }
 ```
@@ -55045,6 +55217,71 @@ These are the full generated JSON Schema definitions, including required fields,
     "updated_at"
   ],
   "title": "TestCaseReviewResponse",
+  "type": "object"
+}
+```
+
+## TestCaseStepChange
+
+```json
+{
+  "properties": {
+    "after": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "After"
+    },
+    "before": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Before"
+    },
+    "kind": {
+      "enum": [
+        "added",
+        "removed",
+        "changed"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "part": {
+      "anyOf": [
+        {
+          "enum": [
+            "action",
+            "expected_result"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Part"
+    },
+    "position": {
+      "title": "Position",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "position",
+    "kind"
+  ],
+  "title": "TestCaseStepChange",
   "type": "object"
 }
 ```
@@ -55350,6 +55587,66 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestCaseVersionDiffResponse
+
+```json
+{
+  "description": "What changed from one saved version of a case to another (TM-3 V6).",
+  "properties": {
+    "changes": {
+      "items": {
+        "$ref": "#/components/schemas/TestCaseFieldChange"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "from_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "From Label"
+    },
+    "from_version": {
+      "title": "From Version",
+      "type": "integer"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    },
+    "to_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "To Label"
+    },
+    "to_version": {
+      "title": "To Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "test_case_id",
+    "from_version",
+    "to_version",
+    "changes"
+  ],
+  "title": "TestCaseVersionDiffResponse",
+  "type": "object"
+}
+```
+
 ## TestCaseVersionExecution
 
 ```json
@@ -55394,6 +55691,95 @@ These are the full generated JSON Schema definitions, including required fields,
     "execution_status"
   ],
   "title": "TestCaseVersionExecution",
+  "type": "object"
+}
+```
+
+## TestCaseVersionLabelRequest
+
+```json
+{
+  "description": "Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once.",
+  "properties": {
+    "label": {
+      "maxLength": 60,
+      "title": "Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "label"
+  ],
+  "title": "TestCaseVersionLabelRequest",
+  "type": "object"
+}
+```
+
+## TestCaseVersionLabelResponse
+
+```json
+{
+  "properties": {
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "test_case_id",
+    "version",
+    "label"
+  ],
+  "title": "TestCaseVersionLabelResponse",
+  "type": "object"
+}
+```
+
+## TestCaseVersionRequirementLink
+
+```json
+{
+  "description": "A requirement the case was linked to when a version was saved (TM-3 V5).",
+  "properties": {
+    "link_type": {
+      "title": "Link Type",
+      "type": "string"
+    },
+    "requirement_key": {
+      "title": "Requirement Key",
+      "type": "string"
+    },
+    "requirement_key_norm": {
+      "title": "Requirement Key Norm",
+      "type": "string"
+    },
+    "requirement_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Title"
+    }
+  },
+  "required": [
+    "requirement_key",
+    "requirement_key_norm",
+    "link_type"
+  ],
+  "title": "TestCaseVersionRequirementLink",
   "type": "object"
 }
 ```
@@ -55550,6 +55936,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Is Automated"
     },
+    "label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Label"
+    },
     "objective": {
       "anyOf": [
         {
@@ -55596,6 +55993,20 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Priority"
+    },
+    "requirement_links": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseVersionRequirementLink"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement Links"
     },
     "severity": {
       "anyOf": [
@@ -58068,6 +58479,28 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Approved By Id"
     },
+    "approved_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approved By Name"
+    },
+    "approved_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approved Version"
+    },
     "automation_approach": {
       "anyOf": [
         {
@@ -58078,6 +58511,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Automation Approach"
+    },
+    "changed_since_approval": {
+      "default": false,
+      "title": "Changed Since Approval",
+      "type": "boolean"
     },
     "created_at": {
       "format": "date-time",
@@ -58234,6 +58672,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Updated At",
       "type": "string"
     },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
     "version_label": {
       "title": "Version Label",
       "type": "string"
@@ -58254,6 +58697,70 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestStrategyRestoreRequest
+
+```json
+{
+  "properties": {
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "expected_version": {
+      "minimum": 1.0,
+      "title": "Expected Version",
+      "type": "integer"
+    },
+    "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "expected_version"
+  ],
+  "title": "TestStrategyRestoreRequest",
+  "type": "object"
+}
+```
+
+## TestStrategyRestoreResponse
+
+```json
+{
+  "properties": {
+    "from_version": {
+      "title": "From Version",
+      "type": "integer"
+    },
+    "restored": {
+      "title": "Restored",
+      "type": "boolean"
+    },
+    "strategy": {
+      "$ref": "#/components/schemas/TestStrategyResponse"
+    }
+  },
+  "required": [
+    "strategy",
+    "from_version",
+    "restored"
+  ],
+  "title": "TestStrategyRestoreResponse",
+  "type": "object"
+}
+```
+
 ## TestStrategyUpdate
 
 ```json
@@ -58270,6 +58777,18 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Automation Approach"
+    },
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
     },
     "defect_management": {
       "anyOf": [
@@ -58325,6 +58844,18 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Exit Criteria"
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
     },
     "name": {
       "anyOf": [
@@ -58450,6 +58981,253 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "TestStrategyUpdate",
+  "type": "object"
+}
+```
+
+## TestStrategyVersionResponse
+
+```json
+{
+  "description": "One version of a strategy: the whole document and what the version changed (TM-3 V2).",
+  "properties": {
+    "automation_approach": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Automation Approach"
+    },
+    "change_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "change_type": {
+      "title": "Change Type",
+      "type": "string"
+    },
+    "changed_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Id"
+    },
+    "changed_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Changed By Name"
+    },
+    "changed_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Fields",
+      "type": "array"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "defect_management": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Defect Management"
+    },
+    "entry_criteria": {
+      "anyOf": [
+        {
+          "items": {},
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Entry Criteria"
+    },
+    "environments": {
+      "anyOf": [
+        {
+          "items": {},
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environments"
+    },
+    "exit_criteria": {
+      "anyOf": [
+        {
+          "items": {},
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Exit Criteria"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "out_of_scope": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Out Of Scope"
+    },
+    "risk_assessment": {
+      "anyOf": [
+        {
+          "items": {},
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Risk Assessment"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scope"
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "strategy_id": {
+      "format": "uuid",
+      "title": "Strategy Id",
+      "type": "string"
+    },
+    "test_approach": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Approach"
+    },
+    "test_types": {
+      "anyOf": [
+        {
+          "items": {},
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Types"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    },
+    "version_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Version Label"
+    }
+  },
+  "required": [
+    "id",
+    "strategy_id",
+    "version",
+    "name",
+    "change_type",
+    "created_at"
+  ],
+  "title": "TestStrategyVersionResponse",
   "type": "object"
 }
 ```

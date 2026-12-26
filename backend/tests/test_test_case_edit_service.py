@@ -34,6 +34,7 @@ from app.models.schemas import ManagedTestCaseUpdate
 from app.services import test_case_lifecycle_service as lifecycle
 from app.services import test_management_service as svc
 
+LINKS = [{"requirement_key": "PAY-1", "requirement_key_norm": "PAY-1", "requirement_title": None, "link_type": "covers"}]
 STEPS = [{"step_number": 1, "action": "Open checkout", "expected_result": "The cart shows"}]
 
 
@@ -77,6 +78,16 @@ class _Session:
 
     def add(self, obj):
         self.added.append(obj)
+
+
+@pytest.fixture(autouse=True)
+def links(monkeypatch):
+    """The one read a saved version always makes (TM-3 V5): the case's requirement links. Every
+    other read still has to be scripted, so "reads nothing new" keeps its meaning."""
+    read = AsyncMock(return_value=[dict(link) for link in LINKS])
+    monkeypatch.setattr(svc, "requirement_links_of", read)
+    monkeypatch.setattr(lifecycle, "requirement_links_of", read)
+    return read
 
 
 @pytest.fixture

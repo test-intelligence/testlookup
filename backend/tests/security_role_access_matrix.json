@@ -154,6 +154,7 @@
  "POST /api/v1/admin/dlq/{entry_id}/replay": ["ADMIN"],
  "POST /api/v1/admin/maintenance/backfill-placeholder-test-cases": ["ADMIN"],
  "POST /api/v1/admin/maintenance/backfill-test-plan-baselines": ["ADMIN"],
+ "POST /api/v1/admin/maintenance/backfill-test-strategy-baselines": ["ADMIN"],
  "POST /api/v1/admin/maintenance/backfill-unassigned-failures": ["ADMIN"],
  "POST /api/v1/admin/maintenance/drain-active-live-sessions": ["ADMIN"],
  "POST /api/v1/admin/maintenance/outbox/requeue": ["ADMIN"],
@@ -343,6 +344,7 @@
  "POST /api/v1/test-management/plans/{plan_id}/restore": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/strategies/ai-generate": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/strategies/ai-generate/async": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
+ "POST /api/v1/test-management/strategies/{strategy_id}/restore": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/training/export": ["ADMIN"],
  "POST /api/v1/training/finetune": ["ADMIN"],
  "POST /api/v1/training/promote": ["ADMIN"],
@@ -393,6 +395,7 @@
  "PUT /api/v1/settings/storage": ["ADMIN"],
  "PUT /api/v1/sso/scim-groups/{group_id}/mappings": ["ADMIN"],
  "PUT /api/v1/test-cases/{test_case_id}/review": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
+ "PUT /api/v1/test-management/cases/{case_id}/history/{version}/label": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "PUT /api/v1/test-management/strategies/{strategy_id}": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "PUT /api/v1/test-management/suite-owners/{suite_name}": ["QA_LEAD", "ADMIN"],
  "PUT /api/v1/test-management/suite-reviews/by-run/{test_run_id}/{suite_name}": ["QA_ENGINEER", "QA_LEAD", "ADMIN"]

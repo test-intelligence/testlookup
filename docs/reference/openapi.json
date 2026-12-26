@@ -50264,6 +50264,72 @@
         "title": "TestCaseExecutionSection",
         "type": "object"
       },
+      "TestCaseFieldChange": {
+        "properties": {
+          "after": {
+            "title": "After"
+          },
+          "before": {
+            "title": "Before"
+          },
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseParameterChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "requirement_links": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseRequirementChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Links"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseStepChange"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          }
+        },
+        "required": [
+          "field",
+          "label"
+        ],
+        "title": "TestCaseFieldChange",
+        "type": "object"
+      },
       "TestCaseFlakinessResponse": {
         "description": "Computed flakiness for the in-window timeline.\n\n``failure_rate``/``failure_rate_pct`` match ``analytics_service.flaky_tests``;\n``classification`` + ``impact_score`` reuse ``test_health_coach_service``\nthresholds (no new formula).",
         "properties": {
@@ -50935,6 +51001,52 @@
         "title": "TestCaseMetadataResponse",
         "type": "object"
       },
+      "TestCaseParameterChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "changed",
+              "masked"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "TestCaseParameterChange",
+        "type": "object"
+      },
       "TestCaseParameterSchema": {
         "description": "Optional authored input metadata; sensitive values are never required.",
         "properties": {
@@ -51066,6 +51178,51 @@
           }
         },
         "title": "TestCaseProvenanceSection",
+        "type": "object"
+      },
+      "TestCaseRequirementChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "requirement_key": {
+            "title": "Requirement Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement_key",
+          "kind"
+        ],
+        "title": "TestCaseRequirementChange",
         "type": "object"
       },
       "TestCaseRestoreRequest": {
@@ -51222,6 +51379,66 @@
           "updated_at"
         ],
         "title": "TestCaseReviewResponse",
+        "type": "object"
+      },
+      "TestCaseStepChange": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "kind": {
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "enum": [
+                  "action",
+                  "expected_result"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part"
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "kind"
+        ],
+        "title": "TestCaseStepChange",
         "type": "object"
       },
       "TestCaseStepSchema": {
@@ -51505,6 +51722,61 @@
         "title": "TestCaseTransitionRequest",
         "type": "object"
       },
+      "TestCaseVersionDiffResponse": {
+        "description": "What changed from one saved version of a case to another (TM-3 V6).",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/TestCaseFieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "from_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Label"
+          },
+          "from_version": {
+            "title": "From Version",
+            "type": "integer"
+          },
+          "test_case_id": {
+            "format": "uuid",
+            "title": "Test Case Id",
+            "type": "string"
+          },
+          "to_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Label"
+          },
+          "to_version": {
+            "title": "To Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "test_case_id",
+          "from_version",
+          "to_version",
+          "changes"
+        ],
+        "title": "TestCaseVersionDiffResponse",
+        "type": "object"
+      },
       "TestCaseVersionExecution": {
         "description": "A plan execution recorded against one case version (W28 TCM-05).",
         "properties": {
@@ -51546,6 +51818,80 @@
           "execution_status"
         ],
         "title": "TestCaseVersionExecution",
+        "type": "object"
+      },
+      "TestCaseVersionLabelRequest": {
+        "description": "Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once.",
+        "properties": {
+          "label": {
+            "maxLength": 60,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "TestCaseVersionLabelRequest",
+        "type": "object"
+      },
+      "TestCaseVersionLabelResponse": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "test_case_id": {
+            "format": "uuid",
+            "title": "Test Case Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "test_case_id",
+          "version",
+          "label"
+        ],
+        "title": "TestCaseVersionLabelResponse",
+        "type": "object"
+      },
+      "TestCaseVersionRequirementLink": {
+        "description": "A requirement the case was linked to when a version was saved (TM-3 V5).",
+        "properties": {
+          "link_type": {
+            "title": "Link Type",
+            "type": "string"
+          },
+          "requirement_key": {
+            "title": "Requirement Key",
+            "type": "string"
+          },
+          "requirement_key_norm": {
+            "title": "Requirement Key Norm",
+            "type": "string"
+          },
+          "requirement_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Title"
+          }
+        },
+        "required": [
+          "requirement_key",
+          "requirement_key_norm",
+          "link_type"
+        ],
+        "title": "TestCaseVersionRequirementLink",
         "type": "object"
       },
       "TestCaseVersionResponse": {
@@ -51697,6 +52043,17 @@
             ],
             "title": "Is Automated"
           },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
           "objective": {
             "anyOf": [
               {
@@ -51743,6 +52100,20 @@
               }
             ],
             "title": "Priority"
+          },
+          "requirement_links": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseVersionRequirementLink"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Links"
           },
           "severity": {
             "anyOf": [
@@ -54065,6 +54436,28 @@
             ],
             "title": "Approved By Id"
           },
+          "approved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By Name"
+          },
+          "approved_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Version"
+          },
           "automation_approach": {
             "anyOf": [
               {
@@ -54075,6 +54468,11 @@
               }
             ],
             "title": "Automation Approach"
+          },
+          "changed_since_approval": {
+            "default": false,
+            "title": "Changed Since Approval",
+            "type": "boolean"
           },
           "created_at": {
             "format": "date-time",
@@ -54231,6 +54629,11 @@
             "title": "Updated At",
             "type": "string"
           },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
           "version_label": {
             "title": "Version Label",
             "type": "string"
@@ -54249,6 +54652,60 @@
         "title": "TestStrategyResponse",
         "type": "object"
       },
+      "TestStrategyRestoreRequest": {
+        "properties": {
+          "change_summary": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "expected_version"
+        ],
+        "title": "TestStrategyRestoreRequest",
+        "type": "object"
+      },
+      "TestStrategyRestoreResponse": {
+        "properties": {
+          "from_version": {
+            "title": "From Version",
+            "type": "integer"
+          },
+          "restored": {
+            "title": "Restored",
+            "type": "boolean"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/TestStrategyResponse"
+          }
+        },
+        "required": [
+          "strategy",
+          "from_version",
+          "restored"
+        ],
+        "title": "TestStrategyRestoreResponse",
+        "type": "object"
+      },
       "TestStrategyUpdate": {
         "properties": {
           "automation_approach": {
@@ -54262,6 +54719,18 @@
               }
             ],
             "title": "Automation Approach"
+          },
+          "change_summary": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
           },
           "defect_management": {
             "anyOf": [
@@ -54317,6 +54786,18 @@
               }
             ],
             "title": "Exit Criteria"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
           },
           "name": {
             "anyOf": [
@@ -54442,6 +54923,248 @@
           }
         },
         "title": "TestStrategyUpdate",
+        "type": "object"
+      },
+      "TestStrategyVersionResponse": {
+        "description": "One version of a strategy: the whole document and what the version changed (TM-3 V2).",
+        "properties": {
+          "automation_approach": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automation Approach"
+          },
+          "change_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "change_type": {
+            "title": "Change Type",
+            "type": "string"
+          },
+          "changed_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Id"
+          },
+          "changed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Name"
+          },
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Fields",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "defect_management": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defect Management"
+          },
+          "entry_criteria": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Criteria"
+          },
+          "environments": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environments"
+          },
+          "exit_criteria": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Criteria"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
+          },
+          "out_of_scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Out Of Scope"
+          },
+          "risk_assessment": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Assessment"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "strategy_id": {
+            "format": "uuid",
+            "title": "Strategy Id",
+            "type": "string"
+          },
+          "test_approach": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Approach"
+          },
+          "test_types": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Types"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "version_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Label"
+          }
+        },
+        "required": [
+          "id",
+          "strategy_id",
+          "version",
+          "name",
+          "change_type",
+          "created_at"
+        ],
+        "title": "TestStrategyVersionResponse",
         "type": "object"
       },
       "TestSuiteCreate": {
@@ -58319,6 +59042,69 @@
           }
         ],
         "summary": "Trigger Test Plan Baseline Backfill",
+        "tags": [
+          "Admin Maintenance"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance/backfill-test-strategy-baselines": {
+      "post": {
+        "description": "Give every test strategy from before strategy history its first version (TM-3 V2).\n\nA strategy created before migration 0285 has no history row. The task\nwrites one per strategy, from the strategy as it stands (``change_type``\n``baseline``), in batches of 500. With ``dry_run`` (the default) nothing is\nqueued and nothing is written: the answer says how many strategies have no\nhistory yet.\n\nIdempotent and safe to stop: a strategy with a version is never selected\nagain, and one the task has not reached gets the same row just before its\nnext change.",
+        "operationId": "trigger_test_strategy_baseline_backfill_api_v1_admin_maintenance_backfill_test_strategy_baselines_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Trigger Test Strategy Baseline Backfill",
         "tags": [
           "Admin Maintenance"
         ]
@@ -112787,6 +113573,91 @@
         ]
       }
     },
+    "/api/v1/test-management/cases/{case_id}/diff": {
+      "get": {
+        "description": "What changed from one saved version to another: fields, steps, parameters and requirement links (TM-3 V6).\n\n``from`` may be the newer one. A masked parameter's value is never sent.",
+        "operationId": "get_test_case_version_diff_api_v1_test_management_cases__case_id__diff_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "From",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "To",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseVersionDiffResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Test Case Version Diff",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
     "/api/v1/test-management/cases/{case_id}/dismiss-stale": {
       "post": {
         "description": "Clear the stale mark on a generated case after a person has rechecked\nit against the current source. Needs QA_ENGINEER in the case's project.",
@@ -112981,6 +113852,90 @@
           }
         ],
         "summary": "Export Test Case History",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/history/{version}/label": {
+      "put": {
+        "description": "Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once: a different label is a 409.",
+        "operationId": "label_test_case_version_api_v1_test_management_cases__case_id__history__version__label_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCaseVersionLabelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseVersionLabelResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Label Test Case Version",
         "tags": [
           "Test Management"
         ]
@@ -115625,6 +116580,162 @@
           }
         ],
         "summary": "Export Test Strategy Word",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/strategies/{strategy_id}/history": {
+      "get": {
+        "description": "The strategy's newest versions, newest first (``limit``, at most 100): each whole document, who saved it\nand what it changed. A version whose ``change_type`` is ``approved`` is an approval.",
+        "operationId": "get_strategy_history_api_v1_test_management_strategies__strategy_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TestStrategyVersionResponse"
+                  },
+                  "title": "Response Get Strategy History Api V1 Test Management Strategies  Strategy Id  History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Strategy History",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/strategies/{strategy_id}/restore": {
+      "post": {
+        "description": "Bring the strategy's text back to an older version, saved as a new version (TM-3 V2).\n\nThe status, the label and the approval record stay as they are.",
+        "operationId": "restore_strategy_api_v1_test_management_strategies__strategy_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Strategy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestStrategyRestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestStrategyRestoreResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Restore Strategy",
         "tags": [
           "Test Management"
         ]

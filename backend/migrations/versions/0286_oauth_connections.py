@@ -5,15 +5,15 @@ people approved, the one-use codes that start one, and the tokens of each
 connection (hashes only). Nothing is written to them unless
 ``MCP_OAUTH_ENABLED`` is on.
 
-Revision ID: 0285
-Revises: 0284
+Revision ID: 0286
+Revises: 0285
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0285"
-down_revision = "0284"
+revision = "0286"
+down_revision = "0285"
 branch_labels = None
 depends_on = None
 

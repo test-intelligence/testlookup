@@ -77,6 +77,14 @@ test_plan_baselines_backfilled_total = Counter(
     "Test plans given their first history version by the backfill task",
 )
 
+# ── Test strategy history backfill (TM-3 V2, TM-9 B3) ─────────────────────────
+# As above, for strategies. Incremented by
+# ``worker/test_strategy_backfill_runner.run_baseline_backfill`` after each committed batch.
+test_strategy_baselines_backfilled_total = Counter(
+    "testlookup_test_strategy_baselines_backfilled_total",
+    "Test strategies given their first history version by the backfill task",
+)
+
 # ── Manual report upload (MRU-15) ───────────────────────────────────────────────
 
 uploads_total = Counter(

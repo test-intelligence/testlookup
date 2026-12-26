@@ -112,9 +112,10 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "run_cadences": {"mode": "cron", "cron": "0 3 * * *"},
 }
 #: Tables whose rows must not share a parent (a partial unique per parent: one open review per case, one version
-#: number per case or plan, one active investigation per run, one decision per run, one pending override request per run).
-_FRESH_PARENTS = {"test_case_reviews", "test_case_versions", "test_plan_versions", "agent_investigations",
-                  "release_decisions", "run_cadences", "release_override_requests"}
+#: number per case, plan or strategy, one active investigation per run, one decision per run, one pending override
+#: request per run).
+_FRESH_PARENTS = {"test_case_reviews", "test_case_versions", "test_plan_versions", "test_strategy_versions",
+                  "agent_investigations", "release_decisions", "run_cadences", "release_override_requests"}
 
 
 class Seeder:

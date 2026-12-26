@@ -789,6 +789,8 @@ function CaseDetailPanel({
               versions={history}
               isLoading={histLoading}
               canRestore={canEdit && !retired}
+              canLabel={canEdit}
+              onLabelled={() => { void mutateHistory() }}
               onRestored={(updated) => {
                 onCaseChanged(updated)
                 onRefresh()

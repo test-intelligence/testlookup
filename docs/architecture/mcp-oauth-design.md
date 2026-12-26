@@ -439,7 +439,7 @@ A directory listing of a self-hosted product raises questions this change does n
 
 | Part | Where |
 |---|---|
-| Tables `oauth_clients`, `oauth_authorization_codes`, `oauth_grants`, `oauth_tokens` | [Migration 0285](../../backend/migrations/versions/0285_oauth_connections.py), [models](../../backend/app/models/postgres.py), the [data dictionary](../reference/data-dictionary.md#oauth_grants) |
+| Tables `oauth_clients`, `oauth_authorization_codes`, `oauth_grants`, `oauth_tokens` | [Migration 0286](../../backend/migrations/versions/0286_oauth_connections.py), [models](../../backend/app/models/postgres.py), the [data dictionary](../reference/data-dictionary.md#oauth_grants) |
 | Settings and start-up checks | [oauth_settings.py](../../backend/app/core/oauth_settings.py), [config.py](../../backend/app/core/config.py) |
 | Clients and the document fetch, the checks of a request, codes, tokens, rotation, revocation, the proof | [services/oauth](../../backend/app/services/oauth) |
 | Routes | [routers/oauth.py](../../backend/app/routers/oauth.py) |

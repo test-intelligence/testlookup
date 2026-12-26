@@ -154,6 +154,7 @@
  "POST /api/v1/admin/dlq/{entry_id}/replay": {"role": "ADMIN"},
  "POST /api/v1/admin/maintenance/backfill-placeholder-test-cases": {"role": "ADMIN"},
  "POST /api/v1/admin/maintenance/backfill-test-plan-baselines": {"role": "ADMIN"},
+ "POST /api/v1/admin/maintenance/backfill-test-strategy-baselines": {"role": "ADMIN"},
  "POST /api/v1/admin/maintenance/backfill-unassigned-failures": {"role": "ADMIN"},
  "POST /api/v1/admin/maintenance/drain-active-live-sessions": {"role": "ADMIN"},
  "POST /api/v1/admin/maintenance/outbox/requeue": {"role": "ADMIN"},
@@ -343,6 +344,7 @@
  "POST /api/v1/test-management/plans/{plan_id}/restore": {"role": "TESTER"},
  "POST /api/v1/test-management/strategies/ai-generate": {"role": "QA_ENGINEER"},
  "POST /api/v1/test-management/strategies/ai-generate/async": {"role": "QA_ENGINEER"},
+ "POST /api/v1/test-management/strategies/{strategy_id}/restore": {"role": "TESTER"},
  "POST /api/v1/training/export": {"role": "ADMIN"},
  "POST /api/v1/training/finetune": {"role": "ADMIN"},
  "POST /api/v1/training/promote": {"role": "ADMIN"},
@@ -393,6 +395,7 @@
  "PUT /api/v1/settings/storage": {"role": "ADMIN"},
  "PUT /api/v1/sso/scim-groups/{group_id}/mappings": {"role": "ADMIN"},
  "PUT /api/v1/test-cases/{test_case_id}/review": {"role": "QA_ENGINEER"},
+ "PUT /api/v1/test-management/cases/{case_id}/history/{version}/label": {"role": "TESTER"},
  "PUT /api/v1/test-management/strategies/{strategy_id}": {"role": "TESTER"},
  "PUT /api/v1/test-management/suite-owners/{suite_name}": {"role": "QA_LEAD"},
  "PUT /api/v1/test-management/suite-reviews/by-run/{test_run_id}/{suite_name}": {"role": "QA_ENGINEER"}
