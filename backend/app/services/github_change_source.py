@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.http_client import create_integration_http_client
-from app.services import github_target
+from app.services import change_hosts, github_target
 from app.services.change_source import (
     MAX_FILES as _MAX_FILES,
     MAX_PATCH as _MAX_PATCH,
@@ -64,20 +64,8 @@ async def for_project(
     excluded_bots: tuple[str, ...] = (),
 ) -> GitHubChangeSource:
     """Resolve the project on a disposable session. Check runs have a separate gate."""
-    _check_online()
-    async with sessions() as db:
-        result = await github_target.resolve_github_target(
-            db, project_id, ci_repo=github_repository(repository), check_gate=False, release_before_http=True
-        )
-    if result.target is None:
-        raise ChangeUnavailable(
-            {
-                "no_integration": "Connect this project to GitHub first.",
-                "integration_disabled": "This project's GitHub integration is disabled.",
-                "repo_mismatch": "The repository does not match this project's GitHub integration.",
-            }.get(result.reason or "", _NO_ACCESS)
-        )
-    return GitHubChangeSource(result.target, excluded_paths=excluded_paths, excluded_bots=excluded_bots)
+    target = await change_hosts.resolve(sessions, project_id, "github", repository)
+    return GitHubChangeSource(target, excluded_paths=excluded_paths, excluded_bots=excluded_bots)
 
 
 @dataclass
