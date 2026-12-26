@@ -75,7 +75,9 @@ def _due(now: datetime):
             Policy.target_hash.is_not(None),
             Request.state == "open",
             Request.provider == Policy.git_provider,
-            Policy.git_provider.in_(("github", "gitlab")),
+            Policy.git_provider.in_(
+                ("github", "gitlab", "bitbucket_dc", "bitbucket_cloud")
+            ),
             Snapshot.head_sha == Request.head_sha,
             Snapshot.state.in_(("received", "ready")),
             Snapshot.updated_at <= now - COOLDOWN,
@@ -102,8 +104,10 @@ async def claim(sessions: Sessions) -> Work | None:
                             Request.provider == host,
                             Request.url.istartswith(origin + "/", autoescape=True),
                         )
-                        for host in ("github", "gitlab")
-                        for origin in offline_git_origins(host)
+                        for host in ("github", "gitlab", "bitbucket_dc")
+                        for origin in offline_git_origins(
+                            "bitbucket" if host == "bitbucket_dc" else host
+                        )
                     ),
                 )
             )

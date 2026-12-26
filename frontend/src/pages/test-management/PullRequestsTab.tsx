@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { providerLabel, settingsPathFor } from '../settings/integrationHealthModel'
 import PullRequestReview from './PullRequestReview'
 import PullRequestMeasures from './PullRequestMeasures'
 import { reviewUrl } from './prReviewUrl'
@@ -127,7 +128,7 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
           }} />
         {reported ? <span>Reported by the build. The Git host has not verified this change.</span> :
         <a className="text-[var(--color-primary)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
-          Open {lab ? '!' : '#'}{data.number} on {lab ? 'GitLab' : 'GitHub'}
+          Open {lab ? '!' : '#'}{data.number} on {providerLabel(data.provider || 'github')}
         </a>}
         <span>Base branch <code>{data.base_branch}</code></span>
         <span>Head <code>{data.head_sha.slice(0, 12)}</code></span>
@@ -240,7 +241,8 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
     { keepPreviousData: false },
   )
 
-  const lab = data?.git_provider === 'gitlab'
+  const host = data?.git_provider || 'github'
+  const lab = host === 'gitlab'
   const name = lab ? 'merge request' : 'pull request'
   const stateLabel = lab ? 'MR state' : 'PR state'
   function goTo(next: number) {
@@ -296,7 +298,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
         <button type="button" className="btn-ghost" disabled={isValidating}
           onClick={() => { setExpanded(null); void mutate() }}>Refresh</button>
       </form>
-      {showMeasures && canViewSettings && <PullRequestMeasures projectId={projectId} />}
+      {showMeasures && canViewSettings && <PullRequestMeasures projectId={projectId} settings={settingsPathFor(host) ?? '/settings/integrations'} />}
       {error ? (
         <p role="alert">Could not load pull requests. <button className="btn-ghost" type="button" onClick={() => void mutate()}>Retry</button></p>
       ) : !data ? (
@@ -310,9 +312,9 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
           ) : (
             <>
               <h3 className="font-semibold">No {name}s yet</h3>
-              <p>Connect a repository in Settings → {lab ? 'GitLab' : 'GitHub'} and enable {lab ? 'MR' : 'PR'} drafting for this project.
+              <p>Connect a repository in Settings → {providerLabel(host)} and enable {lab ? 'MR' : 'PR'} drafting for this project.
                 A QA lead or administrator can set it up. {lab ? 'Merge requests' : 'Pull requests'} appear after a successful poll or webhook refresh.</p>
-              {canViewSettings && <Link to={lab ? '/settings/gitlab' : '/settings/github'} className="underline">Open {lab ? 'GitLab' : 'GitHub'} settings</Link>}
+              {canViewSettings && <Link to={settingsPathFor(host) ?? '/settings/integrations'} className="underline">Open {providerLabel(host)} settings</Link>}
               <p>For isolated installations, report a snapshot from CI with <code>testlookup upload change</code>.</p>
             </>
           )}

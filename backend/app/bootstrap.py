@@ -61,6 +61,8 @@ from app.routers import (
     change_requests,
     github_deliveries,
     gitlab_deliveries,
+    bitbucket_deliveries,
+    bitbucket,
     github_app,
     scim_groups_admin,
     secret_providers,
@@ -158,6 +160,7 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
     # so the literal path also wins over /feedback/{analysis_id}.
     feedback.jira_webhook_router,
     gitlab_deliveries.router,
+    bitbucket_deliveries.router,
     github_deliveries.router,  # GitHub signs the raw body with the project or App secret.
     webhooks.router,
     stream.router,
@@ -301,6 +304,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     flaky_quarantine.manifest_router,  # US-5.1: CI quarantine manifest (project-scoped)
     compliance_packs.router,           # Tier 1 item 4: release compliance export pack
     github_integration.router,         # Tier 1 item 5: GitHub Checks integration
+    bitbucket.router,
     change_request_settings.router,   # Project opt-in for pull request drafts
     build_changes.router,
     change_requests.router,           # Project PR list, snapshots and linked runs

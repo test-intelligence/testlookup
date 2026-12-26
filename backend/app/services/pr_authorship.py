@@ -75,7 +75,7 @@ async def with_credit(source: Source, fetched: FetchedChange) -> FetchedChange:
 def classify(fetched: FetchedChange, accounts: list[str]) -> tuple[Label, str]:
     info = fetched.change
     login = (info.author_login or "").lower()
-    if info.provider not in {"github", "gitlab"}:
+    if info.provider not in {"github", "gitlab", "bitbucket_dc", "bitbucket_cloud"}:
         return "unknown", "insufficient"
     if login and login in accounts:
         return "agent", "project"

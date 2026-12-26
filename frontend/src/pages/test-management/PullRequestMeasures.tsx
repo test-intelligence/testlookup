@@ -20,7 +20,7 @@ function dollars(amount: number | null) {
   return `$${whole}.${fraction.padEnd(2, '0')}`
 }
 
-export default function PullRequestMeasures({ projectId }: { projectId: string }) {
+export default function PullRequestMeasures({ projectId, settings = '/settings/github' }: { projectId: string; settings?: string }) {
   const [days, setDays] = useState(30)
   const { data, error, mutate } = useSWR(['pr-measures', projectId, days],
     () => pullRequests.measures(projectId, days), { keepPreviousData: false })
@@ -40,7 +40,7 @@ export default function PullRequestMeasures({ projectId }: { projectId: string }
     </p> : !data ? <p role="status">Loading review measures…</p> : <>
       {data.below_limit && <p role="alert" className="rounded border border-[var(--color-border)] p-3">
         Acceptance is below the project target of {data.acceptance_limit}%.
-        {' '}<Link className="underline" to="/settings/github">Check drafting settings</Link>
+        {' '}<Link className="underline" to={settings}>Check drafting settings</Link>
       </p>}
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div>

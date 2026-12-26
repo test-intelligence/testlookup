@@ -1,10 +1,10 @@
-# Draft tests from a GitHub pull request or GitLab merge request
+# Draft tests from pull requests and merge requests
 
 TestLookup can propose manual test cases for a change. A human decides which drafts to keep and reviews them before activation. Drafting does not block a merge. Start with comments off and use a repository approved for your chosen model.
 
 ## Private Git reads in offline mode
 
-An administrator can allow a private GitHub Enterprise or GitLab server while keeping `AI_OFFLINE_MODE=true`. Review the existing `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB` and `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB` settings before enabling drafting. An empty list blocks offline reads. The same exact origin must be listed separately for each provider using it. Enter comma-separated HTTPS origins such as `https://git.corp.example:8443`, without paths or wildcards. Apply the configuration to the API and workers.
+An administrator can allow a private GitHub Enterprise, GitLab or Bitbucket Data Center server while keeping `AI_OFFLINE_MODE=true`. Review the existing `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB`, `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB` and `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET` settings before enabling drafting. An empty list blocks offline reads. The same exact origin must be listed separately for each provider using it. Enter comma-separated HTTPS origins such as `https://git.corp.example:8443`, without paths or wildcards. Apply the configuration to the API and workers.
 
 Use a project token, a permitted local model and the project opt-in below. GitHub App token exchanges, comments, commit statuses, checks, Jira ticket reads and hosted model calls stay blocked. Polling and authenticated webhook refreshes can read the change. All DNS answers must be private IPv4 or unique local IPv6 addresses, including at connection time. Redirects, public Git services, loopback and link-local addresses are refused. Check polling in **Integration health**. The ordinary outbound integration probe can remain offline.
 
@@ -27,6 +27,19 @@ For isolated installations, [report a snapshot from the build](build-reported-ch
 3. Check the exclusions and model destination, enable drafting and save. Polling starts with open merge requests. Later polls include closed and merged requests. A title edit with unchanged commits does not start a new attempt.
 4. For faster delivery, create a webhook secret and configure merge request events at the displayed HTTPS URL. Use a signing token with the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Keep both clocks within five minutes. On older installations that support only `X-Gitlab-Token`, explicitly select the plain token option and generate a separate secret. A failed signature cannot fall back to the plain token. Verify an actual delivery on your GitLab version. The test button checks local configuration only.
 5. In **Test Management → More → Pull requests**, find the merge request by its `!` number and check the cited commit. For a single updating note, set `PUBLIC_BASE_URL`, permit the credential to read its own identity and write notes, and select **Update one merge request note for this project**. An incomplete listing or a matching note owned by another account stops the write. Drafting continues.
+
+## Try Bitbucket in a test repository
+
+Both adapters are in preview. The minimum supported Data Center release, Atlassian support dates and Cloud token compatibility still need confirmation against current documentation and live hosts. Keep the feature off for production repositories during that validation.
+
+1. Ask an administrator to enable `pr_test_drafts` for your project. As a project QA lead or administrator, select that project and open **Settings → Integrations → Bitbucket pull request drafts**.
+2. Select the edition. For Data Center, enter the HTTPS base including any context path, `PROJECT/repo-slug` and a dedicated user's personal access token. The adapter uses REST 1.0. For Cloud, enter `workspace/repo-slug` and a repository access token. The adapter uses the fixed `https://api.bitbucket.org/2.0` API. Both adapters send bearer tokens. Grant repository and pull request read access. Keep comments off for the first test.
+3. Save the connection. This stores the encrypted credential. Review the destination model, exclusions and limits. Only one host per project can have drafting enabled. Switch off any previous host, select **Enable drafts** and **Save draft settings**. A change to the connection requires a new opt-in and webhook secret.
+4. For faster updates, create a webhook secret, copy it once and configure a JSON webhook at the URL shown. Both adapters require a SHA-256 HMAC of the raw body in `X-Hub-Signature` and an event name in `X-Event-Key`. **Check signature locally** tests the saved secret. Confirm actual delivery at the provider.
+5. Open a small pull request. In **Integration health**, look for the edition and project. The status comes from the scheduled poll. A successful poll over 15 minutes old shows as unknown. No separate probe runs. Review the source and citations in **Test Management → More → Pull requests**. Check that a second delivery for the same head adds no second batch.
+6. For optional counts-only comments, set `PUBLIC_BASE_URL`, grant comment write access and supply the token owner's numeric user ID on Data Center or canonical user UUID in braces on Cloud. Use a dedicated automation identity. Re-enable drafting after changing a connection, then opt in to one updating comment per project. A different author, multiple matching comments or incomplete pagination stops the write. Offline mode blocks comments and all Cloud reads.
+
+The Data Center receiver recognizes `pr:opened`, `pr:modified`, `pr:from_ref_updated`, `pr:merged`, `pr:declined` and `pr:deleted`. The Cloud receiver recognizes `pullrequest:created`, `pullrequest:updated`, `pullrequest:fulfilled` and `pullrequest:rejected`. These events schedule a fresh read. An inaccessible or deleted pull request cannot supply a verified new head. Polling also runs without a webhook. Cloud uses the provider's last update time as an approximation of closure time. Bitbucket supports manual case drafts only.
 
 ## Check authorship
 

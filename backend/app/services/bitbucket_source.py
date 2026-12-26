@@ -73,6 +73,7 @@ class Target:
     api_base: str
     repo: str
     token: str = field(repr=False)
+    comment_author: str | None = None
 
     def __post_init__(self) -> None:
         if (

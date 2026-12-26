@@ -1,6 +1,6 @@
 import { getData, postData, putData } from './http'
 
-export type GitProvider = 'github' | 'gitlab'
+export type GitProvider = 'github' | 'gitlab' | 'bitbucket_cloud' | 'bitbucket_dc'
 
 export interface DraftSettingsUpdate {
   git_provider?: GitProvider
@@ -32,7 +32,7 @@ const path = (projectId: string) => `/api/v1/projects/${projectId}/change-reques
 
 export const prDraftSettingsService = {
   get: (projectId: string, host: GitProvider = 'github') => getData<DraftSettings>(
-    path(projectId) + (host === 'gitlab' ? '?git_provider=gitlab' : ''),
+    path(projectId) + (host === 'github' ? '' : `?git_provider=${host}`),
   ),
   update: (projectId: string, body: DraftSettingsUpdate) => putData<DraftSettings>(path(projectId), body),
   rotate: (projectId: string, target: string, host: GitProvider = 'github', legacy = false) =>

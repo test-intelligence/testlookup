@@ -139,8 +139,21 @@ async def _read(sessions: async_sessionmaker[AsyncSession], poll: Poll) -> int:
     result: tuple[list[github.UpdatedPull], bool] | ChangeUnavailable
     try:
         async with asyncio.timeout(60):
-            reader = gitlab_change_source if poll.provider == "gitlab" else github
-            source = await reader.for_project(sessions, poll.project_id, poll.repository)
+            from app.services import bitbucket_integration as bitbucket
+
+            if poll.provider in bitbucket.EDITIONS:
+                source = await bitbucket.for_project(
+                    sessions,
+                    poll.project_id,
+                    poll.repository,
+                    provider=poll.provider,
+                    expected=poll.target,
+                )
+            else:
+                reader = gitlab_change_source if poll.provider == "gitlab" else github
+                source = await reader.for_project(
+                    sessions, poll.project_id, poll.repository
+                )
             if source.target.api_base.rstrip("/") != poll.api_base:
                 raise ChangeUnavailable("The Git host changed.")
             result = await source.updates(poll.repository, poll.page, poll.since)
@@ -157,7 +170,9 @@ async def _read(sessions: async_sessionmaker[AsyncSession], poll: Poll) -> int:
 async def sweep(sessions: async_sessionmaker[AsyncSession]) -> dict[str, int]:
     async with sessions.begin() as db:
         batch = await claim(db, datetime.now(timezone.utc))
-    results = await asyncio.gather(*(_read(sessions, item) for item in batch), return_exceptions=True)
+    results = await asyncio.gather(
+        *(_read(sessions, item) for item in batch), return_exceptions=True
+    )
     errors = sum(isinstance(item, BaseException) for item in results)
     if errors:
         log.warning("github_poll_commit_failed", projects=errors)

@@ -70,6 +70,7 @@ async def _private_target(
     sessions: Sessions, project_id: UUID, provider: str, repository: str
 ) -> github_target.GitHubTarget | GitLabTarget:
     """Only PAT reads. An App exchange would require a separate outbound POST."""
+    from app.models.postgres import BitbucketIntegration
     from app.services import draft_hosts, github_auth, secret_service
 
     denied = "Offline mode blocks this Git host or credential."
@@ -80,6 +81,7 @@ async def _private_target(
         if (
             not row
             or not row.enabled
+            or isinstance(row, BitbucketIntegration)
             or not row.has_pat
             or row.project_id != project_id
             or not draft_hosts.offline_read_allowed(row)

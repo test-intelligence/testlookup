@@ -11,7 +11,8 @@ export interface IntegrationStatus {
   response_ms: number | null;
   consecutive_failures: number;
   last_success_at: string | null;
-  /** Present for opted-in GitHub projects only. A null timestamp means no completed poll. */
+  /** Identifies an opted-in Git host even before its first poll. */
+  pr_poll_enabled?: boolean;
   last_pr_poll_at?: string | null;
   pr_poll_error?: string | null;
   // W10 INT-04: every field below is optional so an older server, and every

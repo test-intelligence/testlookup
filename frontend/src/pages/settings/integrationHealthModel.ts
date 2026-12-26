@@ -37,7 +37,7 @@ export function globalRows(rows: readonly IntegrationStatus[]): IntegrationStatu
   return rows.filter(row => rowKind(row) === 'global')
 }
 
-const PROVIDER_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', webhook: 'Webhook' }
+const PROVIDER_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', bitbucket_dc: 'Bitbucket Data Center', bitbucket_cloud: 'Bitbucket Cloud', webhook: 'Webhook' }
 
 /** `github` → `GitHub`; an unknown provider is capitalised. */
 export function providerLabel(provider: string): string {
@@ -50,7 +50,8 @@ export function projectSectionHeading(provider: string): string {
 }
 
 /** The settings page that configures a project row's integration. */
-export function settingsPathFor(provider: string): '/settings/github' | '/settings/gitlab' | null {
+export function settingsPathFor(provider: string): '/settings/github' | '/settings/gitlab' | `/settings/integrations#${string}` | null {
+  if (provider === 'bitbucket_dc' || provider === 'bitbucket_cloud') return `/settings/integrations#${provider}`
   if (provider === 'github') return '/settings/github'
   if (provider === 'gitlab') return '/settings/gitlab'
   return null
@@ -87,6 +88,7 @@ export function pausedWebhookLine(row: IntegrationStatus): string {
 
 /** The chip's word: `Not probed yet`, `paused`, or the probe status. */
 export function statusLabel(row: IntegrationStatus): string {
+  if (!isProbed(row) && row.provider.startsWith('bitbucket_')) return 'No recent poll'
   if (!isProbed(row)) return NOT_PROBED_LABEL
   if (rowKind(row) === 'webhook') return PAUSED_LABEL
   return row.status
@@ -153,7 +155,7 @@ export function historyOptionLabel(row: IntegrationStatus): string {
 
 /** The rows the History select offers: global and project rows (a paused webhook has no probe history). */
 export function historyRows(rows: readonly IntegrationStatus[]): IntegrationStatus[] {
-  return rows.filter(row => rowKind(row) !== 'webhook' && (rowKind(row) === 'global' || Boolean(row.project_id)))
+  return rows.filter(row => !row.provider.startsWith('bitbucket_') && rowKind(row) !== 'webhook' && (rowKind(row) === 'global' || Boolean(row.project_id)))
 }
 
 /** Back from a select value: `{ provider, projectId }` (no project for a global row). */

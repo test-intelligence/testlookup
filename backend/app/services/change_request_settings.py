@@ -17,6 +17,7 @@ from app.core.agent_principals import is_agent, sponsor_is_usable
 from app.core.config import settings
 from app.models.postgres import (
     AppSetting,
+    BitbucketIntegration,
     ChangeRequestSettings,
     GitHubIntegration,
     GitLabIntegration,
@@ -212,7 +213,10 @@ async def active_for(
                 "gitlab", db=db, project_id=row.project_id, fresh=True
             )
         )
-        and (not settings.AI_OFFLINE_MODE or draft_hosts.offline_read_allowed(integration))
+        and (
+            not settings.AI_OFFLINE_MODE
+            or draft_hosts.offline_read_allowed(integration)
+        )
         and await feature_flags.is_enabled(
             FLAG, db=db, project_id=row.project_id, fresh=True
         )
@@ -243,7 +247,12 @@ async def describe(
     if not await db.scalar(select(Project.id).filter_by(id=project_id, is_active=True)):
         raise HTTPException(404, "Project not found.")
     integration = await draft_hosts.get(db, project_id, git_provider)
-    label = "GitLab" if git_provider == "gitlab" else "GitHub"
+    label = {
+        "github": "GitHub",
+        "gitlab": "GitLab",
+        "bitbucket_dc": "Bitbucket Data Center",
+        "bitbucket_cloud": "Bitbucket Cloud",
+    }[git_provider]
     row = await settings_row(db, project_id)
     binding = draft_hosts.binding(integration) if integration else None
     elsewhere = bool(row and row.enabled and row.git_provider != git_provider)
@@ -262,8 +271,12 @@ async def describe(
         )
     if elsewhere:
         blockers.append("Disable drafting on the other Git host before switching.")
-    if settings.AI_OFFLINE_MODE and (not integration or not draft_hosts.offline_read_allowed(integration)):
-        blockers.append(f"Offline mode blocks {label} access. Private reads require a listed HTTPS origin and a project token.")
+    if settings.AI_OFFLINE_MODE and (
+        not integration or not draft_hosts.offline_read_allowed(integration)
+    ):
+        blockers.append(
+            f"Offline mode blocks {label} access. Private reads require a listed HTTPS origin and a project token."
+        )
     if git_provider == "gitlab" and not await feature_flags.is_enabled(
         "gitlab", db=db, project_id=project_id, fresh=True
     ):
@@ -275,7 +288,9 @@ async def describe(
             db, gitlab.SECRET_SCOPE, gitlab._secret_key(project_id)
         ):
             blockers.append("Check the GitLab token and test the connection.")
-    elif not await _access(db, integration):
+    elif not isinstance(integration, BitbucketIntegration) and not await _access(
+        db, integration
+    ):
         blockers.append(
             "GitHub access is missing. Check the token or App installation and test the connection."
         )
@@ -294,10 +309,9 @@ async def describe(
     except RuntimeError:
         config = {}
     blockers.extend(model_blockers(config))
-    if (
-        (settings.AI_OFFLINE_MODE or config.get("offline_mode"))
-        and config.get("provider") in llm_policy_service.REMOTE_PROVIDERS
-    ):
+    if (settings.AI_OFFLINE_MODE or config.get("offline_mode")) and config.get(
+        "provider"
+    ) in llm_policy_service.REMOTE_PROVIDERS:
         blockers.append("AI offline mode blocks the selected hosted model.")
     provider, model = config.get("provider"), config.get("model")
     app = isinstance(integration, GitHubIntegration) and integration.auth_kind == "app"
@@ -309,7 +323,11 @@ async def describe(
         configured = bool(bound and row and row.webhook_ciphertext)
     repository = None
     legacy = False
-    if isinstance(integration, GitLabIntegration):
+    if isinstance(integration, BitbucketIntegration):
+        repository = (
+            f"{integration.api_base.removeprefix('https://')}/{integration.repository}"
+        )
+    elif isinstance(integration, GitLabIntegration):
         if configured and row and row.webhook_ciphertext:
             secret = secret_service.decrypt_value(row.webhook_ciphertext)
             legacy = bool(secret and not secret.startswith("whsec_"))
@@ -404,6 +422,14 @@ async def save(
             current.model_dump() | update.model_dump(exclude_unset=True)
         )
     if update.enabled:
+        if (
+            update.comment_enabled
+            and isinstance(integration, BitbucketIntegration)
+            and not integration.comment_author
+        ):
+            raise HTTPException(
+                409, "Set the Bitbucket comment author ID before enabling comments."
+            )
         if not integration or not integration.enabled:
             raise HTTPException(409, "Connect and enable a repository first.")
         try:
@@ -495,7 +521,14 @@ async def test_event(
         secret = await github_auth.app_webhook_secret(db)
     elif row and row.target_hash == target and row.webhook_ciphertext:
         secret = secret_service.decrypt_value(row.webhook_ciphertext)
-    if isinstance(integration, GitLabIntegration):
+    if isinstance(integration, BitbucketIntegration):
+        ok = bool(
+            integration.enabled
+            and secret
+            and hooks.authentic(secret, b"test", hooks.signature(secret, b"test"))
+        )
+        label = "Bitbucket PR webhook"
+    elif isinstance(integration, GitLabIntegration):
         ok = lab_hooks.check_ping(integration, secret)
         label = "GitLab MR webhook"
     else:
@@ -518,6 +551,8 @@ async def test_event(
             (
                 "Local test passed. Check delivery from GitLab separately."
                 if git_provider == "gitlab"
+                else "Local signature test passed. Check Bitbucket delivery separately."
+                if isinstance(integration, BitbucketIntegration)
                 else "The signed test event passed locally. Check delivery from GitHub separately."
             )
             if ok

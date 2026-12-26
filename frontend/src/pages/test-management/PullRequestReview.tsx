@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { providerLabel } from '../settings/integrationHealthModel'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, ExternalLink, GitPullRequest } from 'lucide-react'
 import useSWR from 'swr'
@@ -23,7 +24,7 @@ const kinds: Record<string, string> = {
   test: 'Test', case: 'Existing case',
 }
 
-function EvidencePanel({ rows, lab }: { rows: ChangeEvidence[]; lab: boolean }) {
+function EvidencePanel({ rows, lab, host }: { host: string; rows: ChangeEvidence[]; lab: boolean }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const selected = rows.find(e => e.id === activeId) ?? rows[0]
   return <section aria-label="Change evidence" className="min-w-0 space-y-3">
@@ -56,13 +57,13 @@ function EvidencePanel({ rows, lab }: { rows: ChangeEvidence[]; lab: boolean }) 
         </div>
       </div>
       {selected.url && <a href={selected.url} target="_blank" rel="noopener noreferrer" className={link}>
-        View {selected.commit_sha.slice(0, 12)} on {lab ? 'GitLab' : 'GitHub'} <ExternalLink size={13} />
+        View {selected.commit_sha.slice(0, 12)} on {host} <ExternalLink size={13} />
       </a>}
     </>}
   </section>
 }
 
-function Draft({ draft, older, children, lab }: { lab: boolean; draft: ReviewedDraft; older: boolean; children: ReactNode }) {
+function Draft({ draft, older, children, lab, host }: { host: string; lab: boolean; draft: ReviewedDraft; older: boolean; children: ReactNode }) {
   return <div className="grid gap-5 md:grid-cols-2">
     <article className="min-w-0 space-y-3" aria-label="Generated case">
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -91,7 +92,7 @@ function Draft({ draft, older, children, lab }: { lab: boolean; draft: ReviewedD
       <Link className={link} to={`/test-management?tab=cases&case=${encodeURIComponent(draft.id)}`}>Open case <ArrowRight size={14} /></Link>
       {children}
     </article>
-    <EvidencePanel lab={lab} rows={draft.evidence} />
+    <EvidencePanel host={host} lab={lab} rows={draft.evidence} />
   </div>
 }
 
@@ -202,14 +203,14 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
             </select>
           </div>
           {notice && <p role="alert">{notice}</p>}
-          <Draft lab={lab} key={active.id} draft={active} older={data.older_commit}>
+          <Draft host={providerLabel(data.provider || 'github')} lab={lab} key={active.id} draft={active} older={data.older_commit}>
             <PullRequestDecisions key={active.version} data={data} draft={active} busy={busy} setBusy={setBusy}
               refresh={() => mutate()} notify={notify} />
             {active.disposition === 'accepted' && <>
               <AgentVisibility key={String(active.hidden_from_agents)} draft={active} allowed={!!data.can_manage_visibility}
                 busy={busy} save={() => toggleHidden(active)} />
-              <GeneratedTestFiles caseId={active.id} title={active.title} hidden={active.hidden_from_agents}
-                writable={data.can_decide && !data.older_commit} />
+              {!data.provider?.startsWith('bitbucket_') && <GeneratedTestFiles caseId={active.id} title={active.title} hidden={active.hidden_from_agents}
+                writable={data.can_decide && !data.older_commit} />}
             </>}
           </Draft>
         </>}

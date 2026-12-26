@@ -11945,6 +11945,95 @@
         "title": "ConfirmedRequirements",
         "type": "object"
       },
+      "Connect": {
+        "additionalProperties": false,
+        "properties": {
+          "api_base": {
+            "maxLength": 512,
+            "title": "Api Base",
+            "type": "string"
+          },
+          "comment_author": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9{}_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Author"
+          },
+          "expected_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Id"
+          },
+          "repository": {
+            "maxLength": 256,
+            "title": "Repository",
+            "type": "string"
+          },
+          "token": {
+            "format": "password",
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "expected_id",
+          "api_base",
+          "repository",
+          "token"
+        ],
+        "title": "Connect",
+        "type": "object"
+      },
+      "Connection": {
+        "properties": {
+          "api_base": {
+            "title": "Api Base",
+            "type": "string"
+          },
+          "comment_author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Author"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "repository",
+          "api_base",
+          "comment_author"
+        ],
+        "title": "Connection",
+        "type": "object"
+      },
       "ConnectorConfigTestRequest": {
         "properties": {
           "params": {
@@ -15867,7 +15956,9 @@
             "default": "github",
             "enum": [
               "github",
-              "gitlab"
+              "gitlab",
+              "bitbucket_dc",
+              "bitbucket_cloud"
             ],
             "title": "Git Provider",
             "type": "string"
@@ -16011,7 +16102,9 @@
             "default": "github",
             "enum": [
               "github",
-              "gitlab"
+              "gitlab",
+              "bitbucket_dc",
+              "bitbucket_cloud"
             ],
             "title": "Git Provider",
             "type": "string"
@@ -16118,7 +16211,9 @@
             "default": "github",
             "enum": [
               "github",
-              "gitlab"
+              "gitlab",
+              "bitbucket_dc",
+              "bitbucket_cloud"
             ],
             "title": "Git Provider",
             "type": "string"
@@ -24065,6 +24160,17 @@
             ],
             "title": "Last Checked At"
           },
+          "last_pr_poll_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Pr Poll At"
+          },
           "last_success_at": {
             "anyOf": [
               {
@@ -24086,6 +24192,22 @@
               }
             ],
             "title": "Message"
+          },
+          "pr_poll_enabled": {
+            "default": false,
+            "title": "Pr Poll Enabled",
+            "type": "boolean"
+          },
+          "pr_poll_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Poll Error"
           },
           "probed": {
             "default": true,
@@ -77838,7 +77960,7 @@
     },
     "/api/v1/integration-health/status": {
       "get": {
-        "description": "Latest health per integration.\n\n``scope=global`` (the default, every existing consumer): the\ndeployment-wide rows. ``scope=all``: those, then one row per enabled\nper-project GitHub / GitLab integration of the reader's projects (an admin:\nevery project), then one row per paused outbound webhook in them. Five\nreads for ``all``, none per row.",
+        "description": "Latest health per integration.\n\n``scope=global`` (the default, every existing consumer): the\ndeployment-wide rows. ``scope=all``: those, then one row per enabled\nper-project Git host integration of the reader's projects (an admin:\nevery project), then one row per paused outbound webhook in them. Five\nreads for ``all``, none per row.",
         "operationId": "get_all_status_api_v1_integration_health_status_get",
         "parameters": [
           {
@@ -86050,6 +86172,254 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/bitbucket/{provider}": {
+      "delete": {
+        "operationId": "disconnect_bitbucket_api_v1_projects__project_id__bitbucket__provider__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Expected Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Disconnect Bitbucket",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      },
+      "get": {
+        "operationId": "bitbucket_connection_api_v1_projects__project_id__bitbucket__provider__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Connection"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Bitbucket Connection Api V1 Projects  Project Id  Bitbucket  Provider  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Bitbucket Connection",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      },
+      "put": {
+        "operationId": "connect_bitbucket_api_v1_projects__project_id__bitbucket__provider__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Connect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Connect Bitbucket",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/change-request-settings": {
       "get": {
         "operationId": "get_draft_settings_api_v1_projects__project_id__change_request_settings_get",
@@ -86072,7 +86442,9 @@
               "default": "github",
               "enum": [
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket_dc",
+                "bitbucket_cloud"
               ],
               "title": "Git Provider",
               "type": "string"
@@ -123190,6 +123562,90 @@
         "summary": "Create Webhook Subscription",
         "tags": [
           "Outbound Webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/bitbucket_cloud/projects/{project_id}": {
+      "post": {
+        "description": "Schedule a Cloud pull request refresh.",
+        "operationId": "bitbucket_cloud_api_v1_webhooks_bitbucket_cloud_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bitbucket Cloud",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/bitbucket_dc/projects/{project_id}": {
+      "post": {
+        "description": "Schedule a Data Center pull request refresh.",
+        "operationId": "bitbucket_dc_api_v1_webhooks_bitbucket_dc_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bitbucket Dc",
+        "tags": [
+          "Bitbucket Integration"
         ]
       }
     },

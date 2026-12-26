@@ -240,6 +240,11 @@ def _route_is_protected(route: APIRoute) -> bool:
             and route.endpoint.__module__ == "app.routers.build_changes"
             and route.methods == {"POST"}):
         return any("require_project_ingest_key" in n for n in dep_names)
+    if (path in {"/api/v1/webhooks/bitbucket_dc/projects/{project_id}",
+                 "/api/v1/webhooks/bitbucket_cloud/projects/{project_id}"}
+            and route.endpoint.__module__ == "app.routers.bitbucket_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_bitbucket_delivery_auth" in n for n in dep_names)
     # Only this signed or explicitly token-authenticated GitLab endpoint is public.
     if (path == "/api/v1/webhooks/gitlab/projects/{project_id}"
             and route.endpoint.__module__ == "app.routers.gitlab_deliveries"

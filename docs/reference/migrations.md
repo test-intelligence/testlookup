@@ -309,3 +309,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0299_generated_test_jobs.py](../../backend/migrations/versions/0299_generated_test_jobs.py) | `'0299'` | `'0298'` | Queue human-initiated pytest generation and rechecks. |
 | [backend/migrations/versions/0300_change_authorship.py](../../backend/migrations/versions/0300_change_authorship.py) | `'0300'` | `'0299'` | Explainable authorship hints for tracked pull requests. |
 | [backend/migrations/versions/0301_agent_hidden_cases.py](../../backend/migrations/versions/0301_agent_hidden_cases.py) | `'0301'` | `'0300'` | Keep selected accepted PR tests private from coding agents. |
+| [backend/migrations/versions/0302_bitbucket_integration.py](../../backend/migrations/versions/0302_bitbucket_integration.py) | `'0302'` | `'0301'` | Connect a project to Bitbucket Data Center or Cloud with separate credentials. |

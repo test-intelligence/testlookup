@@ -330,24 +330,36 @@ async def _retry(
     db: AsyncSession, project_id: UUID, user: User, pr: ChangeRequest, *, lock: bool = False,
 ) -> GenerateRequest | None:
     if (
-        pr.state != "open" or pr.provider not in ("github", "gitlab") or not (
-            drafts.human_sponsor(user) or (is_agent(user) and api_key_grant(user) is not None)
+        pr.state != "open"
+        or pr.provider not in ("github", "gitlab", "bitbucket_dc", "bitbucket_cloud")
+        or not (
+            drafts.human_sponsor(user)
+            or (is_agent(user) and api_key_grant(user) is not None)
         )
         or not await holds_role_for_project_write(
-            db, user, project_id, UserRole.QA_ENGINEER, permission=Permission.PR_DRAFT_REQUEST
+            db,
+            user,
+            project_id,
+            UserRole.QA_ENGINEER,
+            permission=Permission.PR_DRAFT_REQUEST,
         )
     ):
         return None
     integration = await draft_hosts.get(db, project_id, pr.provider, lock=lock)
     policy = await drafts.settings_row(db, project_id, lock=lock)
     if (
-        not integration or not policy or not await drafts.active_for(db, integration, policy)
-        or not draft_hosts.matches(integration, pr.provider, pr.repository, pr.number, pr.url)
+        not integration
+        or not policy
+        or not await drafts.active_for(db, integration, policy)
+        or not draft_hosts.matches(
+            integration, pr.provider, pr.repository, pr.number, pr.url
+        )
         or (pr.author_login or "").lower() in policy.excluded_bots
     ):
         return None
     row = await db.scalar(
-        select(ChangeSnapshot).filter_by(change_request_id=pr.id, head_sha=pr.head_sha)
+        select(ChangeSnapshot)
+        .filter_by(change_request_id=pr.id, head_sha=pr.head_sha)
         .execution_options(populate_existing=True)
     )
     if (

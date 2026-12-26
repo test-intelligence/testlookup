@@ -120,13 +120,30 @@ class PullRequestPreview(BaseModel):
 def _root(pr: ChangeRequest) -> str | None:
     """Use the saved provider and immutable commit, never a model-supplied URL."""
     try:
+        if pr.provider in {"bitbucket_dc", "bitbucket_cloud"}:
+            from app.services.change_hosts import https_base
+            from app.services.bitbucket_source import repository
+
+            project, slug = repository(pr.repository).split("/")
+            if pr.provider == "bitbucket_cloud":
+                base = f"https://bitbucket.org/{project}/{slug}"
+                return base if pr.url == f"{base}/pull-requests/{pr.number}" else None
+            suffix = f"/pull-requests/{pr.number}/overview"
+            if not pr.url.endswith(suffix):
+                return None
+            root = https_base(pr.url[: -len(suffix)])
+            return (
+                root
+                if root.endswith(f"/projects/{project.upper()}/repos/{slug}")
+                else None
+            )
         if pr.provider == "gitlab":
             from app.services.change_hosts import https_base
 
             suffix = f"/-/merge_requests/{pr.number}"
             if not pr.url.endswith(suffix):
                 return None
-            root = https_base(pr.url[:-len(suffix)])
+            root = https_base(pr.url[: -len(suffix)])
             if not pr.repository.isdecimal() and not root.endswith("/" + pr.repository):
                 return None
             return root + "/-"
@@ -148,7 +165,9 @@ def _root(pr: ChangeRequest) -> str | None:
         return None
 
 
-def _citation_url(root: str | None, row: Evidence) -> str | None:
+def _citation_url(
+    root: str | None, row: Evidence, provider: str = "github"
+) -> str | None:
     if not root or not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})", row.commit_sha):
         return None
     if row.side in {"head", "base"} and row.kind in {"added", "removed", "function"}:
@@ -158,8 +177,14 @@ def _citation_url(root: str | None, row: Evidence) -> str | None:
             and "\\" not in row.source
         ):
             path = quote(row.source, safe="/")
+            if provider == "bitbucket_dc":
+                return f"{root}/browse/{path}?at={row.commit_sha}#{row.first_line}"
+            if provider == "bitbucket_cloud":
+                return f"{root}/src/{row.commit_sha}/{path}#lines-{row.first_line}"
             separator = "-" if root.endswith("/-") else "-L"
             return f"{root}/blob/{row.commit_sha}/{path}#L{row.first_line}{separator}{row.last_line}"
+    if provider in {"bitbucket_dc", "bitbucket_cloud"}:
+        return f"{root}/commits/{row.commit_sha}"
     return f"{root}/commit/{row.commit_sha}"
 
 
@@ -211,6 +236,7 @@ async def _drafts(
     batch: GenerationBatch,
     cases: list[ManagedTestCase],
     root: str | None,
+    provider: str = "github",
 ) -> list[ReviewedDraft]:
     if not cases:
         return []
@@ -261,7 +287,7 @@ async def _drafts(
                 side=row.side,
                 commit_sha=row.commit_sha,
                 excerpt=row.excerpt,
-                url=_citation_url(root, row),
+                url=_citation_url(root, row, provider),
             )
         )
     actions = await db.execute(
@@ -361,7 +387,7 @@ async def preview(
         generated_at=batch.created_at,
         previous_batch_id=await _neighbour(db, pr, batch, previous=True),
         next_batch_id=await _neighbour(db, pr, batch, previous=False),
-        cases=await _drafts(db, batch, data["cases"], root),
+        cases=await _drafts(db, batch, data["cases"], root, pr.provider),
         reason=config.get("reason"),
         duplicate_count=len(config.get("duplicates", [])),
         omissions=gaps,

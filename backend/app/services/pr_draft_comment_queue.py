@@ -159,7 +159,7 @@ async def finish(db: AsyncSession, work: Claim, error: str | None) -> None:
     if row.revision != work.revision:
         # A newer decision or generation queued another update during HTTP.
         return
-    row.last_error, row.due_at = error, None
+    row.last_error, row.due_at = error[:80] if error else None, None
     if error:
         row.failures += 1
         if row.failures < MAX_FAILURES:

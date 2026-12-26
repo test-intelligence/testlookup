@@ -116,20 +116,20 @@ export default function IntegrationHealthProjectRows({ rows, probing, onProbe }:
                       <p className="text-[var(--ui-danger-ink)]">Consecutive failures: {row.consecutive_failures}</p>
                     )}
                     {row.last_checked_at && <p>Last checked: {formatCompactDateTime(row.last_checked_at)}</p>}
-                    {row.provider === 'github' && row.last_pr_poll_at !== undefined && (
+                    {(row.pr_poll_enabled ?? (row.provider === 'github' && row.last_pr_poll_at !== undefined)) && (
                       <p>{row.last_pr_poll_at
                         ? <>Last successful PR poll <time dateTime={row.last_pr_poll_at}>{formatCompactDateTime(row.last_pr_poll_at)}</time></>
                         : 'No successful PR poll yet.'}</p>
                     )}
-                    {row.provider === 'github' && row.pr_poll_error && (
+                    {row.pr_poll_error && (
                       <p className="text-[var(--ui-danger-ink)] [overflow-wrap:anywhere]">{row.pr_poll_error}</p>
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" className="btn-secondary btn-sm" disabled={probing || !row.project_id}
+                    {!row.provider.startsWith('bitbucket_') && <button type="button" className="btn-secondary btn-sm" disabled={probing || !row.project_id}
                       onClick={() => onProbe(row.provider, row.project_id ?? undefined)}>
                       {PROBE_NOW}
-                    </button>
+                    </button>}
                     {settings && (
                       <ProjectSettingsLink to={settings} label={settingsLinkLabel(row.provider)} project={projectOf(row)} onSelect={setActiveProject} />
                     )}

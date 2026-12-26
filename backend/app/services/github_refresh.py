@@ -33,6 +33,7 @@ class Claim:
     paths: tuple[str, ...]
     bots: tuple[str, ...]
     provider: str = 'github'
+    target: str = ''
 
 
 async def _claim(db: AsyncSession, now: datetime) -> Claim | None:
@@ -80,6 +81,7 @@ async def _claim(db: AsyncSession, now: datetime) -> Claim | None:
         tuple(options.excluded_paths),
         tuple(options.excluded_bots),
         options.git_provider,
+        job.target_hash,
     )
 
 
@@ -165,18 +167,37 @@ async def _one(sessions: async_sessionmaker[AsyncSession]) -> str:
     result: FetchedChange | ChangeUnavailable
     try:
         async with asyncio.timeout(120):
-            reader = gitlab_change_source if claim.provider == "gitlab" else github_change_source
-            source = await reader.for_project(
-                sessions,
-                claim.project_id,
-                claim.repository,
-                excluded_paths=claim.paths,
-                excluded_bots=claim.bots,
-            )
+            from app.services import bitbucket_integration as bitbucket
+
+            if claim.provider in bitbucket.EDITIONS:
+                source = await bitbucket.for_project(
+                    sessions,
+                    claim.project_id,
+                    claim.repository,
+                    provider=claim.provider,
+                    expected=claim.target,
+                    excluded_paths=claim.paths,
+                    excluded_bots=claim.bots,
+                )
+            else:
+                reader = (
+                    gitlab_change_source
+                    if claim.provider == "gitlab"
+                    else github_change_source
+                )
+                source = await reader.for_project(
+                    sessions,
+                    claim.project_id,
+                    claim.repository,
+                    excluded_paths=claim.paths,
+                    excluded_bots=claim.bots,
+                )
             if source.target.api_base.rstrip("/") != claim.api_base:
                 raise ChangeUnavailable("The configured Git host changed.")
             result = await source.read(claim.repository, claim.number)
-        if (result.change.author_login or "").lower() not in claim.bots and not delivery_branch(result.head_branch):
+        if (
+            result.change.author_login or ""
+        ).lower() not in claim.bots and not delivery_branch(result.head_branch):
             result = await pr_authorship.with_credit(source, result)
     except ChangeUnavailable as exc:
         result = exc

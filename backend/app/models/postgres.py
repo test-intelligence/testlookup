@@ -449,6 +449,22 @@ class Project(Base):
     )
 
 
+class BitbucketIntegration(Base):
+    """One explicit endpoint and encrypted repository credential per Bitbucket edition."""
+    __tablename__ = "bitbucket_integrations"
+    __table_args__ = (
+        CheckConstraint("provider IN ('bitbucket_dc','bitbucket_cloud')", name="ck_bitbucket_provider"),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, default=uuid.uuid4, unique=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    api_base: Mapped[str] = mapped_column(String(512))
+    repository: Mapped[str] = mapped_column(String(256))
+    token_ciphertext: Mapped[str] = mapped_column(Text, deferred=True)
+    comment_author: Mapped[Optional[str]] = mapped_column(String(64))
+
+
 class ChangeRequestSettings(Base):
     """Absent and newly created rows both opt out of pull request drafting."""
     __tablename__ = "change_request_settings"

@@ -7064,6 +7064,9 @@ class IntegrationHealthRow(BaseModel):
     consecutive_failures: int = 0
     last_success_at: Optional[str] = None
     breaker_threshold: Optional[int] = None         # webhook rows only
+    last_pr_poll_at: Optional[str] = None
+    pr_poll_error: Optional[str] = None
+    pr_poll_enabled: bool = False
 
 
 # ── Regression diff commit range (W10 FAIL-09) ───────────────

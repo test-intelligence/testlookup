@@ -53,18 +53,33 @@ async def _guard(db: AsyncSession, work: Work) -> ChangeSnapshot:
 
 async def _read(sessions: Sessions, work: Work) -> tuple[FetchedChange, int]:
     async with asyncio.timeout(120):
-        reader = (
-            gitlab_change_source if work.provider == "gitlab" else github_change_source
-        )
-        source = await reader.for_project(
-            sessions,
-            work.project,
-            work.repository,
-            excluded_paths=work.paths,
-            excluded_bots=work.bots,
-        )
+        from app.services import bitbucket_integration as bitbucket
+
+        if work.provider in bitbucket.EDITIONS:
+            source = await bitbucket.for_project(
+                sessions,
+                work.project,
+                work.repository,
+                provider=work.provider,
+                expected=work.target,
+                excluded_paths=work.paths,
+                excluded_bots=work.bots,
+            )
+        else:
+            reader = (
+                gitlab_change_source
+                if work.provider == "gitlab"
+                else github_change_source
+            )
+            source = await reader.for_project(
+                sessions,
+                work.project,
+                work.repository,
+                excluded_paths=work.paths,
+                excluded_bots=work.bots,
+            )
         fetched = await source.read(work.repository, work.number)
-    if work.provider == 'github' and delivery_branch(fetched.head_branch):
+    if work.provider == "github" and delivery_branch(fetched.head_branch):
         raise snapshots.StaleSnapshot
     info = fetched.change
     if (info.provider, info.repository, info.number) != (
@@ -151,6 +166,11 @@ def _failure(exc: Exception, provider: str = "github") -> tuple[str, str]:
     if isinstance(exc, generation.InvalidDraftOutput):
         return "invalid", generation.INVALID
     if isinstance(exc, ChangeUnavailable):
+        if provider in {"bitbucket_dc", "bitbucket_cloud"}:
+            return (
+                "bitbucket",
+                "Could not refresh the pull request. Check Bitbucket access.",
+            )
         if provider == "gitlab":
             return "gitlab", "Could not refresh the merge request. Check GitLab access."
         return "github", "Could not refresh the pull request. Check GitHub access."
@@ -161,7 +181,11 @@ def _failure(exc: Exception, provider: str = "github") -> tuple[str, str]:
 
 async def run_one(sessions: Sessions) -> str:
     await queue.recover(sessions)
-    if settings.AI_OFFLINE_MODE and not (offline_git_origins('github') or offline_git_origins('gitlab')):
+    if settings.AI_OFFLINE_MODE and not (
+        offline_git_origins("github")
+        or offline_git_origins("gitlab")
+        or offline_git_origins("bitbucket")
+    ):
         return "offline"
     work = await queue.claim(sessions)
     if not work:

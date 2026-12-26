@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { providerLabel } from './integrationHealthModel'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import { serverReason } from '@/services/apiErrors'
 import { prDraftSettingsService as service, type DraftSettings, type GitProvider } from '@/services/prDraftSettingsService'
@@ -51,7 +52,9 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
   const [secret, setSecret] = useState('')
   const [legacy, setLegacy] = useState(!!initial.legacy_webhook)
   const lab = config.git_provider === 'gitlab'
-  const host = lab ? 'GitLab' : 'GitHub'
+  const edition = config.git_provider ?? 'github'
+  const bitbucket = edition.startsWith('bitbucket_')
+  const host = providerLabel(edition)
   const request = lab ? 'merge request' : 'pull request'
   const editable = config.can_edit && !config.active_elsewhere
   const { target } = config
@@ -69,7 +72,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
     try {
       if (action === 'save') {
         const saved = await service.update(projectId, {
-          ...(lab ? { git_provider: 'gitlab' as const } : {}),
+          ...(edition === 'github' ? {} : { git_provider: edition }),
           target, enabled: config.enabled, max_cases: Number(count),
           acceptance_limit: Number(limit),
           excluded_paths: lines(paths), excluded_bots: lines(bots), agent_accounts: lines(agents),
@@ -83,11 +86,11 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         setNotice(lab ? 'Merge request settings saved.' : 'Pull request settings saved.')
       } else if (target && action === 'rotate') {
         setSecret('')
-        const result = lab ? await service.rotate(projectId, target, 'gitlab', legacy) : await service.rotate(projectId, target)
+        const result = edition !== 'github' ? await service.rotate(projectId, target, edition, lab && legacy) : await service.rotate(projectId, target)
         setSecret(result.secret)
         setConfig({ ...config, webhook_configured: true, legacy_webhook: lab && legacy })
       } else if (target) {
-        const result = lab ? await service.test(projectId, target, 'gitlab') : await service.test(projectId, target)
+        const result = edition !== 'github' ? await service.test(projectId, target, edition) : await service.test(projectId, target)
         if (result.success) setNotice(result.message)
         else setError(result.message)
       }
@@ -160,12 +163,12 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         {invalidCount && <p role="alert">Choose a whole number from 1 to 8.</p>}
         {invalidLimit && <p role="alert">Choose a whole percentage from 0 to 100.</p>}
       </fieldset>
-      <details className="space-y-2 text-xs">
+      {!bitbucket && <details className="space-y-2 text-xs">
         <summary className="cursor-pointer font-semibold">Generated pytest checks</summary>
         <p>Provisional limits · 3 isolated runs, 2 shuffled suite runs and up to 4 changed-line faults per {lab ? 'merge request' : 'pull request'}.</p>
         <p>A test must build, run consistently and catch at least one fault the existing suite misses.
           An unavailable check prevents acceptance. A failed proposal can receive one automatic correction before review.</p>
-      </details>
+      </details>}
       {target && (
         <div className="space-y-2 border-t border-[var(--color-border)] pt-3 text-xs">
           <p className="font-semibold">{host} webhook</p>
@@ -176,6 +179,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
             : 'Use a separate signing secret for this project in the repository webhook settings.'}
             {' '}{config.webhook_configured ? 'Secret configured.' : 'No signing secret configured.'}
           </p>
+          {bitbucket && <p>Enable HMAC-SHA256 signatures in X-Hub-Signature. Unsigned deliveries are refused.</p>}
           {lab && <p>{config.legacy_webhook ? 'A legacy secret token is active.' : 'Use a signing token for signed events.'}</p>}
           {editable && lab && (
             <label className="flex items-center gap-2">
@@ -193,7 +197,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
                 </button>
               )}
               <button type="button" className={button} disabled={busy || !config.webhook_configured}
-                onClick={() => void run('test')}>Send test event</button>
+                onClick={() => void run('test')}>{bitbucket ? 'Check signature locally' : 'Send test event'}</button>
             </div>
           )}
           {confirming && <InlineConfirm message={`Replace this signing secret? ${host} deliveries will fail until you update the webhook.}`}

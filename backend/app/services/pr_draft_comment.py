@@ -24,6 +24,8 @@ from app.models.postgres import (
 )
 from app.core.http_client import create_integration_http_client
 from app.services import (
+    bitbucket_integration,
+    bitbucket_comments,
     draft_hosts,
     github_change_source,
     gitlab_change_source,
@@ -279,6 +281,25 @@ async def _send(sessions: Sessions, work: queue.Claim) -> str:
         return "skipped"
     if work.provider == "gitlab":
         return await _send_gitlab(sessions, work, ctx)
+    if work.provider in bitbucket_integration.EDITIONS:
+        reader = await bitbucket_integration.for_project(
+            sessions,
+            work.project,
+            work.repository,
+            provider=work.provider,
+            expected=work.target,
+        )
+        if reader.target.api_base != ctx.api_base or settings.AI_OFFLINE_MODE:
+            return "skipped"
+        async with reader.session(work.repository) as io:
+            match = await bitbucket_comments.lookup(io, work.number, ctx.marker)
+            if match and match.body == ctx.body:
+                return "unchanged"
+            if await _current(sessions, work) != ctx or settings.AI_OFFLINE_MODE:
+                return "skipped"
+            return await bitbucket_comments.write(io, work.number, match, ctx.body)
+    if work.provider != "github":
+        return "skipped"
     source = await github_change_source.for_project(
         sessions, work.project, work.repository
     )
@@ -330,5 +351,7 @@ async def run_one(sessions: Sessions) -> str:
             if work.provider == "gitlab"
             else ERROR
         )
+        if work.provider in bitbucket_integration.EDITIONS:
+            message = "Bitbucket comment failed. Check service user, permissions and public URL."
         await queue.finish(db, work, message if outcome == "failed" else None)
     return outcome

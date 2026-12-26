@@ -46,7 +46,9 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "default": "github",
         "enum": [
           "github",
-          "gitlab"
+          "gitlab",
+          "bitbucket_dc",
+          "bitbucket_cloud"
         ],
         "title": "Git Provider",
         "type": "string"

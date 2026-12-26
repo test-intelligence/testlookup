@@ -488,6 +488,7 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
 EXCLUDED: Mapping[str, str] = {
     # Imported projects must opt in against their own repository and sponsor.
     "change_request_settings": "access_grant",
+    "bitbucket_integrations": "access_grant",
     "change_deliveries": "external_tracker",
     "change_requests": "external_tracker",
     "change_snapshots": "external_tracker",

@@ -56,6 +56,7 @@ from app.models.postgres import (
     CanonicalTestCase,
     ChangeRequest,
     ChangeRequestSettings,
+    BitbucketIntegration,
     GenerationBatch,
     ChangeDelivery,
     FlakyQuarantineRequest,
@@ -111,6 +112,7 @@ logger = structlog.get_logger(__name__)
 _FULL_RESET_TABLES = [
     ("change_requests", ChangeRequest),  # snapshots cascade
     ("change_request_settings", ChangeRequestSettings),
+    ("bitbucket_integrations", BitbucketIntegration),
     ("change_deliveries", ChangeDelivery),
     ("canonical_test_cases", CanonicalTestCase),
     ("test_suites", TestSuite),

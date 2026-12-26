@@ -9,6 +9,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- Project QA leads can try Bitbucket Data Center and Cloud for pull request drafts. Each edition has separate credentials, signed webhooks, read polling, health details and an optional project comment. Live compatibility verification is pending.
 - Project QA leads can compare draft decisions, mutation results, confirmed bugs, later rejections and retirements, and defects linked to merge runs by PR authorship. Small samples show counts only.
 - Release gates record PR decisions, missing results, failures and unresolved possible bugs alongside each evaluation. A project policy can require reviewed and passing PR tests.
 - QA leads can hide accepted PR cases from registered agents. Hidden tests stay in the sandbox. Agent keys in that project retain access to PR draft requests, progress and aggregate results.

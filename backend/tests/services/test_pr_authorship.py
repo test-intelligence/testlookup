@@ -61,6 +61,9 @@ def test_ranking_and_unknown_cases():
         return labels.classify(fetched(*args, **kwargs), ["robot"])
 
     assert result("Robot", head_branch="codex/fix") == ("agent", "project")
+    for provider in ("bitbucket_dc", "bitbucket_cloud"):
+        assert result("Robot", provider=provider) == ("agent", "project")
+        assert result(provider=provider, agent_trailer=True) == ("agent", "trailer")
     assert result("Robot[bot]") == ("agent", "bot")
     assert result(kind="bot", provider="gitlab") == ("agent", "bot")
     assert result(agent_trailer=True, head_branch="copilot/docs") == (

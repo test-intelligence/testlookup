@@ -555,7 +555,8 @@ def test_8_pinned_counts():
     assert e.EXCLUDED["generated_test_jobs"] == "ai_history"
     # A restored project must never replay the source's GitHub comment deliveries.
     assert e.EXCLUDED["draft_comment_deliveries"] == "job_or_outbox"
-    assert counts == (58, 95, 31), (
+    assert e.EXCLUDED["bitbucket_integrations"] == "access_grant"
+    assert counts == (58, 96, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

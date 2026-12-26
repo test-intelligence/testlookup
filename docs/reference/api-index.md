@@ -339,6 +339,9 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/projects/{project_id}/attribution-rules/preview` | Preview Attribution Rule | [Release Attribution Rules](api/release-attribution-rules.md) |
 | DELETE | `/api/v1/projects/{project_id}/attribution-rules/{rule_id}` | Delete Attribution Rule | [Release Attribution Rules](api/release-attribution-rules.md) |
 | PUT | `/api/v1/projects/{project_id}/attribution-rules/{rule_id}` | Update Attribution Rule | [Release Attribution Rules](api/release-attribution-rules.md) |
+| DELETE | `/api/v1/projects/{project_id}/bitbucket/{provider}` | Disconnect Bitbucket | [Bitbucket Integration](api/bitbucket-integration.md) |
+| GET | `/api/v1/projects/{project_id}/bitbucket/{provider}` | Bitbucket Connection | [Bitbucket Integration](api/bitbucket-integration.md) |
+| PUT | `/api/v1/projects/{project_id}/bitbucket/{provider}` | Connect Bitbucket | [Bitbucket Integration](api/bitbucket-integration.md) |
 | GET | `/api/v1/projects/{project_id}/change-request-settings` | Get Draft Settings | [GitHub Integration](api/github-integration.md) |
 | PUT | `/api/v1/projects/{project_id}/change-request-settings` | Update Draft Settings | [GitHub Integration](api/github-integration.md) |
 | POST | `/api/v1/projects/{project_id}/change-request-settings/test` | Send Draft Test Event | [GitHub Integration](api/github-integration.md) |
@@ -828,6 +831,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/value-metrics/methodology` | Get Methodology Page | [Value Metrics](api/value-metrics.md) |
 | GET | `/api/v1/webhooks` | List Webhook Subscriptions | [Outbound Webhooks](api/outbound-webhooks.md) |
 | POST | `/api/v1/webhooks` | Create Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
+| POST | `/api/v1/webhooks/bitbucket_cloud/projects/{project_id}` | Bitbucket Cloud | [Bitbucket Integration](api/bitbucket-integration.md) |
+| POST | `/api/v1/webhooks/bitbucket_dc/projects/{project_id}` | Bitbucket Dc | [Bitbucket Integration](api/bitbucket-integration.md) |
 | GET | `/api/v1/webhooks/events` | List Webhook Events | [Outbound Webhooks](api/outbound-webhooks.md) |
 | POST | `/api/v1/webhooks/github/app` | Github App Delivery | [GitHub Integration](api/github-integration.md) |
 | POST | `/api/v1/webhooks/github/projects/{project_id}` | Github Project Delivery | [GitHub Integration](api/github-integration.md) |
@@ -846,4 +851,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **837 HTTP operations**, **713 paths**, **96 domain pages**.
+Total: **842 HTTP operations**, **716 paths**, **97 domain pages**.

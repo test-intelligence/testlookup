@@ -129,7 +129,7 @@ async def test_project_and_installation_flags_sponsor_and_offline_mode_all_gate_
     integration_row = integration()
     pid = integration_row.project_id
     row = SimpleNamespace(
-        enabled=True, project_id=pid, sponsor_id=uuid4(), target_hash=hooks.binding(integration_row)
+        enabled=True, project_id=pid, git_provider="github", sponsor_id=uuid4(), target_hash=hooks.binding(integration_row)
     )
     db = AsyncMock()
     db.scalar.return_value = pid
@@ -138,6 +138,9 @@ async def test_project_and_installation_flags_sponsor_and_offline_mode_all_gate_
     monkeypatch.setattr(drafts.settings, "AI_OFFLINE_MODE", False)
     assert await drafts.active_for(db, integration_row, row)
     flag.assert_awaited_once_with("pr_test_drafts", db=db, project_id=pid, fresh=True)
+    row.git_provider = "bitbucket_dc"
+    assert not await drafts.active_for(db, integration_row, row)
+    row.git_provider = "github"
     flag.return_value = False
     assert not await drafts.active_for(db, integration_row, row)
     flag.return_value = True

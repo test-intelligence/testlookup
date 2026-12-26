@@ -12,7 +12,7 @@ Probe history for a provider: the deployment-wide history, or -- with
 ``project_id`` (checked by ``resolve_project_scope`` first) -- that
 project's integration.
 
-Source: [backend/app/routers/integration_health.py:359](../../../backend/app/routers/integration_health.py#L359).
+Source: [backend/app/routers/integration_health.py:380](../../../backend/app/routers/integration_health.py#L380).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -135,7 +135,7 @@ ADMIN: one provider, or (no provider) every deployment-wide probe plus
 every per-project integration. The request session's connection is handed
 back before any probe makes an HTTP call.
 
-Source: [backend/app/routers/integration_health.py:260](../../../backend/app/routers/integration_health.py#L260).
+Source: [backend/app/routers/integration_health.py:281](../../../backend/app/routers/integration_health.py#L281).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -257,11 +257,11 @@ Latest health per integration.
 
 ``scope=global`` (the default, every existing consumer): the
 deployment-wide rows. ``scope=all``: those, then one row per enabled
-per-project GitHub / GitLab integration of the reader's projects (an admin:
+per-project Git host integration of the reader's projects (an admin:
 every project), then one row per paused outbound webhook in them. Five
 reads for ``all``, none per row.
 
-Source: [backend/app/routers/integration_health.py:212](../../../backend/app/routers/integration_health.py#L212).
+Source: [backend/app/routers/integration_health.py:233](../../../backend/app/routers/integration_health.py#L233).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -364,7 +364,7 @@ credentials are wrong".
 The trend is deployment-wide (W10 INT-04): per-project probes
 (``scope_key <> ''``) stay out of both statements.
 
-Source: [backend/app/routers/integration_health.py:399](../../../backend/app/routers/integration_health.py#L399).
+Source: [backend/app/routers/integration_health.py:420](../../../backend/app/routers/integration_health.py#L420).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

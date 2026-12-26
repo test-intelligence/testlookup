@@ -12795,6 +12795,105 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Connect
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "api_base": {
+      "maxLength": 512,
+      "title": "Api Base",
+      "type": "string"
+    },
+    "comment_author": {
+      "anyOf": [
+        {
+          "pattern": "^[a-zA-Z0-9{}_-]{1,64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Comment Author"
+    },
+    "expected_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Id"
+    },
+    "repository": {
+      "maxLength": 256,
+      "title": "Repository",
+      "type": "string"
+    },
+    "token": {
+      "format": "password",
+      "title": "Token",
+      "type": "string",
+      "writeOnly": true
+    }
+  },
+  "required": [
+    "expected_id",
+    "api_base",
+    "repository",
+    "token"
+  ],
+  "title": "Connect",
+  "type": "object"
+}
+```
+
+## Connection
+
+```json
+{
+  "properties": {
+    "api_base": {
+      "title": "Api Base",
+      "type": "string"
+    },
+    "comment_author": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Comment Author"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "repository",
+    "api_base",
+    "comment_author"
+  ],
+  "title": "Connection",
+  "type": "object"
+}
+```
+
 ## ConnectorConfigTestRequest
 
 ```json
@@ -16980,7 +17079,9 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": "github",
       "enum": [
         "github",
-        "gitlab"
+        "gitlab",
+        "bitbucket_dc",
+        "bitbucket_cloud"
       ],
       "title": "Git Provider",
       "type": "string"
@@ -17129,7 +17230,9 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": "github",
       "enum": [
         "github",
-        "gitlab"
+        "gitlab",
+        "bitbucket_dc",
+        "bitbucket_cloud"
       ],
       "title": "Git Provider",
       "type": "string"
@@ -17251,7 +17354,9 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": "github",
       "enum": [
         "github",
-        "gitlab"
+        "gitlab",
+        "bitbucket_dc",
+        "bitbucket_cloud"
       ],
       "title": "Git Provider",
       "type": "string"
@@ -25878,6 +25983,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Last Checked At"
     },
+    "last_pr_poll_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Pr Poll At"
+    },
     "last_success_at": {
       "anyOf": [
         {
@@ -25899,6 +26015,22 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Message"
+    },
+    "pr_poll_enabled": {
+      "default": false,
+      "title": "Pr Poll Enabled",
+      "type": "boolean"
+    },
+    "pr_poll_error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Poll Error"
     },
     "probed": {
       "default": true,
