@@ -448,7 +448,7 @@ def test_nginx_picks_the_ticket_download_location_for_a_download(name: str) -> N
 COMPOSE_FRONT_END = "frontend/nginx.conf.template"
 
 
-@pytest.mark.parametrize("prefix", ["/api-docs", "/health/"])
+@pytest.mark.parametrize("prefix", ["/api-docs", "/health/", "/.well-known/oauth-authorization-server"])
 def test_the_compose_front_end_proxies_the_api_reference_and_health(prefix: str) -> None:
     for server in _servers(parse(CONFIGS[COMPOSE_FRONT_END])):
         locations = _locations(server)
@@ -477,7 +477,7 @@ def test_every_backend_prefix_the_ingress_routes_is_proxied_by_the_front_end() -
         for path in rule["http"]["paths"]
         if path["backend"]["service"]["name"].startswith("testlookup-backend")
     }
-    assert {"/api/", "/api-docs", "/health/"} <= paths, paths
+    assert {"/api/", "/api-docs", "/health/", "/.well-known/oauth-authorization-server"} <= paths, paths
     for server in _servers(parse(CONFIGS[COMPOSE_FRONT_END])):
         proxied = {
             loc.removeprefix("^~ ") for loc, children in _locations(server).items()

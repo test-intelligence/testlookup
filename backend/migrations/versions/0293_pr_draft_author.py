@@ -5,8 +5,8 @@ import sqlalchemy as sa
 
 from migrations.pr_draft_indexes import stale_index
 
-revision = "0292"
-down_revision = "0291"
+revision = "0293"
+down_revision = "0292"
 branch_labels = None
 depends_on = None
 

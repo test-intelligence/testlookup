@@ -196,6 +196,10 @@ updates:
   # are not covered; for the images deploy/images.manifest.txt lists, `make
   # images-check` (CI job image-manifest-drift) fails a compose bump until the
   # manifest and the overlays match it.
+  #
+  # Move the Jaeger image of docker-compose.telemetry.yml by hand: Dependabot
+  # cannot reach cr.jaegertracing.io (run 51340941224), and GitHub rejects this
+  # whole file when a registry is declared with a type and a URL only (#855).
   - package-ecosystem: "docker-compose"
     directories:
       - "/"

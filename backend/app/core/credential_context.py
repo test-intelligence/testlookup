@@ -20,8 +20,10 @@ from typing import Optional
 
 KIND_SESSION = "session"
 KIND_API_KEY = "api_key"
+#: An assistant a person connected through OAuth sign-in.
+KIND_OAUTH_GRANT = "oauth_grant"
 
-#: ``(kind, credential id)``; the id is the API key's id, and empty for a session.
+#: ``(kind, credential id)``; the id is the API key's or the connection's, and empty for a session.
 REQUEST_CREDENTIAL_CTX: contextvars.ContextVar[Optional[tuple[str, Optional[uuid.UUID]]]] = (
     contextvars.ContextVar("request_credential", default=None)
 )

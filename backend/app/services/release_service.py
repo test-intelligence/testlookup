@@ -54,6 +54,14 @@ from app.services.release_sort_key import compute_sort_key
 logger = structlog.get_logger(__name__)
 
 
+def uuid_or_404(raw: str, detail: str) -> uuid.UUID:
+    """``raw`` as a UUID. An id that is not one names nothing: the 404 of an unknown id."""
+    try:
+        return uuid.UUID(raw)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=detail) from None
+
+
 async def get_release_or_404(db: AsyncSession, release_id: str) -> Release:
     release = (
         await db.execute(select(Release).where(Release.id == uuid.UUID(release_id)))
@@ -64,16 +72,17 @@ async def get_release_or_404(db: AsyncSession, release_id: str) -> Release:
 
 
 async def get_phase_or_404(db: AsyncSession, release_id: str, phase_id: str) -> ReleasePhase:
+    not_found = "Phase not found"
     phase = (
         await db.execute(
             select(ReleasePhase).where(
-                ReleasePhase.id == uuid.UUID(phase_id),
-                ReleasePhase.release_id == uuid.UUID(release_id),
+                ReleasePhase.id == uuid_or_404(phase_id, not_found),
+                ReleasePhase.release_id == uuid_or_404(release_id, not_found),
             )
         )
     ).scalar_one_or_none()
     if not phase:
-        raise HTTPException(status_code=404, detail="Phase not found")
+        raise HTTPException(status_code=404, detail=not_found)
     return phase
 
 
@@ -1362,7 +1371,7 @@ async def link_test_run(
     the handler just re-serializes without committing.
     """
     release = await get_release_or_404(db, release_id)
-    run_uuid = uuid.UUID(body.test_run_id)
+    run_uuid = uuid_or_404(body.test_run_id, "Test run not found")
     run = (await db.execute(select(TestRun).where(TestRun.id == run_uuid))).scalar_one_or_none()
     if not run:
         raise HTTPException(status_code=404, detail="Test run not found")
@@ -1459,7 +1468,7 @@ async def unlink_test_run(db: AsyncSession, release_id: str, run_id: str, actor=
         await db.execute(
             select(ReleaseTestRunLink).where(
                 ReleaseTestRunLink.release_id == uuid.UUID(release_id),
-                ReleaseTestRunLink.test_run_id == uuid.UUID(run_id),
+                ReleaseTestRunLink.test_run_id == uuid_or_404(run_id, "Link not found"),
             )
         )
     ).scalar_one_or_none()

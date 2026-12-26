@@ -4288,8 +4288,8 @@ def notify_release_decision_no_go(self, run_id: str, pipeline_run_id: str | None
 
 @celery_app.task(
     name="app.worker.tasks.generate_ai_test_cases_task",
-    bind=True,
-    max_retries=1,
+    resultrepr_maxsize=0,  # Omit private drafts from success logs, preserving the task response.
+    bind=True, max_retries=1,
     queue="ai_analysis",
     time_limit=300,
 )
@@ -4347,6 +4347,7 @@ def generate_ai_test_cases_task(
 
 @celery_app.task(
     name="app.worker.tasks.check_missing_cases_task",
+    resultrepr_maxsize=0,  # Keep follow-up drafts and review notes out of success logs.
     queue="ai_analysis",
     time_limit=300,
 )
@@ -4366,8 +4367,8 @@ def check_missing_cases_task(batch_id: str, project_id: str, author_id: str) -> 
 
 @celery_app.task(
     name="app.worker.tasks.extract_case_requirements_task",
-    queue="ai_analysis",
-    time_limit=300,
+    resultrepr_maxsize=0,  # Keep source excerpts out of success logs.
+    queue="ai_analysis", time_limit=300,
 )
 def extract_case_requirements_task(requirements: str, project_id: str) -> dict:
     from app.services import case_generation as cases

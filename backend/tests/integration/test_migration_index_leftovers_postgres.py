@@ -185,8 +185,8 @@ def _apply(conn, action, *, interrupt=False):
 
 
 @pytest.mark.parametrize("filename", [
-    "0291_github_poll.py", "0292_pr_draft_author.py", "0293_pr_draft_evidence.py",
-    "0294_pr_generation_lease.py", "0303_agent_hidden_cases.py",
+    "0292_github_poll.py", "0293_pr_draft_author.py", "0294_pr_draft_evidence.py",
+    "0295_pr_generation_lease.py", "0304_agent_hidden_cases.py",
 ])
 async def test_draft_index_survives_interrupted_upgrade_and_downgrade(draft_schema, filename):
     conn, migration = draft_schema, _migration(filename)
@@ -199,7 +199,7 @@ async def test_draft_index_survives_interrupted_upgrade_and_downgrade(draft_sche
     await conn.rollback()
     await conn.run_sync(_apply, migration.upgrade)
     assert await conn.scalar(oid, name) == first
-    if migration.revision == "0293":
+    if migration.revision == "0294":
         # The committed index is attached in place and the FK is not duplicated.
         assert await conn.scalar(text(
             "SELECT conindid FROM pg_constraint WHERE conrelid = 'generation_batches'::regclass "
@@ -217,7 +217,7 @@ async def test_draft_index_survives_interrupted_upgrade_and_downgrade(draft_sche
 
 
 async def test_failed_draft_author_unique_build_is_replaced_on_retry(draft_schema):
-    conn, migration = draft_schema, _migration("0292_pr_draft_author.py")
+    conn, migration = draft_schema, _migration("0293_pr_draft_author.py")
     await conn.execute(text("ALTER TABLE users ADD COLUMN pr_draft_project_id uuid"))
     await conn.execute(text(
         "INSERT INTO users VALUES (:sponsor, 'agent', true, false, true, :project), "

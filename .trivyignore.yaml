@@ -30,9 +30,10 @@ vulnerabilities:
   #     2.42.3-r1, and the frontend image (nginx 1.31.8-alpine3.24) runs apk upgrade.
   # ── e2e-runner image: packages bundled INSIDE the Cypress 16.6.0 binary (its Electron app's
   #    resources/app tree), as the image scan reported them on 2026-12-23 (CI run for PR #816).
-  #    Seven ids, and every one was already accepted for the 16.5.0 binary. The other 41 entries of
-  #    that binary were deleted: the scan of 16.6.0 no longer reports them. None of the seven can be
-  #    fixed from this repository. The expiry was not extended.
+  #    Of seven previously accepted IDs, six still appeared in the 2026-12-26 blocking image scan
+  #    (run 51991611528, job 160751283730). The suppression report omitted CVE-2026-124078
+  #    and the plist manifest had zero findings. Remove that exception and let regressions fail.
+  #    The six remaining entries keep their original paths and expiry.
   #    Every entry is scoped to that one directory: the same id anywhere else (another image, a
   #    lockfile, a later Cypress) still fails the scan. scripts/test_ci_security.py ties the path to
   #    the Cypress version e2e-runner/reporters/js/package-lock.json installs, so a Cypress bump
@@ -55,11 +56,6 @@ vulnerabilities:
   - {id: CVE-2026-145164, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.6.0/Cypress/resources/app/**"]}
   - {id: CVE-2026-145165, statement: *cypress-bundle, expired_at: 2027-01-07,
-      paths: ["opt/cypress/16.6.0/Cypress/resources/app/**"]}
-  # plist 3.1.0. What the advisory describes is absent: it is about parseBinary, which plist gained in
-  #   5.0.0, and the bundled 3.1.0 holds an XML parser and a builder only. Cypress calls plist.parse in
-  #   one place, to read a local browser's Info.plist on macOS.
-  - {id: CVE-2026-124078, statement: *cypress-bundle, expired_at: 2027-01-07,
       paths: ["opt/cypress/16.6.0/Cypress/resources/app/**"]}
   # webpack-dev-middleware
   - {id: CVE-2026-76844, statement: *cypress-bundle, expired_at: 2027-01-07,

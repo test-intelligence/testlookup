@@ -27,7 +27,7 @@ PROJECT = uuid.UUID("11111111-1111-4111-8111-111111111111")
 def no_revocation(monkeypatch):
     import app.services.default_qa_lead_service as svc
 
-    calls = {"access": 0, "refresh": 0}
+    calls = {"access": 0, "refresh": 0, "connections": 0}
 
     async def _access(user_id, db=None):
         calls["access"] += 1
@@ -35,6 +35,11 @@ def no_revocation(monkeypatch):
     async def _refresh(db, user_id, reason="revoked"):
         calls["refresh"] += 1
 
+    async def _connections(db, user_id, *, reason, **_kwargs):
+        calls["connections"] += 1
+        return 0
+
+    monkeypatch.setattr(svc.oauth_connections, "end_connections_of_person", _connections)
     monkeypatch.setattr(svc, "revoke_all_user_tokens", _access)
     monkeypatch.setattr(svc, "_revoke_refresh_family", _refresh)
     return calls
@@ -78,7 +83,7 @@ async def test_reset_refuses_a_personal_account(no_revocation, role):
         await reset_default_qa_lead_password(_db(person), _project(person))
 
     assert person.hashed_password == "original-hash"
-    assert no_revocation == {"access": 0, "refresh": 0}
+    assert no_revocation == {"access": 0, "refresh": 0, "connections": 0}
 
 
 @pytest.mark.asyncio
@@ -92,7 +97,7 @@ async def test_reset_still_rotates_the_shared_account(no_revocation):
     assert user is shared
     assert password and len(password) >= 24
     assert shared.hashed_password != "original-hash"
-    assert no_revocation == {"access": 1, "refresh": 1}
+    assert no_revocation == {"access": 1, "refresh": 1, "connections": 1}
 
 
 # ── the route ────────────────────────────────────────────────────────────────

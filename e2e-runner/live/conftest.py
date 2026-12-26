@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from generation_evidence import record  # noqa: E402
 from source_sync import PROPERTY, settle  # noqa: E402 - the runner folder is not a package
 
 
@@ -48,7 +49,7 @@ def source_synced(request):
 
 
 @pytest.fixture
-def role_client():
+def role_client(request):
     if os.environ.get("TL_TARGET") != "ephemeral":
         pytest.fail("BLOCKED: disposable target required", pytrace=False)
     with ExitStack() as stack:
@@ -59,6 +60,7 @@ def role_client():
                     base_url=os.environ["TL_API"] + "/api/v1/",
                     timeout=30,
                     transport=connecting_transport(),
+                    event_hooks={"response": [lambda response: record(response, request.node.user_properties)]},
                 )
             )
             token = os.environ.get("TL_TOKEN_" + role)

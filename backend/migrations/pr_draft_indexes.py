@@ -1,4 +1,4 @@
-"""Catalog checks for the simple btree indexes in 0291–0294 and 0303.
+"""Catalog checks for the simple btree indexes in 0292–0295 and 0304.
 
 The concurrent build can commit before Alembic advances its revision. A retry
 must keep a completed build, remove an invalid one and never drop another

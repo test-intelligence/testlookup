@@ -170,19 +170,25 @@ Every night at 04:40 UTC the task `app.worker.tasks.check_test_plan_run_parity` 
 
 **Workers and the API** can be upgraded in either order. **To go back,** turn the flag off: the plan keeps the results of its newest run. A project archive does not carry runs: it carries each plan item with its newest result, as before, and the copy's first run is made from them.
 
+### Assistants can sign in with OAuth, once you turn it on
+
+Migration `0288` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.
+
+The shipped web server and ingresses send one more path to the API: `/.well-known/oauth-authorization-server` on the web address. If you run your own proxy with a list of paths, add it there before you turn OAuth on. The API answers it with `404` until then. [Sign in with OAuth](user-guide/assistant-connectors.md#sign-in-with-oauth) has the steps.
+
 ### Pull request drafts are opt-in
 
-After test plan runs (`0287`), migrations `0288` through `0304` add pull request
+After OAuth sign-in (`0288`), migrations `0289` through `0305` add pull request
 drafting, review and evidence storage. Back up PostgreSQL before migrating.
 Apply the migrations and update the workers and API before enabling
 `pr_test_drafts` for a project. See [Draft tests from pull requests and merge requests](user-guide/pull-request-drafts.md)
 for repository access, model pricing and project consent.
 
-**For testers of earlier unpublished branches only**, check whether revision
-`0287` created change snapshots instead of test plan runs. Those branch builds
-used overlapping revision numbers. Use a fresh disposable database or restore
-the pre-branch backup before upgrading that environment. A revision number
-alone cannot confirm which tables are installed.
+**For testers of earlier unpublished branches only**, check whether change
+snapshots were introduced by `0287` or `0288`. Those revision numbers now
+belong to test plan runs and OAuth sign-in respectively. If so, use a fresh
+disposable database or restore the pre-branch backup before upgrading that
+environment. A revision number alone cannot confirm which tables are installed.
 
 ## 0.1.1
 

@@ -30,7 +30,6 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,11 +71,7 @@ async def evaluate_phase(
     # Imported here: release_service imports this module for phase enforcement.
     from app.services.release_service import get_phase_or_404
 
-    try:
-        phase = await get_phase_or_404(db, str(release_id), str(phase_id))
-    except ValueError:
-        # An id that is not a UUID cannot name a phase.
-        raise HTTPException(status_code=404, detail="Phase not found") from None
+    phase = await get_phase_or_404(db, str(release_id), str(phase_id))
 
     rollup = await rollup_svc.build_rollup(db, release_id, phase_id=phase_id)
     verdict, blocking = rollup_svc.decide(rollup, scope="phase")
