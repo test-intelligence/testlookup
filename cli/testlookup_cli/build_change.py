@@ -22,6 +22,16 @@ MAX_PATCH = 64 * 1024
 MAX_BLOB = 128 * 1024
 MAX_BYTES = 1024 * 1024
 
+# A job can inherit variables from another runner. Use one provider for
+# the target branch, revisions and title as well as the repository and PR.
+_CHANGE_ENV_PREFIXES = {
+    "github_actions": ("GITHUB_",),
+    "gitlab_ci": ("GITLAB_", "CI_"),
+    "jenkins": ("JENKINS_", "CHANGE_", "GIT_"),
+    "azure_devops": ("TF_", "SYSTEM_"),
+    "bitbucket_pipelines": ("BITBUCKET_",),
+}
+
 
 class CannotCollect(Exception):
     """Only constant messages may be printed in CI."""
@@ -233,7 +243,8 @@ def collect(
     excludes: tuple[str, ...],
 ) -> dict:
     info = resolve_ci_context({"ci_repo": repository, "pr_number": number})
-    env = os.environ
+    prefixes = _CHANGE_ENV_PREFIXES.get(info.get("ci_provider", ""), ())
+    env = {k: v for k, v in os.environ.items() if k.startswith(prefixes)}
     pr = {}
     if info.get("ci_provider") == "github_actions":
         pr = _read_event_payload(env.get("GITHUB_EVENT_PATH")).get("pull_request") or {}
@@ -247,7 +258,7 @@ def collect(
         or env.get("BITBUCKET_PR_DESTINATION_BRANCH")
         or env.get("SYSTEM_PULLREQUEST_TARGETBRANCH")
     )
-    base_ref = _safe_ref(base or detect_ci_base_ref() or target)
+    base_ref = _safe_ref(base or detect_ci_base_ref(env) or target)
     head_ref = _safe_ref(
         head
         or (pr.get("head") or {}).get("sha")
