@@ -35,14 +35,17 @@ function isCheck(data: TaskResult | null | undefined, batch: RagGenerateResponse
     && Array.isArray(open_questions) && open_questions.every(text)
 }
 
-function CheckSummary({ check }: { check: MissingCaseResult }) {
+function CheckSummary({ check, confirmed }: { check: MissingCaseResult; confirmed: ConfirmedRequirements }) {
   const count = check.created_ids.length
+  // A clean model verdict cannot resolve a question the tester skipped.
+  const unanswered = confirmed.items.some(r => r.blocking_ambiguity && !r.answer?.trim())
   return <div className="space-y-1 [overflow-wrap:anywhere]">
     <p role="status" className="font-medium">{count
       ? `Checked. ${count} draft${count === 1 ? '' : 's'} added.`
-      : check.rejected.length || check.open_questions.length
+      : unanswered || check.rejected.length || check.open_questions.length
         ? 'Checked. No drafts added.'
         : 'Checked. No missing cases found.'}</p>
+    {unanswered && <p>Review the unanswered requirements before relying on these drafts.</p>}
     {check.rejected.map((gap, i) => <p key={i}>Skipped {gap.title} · {gap.reason}</p>)}
     {check.open_questions.map((q, i) => <p key={i}>Open question · {q}</p>)}
   </div>
@@ -170,7 +173,7 @@ export default function DescriptionGeneration({ projectId, onClose, onBackground
   if (result) return <div className="space-y-4">
     {result.generation_mode === 'raw' && result.confirmed && result.can_check_missing === true &&
       <section className="space-y-2 text-sm" aria-label="Missing cases">
-        {check ? <CheckSummary check={check} /> : <>
+        {check ? <CheckSummary check={check} confirmed={result.confirmed} /> : <>
           <p>This optional check uses up to two more model calls. It can add drafts and leaves existing cases unchanged.</p>
           <button type="button" className="btn-secondary" disabled={busy || checkBlocked}
             onClick={() => void start('missing')}>Check for missing cases</button>

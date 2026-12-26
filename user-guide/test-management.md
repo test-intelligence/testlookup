@@ -74,7 +74,7 @@ Projects with the experimental `case_gap_review` flag enabled can try **Check fo
 The check uses one request from the hourly allowance and up to two model calls. The first looks for omissions using your confirmed requirements, answers, current drafts and up to 40 recent project case titles. If it suggests gaps, a second call reviews each one. The server checks for exact duplicates across the project before adding drafts.
 
 - **No missing cases found** means the model completed the check and proposed no gaps. A person still needs to verify the result.
-- **No drafts added** shows why the proposed cases were skipped and lists unresolved questions.
+- **No drafts added** shows why proposed cases were skipped. If you skipped a required question, the check reminds you to review it even when the model reports no gaps.
 - **Added by review** identifies each new Draft and explains why it was added. Existing drafts and their review decisions stay intact.
 - **Not checked** means the check failed. For a pending job, use **Check status**. If the page cannot confirm whether a request reached the worker, inspect the case list before trying again.
 

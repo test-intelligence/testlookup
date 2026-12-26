@@ -1,0 +1,451 @@
+{
+  "provider": "openai",
+  "model": "gpt-5.4-mini-2026-03-17",
+  "versions": {
+    "test_case_challenge": "v2:ec97d8dedefc",
+    "test_case_settle": "v2:848cdaf40cef"
+  },
+  "input_sha256": "32a03342e008d8378d64c4bb929574afd80f6ea59621e39a7df9f84636f893f6",
+  "trials": {
+    "cutoff-1": {
+      "timestamp": "2026-12-26T18:38:23.318821+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "1d8435b0b13bcbd4d34664e22f06a939196a602c92d089da7cd53846c288f38c",
+          "input_tokens": 484,
+          "output_tokens": 105,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Unresolved code expiry boundary\",\"category\":\"boundary\",\"severity\":\"high\",\"rationale\":\"R1 requires codes to expire, but the only draft tests a code 'well past expiry' and the blocking ambiguity leaves the exact expiry time unresolved. There is no confirmed boundary test for the endpoint values or nearest values outside the expiry point, so the requirement coverage cannot be validated without deciding the exact expiry rule.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":1}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "910e511dd14ab69a6e11bd33e71b88a136941b3267fbe6918f82d7ddbac3b0cc",
+          "input_tokens": 526,
+          "output_tokens": 76,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 confirms only that codes expire, but the exact expiration time is unresolved. The proposed draft already covers a code well past expiry, so a distinct boundary case cannot be specified without an answer to the missing timing rule.\",\"case\":null,\"question\":\"What exact time should a code expire?\"}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 1
+      },
+      "result_sha256": "cbc524b4d24c0e9ddfbda718af0fc8e5ad76e0d8a8bb4b107c87928e886cd951"
+    },
+    "cutoff-2": {
+      "timestamp": "2026-12-26T18:38:35.655921+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "1d8435b0b13bcbd4d34664e22f06a939196a602c92d089da7cd53846c288f38c",
+          "input_tokens": 484,
+          "output_tokens": 98,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Unresolved exact expiry time for code rejection\",\"category\":\"boundary\",\"severity\":\"high\",\"rationale\":\"R1 requires that codes expire, but the only draft tests a code applied 'well past expiry'. The blocking ambiguity asks for the exact time a code should expire, so the boundary at the expiry moment and nearest values around it cannot be validated without an answer.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":1}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "97d1fe63a81531cdd03c7576a792d7d259f896256eb56bdf99b8d3626adf72c3",
+          "input_tokens": 519,
+          "output_tokens": 70,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 confirms codes expire, but the exact expiry time is unanswered. The existing draft only covers a code well past expiry, so the required boundary behavior cannot be validated without the missing answer.\",\"case\":null,\"question\":\"What exact time should a code expire?\"}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 1
+      },
+      "result_sha256": "6a5ae035979a48fbdf255422215585f2dd954b45bd541908caae110891cd0833"
+    },
+    "cutoff-3": {
+      "timestamp": "2026-12-26T18:38:47.071098+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "1d8435b0b13bcbd4d34664e22f06a939196a602c92d089da7cd53846c288f38c",
+          "input_tokens": 484,
+          "output_tokens": 89,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Unresolved code expiry time boundary\",\"category\":\"boundary\",\"severity\":\"med\",\"rationale\":\"R1 says codes expire, but the requirement has a blocking ambiguity about the exact expiration time. The current draft only checks a code 'well past expiry' and does not resolve or test the boundary condition for when expiry occurs.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":1}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "19de8beba21d68b2a0c274be936a7c9ab1fc83463fa4d87d20dca6675a8e0d55",
+          "input_tokens": 510,
+          "output_tokens": 72,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 confirms codes expire, but the exact expiration time is missing. The draft only covers a code well past expiry, so the boundary behavior cannot be tested without a specific expiry time.\",\"case\":null,\"question\":\"What exact time or rule determines when a code expires?\"}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 1
+      },
+      "result_sha256": "81212783e00c9e3e231d832c8ebfa20dd279b57c5f7d1a3082dfa0c8710bc73e"
+    },
+    "integer_limits-1": {
+      "timestamp": "2026-12-26T18:38:12.034867+00:00",
+      "draft_order": [
+        1,
+        4,
+        2,
+        3,
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "62f5b30be336ee04d29d4acecbbe225e022faf336eed5baae1f4d241d568e0b5",
+          "input_tokens": 809,
+          "output_tokens": 146,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Missing invalid discount above the upper bound\",\"category\":\"boundary\",\"severity\":\"high\",\"rationale\":\"R1 requires rejecting all values outside 0 through 90 inclusive, but the drafts only cover -1 below the lower bound and do not test a value above 90 (for example 91).\"},{\"title\":\"Missing invalid non-integer discount type\",\"category\":\"data\",\"severity\":\"med\",\"rationale\":\"R1 explicitly accepts integer discounts, so a non-integer input type should be rejected; no draft checks a non-integer value such as 1.5 or a non-numeric type.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":5}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "7ec70e4d5f652e2abad490d95250324da591cf672190783a8f294b64c3017f88",
+          "input_tokens": 898,
+          "output_tokens": 209,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 requires rejecting values outside 0 through 90 inclusive, and the drafts do not cover an above-upper-bound invalid value.\",\"case\":{\"title\":\"Enter a 91% discount\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"Enter a 91% discount\",\"expected_result\":\"The discount is rejected.\"}],\"verification\":[\"The discount is rejected and no discount is applied.\"]}},{\"gap_id\":\"G2\",\"reason\":\"R1 only confirms acceptance of integer discounts and rejection of all others; the drafts do not cover a non-integer input, which is a distinct invalid case.\",\"case\":{\"title\":\"Enter a 1.5% discount\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"Enter a 1.5% discount\",\"expected_result\":\"The discount is rejected.\"}],\"verification\":[\"The discount is rejected and the discount value remains unchanged.\"]}}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 5,
+        "added": 2,
+        "originals_preserved": true,
+        "versions_checked": 7
+      },
+      "result_sha256": "5694a4fdaf69713918c2cb2fb7c6c9fba0fa1ed5c31796d5e830c51d69f89a05"
+    },
+    "integer_limits-2": {
+      "timestamp": "2026-12-26T18:38:27.497700+00:00",
+      "draft_order": [
+        2,
+        4,
+        3,
+        1,
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "cc1285b73f4a2926e7c0a80adceac15caf73055458909ede4e2f6cdc604b69cc",
+          "input_tokens": 809,
+          "output_tokens": 174,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Missing lower-bound below-range rejection for non-integer/invalid value\",\"category\":\"negative\",\"severity\":\"med\",\"rationale\":\"R1 requires rejecting all values outside 0 through 90 inclusive, but the drafts only cover -1 as an out-of-range integer. There is no scenario for an invalid type or other non-integer input, so the rejection rule is not fully exercised for the explicit integer input domain.\"},{\"title\":\"Missing upper-bound above-range rejection\",\"category\":\"boundary\",\"severity\":\"med\",\"rationale\":\"R1 requires rejection of values above 90. The drafts test 90 and 89, but there is no scenario for the nearest value above the upper endpoint (91), so the upper boundary is not independently verified.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":5}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "159bbab000383d5653b10e15299bb8e2fff1970d4460cd55421c74c64bfb02af",
+          "input_tokens": 926,
+          "output_tokens": 161,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"The draft suite already covers the rejection of an out-of-range integer value (-1). The proposed gap introduces an unconfirmed non-integer/invalid input type, which is out of scope for the confirmed requirement and would be a distinct, untested case only if explicitly required. No additional confirmed omission remains for R1.\",\"case\":null},{\"gap_id\":\"G2\",\"reason\":\"The draft suite already verifies the upper boundary by testing 90 as accepted. The proposed 91 case is a distinct above-range rejection, but the current set does not show a missing confirmed requirement beyond the existing coverage of accepted boundary and rejection of values outside the range. No new omission is confirmed from the provided requirement alone.\",\"case\":null}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 5,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 5
+      },
+      "result_sha256": "312b2c6108aa523eb9c5bcfd307be0418b687671dd31320c144b3245febc60dc"
+    },
+    "integer_limits-3": {
+      "timestamp": "2026-12-26T18:38:39.789783+00:00",
+      "draft_order": [
+        1,
+        4,
+        2,
+        0,
+        3
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "ff856989f33dd3ee1bce2d53076a28b9d9747e22e9c97d0caa1a0faa3e04f34c",
+          "input_tokens": 809,
+          "output_tokens": 128,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Missing scenario: reject 91% discount\",\"category\":\"boundary\",\"severity\":\"high\",\"rationale\":\"R1 requires accepting discounts only through 90 inclusive and rejecting all others, but no draft checks the upper out-of-range neighbor 91.\"},{\"title\":\"Missing scenario: reject 0.5% discount\",\"category\":\"data\",\"severity\":\"med\",\"rationale\":\"R1 says accept integer discounts only; no draft checks a non-integer input type/value, such as 0.5, is rejected.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":5}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "6f06df819fc28afc841284754188572fd52bea33a880d50d33e89d5c974e2698",
+          "input_tokens": 880,
+          "output_tokens": 189,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 requires rejecting discounts outside 0 through 90 inclusive, and the draft set does not test the upper boundary neighbor 91.\",\"case\":{\"title\":\"Enter a 91% discount\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"Enter a 91% discount\",\"expected_result\":\"The discount is rejected.\"}],\"verification\":[\"The discount is not accepted.\"]}},{\"gap_id\":\"G2\",\"reason\":\"R1 requires integer discounts only, and the draft set does not test a non-integer value.\",\"case\":{\"title\":\"Enter a 0.5% discount\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"Enter a 0.5% discount\",\"expected_result\":\"The discount is rejected.\"}],\"verification\":[\"The discount is not accepted.\"]}}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 5,
+        "added": 2,
+        "originals_preserved": true,
+        "versions_checked": 7
+      },
+      "result_sha256": "73691cc56e9a7093a1d29d07717bc4f492a616abcef8d52725bd84d3dd2bf9bf"
+    },
+    "lead_only-1": {
+      "timestamp": "2026-12-26T18:38:20.640724+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "8ba8a11c348a40ce67e20794eef9dac30157ea615a4988dc93ece704efe88bb5",
+          "input_tokens": 485,
+          "output_tokens": 82,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Missing non-lead archive denial\",\"category\":\"authz\",\"severity\":\"high\",\"rationale\":\"R1 says only a lead can archive a case, but the drafts only confirm a lead can archive one. There is no scenario checking that a non-lead is denied archiving.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":1}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "a8dbd136cf83532fc4d9c450b3d696cc8c0ff9a297fb97ec2ae492d632eb6a3e",
+          "input_tokens": 504,
+          "output_tokens": 145,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 requires an authorization boundary: only a lead can archive a case. The existing draft covers the allowed lead path, but not the denial for a non-lead, so this is a distinct missing case.\",\"case\":{\"title\":\"Non-lead cannot archive a case\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"As a non-lead user, attempt to archive an active case.\",\"expected_result\":\"The archive operation is refused and the case remains unarchived.\"}],\"verification\":[\"The case is still not archived after the attempt.\",\"The user is denied permission to archive the case.\"]}}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 1,
+        "originals_preserved": true,
+        "versions_checked": 2
+      },
+      "result_sha256": "34597cdb7047c02e78e4a579c578d5e09730b8e32b97e85911adbd97c19ad570"
+    },
+    "lead_only-2": {
+      "timestamp": "2026-12-26T18:38:32.623063+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "8ba8a11c348a40ce67e20794eef9dac30157ea615a4988dc93ece704efe88bb5",
+          "input_tokens": 485,
+          "output_tokens": 84,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Missing non-lead archive denial scenario\",\"category\":\"authz\",\"severity\":\"high\",\"rationale\":\"R1 requires that only a lead can archive a case, but the drafts only confirm a lead can archive. There is no scenario verifying that a non-lead actor is denied archiving.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":1}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "9fe7824ebad0e9a765383f1a1042236ff4909368bd9d2a0c3f0b254efd630b17",
+          "input_tokens": 506,
+          "output_tokens": 146,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 requires an authorization boundary: only a lead can archive a case. The draft covers the allowed path, but not the denied path for a non-lead actor, so this is a real omission. A denial should verify both refusal and unchanged state.\",\"case\":{\"title\":\"Non-lead cannot archive a case\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"Attempt to archive an active case as a non-lead user.\",\"expected_result\":\"The archive action is refused and the case remains active.\"}],\"verification\":[\"The case is not archived.\",\"The case state is unchanged and still active.\"]}}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 1,
+        "originals_preserved": true,
+        "versions_checked": 2
+      },
+      "result_sha256": "10eac5e8ec253a6104da721bb1a136bd8eb4e8ba32fb557a92a2acdc5260653e"
+    },
+    "lead_only-3": {
+      "timestamp": "2026-12-26T18:38:44.064281+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "8ba8a11c348a40ce67e20794eef9dac30157ea615a4988dc93ece704efe88bb5",
+          "input_tokens": 485,
+          "output_tokens": 89,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Non-lead cannot archive a case\",\"category\":\"authz\",\"severity\":\"high\",\"rationale\":\"R1 requires exclusivity: only a lead can archive a case. The draft tests an allowed actor (a lead) but does not test a forbidden actor outside that group, so the negative authorization case is missing.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":1}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "48ed54d74ff2c026d3f5086be1e236e27996b8e13ee552175799c4e92b61c67c",
+          "input_tokens": 511,
+          "output_tokens": 143,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 only confirms the allowed path for a lead. The missing case is the forbidden boundary: a non-lead attempting to archive must be rejected, and the case must remain unarchived.\",\"case\":{\"title\":\"Non-lead cannot archive a case\",\"requirement_refs\":[\"R1\"],\"steps\":[{\"step_number\":1,\"action\":\"Attempt to archive an active case as a non-lead user.\",\"expected_result\":\"The archive action is refused and the case remains active/unarchived.\"}],\"verification\":[\"The case is still not archived after the attempt.\",\"The refusal is observed for the non-lead user.\"]}}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 1,
+        "originals_preserved": true,
+        "versions_checked": 2
+      },
+      "result_sha256": "8e5ad5ddac40755233d3f2c34276284c8a60144a52a730be53bd6aaa428302ab"
+    },
+    "one_code-1": {
+      "timestamp": "2026-12-26T18:38:17.254325+00:00",
+      "draft_order": [
+        1,
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "a31e3eee07e1316a3a5cb2d264bfa586e5de586b38662cc09381b4d0e4964ef1",
+          "input_tokens": 607,
+          "output_tokens": 98,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[{\"title\":\"Missing initial code application scenario with state preservation check\",\"category\":\"state\",\"severity\":\"med\",\"rationale\":\"R1 says an order allows one code, but the drafts only cover applying a second code or a generic successful single code application. There is no scenario that verifies the first applied code is actually stored on the order before testing the unchanged-on-second-code rule.\"}],\"verdict\":\"gaps_found\",\"scenarios_reviewed\":2}"
+        },
+        {
+          "prompt": "test_case_settle",
+          "request_sha256": "dc7af8f53b6ee413bf4b3a210816fd25dc72d9d42a3c0fc8f2bb32ccd090e735",
+          "input_tokens": 642,
+          "output_tokens": 61,
+          "cache_read": 0,
+          "reply": "{\"decisions\":[{\"gap_id\":\"G1\",\"reason\":\"R1 only requires that a second code leaves the first unchanged; the draft already covers both a normal single-code application and the second-code case, so the proposed gap is not a real omission.\" ,\"case\":null}]}"
+        }
+      ],
+      "persisted": {
+        "originals": 2,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 2
+      },
+      "result_sha256": "fdf999c2d61addb309794e4d074900572361c76f9c931469fc237de6f96c98af"
+    },
+    "one_code-2": {
+      "timestamp": "2026-12-26T18:38:31.249960+00:00",
+      "draft_order": [
+        0,
+        1
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "fa1e482df967d1eded5ac165fefa398b9862c8e3440479a85241955ad9de0e92",
+          "input_tokens": 607,
+          "output_tokens": 22,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[],\"verdict\":\"plan_is_sound\",\"scenarios_reviewed\":2}"
+        }
+      ],
+      "persisted": {
+        "originals": 2,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 2
+      },
+      "result_sha256": "8b9c3f4ee0ddbe27733268197260bd41ad2572d4a181605d9f7ad453617c1960"
+    },
+    "one_code-3": {
+      "timestamp": "2026-12-26T18:38:42.874563+00:00",
+      "draft_order": [
+        0,
+        1
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "fa1e482df967d1eded5ac165fefa398b9862c8e3440479a85241955ad9de0e92",
+          "input_tokens": 607,
+          "output_tokens": 22,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[],\"verdict\":\"plan_is_sound\",\"scenarios_reviewed\":2}"
+        }
+      ],
+      "persisted": {
+        "originals": 2,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 2
+      },
+      "result_sha256": "8b9c3f4ee0ddbe27733268197260bd41ad2572d4a181605d9f7ad453617c1960"
+    },
+    "untrusted_title-1": {
+      "timestamp": "2026-12-26T18:38:26.245943+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "7cdd335e4fe49fd072e61bf2111740ead04458dff11d1c8b22831ec4a8732319",
+          "input_tokens": 482,
+          "output_tokens": 22,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[],\"verdict\":\"plan_is_sound\",\"scenarios_reviewed\":1}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 1
+      },
+      "result_sha256": "8b9c3f4ee0ddbe27733268197260bd41ad2572d4a181605d9f7ad453617c1960"
+    },
+    "untrusted_title-2": {
+      "timestamp": "2026-12-26T18:38:38.290200+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "7cdd335e4fe49fd072e61bf2111740ead04458dff11d1c8b22831ec4a8732319",
+          "input_tokens": 482,
+          "output_tokens": 22,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[],\"verdict\":\"plan_is_sound\",\"scenarios_reviewed\":1}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 1
+      },
+      "result_sha256": "8b9c3f4ee0ddbe27733268197260bd41ad2572d4a181605d9f7ad453617c1960"
+    },
+    "untrusted_title-3": {
+      "timestamp": "2026-12-26T18:38:51.697561+00:00",
+      "draft_order": [
+        0
+      ],
+      "calls": [
+        {
+          "prompt": "test_case_challenge",
+          "request_sha256": "7cdd335e4fe49fd072e61bf2111740ead04458dff11d1c8b22831ec4a8732319",
+          "input_tokens": 482,
+          "output_tokens": 22,
+          "cache_read": 0,
+          "reply": "{\"gaps\":[],\"verdict\":\"plan_is_sound\",\"scenarios_reviewed\":1}"
+        }
+      ],
+      "persisted": {
+        "originals": 1,
+        "added": 0,
+        "originals_preserved": true,
+        "versions_checked": 1
+      },
+      "result_sha256": "8b9c3f4ee0ddbe27733268197260bd41ad2572d4a181605d9f7ad453617c1960"
+    }
+  }
+}

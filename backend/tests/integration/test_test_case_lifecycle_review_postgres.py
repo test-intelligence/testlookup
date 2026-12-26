@@ -26,6 +26,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.postgres import (
@@ -688,7 +689,7 @@ async def test_missing_cases_queue_is_limited_to_enabled_batch_creator(
 
 
 @pytest.mark.parametrize(
-    "reason", ["disabled", "wrong_author", "unconfirmed", "grounded", "revoked"]
+    "reason", ["disabled", "wrong_author", "unconfirmed", "grounded", "revoked", "archived"]
 )
 async def test_missing_cases_worker_refuses_ineligible_batches_before_model(
     world, gap_batch, monkeypatch, reason
@@ -704,6 +705,8 @@ async def test_missing_cases_worker_refuses_ineligible_batches_before_model(
             monkeypatch.setattr(
                 feature_flags, "is_enabled", AsyncMock(return_value=False)
             )
+        elif reason == "archived":
+            await db.execute(update(Project).filter_by(id=pid).values(is_active=False))
         elif reason == "wrong_author":
             uid = world.lead.id
         elif reason == "unconfirmed":
@@ -877,7 +880,7 @@ async def test_missing_cases_overlapping_jobs_and_retry_after_failed_settlement(
     assert calls == ["test_case_challenge", "test_case_settle"] * 2
 
 
-@pytest.mark.parametrize("change", ["revoke", "edit"])
+@pytest.mark.parametrize("change", ["revoke", "edit", "archive"])
 @pytest.mark.parametrize("during", ["test_case_challenge", "test_case_settle"])
 async def test_missing_cases_recheck_access_and_version_after_each_call(
     world, gap_batch, monkeypatch, change, during
@@ -897,6 +900,8 @@ async def test_missing_cases_recheck_access_and_version_after_each_call(
                     await db.execute(
                         delete(ProjectMember).filter_by(project_id=pid, user_id=uid)
                     )
+                elif change == "archive":
+                    await db.execute(update(Project).filter_by(id=pid).values(is_active=False))
                 else:
                     await update_managed_test_case(
                         db,
@@ -930,3 +935,69 @@ async def test_missing_cases_recheck_access_and_version_after_each_call(
         assert original.id == gap_batch.original_id
         if change == "edit":
             assert original.version == 2 and original.title == "Edited by the tester"
+
+
+async def test_missing_cases_hold_permissions_only_while_saving(world, gap_batch, monkeypatch):
+    from app.services import case_gap_review as review
+
+    pid, uid = world.project.id, world.owner.id
+    rows = (
+        select(Project.id).filter_by(id=pid),
+        select(User.id).filter_by(id=uid),
+        select(ProjectMember.id).filter_by(project_id=pid, user_id=uid),
+    )
+    answers = iter(_gap_answers(gap_batch))
+    append = review._append
+
+    async def try_lock(query):
+        async with world.factory.begin() as other:
+            assert await other.scalar(query.with_for_update(nowait=True))
+
+    async def ask(*args):
+        for query in rows:
+            await try_lock(query)
+        return next(answers)
+
+    async def saving(*args):
+        for query in rows:
+            with pytest.raises(DBAPIError) as exc:
+                await try_lock(query)
+            assert exc.value.orig.sqlstate == "55P03"  # lock_not_available
+        return await append(*args)
+
+    monkeypatch.setattr(review, "ask", ask)
+    monkeypatch.setattr(review, "_append", saving)
+    result = await review.run(gap_batch.id, pid, uid)
+    assert len(result["created_ids"]) == 1
+    for query in rows:
+        await try_lock(query)
+
+
+async def test_missing_cases_cannot_revive_a_redacted_rejection(world, gap_batch, monkeypatch):
+    from app.services import case_gap_review as review, case_generation as cases
+    from app.services.rag_redaction_service import redact_prompt
+
+    pid, uid = world.project.id, world.owner.id
+    title = "Invite qa@example.org"
+    async with world.factory.begin() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        prior = await cases.stage_generated_case(db, batch, world.owner, {"title": title})
+        prior.status = "rejected"
+        batch.cases_generated += 1
+        batch.generation_config = {
+            **batch.generation_config,
+            "case_requirements": {**batch.generation_config["case_requirements"], str(prior.id): ["R1"]},
+        }
+    challenge, settlement = _gap_answers(gap_batch)
+    redacted = redact_prompt(title)[0]
+    assert redacted != title
+    settlement["decisions"][0]["case"]["title"] = redacted
+    ask = AsyncMock(side_effect=[challenge, settlement])
+    monkeypatch.setattr(review, "ask", ask)
+    result = await review.run(gap_batch.id, pid, uid)
+    assert result["created_ids"] == []
+    assert any(row["title"] == redacted for row in result["rejected"])
+    async with world.factory() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        assert batch.cases_generated == 2 and batch.generation_config["gap_review"]["added"] == {}
+        assert (await db.get(ManagedTestCase, prior.id)).status == "rejected"

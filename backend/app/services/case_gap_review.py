@@ -13,12 +13,21 @@ from app.core.agent_principals import is_agent
 from app.core.deps import holds_role_for_project_write
 from app.core.test_library_vocab import RETIRED_STATES
 from app.db import postgres
-from app.models.postgres import GenerationBatch, ManagedTestCase as Case, User, UserRole
+from app.models.postgres import (
+    FeatureFlag,
+    GenerationBatch,
+    ManagedTestCase as Case,
+    Project,
+    ProjectMember,
+    User,
+    UserRole,
+)
 from app.models.schemas import CaseGapReviewRequest
 from app.services import case_generation as cases, feature_flags
 from app.services.case_gap_model import CHALLENGE, SETTLE, additions, ask, proposals
 from app.services.pr_draft_duplicates import find_matches
 from app.services.prompt_registry import prompt_versions_used
+from app.services.rag_redaction_service import redact_prompt
 
 FLAG = "case_gap_review"
 
@@ -30,11 +39,24 @@ async def enabled(db: AsyncSession, project_id: UUID, actor: User) -> bool:
 
 
 async def _batch(db, batch_id, pid, actor, *, lock=False, token=None):
-    if not (
-        actor
-        and actor.is_active
-        and await enabled(db, pid, actor)
-        and await holds_role_for_project_write(db, actor, pid, UserRole.TESTER)
+    active = select(Project.id).filter_by(id=pid, is_active=True)
+    if not actor or not actor.is_active:
+        raise cases.AICasesNotBuilt(cases.SAVE)
+    if not await db.scalar(active.with_for_update(read=True) if lock else active):
+        raise cases.AICasesNotBuilt(cases.SAVE)
+    if lock:
+        # Hold permissions through the snapshot or append, never during inference.
+        # Locking the batch alone would let an archive or revocation slip in.
+        await db.scalar(
+            select(ProjectMember.id)
+            .filter_by(project_id=pid, user_id=actor.id)
+            .with_for_update(read=True)
+        )
+        await db.scalar(
+            select(FeatureFlag.key).filter_by(key=FLAG).with_for_update(read=True)
+        )
+    if not await enabled(db, pid, actor) or not await holds_role_for_project_write(
+        db, actor, pid, UserRole.TESTER
     ):
         raise cases.AICasesNotBuilt(cases.SAVE)
     query = select(GenerationBatch).where(
@@ -145,6 +167,11 @@ async def _snapshot(db, batch):
     return payload, [(row.id, row.version) for row in rows]
 
 
+def _title_key(title: str) -> str:
+    # Compare the title the model sees, including redacted personal data.
+    return " ".join(redact_prompt(title)[0].split()).casefold()
+
+
 async def _append(db, actor, batch, result, excluded_titles: list[str]) -> dict:
     """Filter exact matches in the whole project and among the proposed additions."""
     candidates = [
@@ -161,13 +188,10 @@ async def _append(db, actor, batch, result, excluded_titles: list[str]) -> dict:
     links = dict(config["case_requirements"])
     reasons: dict[str, str] = {}
     saved = []
+    excluded = {_title_key(title) for title in excluded_titles}
     for row, candidate in zip(result["test_cases"], candidates, strict=True):
         match = matches.get(candidate.id)
-        if any(
-            " ".join(row["title"].split()).casefold()
-            == " ".join(title.split()).casefold()
-            for title in excluded_titles
-        ):
+        if _title_key(row["title"]) in excluded:
             result["rejected"].append(
                 {
                     "title": row["title"],
@@ -227,7 +251,7 @@ async def run(batch_id: UUID, project_id: UUID, author_id: UUID) -> dict:
     """Keep database sessions short. A killed task's lease outlives its 300s hard limit."""
     token = str(uuid4())
     async with postgres.AsyncSessionLocal() as db, db.begin():
-        actor = await db.get(User, author_id)
+        actor = await db.get(User, author_id, with_for_update={"read": True})
         batch = await _batch(db, batch_id, project_id, actor, lock=True)
         config = batch.generation_config
         snapshot = await _snapshot(db, batch)
@@ -237,7 +261,7 @@ async def run(batch_id: UUID, project_id: UUID, author_id: UUID) -> dict:
         }
 
     async def current(session):
-        user = await session.get(User, author_id)
+        user = await session.get(User, author_id, with_for_update={"read": True})
         row = await _batch(session, batch_id, project_id, user, lock=True, token=token)
         claim = row.generation_config.get("gap_claim", {})
         if (

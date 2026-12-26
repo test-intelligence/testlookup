@@ -129,9 +129,10 @@ const extra = { title: 'Expired coupon', requirement_refs: ['R2'], review_reason
   steps: [{ step_number: 1, action: 'Submit the expired coupon', expected_result: 'The total stays the same.' }] }
 const added = { ...noGaps, created_ids: ['new'], test_cases: [extra] }
 
-async function reviewedDrafts() {
+async function reviewedDrafts(answer?: string) {
   const generate = await extract()
-  fireEvent.click(screen.getByRole('checkbox'))
+  if (answer) fireEvent.change(screen.getByLabelText('Answer for R1'), { target: { value: answer } })
+  else fireEvent.click(screen.getByRole('checkbox'))
   service.aiTaskStatus.mockImplementationOnce(async () => ({ status: 'success', result: {
     batch_id: 'batch', generation_mode: 'raw', can_check_missing: true,
     confirmed: service.aiGenerateAsync.mock.calls[0][0].confirmed,
@@ -184,8 +185,18 @@ it('distinguishes declined suggestions and open questions from finding no missin
   expect(onGenerated).toHaveBeenCalledTimes(1)
 })
 
-it('rechecks status without a second paid request, then reports an explicit no-gap result', async () => {
+it('keeps skipped requirements visible even when the model reports no gaps', async () => {
   const check = await reviewedDrafts()
+  service.aiTaskStatus.mockResolvedValueOnce({ status: 'success', result: noGaps })
+  fireEvent.click(check)
+  expect(await screen.findByText('Checked. No drafts added.')).toBeVisible()
+  expect(screen.getByText(/Review the unanswered requirements/)).toBeVisible()
+  expect(screen.getByText('How many?')).toBeVisible()
+  expect(screen.queryByText(/No missing cases found/)).toBeNull()
+})
+
+it('rechecks status without a second paid request, then reports an explicit no-gap result', async () => {
+  const check = await reviewedDrafts('One')
   service.aiTaskStatus.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ status: 'success', result: noGaps })
   fireEvent.click(check)
   const status = await screen.findByText('Check status')

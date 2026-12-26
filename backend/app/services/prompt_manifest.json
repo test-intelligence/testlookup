@@ -138,8 +138,8 @@
       "version": 2
     },
     "test_case_challenge": {
-      "content_hash": "19a44d498cca",
-      "version": 1
+      "content_hash": "ec97d8dedefc",
+      "version": 2
     },
     "test_case_coverage": {
       "content_hash": "16988c2ae516",
@@ -162,8 +162,8 @@
       "version": 1
     },
     "test_case_settle": {
-      "content_hash": "c12dd93254f5",
-      "version": 1
+      "content_hash": "848cdaf40cef",
+      "version": 2
     },
     "test_case_strategy": {
       "content_hash": "2070533050ae",

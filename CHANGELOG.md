@@ -9,6 +9,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- In **Test Management → Cases → AI Generate**, the person who generated a batch from reviewed requirements can choose **Check for missing cases**. The check adds drafts with reasons and preserves the original cases. It uses up to two more model calls. The experimental project flag `case_gap_review` defaults to off.
 - Project QA leads can try Bitbucket Data Center and Cloud for pull request drafts. Each edition has separate credentials, signed webhooks, read polling, health details and an optional project comment. Live compatibility verification is pending.
 - Project QA leads can compare draft decisions, mutation results, confirmed bugs, later rejections and retirements, and defects linked to merge runs by PR authorship. Small samples show counts only.
 - Release gates record PR decisions, missing results, failures and unresolved possible bugs alongside each evaluation. A project policy can require reviewed and passing PR tests.
