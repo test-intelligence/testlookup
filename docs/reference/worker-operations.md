@@ -560,7 +560,7 @@ notify_release_decision_no_go(self, run_id: str, pipeline_run_id: str | None=Non
 Stage a single batch only after validation, with no provider or commit retries.
 
 ```python
-celery_app.task(name='app.worker.tasks.generate_ai_test_cases_task', bind=True, max_retries=1, queue='ai_analysis', time_limit=300)
+celery_app.task(name='app.worker.tasks.generate_ai_test_cases_task', resultrepr_maxsize=0, bind=True, max_retries=1, queue='ai_analysis', time_limit=300)
 generate_ai_test_cases_task(self, requirements: str, project_id: str, author_id: str, confirmed=None)
 ```
 
@@ -571,7 +571,7 @@ generate_ai_test_cases_task(self, requirements: str, project_id: str, author_id:
 
 
 ```python
-celery_app.task(name='app.worker.tasks.extract_case_requirements_task', queue='ai_analysis', time_limit=300)
+celery_app.task(name='app.worker.tasks.extract_case_requirements_task', resultrepr_maxsize=0, queue='ai_analysis', time_limit=300)
 extract_case_requirements_task(requirements: str, project_id: str)
 ```
 
