@@ -41,7 +41,8 @@ vi.mock('@/store/projectStore', () => {
     useProjectStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), { subscribe: () => () => undefined }),
   }
 })
-vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureEnabled: () => true }))
+// Every feature on but test plan runs: a plan with them is in TestManagementPage.plan-runs.test.tsx.
+vi.mock('@/hooks/useFeatureFlags', () => ({ useFeatureEnabled: (key: string) => key !== 'test_plan_runs' }))
 // W13 (deliberate set-up): the page's new reads (library health, the owner list, saved views) stubbed idle.
 vi.mock('@/hooks/useTestLibrary', async () => (await import('@/test/testLibraryMocks')).testLibraryHookMocks())
 vi.mock('@/hooks/useTestManagement', async (importOriginal) => ({

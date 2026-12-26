@@ -49,6 +49,9 @@ NOT_A_PLAN_CHANGE: dict[str, Any] = {
         "records a result: what happened, not what the plan is. A version holds the plan's fields and its "
         "item list (case, pinned version, place, priority), and an execution changes none of them"
     ),
+    f"POST {PREFIX}/{{plan_id}}/runs": Exempt(
+        "starts a run of the plan as it reads: the run copies the plan's cases and versions and changes none of them"
+    ),
 }
 
 #: Functions that build a new plan (no existing plan to lock, so no baseline to write first).

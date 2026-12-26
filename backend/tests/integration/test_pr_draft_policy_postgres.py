@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.core.deps import get_db
 from app.models.postgres import (
@@ -12,9 +13,12 @@ from app.models.postgres import (
     TestCaseRequirementLink as Requirement,
     TestPlan as Plan,
     TestPlanItem as Item,
+    TestPlanRunItem as RunItem,
+    TestPlanRunResult as RunResult,
 )
 from app.models.schemas import ManagedTestCaseUpdate, TestCaseBulkRequest as Bulk
 from app.routers.test_management_cases import router
+from app.routers.test_management_plan_runs import router as run_router
 from app.services import feature_flags, rag_review_service as decisions
 from app.services.release_gate_service import evaluate_release
 from app.services.requirement_traceability_service import requirement_summary
@@ -25,6 +29,7 @@ from app.services.test_management_service import (
     record_test_plan_execution,
     update_managed_test_case,
 )
+from app.services.test_plan_run_service import start_run
 
 from tests.integration.pr_draft_world import world as world
 from tests.integration.test_pr_draft_generation_postgres import generating as generating
@@ -150,6 +155,61 @@ async def test_import_preserves_pr_marker_and_cannot_set_active(reviewed):
         with pytest.raises(HTTPException) as denied:
             await transition(db, cid, "activate", w.tester, review_required=False)
         assert denied.value.status_code == 409
+
+
+async def test_plan_run_checks_the_frozen_pr_version_even_after_repinning(
+    reviewed, monkeypatch
+):
+    w = reviewed
+    cid = w.saved.case_ids[0]
+    monkeypatch.setattr(feature_flags, "is_enabled", AsyncMock(return_value=True))
+
+    async def request_db():
+        async with w.sessions(autoflush=False) as db:
+            yield db
+
+    w.app.dependency_overrides[get_db] = request_db
+    w.app.include_router(run_router)
+
+    async def freeze(db):
+        run = await start_run(db, plan.id, w.lead)
+        return (await db.scalars(select(RunItem).filter_by(run_id=run.id))).one()
+
+    async def record(item):
+        return await w.client.post(
+            f"/plan-runs/{item.run_id}/items/{item.id}/results",
+            json={"status": "passed"},
+        )
+
+    async with w.sessions.begin() as db:
+        plan = Plan(project_id=w.pid, name="PR review")
+        db.add(plan)
+        await db.flush()
+        pin = Item(plan_id=plan.id, test_case_id=cid, pinned_case_version=1)
+        db.add(pin)
+        await db.flush()
+        first = await freeze(db)
+
+    assert (await record(first)).status_code == 409
+    async with w.sessions.begin() as db:
+        case = await decisions.accept_case(db, w.saved.batch_id, cid, None, w.lead)
+        await approve(w, db, cid)
+        saved = await db.get(Item, pin.id)
+        saved.pinned_case_version = case.version
+        await db.flush()
+        second = await freeze(db)
+
+    assert first.case_version == 1 < second.case_version == case.version
+    refused = await record(first)
+    assert refused.status_code == 409 and "Review this pull request case" in refused.text
+    accepted = await record(second)
+    assert accepted.status_code == 201, accepted.text[:250]
+    async with w.sessions() as db:
+        assert (await db.get(RunItem, first.id)).result_count == 0
+        (result,) = (
+            await db.scalars(select(RunResult).where(RunResult.run_item_id.in_([first.id, second.id])))
+        ).all()
+        assert result.run_item_id == second.id and result.case_version == case.version
 
 
 async def test_only_reviewed_versions_count_and_approval_does_not_create_release_evidence(

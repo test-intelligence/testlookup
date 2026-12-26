@@ -138,6 +138,10 @@ describe('restore', () => {
     ])
   })
 
+  it('with test plan runs on, a removed test case\'s result stays in its run', () => {
+    expect(restoreSentences(restorePreview(detail, current), 2, 'in_progress', true)[2]).toBe('One removed test case has a recorded result, which stays in its run.')
+  })
+
   it('the same items: says they stay; more than five removed: names five and counts the rest', () => {
     const same = restorePreview({ ...detail, items: detail.items.slice(0, 1) }, [item('refund', { pinned_case_version: 1 })])
     expect(restoreSentences(same, 2, 'draft')[1]).toBe('Its test cases stay as they are.')

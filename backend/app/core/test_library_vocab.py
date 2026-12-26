@@ -307,7 +307,7 @@ def timeline_title(kind: str, **facts: Any) -> str:
       review_requested     none
       review_decided       status (``approved`` | ``changes_requested`` | ``rejected``)
       comment              comment_type (``review`` | ``suggestion`` | ``question`` | ``general``)
-      plan_execution       plan_name (required), status, version
+      plan_execution       plan_name (required), run_name, status, version
       automated_execution  status
       defect               jira_key
       requirement          requirement_key (required), link_type, linked (default True)
@@ -327,6 +327,8 @@ def timeline_title(kind: str, **facts: Any) -> str:
         return TIMELINE_COMMENT_TITLES.get(str(facts.get("comment_type") or ""), "Comment")
     if kind == "plan_execution":
         title = f"Executed in plan {facts.get('plan_name') or 'a test plan'}"
+        if facts.get("run_name"):
+            title += f", {facts['run_name']}"
         if facts.get("status"):
             title += f" · {str(facts['status']).upper()}"
         if facts.get("version") is not None:

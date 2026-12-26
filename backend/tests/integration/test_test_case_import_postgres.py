@@ -308,7 +308,11 @@ async def test_the_audit_export_is_checkable_and_does_not_write_to_its_own_trail
             recorded = (await s.execute(select(SettingsAuditLog).where(
                 SettingsAuditLog.setting_key == f"test_audit_export:{world.a.id}"))).scalars().all()
         assert len(recorded) == 4 and {r.actor_id for r in recorded} == {world.admin.id}
-        assert f"sha256={document['manifest']['sha256']}" in recorded[0].changed_fields
+        # Compared as a whole: the rows come back in no particular order.
+        digest_of_nothing = hashlib.sha256().hexdigest()
+        assert sorted(r.changed_fields[2:] for r in recorded) == sorted(
+            [["rows=2", f"sha256={document['manifest']['sha256']}"]] * 2 + [["rows=0", f"sha256={digest_of_nothing}"]] * 2
+        )
     finally:
         async with world.factory() as s:
             await s.execute(delete(SettingsAuditLog).where(
