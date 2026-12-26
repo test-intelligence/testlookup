@@ -145,7 +145,7 @@ def register(mcp) -> None:  # noqa: ANN001
                         )
                         tc_note = ""
                         if d.get("test_case_id"):
-                            tc_note = f" [test `{d['test_case_id'][:8]}`]"
+                            tc_note = f" [test `{d['test_case_id']}`]"
                         lines.append(
                             f"  - {untrusted.short(d.get('decision_point'), missing='?')} → "
                             f"**{untrusted.short(d.get('chosen'), missing='?')}**{alt_note}{tc_note} "
@@ -163,7 +163,7 @@ def register(mcp) -> None:  # noqa: ANN001
                 lines.append("\n### Tests that fell back\n")
                 for t in fallback_tests[:15]:
                     lines.append(
-                        f"- {untrusted.inline(t.get('test_name'), limit=200, missing=str(t.get('test_case_id', '?'))[:16])}: "
+                        f"- {untrusted.inline(t.get('test_name'), limit=200, missing=str(t.get('test_case_id', '?')))}: "
                         f"**{untrusted.short(t.get('fallback_from'))}** → "
                         f"**{untrusted.short(t.get('analysis_mode'))}** — "
                         f"{untrusted.inline(t.get('fallback_reason'), limit=300, missing='unspecified')}"

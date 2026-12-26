@@ -36,6 +36,27 @@ def _confidence_label(data: dict) -> str:
     return _GATE_TEXT.get(str(data.get("confidence_gate_status") or "not_evaluated"), _GATE_TEXT["not_evaluated"])
 
 
+def _engine_lines(data: dict) -> list[str]:
+    """Which engine produced the result, from the server's own record of the routing.
+
+    ``llm_provider`` and ``llm_model`` are the configured model, filled in even
+    when it never answered and the rules did. Printed alone they credited a
+    rule-based guess, with its confidence, to a language model.
+    """
+    model = f"{untrusted.short(data.get('llm_provider'))} / `{untrusted.short(data.get('llm_model'), limit=80)}`"
+    provenance = data.get("provenance") if isinstance(data.get("provenance"), dict) else {}
+    engine = provenance.get("mode_used")
+    if not engine or engine == "llm":
+        return [f"- **LLM:** {model}"]
+    lines = [f"- **Engine:** {untrusted.short(engine)} (the configured model, {model}, did not produce this result)"]
+    if provenance.get("fallback_from"):
+        lines.append(
+            f"- ⚠️ **Fallback:** {untrusted.short(provenance['fallback_from'])} was asked for and could not run: "
+            f"{untrusted.inline(provenance.get('fallback_reason'), limit=300, missing='no reason recorded')}"
+        )
+    return lines
+
+
 def _flatten_steps(nodes: list) -> list:
     """Depth-first flatten of the nested step tree, preserving document order."""
     flat: list = []
@@ -110,7 +131,7 @@ def register(mcp) -> None:  # noqa: ANN001
         lines = [
             f"## AI Root-Cause Analysis",
             f"- **Test Case ID:** `{data.get('test_case_id', test_case_id)}`",
-            f"- **LLM:** {untrusted.short(data.get('llm_provider'))} / `{untrusted.short(data.get('llm_model'), limit=80)}`",
+            *_engine_lines(data),
             "",
             f"### {icon} Failure Category: **{untrusted.short(cat)}**",
             f"### Confidence Score: **{score}%** — {_confidence_label(data)}",
