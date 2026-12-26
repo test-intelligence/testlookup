@@ -6,14 +6,14 @@ session that has seen a previous version.
 """
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.postgres import ChangeRequest, ChangeSnapshot
+from app.models.postgres import ChangeDelivery, ChangeRequest, ChangeRequestSettings, ChangeSnapshot
 from app.services import commit_author_pseudonym
 from app.services.change_source import Change, ChangeSource, ChangeUnavailable, FetchedChange, file_digest
 from app.services.redaction_service import redact_credential_shapes, redact_text
@@ -49,6 +49,8 @@ def _move(snapshot: ChangeSnapshot, target: str, reason: str | None = None) -> N
 
 def _restart(snapshot: ChangeSnapshot) -> None:
     snapshot.attempt += 1
+    # A rebase can reuse the same row while the previous worker is still
+    # calling the provider. Keep its project lease until it exits or expires.
     snapshot.files = []
     snapshot.omitted_files = []
     snapshot.context_hash = None
@@ -144,7 +146,7 @@ async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeS
     return snapshot
 
 
-async def _locked(
+async def lock_current(
     db: AsyncSession,
     project_id: UUID,
     snapshot_id: UUID,
@@ -203,7 +205,7 @@ async def check_context(
     db: AsyncSession, project_id: UUID, snapshot_id: UUID, revision: int, fetched: FetchedChange
 ) -> ChangeSnapshot:
     """Validate the fetched input against the project and pinned file manifest."""
-    request, snapshot = await _locked(db, project_id, snapshot_id, revision)
+    request, snapshot = await lock_current(db, project_id, snapshot_id, revision)
     for item in fetched.files:
         if not item.omitted and (
             not item.patch or (item.digest and item.digest != file_digest(item.patch, item.content))
@@ -218,12 +220,44 @@ async def check_context(
     return snapshot
 
 
+def refresh_pending():
+    """Correlate with the project settings and PR being checked."""
+    return (
+        select(ChangeDelivery.id)
+        .where(
+            ChangeDelivery.project_id == ChangeRequestSettings.project_id,
+            ChangeDelivery.target_hash == ChangeRequestSettings.target_hash,
+            ChangeDelivery.number == ChangeRequest.number,
+            ChangeDelivery.finished_at.is_(None),
+        )
+        .correlate(ChangeRequestSettings, ChangeRequest)
+        .exists()
+    )
+
+
+def fail_job(snapshot: ChangeSnapshot, reason: str) -> None:
+    """Terminate a locked lease, including a failure preparing ready context."""
+    if snapshot.state == "ready":
+        _move(snapshot, "generating")
+    if snapshot.state in {"fetching", "generating"}:
+        _move(snapshot, "failed", redact_text(reason)[:160])
+
+
 async def lock_generation(
     db: AsyncSession, project_id: UUID, snapshot_id: UUID, revision: int, digest: str
 ) -> ChangeSnapshot:
     """Require the current open head and the exact input the worker collected."""
-    _, snapshot = await _locked(db, project_id, snapshot_id, revision)
+    request, snapshot = await lock_current(db, project_id, snapshot_id, revision)
     if snapshot.state != "generating" or snapshot.context_hash != digest:
+        raise StaleSnapshot
+    if snapshot.generation_deadline and (
+        snapshot.generation_deadline <= datetime.now(timezone.utc)
+        or not await db.scalar(
+            select(ChangeRequest.id)
+            .join(ChangeRequestSettings, ChangeRequestSettings.project_id == ChangeRequest.project_id)
+            .where(ChangeRequest.id == request.id, ~refresh_pending())
+        )
+    ):
         raise StaleSnapshot
     return snapshot
 
@@ -240,7 +274,9 @@ async def advance(
     fetched: FetchedChange | None = None,
 ) -> ChangeSnapshot:
     """Apply a worker result only to the exact active observation it claimed."""
-    request, snapshot = await _locked(db, project_id, snapshot_id, revision)
+    request, snapshot = await lock_current(db, project_id, snapshot_id, revision)
+    if manual and snapshot.generation_deadline:
+        raise StaleSnapshot
     next_state(snapshot.state, target, manual=manual)
     if (target == "ready" and not manual) != (fetched is not None):
         raise ValueError("Only completion of a fetch requires file metadata")
@@ -257,6 +293,7 @@ async def advance(
     else:
         if manual:
             snapshot.attempt += 1
+            snapshot.context_hash = None
         _move(snapshot, target, reason)
     await db.flush()
     return snapshot
@@ -293,7 +330,7 @@ async def fetch(
             await advance(db, project_id, snapshot_id, claimed, "failed", reason=reason)
         raise
     async with sessions.begin() as db:
-        await _locked(db, project_id, snapshot_id, claimed)
+        await lock_current(db, project_id, snapshot_id, claimed)
         current = await observe(db, project_id, info)
         if current.state == "received":
             await advance(db, project_id, current.id, current.revision, "fetching")

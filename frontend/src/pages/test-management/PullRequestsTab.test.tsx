@@ -7,8 +7,9 @@ import PullRequestsTab from './PullRequestsTab'
 
 const list = vi.hoisted(() => vi.fn())
 const detail = vi.hoisted(() => vi.fn())
+const generate = vi.hoisted(() => vi.fn())
 const access = vi.hoisted(() => ({ canViewSettings: false }))
-vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail } }))
+vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail, generate } }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => access }))
 
 const pr = {
@@ -36,6 +37,7 @@ describe('Pull requests', () => {
   beforeEach(() => {
     list.mockReset().mockResolvedValue(page)
     detail.mockReset().mockResolvedValue(full)
+    generate.mockReset()
     access.canViewSettings = false
   })
 
@@ -94,6 +96,32 @@ describe('Pull requests', () => {
     expect(screen.getByRole('link', { name: 'Open #4 on GitHub' })).toHaveAttribute('rel', 'noopener noreferrer')
     fireEvent.click(title)
     expect(screen.queryByText('Test runs')).toBeNull()
+  })
+
+  it.each(['failed', 'skipped', 'drafted', 'no_tests'])('queues the displayed %s revision once', async (state) => {
+    const retry = { snapshot_id: 'latest', revision: 8 }
+    detail.mockResolvedValueOnce({ ...full, state: 'open', snapshot_state: state, retry })
+      .mockResolvedValue({ ...full, state: 'open', snapshot_state: 'ready', retry: null })
+    generate.mockResolvedValue({ attempt: 3 })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /#4 Totals/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate again' }))
+    expect(await screen.findByText('Attempt 3 queued.')).toBeVisible()
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(generate).toHaveBeenCalledWith('first', 'one', retry)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Generate again' })).toBeNull())
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not resubmit or expose provider errors on a stale attempt', async () => {
+    detail.mockResolvedValue({ ...full, state: 'open', snapshot_state: 'failed', retry: { snapshot_id: 's', revision: 8 } })
+    generate.mockRejectedValue(new Error('private details'))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /#4 Totals/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate again' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check the latest attempt')
+    expect(screen.queryByText(/private details/)).toBeNull()
+    expect(generate).toHaveBeenCalledTimes(1)
   })
 
   it('pages the list, returns to page one on filter changes and clears all filters', async () => {

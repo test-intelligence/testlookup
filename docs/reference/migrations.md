@@ -298,3 +298,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0288_github_poll.py](../../backend/migrations/versions/0288_github_poll.py) | `'0288'` | `'0287'` | Track per-project GitHub polling progress and successful completion. |
 | [backend/migrations/versions/0289_pr_draft_author.py](../../backend/migrations/versions/0289_pr_draft_author.py) | `'0289'` | `'0288'` | Bind keyless PR draft authors to their original project and sponsor. |
 | [backend/migrations/versions/0290_pr_draft_evidence.py](../../backend/migrations/versions/0290_pr_draft_evidence.py) | `'0290'` | `'0289'` | Bind each pull request batch to one attempt. Retain accepted excerpts with cases. |
+| [backend/migrations/versions/0291_pr_generation_lease.py](../../backend/migrations/versions/0291_pr_generation_lease.py) | `'0291'` | `'0290'` | Recover interrupted pull request generation without replaying a paid call. |

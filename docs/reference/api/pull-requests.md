@@ -10,7 +10,7 @@ List Pull Requests
 
 Filter this project's tracked requests by number, title, author, repository or state.
 
-Source: [backend/app/routers/change_requests.py:141](../../../backend/app/routers/change_requests.py#L141).
+Source: [backend/app/routers/change_requests.py:153](../../../backend/app/routers/change_requests.py#L153).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -181,7 +181,7 @@ Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:228](../../../backend/app/routers/change_requests.py#L228).
+Source: [backend/app/routers/change_requests.py:304](../../../backend/app/routers/change_requests.py#L304).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -284,6 +284,115 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "application/json": {
           "schema": {
             "$ref": "#/components/schemas/PullRequestDetail"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/projects/{project_id}/change-requests/{change_request_id}/generate`
+
+Generate Again
+
+Queue exactly the attempt reviewed by this project member.
+
+Source: [backend/app/routers/change_requests.py:268](../../../backend/app/routers/change_requests.py#L268).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, change_request_id: UUID, payload: GenerateRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), _: User=Depends(require_project_access())
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(403, 'Only a person can request draft generation.')
+HTTPException(404, 'Pull request not found.')
+HTTPException(409, conflict)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "generate_again_api_v1_projects__project_id__change_requests__change_request_id__generate_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "change_request_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Change Request Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/GenerateRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/SnapshotRead"
           }
         }
       },

@@ -208,6 +208,9 @@ test('Approvals: ?tab=reviews is an alias, and the tab is named Approvals', asyn
 
 test('Pull requests opens current project history and matching test runs inside the page', async ({ page }) => {
   const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
+  const generate = `${path}/pr-7/generate`
+  const retry = { snapshot_id: 's1', revision: 5 }
+  const attempts: unknown[] = []
   const item = {
     id: 'pr-7', provider: 'github', number: 7, repository: 'acme/demo', title: 'Receipt totals',
     author_login: 'octo', url: 'https://github.com/acme/demo/pull/7',
@@ -218,10 +221,17 @@ test('Pull requests opens current project history and matching test runs inside 
   const { api, errors } = await openRollout(page, '/test-management', {
     handlers: [
       [path, () => ({ items: [item], total: 1 })],
+      [generate, ({ route }) => {
+        attempts.push(route.request().postDataJSON())
+        item.snapshot_state = 'received'
+        item.reason = ''
+        return { attempt: 2 }
+      }, 'POST'],
       [`${path}/pr-7`, () => ({
         ...item,
+        retry: attempts.length ? null : retry,
         snapshots: [
-          { id: 's1', head_sha: item.head_sha, state: 'failed', attempt: 1, created_at: item.created_at },
+          { id: 's1', head_sha: item.head_sha, state: item.snapshot_state, attempt: attempts.length + 1, created_at: item.created_at },
           { id: 's0', head_sha: 'b'.repeat(40), state: 'superseded', attempt: 1, created_at: item.created_at,
             duplicate_count: 1, duplicates: [{ id: 'a990f749-b0dc-445d-baaa-9cb2941c2621', title: 'Check discounted totals' }] },
         ],
@@ -242,7 +252,11 @@ test('Pull requests opens current project history and matching test runs inside 
   await expect(table.getByRole('link', { name: 'Build 44' })).toHaveAttribute('href', '/runs/demo-run')
   await expect(table.getByText('1 duplicate left out')).toBeVisible()
   await expect(table.getByRole('link', { name: 'Check discounted totals' })).toHaveAttribute('href', '/test-management?case=a990f749-b0dc-445d-baaa-9cb2941c2621')
-  await expect(table.getByRole('button', { name: 'Generate again' })).toBeDisabled()
+  await table.getByRole('button', { name: 'Generate again' }).click()
+  await expect(table.getByText('Attempt 2 queued.')).toBeVisible()
+  await expect(table.getByRole('button', { name: 'Generate again' })).toHaveCount(0)
+  expect(attempts).toEqual([retry])
+  expect(requestsTo(api, generate)).toEqual([`POST ${generate}`])
   await expect(table.getByRole('link', { name: 'Open #7 on GitHub' })).toHaveAttribute('href', item.url)
   await open.click()
   await expect(table.getByRole('link', { name: 'Build 44' })).toHaveCount(0)

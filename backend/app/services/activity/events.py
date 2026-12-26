@@ -490,6 +490,8 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # TM-3 V6: staged by services/test_case_version_service.py label_version (context: version, label).
     _spec("test_case.version_labelled", "test_management", "test_case",
           "Test case {entity_label}: v{version} labelled {label}"),
+    _spec("test_library.pr_generation_requested", "test_management", "test_library",
+          "Draft generation requested for {entity_label}"),
     # W21d ACT-02: recorded by routers/test_management_cases.py add_comment on
     # the request session, one row per comment (outcome: it commits with the
     # comment or not at all). context: comment_id, mentions (user IDS, never

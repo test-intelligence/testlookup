@@ -21807,6 +21807,32 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## GenerateRequest
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "snapshot_id": {
+      "format": "uuid",
+      "title": "Snapshot Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "revision"
+  ],
+  "title": "GenerateRequest",
+  "type": "object"
+}
+```
+
 ## GenerationBatchResponse
 
 ```json
@@ -38104,6 +38130,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Repository",
       "type": "string"
     },
+    "retry": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/GenerateRequest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "runs": {
       "items": {
         "$ref": "#/components/schemas/LinkedRun"
@@ -38168,6 +38204,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "snapshot_state",
     "reason",
     "draft_count",
+    "retry",
     "snapshots",
     "runs",
     "more_snapshots",

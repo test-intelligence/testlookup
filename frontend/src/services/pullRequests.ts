@@ -1,4 +1,4 @@
-import { getData } from './http'
+import { getData, postData } from './http'
 
 export interface PullRequest {
   id: string
@@ -24,6 +24,7 @@ export interface PullRequestCaseLink {
 }
 
 export interface PullRequestDetail extends PullRequest {
+  retry: { snapshot_id: string; revision: number } | null
   snapshots: {
     id: string
     head_sha: string
@@ -53,6 +54,8 @@ const path = (projectId: string) => `/api/v1/projects/${projectId}/change-reques
 export const pageSize = 20
 
 export const pullRequests = {
+  generate: (projectId: string, id: string, retry: NonNullable<PullRequestDetail['retry']>) =>
+    postData<{ attempt: number }>(`${path(projectId)}/${id}/generate`, retry),
   list: (projectId: string, q: string, state: string, snapshotState: string, page: number) =>
     getData<{ items: PullRequest[]; total: number }>(path(projectId), {
       params: {

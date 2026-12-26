@@ -1,4 +1,4 @@
-"""Read-only project views over authoritative pull requests and their snapshots."""
+"""Project pull requests, snapshot history and guarded manual generation."""
 
 from datetime import datetime
 from typing import Literal, cast
@@ -10,11 +10,16 @@ from sqlalchemy import BigInteger, and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from app.core.deps import get_current_active_user, get_db, require_project_access
+from app.core.deps import (
+    get_current_active_user, get_db, holds_role_for_project_write, require_project_access, require_role,
+)
 from app.models.postgres import (
     ChangeRequest, ChangeSnapshot, GenerationBatch, GenerationChangeEvidence,
-    ManagedTestCase, Project, TestRun, User,
+    ManagedTestCase, Project, TestRun, User, UserRole,
 )
+from app.services import change_request_settings as drafts, change_snapshots, github_checks_service
+from app.services.activity.service import ActorRef, record
+from app.services.change_source import github_repository
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Pull requests"])
 _PATH = "/{project_id}/change-requests"
@@ -81,7 +86,14 @@ class LinkedRun(BaseModel):
     created_at: datetime
 
 
+class GenerateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    snapshot_id: UUID
+    revision: int = Field(strict=True, ge=1)
+
+
 class PullRequestDetail(PullRequestRead):
+    retry: GenerateRequest | None
     snapshots: list[SnapshotRead]
     runs: list[LinkedRun]
     more_snapshots: bool
@@ -225,6 +237,72 @@ async def _add_matches(db: AsyncSession, project_id: UUID, snapshots: list[Snaps
         ]
 
 
+async def _retry(
+    db: AsyncSession, project_id: UUID, user: User, pr: ChangeRequest, *, lock: bool = False,
+) -> GenerateRequest | None:
+    if (
+        pr.state != "open" or pr.provider != "github" or not drafts.human_sponsor(user)
+        or not await holds_role_for_project_write(db, user, project_id, UserRole.QA_ENGINEER)
+    ):
+        return None
+    integration = await github_checks_service.get_integration(db, project_id, for_update=lock)
+    policy = await drafts.settings_row(db, project_id, lock=lock)
+    if (
+        not integration or not policy or not await drafts.active_for(db, integration, policy)
+        or pr.repository != github_repository(f"{integration.repo_owner}/{integration.repo_name}")
+        or (pr.author_login or "").lower() in policy.excluded_bots
+    ):
+        return None
+    row = await db.scalar(
+        select(ChangeSnapshot).filter_by(change_request_id=pr.id, head_sha=pr.head_sha)
+        .execution_options(populate_existing=True)
+    )
+    if (
+        not row or row.generation_deadline or row.reason == "Excluded bot"
+        or row.state not in {"drafted", "no_tests", "failed", "skipped"}
+    ):
+        return None
+    return GenerateRequest(snapshot_id=row.id, revision=row.revision)
+
+
+@router.post(_PATH + "/{change_request_id}/generate", status_code=202)
+async def generate_again(
+    project_id: UUID,
+    change_request_id: UUID,
+    payload: GenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+    _: User = Depends(require_project_access()),
+) -> SnapshotRead:
+    """Queue exactly the attempt reviewed by this project member."""
+    if not drafts.human_sponsor(current_user):
+        raise HTTPException(403, "Only a person can request draft generation.")
+    pr = await db.scalar(_requests(project_id).where(ChangeRequest.id == change_request_id))
+    if not pr:
+        raise HTTPException(404, "Pull request not found.")
+    conflict = "Generation is unavailable or this pull request changed. Refresh and try again."
+    if payload != await _retry(db, project_id, current_user, pr, lock=True):
+        raise HTTPException(409, conflict)
+    try:
+        locked, row = await change_snapshots.lock_current(
+            db, project_id, payload.snapshot_id, payload.revision
+        )
+        if locked.id != pr.id:
+            raise change_snapshots.StaleSnapshot
+        target = "ready" if row.state in {"drafted", "no_tests"} else "received"
+        await change_snapshots.advance(
+            db, project_id, row.id, row.revision, target, manual=True
+        )
+    except change_snapshots.StaleSnapshot:
+        raise HTTPException(409, conflict) from None
+    await record(
+        db, project_id=project_id, event_type="test_library.pr_generation_requested",
+        actor=ActorRef.from_user(current_user), entity_id=project_id,
+        entity_label=f"PR #{pr.number} · attempt {row.attempt}", strict=True,
+    )
+    return SnapshotRead.model_validate(row)
+
+
 @router.get(_PATH + "/{change_request_id}")
 async def pull_request_detail(
     project_id: UUID,
@@ -281,6 +359,7 @@ async def pull_request_detail(
     await _add_matches(db, project_id, history)
     return PullRequestDetail(
         **_summary(*item).model_dump(),
+        retry=await _retry(db, project_id, current_user, pr),
         snapshots=history,
         more_snapshots=len(snapshots) > limit,
         runs=[LinkedRun.model_validate(r) for r in runs[:limit]],

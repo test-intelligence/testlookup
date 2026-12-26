@@ -42,15 +42,35 @@ function Pager({ name, offset, more, move }: {
   )
 }
 
-function Detail({ projectId, item }: { projectId: string; item: PullRequest }) {
+function Detail({ projectId, item, refresh }: { projectId: string; item: PullRequest; refresh: () => void }) {
   const [snapshotOffset, setSnapshotOffset] = useState(0)
   const [runOffset, setRunOffset] = useState(0)
+  const [sending, setSending] = useState(false)
+  const [attempt, setAttempt] = useState<number | null>(null)
+  const [failed, setFailed] = useState(false)
   const { data, error, mutate } = useSWR(
     ['project-pr-detail', projectId, item.id, snapshotOffset, runOffset],
     () => pullRequests.detail(projectId, item.id, snapshotOffset, runOffset),
   )
   if (error) return <p role="alert">Could not load pull request details. <button type="button" className="btn-ghost" onClick={() => void mutate()}>Retry</button></p>
   if (!data) return <p role="status">Loading pull request details…</p>
+  const retry = data.state === 'open' ? data.retry : null
+  async function generate() {
+    if (!retry || sending) return
+    setSending(true)
+    setFailed(false)
+    setAttempt(null)
+    try {
+      const result = await pullRequests.generate(projectId, item.id, retry)
+      setAttempt(result.attempt)
+    } catch {
+      setFailed(true)
+    } finally {
+      refresh()
+      await mutate()
+      setSending(false)
+    }
+  }
   return (
     <section aria-label={`Details for pull request #${data.number}`} className="space-y-3 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-3">
@@ -59,12 +79,15 @@ function Detail({ projectId, item }: { projectId: string; item: PullRequest }) {
         </a>
         <span>Base branch <code>{data.base_branch}</code></span>
         <span>Head <code>{data.head_sha.slice(0, 12)}</code></span>
-        {['failed', 'skipped'].includes(data.snapshot_state) && (
+        {(retry || ['failed', 'skipped'].includes(data.snapshot_state)) && (
           <div className="flex items-center gap-2">
-            <button type="button" className="btn-secondary btn-sm" disabled>Generate again</button>
-            <span className="text-xs">Draft generation is unavailable.</span>
+            <button type="button" className="btn-secondary btn-sm" disabled={!retry || sending}
+              onClick={() => void generate()}>{sending ? 'Queuing…' : 'Generate again'}</button>
+            {!retry && <span className="text-xs">Draft generation is unavailable.</span>}
           </div>
         )}
+        {attempt && <span role="status">Attempt {attempt} queued.</span>}
+        {failed && <span role="alert">Could not confirm generation. Check the latest attempt before retrying.</span>}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <div>
@@ -222,7 +245,7 @@ function ProjectRequests({ projectId }: { projectId: string }) {
                     {open && (
                       <Tr>
                         <Td colSpan={6} className="whitespace-normal">
-                          <Detail projectId={projectId} item={pr} />
+                          <Detail projectId={projectId} item={pr} refresh={() => void mutate()} />
                         </Td>
                       </Tr>
                     )}

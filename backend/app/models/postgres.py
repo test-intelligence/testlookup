@@ -535,6 +535,8 @@ class ChangeSnapshot(Base):
     __table_args__ = (
         UniqueConstraint("change_request_id", "head_sha", name="uq_change_snapshot_head"),
         CheckConstraint("revision > 0 AND attempt > 0", name="ck_change_snapshot_counters"),
+        Index("ix_snapshot_generation_deadline", "generation_deadline",
+              postgresql_where=text("generation_deadline IS NOT NULL")),
         CheckConstraint(
             "state IN ('received', 'fetching', 'ready', 'generating', 'drafted', "
             "'no_tests', 'skipped', 'failed', 'superseded')", name="ck_change_snapshot_state",
@@ -551,6 +553,7 @@ class ChangeSnapshot(Base):
     files: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
     omitted_files: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'"))
     context_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    generation_deadline: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int] = mapped_column(Integer, server_default="1")
     attempt: Mapped[int] = mapped_column(Integer, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

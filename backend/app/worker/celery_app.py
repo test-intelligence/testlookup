@@ -114,6 +114,8 @@ celery_app.conf.update(
         "app.worker.tasks.generate_run_compare_report":     {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.precompute_suite_comparisons_for_run": {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.extract_case_requirements_task": {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.refresh_github_pull_requests":    {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.generate_pr_drafts":              {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_ai_test_cases_task":     {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.create_ai_test_plan_task":         {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_ai_strategy_task":        {"queue": AI_ANALYSIS_QUEUE},
@@ -148,7 +150,12 @@ celery_app.conf.update(
         "github-pr-refresh": {
             "task": "app.worker.tasks.refresh_github_pull_requests",
             "schedule": 10.0,
-            "options": {"queue": "default", "expires": 10},
+            "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
+        },
+        "generate-pr-drafts": {
+            "task": "app.worker.tasks.generate_pr_drafts",
+            "schedule": 10.0,
+            "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
         },
         "daily-coverage-snapshot": {
             "task": "app.worker.tasks.take_coverage_snapshot",

@@ -10291,7 +10291,7 @@ def poll_github_pull_requests() -> dict[str, int]:
 
 @celery_app.task(
     name="app.worker.tasks.refresh_github_pull_requests",
-    queue="default",
+    queue="ai_analysis",
     soft_time_limit=145,
     time_limit=160,
 )
@@ -10306,6 +10306,25 @@ def refresh_github_pull_requests() -> dict[str, int]:
 
     counts: dict[str, int] = _run_async(_run())
     return counts
+
+
+@celery_app.task(
+    name="app.worker.tasks.generate_pr_drafts",
+    queue="ai_analysis",
+    soft_time_limit=840,
+    time_limit=900,
+)
+def generate_pr_drafts() -> str:
+    """Claim one project in PostgreSQL. Redelivery never replays a paid call."""
+    from app.db.postgres import get_session_factory
+    from app.services.pr_draft_jobs import run_one
+
+    async def _run() -> str:
+        with _beat_span("generate_pr_drafts"):
+            return await run_one(get_session_factory())
+
+    result: str = _run_async(_run())
+    return result
 
 
 @celery_app.task(

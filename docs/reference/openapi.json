@@ -20292,6 +20292,27 @@
         "title": "GatedChannel",
         "type": "object"
       },
+      "GenerateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "revision"
+        ],
+        "title": "GenerateRequest",
+        "type": "object"
+      },
       "GenerationBatchResponse": {
         "properties": {
           "cases_accepted": {
@@ -35471,6 +35492,16 @@
             "title": "Repository",
             "type": "string"
           },
+          "retry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/LinkedRun"
@@ -35535,6 +35566,7 @@
           "snapshot_state",
           "reason",
           "draft_count",
+          "retry",
           "snapshots",
           "runs",
           "more_snapshots",
@@ -84702,6 +84734,91 @@
           }
         ],
         "summary": "Pull Request Detail",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}/generate": {
+      "post": {
+        "description": "Queue exactly the attempt reviewed by this project member.",
+        "operationId": "generate_again_api_v1_projects__project_id__change_requests__change_request_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Generate Again",
         "tags": [
           "Pull requests"
         ]

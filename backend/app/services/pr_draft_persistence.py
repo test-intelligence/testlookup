@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -67,6 +68,7 @@ async def save_drafts(
     *,
     model: str,
     call: generation.CallModel,
+    on_saved: Callable[[AsyncSession, ChangeSnapshot], Awaitable[None]] | None = None,
 ) -> SavedDrafts:
     """The job supplies its priced provider for optional change-evidence scoring.
 
@@ -183,4 +185,6 @@ async def save_drafts(
             "drafted" if created else "no_tests",
             reason=reason,
         )
+        if on_saved:
+            await on_saved(db, snapshot)
         return SavedDrafts(batch.id, tuple(created.values()))
