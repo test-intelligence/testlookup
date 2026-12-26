@@ -24,6 +24,7 @@ def test_compose_configures_private_fixture(tmp_path, monkeypatch):
         fakes_config.ROOT / "e2e-runner/fakes/probe.py"
     ).read_bytes()
     for name in application_services:
+        assert "OLLAMA_NUM_CTX=16384" in config["services"][name]["environment"]
         assert [
             entry for entry in config["services"][name]["environment"]
             if entry.startswith("INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_")

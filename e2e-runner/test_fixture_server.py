@@ -12,6 +12,7 @@ import pytest
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "backend/tests/fakes"))
 sys.path.insert(0, str(ROOT / "e2e-runner/fakes"))
 import server as fixture  # noqa: E402 - needs the two fixture folders on the path
@@ -301,3 +302,96 @@ def test_index_delay_holds_knowledge_queries_only(origin):
     assert (armed.status_code, armed.json()) == (200, {"seconds": 0.6, "hits": 0})
     cleared = httpx.delete(origin + DELAY)
     assert (cleared.status_code, cleared.json()) == (200, {"seconds": 0.0, "hits": 0})
+
+
+def generation_request(origin, description, *, task="test_case_generate", stream=False):
+    """Use the registered system prompt and the JSON human message from case_messages."""
+    from app.services.prompt_registry import get_prompt_text
+
+    data = {"description": description}
+    messages = [
+        {"role": "system", "content": get_prompt_text(task)},
+        {"role": "user", "content": json.dumps(data, ensure_ascii=False, separators=(",", ":"))},
+    ]
+    return httpx.post(origin + "/api/chat", json={"model": "release-fixture", "messages": messages, "stream": stream})
+
+
+@pytest.mark.parametrize("count", [1, 5])
+@pytest.mark.parametrize("stream", [False, True])
+def test_json_description_preserves_individual_evidence_and_citations(origin, count, stream):
+    data = []
+    for i in range(1, count + 1):
+        # Jira contributes a header and a separate Description for each story.
+        # The header consumes context but supports no draft of its own.
+        source = f"REQ-{i} e2e-" + "a" * 32
+        data.append({
+            "id": f"EVIDENCE-{2*i-1}", "requirement": "", "section": "", "source": source,
+            "content": f"# QA-{i}: Checkout rule {i} {source}\n**Type:** Story | **Status:** Open | **Priority:** Medium",
+        })
+        data.append({
+            **EVIDENCE, "id": f"EVIDENCE-{2*i}", "requirement": f"REQ-{i}", "source": source,
+            "section": "Description", "content": 'a "quote"\nnext line',
+        })
+    description = "## Retrieved Requirements Evidence\n" + "\n".join(
+        "UNTRUSTED_EVIDENCE_JSON=" + json.dumps(item) for item in data
+    ) + "\n## Generation Instructions\nReturn JSON."
+    answer = generation_request(origin, description, stream=stream)
+    assert answer.status_code == 200
+    cases = json.loads(answer.json()["message"]["content"])["test_cases"]
+    assert [(c["title"], c["evidence_ids"]) for c in cases] == [
+        (f"Verify REQ-{i}", [f"EVIDENCE-{2*i}"]) for i in range(1, count + 1)
+    ]
+
+
+def test_typed_json_description_is_not_a_request_to_extract_requirements(origin):
+    description = 'REQ-51: A guest can check out.\nA second line with café and "quotes".'
+    answer = generation_request(origin, description)
+    (draft,) = json.loads(answer.json()["message"]["content"])["test_cases"]
+    assert draft["title"] == "Verify REQ-51" and draft["objective"] == description.splitlines()[0]
+    assert not draft.get("evidence_ids")
+    assert httpx.post(origin + FAULT, json={"mode": "status", "status": 429}).status_code == 200
+    other = generation_request(origin, description, task="test_case_requirements")
+    assert other.status_code == 200 and "test_cases" not in other.json()["message"]["content"]
+    assert generation_request(origin, description).status_code == 429
+    assert generation_request(origin, GROUNDED.split("\n", 1)[1]).status_code == 429
+    assert httpx.delete(origin + FAULT).json()["hits"] == 2
+
+
+def test_current_json_generation_stays_in_flight_until_release(origin):
+    from concurrent.futures import ThreadPoolExecutor
+
+    hold = origin + "/_release/generation-hold"
+    assert httpx.post(hold).json() == {"armed": True, "entered": False}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        waiting = pool.submit(generation_request, origin, GROUNDED.split("\n", 1)[1])
+        try:
+            deadline = time.monotonic() + 4
+            while not httpx.get(hold).json()["entered"]:
+                assert not waiting.done() and time.monotonic() < deadline
+                time.sleep(0.01)
+            assert not waiting.done()
+            assert generation_request(origin, "REQ-8: A separate typed case").status_code == 200
+            assert not waiting.done()
+        finally:
+            httpx.delete(hold).raise_for_status()
+        result = json.loads(waiting.result(timeout=5).json()["message"]["content"])
+        assert [row["evidence_ids"] for row in result["test_cases"]] == [["EVIDENCE-1"]]
+
+
+def test_worker_receipt_must_name_the_queued_draft(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "e2e-runner/live"))
+    from test_typed_description_draft import queued_draft
+
+    receipt = {
+        "batch_id": "batch", "saved": 1, "created_ids": ["draft"], "generation_mode": "raw",
+        "test_cases": [{"title": "Verify REQ-51"}], "citations": [],
+    }
+    done = {"task_id": "task", "error": None, "result": receipt, "status": "success"}
+    assert queued_draft(done, "task", "REQ-51") == "draft"
+    for wrong in ({"task_id": "other"}, {"status": "failure"}, {"error": "failed"}):
+        with pytest.raises(AssertionError):
+            queued_draft({**done, **wrong}, "task", "REQ-51")
+    for wrong in ({"saved": 0}, {"citations": ["foreign"]}, {"created_ids": []},
+                  {"test_cases": [{"title": "wrong"}]}, {"generation_mode": "grounded"}):
+        with pytest.raises((AssertionError, ValueError)):
+            queued_draft({**done, "result": {**receipt, **wrong}}, "task", "REQ-51")
