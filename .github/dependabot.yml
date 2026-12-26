@@ -13,12 +13,6 @@
 # Minor + patch updates are grouped per manifest to keep the PR count sane;
 # majors arrive one PR each so they can be reviewed on their own.
 version: 2
-# Dependabot's proxy blocked tag discovery for this public registry (run
-# 51340941224). Declare only the host used by the Compose telemetry image.
-registries:
-  jaeger-public:
-    type: docker-registry
-    url: https://cr.jaegertracing.io
 updates:
   # ── Python ────────────────────────────────────────────────────────────────
   - package-ecosystem: "pip"
@@ -202,8 +196,11 @@ updates:
   # are not covered; for the images deploy/images.manifest.txt lists, `make
   # images-check` (CI job image-manifest-drift) fails a compose bump until the
   # manifest and the overlays match it.
+  #
+  # Move the Jaeger image of docker-compose.telemetry.yml by hand: Dependabot
+  # cannot reach cr.jaegertracing.io (run 51340941224), and GitHub rejects this
+  # whole file when a registry is declared with a type and a URL only (#855).
   - package-ecosystem: "docker-compose"
-    registries: ["jaeger-public"]
     directories:
       - "/"
       - "/.devcontainer"
