@@ -489,6 +489,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/releases/{release_id}/gate/baseline` | Get Release Gate Baseline | [Releases](api/releases.md) |
 | POST | `/api/v1/releases/{release_id}/gate/evaluate` | Evaluate Release Gate | [Releases](api/releases.md) |
 | GET | `/api/v1/releases/{release_id}/gate/evidence` | Read advisory evidence for a release's stored gate decision | [Releases](api/releases.md) |
+| GET | `/api/v1/releases/{release_id}/manual-runs` | Get Release Manual Runs | [Releases](api/releases.md) |
 | POST | `/api/v1/releases/{release_id}/outcomes` | Mark Release Outcome | [Releases](api/releases.md) |
 | POST | `/api/v1/releases/{release_id}/phases` | Add Phase | [Releases](api/releases.md) |
 | POST | `/api/v1/releases/{release_id}/phases/bulk` | Create Release Phases Bulk | [Releases](api/releases.md) |
@@ -745,16 +746,24 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/cases/{case_id}/reviews` | Get Reviews | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/timeline` | Get Test Case Timeline | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/transition` | Transition Test Case | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/environments` | List Test Environments | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/environments` | Create Test Environment | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/environments/{environment_id}` | Delete Test Environment | [Test Management](api/test-management.md) |
+| PATCH | `/api/v1/test-management/environments/{environment_id}` | Update Test Environment | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/health` | Get Library Health | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/my-executions` | List My Executions | [Test Management](api/test-management.md) |
 | DELETE | `/api/v1/test-management/plan-runs/{plan_run_id}` | Delete Test Plan Run | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}` | Get Test Plan Run | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/plan-runs/{plan_run_id}` | Update Test Plan Run | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/add-new-cases` | Add New Cases To Test Plan Run | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/assign` | Assign Test Plan Run Cases | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/assign-options` | Get Test Plan Run Assign Options | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/close` | Close Test Plan Run | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/items` | List Test Plan Run Items | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}` | Get Test Plan Run Item | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}/results` | Record Test Plan Run Result | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plan-runs/{plan_run_id}/reopen` | Reopen Test Plan Run | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/report` | Get Test Plan Run Report | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans` | List Plans | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans` | Create Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/ai-create` | Ai Create Plan | [Test Management](api/test-management.md) |
@@ -844,4 +853,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **835 HTTP operations**, **709 paths**, **95 domain pages**.
+Total: **844 HTTP operations**, **716 paths**, **95 domain pages**.

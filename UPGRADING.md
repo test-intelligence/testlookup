@@ -153,7 +153,7 @@ Migration `0287` adds the tables `test_plan_runs`, `test_plan_run_items`, `test_
 - **Results go to both places, with the flag on or off.** A result recorded on a plan is written to the plan item, as before, and to the plan's newest run. A plan without a run gets one at its first result (`Run 1`). Turning the flag on or off later therefore loses nothing.
 - **A plan now shows its newest run.** Starting a run sets the plan's items back to "not run" and its counts to zero; the earlier run keeps its results. This happens only when somebody starts a run.
 - **A closed run refuses results.** With the flag on, `PATCH /api/v1/test-management/plans/{id}/items/{item}/execute` answers `409` when the plan's newest run is closed. A script that records results on a plan has to expect that, or somebody starts a new run first. With the flag off there is nobody to reopen a run, so the result reopens it and the audit trail says why.
-- **The plan's Results file has a row per result.** With the flag on and at least one run, `GET …/plans/{id}/export/xlsx` and `…/csv` write one row per result of every run, and one for each test case of a run that has no result. The columns keep their places; **Run**, **Run Number**, **Run State**, **Release**, **Build** and **Result Number** come after them. With the flag off the file is unchanged.
+- **The plan's Results file has a row per result.** With the flag on and at least one run, `GET …/plans/{id}/export/xlsx` and `…/csv` write one row per result of every run, and one for each test case of a run that has no result. The columns keep their places; **Run**, **Run Number**, **Run State**, **Release**, **Build**, **Environment**, **Assigned To**, **Result Number** and **Step Results** come after them. With the flag off the file is unchanged.
 - **Results recorded before the upgrade** stay on the plan item, where only the newest is visible, and in the audit trail, which has them all. They are brought into a run named `Imported results` the next time somebody records a result, starts a run or removes a test case from that plan. To bring them in for every plan now, an instance administrator can run the backfill. It is optional.
 
 ```bash
@@ -169,6 +169,14 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maint
 Every night at 04:40 UTC the task `app.worker.tasks.check_test_plan_run_parity` compares each plan with its newest run and stores the answer, which the same route shows with `?name=test_plan_run_parity`. `drift: 0` means that both agree. The counter `testlookup_test_plan_run_parity_checks_total` counts the checks by `status` (`clean`, `drift`, `failed`).
 
 **Workers and the API** can be upgraded in either order. **To go back,** turn the flag off: the plan keeps the results of its newest run. A project archive does not carry runs: it carries each plan item with its newest result, as before, and the copy's first run is made from them.
+
+### Test plan runs can be assigned, and can count for a release
+
+Migration `0288` adds the table `test_environments`, three columns to `test_plan_runs` (`environment_id`, `environment_name`, `matrix_id`) and three to `test_plan_run_items` (`assigned_to_id`, `assigned_by_id`, `assigned_at`). All six are empty for the rows that exist, so no row is rewritten, and the three indexes are built without blocking writes. Its downgrade drops the table, the columns and with them every environment and assignment; runs and results stay. It has no flag of its own: `test_plan_runs` covers it.
+
+- **An assigned test case is no longer open to every tester.** When a QA lead assigns a test case of a run to a person, another tester who records its result gets `403` with the person's name, in the run and with `PATCH …/plans/{id}/items/{item}/execute`. A script that records results as a tester has to use the assigned person's account, or an account with the QA engineer role. Test cases that nobody was assigned to are as before, and nothing is assigned until a QA lead does it.
+- **No release verdict changes.** Test plan runs are shown on a release's gate and count only once an administrator publishes a policy with **Test plan runs block the release** (`"manual_runs": {"blocking": true}`).
+- **Removing a member unassigns their test cases** in open runs of that project.
 
 ## 0.1.1
 

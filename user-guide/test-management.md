@@ -104,7 +104,7 @@ Each row answers an outcome: `update` (dry run) or `updated`, with `changed_fiel
 Three more reads write what the page shows as data. Each takes `format=` and writes a CSV file (UTF-8 with a byte-order mark; a cell that starts like a formula is written inert), a workbook or one JSON document (`kind`, `schema_version: 1`, `exported_at`, `count`, `rows`); an unknown format is `422` with the list.
 
 - **Version history.** `GET /api/v1/test-management/cases/{id}/history/export?format=csv|xlsx|json` (any member of the case's project) writes every saved version of one case, oldest first: version, when it was saved, the change type, the fields that changed, who changed it, where the change came from (`person`, `api`, `ai`, `import`), its summary, its status, its label and the requirements the case was linked to (empty when the version was saved before links were recorded). The page's **History** tab lists the newest 100 versions; the file has them all. `GET /api/v1/test-management/cases/history/export?project_id=&format=` (`QA_LEAD` or higher; a project is required) writes the same rows for every case the list's filters select (`status`, `test_type`, `priority`, `search`, `owner`, `automation`, `requirement`). A selection of more than 50,000 versions is refused (`422 export_too_large`, with the count): export it in the background (below) or narrow the filters.
-- **Plan results.** `GET /api/v1/test-management/plans/{id}/export/xlsx` and `…/export/csv` (any member of the plan's project) write one row per plan item in plan order: the case's id and title, its current version, the version the item is pinned to (empty for an item that follows the case) and the version the result was recorded against, the result, the tester, the date, the notes, the duration in minutes and the priority. With test plan runs on and at least one run, the file has one row per result of every run, and one for each test case of a run that has no result; the run's name, number and state, its release and build, the number of the result, and what was recorded for its steps follow the other columns. The Word and PDF exports are the plan as a document; these are the plan as data.
+- **Plan results.** `GET /api/v1/test-management/plans/{id}/export/xlsx` and `…/export/csv` (any member of the plan's project) write one row per plan item in plan order: the case's id and title, its current version, the version the item is pinned to (empty for an item that follows the case) and the version the result was recorded against, the result, the tester, the date, the notes, the duration in minutes and the priority. With test plan runs on and at least one run, the file has one row per result of every run, and one for each test case of a run that has no result; the run's name, number and state, its release, build and environment, who the test case is assigned to, the number of the result, and what was recorded for its steps follow the other columns. `?run_id=` limits the file to one run. The Word and PDF exports are the plan as a document; these are the plan as data.
 - **Requirement links.** With the traceability flag on, `GET /api/v1/test-management/traceability/export?project_id=&format=csv|xlsx|json` (any member of the project) writes one row per link: the requirement's key and title, its state (`verified`, `partly_verified`, `related_only`, `no_link`), where the key is known from, the linked case with its status, the link type, and who linked it and when. A known requirement that no case links has one row with no case. The JSON document also carries the count of requirements in each state. While the flag is off the route answers `404`.
 
 Every one of these downloads is recorded in the settings audit log (who, which project, the format and the row count) before the first byte is sent. None of them writes to the test-management audit trail, so exporting never changes what an export of that trail holds.
@@ -151,7 +151,8 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A duplicate pair merged or dismissed | `duplicate_candidate` | `merged`, `dismissed` |
 | A plan or strategy built by AI in the background | `test_plan`, `test_strategy` | `ai_generated` |
 | A baseline made; replaced by a newer one; deleted | `test_baseline` | `created`, `superseded`, `deleted` (with the reason, and what it held) |
-| A test plan run started; its name, release or build changed; test cases added; closed; reopened; deleted | `test_plan_run` | `created`, `updated`, `cases_added`, `closed` (with the counts), `reopened` (with the reason), `deleted` |
+| A test plan run started; its name, release, build or environment changed; test cases added; assigned; closed; reopened; deleted | `test_plan_run` | `created`, `updated`, `cases_added`, `assigned` (with the test cases, the person, and who had them before), `closed` (with the counts), `reopened` (with the reason), `deleted` |
+| An environment added, changed or deleted | `test_environment` | `created`, `updated`, `deleted` |
 | A result recorded, on a plan or in a run | `test_plan_item`; `test_plan_run_item` when the test case was taken out of the plan since | `executed` (with the result, the run and who recorded it) |
 | A strategy approved; its status or text changed; an older version restored | `test_strategy` | `approve` (with the version approved), `updated`, `restored` |
 
@@ -246,11 +247,26 @@ The feature flag `test_plan_runs` turns runs on per project: on for a new instal
 
 ### Starting a run
 
-**Runs**, beside **Test cases** on an open plan, lists the plan's runs, newest first, with the state, the release, the build and the counts of each. **Start a run** takes a name, a release and a build, all optional; without a name it is `Run 1`, `Run 2` and so on.
+**Runs**, beside **Test cases** on an open plan, lists the plan's runs, newest first, with the state, the environment, the release, the build and the counts of each. **Start a run** takes a name, a release, a build and environments, all optional; without a name it is `Run 1`, `Run 2` and so on.
 
 The run gets every test case of the plan, at the version the plan pins, or at the case's current version for an item that is not pinned. Editing the plan or a test case later does not change the run. When test cases were added to the plan since, the run says how many and offers **Add to this run**. One removed from the plan stays in the run, marked **Taken out of the plan since**.
 
 The plan always shows its newest run. The plan's table, its counts and its **passed**, **failed** and **blocked** buttons are those of that run, so starting a run sets the plan back to "not run". The earlier runs keep their results.
+
+### Environments
+
+An environment is where a run is tested: `Staging`, `Chrome on Windows`, a device. A project has one list of them, each with a name and a type (development, test, staging, production, browser, device or other). **Environments**, above the list of plans, opens it (one project selected). Every member reads it; a QA lead adds, renames and deletes. A name is used once per project, whatever its capitals, and a project keeps at most 200.
+
+Tick several environments, at most 10, and **Start a run** starts one run for each. The plan shows the last of them. A run's **Edit** can give it another environment, or none, while it is open. A renamed environment is renamed on its runs, closed ones too. After a delete, the runs that named it keep the name.
+
+### Assigning test cases
+
+A QA lead assigns the test cases of an open run with **Assign**: the ticked ones, one suite, or the whole run, to one person or to nobody. A person can be chosen when they are an active member of the project who may record results. The person gets one notification in the app for each assignment, however many test cases it covers. Assigning something to yourself sends none.
+
+- **Inbox › My executions** lists the test cases of open runs that are assigned to you, first the ones without a result. Its count is how many are still to run.
+- The run's list can be narrowed to the test cases assigned to you, to nobody or to one person.
+- When a test case is assigned to someone else, a tester cannot record its result, and the page says whose it is. A QA engineer or a QA lead can. A test case assigned to nobody is open to every tester, as before. This holds on the plan's own **passed**, **failed** and **blocked** buttons too.
+- When a member is removed from the project, their test cases in open runs are assigned to nobody.
 
 ### Recording results
 
@@ -267,23 +283,43 @@ When the steps of a version were not saved (a version from before version histor
 
 **Close run** makes the results read-only. It says first how many test cases have no result. A closed run takes no result, no edit and no new test case; to go on, start a new run. A QA lead can **Reopen** it with a reason of at least 3 characters, which the audit trail keeps. A run without any result can be deleted; one with results can only be closed.
 
+### The run report
+
+**Report**, beside **Test cases** on a run, shows how the run went, while it is open and after it is closed:
+
+- **Test cases left to run**, a chart from the start of the run to now, or to its closing. A test case leaves the line with its first result; recording it again does not bring it back.
+- **Failed and blocked**: those test cases with their notes, who recorded them and when. A click opens the test case. At most 200 are listed, and the section says how many there are.
+- **By suite**, **By tester** and **By environment**: the same counts, split. A tester's row has the test cases assigned to them, how many of those are still to run, and what they recorded. **By environment** lists the runs that were started together.
+
+**Export results** downloads this run as Excel or CSV, one row per result.
+
+### Test plan runs and the release gate
+
+A run that names a release is shown on that release's gate, under **Test plan runs**. Only the newest run of each plan and environment is shown there: a second round answers for the first. By default the runs are information and change no verdict. An administrator can make them count in the gate policy; see [Release gates](release-gates.md#test-plan-runs-in-a-releases-verdict).
+
 | Call | Who | What it does |
 | --- | --- | --- |
 | `GET /api/v1/test-management/plans/{id}/runs` | any member | The plan's runs, newest first, with their counts. |
-| `POST /api/v1/test-management/plans/{id}/runs` | `TESTER` or above | Starts one: optionally `name`, `release_id`, `build`. |
+| `POST /api/v1/test-management/plans/{id}/runs` | `TESTER` or above | Starts one: optionally `name`, `release_id`, `build`. With `environment_ids` (at most 10) it starts one for each. The answer is the last run started; `started` lists the ids of all of them. |
 | `GET /api/v1/test-management/plan-runs/{id}` | any member | One run. `new_cases` is how many test cases the plan has that the run does not. |
-| `PATCH /api/v1/test-management/plan-runs/{id}` | `TESTER` or above | Changes the name, the release or the build of an open run. |
+| `PATCH /api/v1/test-management/plan-runs/{id}` | `TESTER` or above | Changes the name, the release, the build or the environment (`environment_id`) of an open run. |
 | `POST /api/v1/test-management/plan-runs/{id}/add-new-cases` | `TESTER` or above | Adds the test cases the plan gained since. |
 | `POST /api/v1/test-management/plan-runs/{id}/close` | `TESTER` or above | Closes it. |
 | `POST /api/v1/test-management/plan-runs/{id}/reopen` | `QA_LEAD` or above, or a release, project or product manager | Opens it again; the body is `{"reason": "…"}`. |
 | `DELETE /api/v1/test-management/plan-runs/{id}` | `TESTER` or above | Deletes a run that has no result. |
-| `GET /api/v1/test-management/plan-runs/{id}/items` | any member | Its test cases, paged; `status` and `search` narrow them. |
+| `GET /api/v1/test-management/plan-runs/{id}/assign-options` | `QA_LEAD` or above | The people who can be assigned, and the run's suites. |
+| `POST /api/v1/test-management/plan-runs/{id}/assign` | `QA_LEAD` or above | Assigns test cases: `assignee_id` (`null` for nobody) and `scope`, which is `run`, `suite` with `suite_name`, or `cases` with at most 1,000 `run_item_ids`. |
+| `GET /api/v1/test-management/plan-runs/{id}/report` | any member | The run report. |
+| `GET /api/v1/test-management/my-executions` | any member | The test cases of open runs assigned to the caller, paged; `project_id` and `to_do` narrow them. |
+| `GET /api/v1/test-management/environments?project_id=` | any member | The project's environments, each with how many runs name it. |
+| `POST /api/v1/test-management/environments`, `PATCH` and `DELETE …/environments/{id}` | `QA_LEAD` or above | Adds one, changes its name or type, deletes it. |
+| `GET /api/v1/test-management/plan-runs/{id}/items` | any member | Its test cases, paged; `status`, `search` and `assigned_to` (`me`, `none` or a user id) narrow them. |
 | `GET /api/v1/test-management/plan-runs/{id}/items/{item}` | any member | One test case with its steps and its newest 100 results. |
 | `POST /api/v1/test-management/plan-runs/{id}/items/{item}/results` | `TESTER` or above, or a product manager | Records a result: `status`, `notes`, `duration_minutes`, and `steps`, a list of `{"step_number": 1, "status": "passed", "note": "…"}`. With steps, `status` can be left out. |
 
 `PATCH /api/v1/test-management/plans/{id}/items/{item}/execute` still records a result for a whole test case, and adds it to the plan's newest run. When that run is closed, it answers `409`.
 
-The activity feed shows `test_plan_run.created`, `test_plan_run.closed`, `test_plan_run.reopened` and `test_plan_run.result_recorded`. A case's **Timeline** opens the run that a result belongs to.
+The activity feed shows `test_plan_run.created`, `test_plan_run.assigned`, `test_plan_run.closed`, `test_plan_run.reopened` and `test_plan_run.result_recorded`. A case's **Timeline** opens the run that a result belongs to.
 
 ## Test strategies: versions and approval
 

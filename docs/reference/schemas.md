@@ -31444,6 +31444,192 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## MyExecutionListResponse
+
+```json
+{
+  "properties": {
+    "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/MyExecutionResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "to_do": {
+      "title": "To Do",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "enabled",
+    "items",
+    "total",
+    "to_do",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "MyExecutionListResponse",
+  "type": "object"
+}
+```
+
+## MyExecutionResponse
+
+```json
+{
+  "description": "One case of an open run that is assigned to the caller.",
+  "properties": {
+    "assigned_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned At"
+    },
+    "assigned_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned By Name"
+    },
+    "build": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Build"
+    },
+    "case_title": {
+      "title": "Case Title",
+      "type": "string"
+    },
+    "environment_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Name"
+    },
+    "plan_id": {
+      "format": "uuid",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "plan_name": {
+      "title": "Plan Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "project_name": {
+      "title": "Project Name",
+      "type": "string"
+    },
+    "release_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Name"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "run_item_id": {
+      "format": "uuid",
+      "title": "Run Item Id",
+      "type": "string"
+    },
+    "run_name": {
+      "title": "Run Name",
+      "type": "string"
+    },
+    "run_number": {
+      "title": "Run Number",
+      "type": "integer"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    }
+  },
+  "required": [
+    "run_item_id",
+    "case_title",
+    "status",
+    "run_id",
+    "run_name",
+    "run_number",
+    "plan_id",
+    "plan_name",
+    "project_id",
+    "project_name"
+  ],
+  "title": "MyExecutionResponse",
+  "type": "object"
+}
+```
+
 ## MyFailureItem
 
 ```json
@@ -35217,6 +35403,9 @@ These are the full generated JSON Schema definitions, including required fields,
     "kind_rules": {
       "$ref": "#/components/schemas/PolicyKindRules"
     },
+    "manual_runs": {
+      "$ref": "#/components/schemas/PolicyManualRuns"
+    },
     "pass_rate_bands": {
       "$ref": "#/components/schemas/PolicyPassRateBands"
     },
@@ -35344,6 +35533,23 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "PolicyKindRules",
+  "type": "object"
+}
+```
+
+## PolicyManualRuns
+
+```json
+{
+  "description": "What a release's test plan runs mean for its gate (TM-5 X8).\n\nOff (the default, and how a policy from before this field reads) they are\nshown beside the verdict and change nothing. On, a failed or blocked case\nblocks the release, and an unfinished run leaves it not evaluated\n(``services/release_manual_run_service.py``). It has no part in the\nverdict on a single automated run.",
+  "properties": {
+    "blocking": {
+      "default": false,
+      "title": "Blocking",
+      "type": "boolean"
+    }
+  },
+  "title": "PolicyManualRuns",
   "type": "object"
 }
 ```
@@ -56482,6 +56688,156 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestEnvironmentCreate
+
+```json
+{
+  "properties": {
+    "name": {
+      "maxLength": 100,
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "development",
+        "test",
+        "staging",
+        "production",
+        "browser",
+        "device",
+        "other"
+      ],
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "name",
+    "type"
+  ],
+  "title": "TestEnvironmentCreate",
+  "type": "object"
+}
+```
+
+## TestEnvironmentListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestEnvironmentResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "title": "TestEnvironmentListResponse",
+  "type": "object"
+}
+```
+
+## TestEnvironmentResponse
+
+```json
+{
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "runs": {
+      "title": "Runs",
+      "type": "integer"
+    },
+    "type": {
+      "title": "Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "type",
+    "runs",
+    "created_at"
+  ],
+  "title": "TestEnvironmentResponse",
+  "type": "object"
+}
+```
+
+## TestEnvironmentUpdate
+
+```json
+{
+  "description": "Only the fields that are sent change.",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "type": {
+      "anyOf": [
+        {
+          "enum": [
+            "development",
+            "test",
+            "staging",
+            "production",
+            "browser",
+            "device",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Type"
+    }
+  },
+  "title": "TestEnvironmentUpdate",
+  "type": "object"
+}
+```
+
 ## TestExecutionReviewRead
 
 ```json
@@ -57151,6 +57507,29 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Actual Duration Minutes"
     },
+    "assigned_to_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Id"
+    },
+    "assigned_to_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Name"
+    },
     "case_version": {
       "anyOf": [
         {
@@ -57252,6 +57631,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Priority Override"
+    },
+    "record_refusal": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Record Refusal"
     },
     "test_case_id": {
       "format": "uuid",
@@ -57713,6 +58103,158 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunAssign
+
+```json
+{
+  "description": "Who gets which cases: chosen ones, one suite of the run, or the whole run.",
+  "properties": {
+    "assignee_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee Id"
+    },
+    "run_item_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Run Item Ids",
+      "type": "array"
+    },
+    "scope": {
+      "enum": [
+        "cases",
+        "suite",
+        "run"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    }
+  },
+  "required": [
+    "assignee_id",
+    "scope"
+  ],
+  "title": "TestPlanRunAssign",
+  "type": "object"
+}
+```
+
+## TestPlanRunAssignOptions
+
+```json
+{
+  "properties": {
+    "people": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunPerson"
+      },
+      "title": "People",
+      "type": "array"
+    },
+    "suites": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunSuiteOption"
+      },
+      "title": "Suites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "people",
+    "suites"
+  ],
+  "title": "TestPlanRunAssignOptions",
+  "type": "object"
+}
+```
+
+## TestPlanRunAssigned
+
+```json
+{
+  "properties": {
+    "assigned": {
+      "title": "Assigned",
+      "type": "integer"
+    },
+    "assignee_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee Id"
+    },
+    "assignee_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee Name"
+    }
+  },
+  "required": [
+    "assigned"
+  ],
+  "title": "TestPlanRunAssigned",
+  "type": "object"
+}
+```
+
+## TestPlanRunBurndownPoint
+
+```json
+{
+  "properties": {
+    "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+    },
+    "remaining": {
+      "title": "Remaining",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "at",
+    "remaining"
+  ],
+  "title": "TestPlanRunBurndownPoint",
+  "type": "object"
+}
+```
+
 ## TestPlanRunCasesAdded
 
 ```json
@@ -57790,6 +58332,15 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Build"
+    },
+    "environment_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Environment Ids",
+      "type": "array"
     },
     "name": {
       "anyOf": [
@@ -57907,10 +58458,45 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Current",
       "type": "boolean"
     },
+    "environment_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Id"
+    },
+    "environment_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Name"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
       "type": "string"
+    },
+    "matrix_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Matrix Id"
     },
     "name": {
       "title": "Name",
@@ -58010,6 +58596,41 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "assigned_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned At"
+    },
+    "assigned_to_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Id"
+    },
+    "assigned_to_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Name"
+    },
     "case_title": {
       "title": "Case Title",
       "type": "string"
@@ -58164,6 +58785,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Ran Version"
     },
+    "record_refusal": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Record Refusal"
+    },
     "recorded": {
       "title": "Recorded",
       "type": "boolean"
@@ -58289,6 +58921,41 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "assigned_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned At"
+    },
+    "assigned_to_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Id"
+    },
+    "assigned_to_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assigned To Name"
+    },
     "case_title": {
       "title": "Case Title",
       "type": "string"
@@ -58488,6 +59155,35 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunPerson
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "username": {
+      "title": "Username",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "username"
+  ],
+  "title": "TestPlanRunPerson",
+  "type": "object"
+}
+```
+
 ## TestPlanRunReopen
 
 ```json
@@ -58503,6 +59199,232 @@ These are the full generated JSON Schema definitions, including required fields,
     "reason"
   ],
   "title": "TestPlanRunReopen",
+  "type": "object"
+}
+```
+
+## TestPlanRunReportEnvironment
+
+```json
+{
+  "properties": {
+    "counts": {
+      "$ref": "#/components/schemas/TestPlanRunCounts"
+    },
+    "environment_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Name"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "number",
+    "name",
+    "state",
+    "counts"
+  ],
+  "title": "TestPlanRunReportEnvironment",
+  "type": "object"
+}
+```
+
+## TestPlanRunReportPerson
+
+```json
+{
+  "properties": {
+    "assigned": {
+      "title": "Assigned",
+      "type": "integer"
+    },
+    "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+    },
+    "failed": {
+      "title": "Failed",
+      "type": "integer"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Name"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "integer"
+    },
+    "recorded": {
+      "title": "Recorded",
+      "type": "integer"
+    },
+    "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+    },
+    "to_do": {
+      "title": "To Do",
+      "type": "integer"
+    },
+    "user_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "User Id"
+    }
+  },
+  "required": [
+    "recorded",
+    "passed",
+    "failed",
+    "blocked",
+    "skipped",
+    "assigned",
+    "to_do"
+  ],
+  "title": "TestPlanRunReportPerson",
+  "type": "object"
+}
+```
+
+## TestPlanRunReportResponse
+
+```json
+{
+  "properties": {
+    "burndown": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunBurndownPoint"
+      },
+      "title": "Burndown",
+      "type": "array"
+    },
+    "environments": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunReportEnvironment"
+      },
+      "title": "Environments",
+      "type": "array"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "people": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunReportPerson"
+      },
+      "title": "People",
+      "type": "array"
+    },
+    "problems": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunItemResponse"
+      },
+      "title": "Problems",
+      "type": "array"
+    },
+    "problems_total": {
+      "title": "Problems Total",
+      "type": "integer"
+    },
+    "run": {
+      "$ref": "#/components/schemas/TestPlanRunDetailResponse"
+    },
+    "suites": {
+      "items": {
+        "$ref": "#/components/schemas/TestPlanRunReportSuite"
+      },
+      "title": "Suites",
+      "type": "array"
+    },
+    "suites_total": {
+      "title": "Suites Total",
+      "type": "integer"
+    },
+    "unassigned_to_do": {
+      "title": "Unassigned To Do",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run",
+    "generated_at",
+    "suites",
+    "suites_total",
+    "people",
+    "unassigned_to_do",
+    "environments",
+    "burndown",
+    "problems",
+    "problems_total"
+  ],
+  "title": "TestPlanRunReportResponse",
+  "type": "object"
+}
+```
+
+## TestPlanRunReportSuite
+
+```json
+{
+  "properties": {
+    "counts": {
+      "$ref": "#/components/schemas/TestPlanRunCounts"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    }
+  },
+  "required": [
+    "counts"
+  ],
+  "title": "TestPlanRunReportSuite",
   "type": "object"
 }
 ```
@@ -58593,10 +59515,45 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Current",
       "type": "boolean"
     },
+    "environment_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Id"
+    },
+    "environment_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Name"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
       "type": "string"
+    },
+    "matrix_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Matrix Id"
     },
     "name": {
       "title": "Name",
@@ -58845,6 +59802,235 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunStartedResponse
+
+```json
+{
+  "description": "The run that was started; with several environments the last of them, which the plan shows.",
+  "properties": {
+    "build": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Build"
+    },
+    "closed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed At"
+    },
+    "closed_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed By Id"
+    },
+    "closed_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed By Name"
+    },
+    "counts": {
+      "$ref": "#/components/schemas/TestPlanRunCounts"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Id"
+    },
+    "created_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Name"
+    },
+    "current": {
+      "title": "Current",
+      "type": "boolean"
+    },
+    "environment_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Id"
+    },
+    "environment_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Name"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "matrix_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Matrix Id"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "new_cases": {
+      "title": "New Cases",
+      "type": "integer"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "plan_id": {
+      "format": "uuid",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "plan_name": {
+      "title": "Plan Name",
+      "type": "string"
+    },
+    "plan_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Plan Version"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "release_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Id"
+    },
+    "release_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Name"
+    },
+    "result_count": {
+      "title": "Result Count",
+      "type": "integer"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "started": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Started",
+      "type": "array"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "plan_id",
+    "plan_name",
+    "number",
+    "name",
+    "state",
+    "source",
+    "current",
+    "counts",
+    "created_at",
+    "new_cases",
+    "result_count",
+    "started"
+  ],
+  "title": "TestPlanRunStartedResponse",
+  "type": "object"
+}
+```
+
 ## TestPlanRunStep
 
 ```json
@@ -58955,11 +60141,45 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunSuiteOption
+
+```json
+{
+  "properties": {
+    "cases": {
+      "title": "Cases",
+      "type": "integer"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "unassigned": {
+      "title": "Unassigned",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "cases",
+    "unassigned"
+  ],
+  "title": "TestPlanRunSuiteOption",
+  "type": "object"
+}
+```
+
 ## TestPlanRunUpdate
 
 ```json
 {
-  "description": "Only the fields that are sent change; null clears the release or the build.",
+  "description": "Only the fields that are sent change; null clears the release, the build or the environment.",
   "properties": {
     "build": {
       "anyOf": [
@@ -58972,6 +60192,18 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Build"
+    },
+    "environment_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Environment Id"
     },
     "name": {
       "anyOf": [
