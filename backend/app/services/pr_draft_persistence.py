@@ -14,11 +14,13 @@ from app.models.postgres import (
     ChangeSnapshot,
     GenerationBatch,
     GenerationChangeEvidence,
+    ManagedTestCase,
 )
 from app.services import case_generation, change_snapshots, pr_draft_author
 from app.services import pr_draft_generation as generation
 from app.services import rag_faithfulness_service as faithfulness
 from app.services.pr_draft_context import DraftContext, INTENT
+from app.services.pr_draft_duplicates import find_matches
 from app.services.prompt_registry import get_prompt
 
 OBSERVATION = "Describes current behaviour"
@@ -106,6 +108,15 @@ async def save_drafts(
             fields
         ) and await faithfulness.change_evaluation_enabled(db, project_id, author):
             raise change_snapshots.StaleSnapshot
+        proposed = [
+            ManagedTestCase(id=uuid4(), project_id=project_id, status="draft", **data)
+            for data in fields
+        ]
+        matches = await find_matches(db, project_id, proposed)
+        count = len(fields) - sum(match.exact for match in matches.values())
+        reason = answer.reason
+        if proposed and not count:
+            reason = "All proposed cases already exist."
         batch = GenerationBatch(
             id=uuid4(),
             project_id=project_id,
@@ -113,19 +124,28 @@ async def save_drafts(
             generation_mode=pr_draft_author.MODE,
             change_snapshot_id=snapshot.id,
             change_attempt=snapshot.attempt,
-            cases_generated=len(fields),
+            cases_generated=count,
             llm_model_used=model,
             status="complete",
             completed_at=datetime.now(timezone.utc),
         )
         db.add(batch)
         await db.flush()
-        created = []
+        created: dict[UUID, UUID] = {}
+        omitted: list[str] = []
+        similar: dict[str, str] = {}
         details = {}
         for i, item in enumerate(answer.cases):
+            draft_id = proposed[i].id
+            match = matches.get(draft_id)
+            if match and match.exact:
+                omitted.append(str(created.get(match.target, match.target)))
+                continue
             case = await case_generation.stage_generated_case(
                 db, batch, author, fields[i]
             )
+            if match:
+                similar[str(case.id)] = str(created.get(match.target, match.target))
             if i in evaluations:
                 faithfulness.apply_evaluation(case, evaluations[i])
             behaviour = behaviours[item.behaviour_id]
@@ -144,14 +164,16 @@ async def save_drafts(
                 "confidence_note": item.confidence_note,
                 "label": None if intent else OBSERVATION,
             }
-            created.append(case.id)
+            created[draft_id] = case.id
 
         batch.generation_config = {
             "prompt": generation.PROMPT,
             "version": get_prompt(generation.PROMPT).version_tag,
             "context_hash": context.digest,
             "cases": details,
-            "reason": answer.reason,
+            "reason": reason,
+            "duplicates": omitted,
+            "similar": similar,
         }
         await change_snapshots.advance(
             db,
@@ -159,6 +181,6 @@ async def save_drafts(
             snapshot_id,
             revision,
             "drafted" if created else "no_tests",
-            reason=answer.reason,
+            reason=reason,
         )
-        return SavedDrafts(batch.id, tuple(created))
+        return SavedDrafts(batch.id, tuple(created.values()))

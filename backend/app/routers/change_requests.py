@@ -5,7 +5,7 @@ from typing import Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import BigInteger, and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
@@ -47,6 +47,16 @@ class PullRequestPage(BaseModel):
     total: int
 
 
+class CaseLink(BaseModel):
+    id: UUID
+    title: str
+
+
+class SimilarCase(BaseModel):
+    draft: CaseLink
+    existing: CaseLink
+
+
 class SnapshotRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -57,6 +67,9 @@ class SnapshotRead(BaseModel):
     attempt: int
     is_fork: bool
     created_at: datetime
+    duplicate_count: int = 0
+    duplicates: list[CaseLink] = Field(default_factory=list)
+    similar_cases: list[SimilarCase] = Field(default_factory=list)
 
 
 class LinkedRun(BaseModel):
@@ -163,6 +176,55 @@ async def list_pull_requests(
     return PullRequestPage(items=[_summary(*item) for item in result], total=total or 0)
 
 
+async def _add_matches(db: AsyncSession, project_id: UUID, snapshots: list[SnapshotRead]) -> None:
+    """Resolve only current project links, including when a destination was deleted."""
+    if not snapshots:
+        return
+    page = {row.id: row for row in snapshots}
+    batches = await db.execute(
+        select(GenerationBatch.id, GenerationBatch.change_snapshot_id,
+               GenerationBatch.change_attempt, GenerationBatch.generation_config)
+        .join(ChangeSnapshot, ChangeSnapshot.id == GenerationBatch.change_snapshot_id)
+        .where(
+            GenerationBatch.project_id == project_id,
+            GenerationBatch.generation_mode == "pull_request",
+            GenerationBatch.change_snapshot_id.in_(page),
+            GenerationBatch.change_attempt == ChangeSnapshot.attempt,
+        )
+    )
+    pending = []
+    targets: set[UUID] = set()
+    for batch_id, snapshot_id, attempt, config in batches:
+        row = page[snapshot_id]
+        if not config or row.attempt != attempt:
+            continue
+        omitted = [UUID(value) for value in config.get("duplicates", [])]
+        similar = {UUID(key): UUID(value) for key, value in config.get("similar", {}).items()}
+        row.duplicate_count = len(omitted)
+        targets.update(omitted)
+        targets.update(similar)
+        targets.update(similar.values())
+        pending.append((batch_id, row, omitted, similar))
+    if not targets:
+        return
+    cases = await db.execute(
+        select(ManagedTestCase.id, ManagedTestCase.title, ManagedTestCase.generation_batch_id)
+        .where(ManagedTestCase.project_id == project_id, ManagedTestCase.id.in_(targets))
+    )
+    links = {}
+    owners = {}
+    for case_id, title, owner in cases:
+        links[case_id] = CaseLink(id=case_id, title=title)
+        owners[case_id] = owner
+    for batch_id, row, omitted, similar in pending:
+        row.duplicates = [links[cid] for cid in dict.fromkeys(omitted) if cid in links]
+        row.similar_cases = [
+            SimilarCase(draft=links[key], existing=links[value])
+            for key, value in similar.items()
+            if owners.get(key) == batch_id and value in links
+        ]
+
+
 @router.get(_PATH + "/{change_request_id}")
 async def pull_request_detail(
     project_id: UUID,
@@ -215,9 +277,11 @@ async def pull_request_detail(
             .limit(limit + 1)
         )
     ).all()
+    history = [SnapshotRead.model_validate(s) for s in snapshots[:limit]]
+    await _add_matches(db, project_id, history)
     return PullRequestDetail(
         **_summary(*item).model_dump(),
-        snapshots=[SnapshotRead.model_validate(s) for s in snapshots[:limit]],
+        snapshots=history,
         more_snapshots=len(snapshots) > limit,
         runs=[LinkedRun.model_validate(r) for r in runs[:limit]],
         more_runs=len(runs) > limit,

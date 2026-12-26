@@ -2,6 +2,10 @@
 
 The set in [v1.json](v1.json) contains 30 TestLookup merges. It covers features, fixes, refactors, documentation and a change affecting over 700 files. Ten entries pair the change with a later fix and a proposed test that would have exposed the problem. These are review scenarios. There are no recorded model results or human scores in the fixture.
 
+## Offline duplicate checks
+
+The duplicate regression test uses the 30 titles and checks to create controlled pairs. It compares exact copies, titles prefixed with “Verify ”, and all 435 pairs of different entries. The existing structural threshold of 0.78 separated these groups, as did 0.82, 0.86, 0.90 and 0.94. Keep the shared 0.78 threshold pending comparison with actual draft and tester decisions. This fixture tests matching logic only. It supplies no model evidence or tester labels.
+
 ## Reproduce the sample
 
 From `backend` in a full checkout, run `python -m tests.pr_draft_benchmark`. It checks both merge parents, project and PR number. For each selected defect it checks that the fix came later, that the fix changed the cited line in its first parent, and that Git attributes that line to a commit introduced by the PR. For example, PR 164 introduced the suite comparison query. A similar time filter existed in another query already. The line number before the fix distinguishes the two. This check establishes provenance. Testers must still judge the intended behavior and whether a draft would catch the defect.

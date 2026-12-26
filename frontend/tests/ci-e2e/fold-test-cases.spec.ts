@@ -220,7 +220,11 @@ test('Pull requests opens current project history and matching test runs inside 
       [path, () => ({ items: [item], total: 1 })],
       [`${path}/pr-7`, () => ({
         ...item,
-        snapshots: [{ id: 's1', head_sha: item.head_sha, state: 'failed', attempt: 1, created_at: item.created_at }],
+        snapshots: [
+          { id: 's1', head_sha: item.head_sha, state: 'failed', attempt: 1, created_at: item.created_at },
+          { id: 's0', head_sha: 'b'.repeat(40), state: 'superseded', attempt: 1, created_at: item.created_at,
+            duplicate_count: 1, duplicates: [{ id: 'a990f749-b0dc-445d-baaa-9cb2941c2621', title: 'Check discounted totals' }] },
+        ],
         runs: [{ id: 'demo-run', build_number: '44', status: 'passed', commit_hash: item.head_sha }],
         more_runs: false, more_snapshots: false,
       })],
@@ -236,6 +240,8 @@ test('Pull requests opens current project history and matching test runs inside 
   const open = table.getByRole('button', { name: '#7 Receipt totals' })
   await open.click()
   await expect(table.getByRole('link', { name: 'Build 44' })).toHaveAttribute('href', '/runs/demo-run')
+  await expect(table.getByText('1 duplicate left out')).toBeVisible()
+  await expect(table.getByRole('link', { name: 'Check discounted totals' })).toHaveAttribute('href', '/test-management?case=a990f749-b0dc-445d-baaa-9cb2941c2621')
   await expect(table.getByRole('button', { name: 'Generate again' })).toBeDisabled()
   await expect(table.getByRole('link', { name: 'Open #7 on GitHub' })).toHaveAttribute('href', item.url)
   await open.click()

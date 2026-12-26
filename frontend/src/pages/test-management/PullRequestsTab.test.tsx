@@ -39,6 +39,35 @@ describe('Pull requests', () => {
     access.canViewSettings = false
   })
 
+  it('keeps matched case titles as text and links each case, including similar drafts', async () => {
+    detail.mockResolvedValue({
+      ...full,
+      snapshots: [{
+        id: 'current', head_sha: pr.head_sha, created_at: pr.created_at, state: 'drafted', attempt: 1,
+        duplicate_count: 2, duplicates: [{ id: 'match', title: '<img src=x> Verify totals' }],
+        similar_cases: [{ draft: { id: 'new', title: 'New draft' }, existing: { id: 'other', title: 'Other case' } }],
+      }],
+    })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /#4 Totals/ }))
+    expect(await screen.findByText('2 duplicates left out')).toBeVisible()
+    expect(screen.getByRole('link', { name: '<img src=x> Verify totals' })).toHaveAttribute('href', '/test-management?case=match')
+    expect(screen.getByRole('link', { name: 'New draft' })).toHaveAttribute('href', '/test-management?case=new')
+    expect(screen.getByRole('link', { name: 'Other case' })).toHaveAttribute('href', '/test-management?case=other')
+    expect(screen.getByText(/Similar case exists/)).toBeVisible()
+    expect(document.querySelector('img[src=x]')).toBeNull()
+  })
+
+  it('shows the historical count when the duplicate target has been deleted', async () => {
+    detail.mockResolvedValue({
+      ...full, snapshots: [{ id: 's', head_sha: pr.head_sha, created_at: pr.created_at, state: 'no_tests', attempt: 2, duplicate_count: 1, duplicates: [] }],
+    })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /#4 Totals/ }))
+    expect(await screen.findByText('1 duplicate left out')).toBeVisible()
+    expect(screen.getByText('Matching cases are no longer available.')).toBeVisible()
+  })
+
   it('asks for one project and never reads a cross-project list', () => {
     mount(null)
     expect(screen.getByText(/Choose a project/)).toBeVisible()

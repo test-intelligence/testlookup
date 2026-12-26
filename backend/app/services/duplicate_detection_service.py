@@ -504,6 +504,57 @@ class _BlockingResult:
     budget_exhausted: bool = False
 
 
+def draft_title_tokens(title: str) -> set[str]:
+    return _tokens(_normalise_text(title))
+
+
+def compare_generated_case(
+    draft: ManagedTestCase, existing: ManagedTestCase, *, score_similarity: bool = True
+) -> float | None:
+    """1.0 suppresses an exact copy. A smaller score only suggests review.
+
+    The shared fingerprint drops punctuation and non-ASCII characters, and
+    excludes setup and data. Confirm an exact match against the case fields
+    before suppressing anything. In particular > and >= must stay distinct.
+    """
+    def canonical(case: ManagedTestCase) -> tuple:
+        # Whitespace in literal inputs, assertions and code can be material.
+        # Only tolerate case and spacing changes in the display title.
+        return (
+            " ".join(case.title.split()).casefold(),
+            case.objective or "",
+            case.preconditions or "",
+            case.test_data or "",
+            case.test_type,
+            case.expected_result or "",
+            tuple(
+                (step.get("action"), step.get("expected_result"))
+                if isinstance(step, dict) else (step, None)
+                for step in case.steps or []
+            ),
+        )
+
+    if (
+        compute_dup_fingerprint(draft) == compute_dup_fingerprint(existing)
+        and canonical(draft) == canonical(existing)
+    ):
+        return 1.0
+    if not score_similarity:
+        return None
+    a, b = _make_view(draft), _make_view(existing)
+    # Don't score unrelated titles (including two empty ASCII projections).
+    if not a.title_tokens.intersection(b.title_tokens):
+        return None
+    # Bound sequence alignment for long documents and generated test steps.
+    # An abbreviated comparison may suggest a review, never suppress a case.
+    for view in (a, b):
+        view.norm_text = view.norm_text[:2048]
+        view.steps_text = view.steps_text[:2048]
+        view.text_tokens = _tokens(view.norm_text)
+    score, _, _ = _structural_score(a, b)
+    return min(score, 0.9999) if score >= POSSIBLE_THRESHOLD else None
+
+
 def _rare_title_tokens(views: list[_CaseView]) -> dict[uuid.UUID, set[str]]:
     """For each case, the subset of its title tokens that are *rare* across the
     project — common tokens would bucket everything into one giant block.

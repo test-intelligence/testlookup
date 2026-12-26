@@ -9946,6 +9946,25 @@
         "title": "CaseExportRequest",
         "type": "object"
       },
+      "CaseLink": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "CaseLink",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -46082,6 +46101,22 @@
         "title": "ShareLinkResponse",
         "type": "object"
       },
+      "SimilarCase": {
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/CaseLink"
+          },
+          "existing": {
+            "$ref": "#/components/schemas/CaseLink"
+          }
+        },
+        "required": [
+          "draft",
+          "existing"
+        ],
+        "title": "SimilarCase",
+        "type": "object"
+      },
       "SimilarMemoryRecallRequest": {
         "description": "Request body for semantic similarity recall.",
         "properties": {
@@ -46343,6 +46378,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "duplicate_count": {
+            "default": 0,
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/CaseLink"
+            },
+            "title": "Duplicates",
+            "type": "array"
+          },
           "head_sha": {
             "title": "Head Sha",
             "type": "string"
@@ -46366,6 +46413,13 @@
               }
             ],
             "title": "Reason"
+          },
+          "similar_cases": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCase"
+            },
+            "title": "Similar Cases",
+            "type": "array"
           },
           "state": {
             "enum": [

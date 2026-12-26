@@ -10596,6 +10596,30 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## CaseLink
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title"
+  ],
+  "title": "CaseLink",
+  "type": "object"
+}
+```
+
 ## ChangePasswordRequest
 
 ```json
@@ -49522,6 +49546,27 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SimilarCase
+
+```json
+{
+  "properties": {
+    "draft": {
+      "$ref": "#/components/schemas/CaseLink"
+    },
+    "existing": {
+      "$ref": "#/components/schemas/CaseLink"
+    }
+  },
+  "required": [
+    "draft",
+    "existing"
+  ],
+  "title": "SimilarCase",
+  "type": "object"
+}
+```
+
 ## SimilarMemoryRecallRequest
 
 ```json
@@ -49816,6 +49861,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Created At",
       "type": "string"
     },
+    "duplicate_count": {
+      "default": 0,
+      "title": "Duplicate Count",
+      "type": "integer"
+    },
+    "duplicates": {
+      "items": {
+        "$ref": "#/components/schemas/CaseLink"
+      },
+      "title": "Duplicates",
+      "type": "array"
+    },
     "head_sha": {
       "title": "Head Sha",
       "type": "string"
@@ -49839,6 +49896,13 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reason"
+    },
+    "similar_cases": {
+      "items": {
+        "$ref": "#/components/schemas/SimilarCase"
+      },
+      "title": "Similar Cases",
+      "type": "array"
     },
     "state": {
       "enum": [

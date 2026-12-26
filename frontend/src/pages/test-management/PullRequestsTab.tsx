@@ -4,8 +4,12 @@ import useSWR from 'swr'
 import Pagination from '@/components/ui/Pagination'
 import { Table, Th, Td, Tr } from '@/components/ui/Table'
 import { usePermissions } from '@/hooks/usePermissions'
-import { pageSize, pullRequests, type PullRequest } from '@/services/pullRequests'
+import { pageSize, pullRequests, type PullRequest, type PullRequestCaseLink } from '@/services/pullRequests'
 import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
+
+function CaseLink({ item }: { item: PullRequestCaseLink }) {
+  return <Link className="underline" to={`/test-management?case=${encodeURIComponent(item.id)}`}>{item.title}</Link>
+}
 
 const statusNames: Record<string, string> = {
   received: 'Received', fetching: 'Reading files', ready: 'Ready', generating: 'Generating',
@@ -72,6 +76,21 @@ function Detail({ projectId, item }: { projectId: string; item: PullRequest }) {
                 <p className="text-xs text-[var(--color-text-muted)]">
                   Attempt {s.attempt} · {formatCompactDateTime(s.created_at)}{s.is_fork && ' · Fork'}
                 </p>
+                {!!s.duplicate_count && (
+                  <div className="mt-1">
+                    <p>{s.duplicate_count} {s.duplicate_count === 1 ? 'duplicate' : 'duplicates'} left out</p>
+                    {s.duplicates?.length ? (
+                      <ul className="ml-4 list-disc">
+                        {s.duplicates.map((item) => <li key={item.id}><CaseLink item={item} /></li>)}
+                      </ul>
+                    ) : <p>Matching cases are no longer available.</p>}
+                  </div>
+                )}
+                {s.similar_cases?.map(({ draft, existing }) => (
+                  <p key={draft.id} className="mt-1">
+                    <CaseLink item={draft} /> · Similar case exists · <CaseLink item={existing} />
+                  </p>
+                ))}
               </li>
             ))}
           </ul>

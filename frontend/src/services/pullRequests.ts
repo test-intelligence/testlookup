@@ -18,6 +18,11 @@ export interface PullRequest {
   draft_count: number
 }
 
+export interface PullRequestCaseLink {
+  id: string
+  title: string
+}
+
 export interface PullRequestDetail extends PullRequest {
   snapshots: {
     id: string
@@ -27,6 +32,9 @@ export interface PullRequestDetail extends PullRequest {
     reason: string | null
     attempt: number
     is_fork: boolean
+    duplicate_count?: number
+    duplicates?: PullRequestCaseLink[]
+    similar_cases?: { draft: PullRequestCaseLink; existing: PullRequestCaseLink }[]
     created_at: string
   }[]
   runs: {
