@@ -187,7 +187,7 @@ def register(mcp) -> None:  # noqa: ANN001
         for r in items:
             duration_s = (r.get("duration_ms") or 0) / 1000
             lines.append(
-                f"| #{untrusted.short(r.get('build_number'), missing='?')} `{r['id'][:8]}` "
+                f"| #{untrusted.short(r.get('build_number'), missing='?')} `{r['id']}` "
                 f"| {untrusted.inline(r.get('branch'))} "
                 f"| {_status(r.get('status'))} "
                 f"| {execution_format.pass_rate(r.get('pass_rate'))} "

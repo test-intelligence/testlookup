@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import client as api  # type: ignore[import]
 import untrusted  # type: ignore[import]
 
@@ -48,6 +50,42 @@ def _parsed_notes(data: dict) -> list[str]:
     return ["", "**Filters:**", *[f"- {untrusted.inline(note, limit=300)}" for note in notes]]
 
 
+#: The name other tools give the id of each kind of hit; no tool takes a defect's yet, so it only
+#: tells two apart. A suite has no id: its name is its key.
+_HIT_ID_NAMES = {
+    "test_case": "test_id",
+    "test_run": "run_id",
+    "defect": "defect_id",
+    "flaky_test": "fingerprint",
+    "release": "release_id",
+}
+_RUN_OF_A_TEST = re.compile(r"/runs/([0-9a-fA-F-]{36})/tests/")
+
+
+def _hit_ids(result: dict) -> str:
+    """The ids a follow-up call needs, under the argument names the other tools use.
+
+    Without them a hit was a dead end: a run found by its build number could
+    not be opened, because every run tool takes the run's id.
+    """
+    name = _HIT_ID_NAMES.get(str(result.get("entity_type")))
+    value = str(result.get("entity_id") or "")
+    if not name or not value:
+        return ""
+    if name == "fingerprint":
+        # The API's id of a flaky test is ``<project id>:<fingerprint>``.
+        value = value.rpartition(":")[2]
+    ids = [(name, value)]
+    if name == "test_id":
+        # A test result is read with its run's id, which the hit carries only in its link.
+        run = _RUN_OF_A_TEST.match(str(result.get("navigation_url") or ""))
+        if run:
+            ids.append(("run_id", run[1]))
+    if result.get("project_id"):
+        ids.append(("project_id", result["project_id"]))
+    return "".join(f" · {key}: `{untrusted.short(value, limit=64)}`" for key, value in ids)
+
+
 def _render_global_search(data: dict, query: str) -> str:
     """Render partial metadata before interpreting an empty item list."""
     items = data.get("items", [])
@@ -75,7 +113,7 @@ def _render_global_search(data: dict, query: str) -> str:
         lines.append(
             f"- [{untrusted.short(result.get('entity_type'), missing='?')}] "
             f"**{untrusted.inline(result.get('title'), missing='?')}** "
-            f"— {untrusted.inline(result.get('subtitle'), missing='')}"
+            f"— {untrusted.inline(result.get('subtitle'), missing='')}{_hit_ids(result)}"
         )
     lines += _shown_note(len(items), data.get("total")) + _parsed_notes(data)
     return "\n".join(untrusted.with_notice(lines))
@@ -113,7 +151,9 @@ def register(mcp) -> None:  # noqa: ANN001
             lines.append(
                 f"- **{untrusted.inline(r.get('test_name'), missing='?')}** "
                 f"— {untrusted.inline(r.get('suite_name'), missing='no suite')} "
-                f"[{untrusted.short(r.get('status'), missing='?')}]{note}"
+                f"[{untrusted.short(r.get('status'), missing='?')}]{note} "
+                f"· test_id: `{untrusted.short(r.get('test_case_id'), limit=64)}` "
+                f"· run_id: `{untrusted.short(r.get('test_run_id'), limit=64)}`"
             )
         lines += _shown_note(len(items), data.get("total")) + _parsed_notes(data)
         return "\n".join(untrusted.with_notice(lines))

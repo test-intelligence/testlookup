@@ -147,7 +147,7 @@ What does limit it:
 |---|---|---|
 | OAuth 2.1 sign-in for the MCP server | ChatGPT on the web; both public directories; per-person sign-in on hosted Claude connectors without sharing a key | An authorization server in the TestLookup API (authorization-code flow with PKCE, token and metadata endpoints, client registration or client-ID metadata documents, the `resource` parameter) and protected-resource metadata on the MCP server, with tokens that map to a TestLookup user and project. `build_auth_settings` in [token_verifier.py](../../mcp/token_verifier.py) is where the MCP side attaches |
 | `search` and `fetch` tools in the shape ChatGPT's deep research and company knowledge expect | Those two ChatGPT features only | Two read tools over the existing global search and record reads: `search(query)` returning ids, titles and URLs, and `fetch(id)` returning the record's text. Useful only after OAuth, since those features connect the same way |
-| A cap on tool result size | Nothing today; a very large run could exceed a hosted client's limit | A server-wide truncation with a "narrow your query" message |
+| A cap on tool result size | Nothing today; a very large run could exceed a hosted client's limit. The open-defects resource of a demo project with 91 open defects is already about 91,000 characters | A server-wide truncation with a "narrow your query" message |
 | A one-file Claude Desktop extension | Convenience only | Bundling the Python server and its dependencies; the stdio entry works meanwhile |
 | A plugin icon | A Claude plugin directory submission | A square PNG in the plugin folder |
 
@@ -156,4 +156,7 @@ What does limit it:
 - Unit and protocol tests in [mcp/tests](../../mcp/tests): the HTTP transport (credential required, host allowlist, two callers kept apart, the older SSE paths still served), API-key sign-in (off by default, header forwarded, refusals, stdio), the tool hints against each tool's code, and the packaging against the server's catalogue.
 - A real server process on a loopback port, driven by the MCP SDK's Streamable HTTP and SSE clients with an access token and with an API key, against a stand-in for the TestLookup API.
 - `claude plugin validate --strict` on the plugin and the marketplace file; `codex mcp list`, `codex plugin marketplace add` and `codex plugin add` in a throwaway Codex home.
-- Not done: a run against a full TestLookup stack, a session inside Claude, ChatGPT or Codex, or a call to either vendor's hosted API. The API examples are written from documentation.
+- On 2026-12-25, a full stack with the demo data (the API on PostgreSQL, MongoDB, Valkey and the S3 store; no Celery worker, no language model): sign-in and refusal for a token, a signed-out token, a read-only key and a key with write scopes; the 61 read-only tools, the resources and the prompts over Streamable HTTP; a few calls over SSE and stdio; and the run, test and defect counts compared with the database.
+- Codex CLI sessions against that stack, with the settings of the shipped example and a read-only key: finding and explaining the latest failed run, a release question, and a write, which Codex stopped because the example asks for approval of writes.
+- Claude Code connected to that stack with the plugin loaded and listed its tools and skills. No model answered, because that command line was not signed in.
+- Not done: a conversation inside Claude, any connection from ChatGPT, or a call to either vendor's hosted API. The API examples are written from documentation.
