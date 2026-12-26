@@ -132,6 +132,7 @@ async def test_runs_once_on_single_connection_and_commits_usage(job):
     assert not model.budget.current_cost_scope()
     run = await ledger(w)
     assert run.status == "completed" and run.tokens == 181 and run.cost_usd > 0
+    assert run.usage_status == "reported"
     assert run.prompt_registry_digest and "gpt-4o-mini" in run.summary
     assert queue.get_prompt(jobs.generation.PROMPT).version_tag in run.summary
     async with w.sessions() as db:
@@ -250,6 +251,7 @@ async def test_unknown_price_refused_before_github_or_llm(job):
     w.config["model"] = "gpt-6.3-astra"
     assert await jobs.run_one(w.worker) == "unpriced"
     assert (await snapshot(w)).reason == model.UNPRICED
+    assert (await ledger(w)).usage_status == "no_calls"
     w.read.assert_not_awaited()
     w.call.assert_not_awaited()
 
@@ -321,6 +323,7 @@ async def test_timeout_keeps_unknown_usage_distinct_from_a_refused_call(job):
     assert await jobs.run_one(job.worker) == "timeout"
     run = await ledger(job)
     assert "usage unavailable" in run.summary and "no calls" not in run.summary
+    assert run.usage_status == "unknown"
     assert "sensitive" not in run.summary
     assert await jobs.run_one(job.worker) == "idle"
     job.call.assert_awaited_once()

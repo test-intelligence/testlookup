@@ -159,7 +159,7 @@ async def record(
         "no_tests": "completed",
         "stale": "cancelled",
     }.get(outcome, "failed")
-    await write_agent_run_row(
+    entry = await write_agent_run_row(
         db,
         agent_id="pr_test_drafts",
         project_id=project,
@@ -180,6 +180,12 @@ async def record(
         duration_ms=min(2_147_483_647, max(0, int(elapsed * 1000))),
         prompt_registry_digest=registry_digest(),
     )
+    if outcome == "interrupted" or (model and model.uncertain_usage):
+        entry.usage_status = "unknown"
+    elif model and model.calls:
+        entry.usage_status = "estimated" if model.estimated else "reported"
+    else:
+        entry.usage_status = "no_calls"
 
 
 def observe(outcome: str, seconds: float) -> None:

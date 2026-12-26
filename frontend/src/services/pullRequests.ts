@@ -123,10 +123,26 @@ const path = (projectId: string) => `/api/v1/projects/${projectId}/change-reques
 
 export const pageSize = 20
 
+export interface DraftMeasures {
+  days: number
+  accepted: number
+  rejected: number
+  acceptance_percent: number | null
+  acceptance_limit: number
+  below_limit: boolean
+  rejection_reasons: Record<string, number>
+  median_review_seconds: number | null
+  unreviewed_prs: number | null
+  cost_usd: number | null
+  cost_basis: 'reported' | 'estimated' | 'unknown' | null
+}
+
 const batchPath = (id: string) => `/api/v1/test-management/batches/${encodeURIComponent(id)}`
 const draftPath = (id: string, draft: ReviewedDraft) => `${batchPath(id)}/cases/${encodeURIComponent(draft.id)}`
 
 export const pullRequests = {
+  measures: (projectId: string, days: number) =>
+    getData<DraftMeasures>(`${path(projectId)}/measures`, { params: { days }, suppressToast: true }),
   acceptDraft: (batchId: string, draft: ReviewedDraft, edit?: ManagedTestCaseUpdateBody) =>
     postData(`${draftPath(batchId, draft)}/accept`, {
       expected_version: draft.version, case_edit: edit,

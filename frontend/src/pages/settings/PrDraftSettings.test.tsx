@@ -8,7 +8,7 @@ vi.mock('@/services/prDraftSettingsService', () => ({
 }))
 const service = vi.mocked(prDraftSettingsService)
 const data: DraftSettings = {
-  enabled: false, target: 'current-target', max_cases: 8, excluded_paths: [],
+  enabled: false, target: 'current-target', max_cases: 8, acceptance_limit: 50, excluded_paths: [],
   excluded_bots: ['dependabot[bot]', 'renovate[bot]'], comment_enabled: false,
   repository: 'acme/checkout', provider: 'ollama', model: 'example-local', model_warning: true,
   webhook_path: '/api/v1/webhooks/github/projects/p1', webhook_configured: false, auth_kind: 'pat',
@@ -40,7 +40,7 @@ describe('Pull request draft settings', () => {
     fireEvent.click(button('Save draft settings'))
     await screen.findByText('Pull request settings saved.')
     expect(service.update).toHaveBeenCalledWith('p1', {
-      target: 'current-target', enabled: true, max_cases: 3, excluded_paths: ['vendor/*', 'api/temp/*'],
+      target: 'current-target', enabled: true, max_cases: 3, acceptance_limit: 50, excluded_paths: ['vendor/*', 'api/temp/*'],
       excluded_bots: ['runner[bot]'], comment_enabled: false,
     })
   })
@@ -55,6 +55,19 @@ describe('Pull request draft settings', () => {
     fireEvent.click(button('Save draft settings'))
     await screen.findByText('Pull request settings saved.')
     expect(service.update).toHaveBeenCalledWith('p1', expect.objectContaining({ comment_enabled: true }))
+  })
+
+  it('validates and saves the low acceptance warning level', async () => {
+    service.update.mockResolvedValue({ ...data, acceptance_limit: 60 })
+    show()
+    const limit = await screen.findByLabelText('Warn below acceptance (%)')
+    expect(limit).toHaveValue(50)
+    fireEvent.change(limit, { target: { value: '110' } })
+    expect(button('Save draft settings')).toBeDisabled()
+    fireEvent.change(limit, { target: { value: '60' } })
+    fireEvent.click(button('Save draft settings'))
+    await screen.findByText('Pull request settings saved.')
+    expect(service.update).toHaveBeenCalledWith('p1', expect.objectContaining({ acceptance_limit: 60 }))
   })
 
   it('uses server authorization to keep project members read-only', async () => {

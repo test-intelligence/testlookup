@@ -40,13 +40,16 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
   const [paths, setPaths] = useState(initial.excluded_paths.join('\n'))
   const [bots, setBots] = useState(initial.excluded_bots.join('\n'))
   const [count, setCount] = useState(String(initial.max_cases))
+  const [limit, setLimit] = useState(String(initial.acceptance_limit ?? 50))
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [secret, setSecret] = useState('')
   const { target } = config
-  const invalid = !/^[1-8]$/.test(count)
+  const invalidCount = !/^[1-8]$/.test(count)
+  const invalidLimit = !/^(100|[1-9]?\d)$/.test(limit)
+  const invalid = invalidCount || invalidLimit
   const webhook = new URL(config.webhook_path, window.location.origin).href
 
   async function run(action: 'save' | 'rotate' | 'test') {
@@ -59,10 +62,12 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
       if (action === 'save') {
         const saved = await service.update(projectId, {
           target, enabled: config.enabled, max_cases: Number(count),
+          acceptance_limit: Number(limit),
           excluded_paths: lines(paths), excluded_bots: lines(bots),
           comment_enabled: config.comment_enabled,
         })
         setConfig(saved)
+        setLimit(String(saved.acceptance_limit))
         setPaths(saved.excluded_paths.join('\n'))
         setBots(saved.excluded_bots.join('\n'))
         setNotice('Pull request settings saved.')
@@ -117,7 +122,11 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         <div className="flex flex-wrap items-end gap-4">
           <label className="text-xs">Maximum drafts per attempt
             <input className="input mt-1 block w-20" type="number" min={1} max={8} value={count}
-              aria-invalid={invalid} onChange={(e) => setCount(e.target.value)} />
+              aria-invalid={invalidCount} onChange={(e) => setCount(e.target.value)} />
+          </label>
+          <label className="text-xs">Warn below acceptance (%)
+            <input className="input mt-1 block w-20" type="number" min={0} max={100} value={limit}
+              aria-invalid={invalidLimit} onChange={(e) => setLimit(e.target.value)} />
           </label>
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={config.comment_enabled}
@@ -133,7 +142,8 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
             integration to write PR comments. Drafting continues if GitHub refuses the comment.
           </p>
         )}
-        {invalid && <p role="alert">Choose a whole number from 1 to 8.</p>}
+        {invalidCount && <p role="alert">Choose a whole number from 1 to 8.</p>}
+        {invalidLimit && <p role="alert">Choose a whole percentage from 0 to 100.</p>}
       </fieldset>
       {target && (
         <div className="space-y-2 border-t border-[var(--color-border)] pt-3 text-xs">

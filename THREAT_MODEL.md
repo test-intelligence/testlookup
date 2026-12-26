@@ -4,6 +4,24 @@ This document describes where data flows, what guarantees the offline mode provi
 
 ## Data flow summary
 
+### Pull request drafting
+
+Only opted-in projects with a current human sponsor can generate drafts. Signed
+deliveries trigger a fresh read from the configured GitHub repository. The reader
+applies the outbound policy and file exclusions. Source text, issue descriptions,
+related documents and model replies are untrusted. The model cannot supply a
+case ID, role or evidence excerpt. The server validates numbered references
+against the pinned input before saving. Review and approval stay with people.
+
+Draft comments use a project-specific marker separate from run summaries.
+The worker rechecks opt-in, target and revision before writing. The outbound
+message contains only counts, fixed status text and a dashboard link. For
+reviewer alerts the relay rechecks subscription and reviewer access at delivery.
+Project resets and exports do not transfer pending GitHub writes. See the
+[design record](architecture/PR_TEST_DRAFTS.md).
+
+### Run processing
+
 ```
 Test Runner --> Ingest API (REST) --> Backend
                                        |

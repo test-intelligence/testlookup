@@ -17,7 +17,7 @@ import type { GitHubIntegrationRead } from '@/services/githubIntegrationService'
 const mockGet = vi.fn()
 vi.mock('@/services/prDraftSettingsService', () => ({
   prDraftSettingsService: { get: async () => ({
-    enabled: false, target: null, max_cases: 8, excluded_paths: [], excluded_bots: [],
+    enabled: false, target: null, max_cases: 8, acceptance_limit: 50, excluded_paths: [], excluded_bots: [],
     comment_enabled: false, blockers: [], can_edit: false, webhook_path: '/api/v1/webhooks/github/app',
   }) },
 }))

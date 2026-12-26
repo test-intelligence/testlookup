@@ -312,6 +312,8 @@ The same integration is the only source of a run's **commits** on the run page's
 
 #### Draft tests from pull requests
 
+Follow the [GitHub setup and draft review guide](pull-request-drafts.md) to connect a project, configure alerts and troubleshoot delivery.
+
 In **Settings → GitHub**, save the repository before configuring drafts. A QA lead or administrator can opt in for that project. Drafting also requires the **pr_test_drafts** flag in **Settings → Feature Flags**. Both switches default to off. These controls are independent of check runs.
 
 - Check the repository and the model shown beside the switch. Selected source code and PR text are model inputs. The person who enables drafts becomes the sponsor. A different GitHub target requires a new opt-in.

@@ -85,6 +85,7 @@
  "GET /api/v1/performance/slow-queries": ["ADMIN"],
  "GET /api/v1/project-imports": ["ADMIN"],
  "GET /api/v1/projects/{project_id}/agent-actions": ["QA_LEAD", "ADMIN"],
+ "GET /api/v1/projects/{project_id}/change-requests/measures": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/projects/{project_id}/data-jobs": ["QA_LEAD", "ADMIN"],
  "GET /api/v1/projects/{project_id}/defects/jira/metadata": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "GET /api/v1/projects/{project_id}/deletion/jobs": ["ADMIN"],

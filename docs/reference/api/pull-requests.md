@@ -10,7 +10,7 @@ List Pull Requests
 
 Filter this project's tracked requests by number, title, author, repository or state.
 
-Source: [backend/app/routers/change_requests.py:156](../../../backend/app/routers/change_requests.py#L156).
+Source: [backend/app/routers/change_requests.py:175](../../../backend/app/routers/change_requests.py#L175).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -175,13 +175,113 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/projects/{project_id}/change-requests/measures`
+
+Pull Request Measures
+
+Summarize decisions, pending PRs and metered cost for a rolling number of days.
+
+Source: [backend/app/routers/change_requests.py:157](../../../backend/app/routers/change_requests.py#L157).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, days: int=Query(30, ge=1, le=365), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD)), _: User=Depends(require_project_access())
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(403, 'Project QA lead access is required.')
+HTTPException(404, 'Project not found.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "pull_request_measures_api_v1_projects__project_id__change_requests_measures_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+        "default": 30,
+        "maximum": 365,
+        "minimum": 1,
+        "title": "Days",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/Measures"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/projects/{project_id}/change-requests/{change_request_id}`
 
 Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:313](../../../backend/app/routers/change_requests.py#L313).
+Source: [backend/app/routers/change_requests.py:332](../../../backend/app/routers/change_requests.py#L332).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -314,7 +414,7 @@ Generate Again
 
 Queue exactly the attempt reviewed by this project member.
 
-Source: [backend/app/routers/change_requests.py:275](../../../backend/app/routers/change_requests.py#L275).
+Source: [backend/app/routers/change_requests.py:294](../../../backend/app/routers/change_requests.py#L294).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

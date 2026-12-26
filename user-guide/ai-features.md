@@ -1,5 +1,7 @@
 # AI configuration
 
+For [pull request drafts](pull-request-drafts.md), check the provider and model shown under **Settings → GitHub**. The model can receive selected source lines, PR text and related project context. Paid generation stops if verified pricing is unavailable. Inspect usage after a timeout before requesting another attempt. A description-based evaluation does not establish the quality of PR drafts.
+
 How to configure and govern the AI parts of TestLookup: the analysis engine and its models, Ask AI, the LLM cost budget, AI evaluation, and the human review gate for AI reports. How these features look to an end user (the run's Analysis tab, Root cause (AI), Pipeline runs, Ask AI, the Inbox Approvals tab) is in the in-app guide: `/docs/ai-agents`, `/docs/ask-ai`, `/docs/failure-analysis` and `/docs/inbox` (sources under [frontend/src/content/guide/](../frontend/src/content/guide/ai-agents.md)).
 
 Two rules hold everywhere:

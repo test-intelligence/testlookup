@@ -302,3 +302,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0292_pr_draft_decisions.py](../../backend/migrations/versions/0292_pr_draft_decisions.py) | `'0292'` | `'0291'` | Retain PR decisions and their timing independently of the audit log. |
 | [backend/migrations/versions/0293_pr_evidence_refresh.py](../../backend/migrations/versions/0293_pr_evidence_refresh.py) | `'0293'` | `'0292'` | Keep the merge commit and the last compared digest apart from original evidence. |
 | [backend/migrations/versions/0294_pr_draft_comments.py](../../backend/migrations/versions/0294_pr_draft_comments.py) | `'0294'` | `'0293'` | Queue a single updating GitHub draft comment per project pull request. |
+| [backend/migrations/versions/0295_pr_draft_measures.py](../../backend/migrations/versions/0295_pr_draft_measures.py) | `'0295'` | `'0294'` | Set project PR review targets and distinguish unknown metering from zero usage. |

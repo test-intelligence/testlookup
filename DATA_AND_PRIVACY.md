@@ -128,6 +128,14 @@ environment can.
   holds. Accepted cases and their evidence have the lifetime of the case, subject
   to erasure. Erasing a matching username or email clears the stored author login
   and prevents refreshes from restoring it for that request.
+- **Pull request drafts** can send scrubbed excerpts, change descriptions, selected
+  ticket and document text and nearby case titles to the project's configured
+  model. Selected evidence is stored alongside cases. When erasure matches
+  evidence, it replaces its source and excerpt and clears comparison hashes.
+  A project can separately enable a GitHub comment with review counts and a
+  dashboard link. GitHub controls visibility and retention of that comment.
+  Reviewers can subscribe to notifications with a count and project link.
+  See [PR draft setup](user-guide/pull-request-drafts.md).
 
 - **Export:** anyone can download everything TestLookup holds about them from
   their profile, and an administrator can export it for any person (GDPR

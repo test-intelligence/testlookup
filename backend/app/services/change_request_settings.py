@@ -66,6 +66,7 @@ class DraftOptions(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, from_attributes=True)
     enabled: bool = False
     max_cases: int = Field(default=8, ge=1, le=8)
+    acceptance_limit: int = Field(default=50, ge=0, le=100)
     excluded_paths: list[PathPattern] = Field(default_factory=list, max_length=100)
     excluded_bots: list[BotLogin] = Field(
         default_factory=lambda: list(DEFAULT_BOTS), max_length=100

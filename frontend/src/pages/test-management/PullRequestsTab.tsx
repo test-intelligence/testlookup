@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import PullRequestReview from './PullRequestReview'
+import PullRequestMeasures from './PullRequestMeasures'
 import { reviewUrl } from './prReviewUrl'
 import useSWR from 'swr'
 import Pagination from '@/components/ui/Pagination'
@@ -177,6 +178,7 @@ export default function PullRequestsTab({ projectId }: { projectId: string | nul
 
 function ProjectRequests({ projectId, initialQuery }: { projectId: string; initialQuery: string }) {
   const { canViewSettings } = usePermissions()
+  const [showMeasures, setShowMeasures] = useState(false)
   const [search, setSearch] = useState(initialQuery)
   const [query, setQuery] = useState(initialQuery)
   const [state, setState] = useState('')
@@ -230,9 +232,12 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
           </select>
         </label>
         {(search || query || state || status) && <button type="button" className="btn-ghost" onClick={clearFilters}>Clear filters</button>}
+        {canViewSettings && <button type="button" className="btn-ghost" aria-expanded={showMeasures}
+          onClick={() => setShowMeasures(open => !open)}>Review measures</button>}
         <button type="button" className="btn-ghost" disabled={isValidating}
           onClick={() => { setExpanded(null); void mutate() }}>Refresh</button>
       </form>
+      {showMeasures && canViewSettings && <PullRequestMeasures projectId={projectId} />}
       {error ? (
         <p role="alert">Could not load pull requests. <button className="btn-ghost" type="button" onClick={() => void mutate()}>Retry</button></p>
       ) : !data ? (

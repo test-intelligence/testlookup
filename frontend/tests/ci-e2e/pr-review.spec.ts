@@ -50,6 +50,32 @@ test('Review a saved PR from its history, inspect pinned lines and revisit decis
   assertHermetic(api, errors)
 })
 
+test('Review PR measures by period without showing invented results', async ({ page }) => {
+  const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
+  const { api, errors } = await openRollout(page, '/test-management?tab=pull-requests', {
+    handlers: [
+      [path, () => ({ items: [], total: 0 })],
+      [`${path}/measures`, ({ route }) => new URL(route.request().url()).searchParams.get('days') === '7'
+        ? { days: 7, acceptance_percent: null, rejection_reasons: {}, cost_usd: null, unreviewed_prs: null }
+        : { days: 30, acceptance_percent: 25, accepted: 1, rejected: 3, acceptance_limit: 55,
+          below_limit: true, rejection_reasons: { 'not relevant': 3 }, median_review_seconds: 240,
+          cost_usd: 0.014, cost_basis: 'estimated', unreviewed_prs: 2 }],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('button', { name: 'Review measures' }),
+  })
+  await page.getByRole('button', { name: 'Review measures' }).click()
+  const panel = page.getByRole('region', { name: 'Draft review measures' })
+  await expect(panel.getByRole('alert')).toContainText('55%')
+  await expect(panel.getByText('4 min')).toBeVisible()
+  await expect(panel.getByText('$0.014')).toBeVisible()
+  await panel.getByLabel('Period').selectOption('7')
+  await expect(panel.getByText('No data')).toHaveCount(5)
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 test('Review a saved PR from a project-specific GitHub draft comment link', async ({ page }) => {
   const { api, errors } = await openRollout(page,
     `/test-management?tab=pull-requests&project=${PROJECT_ID}&prBatch=${BATCH}`, {

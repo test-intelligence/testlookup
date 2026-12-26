@@ -16736,6 +16736,13 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "additionalProperties": false,
   "properties": {
+    "acceptance_limit": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Acceptance Limit",
+      "type": "integer"
+    },
     "auth_kind": {
       "anyOf": [
         {
@@ -16880,6 +16887,13 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "additionalProperties": false,
   "properties": {
+    "acceptance_limit": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Acceptance Limit",
+      "type": "integer"
+    },
     "comment_enabled": {
       "default": false,
       "title": "Comment Enabled",
@@ -31251,6 +31265,117 @@ These are the full generated JSON Schema definitions, including required fields,
     "expected_version"
   ],
   "title": "ManagedTestCaseUpdate",
+  "type": "object"
+}
+```
+
+## Measures
+
+```json
+{
+  "properties": {
+    "acceptance_limit": {
+      "title": "Acceptance Limit",
+      "type": "integer"
+    },
+    "acceptance_percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Acceptance Percent"
+    },
+    "accepted": {
+      "title": "Accepted",
+      "type": "integer"
+    },
+    "below_limit": {
+      "title": "Below Limit",
+      "type": "boolean"
+    },
+    "cost_basis": {
+      "anyOf": [
+        {
+          "enum": [
+            "reported",
+            "estimated",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Basis"
+    },
+    "cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Cost Usd"
+    },
+    "days": {
+      "title": "Days",
+      "type": "integer"
+    },
+    "median_review_seconds": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Median Review Seconds"
+    },
+    "rejected": {
+      "title": "Rejected",
+      "type": "integer"
+    },
+    "rejection_reasons": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Rejection Reasons",
+      "type": "object"
+    },
+    "unreviewed_prs": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Unreviewed Prs"
+    }
+  },
+  "required": [
+    "days",
+    "accepted",
+    "rejected",
+    "acceptance_percent",
+    "acceptance_limit",
+    "below_limit",
+    "rejection_reasons",
+    "median_review_seconds",
+    "unreviewed_prs",
+    "cost_usd",
+    "cost_basis"
+  ],
+  "title": "Measures",
   "type": "object"
 }
 ```

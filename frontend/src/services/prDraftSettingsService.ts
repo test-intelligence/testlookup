@@ -5,6 +5,7 @@ export interface DraftSettingsUpdate {
   enabled: boolean
   comment_enabled: boolean
   max_cases: number
+  acceptance_limit: number
   excluded_paths: string[]
   excluded_bots: string[]
 }

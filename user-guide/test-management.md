@@ -41,6 +41,8 @@ The lifecycle is controlled by the **`test_case_lifecycle_v2`** feature flag, wh
 
 ## Tracking pull requests
 
+See [Draft tests from GitHub](pull-request-drafts.md) for setup, review decisions, updates to cited lines and project measures.
+
 Choose a project and open **Test Management → More → Pull requests**. A QA lead or
 administrator can connect GitHub and enable PR drafting in **Settings → GitHub**.
 After the first successful refresh, search by PR number, title, author or

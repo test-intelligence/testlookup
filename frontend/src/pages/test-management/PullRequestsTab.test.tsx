@@ -8,12 +8,13 @@ import PullRequestsTab from './PullRequestsTab'
 const list = vi.hoisted(() => vi.fn())
 const detail = vi.hoisted(() => vi.fn())
 const generate = vi.hoisted(() => vi.fn())
+const measures = vi.hoisted(() => vi.fn())
 const access = vi.hoisted(() => ({ canViewSettings: false }))
 const store = vi.hoisted(() => ({ projects: [{ id: 'second' }], setActiveProject: vi.fn() }))
 vi.mock('@/store/projectStore', () => ({
   useProjectStore: (selector: (state: typeof store) => unknown) => selector(store),
 }))
-vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail, generate } }))
+vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail, generate, measures } }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => access }))
 
 const pr = {
@@ -42,6 +43,7 @@ describe('Pull requests', () => {
     list.mockReset().mockResolvedValue(page)
     detail.mockReset().mockResolvedValue(full)
     generate.mockReset()
+    measures.mockReset()
     store.setActiveProject.mockReset()
     access.canViewSettings = false
   })
@@ -89,6 +91,39 @@ describe('Pull requests', () => {
     fireEvent.click(await screen.findByRole('button', { name: /#4 Totals/ }))
     expect(await screen.findByText('1 duplicate left out')).toBeVisible()
     expect(screen.getByText('Matching cases are no longer available.')).toBeVisible()
+  })
+
+  it('loads measures on demand and distinguishes unknown usage from a measured zero', async () => {
+    access.canViewSettings = true
+    const empty = {
+      acceptance_percent: null, rejection_reasons: {}, median_review_seconds: null,
+      unreviewed_prs: null, cost_usd: null, cost_basis: 'unknown',
+    }
+    measures.mockResolvedValueOnce(empty).mockResolvedValue({
+      ...empty, acceptance_percent: 25, accepted: 1, rejected: 3, acceptance_limit: 50, below_limit: true,
+      rejection_reasons: { 'too vague': 3 }, median_review_seconds: 1800, unreviewed_prs: 0,
+      cost_usd: 0, cost_basis: 'reported',
+    })
+    mount()
+    expect(measures).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Review measures' }))
+    expect(await screen.findByText('Incomplete usage')).toBeVisible()
+    expect(screen.getAllByText('No data')).toHaveLength(5)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(measures).toHaveBeenCalledWith('first', 30)
+    fireEvent.change(screen.getByLabelText('Period'), { target: { value: '7' } })
+    expect(await screen.findByText('25%')).toBeVisible()
+    expect(measures).toHaveBeenLastCalledWith('first', 7)
+    expect(screen.getByText('30 min')).toBeVisible()
+    expect(screen.getByText('$0.00')).toBeVisible()
+    expect(screen.getByText('too vague ·')).toBeVisible()
+    expect(screen.getByRole('alert')).toHaveTextContent('below the project target of 50%')
+  })
+
+  it('does not offer the lead measures panel to a regular member', () => {
+    mount()
+    expect(screen.queryByRole('button', { name: 'Review measures' })).toBeNull()
+    expect(measures).not.toHaveBeenCalled()
   })
 
   it('asks for one project and never reads a cross-project list', () => {

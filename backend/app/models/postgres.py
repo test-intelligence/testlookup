@@ -179,6 +179,7 @@ class NotificationEventType(str, PyEnum):
     # TRND-03: an expected run did not arrive (run_cadence_service; opt-in, no
     # default preference subscribes to it).
     RUN_MISSED = "run.missed"
+    PR_DRAFTS_READY = "pr.drafts_ready"
 
 
 # ── Models ───────────────────────────────────────────────────
@@ -453,6 +454,7 @@ class ChangeRequestSettings(Base):
     __tablename__ = "change_request_settings"
     __table_args__ = (
         CheckConstraint("max_cases BETWEEN 1 AND 8", name="ck_change_request_max_cases"),
+        CheckConstraint("acceptance_limit BETWEEN 0 AND 100", name="ck_change_request_acceptance_limit"),
         Index("ix_change_settings_poll_due", "poll_due_at", postgresql_where=text("enabled")),
     )
 
@@ -460,6 +462,7 @@ class ChangeRequestSettings(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     sponsor_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     max_cases: Mapped[int] = mapped_column(Integer, server_default="8")
+    acceptance_limit: Mapped[int] = mapped_column(Integer, server_default="50")
     comment_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     excluded_paths: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))
     excluded_bots: Mapped[list[str]] = mapped_column(
@@ -2772,6 +2775,8 @@ class AgentRun(Base):
     actions_taken: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # NULL for older entries without a machine-readable metering status.
+    usage_status: Mapped[Optional[str]] = mapped_column(String(16))
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     prompt_registry_digest: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Optional deep-link into the detail surface (e.g. /investigations/<id>).

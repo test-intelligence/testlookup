@@ -49,6 +49,7 @@ export const EVENT_LABELS: Record<NotificationEventType, string> = {
   'suite.newly_slow': 'A test or suite became slower',
   // Expected run cadence (TRND-03): opt-in, governed by no project policy switch.
   'run.missed': 'An expected run was missed',
+  'pr.drafts_ready': 'Pull request drafts are ready for review',
 }
 
 /**

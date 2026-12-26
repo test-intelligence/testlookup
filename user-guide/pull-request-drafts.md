@@ -1,0 +1,50 @@
+# Draft tests from a GitHub pull request
+
+TestLookup can propose manual test cases for a change. A human decides which drafts to keep and reviews them before activation. Drafting does not block a merge. Start with comments off and use a repository approved for your chosen model.
+
+## Set up one project
+
+1. Ask an administrator to enable `pr_test_drafts` for your project in **Feature Flags**. GitHub requires outbound access and `AI_OFFLINE_MODE=false`. Configure a permitted model, credentials where needed and a project budget. A paid model requires verified prices for its input and output. Make sure the scheduler and workers for the default and AI analysis queues are running.
+2. Select the project. As its QA lead or an administrator, open **Settings → GitHub** (`/settings/github`). Connect the repository with the installed GitHub App or a project token, enable the integration, save and test access. Allow reading pull requests and file contents in that repository. For an enterprise host, check the configured API base and the installation's outbound policy.
+3. In the draft settings check the repository, provider, model and any blockers. Confirm the provider is authorized to receive this project's source excerpts. Set a limit of one to eight drafts per attempt. Add repository-relative exclusion patterns, one per line, such as `private/*`, and any bot logins to ignore. Exclude sensitive material at the source, even when using redaction.
+4. Enable drafts and choose **Save draft settings**. The person enabling the project sponsors its dedicated draft author. If their access changes, ask an active QA lead to check the settings. A change of GitHub connection can require a fresh opt-in.
+5. For faster updates, configure pull request events with JSON payloads. Use the URL shown in **GitHub webhook**. For a project webhook, choose **Create webhook secret**, copy the value directly to GitHub's secret field, then hide it. For an App, use its configured webhook and secret. Update both ends when rotating a secret. Never include it in a ticket. GitHub needs a reachable HTTPS endpoint. The local signed test checks the configuration. Verify an actual delivery in GitHub separately.
+6. If a webhook cannot reach your installation, use the automatic polling fallback. The scheduler checks for updates roughly every five minutes, with a short offset per project. Rate limits can delay it.
+7. Open or update a small pull request in the configured repository. Check **Test Management → More → Pull requests** for the number, head commit and drafting status. Open the PR row and select **Review attempt**. A successful attempt can also explain that no new cases are needed.
+
+## Decide on drafts
+
+Check the commit and compare the expected result with the evidence beside the case. Switch between citations to check the exact lines before and after the change. A case labelled **Describes current behaviour** relies on implementation evidence. Check it against the intended requirement before accepting. Review omitted files and similar cases before deciding.
+
+- **Accept** keeps the draft for normal case review. **Edit and accept** saves your changes and decision together. **Select drafts** is available for eligible intent-based cases only.
+- **Reject** requires a reason. A separate comment can explain the decision. If a colleague decided first, refresh to see their decision.
+- Use **Open case** to request human review. Approval is required for PR-generated cases even where ordinary drafts can be activated directly.
+- Use **Earlier attempt** to find preserved work. A successful new attempt replaces only untouched drafts. Edits, comments, assignment and decisions protect your work. A failed attempt leaves earlier drafts available. Closing without merging retires untouched drafts. Merging preserves drafts for review.
+- If cited lines change, an accepted draft gets a review note. An approved or active case moves to **Needs update**. Check the latest commit, revise and request review again. An omitted file cannot establish that a citation changed.
+
+## Optional GitHub comment
+
+Configure `PUBLIC_BASE_URL` with the browser-facing TestLookup URL. Give the integration permission to write issue comments on pull requests and confirm the installation approved the permission. Enable **Update one PR comment for this project**. Each enabled project has a separate comment even on a shared repository. The comment includes counts, fixed status text and a project-specific link. Test run summaries have a separate comment. Readers still need access to the TestLookup project.
+
+## Check the results
+
+As a project QA lead or administrator select **Review measures**. The initial period is 30 days. Choose 7, 30, 90 or 365 days.
+
+- **Acceptance** is the number accepted divided by all accept and reject decisions in that period. Pending and automatically retired drafts do not count. A warning appears below the project's target. Change **Warn below acceptance (%)** in **Settings → GitHub**. The default is 50%. A warning does not pause generation.
+- **Median time to decision** starts when the batch finishes and ends with the first decision for each case. Half of the measured decisions took that long or less. Time spent waiting for subsequent approval is separate.
+- **PRs awaiting review** counts distinct tracked requests with at least one still-pending draft generated in the period.
+- **Generation cost** uses metered attempts that finished in the period, including failures. Estimated tokens are labelled. If usage is incomplete or no model calls were recorded, the panel shows **No data**. A zero cost can be a measured result, such as a local model with no token charge.
+- Check **Rejection reasons** before adjusting scope or pausing drafting. If most rejections say “already covered”, compare linked cases and file exclusions.
+
+For review alerts, open **My notifications** and select **Pull request drafts are ready for review** for your project and preferred channel. Only subscribed human QA engineers, QA leads and administrators with review access receive the count and link. A batch with no drafts sends no alert.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| No pull request appears | Check the selected project, repository, webhook delivery and polling status. Check the worker queues and outbound policy. |
+| Skipped or no new drafts | Check whether the PR is open, marked as a draft, or excluded by bot rules. Check excluded paths, file omissions and exact duplicates. |
+| Generation failed | Check model access, verified prices and budget. After a timeout, check provider usage before using **Generate again**. |
+| The comment is missing | Check project opt-in, the public URL and GitHub write access. Delivery retries independently. An incomplete search through existing comments prevents a duplicate post. Review cases in TestLookup meanwhile. |
+| The link does not open | Sign in to the correct installation and check project membership. Older PR history expires after closure. |
+| You need to pause generation | Disable drafts in project settings and save. Existing cases remain in the library. |

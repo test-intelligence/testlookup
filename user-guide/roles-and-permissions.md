@@ -1,5 +1,11 @@
 # Roles and permissions
 
+## Pull request draft reviews
+
+Project members can inspect pull requests and evidence. Human QA engineers, QA leads and administrators can make decisions and subscribe to alerts. QA leads and administrators can sponsor drafting, change project limits and see review measures. The project role and instance role must both allow the action, with an instance administrator exempt from project membership. A draft author cannot accept or approve cases. See [Draft tests from GitHub](pull-request-drafts.md).
+
+## Role overview
+
 Who can do what in TestLookup: the ten roles, how a person's access is worked out, what each role can do today,
 the full permission reference, and how roles are given. Read it when you decide what role someone needs, or when
 someone asks why a button is missing for them.

@@ -20,6 +20,7 @@ from app.models.postgres import (
 from app.services import change_request_settings as drafts, change_snapshots, github_checks_service
 from app.services.activity.service import ActorRef, record
 from app.services.change_source import github_repository
+from app.services.pr_draft_measures import Measures, measure
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Pull requests"])
 _PATH = "/{project_id}/change-requests"
@@ -151,6 +152,24 @@ def _summary(pr: ChangeRequest, state: SnapshotState, reason: str | None, pendin
         reason=reason,
         draft_count=pending,
     )
+
+
+@router.get(_PATH + "/measures")
+async def pull_request_measures(
+    project_id: UUID,
+    days: int = Query(30, ge=1, le=365),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
+    _: User = Depends(require_project_access()),
+) -> Measures:
+    """Summarize decisions, pending PRs and metered cost for a rolling number of days."""
+    if not drafts.human_sponsor(current_user) or not await holds_role_for_project_write(
+        db, current_user, project_id, UserRole.QA_LEAD
+    ):
+        raise HTTPException(403, "Project QA lead access is required.")
+    if not await db.scalar(select(Project.is_active).where(Project.id == project_id)):
+        raise HTTPException(404, "Project not found.")
+    return await measure(db, project_id, days)
 
 
 @router.get(_PATH)

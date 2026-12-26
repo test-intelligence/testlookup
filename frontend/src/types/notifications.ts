@@ -25,6 +25,7 @@ export type NotificationEventType =
   // Expected run cadence (TRND-03): an expected run did not arrive. Opt-in: no
   // default preference subscribes to it.
   | 'run.missed'
+  | 'pr.drafts_ready'
 
 export interface NotificationPreference {
   id: string
