@@ -7,7 +7,7 @@
     "check": "node validate.mjs"
   },
   "dependencies": {
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "mermaid": "^12.4.1"
   },
   "overrides": {
