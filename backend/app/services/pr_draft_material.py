@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
+from dataclasses import replace
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -245,9 +248,36 @@ async def _tickets(
     return items, omitted
 
 
+def generation_digest(
+    context: DraftContext, policy: ChangeRequestSettings, author: User
+) -> str:
+    """Bind human-readable evidence as well as the neutralised model payload.
+
+    Recompute from current permissions before each call and before persistence.
+    A change of sponsor, integration or exclusions requires fresh collection.
+    """
+    data = [
+        str(policy.project_id),
+        str(policy.sponsor_id),
+        str(author.id),
+        policy.target_hash,
+        policy.max_cases,
+        policy.excluded_paths,
+        policy.excluded_bots,
+        context.payload,
+        [
+            [key, piece.kind, piece.source, piece.first, piece.text]
+            for key, piece in context.items.items()
+        ],
+    ]
+    return hashlib.sha256(
+        json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+
+
 async def _check_binding(
     db: AsyncSession, project_id: UUID, fetched: FetchedChange
-) -> None:
+) -> ChangeRequestSettings:
     """The author lookup has locked the integration and the settings row."""
     settings_row = await db.get(ChangeRequestSettings, project_id)
     integration = await db.scalar(
@@ -272,6 +302,7 @@ async def _check_binding(
         for item in fetched.files
     ):
         raise change_snapshots.StaleSnapshot
+    return settings_row
 
 
 async def collect_context(
@@ -320,7 +351,7 @@ async def collect_context(
         omitted.extend(gaps)
     async with sessions.begin() as db:
         current = await pr_draft_author.resolve_author(db, project_id)
-        await _check_binding(db, project_id, fetched)
+        policy = await _check_binding(db, project_id, fetched)
         row = await change_snapshots.check_context(
             db, project_id, snapshot_id, revision, fetched
         )
@@ -341,5 +372,6 @@ async def collect_context(
             related=tuple(tickets + local),
             omitted=tuple(omitted + gaps),
         )
+        context = replace(context, digest=generation_digest(context, policy, current))
         row.context_hash = context.digest
     return context

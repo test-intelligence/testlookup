@@ -218,6 +218,16 @@ async def check_context(
     return snapshot
 
 
+async def lock_generation(
+    db: AsyncSession, project_id: UUID, snapshot_id: UUID, revision: int, digest: str
+) -> ChangeSnapshot:
+    """Require the current open head and the exact input the worker collected."""
+    _, snapshot = await _locked(db, project_id, snapshot_id, revision)
+    if snapshot.state != "generating" or snapshot.context_hash != digest:
+        raise StaleSnapshot
+    return snapshot
+
+
 async def advance(
     db: AsyncSession,
     project_id: UUID,
