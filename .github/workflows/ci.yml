@@ -827,8 +827,56 @@ jobs:
           python scripts/check_reference_docs.py
           python -m pytest scripts/test_reference_docs.py -q -p no:cacheprovider
 
+      # These paths depend on PostgreSQL row locks, constraints and transaction
+      # boundaries. Count their real coverage without setting a DSN for every
+      # test or reusing the database of the protected integration job.
+      - name: Measure PR draft flows on PostgreSQL
+        env:
+          DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/pr_draft_coverage
+          COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
+          APP_SECRET_KEY: test-secret-key-for-ci
+          JWT_SECRET_KEY: test-jwt-key-for-ci
+          AI_OFFLINE_MODE: "true"
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          python - <<'PY'
+          import asyncio
+          import os
+          import asyncpg
+
+          async def create_database():
+              dsn = os.environ["DATABASE_URL"].replace("+asyncpg", "")
+              conn = await asyncpg.connect(dsn, database="postgres")
+              try:
+                  await conn.execute("CREATE DATABASE pr_draft_coverage")
+              finally:
+                  await conn.close()
+
+          asyncio.run(create_database())
+          PY
+          alembic upgrade head
+          TESTLOOKUP_POSTGRES_TEST_DSN="$DATABASE_URL" pytest -q -m integration \
+            --cov=app --cov-report= --junit-xml=pr-draft-results.xml \
+            tests/integration/test_github_deliveries_postgres.py \
+            tests/integration/test_github_poll_postgres.py \
+            tests/integration/test_gitlab_drafts_postgres.py \
+            tests/integration/test_bitbucket_drafts_postgres.py \
+            tests/integration/test_build_changes_postgres.py \
+            tests/integration/test_change_requests_api_postgres.py \
+            tests/integration/test_pr_draft_review_postgres.py \
+            tests/integration/test_pr_draft_policy_postgres.py \
+            tests/integration/test_generated_test_files_postgres.py
+          test -s "$COVERAGE_FILE"
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("pr-draft-results.xml").findall(".//testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("The PR draft PostgreSQL coverage suite must run without skips.")
+          PY
+
       - name: Run tests
         env:
+          COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/testlookup_test
           MONGO_URI: mongodb://localhost:27017
           REDIS_URL: redis://localhost:6379/0
@@ -843,15 +891,11 @@ jobs:
           APP_SECRET_KEY: test-secret-key-for-ci
           JWT_SECRET_KEY: test-jwt-key-for-ci
         run: |
-          # --cov-fail-under (re-audit M24): about 95.9% line coverage of app/
-          # on 2026-12-24 (128762 of 134196 statements): the lines this job
-          # ran on 2026-12-23 (87.96%) plus those that a full local run of the
-          # tests added since then covers. The floor sits below that to absorb
-          # platform skip differences; raise it as coverage grows, never lower
-          # it to make a PR pass.
+          # Combine both runs on this checkout before enforcing the M24 floor.
+          # The protected Postgres and rollback suite still runs independently.
           pytest tests/ -v \
             --tb=short \
-            --cov=app \
+            --cov=app --cov-append --cov-precision=4 \
             --cov-report=xml \
             --cov-report=term-missing \
             --cov-fail-under=94 \
@@ -887,7 +931,9 @@ jobs:
         if: always()
         with:
           name: backend-test-results
-          path: backend/test-results.xml
+          path: |
+            backend/test-results.xml
+            backend/pr-draft-results.xml
 
   # ─────────────────────────────────────────────────────────────
   # JOB 1a: Protected PostgreSQL/Mongo race, rollback, and publication coverage
