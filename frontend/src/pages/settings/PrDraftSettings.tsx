@@ -40,6 +40,7 @@ export default function PrDraftSettings({ projectId, host = 'github' }: { projec
 function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSettings }) {
   const [config, setConfig] = useState(initial)
   const [paths, setPaths] = useState(initial.excluded_paths.join('\n'))
+  const [agents, setAgents] = useState((initial.agent_accounts ?? []).join('\n'))
   const [bots, setBots] = useState(initial.excluded_bots.join('\n'))
   const [count, setCount] = useState(String(initial.max_cases))
   const [limit, setLimit] = useState(String(initial.acceptance_limit ?? 50))
@@ -71,12 +72,13 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
           ...(lab ? { git_provider: 'gitlab' as const } : {}),
           target, enabled: config.enabled, max_cases: Number(count),
           acceptance_limit: Number(limit),
-          excluded_paths: lines(paths), excluded_bots: lines(bots),
+          excluded_paths: lines(paths), excluded_bots: lines(bots), agent_accounts: lines(agents),
           comment_enabled: config.comment_enabled,
         })
         setConfig(saved)
         setLimit(String(saved.acceptance_limit))
         setPaths(saved.excluded_paths.join('\n'))
+        setAgents((saved.agent_accounts ?? []).join('\n'))
         setBots(saved.excluded_bots.join('\n'))
         setNotice(lab ? 'Merge request settings saved.' : 'Pull request settings saved.')
       } else if (target && action === 'rotate') {
@@ -122,6 +124,10 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <label className="text-xs">Excluded paths, one pattern per line
             <textarea className={input} rows={3} placeholder="vendor/*" value={paths} onChange={(e) => setPaths(e.target.value)} />
+          </label>
+          <label className="text-xs">Agent accounts, one login per line
+            <textarea className={input} rows={3} value={agents} onChange={e => setAgents(e.target.value)} />
+            These logins get an Agent label. Only excluded bots skip drafting.
           </label>
           <label className="text-xs">Excluded bot logins, one per line
             <textarea className={input} rows={3} value={bots} onChange={(e) => setBots(e.target.value)} />

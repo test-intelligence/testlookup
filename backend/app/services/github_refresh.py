@@ -10,9 +10,9 @@ from sqlalchemy import delete, exists, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
-from app.models.postgres import ChangeDelivery
+from app.models.postgres import ChangeDelivery, ChangeRequest
 from app.services import change_request_settings as drafts
-from app.services import change_snapshots, draft_hosts, github_change_source, gitlab_change_source
+from app.services import change_snapshots, draft_hosts, github_change_source, gitlab_change_source, pr_authorship
 from app.services.change_source import ChangeUnavailable, FetchedChange, delivery_branch
 from app.services.retention_hold_service import project_not_held
 
@@ -130,6 +130,9 @@ async def _finish(
     except change_snapshots.StaleSnapshot:
         job.finished_at, job.reason = now, "The change belongs to another Git host."
         return "failed"
+    request = await db.get(ChangeRequest, snapshot.change_request_id)
+    if request and not request.login_erased and request.authorship_reason != "manual":
+        request.authorship, request.authorship_reason = pr_authorship.classify(result, options.agent_accounts)
     excluded = (info.author_login or "").lower() in claim.bots
     if snapshot.state == "skipped" and snapshot.reason == "Excluded bot" and not excluded:
         await change_snapshots.advance(
@@ -173,6 +176,8 @@ async def _one(sessions: async_sessionmaker[AsyncSession]) -> str:
             if source.target.api_base.rstrip("/") != claim.api_base:
                 raise ChangeUnavailable("The configured Git host changed.")
             result = await source.read(claim.repository, claim.number)
+        if (result.change.author_login or "").lower() not in claim.bots and not delivery_branch(result.head_branch):
+            result = await pr_authorship.with_credit(source, result)
     except ChangeUnavailable as exc:
         result = exc
     except TimeoutError:

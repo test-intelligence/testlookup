@@ -501,6 +501,8 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
           "Test file for case {entity_label} {decision}"),
     _spec("test_library.pr_build_reported", "test_management", "test_library",
           "Build reported a change for {entity_label}"),
+    _spec("test_library.pr_authorship_changed", "test_management", "test_library",
+          "Changed authorship of {entity_label} from {previous} to {label}"),
     _spec("test_library.pr_generation_requested", "test_management", "test_library",
           "Draft generation requested for {entity_label}"),
     # W21d ACT-02: recorded by routers/test_management_cases.py add_comment on

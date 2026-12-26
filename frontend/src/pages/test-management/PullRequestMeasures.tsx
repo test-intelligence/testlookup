@@ -72,6 +72,7 @@ export default function PullRequestMeasures({ projectId }: { projectId: string }
           : <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{reasons.map(([reason, count]) =>
             <li key={reason}>{reason} · <strong>{count}</strong></li>)}</ul>}
       </div>
+      {data.authorship_counts && <p>First seen in this period · Agent {data.authorship_counts.agent ?? 0} · Person {data.authorship_counts.person ?? 0} · Unknown {data.authorship_counts.unknown ?? 0}</p>}
       <p className={muted}>Acceptance and review time use decisions in this period. Pending PRs count drafts created in the period that still need a decision. Costs include failed attempts.</p>
     </>}
   </section>

@@ -24,6 +24,7 @@ from app.services.pr_draft_decisions import REASONS
 
 class Measures(BaseModel):
     days: int
+    authorship_counts: dict[str, int]
     accepted: int
     rejected: int
     confirmed_bugs: int
@@ -126,7 +127,13 @@ async def measure(
             )
         )
     ).one()
+    counts = await db.execute(
+        select(Request.authorship, func.count())
+        .where(Request.project_id == project_id, Request.created_at.between(start, end))
+        .group_by(Request.authorship)
+    )
     return Measures(
+        authorship_counts={label: total for label, total in counts},
         confirmed_bugs=confirmed,
         dismissed_bugs=dismissed,
         days=days,

@@ -4,20 +4,20 @@ from datetime import datetime
 from typing import Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import BigInteger, and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.core.deps import (
-    get_current_active_user, get_db, holds_role_for_project_write, require_project_access, require_role,
+    api_key_grant, get_current_active_user, get_db, holds_role_for_project_write, require_project_access, require_role,
 )
 from app.models.postgres import (
     ChangeRequest, ChangeRequestSettings, ChangeSnapshot, GenerationBatch, GenerationChangeEvidence,
     ManagedTestCase, Project, TestRun, User, UserRole,
 )
-from app.services import change_request_settings as drafts, change_snapshots, draft_hosts
+from app.services import change_request_settings as drafts, change_snapshots, draft_hosts, pr_authorship, pr_draft_decisions
 from app.services.activity.service import ActorRef, record
 from app.services.pr_draft_measures import Measures, measure
 
@@ -36,6 +36,9 @@ class PullRequestRead(BaseModel):
     number: int
     title: str
     author_login: str | None
+    authorship: pr_authorship.Label
+    authorship_reason: str
+    authorship_description: str
     url: str
     state: PrState
     head_sha: str
@@ -96,6 +99,7 @@ class GenerateRequest(BaseModel):
 
 
 class PullRequestDetail(PullRequestRead):
+    can_correct: bool
     retry: GenerateRequest | None
     snapshots: list[SnapshotRead]
     runs: list[LinkedRun]
@@ -142,6 +146,9 @@ def _summary(pr: ChangeRequest, state: SnapshotState, reason: str | None, pendin
         number=pr.number,
         title=pr.title,
         author_login=None if pr.login_erased else pr.author_login,
+        authorship=cast(pr_authorship.Label, pr.authorship),
+        authorship_reason=pr.authorship_reason,
+        authorship_description=pr_authorship.REASONS[pr.authorship_reason],
         url=pr.url,
         state=cast(PrState, pr.state),
         head_sha=pr.head_sha,
@@ -176,6 +183,7 @@ async def pull_request_measures(
 async def list_pull_requests(
     project_id: UUID,
     state: PrState | None = None,
+    authorship: pr_authorship.Label | None = None,
     snapshot_state: SnapshotState | None = None,
     q: str = Query("", max_length=150),
     offset: int = Query(0, ge=0, le=1_000_000),
@@ -186,6 +194,8 @@ async def list_pull_requests(
 ) -> PullRequestPage:
     """Filter this project's tracked requests by number, title, author, repository or state."""
     stmt = _requests(project_id)
+    if authorship:
+        stmt = stmt.where(ChangeRequest.authorship == authorship)
     if state:
         stmt = stmt.where(ChangeRequest.state == state)
     if snapshot_state:
@@ -295,6 +305,20 @@ async def _retry(
     return GenerateRequest(snapshot_id=row.id, revision=row.revision)
 
 
+@router.post(_PATH + "/{change_request_id}/authorship", status_code=204)
+async def correct_authorship(
+    project_id: UUID,
+    change_request_id: UUID,
+    payload: pr_authorship.Correction,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+    _: User = Depends(require_project_access()),
+) -> Response:
+    """Correct an advisory label for this PR, including subsequent revisions."""
+    await pr_authorship.correct(db, project_id, change_request_id, payload, current_user)
+    return Response(status_code=204)
+
+
 @router.post(_PATH + "/{change_request_id}/generate", status_code=202)
 async def generate_again(
     project_id: UUID,
@@ -389,6 +413,10 @@ async def pull_request_detail(
     await _add_matches(db, project_id, history)
     return PullRequestDetail(
         **_summary(*item).model_dump(),
+        can_correct=(
+            not pr.login_erased and api_key_grant(current_user) is None
+            and await pr_draft_decisions.can_decide(db, current_user, project_id)
+        ),
         retry=await _retry(db, project_id, current_user, pr),
         snapshots=history,
         more_snapshots=len(snapshots) > limit,

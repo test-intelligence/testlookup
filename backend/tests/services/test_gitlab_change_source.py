@@ -97,6 +97,8 @@ def host(monkeypatch):
             return httpx.Response(
                 200, json=w.updates, headers={"Link": "https://wrong.invalid"}
             )
+        if path == PROJECT + "/repository/commits/" + HEAD:
+            return httpx.Response(200, json={"id": HEAD, "message": "Change\n\nAssisted-by: Claude Code"})
         if path == MR:
             return httpx.Response(
                 200, json=w.versions.pop(0) if w.versions else w.details
@@ -119,6 +121,12 @@ def host(monkeypatch):
         hosts.GitLabTarget(BASE, REPO, "dummy-pat"), ("private/*",), ("robot",)
     )
     return w
+
+
+async def test_exact_commit_read_for_attribution(host):
+    assert await host.reader.agent_credit(REPO, "../main") is None
+    assert await host.reader.agent_credit(REPO, HEAD) is True
+    assert host.calls == [PROJECT + "/repository/commits/" + HEAD]
 
 
 async def test_initial_poll_and_subsequent_all_states(host):

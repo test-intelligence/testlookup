@@ -1,7 +1,12 @@
 import { getData, postData } from './http'
 import type { ManagedTestCaseUpdateBody } from '@/types/test-management'
 
+export type Authorship = 'agent' | 'person' | 'unknown'
+
 export interface PullRequest {
+  authorship?: Authorship
+  authorship_reason?: string
+  authorship_description?: string
   id: string
   provider: string
   repository: string
@@ -25,6 +30,7 @@ export interface PullRequestCaseLink {
 }
 
 export interface PullRequestDetail extends PullRequest {
+  can_correct?: boolean
   retry: { snapshot_id: string; revision: number } | null
   snapshots: {
     id: string
@@ -126,6 +132,7 @@ export const pageSize = 20
 
 export interface DraftMeasures {
   days: number
+  authorship_counts?: Partial<Record<Authorship, number>>
   accepted: number
   rejected: number
   acceptance_percent: number | null
@@ -165,10 +172,13 @@ export const pullRequests = {
     }),
   generate: (projectId: string, id: string, retry: NonNullable<PullRequestDetail['retry']>) =>
     postData<{ attempt: number }>(`${path(projectId)}/${id}/generate`, retry),
-  list: (projectId: string, q: string, state: string, snapshotState: string, page: number) =>
+  correct: (projectId: string, id: string, payload: {
+    head: string; previous: Authorship; previous_reason: string; label: Authorship
+  }) => postData<void>(`${path(projectId)}/${id}/authorship`, payload, { suppressToast: true }),
+  list: (projectId: string, q: string, state: string, snapshotState: string, page: number, authorship = '') =>
     getData<{ items: PullRequest[]; total: number; git_provider?: string }>(path(projectId), {
       params: {
-        q: q || undefined, state: state || undefined, snapshot_state: snapshotState || undefined,
+        authorship: authorship || undefined, q: q || undefined, state: state || undefined, snapshot_state: snapshotState || undefined,
         offset: (page - 1) * pageSize, limit: pageSize,
       },
     }),

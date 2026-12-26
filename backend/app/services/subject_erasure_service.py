@@ -629,7 +629,8 @@ async def _rewrite_values(db: AsyncSession, person: Identity, pseudonym: str) ->
     by_key = {location.key: location for location in INVENTORY}
     counts: dict[str, int] = {}
     counts["change_requests.author_login"] = await _update_where(
-        db, by_key["change_requests.author_login"], person, author_login=None, login_erased=True)
+        db, by_key["change_requests.author_login"], person, author_login=None, login_erased=True,
+        authorship="unknown", authorship_reason="insufficient")
     counts["generated_test_files.content"] = await _update_where(
         db, by_key["generated_test_files.content"], person,
         content=None, path=None, state="erased", checks={}, digest=None, checked_digest=None, test_fingerprint=None)

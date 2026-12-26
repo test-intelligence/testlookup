@@ -28,6 +28,16 @@ For isolated installations, [report a snapshot from the build](build-reported-ch
 4. For faster delivery, create a webhook secret and configure merge request events at the displayed HTTPS URL. Use a signing token with the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Keep both clocks within five minutes. On older installations that support only `X-Gitlab-Token`, explicitly select the plain token option and generate a separate secret. A failed signature cannot fall back to the plain token. Verify an actual delivery on your GitLab version. The test button checks local configuration only.
 5. In **Test Management → More → Pull requests**, find the merge request by its `!` number and check the cited commit. For a single updating note, set `PUBLIC_BASE_URL`, permit the credential to read its own identity and write notes, and select **Update one merge request note for this project**. An incomplete listing or a matching note owned by another account stops the write. Drafting continues.
 
+## Check authorship
+
+Use the **Authorship** filter on the Pull requests tab. Expand a row for the reason. A label is a hint. It cannot prove who wrote the code and never changes permissions or approval requirements.
+
+- **Agent** indicates an exact login in **Agent accounts**, a bot account, a recognized credit in the head commit’s final Git trailers, or an agent branch prefix such as `codex/`. List one login per line in draft settings. **Excluded bot logins** separately controls which authors skip drafting.
+- **Person** indicates a user account with a readable head commit and no recognized agent signals.
+- **Unknown** indicates insufficient information, including a build report without host verification. Older requests start here until refreshed.
+
+A signed-in project QA engineer or lead can choose **Correct authorship** and **Save label**. The correction appears in project activity and stays with the request across new commits. Refresh if the head or label has changed. **Review measures** groups requests first seen in the selected period by their current label.
+
 ## Decide on drafts
 
 Check the commit and compare the expected result with the evidence beside the case. Switch between citations to check the exact lines before and after the change. A case labelled **Describes current behaviour** relies on implementation evidence. Check it against the intended requirement before accepting. Review omitted files and similar cases before deciding.

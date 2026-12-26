@@ -229,6 +229,7 @@
  "POST /api/v1/projects/{project_id}/attribution-rules": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/projects/{project_id}/change-request-settings/test": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/projects/{project_id}/change-request-settings/webhook-secret": ["QA_LEAD", "ADMIN"],
+ "POST /api/v1/projects/{project_id}/change-requests/{change_request_id}/authorship": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/projects/{project_id}/change-requests/{change_request_id}/generate": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/projects/{project_id}/classification-hints": ["QA_LEAD", "ADMIN"],
  "POST /api/v1/projects/{project_id}/default-qa-lead/reset-password": ["ADMIN"],

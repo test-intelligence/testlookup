@@ -60,12 +60,13 @@ describe('Pull request draft settings', () => {
     expect((button('Save draft settings') as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(count, { target: { value: '3' } })
     fireEvent.change(screen.getByLabelText(/Excluded paths/), { target: { value: ' vendor/*\n\napi/temp/* ' } })
+    fireEvent.change(screen.getByLabelText(/Agent accounts/), { target: { value: 'writer' } })
     fireEvent.change(screen.getByLabelText(/Excluded bot/), { target: { value: 'runner[bot]' } })
     fireEvent.click(button('Save draft settings'))
     await screen.findByText('Pull request settings saved.')
     expect(service.update).toHaveBeenCalledWith('p1', {
       target: 'current-target', enabled: true, max_cases: 3, acceptance_limit: 50, excluded_paths: ['vendor/*', 'api/temp/*'],
-      excluded_bots: ['runner[bot]'], comment_enabled: false,
+      agent_accounts: ['writer'], excluded_bots: ['runner[bot]'], comment_enabled: false,
     })
   })
 

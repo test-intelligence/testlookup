@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import PullRequestsTab from './PullRequestsTab'
 
+const correct = vi.hoisted(() => vi.fn())
 const list = vi.hoisted(() => vi.fn())
 const detail = vi.hoisted(() => vi.fn())
 const generate = vi.hoisted(() => vi.fn())
@@ -14,7 +15,7 @@ const store = vi.hoisted(() => ({ projects: [{ id: 'second' }], setActiveProject
 vi.mock('@/store/projectStore', () => ({
   useProjectStore: (selector: (state: typeof store) => unknown) => selector(store),
 }))
-vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail, generate, measures } }))
+vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail, generate, measures, correct } }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => access }))
 
 const pr = {
@@ -76,7 +77,7 @@ describe('Pull requests', () => {
     expect(store.setActiveProject).toHaveBeenCalledWith({ id: 'second' })
     expect(list).not.toHaveBeenCalled()
     switchTo('second')
-    await waitFor(() => expect(list).toHaveBeenCalledWith('second', '4', '', '', 1))
+    await waitFor(() => expect(list).toHaveBeenCalledWith('second', '4', '', '', 1, ''))
     expect(screen.getByRole('searchbox')).toHaveValue('4')
   })
 
@@ -203,21 +204,41 @@ describe('Pull requests', () => {
     expect(generate).toHaveBeenCalledTimes(1)
   })
 
+  it('filters by hint and corrects only the head and label that were reviewed', async () => {
+    const item = { ...full, can_correct: true, authorship: 'agent', authorship_reason: 'branch', authorship_description: 'Agent branch' }
+    detail.mockResolvedValue(item)
+    mount()
+    fireEvent.change(screen.getByLabelText('Authorship'), { target: { value: 'agent' } })
+    fireEvent.click(await screen.findByRole('button', { name: /#4 Totals/ }))
+    expect(list).toHaveBeenLastCalledWith('first', '', '', '', 1, 'agent')
+    expect(await screen.findByText(/Agent branch/)).toBeVisible()
+    correct.mockRejectedValueOnce(new Error('stale'))
+    fireEvent.change(screen.getByLabelText('Correct authorship'), { target: { value: 'person' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refresh')
+    expect(correct).toHaveBeenCalledWith('first', 'one', {
+      head: pr.head_sha, previous: 'agent', previous_reason: 'branch', label: 'person',
+    })
+    detail.mockResolvedValue({ ...item, authorship: 'person', authorship_reason: 'manual', authorship_description: 'Reviewer correction' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
+    expect(await screen.findByText(/Reviewer correction/)).toBeVisible()
+  })
+
   it('pages the list, returns to page one on filter changes and clears all filters', async () => {
     list.mockResolvedValue({ ...page, total: 42 })
     mount()
     fireEvent.click(await screen.findByRole('button', { name: 'Next page' }))
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith('first', '', '', '', 2))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('first', '', '', '', 2, ''))
     fireEvent.change(screen.getByLabelText('PR state'), { target: { value: 'open' } })
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith('first', '', 'open', '', 1))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('first', '', 'open', '', 1, ''))
     fireEvent.change(screen.getByLabelText('Drafting status'), { target: { value: 'failed' } })
     fireEvent.change(screen.getByLabelText('Find a pull request'), { target: { value: ' #8 ' } })
     list.mockResolvedValue({ items: [], total: 0 })
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByText(/No pull requests match/)).toBeVisible()
-    expect(list).toHaveBeenLastCalledWith('first', '#8', 'open', 'failed', 1)
+    expect(list).toHaveBeenLastCalledWith('first', '#8', 'open', 'failed', 1, '')
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith('first', '', '', '', 1))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('first', '', '', '', 1, ''))
   })
 
   it('does not retain detail or filters when changing projects', async () => {
@@ -229,7 +250,7 @@ describe('Pull requests', () => {
     expect(screen.queryByText(/Totals/)).toBeNull()
     expect(screen.queryByText('Test runs')).toBeNull()
     expect(await screen.findByText('No pull requests yet')).toBeVisible()
-    expect(list).toHaveBeenLastCalledWith('second', '', '', '', 1)
+    expect(list).toHaveBeenLastCalledWith('second', '', '', '', 1, '')
   })
 
   it('separates loading failures from empty results and lets the user retry', async () => {

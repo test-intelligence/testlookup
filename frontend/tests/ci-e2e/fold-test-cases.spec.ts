@@ -209,10 +209,12 @@ test('Approvals: ?tab=reviews is an alias, and the tab is named Approvals', asyn
 test('Pull requests opens current project history and matching test runs inside the page', async ({ page }) => {
   const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
   const generate = `${path}/pr-7/generate`
+  const edits: unknown[] = []
   const retry = { snapshot_id: 's1', revision: 5 }
   const attempts: unknown[] = []
   const item = {
     id: 'pr-7', provider: 'github', number: 7, repository: 'acme/demo', title: 'Receipt totals',
+    authorship: 'agent', authorship_reason: 'branch', authorship_description: 'Recognized agent branch prefix',
     author_login: 'octo', url: 'https://github.com/acme/demo/pull/7',
     state: 'open', base_branch: 'main', head_sha: 'a'.repeat(40),
     snapshot_state: 'failed', reason: 'GitHub rate limit reached.', draft_count: 0,
@@ -221,6 +223,13 @@ test('Pull requests opens current project history and matching test runs inside 
   const { api, errors } = await openRollout(page, '/test-management', {
     handlers: [
       [path, () => ({ items: [item], total: 1 })],
+      [`${path}/pr-7/authorship`, ({ route }) => {
+        edits.push(route.request().postDataJSON())
+        item.authorship = 'person'
+        item.authorship_reason = 'manual'
+        item.authorship_description = 'Corrected by a project reviewer'
+        return {}
+      }, 'POST'],
       [generate, ({ route }) => {
         attempts.push(route.request().postDataJSON())
         item.snapshot_state = 'received'
@@ -229,7 +238,7 @@ test('Pull requests opens current project history and matching test runs inside 
       }, 'POST'],
       [`${path}/pr-7`, () => ({
         ...item,
-        retry: attempts.length ? null : retry,
+        can_correct: true, retry: attempts.length ? null : retry,
         snapshots: [
           { id: 's1', head_sha: item.head_sha, state: item.snapshot_state, attempt: attempts.length + 1, created_at: item.created_at },
           { id: 's0', head_sha: 'b'.repeat(40), state: 'superseded', attempt: 1, created_at: item.created_at,
@@ -247,10 +256,19 @@ test('Pull requests opens current project history and matching test runs inside 
   const table = page.getByRole('table', { name: 'Project pull requests' })
   await expect(table).toContainText('GitHub rate limit reached.')
   await expect(table).toContainText('octo')
+  const filtered = page.waitForRequest(req => new URL(req.url()).pathname === path && new URL(req.url()).searchParams.get('authorship') === 'agent')
+  await page.getByRole('combobox', { name: 'Authorship', exact: true }).selectOption('agent')
+  await filtered
+  await page.getByRole('combobox', { name: 'Authorship', exact: true }).selectOption('')
   const open = table.getByRole('button', { name: '#7 Receipt totals' })
   await open.click()
   await expect(table.getByRole('link', { name: 'Build 44' })).toHaveAttribute('href', '/runs/demo-run')
   await expect(table.getByText('1 duplicate left out')).toBeVisible()
+  await expect(table).toContainText('Recognized agent branch prefix')
+  await table.getByLabel('Correct authorship').selectOption('person')
+  await table.getByRole('button', { name: 'Save label' }).click()
+  await expect(table).toContainText('Corrected by a project reviewer')
+  expect(edits).toEqual([{ head: item.head_sha, previous: 'agent', previous_reason: 'branch', label: 'person' }])
   await expect(table.getByRole('link', { name: 'Check discounted totals' })).toHaveAttribute('href', '/test-management?case=a990f749-b0dc-445d-baaa-9cb2941c2621')
   await table.getByRole('button', { name: 'Generate again' }).click()
   await expect(table.getByText('Attempt 2 queued.')).toBeVisible()

@@ -465,6 +465,7 @@ class ChangeRequestSettings(Base):
     acceptance_limit: Mapped[int] = mapped_column(Integer, server_default="50")
     comment_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     excluded_paths: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))
+    agent_accounts: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'"))
     excluded_bots: Mapped[list[str]] = mapped_column(
         JSONB, server_default=text("""'["dependabot[bot]", "renovate[bot]"]'"""),
     )
@@ -512,6 +513,7 @@ class ChangeRequest(Base):
     __table_args__ = (
         UniqueConstraint("project_id", "provider", "repository", "number", name="uq_change_request_identity"),
         CheckConstraint("number > 0", name="ck_change_request_number"),
+        CheckConstraint("authorship IN ('agent','person','unknown')", name="ck_change_authorship"),
         CheckConstraint("state IN ('open', 'draft', 'closed', 'merged')", name="ck_change_request_state"),
         Index("ix_change_requests_closed", "closed_at", "id"),
     )
@@ -524,6 +526,8 @@ class ChangeRequest(Base):
     title: Mapped[str] = mapped_column(String(512))
     author_login: Mapped[Optional[str]] = mapped_column(String(255))
     login_erased: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    authorship: Mapped[str] = mapped_column(String(12), server_default="unknown")
+    authorship_reason: Mapped[str] = mapped_column(String(20), server_default="insufficient")
     url: Mapped[str] = mapped_column(String(2048))
     state: Mapped[str] = mapped_column(String(16))
     base_branch: Mapped[str] = mapped_column(String(255))

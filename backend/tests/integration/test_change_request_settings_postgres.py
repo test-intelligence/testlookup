@@ -59,6 +59,7 @@ async def test_saved_controls_preserve_sponsor_and_audit_only_changed_fields(wor
         "comment_enabled": False,
         "max_cases": 4,
         "excluded_bots": ["Updater[bot]"],
+        "agent_accounts": ["Writer"],
         "excluded_paths": ["internal/private/**"],
     }
     assert (await client.put(path, json=update | {"max_cases": 9})).status_code == 422
@@ -67,6 +68,7 @@ async def test_saved_controls_preserve_sponsor_and_audit_only_changed_fields(wor
     ).status_code == 422
     result = await client.put(path, json=update)
     assert result.status_code == 200 and result.json()["enabled"]
+    assert result.json()["agent_accounts"] == ["writer"]
     assert result.json()["excluded_bots"] == ["updater[bot]"]
     world.actor = world.admin
     update["max_cases"] = 5

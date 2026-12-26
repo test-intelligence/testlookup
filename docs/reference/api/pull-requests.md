@@ -10,14 +10,14 @@ List Pull Requests
 
 Filter this project's tracked requests by number, title, author, repository or state.
 
-Source: [backend/app/routers/change_requests.py:175](../../../backend/app/routers/change_requests.py#L175).
+Source: [backend/app/routers/change_requests.py:182](../../../backend/app/routers/change_requests.py#L182).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: UUID, state: PrState | None=None, snapshot_state: SnapshotState | None=None, q: str=Query('', max_length=150), offset: int=Query(0, ge=0, le=1000000), limit: int=Query(25, ge=1, le=100), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _: User=Depends(require_project_access())
+project_id: UUID, state: PrState | None=None, authorship: pr_authorship.Label | None=None, snapshot_state: SnapshotState | None=None, q: str=Query('', max_length=150), offset: int=Query(0, ge=0, le=1000000), limit: int=Query(25, ge=1, le=100), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _: User=Depends(require_project_access())
 ```
 
 Direct handler error branches (dependency/service errors can add others):
@@ -64,6 +64,27 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
           }
         ],
         "title": "State"
+      }
+    },
+    {
+      "in": "query",
+      "name": "authorship",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Authorship"
       }
     },
     {
@@ -181,7 +202,7 @@ Pull Request Measures
 
 Summarize decisions, pending PRs and metered cost for a rolling number of days.
 
-Source: [backend/app/routers/change_requests.py:157](../../../backend/app/routers/change_requests.py#L157).
+Source: [backend/app/routers/change_requests.py:164](../../../backend/app/routers/change_requests.py#L164).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -498,7 +519,7 @@ Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:336](../../../backend/app/routers/change_requests.py#L336).
+Source: [backend/app/routers/change_requests.py:360](../../../backend/app/routers/change_requests.py#L360).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -625,13 +646,107 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/projects/{project_id}/change-requests/{change_request_id}/authorship`
+
+Correct Authorship
+
+Correct an advisory label for this PR, including subsequent revisions.
+
+Source: [backend/app/routers/change_requests.py:308](../../../backend/app/routers/change_requests.py#L308).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, change_request_id: UUID, payload: pr_authorship.Correction, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), _: User=Depends(require_project_access())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "correct_authorship_api_v1_projects__project_id__change_requests__change_request_id__authorship_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "change_request_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Change Request Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/Correction"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "204": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/projects/{project_id}/change-requests/{change_request_id}/generate`
 
 Generate Again
 
 Queue exactly the attempt reviewed by this project member.
 
-Source: [backend/app/routers/change_requests.py:298](../../../backend/app/routers/change_requests.py#L298).
+Source: [backend/app/routers/change_requests.py:322](../../../backend/app/routers/change_requests.py#L322).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

@@ -223,6 +223,8 @@ async def test_project_hook_to_github_http_and_committed_snapshot(live, monkeypa
                     }
                 ],
             )
+        if request.url.path.endswith("/git/commits/" + "c" * 40):
+            return httpx.Response(200, json={"sha": "c" * 40, "message": "Private details\n\nCo-authored-by: Codex"})
         if "/git/blobs/" in request.url.path:
             return httpx.Response(200, content=b"private file contents")
         assert request.url.path.endswith("/pulls/17")
@@ -249,11 +251,55 @@ async def test_project_hook_to_github_http_and_committed_snapshot(live, monkeypa
         lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
     )
     assert await refresh._one(w.sessions) == "processed"
-    assert len(calls) == 4 and calls[0] == calls[-1]
+    assert len(calls) == 5 and calls[0] == calls[-2]
+    (pr,) = await rows(w, ChangeRequest)
+    assert (pr.authorship, pr.authorship_reason) == ("agent", "trailer")
+    assert "Private details" not in str(vars(pr))
     (snapshot,) = await snapshots(w)
     assert snapshot.head_sha == "c" * 40 and snapshot.state == "ready"
     assert snapshot.files[0]["path"] == "source.py"
     assert "private file contents" not in str(vars(snapshot))
+
+
+
+async def test_authorship_filter_correction_and_new_head(live, monkeypatch):
+    from app.models.postgres import ProjectActivityEvent
+    from app.routers import change_requests
+
+    w = live
+    w.app.include_router(change_requests.router)
+    w.actor = w.lead
+    base = f"/api/v1/projects/{w.pid}/change-requests"
+    read = AsyncMock(return_value=authoritative().model_copy(update={"head_branch": "codex/cleanup"}))
+    reader(monkeypatch, read)
+    await send(w)
+    assert (await refresh.sweep(w.sessions))["processed"] == 1
+
+    (item,) = (await w.client.get(base + "?authorship=agent")).json()["items"]
+    assert item["authorship_reason"] == "branch" and "prefix" in item["authorship_description"]
+    assert (await w.client.get(base + "?authorship=person")).json()["total"] == 0
+    assert (await w.client.get(base + "?authorship=author")).status_code == 422
+    url = base + "/" + item["id"]
+    assert (await w.client.get(url)).json()["can_correct"]
+    form = dict(head=item["head_sha"], previous="agent", previous_reason="branch", label="person")
+    w.actor = w.limited
+    assert not (await w.client.get(url)).json()["can_correct"]
+    assert (await w.client.post(url + "/authorship", json=form)).status_code == 403
+    w.actor = w.lead
+    with monkeypatch.context() as patch:
+        patch.setattr(change_requests.pr_authorship, "api_key_grant", lambda user: object())
+        assert (await w.client.post(url + "/authorship", json=form)).status_code == 403
+    assert (await w.client.post(url + "/authorship", json=form | {"head": "b" * 40})).status_code == 409
+    assert (await w.client.post(url + "/authorship", json=form)).status_code == 204
+    assert (await w.client.post(url + "/authorship", json=form)).status_code == 409
+    read.return_value = authoritative("b")
+    assert (await send(w, data=EVENT | {"action": "synchronize"})).status_code == 202
+    assert (await refresh.sweep(w.sessions))["processed"] == 1
+    latest = (await w.client.get(url)).json()
+    assert latest["head_sha"] == "b" * 40 and latest["authorship_reason"] == "manual"
+    assert (await w.client.get(base + "/measures")).json()["authorship_counts"] == {"person": 1}
+    events = await rows(w, ProjectActivityEvent)
+    assert sum(e.event_type == "test_library.pr_authorship_changed" for e in events) == 1
 
 
 async def test_expired_claim_loses_to_replacement_and_second_event_cannot_overtake(live):

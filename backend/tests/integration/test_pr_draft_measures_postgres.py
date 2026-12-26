@@ -56,6 +56,7 @@ async def test_only_effective_project_leads_can_read_empty_window(reports):
     data = await get(w)
     assert data == dict(
         days=30,
+        authorship_counts={"unknown": 1},
         accepted=0,
         confirmed_bugs=0,
         dismissed_bugs=0,

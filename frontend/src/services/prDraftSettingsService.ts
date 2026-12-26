@@ -10,6 +10,7 @@ export interface DraftSettingsUpdate {
   max_cases: number
   acceptance_limit: number
   excluded_paths: string[]
+  agent_accounts?: string[]
   excluded_bots: string[]
 }
 

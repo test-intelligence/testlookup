@@ -12994,6 +12994,52 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Correction
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "head": {
+      "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+      "title": "Head",
+      "type": "string"
+    },
+    "label": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Label",
+      "type": "string"
+    },
+    "previous": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Previous",
+      "type": "string"
+    },
+    "previous_reason": {
+      "maxLength": 20,
+      "title": "Previous Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "head",
+    "previous",
+    "previous_reason",
+    "label"
+  ],
+  "title": "Correction",
+  "type": "object"
+}
+```
+
 ## CreateShareLinkRequest
 
 ```json
@@ -16864,6 +16910,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Active Elsewhere",
       "type": "boolean"
     },
+    "agent_accounts": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Agent Accounts",
+      "type": "array"
+    },
     "auth_kind": {
       "anyOf": [
         {
@@ -17028,6 +17084,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "minimum": 0.0,
       "title": "Acceptance Limit",
       "type": "integer"
+    },
+    "agent_accounts": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Agent Accounts",
+      "type": "array"
     },
     "comment_enabled": {
       "default": false,
@@ -31577,6 +31643,13 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Accepted",
       "type": "integer"
     },
+    "authorship_counts": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Authorship Counts",
+      "type": "object"
+    },
     "below_limit": {
       "title": "Below Limit",
       "type": "boolean"
@@ -31656,6 +31729,7 @@ These are the full generated JSON Schema definitions, including required fields,
   },
   "required": [
     "days",
+    "authorship_counts",
     "accepted",
     "rejected",
     "confirmed_bugs",
@@ -38945,9 +39019,30 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Author Login"
     },
+    "authorship": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Authorship",
+      "type": "string"
+    },
+    "authorship_description": {
+      "title": "Authorship Description",
+      "type": "string"
+    },
+    "authorship_reason": {
+      "title": "Authorship Reason",
+      "type": "string"
+    },
     "base_branch": {
       "title": "Base Branch",
       "type": "string"
+    },
+    "can_correct": {
+      "title": "Can Correct",
+      "type": "boolean"
     },
     "closed_at": {
       "anyOf": [
@@ -39075,6 +39170,9 @@ These are the full generated JSON Schema definitions, including required fields,
     "number",
     "title",
     "author_login",
+    "authorship",
+    "authorship_reason",
+    "authorship_description",
     "url",
     "state",
     "head_sha",
@@ -39084,6 +39182,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "snapshot_state",
     "reason",
     "draft_count",
+    "can_correct",
     "retry",
     "snapshots",
     "runs",
@@ -39325,6 +39424,23 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Author Login"
     },
+    "authorship": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Authorship",
+      "type": "string"
+    },
+    "authorship_description": {
+      "title": "Authorship Description",
+      "type": "string"
+    },
+    "authorship_reason": {
+      "title": "Authorship Reason",
+      "type": "string"
+    },
     "base_branch": {
       "title": "Base Branch",
       "type": "string"
@@ -39423,6 +39539,9 @@ These are the full generated JSON Schema definitions, including required fields,
     "number",
     "title",
     "author_login",
+    "authorship",
+    "authorship_reason",
+    "authorship_description",
     "url",
     "state",
     "head_sha",

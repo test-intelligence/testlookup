@@ -142,6 +142,7 @@ async def _details(
     else:
         raise ChangeUnavailable(_INVALID)
     source = data.get("source_project_id")
+    bot = (data.get("author") or {}).get("bot")
     change = Change(
         provider="gitlab",
         repository=project,
@@ -152,6 +153,7 @@ async def _details(
         merge_sha=data.get("merge_commit_sha") if state == "merged" else None,
         title=redact_text(data["title"])[:512],
         author_login=(data.get("author") or {}).get("username"),
+        account_type="bot" if bot is True else "user" if bot is False else "unknown",
         url=f"{base}/{path}{suffix}",
         state=state,
         closed_at=closed_at,
@@ -330,6 +332,20 @@ class GitLabChangeSource:
             OverflowError,
         ):
             raise ChangeUnavailable(_INVALID) from None
+
+    async def agent_credit(self, repository: str, head: str) -> bool | None:
+        """Inspect only the specified head. Discard commit text immediately."""
+        from app.services.pr_authorship import trailer
+
+        if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", head):
+            return None
+        root = await self._root(repository)
+        async with create_integration_http_client(
+            scope=IntegrationScope.GITLAB, timeout=5.0, **change_hosts.read_options()
+        ) as client:
+            client.headers["PRIVATE-TOKEN"] = self.target.pat
+            raw = await _Download(client, 131072).json(f"{root}/repository/commits/{head}")
+        return trailer(raw, head, "id")
 
     async def read(self, repository: str, number: int) -> FetchedChange:
         if (

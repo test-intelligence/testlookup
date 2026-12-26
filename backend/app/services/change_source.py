@@ -78,6 +78,7 @@ class Change(BaseModel):
     base_branch: str = Field(min_length=1, max_length=255)
     title: str = Field(max_length=512)
     author_login: str | None = Field(default=None, max_length=255)
+    account_type: Literal["bot", "user", "unknown"] = Field(default="unknown", exclude=True)
     url: str = Field(max_length=2048)
     is_fork: bool
     state: ChangeState
@@ -149,6 +150,7 @@ class FetchedChange(BaseModel):
     change: Change
     description: str = Field(default="", exclude=True, repr=False)
     head_branch: str = Field(default="", max_length=1024, exclude=True, repr=False)
+    agent_trailer: bool | None = Field(default=None, exclude=True)
     files: tuple[ChangedFile, ...] = Field(default=(), max_length=LIST_LIMIT)
     unlisted_files: int = Field(default=0, ge=0)
 

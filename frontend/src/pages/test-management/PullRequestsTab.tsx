@@ -3,12 +3,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import PullRequestReview from './PullRequestReview'
 import PullRequestMeasures from './PullRequestMeasures'
 import { reviewUrl } from './prReviewUrl'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 import Pagination from '@/components/ui/Pagination'
 import { Table, Th, Td, Tr } from '@/components/ui/Table'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useProjectStore } from '@/store/projectStore'
-import { pageSize, pullRequests, type PullRequest, type PullRequestCaseLink } from '@/services/pullRequests'
+import { pageSize, pullRequests, type Authorship, type PullRequestDetail, type PullRequest, type PullRequestCaseLink } from '@/services/pullRequests'
 import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
 
 function CaseLink({ item }: { item: PullRequestCaseLink }) {
@@ -47,7 +47,45 @@ function Pager({ name, offset, more, move }: {
   )
 }
 
+const authorLabels = { agent: 'Agent', person: 'Person', unknown: 'Unknown' }
+
+function AuthorshipEditor({ projectId, pr, refresh }: {
+  projectId: string; pr: PullRequestDetail; refresh: () => void
+}) {
+  const [label, setLabel] = useState(pr.authorship ?? 'unknown')
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function save() {
+    if (saving || !pr.can_correct || !pr.authorship || !pr.authorship_reason) return
+    setSaving(true)
+    setFailed(false)
+    try {
+      await pullRequests.correct(projectId, pr.id, {
+        head: pr.head_sha, previous: pr.authorship, previous_reason: pr.authorship_reason, label,
+      })
+      refresh()
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <div className="flex flex-wrap items-center gap-2">
+    <p><strong>{authorLabels[pr.authorship ?? 'unknown']}</strong> · {pr.authorship_description ?? 'Insufficient author information'}. Authorship is a hint.</p>
+    {pr.can_correct && <>
+      <select className="input w-auto" aria-label="Correct authorship" value={label}
+        disabled={saving} onChange={e => setLabel(e.target.value as Authorship)}>
+        {Object.entries(authorLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+      </select>
+      <button type="button" className="btn-secondary btn-sm" disabled={saving || label === pr.authorship}
+        onClick={() => void save()}>{saving ? 'Saving…' : 'Save label'}</button>
+    </>}
+    {failed && <p role="alert">Could not save this label. Refresh and check the current pull request.</p>}
+  </div>
+}
+
 function Detail({ projectId, item, refresh }: { projectId: string; item: PullRequest; refresh: () => void }) {
+  const { mutate: revalidate } = useSWRConfig()
   const [snapshotOffset, setSnapshotOffset] = useState(0)
   const [runOffset, setRunOffset] = useState(0)
   const [sending, setSending] = useState(false)
@@ -81,6 +119,12 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
   return (
     <section aria-label={`Details for ${lab ? 'merge request !' : 'pull request #'}${data.number}`} className="space-y-3 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-3">
+        <AuthorshipEditor key={[data.id, data.head_sha, data.authorship, data.authorship_reason].join('/')}
+          pr={data} projectId={projectId} refresh={() => {
+            refresh()
+            void revalidate(key => Array.isArray(key) && key[1] === projectId &&
+              (key[0] === 'pr-measures' || (key[0] === 'project-pr-detail' && key[2] === item.id)))
+          }} />
         {reported ? <span>Reported by the build. The Git host has not verified this change.</span> :
         <a className="text-[var(--color-primary)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
           Open {lab ? '!' : '#'}{data.number} on {lab ? 'GitLab' : 'GitHub'}
@@ -186,12 +230,13 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
   const [search, setSearch] = useState(initialQuery)
   const [query, setQuery] = useState(initialQuery)
   const [state, setState] = useState('')
+  const [authorship, setAuthorship] = useState('')
   const [status, setStatus] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const { data, error, mutate, isValidating } = useSWR(
-    ['project-pull-requests', projectId, query, state, status, page],
-    () => pullRequests.list(projectId, query, state, status, page),
+    ['project-pull-requests', projectId, query, state, status, page, authorship],
+    () => pullRequests.list(projectId, query, state, status, page, authorship),
     { keepPreviousData: false },
   )
 
@@ -208,6 +253,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
     setQuery('')
     setState('')
     setStatus('')
+    setAuthorship('')
   }
   return (
     <section aria-label={lab ? 'Merge requests' : 'Pull requests'} className="space-y-3 text-sm">
@@ -230,6 +276,12 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
             <option value="closed">Closed</option>
           </select>
         </label>
+        <label className="text-xs">Authorship
+          <select className="input mt-1 block" value={authorship} onChange={e => { goTo(1); setAuthorship(e.target.value) }}>
+            <option value="">All authors</option>
+            {Object.entries(authorLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
         <label className="text-xs">Drafting status
           <select className="input mt-1 block" value={status} onChange={(e) => { goTo(1); setStatus(e.target.value) }}>
             <option value="">All statuses</option>
@@ -238,7 +290,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
             ))}
           </select>
         </label>
-        {(search || query || state || status) && <button type="button" className="btn-ghost" onClick={clearFilters}>Clear filters</button>}
+        {(search || query || state || status || authorship) && <button type="button" className="btn-ghost" onClick={clearFilters}>Clear filters</button>}
         {canViewSettings && <button type="button" className="btn-ghost" aria-expanded={showMeasures}
           onClick={() => setShowMeasures(open => !open)}>Review measures</button>}
         <button type="button" className="btn-ghost" disabled={isValidating}
@@ -253,7 +305,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
         <div className="card space-y-2 p-4">
           {page > 1 ? (
             <button type="button" className="btn-ghost" onClick={() => goTo(1)}>Return to the first page</button>
-          ) : query || state || status ? (
+          ) : query || state || status || authorship ? (
             <p>No {name}s match these filters.</p>
           ) : (
             <>
@@ -283,7 +335,9 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
                         <p className="text-xs text-[var(--color-text-muted)]">{pr.repository}</p>
                         {pr.provider === 'ci' && <span className="text-xs">Build report · Unverified</span>}
                       </Td>
-                      <Td className="max-w-40 whitespace-normal [overflow-wrap:anywhere]">{pr.author_login ?? '—'}</Td>
+                      <Td className="max-w-40 whitespace-normal [overflow-wrap:anywhere]">{pr.author_login ?? '—'}
+                        <span className="block text-xs text-[var(--color-text-muted)]" title={pr.authorship_description}>{authorLabels[pr.authorship ?? 'unknown']}</span>
+                      </Td>
                       <Td className="capitalize">{pr.state}</Td>
                       <Td className="max-w-56 whitespace-normal"><Status lab={pr.provider === 'gitlab'} state={pr.snapshot_state} reason={pr.reason} /></Td>
                       <Td numeric>{pr.draft_count}</Td>

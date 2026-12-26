@@ -143,12 +143,14 @@ async def _details(download: _Download, url: str, repo: str, number: int, link: 
         state = "merged" if raw["merged"] else "closed"
     elif raw.get("draft"):
         state = "draft"
+    kind = (raw.get("user") or {}).get("type")
     change = Change(
         provider="github",
         repository=repo,
         number=number,
         title=redact_text(raw["title"])[:512],
         author_login=(raw.get("user") or {}).get("login"),
+        account_type="bot" if kind == "Bot" else "user" if kind == "User" else "unknown",
         url=link,
         state=state,
         closed_at=raw.get("closed_at"),
@@ -338,6 +340,20 @@ class GitHubChangeSource:
         except KeyError, AttributeError, TypeError, ValueError, RecursionError, OverflowError:
             raise ChangeUnavailable(_BAD_DATA) from None
 
+    async def agent_credit(self, repository: str, head: str) -> bool | None:
+        """Inspect only the specified head. Discard commit text immediately."""
+        from app.services.pr_authorship import trailer
+
+        if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", head):
+            return None
+        _, root, _ = await self._root(repository)
+        async with create_integration_http_client(
+            scope=IntegrationScope.GITHUB, timeout=5.0, **change_hosts.read_options()
+        ) as client:
+            client.headers["Authorization"] = f"Bearer {self.target.pat}"
+            raw = await _Download(client, 131072).json(f"{root}/git/commits/{head}")
+        return trailer(raw, head, "sha")
+
     async def read(self, repository: str, number: int) -> FetchedChange:
         if type(number) is not int or not 0 < number < 2**63:
             raise ChangeUnavailable(_NO_ACCESS)
@@ -358,7 +374,7 @@ class GitHubChangeSource:
                         before.change.state != "open"
                         or (before.change.author_login or "").lower() in self.excluded_bots
                     ):
-                        return FetchedChange(change=before.change, description=before.description)
+                        return FetchedChange(change=before.change, description=before.description, head_branch=before.head_branch)
                     files = []
                     budget = _Files(self.excluded_paths, _MAX_TOTAL, _MAX_FILES)
                     for start in range(0, min(before.count, _LIST_LIMIT), _PER_PAGE):

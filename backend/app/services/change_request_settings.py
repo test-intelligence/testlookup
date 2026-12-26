@@ -72,6 +72,7 @@ class DraftOptions(BaseModel):
     max_cases: int = Field(default=8, ge=1, le=8)
     acceptance_limit: int = Field(default=50, ge=0, le=100)
     excluded_paths: list[PathPattern] = Field(default_factory=list, max_length=100)
+    agent_accounts: list[BotLogin] = Field(default_factory=list, max_length=100)
     excluded_bots: list[BotLogin] = Field(
         default_factory=lambda: list(DEFAULT_BOTS), max_length=100
     )
@@ -90,7 +91,7 @@ class DraftOptions(BaseModel):
                 raise ValueError("Use repository-relative paths with forward slashes.")
         return list(dict.fromkeys(patterns))
 
-    @field_validator("excluded_bots")
+    @field_validator("excluded_bots", "agent_accounts")
     @classmethod
     def bots(cls, bots: list[str]) -> list[str]:
         if any(not re.fullmatch(r"[a-zA-Z0-9_.-]+(?:\[bot\])?", name) for name in bots):

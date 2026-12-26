@@ -12114,6 +12114,47 @@
         "title": "ConsumeIn",
         "type": "object"
       },
+      "Correction": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+            "title": "Head",
+            "type": "string"
+          },
+          "label": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "previous": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Previous",
+            "type": "string"
+          },
+          "previous_reason": {
+            "maxLength": 20,
+            "title": "Previous Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "head",
+          "previous",
+          "previous_reason",
+          "label"
+        ],
+        "title": "Correction",
+        "type": "object"
+      },
       "CreateShareLinkRequest": {
         "properties": {
           "expiry_days": {
@@ -15756,6 +15797,16 @@
             "title": "Active Elsewhere",
             "type": "boolean"
           },
+          "agent_accounts": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Agent Accounts",
+            "type": "array"
+          },
           "auth_kind": {
             "anyOf": [
               {
@@ -15915,6 +15966,16 @@
             "minimum": 0.0,
             "title": "Acceptance Limit",
             "type": "integer"
+          },
+          "agent_accounts": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Agent Accounts",
+            "type": "array"
           },
           "comment_enabled": {
             "default": false,
@@ -29444,6 +29505,13 @@
             "title": "Accepted",
             "type": "integer"
           },
+          "authorship_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Authorship Counts",
+            "type": "object"
+          },
           "below_limit": {
             "title": "Below Limit",
             "type": "boolean"
@@ -29523,6 +29591,7 @@
         },
         "required": [
           "days",
+          "authorship_counts",
           "accepted",
           "rejected",
           "confirmed_bugs",
@@ -36262,9 +36331,30 @@
             ],
             "title": "Author Login"
           },
+          "authorship": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Authorship",
+            "type": "string"
+          },
+          "authorship_description": {
+            "title": "Authorship Description",
+            "type": "string"
+          },
+          "authorship_reason": {
+            "title": "Authorship Reason",
+            "type": "string"
+          },
           "base_branch": {
             "title": "Base Branch",
             "type": "string"
+          },
+          "can_correct": {
+            "title": "Can Correct",
+            "type": "boolean"
           },
           "closed_at": {
             "anyOf": [
@@ -36392,6 +36482,9 @@
           "number",
           "title",
           "author_login",
+          "authorship",
+          "authorship_reason",
+          "authorship_description",
           "url",
           "state",
           "head_sha",
@@ -36401,6 +36494,7 @@
           "snapshot_state",
           "reason",
           "draft_count",
+          "can_correct",
           "retry",
           "snapshots",
           "runs",
@@ -36627,6 +36721,23 @@
             ],
             "title": "Author Login"
           },
+          "authorship": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Authorship",
+            "type": "string"
+          },
+          "authorship_description": {
+            "title": "Authorship Description",
+            "type": "string"
+          },
+          "authorship_reason": {
+            "title": "Authorship Reason",
+            "type": "string"
+          },
           "base_branch": {
             "title": "Base Branch",
             "type": "string"
@@ -36725,6 +36836,9 @@
           "number",
           "title",
           "author_login",
+          "authorship",
+          "authorship_reason",
+          "authorship_description",
           "url",
           "state",
           "head_sha",
@@ -86085,6 +86199,27 @@
           },
           {
             "in": "query",
+            "name": "authorship",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "agent",
+                    "person",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorship"
+            }
+          },
+          {
+            "in": "query",
             "name": "snapshot_state",
             "required": false,
             "schema": {
@@ -86570,6 +86705,84 @@
           }
         ],
         "summary": "Pull Request Detail",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}/authorship": {
+      "post": {
+        "description": "Correct an advisory label for this PR, including subsequent revisions.",
+        "operationId": "correct_authorship_api_v1_projects__project_id__change_requests__change_request_id__authorship_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Correction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Correct Authorship",
         "tags": [
           "Pull requests"
         ]

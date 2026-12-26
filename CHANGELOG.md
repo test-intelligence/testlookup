@@ -9,6 +9,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- Added advisory authorship labels to pull requests and merge requests, with project account lists, reviewer corrections, filtering and counts in review measures.
 - Added opt-in project storage for pull requests and commit snapshots. QA leads can configure draft limits, exclusions and webhook signing in GitHub settings. Drafting and comments default to off.
 - Signed GitHub App and project webhooks now schedule a background PR refresh. The worker checks the current repository and project settings before recording a snapshot.
 - Enabled GitHub projects now discover PRs by polling, including projects without inbound webhooks. Integration Health shows the last successful poll and any current error.

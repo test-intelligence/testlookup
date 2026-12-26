@@ -109,6 +109,8 @@ async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeS
         )
 
     if request.head_sha != change.head_sha:
+        if request.authorship_reason != "manual":
+            request.authorship, request.authorship_reason = "unknown", "insufficient"
         old = await find(request.head_sha)
         if old is not None:
             _move(old, "superseded")

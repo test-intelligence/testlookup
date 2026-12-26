@@ -193,12 +193,16 @@ async def test_author_erasure_survives_refresh_and_project_pseudonymisation(proj
         row = await snapshots.observe(db, pid, change())
         anon = await snapshots.observe(db, other, change())
         assert (await db.get(ChangeRequest, anon.change_request_id)).author_login != "Octo"
+        pr = await db.get(ChangeRequest, row.change_request_id)
+        pr.authorship, pr.authorship_reason = "agent", "manual"
+        await db.flush()
         person = subject_erasure_service.Identity(uuid4(), "octo", "someone@example.org", None)
         counts = await subject_erasure_service._rewrite_values(db, person, "erased")
         assert counts["change_requests.author_login"] >= 1
         await snapshots.observe(db, pid, change())
         request = await db.get(ChangeRequest, row.change_request_id)
         assert request.author_login is None and request.login_erased
+        assert (request.authorship, request.authorship_reason) == ("unknown", "insufficient")
 
 
 async def test_full_reset_and_project_deletion_remove_their_own_rows(projects):
