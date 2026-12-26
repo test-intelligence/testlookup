@@ -48,8 +48,10 @@ class DraftAuthorBlocked(RuntimeError):
     """Safe reason to show for a stopped job."""
 
 
-async def resolve_author(db: AsyncSession, project_id: UUID) -> User:
-    """Lock in settings order. Concurrent first jobs share one account."""
+async def check_authority(
+    db: AsyncSession, project_id: UUID
+) -> tuple[User, User | None]:
+    """Lock and check the sponsor and any existing author without creating an account."""
     integration = await github_checks_service.get_integration(
         db, project_id, for_update=True
     )
@@ -91,6 +93,13 @@ async def resolve_author(db: AsyncSession, project_id: UUID) -> User:
             or agent_has_expired(author)
         ):
             raise DraftAuthorBlocked(REVOKED)
+    return sponsor, author
+
+
+async def resolve_author(db: AsyncSession, project_id: UUID) -> User:
+    """Lock in settings order. Concurrent first jobs share one account."""
+    sponsor, author = await check_authority(db, project_id)
+    if author:
         return author
 
     identity = uuid4()

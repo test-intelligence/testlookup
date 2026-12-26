@@ -208,6 +208,23 @@ async def require_generation(
     return author, snapshot, policy.max_cases
 
 
+async def generate(
+    context: DraftContext, get_limit: Callable[[], Awaitable[int]], call: CallModel
+) -> DraftAnswer:
+    """Shared production and offline benchmark contract. The caller guards each invocation."""
+    for attempt in range(2):
+        limit = await get_limit()
+        prefix = f"Case limit {limit}.\n"
+        if attempt:
+            prefix += "The last answer did not pass validation. Return the exact JSON shape with valid evidence ranges.\n"
+        raw = await call(get_prompt_text(PROMPT), prefix + context.payload)
+        try:
+            return parse_answer(raw, context, limit)
+        except InvalidDraftOutput:
+            continue
+    raise InvalidDraftOutput(INVALID)
+
+
 async def generate_for_snapshot(
     sessions: async_sessionmaker[AsyncSession],
     project_id: UUID,
@@ -217,19 +234,18 @@ async def generate_for_snapshot(
     call: CallModel,
 ) -> DraftAnswer:
     """One initial call and at most one correction, with a fresh guard each time."""
-    for attempt in range(2):
+
+    async def get_limit() -> int:
         async with sessions.begin() as db:
             _, _, limit = await require_generation(
                 db, project_id, snapshot_id, revision, context
             )
-        prefix = f"Case limit {limit}.\n"
-        if attempt:
-            prefix += "The last answer did not pass validation. Return the exact JSON shape with valid evidence ranges.\n"
-        raw = await call(get_prompt_text(PROMPT), prefix + context.payload)
-        try:
-            return parse_answer(raw, context, limit)
-        except InvalidDraftOutput:
-            continue
+        return limit
+
+    try:
+        return await generate(context, get_limit, call)
+    except InvalidDraftOutput:
+        pass
     async with sessions.begin() as db:
         await require_generation(db, project_id, snapshot_id, revision, context)
         await change_snapshots.advance(
