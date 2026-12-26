@@ -98,8 +98,10 @@ async def test_every_route_under_a_release_refuses_a_malformed_id(client, admin)
 async def test_the_role_check_still_comes_first(client, sessions):
     viewer = await make_user(sessions, UserRole.VIEWER)
 
-    assert (await client.get(f"{RELEASES}/abc")).status_code == 401
-    assert (await client.delete(f"{RELEASES}/abc", headers=auth(viewer))).status_code == 403
+    signed_out = await client.get(f"{RELEASES}/abc")
+    refused = await client.delete(f"{RELEASES}/abc", headers=auth(viewer))
+
+    assert (signed_out.status_code, refused.status_code) == (401, 403)
 
 
 @pytest.fixture
