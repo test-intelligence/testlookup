@@ -47,13 +47,16 @@ SHA = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 
 
 def repository(value: str) -> str:
-    if (
-        len(value) > 256
-        or not re.fullmatch(r"[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+", value)
-        or value.split("/")[1] in {".", ".."}
-    ):
-        raise ValueError("Expected a project key or workspace and a repository slug.")
-    return value.lower()
+    if len(value) <= 256 and value.isascii():
+        owner, _, slug = value.partition("/")
+        if (
+            owner
+            and slug not in {"", ".", ".."}
+            and all(c.isalnum() or c in "_-" for c in owner)
+            and all(c.isalnum() or c in "_.-" for c in slug)
+        ):
+            return value.lower()
+    raise ValueError("Expected a project key or workspace and a repository slug.")
 
 
 def path(value: str) -> str:
