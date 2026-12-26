@@ -73,6 +73,7 @@ from app.routers import (
     ml_training,
     my_failures,
     notifications,
+    oauth,
     onboarding,
     ownership,
     performance,
@@ -158,6 +159,10 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
     health_router,
     sso.router,            # SSO/SAML — public endpoints (metadata, ACS, login-url, status)
     scim.router,           # SCIM 2.0 — bearer-token auth (not JWT)
+    # OAuth sign-in for assistants: metadata, token, revocation, introspection.
+    # The credential is the code, the token or the MCP server's proof. 404
+    # unless MCP_OAUTH_ENABLED. The consent and account routes are protected.
+    oauth.public_router,
     shared_reports.router,  # Public shared report views (token-based, ENT-03)
     sdk.router,             # Client SDK downloads (no auth required)
     # live.router has its own auth: the WebSocket authenticates via a
@@ -268,6 +273,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     users.projects_router,
     me_permissions.router,          # Enterprise roles E00-S04: GET /api/v1/me/permissions
     api_keys.router,
+    oauth.router,                   # Assistants connected through OAuth: consent, connections, clients
     value_metrics.router,
     value_metric_assumptions.router,  # PMF US-12.1: per-project hours-saved assumptions
     retention.router,                 # PMF US-11.4: per-project retention policies + purge

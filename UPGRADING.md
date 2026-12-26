@@ -170,9 +170,15 @@ Every night at 04:40 UTC the task `app.worker.tasks.check_test_plan_run_parity` 
 
 **Workers and the API** can be upgraded in either order. **To go back,** turn the flag off: the plan keeps the results of its newest run. A project archive does not carry runs: it carries each plan item with its newest result, as before, and the copy's first run is made from them.
 
+### Assistants can sign in with OAuth, once you turn it on
+
+Migration `0288` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.
+
+The shipped web server and ingresses send one more path to the API: `/.well-known/oauth-authorization-server` on the web address. If you run your own proxy with a list of paths, add it there before you turn OAuth on. The API answers it with `404` until then. [Sign in with OAuth](user-guide/assistant-connectors.md#sign-in-with-oauth) has the steps.
+
 ### Test plan runs can be assigned, and can count for a release
 
-Migration `0288` adds the table `test_environments`, three columns to `test_plan_runs` (`environment_id`, `environment_name`, `matrix_id`) and three to `test_plan_run_items` (`assigned_to_id`, `assigned_by_id`, `assigned_at`). All six are empty for the rows that exist, so no row is rewritten, and the three indexes are built without blocking writes. Its downgrade drops the table, the columns and with them every environment and assignment; runs and results stay. It has no flag of its own: `test_plan_runs` covers it.
+Migration `0289` adds the table `test_environments`, three columns to `test_plan_runs` (`environment_id`, `environment_name`, `matrix_id`) and three to `test_plan_run_items` (`assigned_to_id`, `assigned_by_id`, `assigned_at`). All six are empty for the rows that exist, so no row is rewritten, and the three indexes are built without blocking writes. Its downgrade drops the table, the columns and with them every environment and assignment; runs and results stay. It has no flag of its own: `test_plan_runs` covers it.
 
 - **An assigned test case is no longer open to every tester.** When a QA lead assigns a test case of a run to a person, another tester who records its result gets `403` with the person's name, in the run and with `PATCH …/plans/{id}/items/{item}/execute`. A script that records results as a tester has to use the assigned person's account, or an account with the QA engineer role. Test cases that nobody was assigned to are as before, and nothing is assigned until a QA lead does it.
 - **No release verdict changes.** Test plan runs are shown on a release's gate and count only once an administrator publishes a policy with **Test plan runs block the release** (`"manual_runs": {"blocking": true}`).

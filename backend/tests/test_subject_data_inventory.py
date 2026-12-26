@@ -486,18 +486,21 @@ def test_7_pinned_counts():
     # reference 106 -> 107, exported 136 -> 137).
     # TM-5 X1, X2 (deliberate): + who started and who closed a test plan run, who executed a run's case last and who
     # recorded each result (204 -> 208, postgres_fk 140 -> 144, reference 107 -> 111, exported 137 -> 141).
+    # MCP OAuth (deliberate): + oauth_grants.user_id and oauth_authorization_codes.user_id, deleted with the
+    # person like their API keys, and two references, oauth_grants.revoked_by_id and oauth_clients.created_by_id
+    # (208 -> 212, postgres_fk 144 -> 148, delete 27 -> 29, reference 111 -> 113, exported 141 -> 144)
     # TM-5 X5, X6 (deliberate): + who a run's case is assigned to and by whom, and who added a test environment
-    # (208 -> 211, postgres_fk 144 -> 147, reference 111 -> 114, exported 141 -> 144).
-    assert counts == (211, 147, 28, 8, 10, 16, 1, 1), (
+    # (212 -> 215, postgres_fk 148 -> 151, reference 113 -> 116, exported 144 -> 147).
+    assert counts == (215, 151, 28, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (27, 125, 24, 16, 13, 6), erase
-    assert (erase["pseudonymise"], erase["reference"]) == (11, 114), erase  # E01: + 3 agent references (97 -> 100)
+            erase["no_personal_data"], erase["out_of_scope"]) == (29, 127, 24, 16, 13, 6), erase
+    assert (erase["pseudonymise"], erase["reference"]) == (11, 116), erase  # E01: + 3 agent references (97 -> 100)
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (144, 67)
+    assert (exported, len(locations) - exported) == (147, 68)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────
@@ -517,7 +520,7 @@ def test_8_lookups_and_purity():
     deletes = inv.postgres_locations(erase="delete")
     assert deletes and all(location.store == "postgres" and location.erase == "delete" for location in deletes)
     exported = inv.postgres_locations(export=True)
-    assert all(location.export_as != "none" for location in exported) and len(exported) == 144
+    assert all(location.export_as != "none" for location in exported) and len(exported) == 147
     tree = ast.parse(INVENTORY_PY.read_text(encoding="utf-8"))
     modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     modules += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]

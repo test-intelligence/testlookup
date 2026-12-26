@@ -1,7 +1,7 @@
 """A project's test environments: their types, limits and sentences (TM-5 X6). Pure: no session, no I/O."""
 from __future__ import annotations
 
-#: What an environment is, in the order the screens list them. The check constraint of 0288 has the same words.
+#: What an environment is, in the order the screens list them. The check constraint of 0289 has the same words.
 TYPES: tuple[str, ...] = ("development", "test", "staging", "production", "browser", "device", "other")
 NAME_MAX = 100
 #: The most environments one project keeps.

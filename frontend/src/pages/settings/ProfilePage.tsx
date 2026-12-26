@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import PageHeader from '@/components/ui/PageHeader'
 import { PANEL_TITLE_CLASS } from '@/components/ui/PanelHeader'
 import { helpTopicParam } from '@/components/help/helpTopics'
+import ConnectedAssistantsCard from '@/components/account/ConnectedAssistantsCard'
 import MySessionsCard from '@/components/account/MySessionsCard'
 import MfaSecuritySection from '@/components/mfa/MfaSecuritySection'
 import MyDataCard from '@/components/subjectRights/MyDataCard'
@@ -411,6 +412,9 @@ export default function ProfilePage() {
 
       {/* ── Where you're signed in: listed on request, one session ended at a time ── */}
       <MySessionsCard />
+
+      {/* ── Assistants allowed through OAuth sign-in: listed on request, disconnected one at a time ── */}
+      <ConnectedAssistantsCard />
     </div>
   )
 }

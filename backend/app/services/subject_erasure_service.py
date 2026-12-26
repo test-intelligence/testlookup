@@ -492,6 +492,10 @@ async def stage_lockout(
     deleted = await db.execute(delete(sessions).where(sessions.c.user_id == user.id))
     keys = _table("api_keys")
     await db.execute(update(keys).where(keys.c.user_id == user.id).values(is_active=False))
+    # Assistants connected through OAuth: ended here; the worker deletes the rows (the subject-data inventory).
+    from app.services.oauth import connections
+
+    await connections.end_connections_of_person(db, user.id, reason=connections.ENDED_ACCOUNT_ERASED)
     # Enterprise roles E01-S02: the AI agents this person sponsors stop with them (and their keys).
     from app.services.agent_principal_service import deactivate_agents_of_sponsor
 

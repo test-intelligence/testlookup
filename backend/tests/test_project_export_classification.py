@@ -552,8 +552,10 @@ def test_8_pinned_counts():
     # TM-5 X1-X3 (deliberate): + test_plan_runs, test_plan_run_items, test_plan_run_results and
     # test_plan_run_step_results under EXCLUDED, audit_or_activity (89 → 93), and data_backfills under
     # NOT_PROJECT_SCOPED (31 → 32)
-    # TM-5 X6 (deliberate): + test_environments under EXCLUDED, with the runs that name them (93 → 94)
-    assert counts == (58, 94, 32), (
+    # MCP OAuth (deliberate): + oauth_grants, oauth_tokens, oauth_authorization_codes under EXCLUDED, access_grant
+    # like api_keys (93 → 96), and oauth_clients under NOT_PROJECT_SCOPED (32 → 33)
+    # TM-5 X6 (deliberate): + test_environments under EXCLUDED, with the runs that name them (96 → 97)
+    assert counts == (58, 97, 33), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

@@ -136,6 +136,14 @@ def test_cloud_ingresses_still_route_the_application(overlay):
     assert routes[(MCP_HOST, "/")]["backend"]["service"]["name"] == "testlookup-mcp"
 
 
+@pytest.mark.parametrize("overlay", (*CLOUD_OVERLAYS, "k3s"))
+def test_the_sign_in_metadata_reaches_the_backend(overlay):
+    """An MCP client looks at one fixed address (RFC 8414), at the root of the web host."""
+    services = [route["backend"]["service"]["name"] for (_host, path), route in _routes(overlay).items()
+                if path == "/.well-known/oauth-authorization-server"]
+    assert services == ["testlookup-backend"], f"{overlay} sends it to {services or 'the web page'}"
+
+
 # ── dev overlay ──────────────────────────────────────────────────────────────
 
 def _app_env_by_workload(overlay: str) -> dict[str, str]:

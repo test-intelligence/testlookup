@@ -41,7 +41,7 @@ MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0
 FLAG = "test_plan_runs"
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
 PARENTS = ("users", "projects", "releases", "test_plans", "test_plan_items")
-#: Columns a later migration added (0288, tested in ``test_migration_0288_postgres.py``).
+#: Columns a later migration added (0289, tested in ``test_migration_0289_postgres.py``).
 LATER = {
     "test_plan_runs": {"environment_id", "environment_name", "matrix_id"},
     "test_plan_run_items": {"assigned_to_id", "assigned_by_id", "assigned_at"},

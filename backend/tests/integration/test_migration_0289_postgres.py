@@ -1,4 +1,4 @@
-"""Migration 0288 (TM-5 assignment and environments) on real PostgreSQL, in a scratch schema.
+"""Migration 0289 (TM-5 assignment and environments) on real PostgreSQL, in a scratch schema.
 
 * Runs that exist keep everything and read as "no environment" and "nobody".
 * The constraints: an environment's name is used once per project whatever its
@@ -33,7 +33,7 @@ pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 VERSIONS = Path(__file__).resolve().parents[2] / "migrations" / "versions"
-RUNS_0287, THIS = "0287_test_plan_runs.py", "0288_run_assignment_environments.py"
+RUNS_0287, THIS = "0287_test_plan_runs.py", "0289_run_assignment_environments.py"
 PARENTS = ("users", "projects", "releases", "test_plans", "test_plan_items")
 INDEXES = {"ix_test_plan_runs_environment", "ix_test_plan_runs_matrix", "ix_test_plan_run_items_assigned"}
 

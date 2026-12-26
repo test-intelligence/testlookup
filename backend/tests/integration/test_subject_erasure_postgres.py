@@ -110,6 +110,9 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "decision_report_eval_cycles": {"corpus_sha256": _HEX64},
     "project_workflow_defaults": {"base": "offline", "workflow_id": "wf.filler"},
     "run_cadences": {"mode": "cron", "cron": "0 3 * * *"},
+    # the MCP server a connection was approved for: the operator's own address, never text about a person. It is
+    # named in the audit row that ending the connection writes, and that row is kept.
+    "oauth_grants": {"resource": "https://mcp.example.com/mcp"},
 }
 #: Tables whose rows must not share a parent (a partial unique per parent: one open review per case, one version
 #: number per case, plan or strategy, one active investigation per run, one decision per run, one pending override
@@ -360,7 +363,18 @@ async def _seed_postgres(seeder: Seeder, ids: SimpleNamespace, P: SimpleNamespac
                 values.update(scope="user_totp", key_name=str(ids.subject), encrypted_value=S.full_name)
             if location.table == "user_invitations":
                 values["email"] = S.email.upper() if location.match == "value" else S.email
+            if location.key == "oauth_grants.user_id":
+                # The resource is the operator's. The browser belongs to the person.
+                values.update(client_agent=S.full_name, client_address="192.0.2.7", scopes=["project:read"],
+                              expires_at=seeder.now + timedelta(days=1))
             row = await seeder.row(location.table, values, text=S.full_name)
+            if location.key == "oauth_grants.user_id":
+                grant = row
+                for kind in ("access", "refresh"):
+                    await seeder.row("oauth_tokens", {
+                        "grant_id": grant["id"], "kind": kind, "scopes": grant["scopes"],
+                        "token_hash": uuid.uuid4().hex + uuid.uuid4().hex, "expires_at": grant["expires_at"],
+                    })
             if location.key == "chat_sessions.user_id":
                 await seeder.row("chat_messages", {"session_id": row["id"], "content": S.full_name}, text=S.full_name)
             expected[location.key] = expected.get(location.key, 0) + 1
@@ -387,7 +401,7 @@ async def _seed_postgres(seeder: Seeder, ids: SimpleNamespace, P: SimpleNamespac
         for table in ("api_keys", "saved_views", "user_ui_dismissals", "notification_preferences", "chat_sessions")
     ]
     return SimpleNamespace(expected=expected, reference_rows=reference_rows, mention=mention, shared=shared,
-                           bystander_rows=bystander_rows)
+                           bystander_rows=bystander_rows, grant=grant)
 
 
 def _zip(members: dict[str, Any]) -> bytes:
@@ -671,6 +685,15 @@ async def _prove(sessions: Any, storage: Any, redis: Any, P: SimpleNamespace, id
     async with sessions() as db:
         views = (await db.execute(text("SELECT count(*) FROM saved_views WHERE user_id = :u AND NOT is_shared"),
                                   {"u": ids.subject})).scalar()
+        # The lockout is durable, but the worker's deletes, including cascades, rolled back.
+        grant = (await db.execute(text(
+            "SELECT revoked_reason, revoked_at, client_agent FROM oauth_grants WHERE id = :g"),
+            {"g": seeded.grant["id"]})).one()
+        assert grant.revoked_reason == "account_erased" and grant.revoked_at is not None
+        assert grant.client_agent == S.full_name
+        kinds = (await db.execute(text("SELECT kind FROM oauth_tokens WHERE grant_id = :g"),
+                                  {"g": seeded.grant["id"]})).scalars().all()
+        assert sorted(kinds) == ["access", "refresh"]
     assert views == 1, "the A deletes were rolled back with the rest"
     await _requeue(sessions, job_id)
 
@@ -743,6 +766,19 @@ async def _assert_postgres(sessions: Any, P: SimpleNamespace, ids: SimpleNamespa
             "SELECT count(*) FROM identity_events WHERE event_type = 'AGENT_SPONSOR_DEACTIVATED' "
             "AND detail->>'sponsor_user_id' = :u"), {"u": str(ids.subject)})).scalar()
         assert revoked == 1, revoked
+        # the assistant they connected through OAuth: ended by the lockout, which the kept trail says without naming them
+        ended = (await db.execute(text(
+            "SELECT detail FROM identity_events WHERE event_type = 'OAUTH_CONNECTION_ENDED' "
+            "AND user_id = :u"), {"u": ids.subject})).scalars().all()
+        grant = seeded.grant
+        assert ended == [{
+            "reason": "account_erased", "resource": "https://mcp.example.com/mcp", "scopes": ["project:read"],
+            "connection_id": str(grant["id"]), "client": str(grant["client_pk"]), "project_id": str(grant["project_id"]),
+        }]
+        assert not await _exists(db, "oauth_grants", grant)
+        tokens = (await db.execute(text("SELECT count(*) FROM oauth_tokens WHERE grant_id = :g"),
+                                   {"g": grant["id"]})).scalar_one()
+        assert tokens == 0
         # (6) the bystander: intact, except the mention token in their comment
         bystander = (await db.execute(text("SELECT username, email, full_name, is_active FROM users WHERE id = :u"),
                                       {"u": ids.bystander})).one()
@@ -831,6 +867,9 @@ async def _cleanup(db: Any, world: SimpleNamespace, P: SimpleNamespace, probe: s
         # E01: the lockout revokes the agent the subject sponsored and records it (the agent row is seeded)
         await db.execute(text("DELETE FROM identity_events WHERE event_type = 'AGENT_SPONSOR_DEACTIVATED' "
                               "AND detail->>'sponsor_user_id' = :s"), {"s": str(ids.subject)})
+        # ... and it ends the assistant the subject connected through OAuth, and records that
+        await db.execute(text("DELETE FROM identity_events WHERE event_type = 'OAUTH_CONNECTION_ENDED' "
+                              "AND user_id = :s"), {"s": ids.subject})
         await db.execute(text("DELETE FROM refresh_token_records WHERE user_id = ANY(:p)"), {"p": people})
         await db.commit()
     failures = await world.seeder.cleanup()

@@ -2673,7 +2673,7 @@ One case of a baseline at the version that was frozen, with the title, status an
 
 _Constraints:_ Index(`uq_test_environments_project_name`, `project_id`, `lower(name)`, unique); CheckConstraint(`ck_test_environments_type`)
 
-One environment a project runs its test plans on (migration 0288, TM-5). A name is used once per project, whatever its capitals. `type` is `development`, `test`, `staging`, `production`, `browser`, `device` or `other`.
+One environment a project runs its test plans on (migration 0289, TM-5). A name is used once per project, whatever its capitals. `type` is `development`, `test`, `staging`, `production`, `browser`, `device` or `other`.
 
 #### `test_plan_runs`  <sub>(model `TestPlanRun`)</sub>
 
@@ -3647,6 +3647,10 @@ The older per-domain sections omitted these tables. Their full field definitions
 
 | Table | Model | Complete definition |
 |---|---|---|
+| `oauth_clients` | `OAuthClient` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_clients) |
+| `oauth_grants` | `OAuthGrant` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_grants) |
+| `oauth_authorization_codes` | `OAuthAuthorizationCode` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_authorization_codes) |
+| `oauth_tokens` | `OAuthToken` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_tokens) |
 | `live_ingestion_attempts` | `LiveIngestionAttempt` | [Fields and constraints](../docs/reference/data-dictionary.md#live_ingestion_attempts) |
 | `live_event_receipts` | `LiveEventReceipt` | [Fields and constraints](../docs/reference/data-dictionary.md#live_event_receipts) |
 | `live_projection_checkpoints` | `LiveProjectionCheckpoint` | [Fields and constraints](../docs/reference/data-dictionary.md#live_projection_checkpoints) |

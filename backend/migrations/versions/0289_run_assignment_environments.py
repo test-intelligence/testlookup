@@ -16,15 +16,15 @@ and "nobody" on every existing run. Nothing is backfilled. The flag is 0287's
 The downgrade drops the environments and the assignments. Runs, results and
 the audit trail of who was assigned stay.
 
-Revision ID: 0288
-Revises: 0287
+Revision ID: 0289
+Revises: 0288
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = "0288"
-down_revision = "0287"
+revision = "0289"
+down_revision = "0288"
 branch_labels = None
 depends_on = None
 

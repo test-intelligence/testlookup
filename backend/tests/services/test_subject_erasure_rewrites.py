@@ -147,6 +147,8 @@ TOUCHED = (
     "users",
     "api_keys",
     "refresh_token_records",
+    "oauth_grants",
+    "oauth_authorization_codes",
     "mfa_recovery_codes",
     "secret_refs",
     "project_members",
@@ -225,6 +227,25 @@ async def _seed(db) -> Seed:
             user_id=uid,
             jti_hash=f"j1-{uid}",
             issued_at=EARLIER,
+        )
+        await add(
+            "oauth_grants",
+            gone=mine,
+            user_id=uid,
+            project_id=project,
+            client_pk=uuid.uuid4(),
+            scopes=["project:read"],
+            resource="https://mcp.example.org/mcp",
+            client_address="192.0.2.7",
+        )
+        await add(
+            "oauth_authorization_codes",
+            gone=mine,
+            user_id=uid,
+            project_id=project,
+            client_pk=uuid.uuid4(),
+            code_hash=f"o-{uid}",
+            scopes=["project:read"],
         )
         await add("mfa_recovery_codes", gone=mine, user_id=uid, code_hash=f"c-{uid}")
         await add(
@@ -538,6 +559,8 @@ async def test_postgres_phase_erases_the_subject_and_only_the_subject(
     assert counts == {
         "api_keys.user_id": 1,
         "refresh_token_records.user_id": 2 + 4,
+        "oauth_grants.user_id": 1,
+        "oauth_authorization_codes.user_id": 1,
         "mfa_recovery_codes.user_id": 3,
         "secret_refs.key_name": 1,
         "federated_identities.user_id": 0,
