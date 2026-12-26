@@ -105,6 +105,7 @@ from app.routers import (
     subject_rights,
     suites,
     summary_report,
+    test_case_export_jobs,
     test_execution_reviews,
     reviews,
     test_health,
@@ -137,6 +138,11 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
     # project_data_download.router behind require_project_data_job_access; the
     # redeem re-checks that user's access before the first byte.
     project_data_download.public_router,
+    # TM-2 E4: the same arrangement for a background test-case export. The only
+    # route on this router redeems a 60-second, single-use ticket bound to
+    # (job, user), issued by test_case_export_jobs.router behind
+    # require_case_export_job; the redeem checks that user's access again.
+    test_case_export_jobs.public_router,
     auth.router,
     # MFA is public for the same reason auth is: /mfa/verify and the forced
     # enrollment path carry an interstitial MFA token, not an access token, so

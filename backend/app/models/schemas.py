@@ -4888,6 +4888,10 @@ class TestPlanUpdate(BaseModel):
     actual_end_date: Optional[datetime] = None
     assigned_to_id: Optional[uuid.UUID] = None
     tags: Optional[List[str]] = None
+    # TM-3 V1: the plan version this edit was made on. Sent: a plan that has
+    # moved on since answers 409. Left out: the edit is applied as before.
+    expected_version: Optional[int] = Field(None, ge=1)
+    change_summary: Optional[str] = Field(None, max_length=500)
 
     # The plan row's status select sends one of these (S-D-1). A validator,
     # not a Literal, so the published OpenAPI schema stays the same.
@@ -4923,6 +4927,8 @@ class TestPlanResponse(BaseModel):
     tags: Optional[List[str]] = None
     created_at: datetime
     updated_at: datetime
+    # TM-3 V1 (migration 0284): the plan's current version; 1 for a plan from before plan history
+    version: int = 1
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -4957,6 +4963,8 @@ class TestPlanItemResponse(BaseModel):
     executed_case_version: Optional[int] = None   # the case version the recorded execution ran against; None = not run, or run before 0222
     case_version: Optional[int] = None            # the case's current version (the list route's join); None on a create / execute answer is allowed
     test_case_title: Optional[str] = None         # D-62: the case's title (the list route's join); None on a create / execute answer, or a deleted case
+    # TM-3 V4 (migration 0284): the case version this item was planned with; None = the item follows the live case
+    pinned_case_version: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -4976,6 +4984,105 @@ class TestCaseBulkRequest(BaseModel):
     priority: Optional[str] = Field(None, max_length=20)     # set_priority: PRIORITIES
     tags: Optional[List[str]] = Field(None, max_length=20)   # add_tags / remove_tags: each trimmed, 1..100 chars, deduped
     suite_name: Optional[str] = Field(None, max_length=500)  # move_to_suite: trimmed, non-empty
+
+
+class TestPlanItemsBulkCreate(BaseModel):
+    """Cases to add to a plan in one request, which is one plan version (TM-3 V1)."""
+    test_case_ids: List[uuid.UUID] = Field(..., min_length=1, max_length=500)
+
+
+class TestPlanItemsBulkResponse(BaseModel):
+    added: int
+    already_in_plan: int
+    not_found: int          # ids that are not cases of the plan's project; never named
+    plan_version: int
+
+
+class TestPlanPinLatestRequest(BaseModel):
+    """Items to pin to their case's current version; no list means every item of the plan (TM-3 V4)."""
+    item_ids: Optional[List[uuid.UUID]] = Field(None, min_length=1, max_length=500)
+
+
+class TestPlanPinLatestResponse(BaseModel):
+    updated: int
+    already_current: int
+    plan_version: int
+
+
+class TestPlanRestoreRequest(BaseModel):
+    version: int = Field(..., ge=1)
+    expected_version: int = Field(..., ge=1)
+    change_summary: Optional[str] = Field(None, max_length=500)
+
+
+class TestPlanRestoreResponse(BaseModel):
+    plan: TestPlanResponse
+    from_version: int
+    restored: bool          # False: the plan already read as that version, nothing was written
+    items_added: int
+    items_removed: int
+    items_skipped: int      # cases of the old version that the project no longer has
+    owner_kept: bool = False  # that version's owner can no longer be assigned the plan; the current owner stays
+
+
+class TestPlanVersionItemChange(BaseModel):
+    test_case_id: uuid.UUID
+    test_case_title: Optional[str] = None
+    pinned_case_version: Optional[int] = None    # added / removed: the pin the item had
+    from_version: Optional[int] = None           # repinned
+    to_version: Optional[int] = None             # repinned
+
+
+class TestPlanVersionItemChangeList(BaseModel):
+    count: int                                   # exact; ``items`` names at most 200 of them
+    items: List[TestPlanVersionItemChange]
+
+
+class TestPlanVersionItemChanges(BaseModel):
+    added: Optional[TestPlanVersionItemChangeList] = None
+    removed: Optional[TestPlanVersionItemChangeList] = None
+    repinned: Optional[TestPlanVersionItemChangeList] = None
+    reordered: int = 0
+
+
+class TestPlanVersionResponse(BaseModel):
+    """One version of a plan, without its item list (TM-3 V1)."""
+    id: uuid.UUID
+    plan_id: uuid.UUID
+    version: int
+    name: str
+    description: Optional[str] = None
+    objective: Optional[str] = None
+    status: Optional[str] = None
+    planned_start_date: Optional[datetime] = None
+    planned_end_date: Optional[datetime] = None
+    actual_start_date: Optional[datetime] = None
+    actual_end_date: Optional[datetime] = None
+    assigned_to_id: Optional[uuid.UUID] = None
+    assigned_to_name: Optional[str] = None
+    tags: List[str] = Field(default_factory=list)
+    item_count: int
+    change_type: str
+    change_summary: Optional[str] = None
+    changed_fields: List[str] = Field(default_factory=list)
+    item_changes: Optional[TestPlanVersionItemChanges] = None
+    changed_by_id: Optional[uuid.UUID] = None
+    changed_by_name: Optional[str] = None
+    source: Optional[str] = None
+    created_at: datetime
+
+
+class TestPlanVersionItem(BaseModel):
+    test_case_id: uuid.UUID
+    test_case_title: Optional[str] = None        # None: the case is no longer in the project
+    pinned_case_version: Optional[int] = None
+    case_version: Optional[int] = None           # the case's current version
+    order_index: int = 0
+    priority_override: Optional[str] = None
+
+
+class TestPlanVersionDetailResponse(TestPlanVersionResponse):
+    items: List[TestPlanVersionItem]
 
 
 class TestCaseBulkItemResult(BaseModel):

@@ -79,6 +79,41 @@ the run's AI report awaits review. Accept the report first, or pass
 marked as a draft, and the download is audited. Installs that do not enforce
 the gate are not affected.
 
+### Direct exports of test cases have a size limit, and larger ones run on a worker
+
+Migration `0283` adds the table `test_case_export_jobs`. It changes no existing table, and its downgrade drops the table together with the list of exports people have run (the files themselves expire on their own).
+
+`GET /api/v1/test-management/cases/export/excel` and `GET /api/v1/test-management/cases/export/v2` now refuse a selection of more than 10,000 cases with `422` and `{"code": "export_too_large", "message", "limit"}`. They had no limit. The **Test cases** page and `testlookup cases export` (from this version of the CLI) continue with a background export on their own. A script that calls either route for a larger project must narrow its filters, or start a background export with `POST /api/v1/test-management/case-exports/cases` and fetch the file from `GET /api/v1/test-management/case-exports/{job_id}/download` once the job reads `succeeded`. An older CLI prints the refusal and exits `2`.
+
+Background exports need three things that a default install already has:
+
+- **Workers on the same version as the API.** The API queues the task `app.worker.tasks.export_test_cases_job` on the `default` queue. Deploy the workers with the API or before it. A job queued for a worker that does not know the task yet is sent again by the janitor after ten minutes, at most three times, and then fails with "The export was interrupted before it finished. Start it again."
+- **Celery beat.** The schedule gains `sweep-test-case-export-jobs`, hourly at minute 5. It removes expired files, fails a job whose worker stopped and sends a lost job again. Without beat, files are not removed after their 24 hours.
+- **The object store.** Files are written to the compliance bucket under `test-management-exports/<project id>/` and kept for 24 hours. A job fails with "The export could not be stored" when the bucket cannot be written; the direct exports do not use the object store and are not affected.
+
+### Test plans keep a history, and new plan items are pinned to a case version
+
+Migration `0284` adds the table `test_plan_versions` and two columns: `test_plans.version` (every existing plan reads 1) and `test_plan_items.pinned_case_version` (empty on every existing item). Both columns are added with a default or as nullable, so the migration rewrites no row. Its downgrade drops the table and the two columns, and with them the history and the pins; plans, their items and their results stay.
+
+What changes for an existing install:
+
+- **Existing plans and items keep working as they did.** An item from before the upgrade has no pinned version and follows its case, as before. Its **Pinned to** cell reads `follows the case` and offers **Pin to vN**. Nothing pins it on its own.
+- **Items added from now on are pinned** to the case's version at that moment, whether added by hand, by **Link Suite** or by **AI Create Plan**. Editing the case afterwards does not change what the plan is pinned to; **Update to latest** does, and is recorded in the plan's history and the audit trail.
+- **A plan's history starts at its next change.** A plan from before the upgrade has no version row. Just before its first change after the upgrade, the plan as it stands is written as its first version (`baseline`, with no author), and the change as the next. Reading a plan or recording a result never writes a version, so `GET …/plans/{id}/history` answers an empty list until then.
+- **A new item goes after the last one.** `POST /api/v1/test-management/plans/{id}/items` without `order_index` used to store position 0 for every item. Items already stored keep their position; the list is ordered by position, then by when the item was added, so plans whose items all sit at position 0 now list them in the order they were added.
+- **`PATCH /api/v1/test-management/plans/{id}` takes `expected_version`.** A client that sends it gets `409` with `{current_version, expected_version, message}` when the plan changed since it was read. A client that does not send it is served as before. The page sends it.
+- **Workers before the API.** The AI plan task now writes the plan's first version and pins its items. A plan created by an older worker after the API upgrade has unpinned items and gets its first version at its next change, which is correct but not what the new page describes.
+
+To give every existing plan its first version now, instead of at its next change, an instance administrator can run the backfill. It is optional: nothing waits on it.
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/backfill-test-plan-baselines"
+```
+
+That is a dry run (the default): it answers how many plans have no history and queues nothing. Add `?dry_run=false` to queue the task `app.worker.tasks.backfill_test_plan_baselines` on the `default` queue. It writes one `baseline` version per plan in batches of 500, skips a plan someone is changing at that moment, and can be stopped and run again: a plan with a version is never selected twice. The counter `testlookup_test_plan_baselines_backfilled_total` counts the versions written, and the trigger is recorded in the settings audit log. The backfill does not pin existing items.
+
+A project archive (export and import of a project) carries each item's pinned version. It does not carry plan versions: an imported plan starts at version 1 with no history, like a plan from before the upgrade.
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

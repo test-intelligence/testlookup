@@ -14,8 +14,8 @@ from sqlalchemy import inspect
 
 from app.models import schemas
 from app.models.postgres import (
-    DigestSubscription, ManagedTestCase, Project, ProjectMember, ReleaseGatePolicy, SavedView, ServiceOwnershipRule,
-    SSOConfiguration, TestCaseAuditLog, TestCaseVersion, TestPlan, TestStrategy, User,
+    DigestSubscription, ManagedTestCase, Project, ProjectActivityEvent, ProjectMember, ReleaseGatePolicy, SavedView,
+    ServiceOwnershipRule, SSOConfiguration, TestCaseAuditLog, TestCaseVersion, TestPlan, TestPlanItem, TestPlanVersion, TestStrategy, User,
 )
 from app.routers import digests, ownership, release_gate_policies, saved_views, sso
 from app.services import test_management_ai_service as strategies
@@ -78,7 +78,8 @@ EDITS = {
 async def world(monkeypatch):
     aware_datetimes(monkeypatch)
     async with sqlite_sessions(
-        *(edit.model for edit in EDITS.values()), Project, ProjectMember, TestCaseAuditLog, TestCaseVersion, User,
+        *(edit.model for edit in EDITS.values()), Project, ProjectActivityEvent, ProjectMember, TestCaseAuditLog,
+        TestCaseVersion, TestPlanItem, TestPlanVersion, User,
     ) as maker, maker() as db:
         admin = User(id=uuid.uuid4(), email="ada@example.com", username="ada", hashed_password="x", role="ADMIN",
                      is_active=True)

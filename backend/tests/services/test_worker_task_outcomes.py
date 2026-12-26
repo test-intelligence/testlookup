@@ -21,8 +21,10 @@ from tests.worker_task_fakes import LockRedis, TaskDb
 
 @pytest.fixture
 def db(monkeypatch):
+    # users, test_case_audit_logs: the strategy task looks its author up and, when found, audits the new strategy.
     database = TaskDb(
-        ["projects", "app_settings", "test_cases", "test_strategies", "managed_test_cases"], monkeypatch)
+        ["projects", "app_settings", "test_cases", "test_strategies", "managed_test_cases",
+         "users", "test_case_audit_logs"], monkeypatch)
     yield database
     database.close()
 

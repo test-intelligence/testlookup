@@ -1,0 +1,169 @@
+name: TestLookup — Website backup (GitHub Pages)
+
+# Publishes the product website to https://test-intelligence.github.io/testlookup/
+# as a backup of https://testlookup.app, on a host that depends on neither
+# Cloudflare nor the testlookup.app domain.
+#
+# The website's source is the private test-intelligence/testlookup-website
+# repository. Its `website-ci` workflow builds, checks and packages a `pages`
+# candidate for every commit on its main branch. This workflow publishes one of
+# those candidates and builds nothing: it downloads the candidate a named run
+# produced, checks the archive against its checksum and identity record, and
+# deploys the extracted files. No code from either repository runs here.
+#
+# Manual only. Each run names the website-ci run id and the commit it built.
+# The repository secret WEBSITE_CANDIDATE_TOKEN is a fine-grained token that
+# can only read Actions artifacts of testlookup-website. Only the deploy job
+# can write, and only to Pages. The runbook is deploy/github-pages.md in the
+# website repository.
+#
+# Actions are pinned by commit SHA (Dependabot's github-actions entry keeps
+# them current).
+on:
+  workflow_dispatch:
+    inputs:
+      website_run_id:
+        description: "website-ci run id in testlookup-website (a successful run on its main branch)"
+        required: true
+        type: string
+      site_sha:
+        description: "Full commit SHA of testlookup-website that the run built"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-backup
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Fetch and verify the website candidate
+    runs-on: ubuntu-latest
+    # A run from another branch could carry a changed copy of this file.
+    if: github.repository == 'test-intelligence/testlookup' && github.ref == 'refs/heads/main'
+    env:
+      WEBSITE_REPO: test-intelligence/testlookup-website
+      PAGES_ORIGIN: https://test-intelligence.github.io
+      PAGES_BASE: /testlookup/
+      RUN_ID: ${{ inputs.website_run_id }}
+      SITE_SHA: ${{ inputs.site_sha }}
+    steps:
+      - name: Check the request
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_CANDIDATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::website_run_id must be a run number"; exit 1; }
+          [[ "$SITE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::site_sha must be a lowercase full Git SHA"; exit 1; }
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::The WEBSITE_CANDIDATE_TOKEN secret is not set"; exit 1; }
+
+      - name: Require a successful website-ci run on main for that commit
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_CANDIDATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_json="$(gh api "/repos/$WEBSITE_REPO/actions/runs/$RUN_ID")"
+          jq -e --arg sha "$SITE_SHA" '
+            .head_sha == $sha
+            and .conclusion == "success"
+            and .head_branch == "main"
+            and .path == ".github/workflows/website-ci.yml"
+            and (.event == "push" or .event == "workflow_dispatch")
+          ' <<<"$run_json" >/dev/null \
+            || { echo "::error::Run $RUN_ID is not a successful website-ci run on main for $SITE_SHA"; exit 1; }
+
+      - name: Download the pages candidate
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_CANDIDATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$WEBSITE_REPO" \
+            --name "testlookup-website-$SITE_SHA-pages" --dir candidate
+
+      - name: Verify the archive against its checksum and identity record
+        run: |
+          set -euo pipefail
+          candidate="testlookup-website-$SITE_SHA-pages"
+          cd candidate
+          for file in "$candidate.tar.gz" "$candidate.tar.gz.sha256" "$candidate.identity.json"; do
+            [[ -f "$file" ]] || { echo "::error::The artifact has no $file"; exit 1; }
+          done
+          sha256sum --check --strict "$candidate.tar.gz.sha256"
+          digest="$(sha256sum "$candidate.tar.gz" | cut -d' ' -f1)"
+          # The backup must stay out of search results: testlookup.app is the
+          # only indexable copy, so an indexable candidate is refused.
+          jq -e --arg id "$candidate" --arg sha "$SITE_SHA" --arg digest "$digest" \
+                --arg origin "$PAGES_ORIGIN" --arg base "$PAGES_BASE" '
+            .candidateId == $id
+            and .archive == ($id + ".tar.gz")
+            and .archiveSha256 == $digest
+            and .site.siteSha == $sha
+            and .site.profile == "pages"
+            and .site.origin == $origin
+            and .site.base == $base
+            and .site.indexable == false
+          ' "$candidate.identity.json" >/dev/null \
+            || { echo "::error::The identity record does not describe an unindexed pages candidate of $SITE_SHA"; exit 1; }
+
+      - name: Extract the site and check what it will serve
+        run: |
+          set -euo pipefail
+          candidate="testlookup-website-$SITE_SHA-pages"
+          mkdir site
+          tar -xzf "candidate/$candidate.tar.gz" -C site --no-same-owner --no-same-permissions
+          if [[ -n "$(find site ! -type f ! -type d -print -quit)" ]]; then
+            echo "::error::The archive holds something that is not a regular file or directory"; exit 1
+          fi
+          for file in index.html 404.html robots.txt build-manifest.json; do
+            [[ -f "site/$file" ]] || { echo "::error::The site has no $file"; exit 1; }
+          done
+          manifest_digest="$(sha256sum site/build-manifest.json | cut -d' ' -f1)"
+          jq -e --arg digest "$manifest_digest" '.manifestSha256 == $digest' \
+            "candidate/$candidate.identity.json" >/dev/null \
+            || { echo "::error::build-manifest.json differs from the identity record"; exit 1; }
+          jq -e --arg id "$candidate" --arg sha "$SITE_SHA" --arg base "$PAGES_BASE" '
+            .candidateId == $id
+            and .site.siteSha == $sha
+            and .site.profile == "pages"
+            and .site.base == $base
+            and .site.indexable == false
+          ' site/build-manifest.json >/dev/null \
+            || { echo "::error::build-manifest.json names another candidate"; exit 1; }
+          [[ "$(cat site/robots.txt)" == $'User-agent: *\nDisallow: /' ]] \
+            || { echo "::error::robots.txt does not disallow crawling"; exit 1; }
+          [[ ! -e site/sitemap-index.xml ]] || { echo "::error::The backup must not publish a sitemap"; exit 1; }
+          {
+            echo "### Website backup candidate"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Candidate | \`$candidate\` |"
+            echo "| Archive SHA-256 | \`$(cut -d' ' -f1 "candidate/$candidate.tar.gz.sha256")\` |"
+            echo "| Content digest | \`$(jq -r '.content.digest' site/build-manifest.json)\` |"
+            echo "| Files | $(jq -r '.content.files' site/build-manifest.json) |"
+            echo "| Application source | \`$(jq -r '.site.sourceSha' site/build-manifest.json)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      # The only write grants in this workflow.
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the verified candidate
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

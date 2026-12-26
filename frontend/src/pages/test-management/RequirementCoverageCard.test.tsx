@@ -95,6 +95,18 @@ describe('RequirementCoverageCard', () => {
     expect(screen.getByRole('note')).toHaveTextContent(TRUNCATED_TEXT)
   })
 
+  it('Export links offers every link as a file (TM-2 E5), only while requirements are measured', () => {
+    const { unmount } = renderCard()
+    const button = screen.getByRole('button', { name: 'Export links' })
+    expect(button).toHaveAttribute('data-data-export', 'traceability')
+    fireEvent.click(button)
+    expect(screen.getAllByRole('menuitem').map((el) => el.querySelector('span')?.textContent)).toEqual(['CSV', 'Excel', 'JSON'])
+    expect(useTraceabilityGaps).not.toHaveBeenCalled()      // opening the menu asks nothing
+    unmount()
+    renderCard({ measured: false, known: 0, verified: 0, partly_verified: 0, gaps: 0, top_gaps: [] })
+    expect(screen.queryByRole('button', { name: 'Export links' })).toBeNull()
+  })
+
   it('pages every gap behind Show all gaps, then the cases that link none', () => {
     renderCard()
     fireEvent.click(screen.getByRole('button', { name: 'Show all gaps' }))

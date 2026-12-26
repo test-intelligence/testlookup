@@ -21,6 +21,7 @@ from app.core.deps import get_current_active_user, resolve_project_scope
 from app.core.test_library_vocab import EXPORT_APPENDED_HEADERS
 from app.db.postgres import get_db
 from app.models.postgres import ManagedTestCase, TestPlan, TestPlanItem, TestStrategy, TestSuite, User
+from app.services import test_case_export_job_vocab as export_job_vocab
 from app.services.analytics_meta import (
     META_HEADER,
     build_meta,
@@ -81,6 +82,18 @@ def _check_pdf_deps() -> None:
 
 # ── Excel export: test cases ──────────────────────────────────────────────────
 
+#: TM-2 E4: above this many cases the export runs in the background (``routers/test_case_export_jobs.py``).
+_DIRECT_CASES_MAX = export_job_vocab.DIRECT_MAX_ROWS[export_job_vocab.KIND_CASES]
+
+
+def _refuse_too_many_cases(read: int) -> None:
+    """422 ``export_too_large`` when the statement, limited to one row past the cap, returned that row."""
+    if read > _DIRECT_CASES_MAX:
+        raise HTTPException(status_code=422, detail=export_job_vocab.too_large(
+            "export_too_large", export_job_vocab.KIND_CASES, None, _DIRECT_CASES_MAX,
+        ))
+
+
 @router.get("/cases/export/excel")
 async def export_test_cases_excel(
     project_id: Optional[uuid.UUID] = None,
@@ -102,6 +115,9 @@ async def export_test_cases_excel(
     and keeps its own default of every status. Columns 1-18 are unchanged;
     ``ID``, ``Suite`` and ``Description`` are appended as 19-21 (an import
     reads them back; prepending would renumber the pinned columns).
+
+    Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
+    ``POST /case-exports/cases`` exports them in the background).
     """
     # A direct Python call (the export tests) leaves the Query(None) defaults.
     status = status if isinstance(status, list) else None
@@ -165,7 +181,9 @@ async def export_test_cases_excel(
         # The list's search (HON-07 + the requirement term), not the title alone.
         stmt = stmt.where(managed_case_search_clause(search, requirements=True))
 
-    cases = (await db.execute(stmt)).all()
+    # TM-2 E4: a direct export holds at most DIRECT_MAX_ROWS cases; one row past it is read to know.
+    cases = (await db.execute(stmt.limit(_DIRECT_CASES_MAX + 1))).all()
+    _refuse_too_many_cases(len(cases))
     logger.info("exporting_test_cases_excel", count=len(cases), project_id=str(project_id) if project_id else None)
 
     wb = openpyxl.Workbook()
@@ -263,6 +281,9 @@ async def export_test_cases_v2(
     workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
     result) and ``Parameters JSON`` (a masked value is never written) follow.
     The import reads all three back.
+
+    Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
+    ``POST /case-exports/cases`` exports them in the background).
     """
     from app.core.test_library_vocab import EXPORT_V2_FORMAT_INVALID, EXPORT_V2_FORMATS  # noqa: PLC0415
     from app.services import test_case_export_service as export_service  # noqa: PLC0415
@@ -296,7 +317,9 @@ async def export_test_cases_v2(
     stmt = apply_case_list_filters(stmt, filters)
     if search:
         stmt = stmt.where(managed_case_search_clause(search, requirements=True))
-    records = [export_service.case_record(row) for row in (await db.execute(stmt)).all()]
+    found = (await db.execute(stmt.limit(_DIRECT_CASES_MAX + 1))).all()
+    _refuse_too_many_cases(len(found))
+    records = [export_service.case_record(row) for row in found]
     logger.info("exporting_test_cases_v2", count=len(records), format=fmt,
                 project_id=str(project_id) if project_id else None)
     return Response(

@@ -4,10 +4,12 @@ Manual requirement keys on authored test cases, the project's KNOWN keys
 (those links, the generation batches' ``requirement_coverage`` ids and the
 active knowledge chunks' extracted ``requirement_id``s, all through ONE
 normaliser), the uncovered-requirement gaps and the "Requirements verified N of
-M" stat. No matrix, no export, no Jira, no automatic backfill.
+M" stat. No matrix, no Jira, no automatic backfill. ``requirement_states``
+feeds the links' export (TM-2 E5, ``test_management_data_export``).
 
 Stage-only: the link writes ``add`` / ``delete`` / ``flush`` and record their
-activity row on the request session; the router commits. Reads never write.
+activity row and their audit row (TM-4 A3) on the request session; the router
+commits. Reads never write.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ from app.models.postgres import (
     User,
 )
 from app.services.activity.service import ActorRef, record as record_activity
+from app.services.test_management_audit_service import audit_event
 
 CASES_WITHOUT_REQUIREMENTS_PREVIEW = 25
 _L = TestCaseRequirementLink
@@ -148,6 +151,11 @@ async def add_link(db: AsyncSession, case: ManagedTestCase, payload: Any, actor:
         entity_label=case.title,
         context={"requirement_key": key, "link_type": link_type},
     )
+    # TM-4 A3: a link changes what the case is evidence for, so the sealed trail records it too.
+    await audit_event(
+        db, "test_case", case.id, case.project_id, "requirement_linked", actor,
+        new_values={"requirement_key": key, "link_type": link_type, "requirement_title": link.requirement_title},
+    )
     return link
 
 
@@ -160,7 +168,7 @@ async def remove_link(db: AsyncSession, case: ManagedTestCase, link_id: uuid.UUI
     if link is None:
         raise HTTPException(status_code=404, detail=REQUIREMENT_LINK_NOT_FOUND)
     _refuse_retired(case)
-    key, link_type = link.requirement_key, link.link_type
+    key, link_type, title = link.requirement_key, link.link_type, link.requirement_title
     await db.delete(link)
     await db.flush()
     await record_activity(
@@ -171,6 +179,10 @@ async def remove_link(db: AsyncSession, case: ManagedTestCase, link_id: uuid.UUI
         entity_id=case.id,
         entity_label=case.title,
         context={"requirement_key": key, "link_type": link_type},
+    )
+    await audit_event(
+        db, "test_case", case.id, case.project_id, "requirement_unlinked", actor,
+        old_values={"requirement_key": key, "link_type": link_type, "requirement_title": title},
     )
 
 
@@ -280,6 +292,22 @@ def _summary(known: dict[str, dict], truncated: bool, gaps: list[dict], top_gaps
         "gaps": len(known) - verified, "truncated": truncated,
         "reason": None if measured else REQUIREMENTS_UNMEASURED_SENTENCE, "top_gaps": gaps[:top_gaps],
     }
+
+
+async def requirement_states(db: AsyncSession, project_id: Any) -> tuple[dict[str, dict], bool]:
+    """Every known key by normalised key as ``{key, state, sources}``, and ``truncated`` (TM-2 E5).
+
+    ``state`` is ``verified`` or the gap reason the Traceability tab shows
+    (``partly_verified`` / ``related_only`` / ``no_link``). Never writes.
+    """
+    known, truncated = await _known_keys(db, project_id)
+    return (
+        {
+            normalized: {"key": item["key"], "state": _gap_reason(item) or "verified", "sources": set(item["sources"])}
+            for normalized, item in known.items()
+        },
+        truncated,
+    )
 
 
 async def requirement_summary(db: AsyncSession, *, project_id: uuid.UUID, top_gaps: int = 5) -> dict:

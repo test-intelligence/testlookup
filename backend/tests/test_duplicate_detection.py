@@ -42,6 +42,21 @@ from app.models.postgres import (  # noqa: E402
 # ─────────────────────────── Helpers ───────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def _audit_row_is_not_the_subject(monkeypatch):
+    """TM-4 A3: a merge also stages an audit row, which reads the account's name.
+
+    The actors here are stand-ins with an id and a role, and these tests are
+    about the merge itself; ``test_test_management_audit_coverage_postgres.py``
+    reads the real row.
+    """
+    from app.services import test_management_audit_service
+
+    recorded = AsyncMock(return_value=None)
+    monkeypatch.setattr(test_management_audit_service, "audit_event", recorded)
+    return recorded
+
+
 def _case(
     *,
     project_id,

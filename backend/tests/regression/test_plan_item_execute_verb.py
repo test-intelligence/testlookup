@@ -75,6 +75,7 @@ def execute_client(monkeypatch):
         execution_notes=None,
         actual_duration_minutes=None,
         created_at=datetime(2026, 10, 1, tzinfo=timezone.utc),
+        pinned_case_version=None,   # TM-3 V4 (0284): an item from before pinning follows the live case
     )
     actor = SimpleNamespace(id=uuid.uuid4(), role="QA_ENGINEER", is_active=True, api_key_project_id=None)
 
@@ -116,7 +117,21 @@ def test_a_patch_records_the_execution(execute_client):
     assert body["executed_by_id"] == str(actor.id)
     assert body["executed_at"] is not None
     assert body["executed_case_version"] == 3
+    assert body["pinned_case_version"] is None
     db.commit.assert_awaited_once()
+
+
+def test_a_pinned_item_records_its_pinned_version_not_the_live_one(execute_client):
+    """TM-3 V4: the tester ran the steps of the pinned version, so that is the version recorded."""
+    http, url, item, db, _ = execute_client
+    item.pinned_case_version = 2          # the live case is at 3 (the fixture's db.execute answer)
+
+    resp = http.patch(url, json={"execution_status": "failed"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["executed_case_version"] == 2
+    assert resp.json()["pinned_case_version"] == 2
+    db.execute.assert_not_awaited()       # the live version is not even read
 
 
 def test_a_post_is_not_a_second_way_to_write_it(execute_client):

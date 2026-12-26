@@ -105,8 +105,8 @@ describe('CaseHistoryPanel', () => {
     ])
     const before = card(3).querySelector('[data-diff-before]') as HTMLElement
     expect(before.className).toContain('line-through')
-    expect(before.className).toContain('bg-[var(--status-failed-bg)]')
-    expect((card(3).querySelector('[data-diff-after]') as HTMLElement).className).toContain('bg-[var(--status-passed-bg)]')
+    expect(before.className).toContain('bg-[var(--ui-danger-bg)]')
+    expect((card(3).querySelector('[data-diff-after]') as HTMLElement).className).toContain('bg-[var(--ui-success-bg)]')
     expect(lines(card(2).querySelector('[data-history-changes]'))).toEqual(['Status: Draft → Active'])
   })
 
@@ -214,6 +214,21 @@ describe('CaseHistoryPanel', () => {
     fireEvent.click(within(card(1).querySelector('[data-inline-confirm]') as HTMLElement).getByRole('button', { name: 'Restore' }))
     expect(await within(card(1)).findByText('v1 cannot be restored: steps.0.action: blank')).toBeInTheDocument()
     expect(within(card(1)).queryByRole('button', { name: 'Reload' })).toBeNull()
+  })
+
+  it('Export history offers the whole history of this case as a file (TM-2 E2), also to an account that cannot restore', () => {
+    renderPanel({ canRestore: false })
+    const button = screen.getByRole('button', { name: 'Export history' })
+    expect(button).toHaveAttribute('data-data-export', 'case-history')
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
+    fireEvent.click(button)
+    expect(screen.getAllByRole('menuitem').map((el) => el.querySelector('span')?.textContent)).toEqual(['CSV', 'Excel', 'JSON'])
+    expect(screen.getByText('One row per saved version: what changed, who changed it and when.')).toBeInTheDocument()
+  })
+
+  it('no Export history while there is nothing to export', () => {
+    render(<CaseHistoryPanel caseItem={CASE} versions={[]} isLoading={false} canRestore onRestored={vi.fn()} onStale={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Export history' })).toBeNull()
   })
 
   it('no Restore when canRestore is false', () => {

@@ -1111,4 +1111,16 @@ async def merge_candidate(
         deprecated_id = loser_id
     cand.status = "merged"
     await db.flush()
+    # TM-4 A3: the resolution itself, whether or not the loser was deprecated
+    # (that transition writes its own row on the case).
+    from app.services.test_management_audit_service import audit_event  # noqa: PLC0415
+
+    await audit_event(
+        db, "duplicate_candidate", cand.id, project_id, "merged", actor,
+        old_values={"status": "open"},
+        new_values={
+            "status": "merged", "kept_case_id": str(keep_case_id), "other_case_id": str(loser_id),
+            "deprecated_case_id": str(deprecated_id) if deprecated_id else None,
+        },
+    )
     return cand, deprecated_id

@@ -33,7 +33,7 @@ from app.core.deps import (
     require_role,
 )
 from app.db.postgres import get_db
-from app.models.postgres import TestRun, User, UserRole
+from app.models.postgres import TestRun, TestSuiteOwner, User, UserRole
 from app.models.schemas import (
     SuiteOwnerResponse,
     SuiteOwnerUpdate,
@@ -41,6 +41,7 @@ from app.models.schemas import (
     SuiteReviewUpdate,
 )
 from app.services import suite_review_service as svc
+from app.services.test_management_audit_service import audit_event
 from sqlalchemy import select
 
 logger = structlog.get_logger(__name__)
@@ -105,7 +106,6 @@ async def list_suite_owners(
     # /suites endpoint is the canonical source for the suite list itself;
     # the UI enriches its rows with this map and falls back to project
     # manager for suites missing here).
-    from app.models.postgres import TestSuiteOwner
 
     rows = (
         await db.execute(
@@ -144,7 +144,26 @@ async def set_suite_owner(
     """Assign or clear (``owner_user_id=null``) the suite's explicit owner."""
     await _enforce_project_access(db, current_user, project_id)
     await refuse_write_to_unknown_project(db, current_user, project_id)
-    await svc.set_suite_owner(db, project_id, suite_name, payload.owner_user_id)
+    previous = (
+        await db.execute(
+            select(TestSuiteOwner.owner_user_id).where(
+                TestSuiteOwner.project_id == project_id, TestSuiteOwner.suite_name == suite_name,
+            )
+        )
+    ).scalar_one_or_none()
+    owner_row = await svc.set_suite_owner(db, project_id, suite_name, payload.owner_user_id)
+    if owner_row is not None and previous != payload.owner_user_id:
+        # TM-4 A3: who is answerable for a suite is part of the catalogue's record.
+        # (Clearing an owner that was never set changes nothing and records nothing.)
+        await audit_event(
+            db, "suite_owner", owner_row.id, project_id,
+            "assigned" if payload.owner_user_id is not None else "cleared", current_user,
+            old_values={"suite_name": suite_name, "owner_user_id": str(previous) if previous else None},
+            new_values={
+                "suite_name": suite_name,
+                "owner_user_id": str(payload.owner_user_id) if payload.owner_user_id else None,
+            },
+        )
     user, is_fallback = await svc.resolve_suite_owner(db, project_id, suite_name)
     return SuiteOwnerResponse(
         project_id=project_id,
@@ -253,8 +272,16 @@ async def upsert_review_for_run_suite(
     review = await svc.get_or_create_review(
         db, run.project_id, suite_name, test_run_id
     )
+    previous_state = review.state
     review = await svc.update_review(
         db, review.id, payload.state, payload.note, current_user.id
+    )
+    # TM-4 A3: a person's verdict on a suite's run is evidence an auditor asks for.
+    await audit_event(
+        db, "suite_review", review.id, run.project_id, "reviewed", current_user,
+        new_values={"suite_name": suite_name, "test_run_id": str(test_run_id)},
+        details=payload.note,
+        transition_from=previous_state, transition_to=review.state,
     )
     email_map = await svc.enrich_reviewers(db, [review])
     return _review_to_response(review, email_map)

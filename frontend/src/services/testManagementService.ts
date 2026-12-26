@@ -23,6 +23,11 @@ import type {
   TestCaseVersion,
   TestPlan,
   TestPlanItem,
+  TestPlanItemsBulkResult,
+  TestPlanPinLatestResult,
+  TestPlanRestoreResult,
+  TestPlanVersion,
+  TestPlanVersionDetail,
   TestStrategy,
 } from '@/types/test-management'
 import { api } from './api'
@@ -62,6 +67,9 @@ export interface AuditExportManifest {
 }
 export interface AuditExportFile { blob: Blob; fileName: string; manifest: AuditExportManifest }
 
+/** TM-2 E2 / E3 / E5: the formats of the history, plan-result and requirement-link exports. */
+export type DataExportFormat = 'csv' | 'xlsx' | 'json'
+
 /**
  * The cases exports' query string. A list value is one key per element
  * (`status=draft&status=review_requested`), the same shape the list read sends
@@ -80,21 +88,30 @@ function caseExportQuery(projectId: string | null, params?: Record<string, unkno
 }
 
 /**
- * The server's sentence of a refused DOWNLOAD. A `responseType: 'blob'`
- * request gets its error body as a Blob too, so the usual `detail` readers see
- * nothing: read the text, parse it, take a string `detail` (or its `message`).
+ * The `detail` of a refused DOWNLOAD (a string, a `{code, message}` object, or
+ * undefined when the body cannot be read). TM-2 E4 reads its `code`: a direct
+ * export answering `export_too_large` is started again in the background.
  */
-export async function blobErrorSentence(error: unknown, fallback: string): Promise<string> {
+export async function blobErrorDetail(error: unknown): Promise<unknown> {
   const data = (error as { response?: { data?: unknown } } | null | undefined)?.response?.data
   let body: unknown = data
   if (data instanceof Blob) {
     try {
       body = JSON.parse(await data.text())
     } catch {
-      return fallback
+      return undefined
     }
   }
-  const detail = (body as { detail?: unknown } | null | undefined)?.detail
+  return (body as { detail?: unknown } | null | undefined)?.detail
+}
+
+/**
+ * The server's sentence of a refused DOWNLOAD. A `responseType: 'blob'`
+ * request gets its error body as a Blob too, so the usual `detail` readers see
+ * nothing: read the text, parse it, take a string `detail` (or its `message`).
+ */
+export async function blobErrorSentence(error: unknown, fallback: string): Promise<string> {
+  const detail = await blobErrorDetail(error)
   if (typeof detail === 'string' && detail.trim()) return detail.trim()
   const message = (detail as { message?: unknown } | null | undefined)?.message
   if (typeof message === 'string' && message.trim()) return message.trim()
@@ -211,7 +228,11 @@ export const testManagementService = {
   getPlan: (id: string): Promise<TestPlan> =>
     getData(`/api/v1/test-management/plans/${id}`),
 
-  updatePlan: (id: string, data: Partial<TestPlan>): Promise<TestPlan> =>
+  // TM-3 V1: `expected_version` (the plan version the edit was made on) makes a
+  // stale edit a 409; without it the edit is applied as before.
+  updatePlan: (
+    id: string, data: Partial<TestPlan> & { expected_version?: number; change_summary?: string },
+  ): Promise<TestPlan> =>
     patchData(`/api/v1/test-management/plans/${id}`, data),
 
   getPlanItems: (id: string): Promise<TestPlanItem[]> =>
@@ -222,6 +243,25 @@ export const testManagementService = {
 
   removePlanItem: (planId: string, itemId: string): Promise<void> =>
     deleteData(`/api/v1/test-management/plans/${planId}/items/${itemId}`),
+
+  // TM-3 V1: up to 500 cases in one request, which is one plan version.
+  addPlanItems: (planId: string, testCaseIds: string[]): Promise<TestPlanItemsBulkResult> =>
+    postData(`/api/v1/test-management/plans/${planId}/items/bulk`, { test_case_ids: testCaseIds }),
+
+  // TM-3 V4: pin the named items (or, with no list, every item) to their case's current version.
+  pinPlanItemsToLatest: (planId: string, itemIds?: string[]): Promise<TestPlanPinLatestResult> =>
+    postData(`/api/v1/test-management/plans/${planId}/items/pin-latest`, itemIds ? { item_ids: itemIds } : {}),
+
+  getPlanHistory: (planId: string): Promise<TestPlanVersion[]> =>
+    getData(`/api/v1/test-management/plans/${planId}/history`),
+
+  getPlanVersion: (planId: string, version: number): Promise<TestPlanVersionDetail> =>
+    getData(`/api/v1/test-management/plans/${planId}/history/${version}`),
+
+  restorePlan: (
+    planId: string, data: { version: number; expected_version: number; change_summary?: string },
+  ): Promise<TestPlanRestoreResult> =>
+    postData(`/api/v1/test-management/plans/${planId}/restore`, data),
 
   // The backend registers only PATCH on this path
   // (test_management_plans.record_execution); a POST here was a 405 on every
@@ -296,6 +336,39 @@ export const testManagementService = {
     const query = caseExportQuery(projectId, params)
     query.set('format', format)
     return `/api/v1/test-management/cases/export/v2?${query.toString()}`
+  },
+
+  /** TM-2 E2: every saved version of ONE case (`csv` | `xlsx` | `json`). Any member of the case's project. */
+  exportCaseHistoryUrl: (caseId: string, format: DataExportFormat): string =>
+    `/api/v1/test-management/cases/${caseId}/history/export?format=${format}`,
+
+  /** TM-2 E2: every saved version of the cases the list's filters show. QA lead; one project. */
+  exportCasesHistoryUrl: (projectId: string | null, format: DataExportFormat, params?: Record<string, unknown>): string => {
+    const query = caseExportQuery(projectId, params)
+    query.set('format', format)
+    return `/api/v1/test-management/cases/history/export?${query.toString()}`
+  },
+
+  /** TM-2 E3: a plan's results as data, one row per item (`xlsx` | `csv`). */
+  exportPlanResultsUrl: (planId: string, format: 'xlsx' | 'csv'): string =>
+    // Two whole paths, not `/export/${format}`: the wire-contract guard reads each route as written.
+    format === 'csv'
+      ? `/api/v1/test-management/plans/${planId}/export/csv`
+      : `/api/v1/test-management/plans/${planId}/export/xlsx`,
+
+  /** TM-2 E5: the project's requirement links with each requirement's state (404 while traceability is off). */
+  exportTraceabilityUrl: (projectId: string, format: DataExportFormat): string =>
+    `/api/v1/test-management/traceability/export?project_id=${encodeURIComponent(projectId)}&format=${format}`,
+
+  /**
+   * One data export as a file. The caller renders a refusal itself
+   * (`suppressToast`; the body of a refused blob request is a Blob, read it
+   * with `blobErrorSentence`). The name is the server's; `fallbackName` when
+   * the browser cannot read the header.
+   */
+  downloadDataExport: async (url: string, fallbackName: string): Promise<{ blob: Blob; fileName: string }> => {
+    const response = await api.get<Blob>(url, { responseType: 'blob', suppressToast: true })
+    return { blob: response.data, fileName: extractFilename(response.headers?.['content-disposition'], fallbackName) }
   },
 
   exportPlanWordUrl: (planId: string): string =>

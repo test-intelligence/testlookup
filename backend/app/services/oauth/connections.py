@@ -277,7 +277,10 @@ async def exchange_code(
     if found is None:
         raise dead
     await _lock_person(db, found[0].user_id)
-    row, client = (await db.execute(by_hash.execution_options(populate_existing=True))).one()
+    found = (await db.execute(by_hash.execution_options(populate_existing=True))).first()
+    if found is None:  # the person, the project or the client was removed while this waited
+        raise dead
+    row, client = found
     now = _now()
     if row.used_at is not None:
         if row.grant_id is not None:

@@ -1438,6 +1438,10 @@ def _suite_routes(monkeypatch, *, canonical=None, target=None):
     # D-56: the move's activity row reads the old suite names first; these
     # tests are about the epoch bump, so that read answers "nothing to name".
     monkeypatch.setattr(suites, "_suite_move_sources", AsyncMock(return_value=[]))
+    # TM-4 A3: these writes also stage an audit row, which reads the signed-in
+    # account; the stand-in user here is empty and the row is not the subject
+    # (test_test_management_audit_coverage_postgres.py reads the real rows).
+    monkeypatch.setattr(suites, "audit_event", AsyncMock(return_value=None))
     if canonical is not None:
         monkeypatch.setattr(svc, "get_canonical_or_404", AsyncMock(return_value=canonical))
     if target is not None:

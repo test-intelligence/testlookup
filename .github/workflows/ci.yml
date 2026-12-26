@@ -1338,6 +1338,10 @@ jobs:
           tests/integration/test_test_case_timeline_postgres.py
           tests/integration/test_requirement_traceability_postgres.py
           tests/integration/test_test_case_import_postgres.py
+          tests/integration/test_test_management_data_export_postgres.py
+          tests/integration/test_test_management_audit_coverage_postgres.py
+          tests/integration/test_test_case_export_jobs_postgres.py
+          tests/integration/test_test_plan_history_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py
@@ -1417,6 +1421,7 @@ jobs:
           tests/integration/test_perf_same_build_concurrent_ingest_postgres.py
           tests/integration/test_model_claims_fall_back_to_facts_postgres.py
           tests/integration/test_pilot_route_authorization_record_postgres.py
+          tests/integration/test_oauth_connection_races_postgres.py
 
       - name: Validate Compose queue delivery evidence
         if: steps.compose-queue-scope.outputs.run == 'true'
