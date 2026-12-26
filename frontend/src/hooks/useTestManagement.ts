@@ -4,6 +4,9 @@ import type { AuditLogParams, UserSummary } from '@/services/testManagementServi
 import type {
   DuplicateBand,
   DuplicateCandidateStatus,
+  TestBaselineChange,
+  TestBaselineItemState,
+  TestBaselineSource,
   TestCaseEvidenceGapKind,
 } from '@/types/test-management'
 import { ALL_PROJECTS_ID } from '@/store/projectStore'
@@ -180,5 +183,70 @@ export function useAuditLog(params?: AuditLogParams) {
     projectId !== null ? ['tm-audit', projectId, params] : null,
     () => testManagementService.getAuditLog(fetchProjectId, params),
     { refreshInterval: REFRESH_INTERVALS.BACKGROUND }
+  )
+}
+
+// ── Baselines (TM-3 V3) ────────────────────────────────────────────────────
+// What a baseline froze never changes; what became of its cases does, so an open one is read again on focus.
+
+/** Every read a new or deleted baseline changes. */
+export function refreshBaselines() {
+  return appMutate((key) => Array.isArray(key) && typeof key[0] === 'string' && key[0].startsWith('tm-baseline'))
+}
+
+/** After a delete: the lists alone, so nothing asks for the baseline that is gone. */
+export function refreshBaselineLists() {
+  return appMutate((key) => Array.isArray(key) && key[0] === 'tm-baselines')
+}
+
+export function useBaselines(projectId: string | null, page = 1, size = 20) {
+  return useSWR(
+    projectId ? ['tm-baselines', projectId, page, size] : null,
+    () => testManagementService.listBaselines(projectId as string, { page, size }),
+    { keepPreviousData: true },
+  )
+}
+
+export function useBaseline(id: string | null) {
+  return useSWR(
+    id ? ['tm-baseline', id] : null,
+    () => testManagementService.getBaseline(id as string),
+    { shouldRetryOnError: false },
+  )
+}
+
+export function useBaselineItems(id: string, params: { page: number; size: number; search?: string; state?: TestBaselineItemState }) {
+  return useSWR(
+    ['tm-baseline-items', id, params],
+    () => testManagementService.listBaselineItems(id, params),
+    { keepPreviousData: true },
+  )
+}
+
+export function useBaselineComparison(
+  from: string | null, to: string | null, params: { page: number; size: number; change?: TestBaselineChange },
+) {
+  return useSWR(
+    from && to && from !== to ? ['tm-baseline-compare', from, to, params] : null,
+    () => testManagementService.compareBaselines(from as string, to as string, params),
+    { keepPreviousData: true, shouldRetryOnError: false },
+  )
+}
+
+/** How many cases the source selects now; null source (a suite or plan not chosen yet) asks nothing. */
+export function useBaselinePreview(projectId: string, source: TestBaselineSource | null) {
+  return useSWR(
+    source ? ['tm-baseline-preview', projectId, source] : null,
+    () => testManagementService.previewBaseline(projectId, source as TestBaselineSource),
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  )
+}
+
+/** Two saved versions never change, so their difference is read once. */
+export function useCaseVersionDiff(caseId: string, from: number, to: number) {
+  return useSWR(
+    ['tm-case-version-diff', caseId, from, to],
+    () => testManagementService.getCaseVersionDiff(caseId, from, to),
+    { revalidateOnFocus: false, revalidateIfStale: false, shouldRetryOnError: false },
   )
 }

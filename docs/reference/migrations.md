@@ -293,4 +293,5 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0283_test_case_export_jobs.py](../../backend/migrations/versions/0283_test_case_export_jobs.py) | `'0283'` | `'0282'` | Background exports of test cases and their version history. |
 | [backend/migrations/versions/0284_test_plan_history.py](../../backend/migrations/versions/0284_test_plan_history.py) | `'0284'` | `'0283'` | Test plan history and version pinning. |
 | [backend/migrations/versions/0285_strategy_history_case_links_labels.py](../../backend/migrations/versions/0285_strategy_history_case_links_labels.py) | `'0285'` | `'0284'` | Test strategy history, and requirement links and labels on case versions. |
-| [backend/migrations/versions/0286_oauth_connections.py](../../backend/migrations/versions/0286_oauth_connections.py) | `'0286'` | `'0285'` | OAuth sign-in for assistants that connect to the MCP server. |
+| [backend/migrations/versions/0286_test_baselines.py](../../backend/migrations/versions/0286_test_baselines.py) | `'0286'` | `'0285'` | Test baselines: a named, frozen set of case versions, and its flag. |
+| [backend/migrations/versions/0287_oauth_connections.py](../../backend/migrations/versions/0287_oauth_connections.py) | `'0287'` | `'0286'` | OAuth sign-in for assistants that connect to the MCP server. |

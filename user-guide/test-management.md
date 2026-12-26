@@ -150,6 +150,7 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A person's review verdict on a suite's run | `suite_review` | `reviewed` (with the state before and after, and the note) |
 | A duplicate pair merged or dismissed | `duplicate_candidate` | `merged`, `dismissed` |
 | A plan or strategy built by AI in the background | `test_plan`, `test_strategy` | `ai_generated` |
+| A baseline made; replaced by a newer one; deleted | `test_baseline` | `created`, `superseded`, `deleted` (with the reason, and what it held) |
 | A strategy approved; its status or text changed; an older version restored | `test_strategy` | `approve` (with the version approved), `updated`, `restored` |
 
 A request that changes nothing records nothing: an identical suite edit, a suite that is already the default, an owner that is already set, a case that carries no stale mark. Two writes are deliberately not in the trail: a comment (discussion about a case, append-only, recorded in the activity feed) and a duplicate detection run (it fills the review queue and changes no case). A regression test reads the application's route table and fails when a new catalogue write route reaches no audit row and states no reason (`backend/tests/regression/test_test_management_writes_are_audited.py`); the same file fails when the product writes an entity type or action the **Audit log** tab's filters do not offer.
@@ -248,6 +249,35 @@ Each change writes one immutable version holding the whole document, the label a
 - `PUT /api/v1/test-management/strategies/{id}` takes an optional `expected_version`. When it is sent and the strategy has changed since, the answer is `409` with the current version and nothing is written, so an approval is never given to a text the approver has not seen. The page sends it with a status change.
 
 The activity feed shows `test_strategy.versioned` for each version. To write the first version of every existing strategy at once, see the backfill in [UPGRADING.md](../UPGRADING.md).
+
+## Baselines: freezing the test cases of a release
+
+A baseline is a named set of test cases, each at the version it had when the baseline was made. Editing a case later writes a new version of the case and does not touch the baseline. The feature flag `test_baselines` turns baselines on per project: on for a new install, off for an upgraded one ([UPGRADING.md](../UPGRADING.md)). While it is off, every route below answers `404 Baselines are off for this project.`
+
+**Making one** needs `QA_ENGINEER` or above. The source is one of:
+
+- `filter`: the test cases the case list's filters select (`status`, `test_type`, `priority` as lists; `search`, `automation`, `requirement`), each at its current version. Without a `status`, deprecated and archived cases are left out, as on the list. The page starts with Approved and Active.
+- `suite`: the same, for one suite (`suite_name`).
+- `plan`: every test case of a test plan (`plan_id`), at the version the plan pins, or at the current version for an item that is not pinned. No filter goes with a plan.
+
+A name is unique in its project, whatever its letter case (`409`). A selection with no test case and one with more than 20,000 are refused (`422`). A case from before version history gets its first version at that moment (`change_type: baseline`), so its text can be read later.
+
+**It cannot be edited.** To correct a baseline, make a new one with `supersedes_id` (**Replace**): the old one stays readable and is shown as replaced. A baseline is replaced once; a second replacement is `409`. Deleting one needs a QA lead and a reason of at least 3 characters.
+
+**Content digest.** Each baseline stores the SHA-256 of its sorted `case id:version` lines, joined by newlines. Every read of a baseline computes it again from the stored rows (`digest_matches`), and the page shows a warning when they differ.
+
+| Call | Who | What it does |
+| --- | --- | --- |
+| `GET /api/v1/test-management/baselines?project_id=` | any member | The project's baselines, newest first. |
+| `POST /api/v1/test-management/baselines/preview` | `QA_ENGINEER` or above | How many test cases a source selects now, by status. Writes nothing. |
+| `POST /api/v1/test-management/baselines` | `QA_ENGINEER` or above | Makes one: `project_id`, `name`, `source`, and optionally `description`, `release_id`, `supersedes_id`. |
+| `GET /api/v1/test-management/baselines/{id}` | any member | One baseline, with how many of its test cases are `unchanged`, `changed`, `retired` (deprecated or archived) or `missing` (no longer in the project). |
+| `GET /api/v1/test-management/baselines/{id}/items` | any member | Its test cases, paged; `search` and `state` narrow them. |
+| `GET /api/v1/test-management/baselines/compare?from=&to=` | any member | What was `added`, `removed` or `changed` from one to the other, with the counts; `change` picks one kind. Both must be in the same project. |
+| `GET /api/v1/test-management/baselines/{id}/export?format=csv\|xlsx\|json` | any member | Its test cases as a file. The download is recorded in the settings audit log. |
+| `DELETE /api/v1/test-management/baselines/{id}` | `QA_LEAD` or above | Deletes it; the body is `{"reason": "…"}`. |
+
+`GET /api/v1/test-management/cases/{id}/diff?from=&to=` gives the difference of one changed case; the page shows it under **Show changes**. The activity feed shows `baseline.created`, `baseline.superseded` and `baseline.deleted`.
 
 ## The case timeline
 

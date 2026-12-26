@@ -56,6 +56,7 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # "no scoped param at all".
     "case_id",
     "canonical_id",
+    "baseline_id",
     "session_id",
     "link_id",
     "release_id",
@@ -312,6 +313,9 @@ def _route_is_protected(route: APIRoute) -> bool:
             or "resolve_project_scope" in evidence
         ):
             return True
+    # TM-3 V3: baseline -> project (router-local guard in test_management_shared, a dependency of every route).
+    if "{baseline_id}" in path:
+        return any("require_baseline_access" in n for n in dep_names)
     # Canonical automation case -> project. Existing suite routes perform the
     # check inline through ``_enforce_project_access``; newer lifecycle routes
     # may use a dependency named ``require_canonical_case_access``. Inspect the
@@ -444,7 +448,7 @@ import inspect  # noqa: E402
 SCOPED_IDS: frozenset[str] = frozenset({
     "project_id", "run_id", "test_run_id", "release_id", "defect_id",
     "analysis_id", "cluster_id", "plan_id", "strategy_id", "case_id",
-    "canonical_id",
+    "canonical_id", "baseline_id",
     "session_id", "link_id", "key_id", "source_id", "batch_id", "rule_id",
     "report_id", "suite_name", "project_key",
     # Plurals and prefixed forms. Their absence is not hypothetical: it hid
@@ -521,6 +525,7 @@ _SCOPE_EVIDENCE: tuple[str, ...] = (
     "require_session_access", "require_live_session_access", "require_link_access",
     "require_api_key_owner", "require_knowledge_source_access",
     "require_generation_batch_access", "require_plan_access", "require_case_access",
+    "require_baseline_access",
     "require_canonical_case_access", "require_report_export_access",
     "require_attempt_access", "require_investigation_access",
     # local helpers defined in routers/services

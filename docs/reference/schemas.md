@@ -53161,6 +53161,1041 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestBaselineCompareCounts
+
+```json
+{
+  "properties": {
+    "added": {
+      "title": "Added",
+      "type": "integer"
+    },
+    "changed": {
+      "title": "Changed",
+      "type": "integer"
+    },
+    "removed": {
+      "title": "Removed",
+      "type": "integer"
+    },
+    "unchanged": {
+      "title": "Unchanged",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "added",
+    "removed",
+    "changed",
+    "unchanged"
+  ],
+  "title": "TestBaselineCompareCounts",
+  "type": "object"
+}
+```
+
+## TestBaselineCompareItem
+
+```json
+{
+  "properties": {
+    "case_title": {
+      "title": "Case Title",
+      "type": "string"
+    },
+    "change": {
+      "title": "Change",
+      "type": "string"
+    },
+    "from_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "From Version"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    },
+    "to_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "To Version"
+    }
+  },
+  "required": [
+    "test_case_id",
+    "case_title",
+    "change"
+  ],
+  "title": "TestBaselineCompareItem",
+  "type": "object"
+}
+```
+
+## TestBaselineCompareResponse
+
+```json
+{
+  "properties": {
+    "counts": {
+      "$ref": "#/components/schemas/TestBaselineCompareCounts"
+    },
+    "from_id": {
+      "format": "uuid",
+      "title": "From Id",
+      "type": "string"
+    },
+    "from_name": {
+      "title": "From Name",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestBaselineCompareItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "to_id": {
+      "format": "uuid",
+      "title": "To Id",
+      "type": "string"
+    },
+    "to_name": {
+      "title": "To Name",
+      "type": "string"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "from_id",
+    "from_name",
+    "to_id",
+    "to_name",
+    "counts",
+    "items",
+    "total",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "TestBaselineCompareResponse",
+  "type": "object"
+}
+```
+
+## TestBaselineCreate
+
+```json
+{
+  "properties": {
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "name": {
+      "maxLength": 200,
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "release_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Id"
+    },
+    "source": {
+      "$ref": "#/components/schemas/TestBaselineSource"
+    },
+    "supersedes_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes Id"
+    }
+  },
+  "required": [
+    "project_id",
+    "source",
+    "name"
+  ],
+  "title": "TestBaselineCreate",
+  "type": "object"
+}
+```
+
+## TestBaselineDelete
+
+```json
+{
+  "properties": {
+    "reason": {
+      "maxLength": 500,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "TestBaselineDelete",
+  "type": "object"
+}
+```
+
+## TestBaselineDetailResponse
+
+```json
+{
+  "properties": {
+    "content_digest": {
+      "title": "Content Digest",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Id"
+    },
+    "created_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Name"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "digest_matches": {
+      "title": "Digest Matches",
+      "type": "boolean"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "item_count": {
+      "title": "Item Count",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "release_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Id"
+    },
+    "release_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Name"
+    },
+    "source_filter": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Filter"
+    },
+    "source_kind": {
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "source_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Label"
+    },
+    "source_plan_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Plan Id"
+    },
+    "source_plan_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Plan Version"
+    },
+    "states": {
+      "$ref": "#/components/schemas/TestBaselineStateCounts"
+    },
+    "superseded_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Superseded By Id"
+    },
+    "superseded_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Superseded By Name"
+    },
+    "supersedes_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes Id"
+    },
+    "supersedes_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes Name"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "source_kind",
+    "item_count",
+    "content_digest",
+    "created_at",
+    "states",
+    "digest_matches"
+  ],
+  "title": "TestBaselineDetailResponse",
+  "type": "object"
+}
+```
+
+## TestBaselineItemListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestBaselineItemResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "TestBaselineItemListResponse",
+  "type": "object"
+}
+```
+
+## TestBaselineItemResponse
+
+```json
+{
+  "properties": {
+    "case_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Case Status"
+    },
+    "case_title": {
+      "title": "Case Title",
+      "type": "string"
+    },
+    "case_version": {
+      "title": "Case Version",
+      "type": "integer"
+    },
+    "current_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Current Status"
+    },
+    "current_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Current Version"
+    },
+    "recorded": {
+      "title": "Recorded",
+      "type": "boolean"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "test_case_id": {
+      "format": "uuid",
+      "title": "Test Case Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "test_case_id",
+    "case_version",
+    "case_title",
+    "state",
+    "recorded"
+  ],
+  "title": "TestBaselineItemResponse",
+  "type": "object"
+}
+```
+
+## TestBaselineListResponse
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/TestBaselineResponse"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "pages": {
+      "title": "Pages",
+      "type": "integer"
+    },
+    "size": {
+      "title": "Size",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total",
+    "page",
+    "size",
+    "pages"
+  ],
+  "title": "TestBaselineListResponse",
+  "type": "object"
+}
+```
+
+## TestBaselinePreviewRequest
+
+```json
+{
+  "properties": {
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/components/schemas/TestBaselineSource"
+    }
+  },
+  "required": [
+    "project_id",
+    "source"
+  ],
+  "title": "TestBaselinePreviewRequest",
+  "type": "object"
+}
+```
+
+## TestBaselinePreviewResponse
+
+```json
+{
+  "description": "What a baseline taken now would hold (nothing is saved).",
+  "properties": {
+    "by_status": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "By Status",
+      "type": "object"
+    },
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "source_label": {
+      "title": "Source Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "count",
+    "by_status",
+    "source_label"
+  ],
+  "title": "TestBaselinePreviewResponse",
+  "type": "object"
+}
+```
+
+## TestBaselineResponse
+
+```json
+{
+  "properties": {
+    "content_digest": {
+      "title": "Content Digest",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "created_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Id"
+    },
+    "created_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created By Name"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "item_count": {
+      "title": "Item Count",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "release_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Id"
+    },
+    "release_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Release Name"
+    },
+    "source_filter": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Filter"
+    },
+    "source_kind": {
+      "title": "Source Kind",
+      "type": "string"
+    },
+    "source_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Label"
+    },
+    "source_plan_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Plan Id"
+    },
+    "source_plan_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Plan Version"
+    },
+    "superseded_by_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Superseded By Id"
+    },
+    "superseded_by_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Superseded By Name"
+    },
+    "supersedes_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes Id"
+    },
+    "supersedes_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Supersedes Name"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "name",
+    "source_kind",
+    "item_count",
+    "content_digest",
+    "created_at"
+  ],
+  "title": "TestBaselineResponse",
+  "type": "object"
+}
+```
+
+## TestBaselineSource
+
+```json
+{
+  "additionalProperties": false,
+  "description": "What a baseline is taken from: the case list's filters, one suite, or a plan.",
+  "properties": {
+    "automation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Automation"
+    },
+    "kind": {
+      "enum": [
+        "filter",
+        "suite",
+        "plan"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "plan_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Plan Id"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority"
+    },
+    "requirement": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Requirement"
+    },
+    "search": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Search"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Status"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "test_type": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Type"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "TestBaselineSource",
+  "type": "object"
+}
+```
+
+## TestBaselineStateCounts
+
+```json
+{
+  "description": "What became of the frozen cases since.",
+  "properties": {
+    "changed": {
+      "title": "Changed",
+      "type": "integer"
+    },
+    "missing": {
+      "title": "Missing",
+      "type": "integer"
+    },
+    "retired": {
+      "title": "Retired",
+      "type": "integer"
+    },
+    "unchanged": {
+      "title": "Unchanged",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "unchanged",
+    "changed",
+    "retired",
+    "missing"
+  ],
+  "title": "TestBaselineStateCounts",
+  "type": "object"
+}
+```
+
 ## TestCaseBulkItemResult
 
 ```json

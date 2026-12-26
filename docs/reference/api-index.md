@@ -696,6 +696,14 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management-downloads/{job_id}` | Download Case Export By Ticket | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/audit` | Get Audit Log | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/audit/export` | Export Audit Log | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/baselines` | List Test Baselines | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/baselines` | Create Test Baseline | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/baselines/compare` | Compare Test Baselines | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/baselines/preview` | Preview Test Baseline | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/baselines/{baseline_id}` | Delete Test Baseline | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/baselines/{baseline_id}` | Get Test Baseline | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/baselines/{baseline_id}/export` | Export Test Baseline | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/baselines/{baseline_id}/items` | List Test Baseline Items | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}` | Read one generation batch | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/batches/{batch_id}/accept` | Accept several generated cases of one batch; they stay Drafts | [RAG Generation](api/rag-generation.md) |
 | POST | `/api/v1/test-management/batches/{batch_id}/cases/{case_id}/accept` | Accept one generated case; it stays a Draft | [RAG Generation](api/rag-generation.md) |
@@ -835,4 +843,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **826 HTTP operations**, **704 paths**, **96 domain pages**.
+Total: **834 HTTP operations**, **710 paths**, **96 domain pages**.

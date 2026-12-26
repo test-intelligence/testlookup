@@ -137,9 +137,17 @@ curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/adm
 
 A project archive does not carry strategy versions: an imported strategy starts at version 1 with no history. Who approved it and when are carried, as before; which version was approved is not. Archives written before the upgrade import as before.
 
+### Baselines of test cases are off until you turn them on
+
+Migration `0286` adds the tables `test_baselines` and `test_baseline_items` and the feature flag `test_baselines`. It changes no existing table. Its downgrade drops the two tables, and with them every baseline; test cases and their versions stay.
+
+- **The flag is off on an upgraded install.** Turn it on in **Settings › Feature flags**, for every project or for chosen ones. A new install has it on. While it is off, the page does not offer **Baselines** and the routes answer `404`; baselines made before it was turned off are kept.
+- **A test case from before version history gets its first version when a baseline first freezes it.** That version has the change type `baseline` and holds the case as it stands. It is written once per case, and the case itself does not change.
+- **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive does not carry baselines: an imported project starts with none.
+
 ### Assistants can sign in with OAuth, once you turn it on
 
-Migration `0286` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.
+Migration `0287` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.
 
 The shipped web server and ingresses send one more path to the API: `/.well-known/oauth-authorization-server` on the web address. If you run your own proxy with a list of paths, add it there before you turn OAuth on. The API answers it with `404` until then. [Sign in with OAuth](user-guide/assistant-connectors.md#sign-in-with-oauth) has the steps.
 
