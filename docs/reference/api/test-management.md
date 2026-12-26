@@ -2285,7 +2285,7 @@ Ai Coverage Analysis
 
 
 
-Source: [backend/app/routers/test_management_ai.py:106](../../../backend/app/routers/test_management_ai.py#L106).
+Source: [backend/app/routers/test_management_ai.py:122](../../../backend/app/routers/test_management_ai.py#L122).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2366,7 +2366,7 @@ Ai Generate Cases
 
 
 
-Source: [backend/app/routers/test_management_ai.py:40](../../../backend/app/routers/test_management_ai.py#L40).
+Source: [backend/app/routers/test_management_ai.py:41](../../../backend/app/routers/test_management_ai.py#L41).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2447,7 +2447,7 @@ Ai Generate Cases Async
 
 
 
-Source: [backend/app/routers/test_management_ai.py:69](../../../backend/app/routers/test_management_ai.py#L69).
+Source: [backend/app/routers/test_management_ai.py:85](../../../backend/app/routers/test_management_ai.py#L85).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2522,13 +2522,94 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/cases/ai-missing/async`
+
+Ai Missing Cases Async
+
+
+
+Source: [backend/app/routers/test_management_ai.py:58](../../../backend/app/routers/test_management_ai.py#L58).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: CaseGapReviewRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "ai_missing_cases_async_api_v1_test_management_cases_ai_missing_async_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/CaseGapReviewRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AITaskEnqueueResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/test-management/cases/ai-requirements/async`
 
 Ai Requirements Async
 
 
 
-Source: [backend/app/routers/test_management_ai.py:57](../../../backend/app/routers/test_management_ai.py#L57).
+Source: [backend/app/routers/test_management_ai.py:73](../../../backend/app/routers/test_management_ai.py#L73).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2609,7 +2690,7 @@ Get Ai Task Status
 
 
 
-Source: [backend/app/routers/test_management_ai.py:82](../../../backend/app/routers/test_management_ai.py#L82).
+Source: [backend/app/routers/test_management_ai.py:98](../../../backend/app/routers/test_management_ai.py#L98).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3982,7 +4063,7 @@ Ai Review Case
 
 
 
-Source: [backend/app/routers/test_management_ai.py:93](../../../backend/app/routers/test_management_ai.py#L93).
+Source: [backend/app/routers/test_management_ai.py:109](../../../backend/app/routers/test_management_ai.py#L109).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

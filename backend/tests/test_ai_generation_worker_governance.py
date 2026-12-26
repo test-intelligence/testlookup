@@ -5,6 +5,8 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from app.models.postgres import ManagedTestCase
 
 
@@ -19,7 +21,12 @@ class _SessionContext:
         return False
 
 
-def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monkeypatch):
+@pytest.mark.parametrize("check_enabled", [None, False, True])
+def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monkeypatch, check_enabled):
+    from app.services import feature_flags
+
+    check = AsyncMock(return_value=check_enabled)
+    monkeypatch.setattr(feature_flags, "is_enabled", check)
     from app.db import postgres
     from app.services import test_management_metrics_service as metrics
     from app.services import test_case_ai_agent
@@ -65,6 +72,7 @@ def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monk
                         "objective": "Verify checkout",
                         "steps": [],
                         "expected_result": "Order placed",
+                        "verification": ["Order exists"],
                     }
                 ]
             })
@@ -77,7 +85,15 @@ def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monk
         "checkout requirements",
         str(project_id),
         str(author_id),
+        confirmed={"items":[{"id":"R1", "ears":"Place an order"}]} if check_enabled is not None else None,
     )
+
+    if check_enabled is None:
+        check.assert_not_awaited()
+        assert "can_check_missing" not in result
+    else:
+        check.assert_awaited_once_with("case_gap_review", db=session, project_id=project_id, user=actor, fresh=True)
+        assert result["can_check_missing"] is check_enabled
 
     assert result["saved"] == 1 and result["batch_id"]
     assert result["generation_mode"] == "raw"
@@ -95,3 +111,21 @@ def test_async_ai_worker_stages_snapshot_audit_and_postcommit_state_refresh(monk
     assert audits[0].actor_id == author_id
     assert calls == ["commit", "emit"]
     assert "test_management_state_metric_projects" not in session.info
+
+def test_missing_case_worker_binds_identifiers_and_hides_internal_failures(monkeypatch):
+    from app.services import case_gap_review, case_generation
+    from app.worker import tasks
+
+    ids = tuple(uuid.uuid4() for _ in range(3))
+    response = {"batch_id": str(ids[0]), "test_cases": []}
+    review = AsyncMock(return_value=response)
+    monkeypatch.setattr(case_gap_review, "run", review)
+    assert tasks.check_missing_cases_task.run(*map(str, ids)) == response
+    review.assert_awaited_once_with(*ids)
+    review.side_effect = RuntimeError("database host details")
+    with pytest.raises(case_generation.AICasesNotBuilt) as error:
+        tasks.check_missing_cases_task.run(*map(str, ids))
+    assert str(error.value) == case_generation.SAVE
+    review.side_effect = case_generation.AICasesNotBuilt(case_generation.UNPRICED)
+    with pytest.raises(case_generation.AICasesNotBuilt, match="price"):
+        tasks.check_missing_cases_task.run(*map(str, ids))

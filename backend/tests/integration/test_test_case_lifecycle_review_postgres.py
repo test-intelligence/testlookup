@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 import uuid
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
@@ -427,7 +427,6 @@ async def test_grounded_draft_disposition_and_distinct_lifecycle_reviewer(world,
 async def test_description_generation_and_requirements_access(world, monkeypatch):
     import httpx
     from fastapi import FastAPI, HTTPException
-    from unittest.mock import AsyncMock, Mock
     from app.core.deps import get_current_active_user, get_db
     from app.routers import test_management_ai as api
     from app.services import test_management_ai_service as svc, test_case_ai_agent as ai
@@ -546,3 +545,388 @@ async def test_description_generation_and_requirements_access(world, monkeypatch
         await db.commit()
         assert accepted.status == "draft"
         assert accepted.expected_result == "Must check:\nReject 91%"
+
+
+def _discount_case(percent: int, outcome: str) -> dict:
+    return {
+        "title": f"Apply a {percent}% discount",
+        "objective": "Check the discount cap",
+        "test_data": f"{percent}%",
+        "steps": [
+            {
+                "step_number": 1,
+                "action": f"Enter {percent}% at checkout",
+                "expected_result": outcome,
+            }
+        ],
+        "verification": [outcome],
+        "requirement_refs": ["R1"],
+    }
+
+
+@pytest.fixture
+async def gap_batch(world, monkeypatch):
+    """Use the same confirmed, persisted drafts as the description worker."""
+    from app.db import postgres
+    from app.services import case_generation as cases
+
+    async def is_enabled(key, *, project_id=None, user=None, **kwargs):
+        return (
+            key == "case_gap_review"
+            and project_id == world.project.id
+            and user is not None
+        )
+
+    monkeypatch.setattr(postgres, "AsyncSessionLocal", world.factory)
+    monkeypatch.setattr(feature_flags, "is_enabled", is_enabled)
+    description = "Discounts up to 90% are allowed."
+    confirmed = cases.safe_confirmation(
+        {
+            "items": [
+                {
+                    "id": "R1",
+                    "ears": "Reject discounts over 90%.",
+                    "source": description,
+                    "ambiguity": "Does 90% qualify?",
+                    "answer": "Yes, the cap is inclusive.",
+                }
+            ],
+        },
+        description,
+    )
+    original = _discount_case(90, "The discount applies")
+    pid = world.project.id
+    async with world.factory() as db:
+        saved = await cases.save(
+            db,
+            pid,
+            world.owner,
+            description,
+            cases.prepare({"test_cases": [original]}, pid, confirmed),
+            confirmed,
+        )
+        db.add(ProjectMember(user_id=world.lead.id, project_id=pid, role="QA_LEAD"))
+        await db.commit()
+    return SimpleNamespace(
+        id=uuid.UUID(saved["batch_id"]),
+        original_id=uuid.UUID(saved["created_ids"][0]),
+        confirmed=confirmed,
+        original=original,
+    )
+
+
+async def test_missing_cases_queue_is_limited_to_enabled_batch_creator(
+    world, gap_batch, monkeypatch
+):
+    import httpx
+    from fastapi import FastAPI
+    from app.core.deps import get_current_active_user, get_db
+    from app.routers import test_management_ai as api
+    from app.services import test_management_ai_service as svc
+    from app.worker import tasks
+
+    app = FastAPI()
+    app.include_router(api.router)
+
+    async def database():
+        async with world.factory() as session:
+            yield session
+
+    actor = world.tester
+    app.dependency_overrides[get_db] = database
+    app.dependency_overrides[get_current_active_user] = lambda: actor
+    limit = AsyncMock()
+    owner = AsyncMock()
+
+    def dispatch(*, args, task_id):
+        owner.assert_awaited_once_with(task_id, user_id=actor.id, project_id=pid)
+        return SimpleNamespace(id=task_id)
+
+    queue = Mock(side_effect=dispatch)
+    monkeypatch.setattr(api, "refuse_past_the_generation_limit", limit)
+    monkeypatch.setattr(tasks.check_missing_cases_task, "apply_async", queue)
+    monkeypatch.setattr(svc, "record_ai_task_owner", owner)
+    pid = world.project.id
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+
+        async def request(batch_id=gap_batch.id):
+            return await client.post(
+                "/cases/ai-missing/async",
+                json={"project_id": str(pid), "batch_id": str(batch_id)},
+            )
+
+        assert (await request()).status_code == 403  # outside the project
+        actor = world.lead
+        assert (await request()).status_code == 404  # member, not the author
+        actor = world.owner
+        with monkeypatch.context() as viewer:
+            viewer.setattr(actor, "role", UserRole.VIEWER)
+            assert (await request()).status_code == 403
+        assert (await request(uuid.uuid4())).status_code == 404
+        with monkeypatch.context() as disabled:
+            disabled.setattr(feature_flags, "is_enabled", AsyncMock(return_value=False))
+            assert (await request()).status_code == 404
+        limit.side_effect = HTTPException(429, "Limit")
+        assert (await request()).status_code == 429
+        queue.assert_not_called()
+        owner.assert_not_awaited()
+        limit.side_effect = None
+        owner.side_effect = RuntimeError("Owner storage unavailable")
+        assert (await request()).status_code == 503
+        owner.assert_awaited_once()
+        queue.assert_not_called()
+        owner.reset_mock(side_effect=True)
+        response = await request()
+        assert response.status_code == 200, response.text
+        task_id = response.json()["task_id"]
+        assert str(uuid.UUID(task_id)) == task_id
+        queue.assert_called_once_with(
+            args=(str(gap_batch.id), str(pid), str(actor.id)), task_id=task_id
+        )
+
+
+@pytest.mark.parametrize(
+    "reason", ["disabled", "wrong_author", "unconfirmed", "grounded", "revoked"]
+)
+async def test_missing_cases_worker_refuses_ineligible_batches_before_model(
+    world, gap_batch, monkeypatch, reason
+):
+    from app.services import case_gap_review as review, case_generation as cases
+
+    pid, uid = world.project.id, world.owner.id
+    ask = AsyncMock()
+    monkeypatch.setattr(review, "ask", ask)
+    async with world.factory.begin() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        if reason == "disabled":
+            monkeypatch.setattr(
+                feature_flags, "is_enabled", AsyncMock(return_value=False)
+            )
+        elif reason == "wrong_author":
+            uid = world.lead.id
+        elif reason == "unconfirmed":
+            batch.generation_config = {**batch.generation_config, "confirmed": None}
+        elif reason == "grounded":
+            batch.generation_mode = "grounded"
+        elif reason == "revoked":
+            await db.execute(
+                delete(ProjectMember).filter_by(project_id=pid, user_id=uid)
+            )
+    with pytest.raises(cases.AICasesNotBuilt):
+        await review.run(gap_batch.id, pid, uid)
+    ask.assert_not_awaited()
+
+
+def _gap_answers(batch):
+    challenge = {
+        "verdict": "gaps_found",
+        "scenarios_reviewed": 1,
+        "gaps": [
+            {
+                "title": title,
+                "category": "boundary",
+                "severity": "high",
+                "rationale": title,
+            }
+            for title in ("Exceed limit", "At limit", "Allow unlimited codes")
+        ],
+    }
+    settle = {
+        "decisions": [
+            {
+                "gap_id": "G1",
+                "reason": "Check immediately above the cap.",
+                "case": _discount_case(91, "The discount is refused"),
+            },
+            {"gap_id": "G2", "reason": "Check the exact cap.", "case": batch.original},
+            {
+                "gap_id": "G3",
+                "reason": "Outside the requirement.",
+                "case": None,
+                "question": "Can discounts be combined?",
+            },
+        ],
+    }
+    return challenge, settle
+
+
+async def test_missing_cases_append_once_without_rewriting_existing_drafts(
+    world, gap_batch, monkeypatch
+):
+    from app.services import case_gap_review as review, case_generation as cases
+
+    pid, uid = world.project.id, world.owner.id
+    ask = AsyncMock(side_effect=_gap_answers(gap_batch))
+    monkeypatch.setattr(review, "ask", ask)
+    result = await review.run(gap_batch.id, pid, uid)
+    assert result["batch_id"] == str(gap_batch.id)
+    (added,) = result["created_ids"]
+    (draft,) = result["test_cases"]
+    assert draft["review_reason"] == "Check immediately above the cap."
+    assert len(result["rejected"]) == 2
+    assert {
+        "title": "Allow unlimited codes",
+        "reason": "Outside the requirement.",
+    } in result["rejected"]
+    assert result["open_questions"] == ["Can discounts be combined?"]
+    with pytest.raises(cases.AICasesNotBuilt):
+        await review.run(gap_batch.id, pid, uid)
+    assert [call.args[:2] for call in ask.await_args_list] == [
+        (pid, "test_case_challenge"),
+        (pid, "test_case_settle"),
+    ]
+
+    async with world.factory() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        assert batch.cases_generated == 2
+        assert batch.created_by_id == uid and batch.generation_mode == "raw"
+        assert batch.generation_config["confirmed"] == gap_batch.confirmed
+        assert batch.generation_config["case_requirements"] == {
+            str(gap_batch.original_id): ["R1"],
+            added: ["R1"],
+        }
+        metadata = batch.generation_config["gap_review"]
+        assert metadata["added"] == {added: draft["review_reason"]}
+        assert metadata["rejected"] == result["rejected"]
+        assert metadata["open_questions"] == result["open_questions"]
+        assert set(metadata["prompts"]) == {"test_case_challenge", "test_case_settle"}
+        assert "gap_claim" not in batch.generation_config
+        original = await db.get(ManagedTestCase, gap_batch.original_id)
+        assert original.title == gap_batch.original["title"]
+        assert original.version == 1 and original.status == "draft"
+        (first,) = await _versions(db, original.id)
+        assert (
+            first.steps == original.steps
+            and first.expected_result == original.expected_result
+        )
+        new = await db.get(ManagedTestCase, uuid.UUID(added))
+        assert new.generation_batch_id == original.generation_batch_id == batch.id
+        assert new.ai_generated and new.author_id == uid and new.project_id == pid
+        assert new.title == draft["title"] == "Apply a 91% discount"
+        assert new.expected_result == "Must check:\nThe discount is refused"
+        (version,) = await _versions(db, new.id)
+        assert (version.version, version.source, version.status) == (1, "ai", "draft")
+        assert version.steps == new.steps and version.changed_by_id == uid
+        assert await db.scalar(
+            select(AuditLogModel.id).filter_by(entity_id=new.id, action="ai_generated")
+        )
+
+
+async def test_missing_cases_sound_batch_finishes_without_settlement(
+    world, gap_batch, monkeypatch
+):
+    from app.services import case_gap_review as review, case_generation as cases
+
+    ask = AsyncMock(
+        return_value={"gaps": [], "verdict": "plan_is_sound", "scenarios_reviewed": 1}
+    )
+    monkeypatch.setattr(review, "ask", ask)
+    args = gap_batch.id, world.project.id, world.owner.id
+    result = await review.run(*args)
+    assert result["created_ids"] == result["test_cases"] == result["rejected"] == []
+    with pytest.raises(cases.AICasesNotBuilt):
+        await review.run(*args)
+    ask.assert_awaited_once()
+    assert ask.await_args.args[:2] == (world.project.id, "test_case_challenge")
+    async with world.factory() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        assert batch.cases_generated == 1
+        assert batch.generation_config["confirmed"] == gap_batch.confirmed
+
+
+async def test_missing_cases_overlapping_jobs_and_retry_after_failed_settlement(
+    world, gap_batch, monkeypatch
+):
+    import asyncio
+    from app.services import case_gap_review as review, case_generation as cases
+
+    args = gap_batch.id, world.project.id, world.owner.id
+    challenge, settlement = _gap_answers(gap_batch)
+    calls = []
+
+    async def answer(project_id, prompt_id, payload):
+        calls.append(prompt_id)
+        if len(calls) == 1:
+            # A second worker starts with its own session while the first has
+            # released its database locks and is waiting for the model.
+            async with world.factory() as db:
+                batch = await db.get(GenerationBatch, gap_batch.id)
+                assert "gap_claim" in batch.generation_config
+            async with asyncio.timeout(5):
+                with pytest.raises(cases.AICasesNotBuilt) as duplicate:
+                    await review.run(*args)
+                assert str(duplicate.value) == cases.ALREADY_CHECKED
+            return challenge
+        if len(calls) == 2:
+            raise cases.AICasesNotBuilt(cases.TIMEOUT)
+        return challenge if prompt_id == "test_case_challenge" else settlement
+
+    monkeypatch.setattr(review, "ask", answer)
+    with pytest.raises(cases.AICasesNotBuilt) as failed:
+        await review.run(*args)
+    assert str(failed.value) == cases.TIMEOUT
+    assert calls == ["test_case_challenge", "test_case_settle"]
+    async with world.factory() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        assert batch.cases_generated == 1
+        assert not {"gap_claim", "gap_review"}.intersection(batch.generation_config)
+    result = await review.run(*args)
+    assert len(result["created_ids"]) == 1
+    assert calls == ["test_case_challenge", "test_case_settle"] * 2
+
+
+@pytest.mark.parametrize("change", ["revoke", "edit"])
+@pytest.mark.parametrize("during", ["test_case_challenge", "test_case_settle"])
+async def test_missing_cases_recheck_access_and_version_after_each_call(
+    world, gap_batch, monkeypatch, change, during
+):
+    from app.services import case_gap_review as review, case_generation as cases
+
+    pid, uid = world.project.id, world.owner.id
+    challenge, settle = _gap_answers(gap_batch)
+    calls = []
+
+    async def answer(project_id, prompt_id, payload):
+        calls.append(prompt_id)
+        if prompt_id == during:
+            async with world.factory() as db:
+                await db.execute(text("SET LOCAL lock_timeout = '2s'"))
+                if change == "revoke":
+                    await db.execute(
+                        delete(ProjectMember).filter_by(project_id=pid, user_id=uid)
+                    )
+                else:
+                    await update_managed_test_case(
+                        db,
+                        gap_batch.original_id,
+                        ManagedTestCaseUpdate(
+                            expected_version=1, title="Edited by the tester"
+                        ),
+                        world.owner,
+                    )
+                await db.commit()
+        return challenge if prompt_id == "test_case_challenge" else settle
+
+    monkeypatch.setattr(review, "ask", answer)
+    with pytest.raises(cases.AICasesNotBuilt):
+        await review.run(gap_batch.id, pid, uid)
+    assert calls == (
+        ["test_case_challenge"]
+        if during == "test_case_challenge"
+        else ["test_case_challenge", "test_case_settle"]
+    )
+    async with world.factory() as db:
+        batch = await db.get(GenerationBatch, gap_batch.id)
+        assert batch.cases_generated == 1
+        assert not {"gap_claim", "gap_review"}.intersection(batch.generation_config)
+        assert batch.generation_config["case_requirements"] == {
+            str(gap_batch.original_id): ["R1"]
+        }
+        (original,) = (
+            await db.scalars(select(ManagedTestCase).filter_by(project_id=pid))
+        ).all()
+        assert original.id == gap_batch.original_id
+        if change == "edit":
+            assert original.version == 2 and original.title == "Edited by the tester"

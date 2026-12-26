@@ -10661,6 +10661,32 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## CaseGapReviewRequest
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "batch_id": {
+      "format": "uuid",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "batch_id"
+  ],
+  "title": "CaseGapReviewRequest",
+  "type": "object"
+}
+```
+
 ## CaseLink
 
 ```json

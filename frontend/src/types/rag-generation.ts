@@ -63,6 +63,7 @@ export interface SavedGenerationCitation {
 
 export interface RagGenerateResponse {
   confirmed?: ConfirmedRequirements | null
+  can_check_missing?: boolean
   batch_id: string
   generation_mode: string
   test_cases: GeneratedCase[]
@@ -83,6 +84,15 @@ export interface GeneratedCase {
   severity: string
   grounding_notes?: string
   evidence_ids?: string[]
+}
+
+/** The check returns additions only. Existing cases and their decisions stay in place. */
+export interface MissingCaseResult {
+  batch_id: string
+  created_ids: string[]
+  test_cases: (GeneratedCase & { review_reason: string })[]
+  rejected: { title: string; reason: string }[]
+  open_questions: string[]
 }
 
 export interface GenerationBatch {

@@ -11,6 +11,8 @@ import { ragService } from '@/services/ragGenerationService'
 
 interface Props {
   result: RagGenerateResponse
+  /** Only saved IDs returned by a separate missing-case check have this provenance. */
+  reviewReasons?: ReadonlyMap<string, string>
   onCaseAccepted?: () => void
 }
 
@@ -19,7 +21,7 @@ interface Props {
  * PAGE (W27b PAN-05), right after that case's card (another case's Citations
  * moves them there); they come with the generate answer, so nothing is read.
  */
-export default function GenerationReviewPanel({ result, onCaseAccepted }: Props) {
+export default function GenerationReviewPanel({ result, reviewReasons, onCaseAccepted }: Props) {
   const [citationDrawerIdx, setCitationDrawerIdx] = useState<number | null>(null)
   const { isQaEngineer } = usePermissions()
   const [acceptedIndices, setAcceptedIndices] = useState<Set<number>>(new Set())
@@ -120,6 +122,7 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
           const isRejected = rejectedIndices.has(idx)
           const isProcessing = processing === idx
           const caseId = result.created_ids[idx]
+          const reviewReason = reviewReasons?.get(caseId)
           const hasCitations = result.citations.some(c => c.case_index === idx)
 
           return (
@@ -132,6 +135,9 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
                 !isAccepted && !isRejected && 'border-[var(--color-border)]',
               )}
             >
+              {reviewReason && <p className="text-sm [overflow-wrap:anywhere]">
+                <strong>Added by review</strong> · {reviewReason}
+              </p>}
               <GeneratedCaseContent tc={tc} confirmed={!!result.confirmed} />
 
               {/* Actions */}

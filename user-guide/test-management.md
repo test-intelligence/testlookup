@@ -57,7 +57,7 @@ PR generation service is unavailable.
 
 ## Generating drafts from a description
 
-For paid generation, choose a model with its own listed price or have an administrator configure verified positive input and output rates in `LLM_PRICE_OVERRIDES`. Use an anchored pattern for the exact model ID, such as `^vendor/model-1$`, before any broader rules. A family estimate or fallback rate cannot authorize a call. This applies to requirements, quick generation and drafts from documents. Local models remain available without a price.
+For paid generation, choose a model with its own listed price or have an administrator configure verified positive input and output rates in `LLM_PRICE_OVERRIDES`. Use an anchored pattern for the exact model ID, such as `^vendor/model-1$`, before any broader rules. If you supply cache read or write rates, they must also be positive and finite. Omitted cache rates use the input price. A family estimate or fallback rate cannot authorize a call. This applies to requirements, quick generation and drafts from documents. Local models remain available without a price.
 
 In **Test Management → Cases → AI Generate → From a description**, describe the action and expected outcome. **Generate & Save** creates drafts directly. To check the model’s interpretation first, choose **Find requirements**. This step previews requirements without saving cases. Both actions require at least the Tester role. The two-step flow uses two requests from the hourly allowance.
 
@@ -66,6 +66,19 @@ Edit or remove requirements and check their source quotes. **Not found in your t
 The results show your answers, any choice to skip answers, and draft links for each requirement. Check the **Must check** lines in the expected result. Review requirements with **No draft case** and drafts marked **Not linked to a requirement**. These draft links are separate from manually entered requirement keys and verified document coverage.
 
 Testers can open the drafts. A QA engineer or higher can accept or reject the generation. Accepted cases remain in Draft until they go through the project’s lifecycle.
+
+### Checking for missing cases
+
+Projects with the experimental `case_gap_review` flag enabled can try **Check for missing cases** after reviewing requirements and generating drafts from a description. The flag is off by default while model quality is being evaluated. Only the person who generated the batch can start the check. Quick generation and document batches do not offer it.
+
+The check uses one request from the hourly allowance and up to two model calls. The first looks for omissions using your confirmed requirements, answers, current drafts and up to 40 recent project case titles. If it suggests gaps, a second call reviews each one. The server checks for exact duplicates across the project before adding drafts.
+
+- **No missing cases found** means the model completed the check and proposed no gaps. A person still needs to verify the result.
+- **No drafts added** shows why the proposed cases were skipped and lists unresolved questions.
+- **Added by review** identifies each new Draft and explains why it was added. Existing drafts and their review decisions stay intact.
+- **Not checked** means the check failed. For a pending job, use **Check status**. If the page cannot confirm whether a request reached the worker, inspect the case list before trying again.
+
+Keep the form open to read the reasons. The worker checks access and the saved cases again before adding drafts. Editing a case during the check can stop it. A batch can have one completed check.
 
 ## Reviewing a generated draft
 

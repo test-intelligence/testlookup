@@ -15,6 +15,7 @@ from app.models.schemas import (
     AICoverageAnalysisResponse,
     AIGenerateTestCasesRequest,
     AIGenerateTestCasesResponse,
+    CaseGapReviewRequest,
     CaseDescription,
     AITaskEnqueueResponse,
     AITaskStatusResponse,
@@ -51,6 +52,21 @@ async def ai_generate_cases(
     result = await generate_ai_cases(db, payload, current_user)
     await db.commit()
     return result
+
+
+# activity: none — the worker audits each new draft after the model checks.
+@router.post("/cases/ai-missing/async", response_model=AITaskEnqueueResponse)
+@uses_ai(AI_GENERATE)
+async def ai_missing_cases_async(
+    payload: CaseGapReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+):
+    from app.services.case_gap_review import enqueue
+
+    await resolve_project_scope(db, current_user, str(payload.project_id))
+    await refuse_past_the_generation_limit(current_user)
+    return await enqueue(db, payload, current_user)
 
 
 # activity: none — extraction previews requirements without changing any project data.

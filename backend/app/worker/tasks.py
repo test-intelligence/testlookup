@@ -4329,12 +4329,35 @@ def generate_ai_test_cases_task(
             result = await cases.save(
                 db, UUID(project_id), actor, requirements, drafts, config
             )
+            if config:
+                from app.services.case_gap_review import enabled
+
+                result["can_check_missing"] = await enabled(db, UUID(project_id), actor)
             await db.commit()
             await emit_staged_test_management_metrics(db)
             return result
 
     try:
         return cast(dict, _run_async(generate()))
+    except cases.AICasesNotBuilt:
+        raise
+    except Exception:
+        raise cases.AICasesNotBuilt(cases.SAVE) from None
+
+
+@celery_app.task(
+    name="app.worker.tasks.check_missing_cases_task",
+    queue="ai_analysis",
+    time_limit=300,
+)
+def check_missing_cases_task(batch_id: str, project_id: str, author_id: str) -> dict:
+    from uuid import UUID
+    from app.services import case_gap_review, case_generation as cases
+
+    try:
+        return cast(dict, _run_async(case_gap_review.run(
+            UUID(batch_id), UUID(project_id), UUID(author_id)
+        )))
     except cases.AICasesNotBuilt:
         raise
     except Exception:

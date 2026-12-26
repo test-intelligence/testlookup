@@ -725,6 +725,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/cases/ai-coverage` | Ai Coverage Analysis | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/ai-generate` | Ai Generate Cases | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/ai-generate/async` | Ai Generate Cases Async | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/cases/ai-missing/async` | Ai Missing Cases Async | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/ai-requirements/async` | Ai Requirements Async | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/ai-task/{task_id}` | Get Ai Task Status | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/bulk` | Bulk Edit Test Cases | [Test Management](api/test-management.md) |
@@ -859,4 +860,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **850 HTTP operations**, **722 paths**, **97 domain pages**.
+Total: **851 HTTP operations**, **723 paths**, **97 domain pages**.

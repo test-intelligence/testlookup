@@ -218,6 +218,9 @@ export const testManagementService = {
   aiRequirementsAsync: (data: { project_id: string; requirements: string }): Promise<{ task_id: string; status: string }> =>
     postData('/api/v1/test-management/cases/ai-requirements/async', data),
 
+  aiMissingAsync: (data: { project_id: string; batch_id: string }): Promise<{ task_id: string; status: string }> =>
+    postData('/api/v1/test-management/cases/ai-missing/async', data),
+
   aiGenerateAsync: (data: { project_id: string; requirements: string; persist: boolean; confirmed?: ConfirmedRequirements }): Promise<{ task_id: string; status: string }> =>
     postData('/api/v1/test-management/cases/ai-generate/async', data),
 

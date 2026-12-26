@@ -113,6 +113,7 @@ celery_app.conf.update(
         "app.worker.tasks.run_agent_child_investigation":   {"queue": AGENT_CHILDREN_QUEUE},
         "app.worker.tasks.generate_run_compare_report":     {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.precompute_suite_comparisons_for_run": {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.check_missing_cases_task": {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.extract_case_requirements_task": {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.refresh_github_pull_requests":    {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_pr_drafts":              {"queue": AI_ANALYSIS_QUEUE},

@@ -5917,6 +5917,12 @@ class CanonicalTestCaseBulkLinkResponse(BaseModel):
     missing_ids: List[uuid.UUID]
 
 
+class CaseGapReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: uuid.UUID
+    batch_id: uuid.UUID
+
+
 class CaseDescription(BaseModel):
     project_id: uuid.UUID
     requirements: str = Field(min_length=3, max_length=16000)
