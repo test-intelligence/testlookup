@@ -381,6 +381,8 @@ def caller_credential_headers(credential: str) -> dict[str, str]:
 OAUTH_TOKEN_PREFIX = "tlat_"
 RESOURCE_HEADER = "X-MCP-Resource"
 RESOURCE_PROOF_HEADER = "X-MCP-Resource-Proof"
+#: What a token signs to make its mark in the proof; the same bytes as in the API.
+TOKEN_MARK_LABEL = b"testlookup-mcp-resource-proof"
 
 
 def is_oauth_token(credential: str) -> bool:
@@ -392,7 +394,8 @@ def resource_proof_headers(token: str) -> dict[str, str]:
     """This server's address, and the proof that it is the one sending ``token``, made for this request."""
     resource = resource_url(settings)
     sent_at = int(time.time())
-    message = f"v1\n{sent_at}\n{resource}\n{hashlib.sha256(token.encode('utf-8')).hexdigest()}"
+    mark = hmac.new(token.encode("utf-8"), TOKEN_MARK_LABEL, hashlib.sha256).hexdigest()
+    message = f"v1\n{sent_at}\n{resource}\n{mark}"
     mac = hmac.new(settings.mcp_resource_secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
     return {RESOURCE_HEADER: resource, RESOURCE_PROOF_HEADER: f"v1,t={sent_at},mac={mac}"}
 

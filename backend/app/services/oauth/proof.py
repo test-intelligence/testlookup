@@ -7,9 +7,9 @@ it shares with the MCP server::
     X-MCP-Resource: https://mcp.example.com/mcp
     X-MCP-Resource-Proof: v1,t=<unix time>,mac=<hex>
 
-The MAC covers the time, the MCP server's address and the token, so a captured
-proof is good for one token for a few minutes, and the secret itself never
-travels. ``mcp/client.py`` makes the header; ``mcp/tests`` hold the two sides
+The MAC covers the time, the MCP server's address and a mark only the token can
+make, so a captured proof is good for one token for a few minutes, and neither
+the secret nor the token can be read from it. ``mcp/client.py`` makes the header; ``mcp/tests`` hold the two sides
 to the same format.
 """
 from __future__ import annotations
@@ -29,9 +29,13 @@ MAX_SKEW_SECONDS = 300
 _PROOF = re.compile(r"v1,t=(\d{1,12}),mac=([0-9a-f]{64})", re.ASCII)
 
 
+#: What a token signs to make its mark in the proof.
+TOKEN_MARK_LABEL = b"testlookup-mcp-resource-proof"
+
+
 def _mac(shared: str, timestamp: int, resource: str, presented: str) -> str:
-    digest = hashlib.sha256(presented.encode("utf-8")).hexdigest()
-    message = f"v1\n{timestamp}\n{resource}\n{digest}"
+    mark = hmac.new(presented.encode("utf-8"), TOKEN_MARK_LABEL, hashlib.sha256).hexdigest()
+    message = f"v1\n{timestamp}\n{resource}\n{mark}"
     return hmac.new(shared.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
 
 

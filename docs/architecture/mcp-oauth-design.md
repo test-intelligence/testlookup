@@ -265,7 +265,9 @@ Every token is issued for exactly one MCP server, the `resource` of its authoriz
 ```text
 Authorization: Bearer <token>
 X-MCP-Resource: https://mcp.example.com/mcp
-X-MCP-Resource-Proof: v1,t=<unix time>,mac=<HMAC-SHA256(secret, "v1\n" + t + "\n" + resource + "\n" + sha256(token))>
+X-MCP-Resource-Proof: v1,t=<unix time>,mac=<HMAC-SHA256(secret, "v1\n" + t + "\n" + resource + "\n" + mark)>
+
+mark = HMAC-SHA256(token, "testlookup-mcp-resource-proof"), as lower-case hex
 ```
 
 The API accepts the token only if the time is within five minutes, the MAC is right (compared in constant time), the resource is configured, and the resource equals the one the token was issued for. The secret never travels. A captured proof is good for one token and five minutes. The secret alone opens nothing: without a valid token of a real person there is nothing to prove. `MCP_OAUTH_RESOURCE_SECRET_PREVIOUS` lets it be rotated without a gap, as `JWT_SECRET_KEY_PREVIOUS` does for sessions.

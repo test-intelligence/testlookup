@@ -31,9 +31,7 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
-if os.environ.get("CI"):
-    import mcp.client.oauth  # noqa: F401 - the job installs it; missing there is a failure, not a skip
-else:
+if not os.environ.get("CI"):  # the CI job installs the SDK: missing there, the imports below fail instead of skipping
     pytest.importorskip("mcp.client.oauth", reason="needs backend/requirements-mcp-test.txt")
 
 from mcp import ClientSession  # noqa: E402

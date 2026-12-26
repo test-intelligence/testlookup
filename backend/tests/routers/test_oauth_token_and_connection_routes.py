@@ -468,7 +468,8 @@ async def test_the_mcp_server_learns_whose_token_it_is(client, sessions, person,
     found = (await introspect(client, tokens["access_token"])).json()
 
     [grant] = await _all(sessions, OAuthGrant)
-    assert found.pop("exp") - found.pop("iat") == 30 * 60
+    expires, issued = found.pop("exp"), found.pop("iat")
+    assert expires - issued == 30 * 60
     assert found == {
         "active": True, "token_type": "Bearer", "iss": settings.PUBLIC_BASE_URL, "aud": RESOURCE, "sub": str(person.id),
         "username": person.username, "role": "QA_ENGINEER", "client_id": CLIENT, "client_name": "Example Assistant",
@@ -515,10 +516,12 @@ async def test_the_person_sees_and_ends_their_own_connections(client, sessions, 
         "Example Assistant", "assistant.example", "Checkout", ["project:read"])
     assert (await client.get(f"{OAUTH}/grants", headers=auth(other))).json()["connections"] == []
     assert (await client.get(f"{OAUTH}/grants", params={"user_id": str(person.id)}, headers=auth(other))).status_code == 403
-    assert (await client.delete(f"{OAUTH}/grants/{grant.id}", headers=auth(other))).status_code == 404
+    by_another = await client.delete(f"{OAUTH}/grants/{grant.id}", headers=auth(other))
+    assert by_another.status_code == 404
     assert await _reads(client, tokens) == 200
 
-    assert (await client.delete(f"{OAUTH}/grants/{grant.id}", headers=auth(person))).status_code == 204
+    by_the_person = await client.delete(f"{OAUTH}/grants/{grant.id}", headers=auth(person))
+    assert by_the_person.status_code == 204
 
     await _ended(client, sessions, tokens, connections.ENDED_BY_PERSON)
     assert (await client.get(f"{OAUTH}/grants", headers=auth(person))).json()["connections"] == []
@@ -560,9 +563,11 @@ async def test_disabling_a_client_ends_its_connections_and_enabling_it_does_not_
     [row] = (await client.get(f"{OAUTH}/clients", headers=auth(admin))).json()["clients"]
     assert (row["client_id"], row["connections"], row["is_allowed"]) == (CLIENT, 1, True)
     assert (await client.get(f"{OAUTH}/clients", headers=auth(person))).status_code == 403
-    assert (await client.delete(f"{OAUTH}/clients/{row['id']}", headers=auth(person))).status_code == 403
+    by_the_person = await client.delete(f"{OAUTH}/clients/{row['id']}", headers=auth(person))
+    assert by_the_person.status_code == 403
 
-    assert (await client.delete(f"{OAUTH}/clients/{row['id']}", headers=auth(admin))).status_code == 204
+    by_an_admin = await client.delete(f"{OAUTH}/clients/{row['id']}", headers=auth(admin))
+    assert by_an_admin.status_code == 204
     await _ended(client, sessions, tokens, connections.ENDED_CLIENT_DISABLED)
     enabled = await client.post(f"{OAUTH}/clients/{row['id']}/enable", headers=auth(admin))
 

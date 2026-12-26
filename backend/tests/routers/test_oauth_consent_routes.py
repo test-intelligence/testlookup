@@ -397,7 +397,8 @@ async def test_a_request_that_is_wrong_is_answered_to_the_assistant_without_a_co
 ):
     for response in (await review(client, person, **changes), await decide(client, person, project, **changes)):
         answered = answer_in(response)
-        assert answered.pop("error_description")
+        description = answered.pop("error_description")
+        assert description
         assert answered == {"error": error, "state": "from-the-assistant", "iss": ISSUER}
         assert response.json()["redirect_to"].startswith(f"{CALLBACK}?")
     assert await _count(sessions, OAuthAuthorizationCode) == 0
