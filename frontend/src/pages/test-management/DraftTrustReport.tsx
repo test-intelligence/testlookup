@@ -1,3 +1,4 @@
+import { Table, Td, Th, Tr } from '@/components/ui/Table'
 import type { TrustGroup, TrustRate } from '@/services/pullRequests'
 
 const labels = {
@@ -25,22 +26,22 @@ export default function DraftTrustReport({ groups }: { groups: TrustGroup[] }) {
       Rates need at least {groups[0].accepted.minimum} samples in each group. The report cannot change review requirements.
     </p>
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm" aria-label="Trust report by PR author">
-        <thead><tr>
-          <th scope="col" className="py-2 pr-4">Measure</th>
-          {groups.map(group => <th scope="col" className="pr-4 capitalize" key={group.authorship}>{group.authorship}</th>)}
-        </tr></thead>
+      <Table density="dense" aria-label="Trust report by PR author">
+        <thead><Tr interactive={false}>
+          <Th>Measure</Th>
+          {groups.map(group => <Th numeric key={group.authorship}>{group.authorship}</Th>)}
+        </Tr></thead>
         <tbody>
           {(Object.keys(labels) as (keyof typeof labels)[]).map(key =>
-            <tr className="border-t border-[var(--color-border)]" key={key}>
-              <th className="py-2 pr-4 font-medium" scope="row">{labels[key]}</th>
-              {groups.map(group => <td className="min-w-36 py-1 pr-4" key={group.authorship}>
+            <Tr interactive={false} key={key}>
+              <Th scope="row">{labels[key]}</Th>
+              {groups.map(group => <Td numeric className="min-w-36" key={group.authorship}>
                 <Measure rate={group[key]} />
                 {key === 'post_merge' && <span className="text-xs">Defects {group.linked_defects}</span>}
-              </td>)}
-            </tr>)}
+              </Td>)}
+            </Tr>)}
         </tbody>
-      </table>
+      </Table>
     </div>
     <p className="mt-2 text-xs text-[var(--color-text-muted)]">
       Fault samples count checked file revisions. Retirements and later rejections follow cases accepted in this period.
