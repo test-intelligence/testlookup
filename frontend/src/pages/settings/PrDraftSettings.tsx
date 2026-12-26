@@ -154,6 +154,12 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         {invalidCount && <p role="alert">Choose a whole number from 1 to 8.</p>}
         {invalidLimit && <p role="alert">Choose a whole percentage from 0 to 100.</p>}
       </fieldset>
+      <details className="space-y-2 text-xs">
+        <summary className="cursor-pointer font-semibold">Generated pytest checks</summary>
+        <p>Provisional limits · 3 isolated runs, 2 shuffled suite runs and up to 4 changed-line faults per {lab ? 'merge request' : 'pull request'}.</p>
+        <p>A test must build, run consistently and catch at least one fault the existing suite misses.
+          An unavailable check prevents acceptance. A failed proposal can receive one automatic correction before review.</p>
+      </details>
       {target && (
         <div className="space-y-2 border-t border-[var(--color-border)] pt-3 text-xs">
           <p className="font-semibold">{host} webhook</p>

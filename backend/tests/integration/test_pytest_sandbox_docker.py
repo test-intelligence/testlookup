@@ -50,3 +50,29 @@ async def test_live_sandbox(content, outcome, monkeypatch):
         {"cart.py": "def total(): return 3\n"}, "tests/test_cart.py", content
     )
     assert await DockerRunner(IMAGE).run(job) == outcome
+
+
+@pytest.mark.parametrize("already_caught", [True, False])
+async def test_detection_must_add_coverage_to_a_healthy_suite(already_caught):
+    from app.services.pytest_quality import measure
+
+    existing = "assert eligible(7)" if already_caught else "assert eligible(8)"
+    job = SandboxInput(
+        {
+            "cart.py": "def eligible(value):\n    return value >= 7\n",
+            "tests/test_known.py": "from cart import eligible\ndef test_known():\n    "
+            + existing
+            + "\n",
+        },
+        "tests/test_boundary.py",
+        "from cart import eligible\ndef test_threshold():\n    assert eligible(7)\n",
+        changed=(("cart.py", 2, "    return value >= 7"),),
+    )
+    evidence = await measure(job, DockerRunner(IMAGE))
+    assert (
+        evidence.test_name == "test_threshold"
+        and evidence.class_name == "tests.test_boundary"
+    )
+    assert evidence.checks.caught == ["M1"]
+    assert evidence.checks.additional == ([] if already_caught else ["M1"])
+    assert evidence.checks.passed() is not already_caught

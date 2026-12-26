@@ -155,3 +155,13 @@ async def test_timeout_cancels_without_retry(monkeypatch, configured):
     with pytest.raises(TimeoutError):
         await author.PytestAuthor(adapter).write(req)
     client.ainvoke.assert_awaited_once()
+
+
+def test_retry_is_bound_to_the_actual_file_even_without_a_directory_example():
+    req = replace(
+        sample(), examples=(), previous=SRC, correction_target=PATH, reason="mutation"
+    )
+    assert PATH in author.payload(req)
+    assert author.parse(json.dumps(ANSWER), req).files[0].path == PATH
+    with pytest.raises(author.InvalidProposal):
+        author.parse(json.dumps(ANSWER).replace(PATH, "tests/cart/test_other.py"), req)

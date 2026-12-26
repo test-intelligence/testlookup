@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from app.models.postgres import GenerationChangeEvidence as Evidence
 from app.services.change_source import FetchedChange, ignored_source_path
-from app.services.pr_draft_context import DraftContext, Piece, _changes
+from app.services.pr_draft_context import DraftContext, Piece, changed_pieces
 from app.services.pr_draft_decisions import verified
 from app.services.untrusted_input import scrub
 
@@ -39,7 +39,7 @@ class FreshEvidence:
                     self.complete[path] = text
             elif re.match(r"^@@ -1(?:,\d+)? \+0,0 @@", file.patch or ""):
                 self.complete[path] = ""
-            for change in _changes(file):
+            for change in changed_pieces(file):
                 text = scrub(change.text)
                 if text.count("\n") == change.text.count("\n"):
                     self.pieces[change.kind, path].append(

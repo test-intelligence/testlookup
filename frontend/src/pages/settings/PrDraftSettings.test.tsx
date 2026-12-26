@@ -145,3 +145,12 @@ describe('Pull request draft settings', () => {
     expect((field as HTMLTextAreaElement).value).toBe('temporary/*')
   })
 })
+
+it('shows the provisional generated test limits without enabling generation', async () => {
+  service.get.mockResolvedValue(data)
+  show()
+  fireEvent.click(await screen.findByText('Generated pytest checks'))
+  expect(screen.getByText(/3 isolated runs, 2 shuffled suite runs and up to 4 changed-line faults/)).toBeVisible()
+  expect(screen.getByText(/one automatic correction/)).toBeVisible()
+  expect(service.update).not.toHaveBeenCalled()
+})

@@ -46,6 +46,12 @@ In a single project, QA engineers and above can edit the source and **Save edit*
 
 **Accept file** links the discovered test identity to the case for matching future runs. It does not publish code or mark the case as automated. Accepted files stay with the case after the original snapshot expires, subject to erasure. Other proposals expire with the snapshot.
 
+### How the checks work
+
+The worker collects one named pytest test and checks its assertions. It runs the candidate three times on its own, then twice with a healthy existing suite in shuffled order. It injects at most four small faults into changed Python lines at the reviewed commit. It changes a comparison, a Boolean value or an integer return value, then runs the same fault against both suites. The worker records which faults the candidate catches, which it misses and which were missed by the existing suite. No eligible fault or an unavailable comparison leaves the result **Not checked**.
+
+A failed initial proposal can receive one automatic correction. A correction must pass all checks again. Human edits are never automatically rewritten. The limits shown in project settings are provisional. A repeatable assertion failure on the original change is held for separate investigation and cannot be accepted as a passing test.
+
 ## Optional GitHub comment
 
 Configure `PUBLIC_BASE_URL` with the browser-facing TestLookup URL. Give the integration permission to write issue comments on pull requests and confirm the installation approved the permission. Enable **Update one PR comment for this project**. Each enabled project has a separate comment even on a shared repository. The comment includes counts, fixed status text and a project-specific link. Test run summaries have a separate comment. Readers still need access to the TestLookup project.

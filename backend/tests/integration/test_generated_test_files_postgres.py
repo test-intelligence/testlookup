@@ -266,3 +266,50 @@ async def test_fork_requires_project_maintainer_and_pinned_workspace(
     with pytest.raises(change_snapshots.StaleSnapshot):
         await work.prepare(w.sessions, attempt, started_by=w.lead, base=True)
     reader.python_tree.assert_awaited_with("acme/demo", w.args["base_sha"])
+
+
+@pytest.mark.parametrize("second", ["passed", "failed", "repeated_failure"])
+async def test_one_correction_then_recheck_before_review(proposal, monkeypatch, second):
+    from unittest.mock import AsyncMock
+    from app.services import (
+        pytest_author as author,
+        pytest_workspace as work,
+        pytest_check_jobs,
+    )
+
+    w = proposal
+    attempt = work.Attempt(w.pid, w.cid, w.file_id, 1)
+    reader = AsyncMock()
+    reader.python_tree.return_value = {
+        "cart.py": w.source.files[0].content,
+        "tests/test_other.py": "def test_other(): pass",
+    }
+    reader.read.return_value = w.source
+    monkeypatch.setattr(work, "_source", AsyncMock(return_value=reader))
+    correction = AsyncMock()
+    correction.write.return_value = author.Proposal(
+        files=[author.SourceFile(case="C1", path=PATH, content=SRC + "# revised\n")],
+        notes="",
+    )
+    runner = AsyncMock()
+    if second == "repeated_failure":
+        runner.run.side_effect = ["passed"] + ["failed"] * 3
+    else:
+        runner.run.side_effect = ["passed"] * 9 + ["passed"] * 7 + ["failed", second]
+    evidence = await pytest_check_jobs.evaluate_file(
+        w.sessions, attempt, runner, started_by=w.lead, retry_author=correction
+    )
+    if second == "repeated_failure":
+        assert evidence.repeated_failure
+        correction.write.assert_not_awaited()
+    else:
+        correction.write.assert_awaited_once()
+        handoff = correction.write.await_args.args[0]
+        assert handoff.previous == SRC and handoff.reason == "mutation"
+    rows = (await w.client.get(w.api)).json()
+    assert evidence.checks.passed() == (second == "passed")
+    if second == "passed":
+        assert rows[0]["content"].endswith("# revised\n")
+        assert rows[0]["state"] == "ready" and rows[0]["revision"] == 4
+    else:
+        assert not rows

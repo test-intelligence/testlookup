@@ -118,6 +118,11 @@ class SandboxInput:
     target: str
     content: str = field(repr=False)
     replace_existing: bool = False
+    # Only the coordinator uses changed lines to choose faults. Never send
+    # the diff, mutation list or expected outcomes into a test container.
+    changed: tuple[tuple[str, int, str], ...] = field(default=(), repr=False)
+    expected_name: str = ""
+    with_suite: bool = False
 
     def patch(self) -> str:
         validate_source(self.target, self.content)
@@ -164,7 +169,10 @@ class SandboxInput:
         data = json.dumps(
             {
                 "files": files,
-                "target": "tests" if existing_only else self.target,
+                "target": "tests" if existing_only or self.with_suite else self.target,
+                "node": (self.target + "::" + self.expected_name)
+                if self.expected_name and not existing_only
+                else "",
                 "seed": seed,
                 "collect": collect,
             },
@@ -191,11 +199,23 @@ for path, text in data["files"].items():
         stream.write(text)
 sys.path.insert(0,"/work")
 class Order:
-    skipped = False
+    incomplete = False
+    assertions = 0
+    calls = 0
+    selected = False
+    def pytest_runtest_makereport(self,item,call):
+        if call.excinfo and call.when=="call" and call.excinfo.errisinstance(AssertionError):
+            self.assertions += 1
     def pytest_runtest_logreport(self,report):
-        if report.skipped or hasattr(report,"wasxfail"):
-            self.skipped = True
+        if report.skipped or hasattr(report,"wasxfail") or (report.failed and report.when!="call"):
+            self.incomplete = True
+        if report.when=="call":
+            self.calls += 1
+            if report.nodeid==data["node"]:
+                self.selected = True
     def pytest_collection_modifyitems(self,items):
+        if data["node"] and sum(item.nodeid==data["node"] for item in items)!=1:
+            self.incomplete = True
         random.Random(data["seed"]).shuffle(items)
 args=["-q","-s","--tb=no","--disable-warnings","-p","no:cacheprovider"]
 if data["collect"]:
@@ -203,7 +223,11 @@ if data["collect"]:
 args.append(data["target"])
 order = Order()
 code = int(pytest.main(args,plugins=[order]))
-sys.exit(80 if order.skipped else code)
+if not data["collect"] and (not order.calls or (data["node"] and not order.selected)):
+    order.incomplete = True
+if code==1 and not order.assertions:
+    order.incomplete = True
+sys.exit(80 if order.incomplete else code)
 """
 
 

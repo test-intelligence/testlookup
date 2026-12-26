@@ -25,7 +25,8 @@ from app.services import (
     pr_draft_author,
     pytest_sandbox,
 )
-from app.services.change_source import PythonChangeSource, excluded_path
+from app.services.pr_draft_context import changed_pieces
+from app.services.change_source import FetchedChange, PythonChangeSource, excluded_path
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,13 +136,13 @@ async def _source(
     )
 
 
-async def prepare(
+async def acquire(
     sessions: async_sessionmaker[AsyncSession],
     attempt: Attempt,
     *,
     started_by: User | None = None,
     base: bool = False,
-) -> pytest_sandbox.SandboxInput:
+) -> tuple[pytest_sandbox.SandboxInput, FetchedChange, _Plan]:
     """Only an authenticated action may supply started_by. Never read it from the model."""
     async with sessions.begin() as db:
         plan = await _plan(db, attempt, started_by)
@@ -150,7 +151,8 @@ async def prepare(
         tree = await source.python_tree(
             plan.repository, plan.base if base else plan.head
         )
-        latest = (await source.read(plan.repository, plan.number)).change
+        fetched = await source.read(plan.repository, plan.number)
+        latest = fetched.change
     if (
         latest.provider,
         latest.repository,
@@ -170,6 +172,32 @@ async def prepare(
     async with sessions.begin() as db:
         if await _plan(db, attempt, started_by) != plan:
             raise change_snapshots.StaleSnapshot
-    job = pytest_sandbox.SandboxInput(tree, plan.target, plan.content)
+    changed = tuple(
+        (item.path, start, value)
+        for item in fetched.files
+        if not base and not item.omitted and item.path in tree
+        for piece in changed_pieces(item)
+        if piece.kind == "added"
+        for start, value in enumerate(piece.text.split("\n"), piece.first)
+    )
+    job = pytest_sandbox.SandboxInput(tree, plan.target, plan.content, changed=changed)
     job.packet()
+    return job, fetched, plan
+
+
+async def prepare(
+    sessions: async_sessionmaker[AsyncSession],
+    attempt: Attempt,
+    *,
+    started_by: User | None = None,
+    base: bool = False,
+) -> pytest_sandbox.SandboxInput:
+    job, _, _ = await acquire(sessions, attempt, started_by=started_by, base=base)
     return job
+
+
+async def revalidate(
+    db: AsyncSession, attempt: Attempt, started_by: User | None, expected: _Plan
+) -> None:
+    if await _plan(db, attempt, started_by) != expected:
+        raise change_snapshots.StaleSnapshot

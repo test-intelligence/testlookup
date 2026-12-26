@@ -73,6 +73,10 @@ The report counts only agreed observations from at least two testers as measured
 
 Model acceptance remains pending. The historical inputs have been prepared. No live reference or local outputs, tester judgments or reproduced detections have been collected by this workflow. There is no quality verdict yet.
 
+## Check the mutation budget
+
+Run `python -m tests.pr_pytest_limits` from the backend directory. It inspects the Python patches and matching head text without executing those files. With four changed-line faults per PR, the 30 historical inputs yielded 72 candidates. Sixteen inputs reached the cap, four yielded two candidates each and ten had none. This bounds the comparison work at eight isolated fault runs per proposal. Candidate counts give a workload estimate only. The repeat limits and fault threshold remain provisional until live scoring.
+
 ## Evaluate the pytest author
 
 Run `python -m tests.pr_pytest_evaluation` from the backend directory in a checkout with the pinned commits. It counts PRs with at least one eligible Python change using the same source selection as the writer. It makes no model calls. The initial report has no measured pass rate.

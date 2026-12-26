@@ -51,6 +51,8 @@ class AuthorInput:
     changes: tuple[tuple[str, str], ...] = field(repr=False)
     examples: tuple[tuple[str, str], ...] = field(repr=False)
     reason: Failure | None = None
+    previous: str = field(default="", repr=False)
+    correction_target: str = field(default="", repr=False)
 
 
 class SourceFile(BaseModel):
@@ -82,6 +84,8 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 
 def _layout(request: AuthorInput) -> set[str]:
+    if request.correction_target:
+        return {request.correction_target.rsplit("/", 1)[0]}
     return {"tests"} | {
         path.rsplit("/", 1)[0]
         for path, _ in request.examples
@@ -109,6 +113,9 @@ def validate(proposal: Proposal, request: AuthorInput) -> None:
         for item in rows:
             if (
                 int(item.case[1:]) > len(request.cases)
+                or (
+                    request.correction_target and item.path != request.correction_target
+                )
                 or item.path.casefold() in existing
                 or item.path.rsplit("/", 1)[0] not in _layout(request)
                 or scrub(item.content) != item.content
@@ -156,8 +163,14 @@ def sanitized(request: AuthorInput) -> AuthorInput:
         "no_assertion",
     }:
         raise ValueError("Unknown check.")
+    if request.correction_target or request.previous or request.reason:
+        if not request.reason or not request.previous or len(request.cases) != 1:
+            raise ValueError("A correction must identify one failed proposal.")
+        files.validate_source(request.correction_target, request.previous)
     pairs = request.changes + request.examples
-    size = sum(len(c.description.encode()) for c in request.cases)
+    size = len(request.previous.encode()) + sum(
+        len(c.description.encode()) for c in request.cases
+    )
     if (
         len(pairs) > 16
         or size + sum(len(path.encode()) + len(text.encode()) for path, text in pairs)
@@ -173,6 +186,7 @@ def sanitized(request: AuthorInput) -> AuthorInput:
         cases=tuple(
             replace(c, description=_clean(c.description)) for c in request.cases
         ),
+        previous=_clean(request.previous),
         changes=clean_pairs(request.changes),
         examples=clean_pairs(request.examples),
     )
@@ -192,6 +206,8 @@ def payload(request: AuthorInput) -> str:
         "test_directories": sorted(_layout(request)),
         "test_examples": pieces(request.examples),
         "failed_check": request.reason,
+        "previous_file": request.previous,
+        "correction_target": request.correction_target,
     }
     text = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     return UNTRUSTED_OPEN + "\n" + text + "\n" + UNTRUSTED_CLOSE

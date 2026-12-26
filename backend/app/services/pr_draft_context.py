@@ -106,7 +106,7 @@ def _encode(key: str, piece: Piece) -> str:
     return f"{UNTRUSTED_OPEN}{body}{UNTRUSTED_CLOSE}"
 
 
-def _changes(item: ChangedFile) -> list[Piece]:
+def changed_pieces(item: ChangedFile) -> list[Piece]:
     """Separate old and new coordinates even when a hunk replaces a line."""
     before = after = 0
     result: list[Piece] = []
@@ -203,7 +203,7 @@ def build_context(
         if len(code) >= _MAX_CANDIDATES:
             gaps.append(Omission(file.path, "change limit"))
             continue
-        changes = _changes(file)
+        changes = changed_pieces(file)
         if not changes:
             gaps.append(Omission(file.path, "no numbered changes"))
             continue
