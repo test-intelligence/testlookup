@@ -1,0 +1,238 @@
+"""Review, identity and retention are exercised through the project and case guards."""
+
+import asyncio
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import delete, select, update
+
+from app.models.postgres import (
+    ChangeSnapshot,
+    GeneratedTestFile as File,
+    ManagedTestCase as Case,
+    ProjectActivityEvent,
+    TestCaseVersion as Version,
+)
+from app.routers.generated_test_files import router
+from app.services import generated_test_files as files, rag_review_service as reviews
+from app.services.case_automation_identity import automation_fingerprint
+from app.services.ingestion import make_test_fingerprint
+from tests.integration.pr_draft_world import world as world
+from tests.integration.test_pr_draft_generation_postgres import generating as generating
+from tests.integration.test_pr_draft_material_postgres import ready as ready
+from tests.integration.test_pr_draft_persistence_postgres import (
+    disable_score as disable_score,
+)
+from tests.integration.test_pr_draft_review_postgres import reviewed as reviewed
+from tests.services.test_generated_test_files import PATH, SRC
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.parametrize("generating", [2], indirect=True),
+]
+PASSED = files.CheckResults(
+    discovery="passed",
+    stability="passed",
+    mutation="passed",
+    added_value="passed",
+    caught=["M1", "M2"],
+    missed=["M3"],
+    additional=["M1"],
+)
+
+
+@pytest.fixture
+async def proposal(reviewed):
+    w = reviewed
+    w.app.include_router(router, prefix="/api/v1/test-management")
+    w.actor = w.lead
+    w.cid, w.second = w.saved.case_ids
+    w.api = f"/api/v1/test-management/cases/{w.cid}/generated-tests"
+    async with w.sessions.begin() as db:
+        await reviews.accept_case(db, w.saved.batch_id, w.cid, None, w.lead)
+        case = await db.get(Case, w.cid)
+        snap = await db.get(ChangeSnapshot, w.snapshot)
+        w.args = dict(
+            case_version=case.version,
+            head_sha=snap.head_sha,
+            base_sha=snap.base_sha,
+            path=PATH,
+            content=SRC,
+        )
+        row = await files.propose(db, w.pid, w.cid, w.snapshot, **w.args)
+        w.file_id, w.digest = row.id, row.digest
+    w.action = f"{w.api}/{w.file_id}/review"
+    return w
+
+
+async def check(w, results=PASSED, revision=1, digest=None):
+    async with w.sessions.begin() as db:
+        await files.record_checks(
+            db,
+            w.pid,
+            w.cid,
+            w.file_id,
+            revision=revision,
+            digest=digest or w.digest,
+            results=results,
+            test_name="test_tax",
+            class_name="tests.unit.test_tax",
+        )
+
+
+async def test_unreviewed_case_and_failed_checks_never_expose_code(proposal):
+    w = proposal
+    async with w.sessions.begin() as db:
+        assert (
+            await files.propose(db, w.pid, w.cid, w.snapshot, **w.args)
+        ).id == w.file_id
+        with pytest.raises(HTTPException):
+            await files.propose(db, w.pid, w.second, w.snapshot, **w.args)
+        with pytest.raises(HTTPException):
+            await files.propose(db, w.other, w.cid, w.snapshot, **w.args)
+    assert (await w.client.get(w.api)).json() == []
+    await check(w, files.CheckResults(discovery="failed"))
+    assert (await w.client.get(w.api)).json() == []
+    assert (
+        await w.client.post(w.action, json={"action": "accept", "revision": 2})
+    ).status_code == 404
+    async with w.sessions.begin() as db:
+        await db.execute(delete(ChangeSnapshot).where(ChangeSnapshot.id == w.snapshot))
+        assert not await db.get(File, w.file_id)
+
+
+async def test_edit_requires_all_new_checks_then_accept_matches_runs_and_survives_expiry(
+    proposal,
+):
+    w = proposal
+    await check(w)
+    response = await w.client.get(w.api)
+    assert response.json()[0]["can_review"]
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()[0]["checks"] == PASSED.model_dump()
+    edited = await w.client.post(
+        w.action, json={"action": "edit", "revision": 2, "content": SRC + "# revised\n"}
+    )
+    assert edited.status_code == 200, edited.text
+    assert (
+        edited.json()["state"] == "pending"
+        and edited.json()["checks"] == files.CheckResults().model_dump()
+    )
+    async with w.sessions() as db:
+        row = await db.get(File, w.file_id)
+        digest = row.digest
+        assert (
+            digest != w.digest and not row.checked_digest and not row.test_fingerprint
+        )
+    for rev in (2, 3):
+        assert (
+            await w.client.post(w.action, json={"action": "accept", "revision": rev})
+        ).status_code == 409
+    with pytest.raises(HTTPException):
+        await check(w, revision=3)
+    await check(w, revision=3, digest=digest)
+    accepted = await w.client.post(w.action, json={"action": "accept", "revision": 4})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["state"] == "accepted"
+    async with w.sessions.begin() as db:
+        case = await db.get(Case, w.cid)
+        assert await automation_fingerprint(db, case) == make_test_fingerprint(
+            "test_tax", "tests.unit.test_tax"
+        )
+        version = await db.scalar(
+            select(Version).filter_by(test_case_id=case.id, version=case.version)
+        )
+        assert version.test_fingerprint == case.test_fingerprint
+        assert "test_fingerprint" in version.changed_fields
+        assert case.automation_status == "in_progress" and not case.is_automated
+        assert case.version == w.args["case_version"] + 1
+        await db.execute(delete(ChangeSnapshot).where(ChangeSnapshot.id == w.snapshot))
+        events = (
+            await db.scalars(
+                select(ProjectActivityEvent).filter_by(
+                    entity_id=str(w.cid), event_type="test_case.generated_file_reviewed"
+                )
+            )
+        ).all()
+        assert len(events) == 2
+    assert (await w.client.get(w.api)).json()[0]["content"].endswith("# revised\n")
+    async with w.sessions.begin() as db:
+        await db.execute(delete(Case).where(Case.id == w.cid))
+        assert not await db.get(File, w.file_id)
+
+
+async def test_permissions_foreign_id_and_concurrent_reviews(proposal):
+    w = proposal
+    await check(w)
+    body = {"action": "reject", "revision": 2}
+    w.actor = w.tester
+    assert not (await w.client.get(w.api)).json()[0]["can_review"]
+    assert (await w.client.post(w.action, json=body)).status_code == 403
+    w.actor = w.limited
+    assert (await w.client.post(w.action, json=body)).status_code == 403
+    w.actor = w.lead
+    assert (
+        await w.client.post(w.action.replace(str(w.cid), str(w.second)), json=body)
+    ).status_code == 404
+    assert (
+        await w.client.post(w.action.replace(str(w.file_id), str(uuid4())), json=body)
+    ).status_code == 404
+    assert (
+        await w.client.post(w.action, json=body | {"checks": {}})
+    ).status_code == 422
+    results = await asyncio.gather(
+        *(w.client.post(w.action, json=body) for _ in range(2))
+    )
+    assert sorted(r.status_code for r in results) == [200, 409]
+    assert (await w.client.get(w.api)).json()[0]["state"] == "rejected"
+
+
+async def test_stale_or_existing_automation_cannot_be_overwritten(proposal):
+    w = proposal
+    await check(w)
+    body = {"action": "accept", "revision": 2}
+    async with w.sessions.begin() as db:
+        await db.execute(
+            update(Case).where(Case.id == w.cid).values(test_fingerprint="previous")
+        )
+    assert (await w.client.post(w.action, json=body)).status_code == 409
+    async with w.sessions.begin() as db:
+        await db.execute(
+            update(Case)
+            .where(Case.id == w.cid)
+            .values(test_fingerprint=None, version=Case.version + 1)
+        )
+    assert (await w.client.post(w.action, json=body)).status_code == 409
+
+
+async def test_preserve_existing_automation_and_fail_closed_on_corrupt_code(proposal):
+    w = proposal
+    await check(w)
+    body = {"action": "accept", "revision": 2}
+    async with w.sessions.begin() as db:
+        await db.execute(update(Case).where(Case.id == w.cid).values(is_automated=True))
+    assert (await w.client.post(w.action, json=body)).status_code == 409
+    async with w.sessions.begin() as db:
+        await db.execute(
+            update(File)
+            .where(File.id == w.file_id)
+            .values(content="private@example.invalid")
+        )
+    assert (await w.client.get(w.api)).status_code == 409
+    assert (await w.client.post(w.action, json=body)).status_code == 409
+
+
+async def test_limit_files_per_case(proposal, monkeypatch):
+    w = proposal
+    monkeypatch.setattr(files, "MAX_FILES", 1)
+    async with w.sessions.begin() as db:
+        with pytest.raises(HTTPException, match="file limit"):
+            await files.propose(
+                db,
+                w.pid,
+                w.cid,
+                w.snapshot,
+                **(w.args | {"path": "tests/test_extra.py"}),
+            )

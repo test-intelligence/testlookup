@@ -4182,6 +4182,47 @@ class GenerationBatch(Base):
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class GeneratedTestFile(Base):
+    """A pytest proposal. Pending files expire with the snapshot, accepted files with the case."""
+    __tablename__ = "generated_test_files"
+    __table_args__ = (
+        Index("ix_gtf_snapshot", "snapshot_id"),
+        Index("ix_gtf_case", "case_id"),
+        Index("uq_gtf_accepted_path", "project_id", "path", unique=True,
+              postgresql_where=text("state = 'accepted'"), sqlite_where=text("state = 'accepted'")),
+        Index("uq_gtf_accepted_test", "project_id", "test_fingerprint", unique=True,
+              postgresql_where=text("state = 'accepted'"), sqlite_where=text("state = 'accepted'")),
+        CheckConstraint("state IN ('pending','failed','ready','possible_bug','accepted','rejected','erased')", name="ck_gtf_state"),
+        CheckConstraint("language = 'python' AND framework = 'pytest'", name="ck_gtf_language"),
+        CheckConstraint("revision > 0 AND case_version > 0 AND attempt > 0", name="ck_gtf_revision"),
+        CheckConstraint("(state = 'erased' AND content IS NULL AND path IS NULL AND digest IS NULL) OR (state <> 'erased' AND path IS NOT NULL AND content IS NOT NULL AND digest IS NOT NULL AND length(content) BETWEEN 1 AND 65536)", name="ck_gtf_content"),
+        CheckConstraint("state = 'erased' OR (state = 'accepted' AND snapshot_id IS NULL) OR (state <> 'accepted' AND snapshot_id IS NOT NULL)", name="ck_gtf_expiry"),
+        CheckConstraint("state NOT IN ('ready','accepted') OR (checked_digest IS NOT NULL AND checked_digest = digest AND test_fingerprint IS NOT NULL)", name="ck_gtf_acceptance"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("managed_test_cases.id", ondelete="CASCADE"))
+    case_version: Mapped[int] = mapped_column(Integer)
+    snapshot_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("change_snapshots.id", ondelete="CASCADE"))
+    attempt: Mapped[int] = mapped_column(Integer)
+    head_sha: Mapped[str] = mapped_column(String(64))
+    base_sha: Mapped[str] = mapped_column(String(64))
+    path: Mapped[Optional[str]] = mapped_column(String(512))
+    content: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
+    language: Mapped[str] = mapped_column(String(16), server_default="python")
+    framework: Mapped[str] = mapped_column(String(16), server_default="pytest")
+    digest: Mapped[Optional[str]] = mapped_column(String(64))
+    checked_digest: Mapped[Optional[str]] = mapped_column(String(64))
+    test_fingerprint: Mapped[Optional[str]] = mapped_column(String(64))
+    checks: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'"))
+    state: Mapped[str] = mapped_column(String(16), server_default="pending")
+    review_visible: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class GenerationChangeEvidence(Base):
     """Only server-selected lines. Acceptance releases the snapshot expiry link."""
     __tablename__ = "generation_change_evidence"

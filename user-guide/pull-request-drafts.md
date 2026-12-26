@@ -38,6 +38,14 @@ Check the commit and compare the expected result with the evidence beside the ca
 - Use **Earlier attempt** to find preserved work. A successful new attempt replaces only untouched drafts. Edits, comments, assignment and decisions protect your work. A failed attempt leaves earlier drafts available. Closing without merging retires untouched drafts. Merging preserves drafts for review.
 - If cited lines change, an accepted draft gets a review note. An approved or active case moves to **Needs update**. Check the latest commit, revise and request review again. An omitted file cannot establish that a citation changed.
 
+## Review a generated test file
+
+On an accepted PR case or its saved case details, select **Show generated tests**. A file first appears when the checking worker reports that it builds, repeats reliably, catches a fault and detects at least one fault the existing suite missed. Review the Python source, commit, revision and fault IDs. An empty list means there are no files available to review. This view alone does not start a generator or a runner.
+
+In a single project, QA engineers and above can edit the source and **Save edit**. Saving clears all results. **Not checked** means a result is unavailable. Use **Refresh test files** to see any new results. Only the exact revision that passed all four checks can be accepted. **Reject file** asks for confirmation.
+
+**Accept file** links the discovered test identity to the case for matching future runs. It does not publish code or mark the case as automated. Accepted files stay with the case after the original snapshot expires, subject to erasure. Other proposals expire with the snapshot.
+
 ## Optional GitHub comment
 
 Configure `PUBLIC_BASE_URL` with the browser-facing TestLookup URL. Give the integration permission to write issue comments on pull requests and confirm the installation approved the permission. Enable **Update one PR comment for this project**. Each enabled project has a separate comment even on a shared repository. The comment includes counts, fixed status text and a project-specific link. Test run summaries have a separate comment. Readers still need access to the TestLookup project.

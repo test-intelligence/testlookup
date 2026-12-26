@@ -558,6 +558,7 @@ async def test_postgres_phase_erases_the_subject_and_only_the_subject(
         "user_invitations.email": 1,
         "change_requests.author_login": 0,
         "generation_change_evidence.excerpt": 0,
+        "generated_test_files.content": 0,
         "project_insights.dismissed_by_name": 1,
         "report_share_links.created_by_name": 1,
         "agent_investigations.cancelled_by": 2,

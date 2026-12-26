@@ -326,6 +326,7 @@
  "POST /api/v1/test-management/cases/{case_id}/ai-review": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/{case_id}/comments": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/{case_id}/dismiss-stale": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
+ "POST /api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/review": ["QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/{case_id}/request-review": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/{case_id}/requirements": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],
  "POST /api/v1/test-management/cases/{case_id}/restore": ["TESTER", "QA_ENGINEER", "QA_LEAD", "ADMIN"],

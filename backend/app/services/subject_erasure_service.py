@@ -292,13 +292,15 @@ def match_clause(location: Location, person: Identity) -> Optional[Any]:
     if key == "change_requests.author_login":
         aliases = [v.lower() for v in (person.username, person.email) if v]
         return and_(t.c.login_erased.is_(False), func.lower(t.c.author_login).in_(aliases))
-    if key == "generation_change_evidence.excerpt":
-        fields = (t.c.excerpt, t.c.source)
+    if key in {"generation_change_evidence.excerpt", "generated_test_files.content"}:
+        is_code = key == "generated_test_files.content"
+        fields = (t.c.content, t.c.path) if is_code else (t.c.excerpt, t.c.source)
         matches = [_contains(field, person.email) for field in fields if person.email]
         if person.username:
             pattern = mention_pattern(person.username).pattern
             matches.extend(field.regexp_match(pattern, flags="i") for field in fields)
-        return and_(t.c.excerpt_hash.isnot(None), or_(*matches)) if matches else None
+        digest = t.c.digest if is_code else t.c.excerpt_hash
+        return and_(digest.isnot(None), or_(*matches)) if matches else None
     if key == "project_insights.dismissed_by_name":
         return and_(t.c.dismissed_by_id == uid, t.c.dismissed_by_name.isnot(None))
     if key == "report_share_links.created_by_name":
@@ -628,6 +630,9 @@ async def _rewrite_values(db: AsyncSession, person: Identity, pseudonym: str) ->
     counts: dict[str, int] = {}
     counts["change_requests.author_login"] = await _update_where(
         db, by_key["change_requests.author_login"], person, author_login=None, login_erased=True)
+    counts["generated_test_files.content"] = await _update_where(
+        db, by_key["generated_test_files.content"], person,
+        content=None, path=None, state="erased", checks={}, digest=None, checked_digest=None, test_fingerprint=None)
     counts["generation_change_evidence.excerpt"] = await _update_where(
         db, by_key["generation_change_evidence.excerpt"], person,
         source="[erased]", excerpt="[erased]", excerpt_hash=None, last_observed_hash=None)

@@ -733,6 +733,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/cases/{case_id}/comments` | Add Comment | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/diff` | Get Test Case Version Diff | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/dismiss-stale` | Clear the stale mark of a generated case | [RAG Generation](api/rag-generation.md) |
+| GET | `/api/v1/test-management/cases/{case_id}/generated-tests` | Read Generated Tests | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/review` | Review Generated Test | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history` | Get Test Case History | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history/export` | Export Test Case History | [Test Management](api/test-management.md) |
 | PUT | `/api/v1/test-management/cases/{case_id}/history/{version}/label` | Label Test Case Version | [Test Management](api/test-management.md) |
@@ -836,4 +838,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **827 HTTP operations**, **705 paths**, **96 domain pages**.
+Total: **829 HTTP operations**, **707 paths**, **96 domain pages**.

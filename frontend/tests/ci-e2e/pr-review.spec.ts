@@ -208,3 +208,44 @@ test('Review a saved PR, accept selected intent drafts and reject an observation
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })
+
+test('Review a saved PR test file and require fresh results after an edit', async ({ page }) => {
+  const tc = REVIEW.cases[1]
+  const path = `/api/v1/test-management/cases/${tc.id}/generated-tests`
+  const file = {
+    id: 'one', case_id: tc.id, path: 'tests/test_shipping.py', content: 'def test_shipping():\n    assert fee(50) == 0',
+    language: 'python', framework: 'pytest', revision: 2, head_sha: REVIEW.head_sha, state: 'ready', can_review: true,
+    checks: { discovery: 'passed', stability: 'passed', mutation: 'passed', added_value: 'passed',
+      caught: ['M1', 'M2'], missed: ['M3'], additional: ['M2'] },
+  }
+  const content = file.content.replace('50', '51')
+  const writes: unknown[] = []
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({ ...REVIEW, cases: [tc] })],
+      [path, () => [file]],
+      [path + '/one/review', ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return { ...file, content, state: 'pending', revision: 3, checks: {
+          discovery: 'not_checked', stability: 'not_checked', mutation: 'not_checked', added_value: 'not_checked',
+          caught: [], missed: [], additional: [],
+        } }
+      }, 'POST'],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('region', { name: 'Pull request review' }),
+  })
+  await page.getByRole('button', { name: 'Show generated tests' }).click()
+  const panel = page.getByRole('region', { name: 'Generated test files' })
+  await expect(panel.getByText('Test files for ' + tc.title)).toBeVisible()
+  await expect(panel.getByText('Passed')).toHaveCount(4)
+  await panel.getByRole('button', { name: 'Edit file' }).click()
+  await panel.getByRole('textbox').fill(content)
+  await panel.getByRole('button', { name: 'Save edit' }).click()
+  await expect(panel.getByText('Not checked')).toHaveCount(4)
+  await expect(panel.getByText(/assert fee\(51\)/)).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Accept file' })).toBeDisabled()
+  expect(writes).toEqual([{ revision: 2, action: 'edit', content }])
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})

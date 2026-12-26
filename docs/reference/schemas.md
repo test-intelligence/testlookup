@@ -10897,6 +10897,86 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## CheckResults
+
+```json
+{
+  "additionalProperties": false,
+  "description": "Only bounded outcomes and opaque fault IDs, never tool output.",
+  "properties": {
+    "added_value": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Added Value",
+      "type": "string"
+    },
+    "additional": {
+      "items": {
+        "pattern": "^M[0-9]{1,6}$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Additional",
+      "type": "array"
+    },
+    "caught": {
+      "items": {
+        "pattern": "^M[0-9]{1,6}$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Caught",
+      "type": "array"
+    },
+    "discovery": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Discovery",
+      "type": "string"
+    },
+    "missed": {
+      "items": {
+        "pattern": "^M[0-9]{1,6}$",
+        "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Missed",
+      "type": "array"
+    },
+    "mutation": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Mutation",
+      "type": "string"
+    },
+    "stability": {
+      "default": "not_checked",
+      "enum": [
+        "not_checked",
+        "passed",
+        "failed"
+      ],
+      "title": "Stability",
+      "type": "string"
+    }
+  },
+  "title": "CheckResults",
+  "type": "object"
+}
+```
+
 ## CitationRead
 
 ```json
@@ -21026,6 +21106,75 @@ These are the full generated JSON Schema definitions, including required fields,
     "rating"
   ],
   "title": "FeedbackRequest",
+  "type": "object"
+}
+```
+
+## FileRead
+
+```json
+{
+  "properties": {
+    "can_review": {
+      "default": false,
+      "title": "Can Review",
+      "type": "boolean"
+    },
+    "case_id": {
+      "format": "uuid",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "checks": {
+      "$ref": "#/components/schemas/CheckResults"
+    },
+    "content": {
+      "title": "Content",
+      "type": "string"
+    },
+    "framework": {
+      "title": "Framework",
+      "type": "string"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "language": {
+      "title": "Language",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "case_id",
+    "path",
+    "content",
+    "language",
+    "framework",
+    "revision",
+    "state",
+    "checks",
+    "head_sha"
+  ],
+  "title": "FileRead",
   "type": "object"
 }
 ```
@@ -43646,6 +43795,48 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "RetryConfig",
+  "type": "object"
+}
+```
+
+## Review
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "edit",
+        "reject",
+        "accept"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "content": {
+      "anyOf": [
+        {
+          "maxLength": 65536,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content"
+    },
+    "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "action",
+    "revision"
+  ],
+  "title": "Review",
   "type": "object"
 }
 ```

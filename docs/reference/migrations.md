@@ -305,3 +305,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0295_pr_draft_comments.py](../../backend/migrations/versions/0295_pr_draft_comments.py) | `'0295'` | `'0294'` | Queue a single updating GitHub draft comment per project pull request. |
 | [backend/migrations/versions/0296_pr_draft_measures.py](../../backend/migrations/versions/0296_pr_draft_measures.py) | `'0296'` | `'0295'` | Set project PR review targets and distinguish unknown metering from zero usage. |
 | [backend/migrations/versions/0297_draft_host.py](../../backend/migrations/versions/0297_draft_host.py) | `'0297'` | `'0296'` | Scope project draft consent to one selected Git integration. |
+| [backend/migrations/versions/0298_generated_test_files.py](../../backend/migrations/versions/0298_generated_test_files.py) | `'0298'` | `'0297'` | Link reviewable pytest proposals and their check results to authored cases. |

@@ -484,16 +484,17 @@ def test_7_pinned_counts():
     # strategy version (202 -> 203, postgres_fk 138 -> 139, reference 105 -> 106, exported 135 -> 136).
     # Pull request drafting adds one sponsor reference and one erasable author login.
     # PR evidence adds one erasable location for a stored mention or email.
-    assert counts == (206, 140, 30, 8, 10, 16, 1, 1), (
+    # Generated test source and path are erased together, excluded from subject exports.
+    assert counts == (207, 140, 31, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (27, 120, 24, 16, 13, 6), erase
-    assert (erase["pseudonymise"], erase["reference"]) == (13, 107), erase
+            erase["no_personal_data"], erase["out_of_scope"]) == (27, 121, 24, 16, 13, 6), erase
+    assert (erase["pseudonymise"], erase["reference"]) == (14, 107), erase
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (137, 69)
+    assert (exported, len(locations) - exported) == (137, 70)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────

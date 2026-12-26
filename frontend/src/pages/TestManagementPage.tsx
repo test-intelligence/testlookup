@@ -137,6 +137,7 @@ import ExportCasesMenu from '@/pages/test-management/ExportCasesMenu'
 import ImportCasesSection from '@/pages/test-management/ImportCasesSection'
 import CaseTimeline from '@/pages/test-management/CaseTimeline'
 import CaseRequirementsSection from '@/pages/test-management/CaseRequirementsSection'
+import GeneratedTestFiles from './test-management/GeneratedTestFiles'
 import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
 
@@ -751,7 +752,11 @@ function CaseDetailPanel({
                 </div>
               )}
               {caseItem.ai_generated && !isAutomation && (
-                <SavedGenerationCitations caseId={caseItem.id} />
+                <>
+                  <SavedGenerationCitations caseId={caseItem.id} />
+                  <GeneratedTestFiles key={caseItem.id} caseId={caseItem.id} title={caseItem.title}
+                    writable={canWrite && hasRole('QA_ENGINEER') && !retired} />
+                </>
               )}
               {/* W13 TCL-06: an authored case's requirement keys, only with the
                   traceability flag on (read once by the page); hidden while the

@@ -259,6 +259,11 @@ def _b_rows(ids: SimpleNamespace, S: SimpleNamespace, B: SimpleNamespace) -> lis
     return [
         ("change_requests.author_login", "change_requests",
          {"author_login": S.username, "number": 42, "state": "open", "login_erased": False}),
+        ("generated_test_files.content", "generated_test_files",
+         {"case_version": 1, "revision": 1, "attempt": 1, "state": "accepted",
+          "content": f"# Test by @{S.username}", "path": "tests/test_example.py",
+          "digest": "a" * 64, "checked_digest": "a" * 64, "test_fingerprint": "b" * 16,
+          "snapshot_id": None, "language": "python", "framework": "pytest"}),
         ("generation_change_evidence.excerpt", "generation_change_evidence",
          {"scope": "case", "excerpt": f"Check with @{S.username}.", "source": "title",
           "first_line": 1, "last_line": 1, "excerpt_hash": "b" * 64}),

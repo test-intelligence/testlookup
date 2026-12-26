@@ -6,6 +6,7 @@ import GeneratedCaseContent from '@/components/rag/GeneratedCaseContent'
 import { pullRequests, type ChangeEvidence, type PullRequestPreview, type ReviewedDraft } from '@/services/pullRequests'
 import { formatCompactDateTime } from '@/utils/formatters'
 import { listUrl, reviewUrl } from './prReviewUrl'
+import GeneratedTestFiles from './GeneratedTestFiles'
 import PullRequestDecisions from './PullRequestDecisions'
 
 const omittedPageSize = 25
@@ -169,6 +170,8 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
           <Draft lab={lab} key={active.id} draft={active} older={data.older_commit}>
             <PullRequestDecisions key={active.version} data={data} draft={active} busy={busy} setBusy={setBusy}
               refresh={() => mutate()} notify={notify} />
+            {active.disposition === 'accepted' && <GeneratedTestFiles caseId={active.id} title={active.title}
+              writable={data.can_decide && !data.older_commit} />}
           </Draft>
         </>}
       </div>

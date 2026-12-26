@@ -551,9 +551,10 @@ def test_8_pinned_counts():
     # Integration settings, delivery receipts, requests and snapshots stay at their source project.
     # Stored PR citations are excluded AI history even after snapshot expiry.
     assert e.EXCLUDED["generation_change_evidence"] == "ai_history"
+    assert e.EXCLUDED["generated_test_files"] == "ai_history"
     # A restored project must never replay the source's GitHub comment deliveries.
     assert e.EXCLUDED["draft_comment_deliveries"] == "job_or_outbox"
-    assert counts == (58, 93, 31), (
+    assert counts == (58, 94, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

@@ -55,6 +55,8 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # name out makes every new lifecycle/promotion route pass vacuously as
     # "no scoped param at all".
     "case_id",
+    # Generated files are loaded by project, case and file under require_case_access.
+    "file_id",
     "canonical_id",
     # PRs are reached through a project guard and loaded with both IDs.
     "change_request_id",
@@ -1560,6 +1562,7 @@ UNCLASSIFIED_PATH_PARAMS_BACKLOG: frozenset[str] = frozenset({
 #: dependency, and any id in a body or query string is scope-checked.
 STRICT_ROUTER_MODULES: frozenset[str] = frozenset({
     "app.routers.agent_invoke",
+    "app.routers.generated_test_files",
     "app.routers.reviews",
     "app.routers.workflows",
 })

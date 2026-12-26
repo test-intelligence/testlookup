@@ -914,6 +914,7 @@ async def update_managed_test_case(
     current_user: User,
     *,
     change_type: str = "updated",
+    reviewed_fingerprint: str | None = None,
 ) -> ManagedTestCase:
     """Stage one edit of an authored case: a new version, never a new status.
 
@@ -950,6 +951,12 @@ async def update_managed_test_case(
         exclude_unset=True,
         exclude={"change_summary", "expected_version"},
     )
+    # Set only by generated-file review, never by the editable request model.
+    # Include the link in the same immutable snapshot and audit as the status.
+    if reviewed_fingerprint is not None:
+        if test_case.test_fingerprint or test_case.pr_draft_decision != "accepted":
+            raise HTTPException(409, "This case cannot receive an automation link.")
+        update_data["test_fingerprint"] = reviewed_fingerprint
     if not update_data:
         return test_case
 

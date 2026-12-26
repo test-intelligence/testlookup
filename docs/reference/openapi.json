@@ -10222,6 +10222,81 @@
         "title": "ChatSessionResponse",
         "type": "object"
       },
+      "CheckResults": {
+        "additionalProperties": false,
+        "description": "Only bounded outcomes and opaque fault IDs, never tool output.",
+        "properties": {
+          "added_value": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Added Value",
+            "type": "string"
+          },
+          "additional": {
+            "items": {
+              "pattern": "^M[0-9]{1,6}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Additional",
+            "type": "array"
+          },
+          "caught": {
+            "items": {
+              "pattern": "^M[0-9]{1,6}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Caught",
+            "type": "array"
+          },
+          "discovery": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Discovery",
+            "type": "string"
+          },
+          "missed": {
+            "items": {
+              "pattern": "^M[0-9]{1,6}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Missed",
+            "type": "array"
+          },
+          "mutation": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Mutation",
+            "type": "string"
+          },
+          "stability": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Stability",
+            "type": "string"
+          }
+        },
+        "title": "CheckResults",
+        "type": "object"
+      },
       "CitationRead": {
         "properties": {
           "commit_sha": {
@@ -19578,6 +19653,70 @@
           "rating"
         ],
         "title": "FeedbackRequest",
+        "type": "object"
+      },
+      "FileRead": {
+        "properties": {
+          "can_review": {
+            "default": false,
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CheckResults"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "framework": {
+            "title": "Framework",
+            "type": "string"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "path",
+          "content",
+          "language",
+          "framework",
+          "revision",
+          "state",
+          "checks",
+          "head_sha"
+        ],
+        "title": "FileRead",
         "type": "object"
       },
       "FirstTimeResetRequest": {
@@ -40643,6 +40782,43 @@
           }
         },
         "title": "RetryConfig",
+        "type": "object"
+      },
+      "Review": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "edit",
+              "reject",
+              "accept"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "revision"
+        ],
+        "title": "Review",
         "type": "object"
       },
       "ReviewActionRequest": {
@@ -115088,6 +115264,158 @@
         "summary": "Clear the stale mark of a generated case",
         "tags": [
           "RAG Generation"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests": {
+      "get": {
+        "operationId": "read_generated_tests_api_v1_test_management_cases__case_id__generated_tests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FileRead"
+                  },
+                  "title": "Response Read Generated Tests Api V1 Test Management Cases  Case Id  Generated Tests Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Read Generated Tests",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/review": {
+      "post": {
+        "operationId": "review_generated_test_api_v1_test_management_cases__case_id__generated_tests__file_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Review Generated Test",
+        "tags": [
+          "Test Management"
         ]
       }
     },
