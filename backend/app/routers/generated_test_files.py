@@ -58,4 +58,11 @@ async def review_generated_test(
     case: ManagedTestCase = Depends(require_case_access),
 ):
     response.headers["Cache-Control"] = "no-store"
-    return await files.review(db, case, file_id, payload, current_user)
+    result = await files.review(db, case, file_id, payload, current_user)
+    if payload.action == "confirm_with_defect":
+        from app.services.cache_service import bump_analytics_epoch
+
+        project = case.project_id
+        await db.commit()
+        await bump_analytics_epoch(project)
+    return result

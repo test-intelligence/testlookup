@@ -72,3 +72,27 @@ def test_cannot_supply_code_or_a_verdict_on_accept(extra):
 def test_refuse_inconsistent_or_unbounded_findings(extra):
     with pytest.raises(ValidationError):
         CheckResults.model_validate(extra)
+
+
+@pytest.mark.parametrize(
+    "action", ["confirm_bug", "confirm_with_defect", "dismiss_bug"]
+)
+def test_decisions_cannot_inject_a_citation_verdict_or_defect(action):
+    for field in ("citation", "defect_id", "base_result", "content", "decision"):
+        with pytest.raises(ValidationError):
+            Review.model_validate({"action": action, "revision": 2, field: "untrusted"})
+
+
+def test_possible_bug_cannot_become_passing_evidence():
+    from uuid import uuid4
+    from app.services.pytest_bug_reports import Report
+
+    report = Report(citation=uuid4(), base_result="passed")
+    failure = CheckResults(discovery="passed", stability="failed", bug=report)
+    encoded = failure.model_dump(mode="json")
+    assert not CheckResults.model_validate(encoded).passed()
+    for field in ("discovery", "stability", "mutation", "added_value"):
+        with pytest.raises(ValidationError):
+            CheckResults.model_validate(
+                encoded | {field: "not_checked" if field == "discovery" else "passed"}
+            )

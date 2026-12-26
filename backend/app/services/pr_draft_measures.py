@@ -15,7 +15,9 @@ from app.models.postgres import (
     ChangeSnapshot as Snapshot,
     GenerationBatch as Batch,
     ManagedTestCase as Case,
+    ProjectActivityEvent as Activity,
 )
+from app.services import pytest_bug_reports as bugs
 from app.services.pr_draft_author import MODE
 from app.services.pr_draft_decisions import REASONS
 
@@ -24,6 +26,8 @@ class Measures(BaseModel):
     days: int
     accepted: int
     rejected: int
+    confirmed_bugs: int
+    dismissed_bugs: int
     acceptance_percent: float | None
     acceptance_limit: int
     below_limit: bool
@@ -115,7 +119,16 @@ async def measure(
     ).all()
     cost, basis = usage_total({status: cost for status, cost in rows})
     decided = accepted + rejected
+    confirmed, dismissed = (
+        await db.execute(
+            bugs.counts(project_id).where(
+                Activity.occurred_at >= start, Activity.occurred_at <= end
+            )
+        )
+    ).one()
     return Measures(
+        confirmed_bugs=confirmed,
+        dismissed_bugs=dismissed,
         days=days,
         accepted=accepted,
         rejected=rejected,

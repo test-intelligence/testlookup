@@ -94,3 +94,30 @@ it('exposes a model-free recheck for the pending revision and blocks duplicate r
   expect(http.postData).toHaveBeenCalledExactlyOnceWith(path + '/job',
     { action: 'recheck', token: 'review', file_id: file.id, revision: file.revision }, expect.anything())
 })
+
+it('requires human confirmation and offers defect creation separately from file acceptance', async () => {
+  const report = { base_result: 'passed', decision: null, defect_id: null }
+  const bug = { ...file, state: 'possible_bug', base_sha: 'abcdef012345',
+    intent: { kind: 'ticket', source: 'QA-5', first_line: 2, last_line: 2, excerpt: '<strong>Item total stays unchanged</strong>' },
+    checks: { ...file.checks, stability: 'failed', mutation: 'not_checked', added_value: 'not_checked',
+      caught: [], missed: [], additional: [], bug: report } }
+  http.getData.mockResolvedValueOnce([bug]).mockResolvedValueOnce({ state: 'disabled' })
+  render(<GeneratedTestFiles caseId="abc" title="Total" writable />)
+  click('Show generated tests')
+  expect(await screen.findByText('Possible bug found')).toBeVisible()
+  expect(screen.getByText(/Base commit abcdef0123 · Passed/)).toBeVisible()
+  expect(screen.getByText(bug.intent.excerpt)).toBeVisible()
+  expect(screen.queryByText('Accept file')).toBeNull()
+  click('Dismiss bug')
+  click('Cancel')
+  expect(http.postData).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox'))
+  click('Confirm bug')
+  http.postData.mockResolvedValueOnce({ ...bug, can_review: false, revision: 3,
+    checks: { ...bug.checks, bug: { ...report, decision: 'confirmed', defect_id: 'D1' } } })
+  click('Confirm report')
+  expect(await screen.findByText('Defect created · D1')).toBeVisible()
+  expect(screen.queryByText('Confirm bug')).toBeNull()
+  expect(http.postData).toHaveBeenCalledExactlyOnceWith(path + '/one/review',
+    { action: 'confirm_with_defect', revision: 2 }, expect.anything())
+})

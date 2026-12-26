@@ -10923,6 +10923,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Additional",
       "type": "array"
     },
+    "bug": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/Report"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "caught": {
       "items": {
         "pattern": "^M[0-9]{1,6}$",
@@ -21115,6 +21125,10 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "base_sha": {
+      "title": "Base Sha",
+      "type": "string"
+    },
     "can_review": {
       "default": false,
       "title": "Can Review",
@@ -21145,6 +21159,16 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Id",
       "type": "string"
     },
+    "intent": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/Intent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "language": {
       "title": "Language",
       "type": "string"
@@ -21172,7 +21196,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "revision",
     "state",
     "checks",
-    "head_sha"
+    "head_sha",
+    "base_sha"
   ],
   "title": "FileRead",
   "type": "object"
@@ -26291,6 +26316,44 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "IntegrationsConfigUpdate",
+  "type": "object"
+}
+```
+
+## Intent
+
+```json
+{
+  "properties": {
+    "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+    },
+    "first_line": {
+      "title": "First Line",
+      "type": "integer"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "last_line": {
+      "title": "Last Line",
+      "type": "integer"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "kind",
+    "excerpt",
+    "first_line",
+    "last_line"
+  ],
+  "title": "Intent",
   "type": "object"
 }
 ```
@@ -31492,6 +31555,10 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Below Limit",
       "type": "boolean"
     },
+    "confirmed_bugs": {
+      "title": "Confirmed Bugs",
+      "type": "integer"
+    },
     "cost_basis": {
       "anyOf": [
         {
@@ -31521,6 +31588,10 @@ These are the full generated JSON Schema definitions, including required fields,
     },
     "days": {
       "title": "Days",
+      "type": "integer"
+    },
+    "dismissed_bugs": {
+      "title": "Dismissed Bugs",
       "type": "integer"
     },
     "median_review_seconds": {
@@ -31561,6 +31632,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "days",
     "accepted",
     "rejected",
+    "confirmed_bugs",
+    "dismissed_bugs",
     "acceptance_percent",
     "acceptance_limit",
     "below_limit",
@@ -41998,6 +42071,63 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Report
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "base_result": {
+      "enum": [
+        "passed",
+        "failed",
+        "not_checked"
+      ],
+      "title": "Base Result",
+      "type": "string"
+    },
+    "citation": {
+      "format": "uuid",
+      "title": "Citation",
+      "type": "string"
+    },
+    "decision": {
+      "anyOf": [
+        {
+          "enum": [
+            "confirmed",
+            "dismissed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Decision"
+    },
+    "defect_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Defect Id"
+    }
+  },
+  "required": [
+    "citation",
+    "base_result"
+  ],
+  "title": "Report",
+  "type": "object"
+}
+```
+
 ## ReportEvalCycleRequest
 
 ```json
@@ -43809,7 +43939,10 @@ These are the full generated JSON Schema definitions, including required fields,
       "enum": [
         "edit",
         "reject",
-        "accept"
+        "accept",
+        "confirm_bug",
+        "confirm_with_defect",
+        "dismiss_bug"
       ],
       "title": "Action",
       "type": "string"

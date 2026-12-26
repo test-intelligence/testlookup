@@ -57,6 +57,8 @@ async def test_only_effective_project_leads_can_read_empty_window(reports):
     assert data == dict(
         days=30,
         accepted=0,
+        confirmed_bugs=0,
+        dismissed_bugs=0,
         rejected=0,
         acceptance_percent=None,
         acceptance_limit=50,

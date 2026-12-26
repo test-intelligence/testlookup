@@ -257,3 +257,45 @@ test('Review a saved PR test file and require fresh results after an edit', asyn
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })
+
+test('Review a saved PR possible bug against its intent and dismiss it without filing a defect', async ({ page }) => {
+  const tc = REVIEW.cases[1]
+  const path = `/api/v1/test-management/cases/${tc.id}/generated-tests`
+  const file = {
+    id: 'possible', case_id: tc.id, path: 'tests/test_shipping.py', content: 'def test_shipping():\n    assert fee(50) == 0',
+    language: 'python', framework: 'pytest', revision: 2, head_sha: REVIEW.head_sha, base_sha: '0123456789abcdef',
+    state: 'possible_bug', can_review: true,
+    intent: { kind: 'ticket', source: 'QA-1', first_line: 1, last_line: 1, excerpt: 'Shipping is free at 50.' },
+    checks: { discovery: 'passed', stability: 'failed', mutation: 'not_checked', added_value: 'not_checked',
+      caught: [], missed: [], additional: [], bug: { base_result: 'passed', decision: null, defect_id: null } },
+  }
+  const writes: unknown[] = []
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({ ...REVIEW, cases: [tc] })],
+      [path, () => [file]],
+      [path + '/job', () => ({ state: 'possible_bug', token: null })],
+      [path + '/possible/review', ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return { ...file, can_review: false, revision: 3, checks: {
+          ...file.checks, bug: { ...file.checks.bug, decision: 'dismissed' },
+        } }
+      }, 'POST'],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('region', { name: 'Pull request review' }),
+  })
+  await page.getByRole('button', { name: 'Show generated tests' }).click()
+  const panel = page.getByRole('region', { name: 'Generated test files' })
+  await expect(panel.getByText('Possible bug found')).toBeVisible()
+  await expect(panel.getByText(file.intent.excerpt)).toBeVisible()
+  await expect(panel.getByText(/Base commit 0123456789 · Passed/)).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Accept file' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Dismiss bug' }).click()
+  expect(writes).toEqual([])
+  await panel.getByRole('button', { name: 'Dismiss report' }).click()
+  await expect(panel.getByText('Dismissed by a reviewer')).toBeVisible()
+  expect(writes).toEqual([{ revision: 2, action: 'dismiss_bug' }])
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})

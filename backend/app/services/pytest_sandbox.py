@@ -216,6 +216,8 @@ class Order:
     def pytest_collection_modifyitems(self,items):
         if data["node"] and sum(item.nodeid==data["node"] for item in items)!=1:
             self.incomplete = True
+        if data["node"] and data["target"]!="tests" and len(items)!=1:
+            self.incomplete = True
         random.Random(data["seed"]).shuffle(items)
 args=["-q","-s","--tb=no","--disable-warnings","-p","no:cacheprovider"]
 if data["collect"]:

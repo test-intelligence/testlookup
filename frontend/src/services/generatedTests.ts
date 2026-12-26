@@ -1,7 +1,7 @@
 import { getData, postData } from './http'
 
 export type Verdict = 'not_checked' | 'passed' | 'failed'
-export type TestReview = { action: 'accept' | 'reject' } | { action: 'edit'; content: string }
+export type TestReview = { action: 'accept' | 'reject' | 'confirm_bug' | 'confirm_with_defect' | 'dismiss_bug' } | { action: 'edit'; content: string }
 export interface GeneratedTest {
   id: string
   case_id: string
@@ -10,9 +10,14 @@ export interface GeneratedTest {
   language: string
   framework: string
   revision: number
-  state: 'pending' | 'ready' | 'accepted' | 'rejected' | 'failed'
+  state: 'pending' | 'ready' | 'accepted' | 'rejected' | 'failed' | 'possible_bug'
   can_review: boolean
   checks: {
+    bug?: {
+      base_result: Verdict
+      decision: 'confirmed' | 'dismissed' | null
+      defect_id: string | null
+    } | null
     discovery: Verdict
     stability: Verdict
     mutation: Verdict
@@ -22,6 +27,8 @@ export interface GeneratedTest {
     additional: string[]
   }
   head_sha: string
+  base_sha: string
+  intent?: { source: string; kind: string; excerpt: string; first_line: number; last_line: number } | null
 }
 
 const path = (caseId: string) => `/api/v1/test-management/cases/${encodeURIComponent(caseId)}/generated-tests`

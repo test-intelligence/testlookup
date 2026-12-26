@@ -63,6 +63,9 @@ export default function PullRequestMeasures({ projectId }: { projectId: string }
             ? 'Incomplete usage' : data.cost_basis === 'estimated' ? 'Estimated tokens' : 'Reported tokens'}</dd>}
         </div>
       </dl>
+      {data.confirmed_bugs != null && data.dismissed_bugs != null && <p>
+        Possible bugs · {data.confirmed_bugs} confirmed · {data.dismissed_bugs} dismissed
+      </p>}
       <div className="border-t border-[var(--color-border)] pt-3">
         <h4 className="text-xs font-medium">Rejection reasons</h4>
         {!reasons.length ? <p>{data.acceptance_percent == null ? 'No data' : 'No rejections'}</p>

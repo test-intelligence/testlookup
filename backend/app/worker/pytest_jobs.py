@@ -134,6 +134,8 @@ async def _execute(writer: _Writer) -> str:
         started_by=user,
         retry_author=None if row.file_id else writer,
     )
+    if evidence.checks.bug:
+        return "possible_bug"
     return "ready" if evidence.checks.passed() else "filtered"
 
 

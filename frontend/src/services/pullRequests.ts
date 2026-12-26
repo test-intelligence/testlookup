@@ -134,6 +134,8 @@ export interface DraftMeasures {
   rejection_reasons: Record<string, number>
   median_review_seconds: number | null
   unreviewed_prs: number | null
+  confirmed_bugs?: number
+  dismissed_bugs?: number
   cost_usd: number | null
   cost_basis: 'reported' | 'estimated' | 'unknown' | null
 }

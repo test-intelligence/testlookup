@@ -76,3 +76,55 @@ async def test_detection_must_add_coverage_to_a_healthy_suite(already_caught):
     assert evidence.checks.caught == ["M1"]
     assert evidence.checks.additional == ([] if already_caught else ["M1"])
     assert evidence.checks.passed() is not already_caught
+
+
+@pytest.mark.parametrize(
+    "head,expected",
+    [
+        ("def eligible(value): return value > 7\n", True),
+        ("def eligible(value): raise ValueError('invalid fixture')\n", False),
+    ],
+)
+async def test_compare_repeated_assertion_with_base(head, expected, monkeypatch):
+    from app.services import pytest_check_jobs, pytest_workspace
+    from app.services.pytest_quality import measure
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    runner = DockerRunner(IMAGE)
+    path = "tests/test_boundary.py"
+    content = (
+        "from cart import eligible\ndef test_threshold():\n    assert eligible(7)\n"
+    )
+    job = SandboxInput({"cart.py": head}, path, content)
+    result = await measure(job, runner)
+    assert result.repeated_failure is expected
+    assert not result.checks.passed()
+    if expected:
+        base = SandboxInput(
+            {"cart.py": "def eligible(value): return value >= 7\n"}, path, content
+        )
+        read = AsyncMock(return_value=base)
+        monkeypatch.setattr(pytest_workspace, "prepare", read)
+        attempt = pytest_workspace.Attempt(uuid4(), uuid4(), uuid4(), 1)
+        assert (
+            await pytest_check_jobs._compare_base(
+                AsyncMock(), attempt, None, runner, result.test_name
+            )
+            == "passed"
+        )
+        assert read.await_args.kwargs["base"]
+    else:
+        assert result.checks.stability == "not_checked"
+
+
+async def test_unrelated_collected_failure_is_not_a_possible_bug():
+    from app.services.pytest_quality import measure
+
+    job = SandboxInput(
+        {"cart.py": "x=1\n"},
+        "tests/test_cart.py",
+        "from cart import x\ndef test_cart():\n    assert x == 1\nclass TestExtra:\n    def test_other(self): assert False\n",
+    )
+    result = await measure(job, DockerRunner(IMAGE))
+    assert not result.repeated_failure and not result.checks.passed()

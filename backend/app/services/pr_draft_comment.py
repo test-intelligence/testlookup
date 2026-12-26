@@ -20,6 +20,7 @@ from app.models.postgres import (
     GenerationBatch as Batch,
     ManagedTestCase as Case,
     DraftCommentDelivery as Delivery,
+    ProjectActivityEvent as Activity,
 )
 from app.core.http_client import create_integration_http_client
 from app.services import (
@@ -30,7 +31,7 @@ from app.services import (
 )
 from app.services.url_safety import IntegrationScope
 from app.services import github_pr_comment_service as comments
-from app.services import pr_draft_comment_queue as queue
+from app.services import pr_draft_comment_queue as queue, pytest_bug_reports as bugs
 
 Sessions = async_sessionmaker[AsyncSession]
 ERROR = "Could not update the GitHub draft comment. Check access and the public URL."
@@ -47,6 +48,7 @@ class Summary:
     rejected: int
     batch: UUID | None
     failed: bool
+    confirmed: int = 0
 
 
 def render(work: queue.Claim, counts: Summary, public_url: str) -> str:
@@ -77,10 +79,11 @@ def render(work: queue.Claim, counts: Summary, public_url: str) -> str:
         status = "Draft review complete."
     else:
         status = "No new draft tests needed."
+    confirmed = f"Confirmed bugs {counts.confirmed}\n\n" if counts.confirmed else ""
     return (
         f"{marker(work.project)}\n**{status}**\n\n"
         f"Awaiting review {counts.pending} · Accepted {counts.accepted} · Rejected {counts.rejected}\n\n"
-        f"[Open in TestLookup]({url})"
+        f"{confirmed}[Open in TestLookup]({url})"
     )
 
 
@@ -114,12 +117,18 @@ async def _summary(db: AsyncSession, work: queue.Claim, state: str) -> Summary:
     batch = next(
         (r[0] for r in rows if r[1]), rows[0][0] if rows and state != "failed" else None
     )
+    confirmed = await db.scalar(
+        bugs.counts(work.project).where(
+            Activity.context["change_request_id"].as_string() == str(work.request)
+        )
+    )
     return Summary(
         sum(r[1] for r in rows),
         sum(r[2] for r in rows),
         sum(r[3] for r in rows),
         batch,
         state == "failed",
+        confirmed or 0,
     )
 
 

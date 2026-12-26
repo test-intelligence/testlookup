@@ -56,7 +56,13 @@ After saving an edit, choose **Recheck saved file**. This checks only the saved 
 
 The worker collects one named pytest test and checks its assertions. It runs the candidate three times on its own, then twice with a healthy existing suite in shuffled order. It injects at most four small faults into changed Python lines at the reviewed commit. It changes a comparison, a Boolean value or an integer return value, then runs the same fault against both suites. The worker records which faults the candidate catches, which it misses and which were missed by the existing suite. No eligible fault or an unavailable comparison leaves the result **Not checked**.
 
-A failed initial proposal can receive one automatic correction. A correction must pass all checks again. Human edits are never automatically rewritten. The limits shown in project settings are provisional. A repeatable assertion failure on the original change is held for separate investigation and cannot be accepted as a passing test.
+A failed initial proposal can receive one automatic correction. A correction must pass all checks again. Human edits are never automatically rewritten. The limits shown in project settings are provisional. A repeated assertion failure cannot be accepted as a passing test.
+
+### Review a possible bug
+
+**Possible bug found** means the named test failed an assertion on three runs and TestLookup could verify an intent excerpt for the case. Read that excerpt and inspect the test. The test itself can be wrong. A passing base comparison suggests a regression. A failure on both commits may predate the change. **Not checked** includes missing code, inconsistent results and setup problems. If the intent was erased or changed, the report cannot be confirmed.
+
+Choose **Dismiss bug** or **Confirm bug** and confirm the decision. You can also create a medium-severity project defect when confirming. The defect includes the case identifier, commits and base result. It omits the test code and intent text. Only the confirmed count can appear in an enabled project comment. No comment is triggered by detection or dismissal. **Review measures** shows confirmed and dismissed reports for the selected period.
 
 ## Optional GitHub comment
 

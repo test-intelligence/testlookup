@@ -293,7 +293,7 @@ async def test_one_correction_then_recheck_before_review(proposal, monkeypatch, 
     )
     runner = AsyncMock()
     if second == "repeated_failure":
-        runner.run.side_effect = ["passed"] + ["failed"] * 3
+        runner.run.side_effect = ["passed"] + ["failed"] * 3 + ["not_checked"]
     else:
         runner.run.side_effect = ["passed"] * 9 + ["passed"] * 7 + ["failed", second]
     evidence = await pytest_check_jobs.evaluate_file(
@@ -311,5 +311,8 @@ async def test_one_correction_then_recheck_before_review(proposal, monkeypatch, 
     if second == "passed":
         assert rows[0]["content"].endswith("# revised\n")
         assert rows[0]["state"] == "ready" and rows[0]["revision"] == 4
+    elif second == "repeated_failure":
+        assert rows[0]["state"] == "possible_bug"
+        assert rows[0]["checks"]["bug"]["base_result"] == "not_checked"
     else:
         assert not rows

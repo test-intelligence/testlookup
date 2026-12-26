@@ -25,7 +25,11 @@ from app.models.postgres import (
     User,
 )
 from app.models.schemas import ManagedTestCaseUpdate
-from app.services import case_automation_identity, pr_draft_decisions
+from app.services import (
+    case_automation_identity,
+    pr_draft_decisions,
+    pytest_bug_reports as bugs,
+)
 from app.services.activity.service import ActorRef, record
 from app.services.change_request_settings import human_sponsor
 from app.services.ingestion import make_test_fingerprint
@@ -43,6 +47,7 @@ class CheckResults(BaseModel):
     """Only bounded outcomes and opaque fault IDs, never tool output."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
+    bug: bugs.Report | None = None
     discovery: Result = "not_checked"
     stability: Result = "not_checked"
     mutation: Result = "not_checked"
@@ -54,7 +59,19 @@ class CheckResults(BaseModel):
     @model_validator(mode="after")
     def coherent(self) -> CheckResults:
         if (
-            set(self.caught).intersection(self.missed)
+            (
+                self.bug
+                and (
+                    self.discovery != "passed"
+                    or self.stability != "failed"
+                    or self.mutation != "not_checked"
+                    or self.added_value != "not_checked"
+                    or self.caught
+                    or self.missed
+                    or self.additional
+                )
+            )
+            or set(self.caught).intersection(self.missed)
             or not set(self.additional).issubset(self.caught)
             or (self.mutation == "passed" and not self.caught)
             or (self.added_value == "passed" and not self.additional)
@@ -87,11 +104,15 @@ class FileRead(BaseModel):
     checks: CheckResults
     head_sha: str
     can_review: bool = False
+    base_sha: str
+    intent: bugs.Intent | None = None
 
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["edit", "reject", "accept"]
+    action: Literal[
+        "edit", "reject", "accept", "confirm_bug", "confirm_with_defect", "dismiss_bug"
+    ]
     revision: int = Field(ge=1)
     content: str | None = Field(default=None, repr=False, max_length=65536)
 
@@ -291,7 +312,9 @@ async def record_checks(
     class_name: str = "",
 ) -> None:
     """Worker only. Bind the actual discovered test identity and verdict to one revision."""
-    _, row = await locked_file(db, project_id, case_id, file_id, revision, visible=False)
+    _, row = await locked_file(
+        db, project_id, case_id, file_id, revision, visible=False
+    )
     if row.state != "pending" or row.digest != digest:
         raise HTTPException(409, STALE)
     passed = results.passed()
@@ -301,13 +324,13 @@ async def record_checks(
         or not class_name.isprintable()
     ):
         raise ValueError("Missing or ambiguous pytest identity.")
-    row.checks = results.model_dump()
+    row.checks = results.model_dump(mode="json")
     row.test_fingerprint = (
         make_test_fingerprint(test_name, class_name) if passed else None
     )
     row.checked_digest = digest
-    row.state = "ready" if passed else "failed"
-    row.review_visible = row.review_visible or passed
+    row.state = "possible_bug" if results.bug else "ready" if passed else "failed"
+    row.review_visible = row.review_visible or passed or bool(results.bug)
     row.revision += 1
     await db.flush()
 
@@ -317,7 +340,7 @@ def require_reader(user: User) -> None:
         raise HTTPException(403, "Test files require an interactive human account.")
 
 
-def _read(row: File, permitted: bool) -> FileRead:
+async def _read(db: AsyncSession, row: File, permitted: bool) -> FileRead:
     try:
         data = FileRead.model_validate(row)
         if row.digest != validate_source(data.path, data.content):
@@ -325,6 +348,12 @@ def _read(row: File, permitted: bool) -> FileRead:
     except ValueError:
         raise HTTPException(409, STALE) from None
     data.can_review = permitted and row.state in {"ready", "failed", "pending"}
+    if row.state == "possible_bug" and data.checks.bug:
+        report = data.checks.bug
+        source = await bugs.intent(db, row.case_id, row.head_sha, report.citation)
+        if source:
+            data.intent = bugs.Intent.model_validate(source, from_attributes=True)
+            data.can_review = permitted and not report.decision
     return data
 
 
@@ -339,7 +368,7 @@ async def for_case(db: AsyncSession, case: Case, user: User) -> list[FileRead]:
         .limit(MAX_FILES)
     )
     permitted = await pr_draft_decisions.can_decide(db, user, case.project_id)
-    return [_read(row, permitted) for row in rows]
+    return [await _read(db, row, permitted) for row in rows]
 
 
 async def _accept(db: AsyncSession, case: Case, row: File, user: User) -> None:
@@ -347,7 +376,7 @@ async def _accept(db: AsyncSession, case: Case, row: File, user: User) -> None:
         row.state != "ready"
         or row.checked_digest != row.digest
         or not row.test_fingerprint
-        or not _read(row, True).checks.passed()
+        or not (await _read(db, row, True)).checks.passed()
     ):
         raise HTTPException(409, NOT_READY)
     current = await case_automation_identity.automation_fingerprint(db, case)
@@ -401,6 +430,19 @@ async def review(
     case, row = await locked_file(
         db, case.project_id, case.id, file_id, payload.revision, visible=True
     )
+    decision = {"edit": "edited", "accept": "accepted", "reject": "rejected"}.get(
+        payload.action
+    )
+    if row.state == "possible_bug":
+        checks = CheckResults.model_validate(row.checks)
+        if decision or not checks.bug:
+            raise HTTPException(409, "Confirm or dismiss the possible bug first.")
+        context = await bugs.decide(db, case, row, checks.bug, payload.action)
+        row.checks = checks.model_dump(mode="json")
+    elif not decision:
+        raise HTTPException(409, "This revision has no bug report.")
+    else:
+        context = {"decision": decision}
     if payload.action == "edit":
         try:
             digest = validate_source(row.path or "", payload.content or "")
@@ -416,7 +458,7 @@ async def review(
         row.state = "pending"
     elif payload.action == "reject":
         row.state = "rejected"
-    else:
+    elif payload.action == "accept":
         await _accept(db, case, row, user)
     row.revision += 1
     try:
@@ -432,11 +474,9 @@ async def review(
         actor=ActorRef.from_user(user),
         entity_id=case.id,
         entity_label=str(case.id),
-        context={
-            "decision": {"edit": "edited", "accept": "accepted", "reject": "rejected"}[
-                payload.action
-            ]
-        },
+        context=context,
+        source_table="generated_test_files",
+        source_id=row.id,
         strict=True,
     )
-    return _read(row, True)
+    return await _read(db, row, True)

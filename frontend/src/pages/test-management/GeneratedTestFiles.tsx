@@ -8,7 +8,7 @@ const labels = {
 const fields = Object.keys(labels) as (keyof typeof labels)[]
 const verdict = { not_checked: 'Not checked', passed: 'Passed', failed: 'Failed' }
 const states = {
-  ready: 'Ready for review', pending: 'Awaiting checks', failed: 'Checks incomplete', accepted: 'Accepted', rejected: 'Rejected',
+  possible_bug: 'Possible bug found', ready: 'Ready for review', pending: 'Awaiting checks', failed: 'Checks incomplete', accepted: 'Accepted', rejected: 'Rejected',
 }
 
 const jobLabels: Record<TestJob['state'], string> = {
@@ -16,7 +16,7 @@ const jobLabels: Record<TestJob['state'], string> = {
   running: 'Checking this case in isolation. Refresh for results.',
   ready: 'The last check passed.', filtered: 'No new file passed all four checks.',
   failed: 'The last request stopped. Check access, budget and worker settings before trying again.',
-  expired: 'The last request expired. Check usage before starting again.', possible_bug: 'Possible bug found',
+  expired: 'The last request expired. Check usage before starting again.', possible_bug: 'Review the repeated assertion failure below.',
 }
 
 function FileReview({ file, writable, replace, recheck }: {
@@ -25,6 +25,9 @@ function FileReview({ file, writable, replace, recheck }: {
 }) {
   const [source, setSource] = useState<string | null>(null)
   const [rejecting, reject] = useState(false)
+  const [createDefect, setCreateDefect] = useState(false)
+  const [decision, decide] = useState<'confirm' | 'dismiss' | null>(null)
+  const report = file.state === 'possible_bug' ? file.checks.bug : null
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const ready = file.state === 'ready' && fields.every(field => file.checks[field] === 'passed')
@@ -45,6 +48,16 @@ function FileReview({ file, writable, replace, recheck }: {
       <p className="text-xs">{file.language} · {file.framework} · {file.head_sha.slice(0, 10)} · Revision {file.revision}</p>
       <strong role="status">{states[file.state]}</strong>
     </div>
+    {report && <div className="space-y-2 break-words">
+      <p>This test failed an assertion in each of three runs on this change. Check the test against the original intent.</p>
+      <p>Base commit {file.base_sha.slice(0, 10)} · {verdict[report.base_result]}</p>
+      {file.intent ? <>
+        <p className="text-xs">Intent from {file.intent.kind} · {file.intent.source} · lines {file.intent.first_line}–{file.intent.last_line}</p>
+        <blockquote className="whitespace-pre-wrap border-l-2 border-[var(--color-border)] pl-3">{file.intent.excerpt}</blockquote>
+      </> : <p>The original intent is no longer available.</p>}
+      {report.decision && <strong>{report.decision === 'confirmed' ? 'Confirmed by a reviewer' : 'Dismissed by a reviewer'}</strong>}
+      {report.defect_id && <p>Defect created · {report.defect_id}</p>}
+    </div>}
     {source === null
       ? <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--color-bg-secondary)] p-3 text-xs leading-5"><code>{file.content}</code></pre>
       : <label className="block">Edit Python source
@@ -60,7 +73,22 @@ function FileReview({ file, writable, replace, recheck }: {
     {([['Caught', file.checks.caught], ['Missed', file.checks.missed], ['Missed by existing tests', file.checks.additional]] as const)
       .map(([label, ids]) => ids.length > 0 && <p key={label} className="text-xs"><strong>{label}</strong> · {ids.join(', ')}</p>)}
     {error && <p role="alert">{error}</p>}
-    {writable && file.can_review && (rejecting
+    {writable && file.can_review && report && !report.decision && file.intent && (decision
+      ? <InlineConfirm message={decision === 'dismiss' ? 'Dismiss this report?' :
+          createDefect ? 'Confirm this bug and create a project defect?' : 'Confirm this bug?'}
+          confirmLabel={decision === 'dismiss' ? 'Dismiss report' : 'Confirm report'} tone="danger" busy={busy}
+          onConfirm={() => void submit({ action: decision === 'dismiss' ? 'dismiss_bug' :
+            createDefect ? 'confirm_with_defect' : 'confirm_bug' })} onCancel={() => decide(null)} />
+      : <fieldset disabled={busy} className="space-y-2">
+        <p>Only confirmed bugs count toward the project’s optional PR comment. The comment omits code and excerpts.</p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={createDefect} onChange={e => setCreateDefect(e.target.checked)} />
+          Create a medium-severity project defect on confirmation
+        </label>
+        <button type="button" className="btn-primary" onClick={() => decide('confirm')}>Confirm bug</button>
+        <button type="button" className="btn-ghost" onClick={() => decide('dismiss')}>Dismiss bug</button>
+      </fieldset>)}
+    {writable && file.can_review && file.state !== 'possible_bug' && (rejecting
       ? <InlineConfirm message="Reject this test file?" confirmLabel="Confirm rejection" tone="danger" busy={busy}
           onConfirm={() => void submit({ action: 'reject' })} onCancel={() => reject(false)} />
       : <fieldset className="flex flex-wrap gap-2" disabled={busy}>
