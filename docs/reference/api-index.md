@@ -16,7 +16,6 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/admin/maintenance/ai-cache` | Read Ai Cache Stats | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-placeholder-test-cases` | Trigger Placeholder Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-test-plan-baselines` | Trigger Test Plan Baseline Backfill | [Admin Maintenance](api/admin-maintenance.md) |
-| POST | `/api/v1/admin/maintenance/backfill-test-strategy-baselines` | Trigger Test Strategy Baseline Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-unassigned-failures` | Trigger Unassigned Failures Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/dlq` | Read Dead Letters | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/drain-active-live-sessions` | Trigger Drain Active Sessions | [Admin Maintenance](api/admin-maintenance.md) |
@@ -339,6 +338,12 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/projects/{project_id}/attribution-rules/preview` | Preview Attribution Rule | [Release Attribution Rules](api/release-attribution-rules.md) |
 | DELETE | `/api/v1/projects/{project_id}/attribution-rules/{rule_id}` | Delete Attribution Rule | [Release Attribution Rules](api/release-attribution-rules.md) |
 | PUT | `/api/v1/projects/{project_id}/attribution-rules/{rule_id}` | Update Attribution Rule | [Release Attribution Rules](api/release-attribution-rules.md) |
+| GET | `/api/v1/projects/{project_id}/change-request-settings` | Get Draft Settings | [GitHub Integration](api/github-integration.md) |
+| PUT | `/api/v1/projects/{project_id}/change-request-settings` | Update Draft Settings | [GitHub Integration](api/github-integration.md) |
+| POST | `/api/v1/projects/{project_id}/change-request-settings/test` | Send Draft Test Event | [GitHub Integration](api/github-integration.md) |
+| POST | `/api/v1/projects/{project_id}/change-request-settings/webhook-secret` | Rotate Draft Webhook Secret | [GitHub Integration](api/github-integration.md) |
+| GET | `/api/v1/projects/{project_id}/change-requests` | List Pull Requests | [Pull requests](api/pull-requests.md) |
+| GET | `/api/v1/projects/{project_id}/change-requests/{change_request_id}` | Pull Request Detail | [Pull requests](api/pull-requests.md) |
 | GET | `/api/v1/projects/{project_id}/classification-hints` | List Classification Hints | [Classification hints](api/classification-hints.md) |
 | POST | `/api/v1/projects/{project_id}/classification-hints` | Create Classification Hint | [Classification hints](api/classification-hints.md) |
 | GET | `/api/v1/projects/{project_id}/classification-hints/preview` | Preview Classification Hint | [Classification hints](api/classification-hints.md) |
@@ -721,11 +726,9 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/cases/{case_id}/citations` | List the saved citations of a generated case | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/comments` | List Comments | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/comments` | Add Comment | [Test Management](api/test-management.md) |
-| GET | `/api/v1/test-management/cases/{case_id}/diff` | Get Test Case Version Diff | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/dismiss-stale` | Clear the stale mark of a generated case | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history` | Get Test Case History | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history/export` | Export Test Case History | [Test Management](api/test-management.md) |
-| PUT | `/api/v1/test-management/cases/{case_id}/history/{version}/label` | Label Test Case Version | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/request-review` | Request Review | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/requirements` | List Case Requirements | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/requirements` | Add Case Requirement | [Test Management](api/test-management.md) |
@@ -763,8 +766,6 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | PUT | `/api/v1/test-management/strategies/{strategy_id}` | Update Strategy | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/strategies/{strategy_id}/export/pdf` | Export Test Strategy Pdf | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/strategies/{strategy_id}/export/word` | Export Test Strategy Word | [Test Management](api/test-management.md) |
-| GET | `/api/v1/test-management/strategies/{strategy_id}/history` | Get Strategy History | [Test Management](api/test-management.md) |
-| POST | `/api/v1/test-management/strategies/{strategy_id}/restore` | Restore Strategy | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/suite-owners` | List Suite Owners | [Test Management](api/test-management.md) |
 | PUT | `/api/v1/test-management/suite-owners/{suite_name}` | Set Suite Owner | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/suite-reviews` | List Suite Reviews | [Test Management](api/test-management.md) |
@@ -809,6 +810,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/webhooks` | List Webhook Subscriptions | [Outbound Webhooks](api/outbound-webhooks.md) |
 | POST | `/api/v1/webhooks` | Create Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
 | GET | `/api/v1/webhooks/events` | List Webhook Events | [Outbound Webhooks](api/outbound-webhooks.md) |
+| POST | `/api/v1/webhooks/github/app` | Github App Delivery | [GitHub Integration](api/github-integration.md) |
+| POST | `/api/v1/webhooks/github/projects/{project_id}` | Github Project Delivery | [GitHub Integration](api/github-integration.md) |
 | DELETE | `/api/v1/webhooks/{subscription_id}` | Delete Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
 | GET | `/api/v1/webhooks/{subscription_id}` | Get Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
 | PATCH | `/api/v1/webhooks/{subscription_id}` | Update Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
@@ -823,4 +826,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **814 HTTP operations**, **693 paths**, **95 domain pages**.
+Total: **817 HTTP operations**, **695 paths**, **96 domain pages**.

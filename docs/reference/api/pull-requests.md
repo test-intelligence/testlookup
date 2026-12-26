@@ -1,0 +1,309 @@
+# Pull Requests API
+
+[Documentation home](../../README.md) · [Regeneration](../../maintainers/maintenance.md)
+
+Generated from tracked source by `scripts/generate_reference.py`. Do not edit by hand. What the checks cover is recorded in [verification](../../maintainers/verification.md).
+
+## GET `/api/v1/projects/{project_id}/change-requests`
+
+List Pull Requests
+
+Filter this project's tracked requests by number, title, author, repository or state.
+
+Source: [backend/app/routers/change_requests.py:111](../../../backend/app/routers/change_requests.py#L111).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, state: PrState | None=None, snapshot_state: SnapshotState | None=None, q: str=Query('', max_length=150), offset: int=Query(0, ge=0, le=1000000), limit: int=Query(25, ge=1, le=100), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _: User=Depends(require_project_access())
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(422, 'Invalid search text.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_pull_requests_api_v1_projects__project_id__change_requests_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "state",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "enum": [
+              "open",
+              "draft",
+              "merged",
+              "closed"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "State"
+      }
+    },
+    {
+      "in": "query",
+      "name": "snapshot_state",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "enum": [
+              "received",
+              "fetching",
+              "ready",
+              "generating",
+              "drafted",
+              "no_tests",
+              "skipped",
+              "failed",
+              "superseded"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Snapshot State"
+      }
+    },
+    {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+        "default": "",
+        "maxLength": 150,
+        "title": "Q",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+        "default": 0,
+        "maximum": 1000000,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+        "default": 25,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/PullRequestPage"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/projects/{project_id}/change-requests/{change_request_id}`
+
+Pull Request Detail
+
+Read snapshot history and runs that specify this repository and PR number.
+
+Source: [backend/app/routers/change_requests.py:149](../../../backend/app/routers/change_requests.py#L149).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, change_request_id: UUID, snapshot_offset: int=Query(0, ge=0, le=1000000), run_offset: int=Query(0, ge=0, le=1000000), limit: int=Query(20, ge=1, le=100), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _: User=Depends(require_project_access())
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(404, 'Pull request not found.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "pull_request_detail_api_v1_projects__project_id__change_requests__change_request_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "change_request_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Change Request Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "snapshot_offset",
+      "required": false,
+      "schema": {
+        "default": 0,
+        "maximum": 1000000,
+        "minimum": 0,
+        "title": "Snapshot Offset",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "run_offset",
+      "required": false,
+      "schema": {
+        "default": 0,
+        "maximum": 1000000,
+        "minimum": 0,
+        "title": "Run Offset",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+        "default": 20,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/PullRequestDetail"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```

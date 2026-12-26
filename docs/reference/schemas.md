@@ -16339,6 +16339,275 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## DraftSettingsRead
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "auth_kind": {
+      "anyOf": [
+        {
+          "enum": [
+            "pat",
+            "app"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Auth Kind"
+    },
+    "blockers": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blockers",
+      "type": "array"
+    },
+    "can_edit": {
+      "title": "Can Edit",
+      "type": "boolean"
+    },
+    "comment_enabled": {
+      "default": false,
+      "title": "Comment Enabled",
+      "type": "boolean"
+    },
+    "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "excluded_bots": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Bots",
+      "type": "array"
+    },
+    "excluded_paths": {
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Paths",
+      "type": "array"
+    },
+    "max_cases": {
+      "default": 8,
+      "maximum": 8.0,
+      "minimum": 1.0,
+      "title": "Max Cases",
+      "type": "integer"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Model"
+    },
+    "model_warning": {
+      "title": "Model Warning",
+      "type": "boolean"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Provider"
+    },
+    "repository": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Repository"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target"
+    },
+    "webhook_configured": {
+      "title": "Webhook Configured",
+      "type": "boolean"
+    },
+    "webhook_path": {
+      "title": "Webhook Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target",
+    "repository",
+    "auth_kind",
+    "provider",
+    "model",
+    "model_warning",
+    "webhook_path",
+    "webhook_configured",
+    "blockers",
+    "can_edit"
+  ],
+  "title": "DraftSettingsRead",
+  "type": "object"
+}
+```
+
+## DraftSettingsUpdate
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "comment_enabled": {
+      "default": false,
+      "title": "Comment Enabled",
+      "type": "boolean"
+    },
+    "enabled": {
+      "default": false,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "excluded_bots": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Bots",
+      "type": "array"
+    },
+    "excluded_paths": {
+      "items": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Excluded Paths",
+      "type": "array"
+    },
+    "max_cases": {
+      "default": 8,
+      "maximum": 8.0,
+      "minimum": 1.0,
+      "title": "Max Cases",
+      "type": "integer"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "DraftSettingsUpdate",
+  "type": "object"
+}
+```
+
+## DraftWebhookSecret
+
+```json
+{
+  "properties": {
+    "secret": {
+      "title": "Secret",
+      "type": "string"
+    }
+  },
+  "required": [
+    "secret"
+  ],
+  "title": "DraftWebhookSecret",
+  "type": "object"
+}
+```
+
+## DraftWebhookTarget
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "target": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Target",
+      "type": "string"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "DraftWebhookTarget",
+  "type": "object"
+}
+```
+
+## DraftWebhookTest
+
+```json
+{
+  "properties": {
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "success": {
+      "title": "Success",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "success",
+    "message"
+  ],
+  "title": "DraftWebhookTest",
+  "type": "object"
+}
+```
+
 ## DuplicateActionResponse
 
 ```json
@@ -27763,6 +28032,53 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## LinkedRun
+
+```json
+{
+  "properties": {
+    "build_number": {
+      "title": "Build Number",
+      "type": "string"
+    },
+    "commit_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Commit Hash"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "build_number",
+    "commit_hash",
+    "status",
+    "created_at"
+  ],
+  "title": "LinkedRun",
+  "type": "object"
+}
+```
+
 ## LiveEvent
 
 ```json
@@ -37668,6 +37984,316 @@ These are the full generated JSON Schema definitions, including required fields,
     "arguments"
   ],
   "title": "ProposalIn",
+  "type": "object"
+}
+```
+
+## PullRequestDetail
+
+```json
+{
+  "properties": {
+    "author_login": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Author Login"
+    },
+    "base_branch": {
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "closed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "draft_count": {
+      "title": "Draft Count",
+      "type": "integer"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "more_runs": {
+      "title": "More Runs",
+      "type": "boolean"
+    },
+    "more_snapshots": {
+      "title": "More Snapshots",
+      "type": "boolean"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "runs": {
+      "items": {
+        "$ref": "#/components/schemas/LinkedRun"
+      },
+      "title": "Runs",
+      "type": "array"
+    },
+    "snapshot_state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "Snapshot State",
+      "type": "string"
+    },
+    "snapshots": {
+      "items": {
+        "$ref": "#/components/schemas/SnapshotRead"
+      },
+      "title": "Snapshots",
+      "type": "array"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "draft",
+        "merged",
+        "closed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "provider",
+    "repository",
+    "number",
+    "title",
+    "author_login",
+    "url",
+    "state",
+    "head_sha",
+    "base_branch",
+    "created_at",
+    "closed_at",
+    "snapshot_state",
+    "reason",
+    "draft_count",
+    "snapshots",
+    "runs",
+    "more_snapshots",
+    "more_runs"
+  ],
+  "title": "PullRequestDetail",
+  "type": "object"
+}
+```
+
+## PullRequestPage
+
+```json
+{
+  "properties": {
+    "items": {
+      "items": {
+        "$ref": "#/components/schemas/PullRequestRead"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "items",
+    "total"
+  ],
+  "title": "PullRequestPage",
+  "type": "object"
+}
+```
+
+## PullRequestRead
+
+```json
+{
+  "properties": {
+    "author_login": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Author Login"
+    },
+    "base_branch": {
+      "title": "Base Branch",
+      "type": "string"
+    },
+    "closed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Closed At"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "draft_count": {
+      "title": "Draft Count",
+      "type": "integer"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "snapshot_state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "Snapshot State",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "draft",
+        "merged",
+        "closed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "url": {
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "provider",
+    "repository",
+    "number",
+    "title",
+    "author_login",
+    "url",
+    "state",
+    "head_sha",
+    "base_branch",
+    "created_at",
+    "closed_at",
+    "snapshot_state",
+    "reason",
+    "draft_count"
+  ],
+  "title": "PullRequestRead",
   "type": "object"
 }
 ```
@@ -49157,6 +49783,79 @@ These are the full generated JSON Schema definitions, including required fields,
     "message"
   ],
   "title": "SmtpTestResult",
+  "type": "object"
+}
+```
+
+## SnapshotRead
+
+```json
+{
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "base_sha": {
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "is_fork": {
+      "title": "Is Fork",
+      "type": "boolean"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "head_sha",
+    "base_sha",
+    "state",
+    "reason",
+    "attempt",
+    "is_fork",
+    "created_at"
+  ],
+  "title": "SnapshotRead",
   "type": "object"
 }
 ```
