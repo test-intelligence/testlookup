@@ -41,6 +41,7 @@ from app.services import (
 )
 from app.services.activity.service import ActorRef, record
 from app.services.change_source import excluded_path
+from app.services.test_management_audit_service import audit_event
 
 TTL = timedelta(minutes=15)
 FALLBACK = "This change cannot receive a draft PR. Download the accepted patch instead."
@@ -231,6 +232,23 @@ async def review(
     if digest != approval.digest or revision != approval.revision:
         raise HTTPException(409, FALLBACK)
     identity = uuid4()
+    # Record the scope of the authorization, without exposing the short-lived
+    # approval ID, source paths or the code in a catalogue audit export.
+    await audit_event(
+        db,
+        "test_case",
+        case.id,
+        case.project_id,
+        "pytest_delivery_authorized",
+        user,
+        new_values={
+            "file_id": str(file_id),
+            "revision": revision,
+            "digest": digest,
+            "count": len(bundle.files),
+        },
+        details="Authorized a draft pull request for the accepted test files.",
+    )
     await record(
         db,
         project_id=case.project_id,
@@ -278,10 +296,15 @@ async def approved(db: AsyncSession, project: UUID, identity: UUID) -> Bundle:
     # Commit the disclosure boundary before returning any bytes to the operator.
     # A concurrent hide must either win the row lock or be refused.
     ids = {file.case for file in bundle.files}
-    cases = (await db.scalars(
-        select(Case).where(Case.id.in_(ids), Case.project_id == project)
-        .order_by(Case.id).with_for_update().execution_options(populate_existing=True)
-    )).all()
+    cases = (
+        await db.scalars(
+            select(Case)
+            .where(Case.id.in_(ids), Case.project_id == project)
+            .order_by(Case.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).all()
     if len(cases) != len(ids) or any(c.hidden_from_agents for c in cases):
         raise HTTPException(409, FALLBACK)
     for item in cases:

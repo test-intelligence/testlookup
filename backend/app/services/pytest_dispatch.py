@@ -43,6 +43,7 @@ from app.services import (
 from app.services.activity.service import ActorRef, record
 from app.services.agent_investigation_service import write_agent_run_row
 from app.services.prompt_registry import get_prompt, registry_digest
+from app.services.test_management_audit_service import audit_event
 
 Sessions = async_sessionmaker[AsyncSession]
 WAIT = timedelta(minutes=15)
@@ -230,19 +231,40 @@ async def request(
             await finish(db, prior, "expired")
         await db.delete(prior)
         await db.flush()
-    db.add(
-        Job(
-            project_id=plan.project,
-            case_id=plan.case,
-            snapshot_id=plan.snapshot,
-            user_id=plan.actor,
-            file_id=start.file_id,
-            revision=start.revision,
-            binding=plan.digest(),
-            state="queued",
-        )
+    job = Job(
+        project_id=plan.project,
+        case_id=plan.case,
+        snapshot_id=plan.snapshot,
+        user_id=plan.actor,
+        file_id=start.file_id,
+        revision=start.revision,
+        binding=plan.digest(),
+        state="queued",
     )
+    db.add(job)
     await db.flush()
+    # A later request replaces the job row. Retain its identity in the sealed
+    # case trail without copying the request token, binding or file contents.
+    await audit_event(
+        db,
+        "test_case",
+        plan.case,
+        plan.project,
+        "generated_test_requested",
+        user,
+        new_values={
+            "job_id": str(job.id),
+            "action": start.action,
+            "case_version": plan.version,
+            "file_id": str(start.file_id) if start.file_id else None,
+            "revision": start.revision,
+        },
+        details=(
+            f"Queued a recheck of test file revision {start.revision}."
+            if start.file_id
+            else "Queued test file generation."
+        ),
+    )
     await record(
         db,
         project_id=plan.project,

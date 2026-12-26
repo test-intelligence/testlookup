@@ -12,6 +12,7 @@ from app.models.postgres import (
     GeneratedTestFile as File,
     ManagedTestCase as Case,
     ProjectActivityEvent,
+    TestCaseAuditLog as Audit,
     TestCaseVersion as Version,
 )
 from app.routers.generated_test_files import router
@@ -470,6 +471,28 @@ async def test_delivery_authority_binds_material_and_expires(proposal, monkeypat
     assert response.status_code == 200, response.text
     identity = UUID(response.json()["approval_id"])
     async with w.sessions.begin() as db:
+        # Only the approved POST is a decision. Previews, permission failures
+        # and stale requests must leave the sealed trail untouched.
+        (entry,) = (
+            await db.scalars(
+                select(Audit).filter_by(
+                    entity_type="test_case",
+                    entity_id=w.cid,
+                    action="pytest_delivery_authorized",
+                )
+            )
+        ).all()
+        assert entry.project_id == w.pid and entry.actor_id == w.lead.id
+        assert entry.new_values == {
+            "file_id": str(w.file_id),
+            "revision": 3,
+            "digest": data["digest"],
+            "count": 1,
+        }
+        assert (
+            entry.details
+            == "Authorized a draft pull request for the accepted test files."
+        )
         bundle = await approval.approved(db, w.pid, identity)
         assert bundle.files[0].content == SRC and bundle.head == w.args["head_sha"]
         from app.services import hidden_pr_cases

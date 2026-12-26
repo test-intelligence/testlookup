@@ -16,6 +16,7 @@ from app.models.postgres import (
     ChangeSnapshot,
     GeneratedTestJob as Job,
     ManagedTestCase as Case,
+    TestCaseAuditLog as Audit,
     User,
 )
 from app.routers.generated_test_files import router
@@ -87,6 +88,9 @@ async def test_one_claim_no_replay_and_manual_edit_never_calls_author(site):
     w = site
     assert (await status(w))["fork"]
     payload = await enqueue(w)
+    async with w.sessions() as db:
+        first_job = await db.scalar(select(Job.id).filter_by(case_id=w.cid))
+        assert first_job
     assert (await status(w))["token"] is None
     results = await asyncio.gather(
         worker.run_one(w.sessions), worker.run_one(w.sessions)
@@ -139,6 +143,40 @@ async def test_one_claim_no_replay_and_manual_edit_never_calls_author(site):
             "generate",
             "recheck",
         ]
+        # Polling, replay and invalid revisions produce no audit rows. A recheck
+        # replaces the job, but the first request must still be attributable.
+        current_job = await db.scalar(select(Job.id).filter_by(case_id=w.cid))
+        assert current_job and current_job != first_job
+        entries = (
+            await db.scalars(
+                select(Audit).filter_by(
+                    entity_type="test_case",
+                    entity_id=w.cid,
+                    action="generated_test_requested",
+                )
+            )
+        ).all()
+        assert len(entries) == 2
+        assert all(
+            row.project_id == w.pid and row.actor_id == w.lead.id for row in entries
+        )
+        version = await db.scalar(select(Case.version).filter_by(id=w.cid))
+        assert {row.new_values["action"]: row.new_values for row in entries} == {
+            "generate": {
+                "action": "generate",
+                "job_id": str(first_job),
+                "case_version": version,
+                "file_id": None,
+                "revision": None,
+            },
+            "recheck": {
+                "action": "recheck",
+                "job_id": str(current_job),
+                "case_version": version,
+                "file_id": edit["id"],
+                "revision": edit["revision"],
+            },
+        }
 
 
 @pytest.mark.parametrize(

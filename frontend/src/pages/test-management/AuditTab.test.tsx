@@ -97,6 +97,17 @@ describe('AuditTab filters (TM-4 A1)', () => {
     expect(exportButton('csv')).toBeDisabled()
   })
 
+  it('filters review comments, generated test requests and delivery approvals by their stored actions', () => {
+    render(<AuditTab projectId="project-1" />)
+    fireEvent.click(screen.getByRole('button', { name: /^Action/ }))
+    const filter = screen.getByRole('combobox', { name: 'Filter Action' })
+    for (const name of ['Commented', 'Generated test requested', 'Pytest delivery authorized']) {
+      fireEvent.change(filter, { target: { value: name } })
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
+    expect(lastParams().action).toEqual(['commented', 'generated_test_requested', 'pytest_delivery_authorized'])
+  })
+
   it('says the filters match nothing, not that the trail is empty', () => {
     useAuditLog.mockReturnValue(page([]))
     render(<AuditTab projectId="project-1" />)
