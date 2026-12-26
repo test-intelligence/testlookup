@@ -547,7 +547,8 @@ def test_8_pinned_counts():
     # Single-use MCP approvals also stay with the source project.
     # TM-2 E4 (deliberate): + test_case_export_jobs under EXCLUDED, job_or_outbox like project_data_jobs (84 → 85)
     # TM-3 V1 (deliberate): + test_plan_versions under EXCLUDED, audit_or_activity like test_case_audit_logs (85 → 86)
-    assert counts == (58, 86, 31), (
+    # TM-3 V2 (deliberate): + test_strategy_versions under EXCLUDED, for the same reason (86 → 87)
+    assert counts == (58, 87, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
@@ -617,3 +618,22 @@ def test_11_history_status_vocabularies_match_the_enums():
     assert set(HISTORY_RUN_STATUSES) == {s.value for s in LaunchStatus} - {"IN_PROGRESS"}
     assert set(TERMINAL_PIPELINE_STATUSES) < {s.value for s in PipelineRunStatus}
     assert not {"pending", "running", "retry_wait"} & set(TERMINAL_PIPELINE_STATUSES)
+
+
+def test_an_archive_written_by_an_older_version_lists_no_column_this_version_hides():
+    """Dropping a column that archives already carry makes every one of them ``unknown_column`` on import."""
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+
+    archive = Path(__file__).parent / "fixtures" / "project_export_w24_schema1.zip"
+    with zipfile.ZipFile(archive) as zf:
+        entities = json.loads(zf.read("manifest.json"))["entities"]
+    by_table = {spec.table: spec for spec in e.EXPORTED}
+    refused = {
+        f"{table}.{column}"
+        for table, entry in entities.items() if table in by_table
+        for column in set(entry["columns"]) - set(e.exported_columns(by_table[table]))
+    }
+    assert len(entities) == 30 and entities["test_strategies"]["columns"]
+    assert refused == set()

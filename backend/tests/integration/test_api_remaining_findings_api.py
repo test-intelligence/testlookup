@@ -90,6 +90,7 @@ def edit_case(monkeypatch):
     monkeypatch.setattr(service, "get_test_case_or_404", AsyncMock(return_value=case))
     monkeypatch.setattr(service, "stage_test_case_snapshot", Mock())
     monkeypatch.setattr(service, "audit_event", AsyncMock())
+    monkeypatch.setattr(service, "requirement_links_of", AsyncMock(return_value=[]))  # read by each saved version
 
     async def edit(change_type="updated", **fields):
         payload = ManagedTestCaseUpdate(expected_version=case.version, **fields)

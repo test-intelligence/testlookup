@@ -15,6 +15,7 @@ const Tab = () => <StrategyTab projectId="project-1" followAiTask={useAiTasks('p
 const hook = vi.hoisted(() => ({ data: [] as unknown[] | undefined, error: undefined as unknown, mutate: vi.fn() }))
 vi.mock('@/hooks/useTestManagement', () => ({
   useStrategies: () => ({ data: hook.data, error: hook.error, isLoading: false, mutate: hook.mutate }),
+  useStrategyHistory: () => ({ data: [], error: undefined, isLoading: false, mutate: vi.fn() }),
 }))
 vi.mock('@/services/testManagementService', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/services/testManagementService')>(),
@@ -209,6 +210,45 @@ describe('StrategyTab: status and exports', () => {
     expect(service.updateStrategy).toHaveBeenCalledWith('strategy-1', { status: 'approved' })
     expect(hook.mutate).toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalledWith('Strategy status updated')
+  })
+
+  it('sends the version on the page; when the strategy has moved on, says so and reads it again', async () => {
+    hook.data = [strategy({ version: 4 })]
+    service.updateStrategy.mockRejectedValue({ response: { status: 409, data: { detail: { current_version: 5 } } } })
+    render(<Tab />)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Strategy status' }), { target: { value: 'approved' } })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      'This strategy changed since you opened it. It has been reloaded: check it, then set the status again.', { duration: 7000 },
+    ))
+    expect(service.updateStrategy).toHaveBeenCalledWith('strategy-1', { status: 'approved', expected_version: 4 })
+    expect(hook.mutate).toHaveBeenCalledTimes(1)
+  })
+
+  it('the header names the version, its label and who approved which version', () => {
+    hook.data = [strategy({
+      version: 4, status: 'approved', approved_version: 3, approved_by_name: 'Lena Lead', approved_at: '2026-12-20T10:00:00Z',
+      changed_since_approval: true,
+    })]
+    render(<Tab />)
+    expect(screen.getByTestId('strategy-version')).toHaveTextContent('Version 4')
+    expect(screen.getByTestId('strategy-label')).toHaveTextContent('Label 1.0')
+    expect(screen.getByTestId('strategy-approval')).toHaveTextContent(/^Version 3 approved by Lena Lead on .*2026 · The text has changed since$/)
+  })
+
+  it('a strategy nobody approved has no approval line', () => {
+    hook.data = [strategy({ version: 1 })]
+    render(<Tab />)
+    expect(screen.queryByTestId('strategy-approval')).toBeNull()
+  })
+
+  it('History takes the place of the text, and Back to strategy brings it back', async () => {
+    hook.data = [strategy({ version: 1, objective: 'Ship checkout safely' })]
+    render(<Tab />)
+    fireEvent.click(screen.getByRole('button', { name: 'History' }))
+    expect(await screen.findByText('No history yet')).toBeInTheDocument()
+    expect(screen.queryByText('Ship checkout safely')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to strategy' }))
+    expect(screen.getByText('Ship checkout safely')).toBeInTheDocument()
   })
 
   it('a refused status change says so, and the select still shows the stored status', async () => {

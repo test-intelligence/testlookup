@@ -41,6 +41,7 @@ from app.services.analytics_scope import (
 )
 from app.services.metrics_service import PASS_RATE_BASIS_UNIQUE_TESTS
 from app.services import suite_membership_cutover as suite_cutover
+from app.services.test_strategy_history_service import approval_sentence, strategies_read, version_sentence
 
 logger = structlog.get_logger(__name__)
 
@@ -654,7 +655,10 @@ async def export_test_strategy_word(
     doc = Document()
     title = doc.add_heading(_safe(strategy.name), level=0)
     title.runs[0].font.color.rgb = RGBColor(0x1E, 0x40, 0xAF)
-    doc.add_paragraph(f"Version: {_safe(strategy.version_label)} | Status: {_safe(strategy.status)}")
+    # TM-3 V2: the version number, its display name, and which version is approved.
+    approval = (await strategies_read(db, [strategy]))[strategy.id]
+    doc.add_paragraph(_safe(version_sentence(strategy)))
+    doc.add_paragraph(_safe(approval_sentence(strategy, approval)))
 
     sections = [
         ("Objective", strategy.objective),
@@ -773,9 +777,11 @@ async def export_test_strategy_pdf(
     heading2 = ParagraphStyle("H2", parent=styles["Heading2"], textColor=colors.HexColor("#1E3A5F"), spaceAfter=4)
     body = styles["Normal"]
 
+    approval = (await strategies_read(db, [strategy]))[strategy.id]
     story = [
         Paragraph(_pdf_text(strategy.name), heading1),
-        Paragraph(_pdf_text(f"Version: {_safe(strategy.version_label)} | Status: {_safe(strategy.status)}"), body),
+        Paragraph(_pdf_text(version_sentence(strategy)), body),
+        Paragraph(_pdf_text(approval_sentence(strategy, approval)), body),
         Spacer(1, 6*mm),
     ]
 

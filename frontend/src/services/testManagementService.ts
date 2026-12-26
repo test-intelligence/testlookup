@@ -29,6 +29,8 @@ import type {
   TestPlanVersion,
   TestPlanVersionDetail,
   TestStrategy,
+  TestStrategyRestoreResult,
+  TestStrategyVersion,
 } from '@/types/test-management'
 import { api } from './api'
 import { deleteData, getData, patchData, postData, putData } from './http'
@@ -283,8 +285,17 @@ export const testManagementService = {
   getStrategy: (id: string): Promise<TestStrategy> =>
     getData(`/api/v1/test-management/strategies/${id}`),
 
-  updateStrategy: (id: string, data: Partial<TestStrategy>): Promise<TestStrategy> =>
+  // TM-3 V2: `expected_version` refuses (409) a change made on a strategy that has moved on.
+  updateStrategy: (id: string, data: Partial<TestStrategy> & { expected_version?: number; change_summary?: string }): Promise<TestStrategy> =>
     putData(`/api/v1/test-management/strategies/${id}`, data),
+
+  getStrategyHistory: (id: string): Promise<TestStrategyVersion[]> =>
+    getData(`/api/v1/test-management/strategies/${id}/history`),
+
+  restoreStrategy: (
+    id: string, data: { version: number; expected_version: number; change_summary?: string },
+  ): Promise<TestStrategyRestoreResult> =>
+    postData(`/api/v1/test-management/strategies/${id}/restore`, data),
 
   aiGenerateStrategy: (data: { project_id: string; project_context: string; strategy_name?: string }): Promise<TestStrategy> =>
     postData('/api/v1/test-management/strategies/ai-generate', data),
@@ -670,4 +681,6 @@ export type {
   TestPlanItem,
   TestStep,
   TestStrategy,
+  TestStrategyRestoreResult,
+  TestStrategyVersion,
 } from '@/types/test-management'

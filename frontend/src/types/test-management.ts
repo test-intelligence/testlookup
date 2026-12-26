@@ -194,6 +194,14 @@ export interface TestCaseVersionExecution {
   executed_at?: string | null
 }
 
+/** A requirement the case was linked to when a version was saved (TM-3 V5). */
+export interface TestCaseVersionLink {
+  requirement_key: string
+  requirement_key_norm: string
+  requirement_title?: string | null
+  link_type: string
+}
+
 export interface TestCaseVersion {
   id: string
   test_case_id: string
@@ -231,6 +239,10 @@ export interface TestCaseVersion {
   changed_by_name?: string | null
   /** W28 TCM-05: the plan executions recorded against this version. */
   executions?: TestCaseVersionExecution[]
+  /** TM-3 V5: null or absent = not recorded (a version saved before 0285). */
+  requirement_links?: TestCaseVersionLink[] | null
+  /** TM-3 V6: a short name such as "release 2.4", set once. */
+  label?: string | null
 }
 
 export interface TestCaseReview {
@@ -511,8 +523,50 @@ export interface TestStrategy {
   created_by_id?: string
   approved_by_id?: string
   approved_at?: string
+  /** TM-3 V2: counts saved versions; `version_label` is a display name. */
+  version?: number
+  /** The version the last approval was of; null when there is no record of one. */
+  approved_version?: number | null
+  approved_by_name?: string | null
+  /** The text differs from the approved version's (a new status or label does not count). */
+  changed_since_approval?: boolean
   created_at: string
   updated_at: string
+}
+
+/** One version of a strategy: the whole document and what the version changed (TM-3 V2). */
+export interface TestStrategyVersion {
+  id: string
+  strategy_id: string
+  version: number
+  name: string
+  version_label?: string | null
+  status?: string | null
+  objective?: string | null
+  scope?: string | null
+  out_of_scope?: string | null
+  test_approach?: string | null
+  risk_assessment?: unknown[] | null
+  test_types?: unknown[] | null
+  entry_criteria?: unknown[] | null
+  exit_criteria?: unknown[] | null
+  environments?: unknown[] | null
+  automation_approach?: string | null
+  defect_management?: string | null
+  change_type: string
+  change_summary?: string | null
+  changed_fields: string[]
+  changed_by_id?: string | null
+  changed_by_name?: string | null
+  source?: string | null
+  created_at: string
+}
+
+export interface TestStrategyRestoreResult {
+  strategy: TestStrategy
+  from_version: number
+  /** false: the strategy already read as that version, nothing was written. */
+  restored: boolean
 }
 
 export interface AuditLogEntry {

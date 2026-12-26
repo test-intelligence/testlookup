@@ -14,9 +14,15 @@ from app.db.redis_client import get_redis
 from app.models.postgres import ManagedTestCase, TestCaseReview, TestStrategy, User
 from app.models.schemas import AICoverageAnalysisRequest, AIGenerateStrategyRequest, AIGenerateTestCasesRequest
 from app.routers.test_management_shared import logger
+from app.services import test_strategy_history_vocab as strategy_vocab
 from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_service import get_test_case_or_404
+from app.services.test_strategy_history_service import (
+    lock_strategy_for_change,
+    record_strategy_version,
+    refuse_stale as refuse_stale_strategy,
+)
 
 # ── Who may read an AI task's status ──────────────────────────────────────
 #
@@ -364,6 +370,8 @@ async def generate_ai_strategy(
     db.add(strategy)
     await db.flush()  # materialize strategy.id for the audit row
     await audit_event(db, "test_strategy", strategy.id, payload.project_id, "ai_generated", current_user, details="AI-generated test strategy")
+    # TM-3 V2: the strategy's first version, written with the strategy.
+    await record_strategy_version(db, strategy, current_user, strategy_vocab.CREATED, source="ai")
     # stage-only: router handler commits + refreshes
     return strategy
 
@@ -400,16 +408,43 @@ async def update_strategy(
     strategy_id: uuid.UUID,
     payload,
     current_user: User,
+    *,
+    status_checked: Optional[str] = None,
 ) -> TestStrategy:
-    strategy = await get_strategy_or_404(db, strategy_id)
+    """Edit a strategy as one version (TM-3 V2).
+
+    ``status_checked`` is the status the caller compared the request with when
+    it decided who may send it. The row is read again here under a lock: when
+    the status has moved since, a "status sent back unchanged" would change
+    it after all, so the edit is refused as stale.
+    """
+    strategy = await lock_strategy_for_change(db, strategy_id)
     changes = payload.model_dump(exclude_unset=True)
+    refuse_stale_strategy(strategy, changes.pop("expected_version", None))
+    change_summary = changes.pop("change_summary", None)
     refuse_empty_values(TestStrategy, changes)
+    if "status" in changes and status_checked is not None and strategy.status != status_checked:
+        raise HTTPException(status_code=409, detail={
+            "current_version": strategy.version, "message": strategy_vocab.STALE_STRATEGY,
+        })
     old_values = {field: getattr(strategy, field) for field in changes}
+    changed = {field for field, value in changes.items() if value != old_values[field]}
     for field, value in changes.items():
         setattr(strategy, field, value)
+    if "status" in changed and strategy.status == strategy_vocab.STATUS_APPROVED:
+        change_type = strategy_vocab.APPROVED
+    elif changed == {"status"}:
+        change_type = strategy_vocab.STATUS_CHANGED
+    else:
+        change_type = strategy_vocab.UPDATED
+    await record_strategy_version(db, strategy, current_user, change_type, summary=change_summary)
+    approved = change_type == strategy_vocab.APPROVED
     await audit_event(
-        db, "test_strategy", strategy.id, strategy.project_id, "updated", current_user,
-        old_values=old_values, new_values=changes,
+        db, "test_strategy", strategy.id, strategy.project_id, "approve" if approved else "updated", current_user,
+        old_values=old_values,
+        new_values={**changes, "approved_version": strategy.approved_version} if approved else changes,
+        transition_from=old_values["status"] if approved else None,
+        transition_to=strategy.status if approved else None,
     )
     # stage-only: router handler commits + refreshes
     return strategy

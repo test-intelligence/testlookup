@@ -1222,6 +1222,7 @@ async def promote_canonical_test_case(
             "test_type", "status", "is_automated", "automation_status",
             "test_fingerprint",
         ],
+        requirement_links=[],
     )
     canonical.managed_test_case_id = managed.id
     canonical.source = "linked"

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { ManagedTestCase, TestCaseVersion } from '@/types/test-management'
+import shared from './__fixtures__/caseVersionDiffs.json'
 import {
   EMPTY,
   HISTORY_FIELDS,
@@ -70,7 +71,7 @@ describe('HISTORY_FIELDS', () => {
   it('lists the restorable fields plus status and owner, labelled', () => {
     expect(HISTORY_FIELDS.map((f) => f.key).sort()).toEqual([
       'assignee_id', 'automation_status', 'description', 'estimated_duration_minutes', 'expected_result', 'feature_area',
-      'is_automated', 'objective', 'parameters', 'preconditions', 'priority', 'severity', 'status', 'steps', 'suite_name',
+      'is_automated', 'objective', 'parameters', 'preconditions', 'priority', 'requirement_links', 'severity', 'status', 'steps', 'suite_name',
       'tags', 'test_data', 'test_type', 'title',
     ])
     expect(HISTORY_FIELDS.find((f) => f.key === 'suite_name')?.label).toBe('Suite')
@@ -214,6 +215,45 @@ describe('masked parameters — never their values', () => {
     expect(hasMaskedParameter(version(1, { parameters: [masked('t')] }))).toBe(true)
     expect(hasMaskedParameter(version(1, { parameters: [plain('t', 'x')] }))).toBe(false)
     expect(hasMaskedParameter(current({ parameters: undefined }))).toBe(false)
+  })
+})
+
+describe('the comparison GET /cases/{id}/diff makes too (shared cases)', () => {
+  const none = (value: string | undefined) => (value === undefined || value === EMPTY ? null : value)
+  const asSent = (change: ReturnType<typeof diffVersions>[number]) => ({
+    field: change.key,
+    ...(change.steps ? {
+      steps: change.steps.map((s) => [
+        s.kind, s.position, s.part === 'expected' ? 'expected_result' : s.part ?? null, none(s.before), none(s.after),
+      ]),
+    } : {}),
+    ...(change.parameters ? { parameters: change.parameters.map((p) => [p.kind, p.name, none(p.before), none(p.after)]) } : {}),
+    ...(change.requirements ? {
+      requirement_links: change.requirements.map((r) => [r.kind, r.requirement, none(r.before), none(r.after)]),
+    } : {}),
+  })
+  it.each(shared.cases.map((c) => [c.name, c] as const))('%s', (_name, one) => {
+    const side = (n: number, over: object) => ({ id: `v-${n}`, test_case_id: 'tc-1', version: n, change_type: 'updated', ...shared.base, ...over }) as unknown as TestCaseVersion
+    expect(diffVersions(side(1, one.before), side(2, one.after)).map(asSent)).toEqual(one.changes)
+  })
+})
+
+describe('requirement links (TM-3 V5)', () => {
+  const link = (key: string, link_type = 'verifies') => ({ requirement_key: key, requirement_key_norm: key.toLowerCase(), link_type })
+
+  it('a version that did not record its links is not compared, and neither is the case itself', () => {
+    const linked = version(2, { requirement_links: [link('PAY-1')] })
+    expect(diffVersions(version(1), linked)).toEqual([])
+    expect(diffVersions(version(1, { requirement_links: null }), linked)).toEqual([])
+    expect(diffVersions(linked, current())).toEqual([])
+    expect(diffVersions(version(1, { requirement_links: [] }), linked)).toEqual([
+      { key: 'requirement_links', label: 'Requirements', requirements: [{ requirement: 'PAY-1', kind: 'added', after: 'verifies' }] },
+    ])
+  })
+
+  it('a key written in another case is the same requirement', () => {
+    const lower = { ...link('PAY-1'), requirement_key: 'pay-1' }
+    expect(diffVersions(version(1, { requirement_links: [link('PAY-1')] }), version(2, { requirement_links: [lower] }))).toEqual([])
   })
 })
 

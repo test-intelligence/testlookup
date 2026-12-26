@@ -837,6 +837,7 @@ class TestReviewServiceEdgeCases:
             SimpleNamespace(scalar_one_or_none=lambda: case),
             SimpleNamespace(scalar_one_or_none=lambda: None),
         ]
+        links = [{"requirement_key": "PAY-1", "requirement_key_norm": "PAY-1", "link_type": "covers"}]
 
         with (
             patch.object(review, "_get_batch_or_404", AsyncMock(return_value=batch)),
@@ -844,6 +845,7 @@ class TestReviewServiceEdgeCases:
                 "app.services.rag_faithfulness_service.check_accept",
                 AsyncMock(return_value={"allow": True}),
             ),
+            patch.object(review, "requirement_links_of", AsyncMock(return_value=links)),
             patch.object(review, "stage_test_case_snapshot") as snapshot,
             patch.object(review, "audit_event", AsyncMock()) as audit,
         ):
@@ -860,6 +862,7 @@ class TestReviewServiceEdgeCases:
         assert case.version == 2
         assert batch.cases_accepted == 1
         snapshot.assert_called_once()
+        assert snapshot.call_args.kwargs["requirement_links"] == links
         assert audit.await_args.args[4] == review.GENERATION_ACCEPTED_ACTION
         db.flush.assert_awaited_once()
 

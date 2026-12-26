@@ -3432,6 +3432,14 @@ class TestCaseVersion(Base):
     assignee_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # TM-3 V5 (migration 0285): the case's requirement links when this version
+    # was saved, [{requirement_key, requirement_key_norm, requirement_title,
+    # link_type}]. NULL = not recorded (before 0285); [] = the case linked none.
+    requirement_links: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    # TM-3 V6 (migration 0285): a short name a person gave this version, for
+    # example "release 2.4". The one column written after the row was: set
+    # once, audited, never changed (test_case_version_service.label_version).
+    label: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -3503,7 +3511,8 @@ class TestCaseRequirementLink(Base):
     case's, denormalised so a project's known keys are one index read.
     ``link_type``: ``verifies`` | ``partially_verifies`` | ``related``
     (``REQUIREMENT_LINK_TYPES``). A link is not a content edit: it never bumps
-    the case version; the timeline and the ledger record it.
+    the case version; the timeline and the ledger record it, and the next
+    saved version keeps the links as they are then (TM-3 V5).
     """
     __tablename__ = "test_case_requirement_links"
     __table_args__ = (
@@ -3789,9 +3798,68 @@ class TestStrategy(Base):
     created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     approved_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # TM-3 V2 (migration 0285): the number of the current version
+    # (test_strategy_versions holds every version) and the version the last
+    # approval was of. ``version_label`` above is a display name.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
+    approved_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+
+
+class TestStrategyVersion(Base):
+    """One immutable version of a test strategy: the whole document (TM-3 V2, migration 0285).
+
+    Written by ``test_strategy_history_service.record_strategy_version`` in
+    the transaction of the change, never updated afterwards. A row whose
+    ``change_type`` is ``approved`` is an approval: ``changed_by_id`` is the
+    person who approved and ``created_at`` when.
+    """
+    __tablename__ = "test_strategy_versions"
+    __table_args__ = (
+        UniqueConstraint("strategy_id", "version", name="uq_test_strategy_versions_strategy_version"),
+        CheckConstraint(
+            "change_type IN ('created', 'updated', 'status_changed', 'approved', 'restored', 'baseline')",
+            name="ck_tsv_change_type",
+        ),
+        CheckConstraint("source IS NULL OR source IN ('person', 'ai', 'api', 'system')", name="ck_tsv_source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    strategy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_strategies.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    # The strategy's document at this version
+    name: Mapped[str] = mapped_column(String(500), nullable=False)
+    version_label: Mapped[Optional[str]] = mapped_column(String(50))
+    status: Mapped[Optional[str]] = mapped_column(String(30))
+    objective: Mapped[Optional[str]] = mapped_column(Text)
+    scope: Mapped[Optional[str]] = mapped_column(Text)
+    out_of_scope: Mapped[Optional[str]] = mapped_column(Text)
+    test_approach: Mapped[Optional[str]] = mapped_column(Text)
+    risk_assessment: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True))
+    test_types: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True))
+    entry_criteria: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True))
+    exit_criteria: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True))
+    environments: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True))
+    automation_approach: Mapped[Optional[str]] = mapped_column(Text)
+    defect_management: Mapped[Optional[str]] = mapped_column(Text)
+
+    #: test_strategy_history_vocab.CHANGE_TYPES
+    change_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    change_summary: Mapped[Optional[str]] = mapped_column(String(500))
+    #: the names of the fields this version changed (None on a first version)
+    changed_fields: Mapped[Optional[list]] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    changed_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    #: test_strategy_history_vocab.SOURCES (person | ai | api | system)
+    source: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # ── Knowledge Source Registry (RAG-1) ─────────────────────────────────────────

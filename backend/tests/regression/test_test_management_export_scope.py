@@ -74,7 +74,7 @@ def test_the_check_runs_before_the_row_is_used(module, handler: str, subject: st
     src = inspect.getsource(getattr(module, handler))
     guard_at = src.index("resolve_project_scope")
     # The first thing every one of these does with the row afterwards.
-    for marker in ("Document(", "SimpleDocTemplate(", "row(", "update_strategy_model("):
+    for marker in ("Document(", "SimpleDocTemplate(", "row(", "_strategy_response(", "update_strategy_model("):
         at = src.find(marker)
         if at != -1:
             assert at > guard_at, (

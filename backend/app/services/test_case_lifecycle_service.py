@@ -37,6 +37,7 @@ from app.models.postgres import (
     ManagedTestCase,
     ProjectMember,
     TestCaseLifecycleState,
+    TestCaseRequirementLink,
     TestCaseReview,
     TestCaseVersion,
     User,
@@ -447,6 +448,27 @@ async def lifecycle_actions_for(
     return allowed_actions_for(test_case, actor, review_required=review_required)
 
 
+async def requirement_links_of(db: AsyncSession, case_id: uuid.UUID) -> list[dict]:
+    """The case's requirement links as a version keeps them, by key (TM-3 V5)."""
+    link = TestCaseRequirementLink
+    rows = (
+        await db.execute(
+            select(link.requirement_key, link.requirement_key_norm, link.requirement_title, link.link_type)
+            .where(link.test_case_id == case_id)
+            .order_by(link.requirement_key_norm)
+        )
+    ).all()
+    return [
+        {
+            "requirement_key": key,
+            "requirement_key_norm": norm,
+            "requirement_title": title,
+            "link_type": link_type,
+        }
+        for key, norm, title, link_type in rows
+    ]
+
+
 def stage_test_case_snapshot(
     db: AsyncSession,
     test_case: ManagedTestCase,
@@ -454,6 +476,7 @@ def stage_test_case_snapshot(
     actor_id: Optional[uuid.UUID],
     change_type: str,
     change_summary: Optional[str],
+    requirement_links: list[dict],
     changed_fields: Optional[list[str]] = None,
     source: Optional[str] = None,
 ) -> TestCaseVersion:
@@ -462,6 +485,11 @@ def stage_test_case_snapshot(
     ``source`` (W28 TCM-04) is ``person`` / ``ai`` / ``api`` (VERSION_SOURCES),
     or None when the caller does not know; the snapshot also keeps the case's
     owner (``assignee_id``) at this version.
+
+    ``requirement_links`` (TM-3 V5) has no default, so a new caller cannot
+    forget it: ``await requirement_links_of(db, test_case.id)`` for a case that
+    exists, ``[]`` for one created in this transaction. Linking a requirement
+    does not save a version; the next save keeps the links as they are then.
     """
     version = TestCaseVersion(
         test_case_id=test_case.id,
@@ -492,6 +520,7 @@ def stage_test_case_snapshot(
         changed_fields=changed_fields,
         source=source,
         assignee_id=getattr(test_case, "assignee_id", None),
+        requirement_links=requirement_links,
     )
     db.add(version)
     return version
@@ -831,6 +860,7 @@ async def transition(
         change_summary=normalized_reason or notes or action.value.replace("_", " ").title(),
         changed_fields=sorted(set(changed_fields or []) | {"status"}),
         source=version_source(actor),
+        requirement_links=await requirement_links_of(db, test_case.id),
     )
     await audit_event(
         db,

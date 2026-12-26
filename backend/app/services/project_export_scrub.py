@@ -106,7 +106,7 @@ TEXT_PASS_EXEMPT: Mapping[str, frozenset[str]] = {
     }),
     "test_case_versions": frozenset({
         "title", "test_type", "priority", "severity", "feature_area", "suite_name", "automation_status",
-        "test_fingerprint", "status", "change_type", "source",
+        "test_fingerprint", "status", "change_type", "source", "label",
     }),
     "test_case_requirement_links": frozenset({"requirement_key", "requirement_key_norm", "requirement_title", "link_type"}),
     "canonical_test_cases": frozenset({"test_fingerprint", "test_name", "class_name", "status", "source", "review_tag"}),

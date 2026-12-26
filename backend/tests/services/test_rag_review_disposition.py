@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi import HTTPException
 
-from app.models.postgres import TestCaseAuditLog as AuditLogModel
+from app.models.postgres import TestCaseAuditLog as AuditLogModel, TestCaseVersion as VersionRow
 from app.services import rag_review_service as service
 
 
@@ -40,6 +40,8 @@ class _DB:
                 if isinstance(row, AuditLogModel)
             ]
             return _Result(actions[-1] if actions else None)
+        if "test_case_requirement_links" in sql:  # a saved version records the case's links (TM-3 V5)
+            return SimpleNamespace(all=lambda: [("PAY-1", "PAY-1", "Refunds", "verifies")])
         raise AssertionError(sql)
 
     def add(self, row):
@@ -105,6 +107,8 @@ async def test_repeat_accept_is_409_and_edits_and_audit_happen_once():
     assert [row.action for row in db.added if isinstance(row, AuditLogModel)].count(
         service.GENERATION_ACCEPTED_ACTION
     ) == 1
+    (saved,) = [row for row in db.added if isinstance(row, VersionRow)]
+    assert [(link["requirement_key"], link["link_type"]) for link in saved.requirement_links] == [("PAY-1", "verifies")]
 
 
 @pytest.mark.asyncio

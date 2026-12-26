@@ -36,6 +36,12 @@ def _case(status, *, project_id=P, author_id=None, reviewer_id=None):
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_requirement_links(monkeypatch):
+    """The links a saved version keeps (TM-3 V5) are read from the database; these cases have none."""
+    monkeypatch.setattr(lifecycle, "requirement_links_of", AsyncMock(return_value=[]))
+
+
 @pytest.fixture
 def member(monkeypatch):
     """Answer the membership read with one role per project; the stub records each read."""

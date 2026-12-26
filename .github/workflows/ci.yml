@@ -1340,6 +1340,7 @@ jobs:
           tests/integration/test_test_management_audit_coverage_postgres.py
           tests/integration/test_test_case_export_jobs_postgres.py
           tests/integration/test_test_plan_history_postgres.py
+          tests/integration/test_test_strategy_history_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py

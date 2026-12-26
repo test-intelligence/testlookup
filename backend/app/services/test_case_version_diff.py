@@ -1,0 +1,151 @@
+"""What changed between two saved versions of a test case (TM-3 V6). Pure: no session, no I/O.
+
+The History tab compares the versions it holds with
+``frontend/src/pages/test-management/caseHistoryModel.ts``. This module answers
+the same question for the API, with the same rules:
+
+* steps are compared by position (added, removed, the action or the expected
+  result changed);
+* a parameter is compared by name. The stored rows hold the real value of a
+  masked parameter (it is masked when it is read), so the comparison sees that
+  it changed and the answer says ``masked``, never the value;
+* a fact a version did not record (its owner before 0222, its requirement links
+  before 0285) is not compared, so "not recorded" never reads as a change.
+
+``frontend/src/pages/test-management/__fixtures__/caseVersionDiffs.json`` holds
+cases both sides are tested on, so the two cannot drift apart.
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from app.services.test_case_parameters import is_masked_parameter
+
+#: The compared fields and their labels, in the History tab's reading order.
+DIFF_FIELDS: tuple[tuple[str, str], ...] = (
+    ("title", "Title"), ("status", "Status"), ("assignee_id", "Owner"), ("description", "Description"),
+    ("objective", "Objective"), ("preconditions", "Preconditions"), ("steps", "Steps"),
+    ("expected_result", "Expected result"), ("parameters", "Parameters"), ("test_data", "Test data"),
+    ("requirement_links", "Requirements"),
+    ("test_type", "Test type"), ("priority", "Priority"), ("severity", "Severity"),
+    ("feature_area", "Feature area"), ("suite_name", "Suite"), ("tags", "Tags"),
+    ("estimated_duration_minutes", "Estimated duration"), ("is_automated", "Automated"),
+    ("automation_status", "Automation status"),
+)
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _dicts(value: Any) -> list[dict]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def diff_steps(before: Any, after: Any) -> list[dict[str, Any]]:
+    """``[{position, kind: added | removed | changed, part: action | expected_result | None, before, after}]``."""
+    old, new = _dicts(before), _dicts(after)
+    changes: list[dict[str, Any]] = []
+    for index in range(max(len(old), len(new))):
+        position = index + 1
+        if index >= len(old):
+            changes.append({"position": position, "kind": "added", "part": None,
+                            "before": None, "after": _text(new[index].get("action"))})
+        elif index >= len(new):
+            changes.append({"position": position, "kind": "removed", "part": None,
+                            "before": _text(old[index].get("action")), "after": None})
+        else:
+            for part in ("action", "expected_result"):
+                was, now = _text(old[index].get(part)), _text(new[index].get(part))
+                if was != now:
+                    changes.append({"position": position, "kind": "changed", "part": part,
+                                    "before": was, "after": now})
+    return changes
+
+
+def diff_parameters(before: Any, after: Any) -> list[dict[str, Any]]:
+    """``[{name, kind: added | removed | changed | masked, before, after}]``; a masked value is never carried."""
+    old = {_text(row.get("name")): row for row in _dicts(before)}
+    new = {_text(row.get("name")): row for row in _dicts(after)}
+    changes: list[dict[str, Any]] = []
+
+    def add(name: str, kind: str, was: Optional[str] = None, now: Optional[str] = None) -> None:
+        changes.append({"name": name, "kind": kind, "before": was, "after": now})
+
+    for name in [*old, *(name for name in new if name not in old)]:
+        was, now = old.get(name), new.get(name)
+        if now is None:
+            add(name, "removed")
+        elif was is None:
+            if is_masked_parameter(now):
+                add(name, "masked")
+            else:
+                add(name, "added", now=_text(now.get("value")))
+        elif is_masked_parameter(was) != is_masked_parameter(now):
+            add(name, "masked")
+        elif _text(was.get("value")) != _text(now.get("value")):
+            if is_masked_parameter(now):
+                add(name, "masked")
+            else:
+                add(name, "changed", _text(was.get("value")), _text(now.get("value")))
+    return changes
+
+
+def diff_requirement_links(before: Any, after: Any) -> list[dict[str, Any]]:
+    """``[{requirement_key, kind: added | removed | changed, before, after}]`` (the link types), by normalised key."""
+    old = {_text(row.get("requirement_key_norm") or row.get("requirement_key")): row for row in _dicts(before)}
+    new = {_text(row.get("requirement_key_norm") or row.get("requirement_key")): row for row in _dicts(after)}
+    changes: list[dict[str, Any]] = []
+    for norm in [*old, *(norm for norm in new if norm not in old)]:
+        was, now = old.get(norm), new.get(norm)
+        kind = "added" if was is None else "removed" if now is None else "changed"
+        if was is not None and now is not None and was.get("link_type") == now.get("link_type"):
+            continue
+        changes.append({
+            "requirement_key": _text((now or was or {}).get("requirement_key")), "kind": kind,
+            "before": was.get("link_type") if was else None, "after": now.get("link_type") if now else None,
+        })
+    return changes
+
+
+def _plain(field: str, value: Any) -> Any:
+    if field == "tags":
+        return list(value) if isinstance(value, list) else []
+    if field == "is_automated":
+        return bool(value)
+    if field in ("estimated_duration_minutes", "assignee_id"):
+        return value
+    return value or None
+
+
+def diff_versions(before: Any, after: Any) -> list[dict[str, Any]]:
+    """Every field that differs from ``before`` to ``after``, in ``DIFF_FIELDS`` order.
+
+    Each entry is ``{field, label, before, after}``; ``steps``, ``parameters``
+    and ``requirement_links`` carry their own list instead of before / after.
+    """
+    changes: list[dict[str, Any]] = []
+    for field, label in DIFF_FIELDS:
+        old, new = getattr(before, field, None), getattr(after, field, None)
+        entry: dict[str, Any] = {"field": field, "label": label}
+        if field == "steps":
+            entry["steps"] = diff_steps(old, new)
+        elif field == "parameters":
+            entry["parameters"] = diff_parameters(old, new)
+        elif field == "requirement_links":
+            if not isinstance(old, list) or not isinstance(new, list):
+                continue
+            entry["requirement_links"] = diff_requirement_links(old, new)
+        elif field == "assignee_id" and not (getattr(before, "source", None) and getattr(after, "source", None)):
+            continue
+        else:
+            if field == "is_automated" and (old is None or new is None):
+                continue
+            was, now = _plain(field, old), _plain(field, new)
+            if was == now:
+                continue
+            entry.update(before=was, after=now)
+        if field in entry and not entry[field]:
+            continue
+        changes.append(entry)
+    return changes

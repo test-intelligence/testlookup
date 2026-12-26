@@ -140,6 +140,8 @@ class FakeSession:
             return _Result(scalar=uid if (pid, uid) in self.members else None)
         if "projects.require_case_review" in text:
             return _Result(scalar=self.review_required)
+        if "FROM test_case_requirement_links" in text:
+            return _Result([])
         if "FROM test_case_versions" in text:
             number = next(v for k, v in params.items() if k.startswith("version"))
             case_id = next(v for k, v in params.items() if k.startswith("test_case_id"))

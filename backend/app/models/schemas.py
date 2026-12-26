@@ -4736,6 +4736,14 @@ class TestCaseVersionExecution(BaseModel):
     executed_at: Optional[datetime] = None
 
 
+class TestCaseVersionRequirementLink(BaseModel):
+    """A requirement the case was linked to when a version was saved (TM-3 V5)."""
+    requirement_key: str
+    requirement_key_norm: str
+    requirement_title: Optional[str] = None
+    link_type: str
+
+
 class TestCaseVersionResponse(BaseModel):
     id: uuid.UUID
     test_case_id: uuid.UUID
@@ -4770,8 +4778,72 @@ class TestCaseVersionResponse(BaseModel):
     source: Optional[str] = None            # VERSION_SOURCES, or None = not recorded (before 0222)
     changed_by_name: Optional[str] = None   # the user's full_name, else username; None when the user is gone
     executions: List[TestCaseVersionExecution] = Field(default_factory=list)
+    # TM-3 V5 / V6 (migration 0285)
+    requirement_links: Optional[List[TestCaseVersionRequirementLink]] = None  # None = not recorded (before 0285)
+    label: Optional[str] = None             # a short name, set once
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TestCaseVersionLabelRequest(BaseModel):
+    """Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once."""
+    label: str = Field(..., max_length=60)
+
+    @field_validator("label")
+    @classmethod
+    def _one_line_label(cls, value: str) -> str:
+        text = " ".join(value.split())
+        if not text or not text.isprintable():
+            raise ValueError("a label is 1 to 60 characters on one line")
+        return text
+
+
+class TestCaseVersionLabelResponse(BaseModel):
+    test_case_id: uuid.UUID
+    version: int
+    label: str
+
+
+class TestCaseStepChange(BaseModel):
+    position: int                           # 1-based
+    kind: Literal["added", "removed", "changed"]
+    part: Optional[Literal["action", "expected_result"]] = None   # which part of a changed step
+    before: Optional[str] = None
+    after: Optional[str] = None
+
+
+class TestCaseParameterChange(BaseModel):
+    name: str
+    kind: Literal["added", "removed", "changed", "masked"]        # masked: its values are never sent
+    before: Optional[str] = None
+    after: Optional[str] = None
+
+
+class TestCaseRequirementChange(BaseModel):
+    requirement_key: str
+    kind: Literal["added", "removed", "changed"]
+    before: Optional[str] = None            # the link type
+    after: Optional[str] = None
+
+
+class TestCaseFieldChange(BaseModel):
+    field: str
+    label: str
+    before: Any = None
+    after: Any = None
+    steps: Optional[List[TestCaseStepChange]] = None
+    parameters: Optional[List[TestCaseParameterChange]] = None
+    requirement_links: Optional[List[TestCaseRequirementChange]] = None
+
+
+class TestCaseVersionDiffResponse(BaseModel):
+    """What changed from one saved version of a case to another (TM-3 V6)."""
+    test_case_id: uuid.UUID
+    from_version: int
+    from_label: Optional[str] = None
+    to_version: int
+    to_label: Optional[str] = None
+    changes: List[TestCaseFieldChange]
 
 
 class TestCaseReviewResponse(BaseModel):
@@ -5151,6 +5223,10 @@ class TestStrategyUpdate(BaseModel):
     environments: Optional[List[dict]] = None
     automation_approach: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
     defect_management: Optional[str] = Field(None, max_length=MAX_LONG_TEXT)
+    # TM-3 V2: the strategy version this edit was made on. Sent: a strategy that
+    # has moved on since answers 409. Left out: the edit is applied as before.
+    expected_version: Optional[int] = Field(None, ge=1)
+    change_summary: Optional[str] = Field(None, max_length=500)
 
 
 class TestStrategyResponse(BaseModel):
@@ -5175,10 +5251,55 @@ class TestStrategyResponse(BaseModel):
     created_by_id: Optional[uuid.UUID] = None
     approved_by_id: Optional[uuid.UUID] = None
     approved_at: Optional[datetime] = None
+    # TM-3 V2: ``version`` counts saved versions; ``version_label`` is a display name.
+    version: int = 1
+    approved_version: Optional[int] = None  # the version the last approval was of
+    approved_by_name: Optional[str] = None
+    changed_since_approval: bool = False    # the text differs from the approved version's
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TestStrategyVersionResponse(BaseModel):
+    """One version of a strategy: the whole document and what the version changed (TM-3 V2)."""
+    id: uuid.UUID
+    strategy_id: uuid.UUID
+    version: int
+    name: str
+    version_label: Optional[str] = None
+    status: Optional[str] = None
+    objective: Optional[str] = None
+    scope: Optional[str] = None
+    out_of_scope: Optional[str] = None
+    test_approach: Optional[str] = None
+    risk_assessment: Optional[List[Any]] = None
+    test_types: Optional[List[Any]] = None
+    entry_criteria: Optional[List[Any]] = None
+    exit_criteria: Optional[List[Any]] = None
+    environments: Optional[List[Any]] = None
+    automation_approach: Optional[str] = None
+    defect_management: Optional[str] = None
+    change_type: str
+    change_summary: Optional[str] = None
+    changed_fields: List[str] = Field(default_factory=list)
+    changed_by_id: Optional[uuid.UUID] = None
+    changed_by_name: Optional[str] = None
+    source: Optional[str] = None
+    created_at: datetime
+
+
+class TestStrategyRestoreRequest(BaseModel):
+    version: int = Field(..., ge=1)
+    expected_version: int = Field(..., ge=1)
+    change_summary: Optional[str] = Field(None, max_length=500)
+
+
+class TestStrategyRestoreResponse(BaseModel):
+    strategy: TestStrategyResponse
+    from_version: int
+    restored: bool          # False: the strategy already read as that version, nothing was written
 
 
 class AuditLogResponse(BaseModel):

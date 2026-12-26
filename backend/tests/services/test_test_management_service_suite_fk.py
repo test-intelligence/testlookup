@@ -166,6 +166,12 @@ async def test_create_404s_when_project_missing():
     db.execute.assert_not_awaited()
 
 
+@pytest.fixture(autouse=True)
+def _no_requirement_links(monkeypatch):
+    """The links a saved version keeps (TM-3 V5) are read from the database; these cases have none."""
+    monkeypatch.setattr(svc, "requirement_links_of", AsyncMock(return_value=[]))
+
+
 # ── update_managed_test_case ────────────────────────────────────────────────
 
 

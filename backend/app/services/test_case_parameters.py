@@ -21,7 +21,7 @@ from typing import Any
 _MASKED_MODES = frozenset({"masked", "hidden"})
 
 
-def _is_masked(row: dict) -> bool:
+def is_masked_parameter(row: dict) -> bool:
     mode = str(row.get("mode") or "").lower()
     return bool(row.get("masked")) or mode in _MASKED_MODES
 
@@ -40,7 +40,7 @@ def mask_parameters(value: Any) -> list[dict] | None:
         if not isinstance(item, dict):
             continue
         row = dict(item)
-        if _is_masked(row):
+        if is_masked_parameter(row):
             row["value"] = None
             row["masked"] = True
         result.append(row)
@@ -59,7 +59,7 @@ def merge_masked_parameters(stored: Any, incoming: list[dict]) -> list[dict]:
     secrets: dict[str, Any] = {}
     if isinstance(stored, list):
         for item in stored:
-            if not isinstance(item, dict) or not _is_masked(item):
+            if not isinstance(item, dict) or not is_masked_parameter(item):
                 continue
             name = item.get("name")
             if isinstance(name, str) and name not in secrets:
@@ -69,7 +69,7 @@ def merge_masked_parameters(stored: Any, incoming: list[dict]) -> list[dict]:
         row = dict(item)
         name = row.get("name")
         if (
-            _is_masked(row)
+            is_masked_parameter(row)
             and row.get("value") is None
             and isinstance(name, str)
             and name in secrets

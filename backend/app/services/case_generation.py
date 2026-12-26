@@ -149,6 +149,7 @@ async def stage_generated_case(db, batch, user, fields):
         change_type="created",
         change_summary="AI generated",
         changed_fields=[*fields, "status"],
+        requirement_links=[],
     )
     await audit_event(
         db,

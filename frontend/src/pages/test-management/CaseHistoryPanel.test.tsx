@@ -7,15 +7,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedTestCase, TestCaseVersion } from '@/types/test-management'
 
 const restoreVersion = vi.fn()
+const labelVersion = vi.fn()
 const toastSuccess = vi.fn()
 
 vi.mock('@/services/testCaseEditingService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/testCaseEditingService')>()
-  return { ...actual, testCaseEditingService: { restoreVersion: (...args: unknown[]) => restoreVersion(...args) } }
+  return { ...actual, testCaseEditingService: {
+    restoreVersion: (...args: unknown[]) => restoreVersion(...args),
+    labelVersion: (...args: unknown[]) => labelVersion(...args),
+  } }
 })
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() }) }))
 
 import CaseHistoryPanel from './CaseHistoryPanel'
+import CaseVersionLabel from './CaseVersionLabel'
 
 const STEP = (n: number, action: string, expected_result?: string) => ({ step_number: n, action, expected_result })
 
@@ -242,5 +247,129 @@ describe('CaseHistoryPanel', () => {
     renderPanel({ versions: [version(3, { changed_by_name: evil, change_summary: evil, steps: [STEP(1, evil)] }), version(2)] })
     expect(within(card(3)).getByText(`by ${evil}`)).toBeInTheDocument()
     expect(document.querySelector('[data-case-history] img')).toBeNull()
+  })
+})
+
+describe('version labels (TM-3 V6)', () => {
+  beforeEach(() => { labelVersion.mockReset() })
+  const add = (n: number) => fireEvent.click(within(card(n)).getByRole('button', { name: `Add label to v${n}` }))
+  const field = () => screen.getByRole('textbox')
+
+  it('a labelled version shows its label and offers no other', () => {
+    renderPanel({ canLabel: true, versions: [V3, { ...V2, label: 'release 2.4' }, V1] })
+    expect(within(card(2)).getByText('release 2.4')).toBeInTheDocument()
+    expect(within(card(2)).queryByRole('button', { name: /Add label/ })).toBeNull()
+    expect(within(card(3)).getByRole('button', { name: 'Add label to v3' })).toBeInTheDocument()
+  })
+
+  it('someone who may not edit the case sees labels and no button', () => {
+    renderPanel({ canLabel: false, versions: [V3, { ...V2, label: 'release 2.4' }, V1] })
+    expect(screen.getByText('release 2.4')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add label/ })).toBeNull()
+  })
+
+  it('says a label is set once, sends it trimmed, and asks for the history again', async () => {
+    labelVersion.mockResolvedValue({ test_case_id: 'tc-1', version: 2, label: 'release 2.4' })
+    const onLabelled = vi.fn()
+    renderPanel({ canLabel: true, onLabelled })
+    add(2)
+    expect(screen.getByText('A label is set once and cannot be changed later.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save label' })).toBeDisabled()
+    fireEvent.change(field(), { target: { value: '   ' } })
+    expect(screen.getByRole('button', { name: 'Save label' })).toBeDisabled()
+    fireEvent.change(field(), { target: { value: ' release 2.4 ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
+    await waitFor(() => expect(onLabelled).toHaveBeenCalledTimes(1))
+    expect(labelVersion.mock.calls).toEqual([['tc-1', 2, 'release 2.4']])
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('a version someone else has named: their sentence, the text kept, and the history read again', async () => {
+    labelVersion.mockRejectedValue({ response: { status: 409, data: { detail: 'v2 already has the label "release 2.3". A label is set once.' } } })
+    const onLabelled = vi.fn()
+    renderPanel({ canLabel: true, onLabelled })
+    add(2)
+    fireEvent.change(field(), { target: { value: 'release 2.4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('v2 already has the label "release 2.3". A label is set once.')
+    expect(field()).toHaveValue('release 2.4')
+    expect(onLabelled).toHaveBeenCalledTimes(1)
+  })
+
+  it('once the list shows their label, the reason this one was not saved stays beside it', async () => {
+    labelVersion.mockRejectedValue({ response: { status: 409, data: { detail: 'v2 already has the label "release 2.3". A label is set once.' } } })
+    const props = { version: { version: 2, label: null }, caseId: 'tc-1', canLabel: true, onLabelled: vi.fn() }
+    const { rerender } = render(<CaseVersionLabel {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add label to v2' }))
+    fireEvent.change(field(), { target: { value: 'release 2.4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
+    await screen.findByRole('alert')
+    rerender(<CaseVersionLabel {...props} version={{ version: 2, label: 'release 2.3' }} />)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByText('release 2.3')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('v2 already has the label "release 2.3".')
+  })
+
+  it('a save that failed is said in words and can be sent again', async () => {
+    labelVersion.mockRejectedValue(new Error('500'))
+    const onLabelled = vi.fn()
+    renderPanel({ canLabel: true, onLabelled })
+    add(1)
+    fireEvent.change(field(), { target: { value: 'first' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save label' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The label could not be saved.')
+    expect(screen.getByRole('button', { name: 'Save label' })).toBeEnabled()
+    expect(onLabelled).not.toHaveBeenCalled()
+  })
+})
+
+describe('requirement links and comparing any two versions', () => {
+  const link = (key: string, link_type: string) => ({ requirement_key: key, requirement_key_norm: key, link_type })
+  const A = version(1, { change_type: 'created', requirement_links: [link('PAY-1', 'verifies'), link('PAY-2', 'related')] })
+  const B = version(2, { requirement_links: [link('PAY-1', 'partially_verifies'), link('PAY-3', 'verifies')], label: 'release 2.4' })
+  const C = version(3, { title: 'Login works with SSO', requirement_links: [link('PAY-1', 'verifies'), link('PAY-2', 'related')], parameters: [{ name: 'token', value: null, masked: true }], changed_fields: ['parameters'] })
+  const region = () => screen.getByRole('region', { name: 'Compare two versions' })
+  const shown = () => lines(screen.queryByTestId('version-compare-changes'))
+  const open = () => fireEvent.click(screen.getByRole('button', { name: 'Compare two versions' }))
+
+  it('the card says which requirements were linked, unlinked, or linked in another way', () => {
+    renderPanel({ versions: [A, B] })
+    expect(lines(screen.getByTestId('history-changes-v2'))).toEqual([
+      'Requirement PAY-1: verifies → partly verifies', 'Requirement PAY-2 unlinked', 'Requirement PAY-3 linked: verifies',
+    ])
+  })
+
+  it('two versions need no comparison of their own', () => {
+    renderPanel({ versions: [A, B] })
+    expect(screen.queryByRole('button', { name: 'Compare two versions' })).toBeNull()
+  })
+
+  it('opens on the oldest against the newest; a version is named with its label', () => {
+    renderPanel({ versions: [A, B, C] })
+    open()
+    expect(within(region()).getByLabelText('From')).toHaveValue('1')
+    expect(within(region()).getByLabelText('To')).toHaveValue('3')
+    expect(within(region()).getAllByRole('option', { name: 'v2 (release 2.4)' })).toHaveLength(2)
+    expect(shown()).toEqual(['Title: Login works → Login works with SSO', 'Parameter token: masked value changed'])
+  })
+
+  it('any two can be chosen, swapped, and the same one twice is said', () => {
+    renderPanel({ versions: [A, B, C] })
+    open()
+    fireEvent.change(within(region()).getByLabelText('To'), { target: { value: '2' } })
+    expect(shown()).toEqual(['Requirement PAY-1: verifies → partly verifies', 'Requirement PAY-2 unlinked', 'Requirement PAY-3 linked: verifies'])
+    fireEvent.click(within(region()).getByRole('button', { name: 'Swap' }))
+    expect(within(region()).getByLabelText('From')).toHaveValue('2')
+    expect(shown()).toEqual(['Requirement PAY-1: partly verifies → verifies', 'Requirement PAY-3 unlinked', 'Requirement PAY-2 linked: related'])
+    fireEvent.change(within(region()).getByLabelText('To'), { target: { value: '2' } })
+    expect(within(region()).getByText('Choose two different versions.')).toBeInTheDocument()
+  })
+
+  it('masked values that both versions hold are not called changed; the page says that they are not compared', () => {
+    const token = [{ name: 'token', value: null, masked: true }]
+    renderPanel({ versions: [version(1, { parameters: token }), version(2, { title: 'x', parameters: token }), version(3, { parameters: token, changed_fields: ['parameters'] })] })
+    open()
+    expect(within(region()).getByText('v1 and v3 read the same.')).toBeInTheDocument()
+    expect(within(region()).getByText('Masked parameter values are not compared.')).toBeInTheDocument()
   })
 })
