@@ -32,4 +32,4 @@ Runnable tests come later. Separate the author from the executor. Use Kubernetes
 
 ## Release evidence
 
-Use a versioned set of 30–50 real PRs including at least ten known bug introductions. At least two project testers score a common sample blind and reconcile disagreements. Record the model decision separately from description-prompt evaluations. Run a trial, then a two- or three-project pilot with comments on. Require at least 50% acceptance of reviewed drafts and no open security tests for general availability.
+The [versioned benchmark and scoring guide](../backend/tests/fixtures/pr_drafts/README.md) cover 30 real merges and ten known regression scenarios. At least two project testers score a common sample blind and reconcile disagreements. Record the model decision separately from description-prompt evaluations. Run a trial, then a two- or three-project pilot with comments on. Require at least 50% acceptance of reviewed drafts and no open security tests for general availability.
