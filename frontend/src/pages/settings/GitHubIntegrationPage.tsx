@@ -20,6 +20,7 @@ import {
 } from '@/services/githubIntegrationService'
 import { formatCompactDateTime } from '@/utils/formatters'
 import { GitHubAppAdminCard, GitHubAuthMethod } from './GitHubAppSection'
+import PrDraftSettings from './PrDraftSettings'
 import { useGitHubAppCallback } from '@/hooks/useGitHubAppCallback'
 
 const PR_COMMENT_MODES: { value: PrCommentMode; label: string }[] = [
@@ -402,12 +403,13 @@ function GitHubIntegrationForProject({ projectId }: { projectId: string }) {
           the integration is a silent no-op regardless of the feature flag.
         </p>
         <p>
-          <strong>Feature flag:</strong> the subsystem is gated behind{' '}
+          <strong>Feature flag:</strong> check runs and run summaries use{' '}
           <code>github_checks</code> in <em>Settings → Feature Flags</em>.
           Requires a Personal Access Token with <code>repo</code> scope (or{' '}
           <code>checks:write</code> on a fine-grained token).
         </p>
       </section>
+      <PrDraftSettings key={existing?.updated_at ?? 'no-integration'} projectId={projectId} />
       {/* W19 INT-06: the deployment's GitHub App, administrators only. */}
       {isAdmin && <GitHubAppAdminCard />}
     </div>

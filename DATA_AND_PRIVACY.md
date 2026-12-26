@@ -114,6 +114,9 @@ environment can.
 
 ## Your controls
 
+- **Pull request drafting** is off by default. Repository webhook secrets are
+  encrypted and shown once. Changing the GitHub target or removing the integration
+  clears the project secret and opt-in. GitHub App secrets are managed separately.
 - **Pull request snapshots** keep file names, hashes and omission reasons. Patches
   and source files stay in memory. Project exports exclude the integration settings,
   requests and snapshots. A full reset removes all three. The hourly sweep removes

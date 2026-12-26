@@ -452,6 +452,9 @@ class ChangeRequestSettings(Base):
     excluded_bots: Mapped[list[str]] = mapped_column(
         JSONB, server_default=text("""'["dependabot[bot]", "renovate[bot]"]'"""),
     )
+    # Consent and a repository webhook are bound to the saved GitHub target.
+    target_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    webhook_ciphertext: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
 
 
 class ChangeRequest(Base):

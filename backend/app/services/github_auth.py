@@ -65,6 +65,13 @@ def pat_key(project_id: uuid.UUID | str) -> str:
     return f"project:{project_id}:pat"
 
 
+async def app_webhook_secret(db: AsyncSession) -> Optional[str]:
+    """Only for verifying signed deliveries and the local setup check."""
+    from app.services import secret_service
+
+    return await secret_service.read_secret(db, APP_SCOPE, APP_WEBHOOK_SECRET)
+
+
 async def load_app_config(db: AsyncSession) -> Optional[dict[str, Any]]:
     """``{app_id, slug, private_key}`` when the deployment's App is fully configured, else None."""
     from app.models.postgres import AppSetting

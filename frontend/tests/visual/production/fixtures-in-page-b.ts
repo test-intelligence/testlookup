@@ -1620,6 +1620,15 @@ export function ssoInPageWorld(
 export function githubInPageWorld() {
   const writes: RecordedWrite[] = []
   const PATH = `/api/v1/projects/${PROJECT_ID}/github-integration`
+  const draftsPath = `/api/v1/projects/${PROJECT_ID}/change-request-settings`
+  const drafts = {
+    enabled: false, comment_enabled: false, max_cases: 8,
+    excluded_paths: [], excluded_bots: ['dependabot[bot]'],
+    provider: 'ollama', model: 'test-model', model_warning: true,
+    webhook_path: `/api/v1/webhooks/github/projects/${PROJECT_ID}`,
+    webhook_configured: false, can_edit: true,
+    target: 'a'.repeat(64), repository: 'acme/web-shop', auth_kind: 'pat', blockers: [],
+  }
   const state = {
     row: {
       id: 'gh000000-0000-4000-8000-000000000001',
@@ -1644,6 +1653,20 @@ export function githubInPageWorld() {
       return respond(204)
     }, 'DELETE'],
     [PATH, () => state.row ?? respond(404, { detail: 'GitHub integration not configured' })],
+    [draftsPath, () => state.row ? drafts : {
+      ...drafts, enabled: false, target: null, auth_kind: null, repository: null,
+      webhook_configured: false, blockers: ['Connect GitHub.'],
+    }, 'GET'],
+    [draftsPath, (request) => Object.assign(drafts, recordIn(writes, request)), 'PUT'],
+    [`${draftsPath}/webhook-secret`, (request) => {
+      recordIn(writes, request)
+      drafts.webhook_configured = true
+      return { secret: 'one-time-browser-fixture' }
+    }, 'POST'],
+    [`${draftsPath}/test`, (request) => {
+      recordIn(writes, request)
+      return { success: true, message: 'The signed test event passed locally.' }
+    }, 'POST'],
     // W19 INT-06: the administrator's GitHub App card (no App registered).
     ['/api/v1/settings/github-app', () => ({ app_id: null, slug: null, private_key_set: false, webhook_secret_set: false, configured: false })],
     ...LAYOUT,

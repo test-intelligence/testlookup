@@ -310,6 +310,17 @@ Delivery problems land in the page's **Last error** banner and on Integration he
 
 The same integration is the only source of a run's **commits** on the run page's **Changes** tab and for the build-changes agent tool: the range between the baseline's commit and the run's, read from the stored commit range (the **Suspects** panel's), resolved lazily when the tab opens (at most once per run every 6 hours, never offline). The instance-wide `GITHUB_TOKEN` / `GITHUB_REPO` are no longer read for commits: they bypassed the egress check and offline mode. When no list can be shown the tab names the reason (`offline_mode`, `github_checks_off`, `no_integration`, `integration_disabled`, `repo_mismatch`, `no_token`, `no_commit_hash`, `no_baseline_commit`, `not_resolved`, `fetch_failed`, `no_commits`: `commit_range_status.reason` in `GET /api/v1/runs/{id}/regression-diff`).
 
+#### Draft tests from pull requests
+
+In **Settings → GitHub**, save the repository before configuring drafts. A QA lead or administrator can opt in for that project. Drafting also requires the **pr_test_drafts** flag in **Settings → Feature Flags**. Both switches default to off. These controls are independent of check runs.
+
+- Check the repository and the model shown beside the switch. Selected source code and PR text are model inputs. The person who enables drafts becomes the sponsor. A different GitHub target requires a new opt-in.
+- Enter repository-relative patterns such as `vendor/*` and exact bot logins, one per line. The default exclusions are Dependabot and Renovate. Choose one to eight drafts per attempt. The optional draft comment is separate from the run summary and is off by default.
+- For a personal access token, create a project webhook secret. Copy it immediately to the GitHub repository webhook. Rotating it invalidates the old value. For a GitHub App, the administrator manages the App signing secret.
+- **Send test event** checks a signed event locally. Check actual network delivery separately in GitHub. The local check never submits source to a model or posts a comment.
+
+This release step adds configuration. Saving preferences alone does not start a model job.
+
 ### GitLab (`/settings/gitlab`)
 
 Per-project GitLab integration for self-managed instances and gitlab.com. One **base URL** (defaults to `https://gitlab.com`; the API root is `{base}/api/v4`), one **project path** (`group/project`, or a numeric project id), and one **PAT** (stored encrypted, never returned; needs `api` scope, or a project/group access token with the same). Gated by the `gitlab` feature flag (on for a new install; an upgraded install keeps it off until an administrator turns it on) and `AI_OFFLINE_MODE`. Two surfaces, both posted server-side after a run finalizes (no GitLab token in your CI):

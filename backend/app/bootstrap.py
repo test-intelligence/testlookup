@@ -56,6 +56,7 @@ from app.routers import (
     fixer,
     flaky_quarantine,
     github_integration,
+    change_request_settings,
     github_app,
     scim_groups_admin,
     secret_providers,
@@ -294,6 +295,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     flaky_quarantine.manifest_router,  # US-5.1: CI quarantine manifest (project-scoped)
     compliance_packs.router,           # Tier 1 item 4: release compliance export pack
     github_integration.router,         # Tier 1 item 5: GitHub Checks integration
+    change_request_settings.router,   # Project opt-in for pull request drafts
     github_app.settings_router,        # W19 INT-06: the deployment's GitHub App (ADMIN)
     github_app.router,                 # W19 INT-06: install URL + setup callback
     secret_providers.router,           # W20 ADM-10: Vault reference provider status (ADMIN)
