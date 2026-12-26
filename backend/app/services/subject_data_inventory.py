@@ -585,6 +585,9 @@ NOT_A_PERSON: dict[str, str] = {
     "flaky_quarantine_requests.reviewer_notes": "free text the reviewer wrote — the project's record (E-6); its author "
                                                 "is the approved_by / rejected_by reference",
     "flaky_score.test_name": _TEST,
+    "bitbucket_integrations.comment_author": "numeric ID or UUID of the dedicated Bitbucket automation account used to own project comments",
+    "change_requests.authorship": "a classification (person, agent or unknown) reset when author_login is erased",
+    "change_requests.authorship_reason": "a fixed classification rule code reset when author_login is erased",
     "github_integrations.repo_owner": _TEAM,
     "github_integrations.repo_name": _TEAM,
     "live_sessions.client_name": "the CI client's name (pytest plugin, SDK) — not a person",

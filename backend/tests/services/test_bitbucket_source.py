@@ -228,6 +228,31 @@ async def test_refuse_wrong_repo_read_bot_branch_and_unsafe_paths(site):
         await w.source.read(REPO, 17)
 
 
+async def test_offline_allowlist_is_limited_to_data_center_reads(site, monkeypatch):
+    monkeypatch.setattr(base.settings, "AI_OFFLINE_MODE", True)
+    monkeypatch.setattr(
+        base.settings,
+        "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET",
+        "https://stash.invalid,https://api.bitbucket.org",
+    )
+    if site.cloud:
+        with pytest.raises(ChangeUnavailable):
+            await site.source.read(REPO, 17)
+        assert not site.calls
+    else:
+        assert (await site.source.read(REPO, 17)).change.head_sha == HEAD
+        assert site.calls and all(
+            url.startswith("https://stash.invalid/bitbucket/") for url in site.calls
+        )
+        monkeypatch.setattr(
+            base.settings, "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET", ""
+        )
+        count = len(site.calls)
+        with pytest.raises(ChangeUnavailable):
+            await site.source.read(REPO, 17)
+        assert len(site.calls) == count
+
+
 async def test_unexpected_paging_and_offline_without_permission(site, monkeypatch):
     w = site
     w.offset = 2

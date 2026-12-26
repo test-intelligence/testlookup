@@ -82,7 +82,7 @@ Two more production-only behaviours:
 | `HTTP_CA_BUNDLE` | str (optional) | unset | Path to a PEM bundle of extra trusted roots (corporate CA, TLS-intercepting proxy). Verification stays strict. Takes precedence over `HTTP_VERIFY_TLS`. See [Corporate CA and TLS interception](integrations.md#corporate-ca-and-tls-interception). |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB` | str | empty | Comma-separated exact origins (`scheme://host[:port]`) that GitHub clients may reach when DNS returns a private or otherwise non-global address. Only an instance operator can set it; project settings cannot widen it. Paths, queries, fragments, user information and wildcards are invalid. Loopback, link-local, multicast and unspecified addresses remain blocked. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB` | str | empty | The corresponding exact-origin approvals for GitLab. A GitHub approval never authorizes GitLab, or vice versa. |
-| `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET` | str | empty | Exact Bitbucket origins reserved for private Git reads. This setting alone does not install a Bitbucket adapter. |
+| `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET` | str | empty | Exact HTTPS origins for Bitbucket Data Center. Offline mode allows private reads only. Bitbucket Cloud and comments stay blocked offline. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_JIRA` | str | empty | The corresponding exact-origin approvals for Jira clients. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_CONFLUENCE` | str | empty | The corresponding exact-origin approvals for Confluence knowledge connectors. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK` | str | empty | The corresponding exact-origin approvals for Splunk tools and health probes. |

@@ -702,9 +702,11 @@ then the rules engine. Keep `AI_OFFLINE_MODE=true` for an isolated installation.
 
 For CI without Git host access, leave the Git origin lists empty and
 [upload a build snapshot](build-reported-changes.md). To draft from an
-internal GitHub Enterprise or GitLab server with a local model, follow
+internal GitHub Enterprise, GitLab or Bitbucket Data Center server with a local model, follow
 [private Git reads in offline mode](pull-request-drafts.md#private-git-reads-in-offline-mode).
 Review any existing private-origin settings before enabling the project.
+For Bitbucket Data Center, set `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET`.
+Bitbucket Cloud and comment writes remain blocked.
 The API and workers need the same origin list, internal CA trust and DNS.
 Permit only the necessary internal HTTPS destination in the network policy.
 Confirm a successful poll, then check that the draft is visible in TestLookup

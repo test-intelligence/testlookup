@@ -1313,6 +1313,7 @@ jobs:
           tests/integration/test_build_changes_postgres.py
           tests/integration/test_change_hosts_postgres.py
           tests/integration/test_gitlab_drafts_postgres.py
+          tests/integration/test_bitbucket_drafts_postgres.py
           tests/integration/test_generated_test_files_postgres.py
           tests/integration/test_pytest_author_postgres.py
           tests/integration/test_pytest_dispatch_postgres.py
@@ -1331,6 +1332,8 @@ jobs:
           tests/integration/test_pr_draft_policy_postgres.py
           tests/integration/test_pr_draft_replacement_postgres.py
           tests/integration/test_pr_draft_review_postgres.py
+          tests/integration/test_pr_draft_trust_postgres.py
+          tests/integration/test_pr_release_evidence_postgres.py
           tests/integration/test_review_decisions_need_the_project_role_postgres.py
           tests/integration/test_test_case_editing_postgres.py
           tests/integration/test_plan_counts_follow_the_change_postgres.py

@@ -23,6 +23,19 @@ Read GitHub.com or Enterprise through the project's configured API base. Keep cr
 
 List up to 3,000 paths in pages of 100. Count any additional paths as unlisted. Read at most 40 file patches and their blobs per attempt. Skip excluded paths on either side of a rename. Allow up to 64 KiB per patch, 128 KiB per blob and 1 MiB combined before redaction. Limit the description to 16,384 characters. Fail the read if a JSON response exceeds 8 MiB or the total transfer exceeds 32 MiB. The snapshot worker has a two-minute deadline. These are reader limits. Model context and spending checks apply separately.
 
+### GitHub verification still required
+
+The following is a checklist for E0-S1. The links identify where to check the assumptions. No source review date or live delivery has been recorded. Keep comments disabled during read-only verification. Use a test repository, replace real names and omit signatures, secrets and source code from any saved receipt.
+
+| Check | Current TestLookup behavior | Evidence to collect |
+|---|---|---|
+| [Pull request events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request) | The receiver accepts a signed `pull_request` event with a positive top-level `number`, a `pull_request` object and matching `repository.full_name` and `repository.html_url`. App deliveries also need `installation.id`. The action never sets state. | Capture redacted examples for opening, updating the head, editing the base, marking ready, converting to draft, closing, merging and reopening. Confirm a metadata-only update does not repeat generation. |
+| [Validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) and [delivery](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks) | Verify one `X-Hub-Signature-256` over the raw body. Use `X-GitHub-Event` and `X-GitHub-Delivery`. Coalesce by delivery ID and body digest per target. Return HTTP 202 after queuing the read. Local limits are 2 MiB and 120 receipts per peer per minute. | Record acknowledgement time, the documented response deadline, redelivery behavior and the ID on a repeated delivery. Confirm recovery through polling after one missed event. |
+| [Changed files](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files) and [rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) | The local caps above apply even if the host permits more. The reader handles missing patches, 429 and rate-limited 403 responses. | Record the host's page and total limits, missing or truncated patches, headers for each credential type and any undocumented limits. |
+| [Permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) and [comments](https://docs.github.com/en/rest/issues/comments#create-an-issue-comment) | Drafting reads PRs, commits and blobs. Optional comment delivery lists, creates and edits an issue comment. The separate draft-PR delivery command writes repository content. | Confirm minimum App and fine-grained token permissions for each operation independently. Test read-only drafting first. Verify comment creation and update with a dedicated identity in an approved trial before changing setup guidance. |
+
+Repeat for GitHub.com and the oldest supported Enterprise Server version. For each finding, record the documentation URL and read date, exact host version, credential class, observed result and any difference from this contract. Keep unanswered items pending. Do not convert a simulated response into a compatibility claim.
+
 ## Generation and review
 
 ### Input selection
