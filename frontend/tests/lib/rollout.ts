@@ -21,6 +21,7 @@ import {
   type Theme,
 } from './production-pages'
 import { textEscapes } from './chart-text-escapes'
+import { REFRESH_INTERVALS } from '../../src/config/refreshIntervals'
 import { validateAnyChartSeries, validateEnvelopeMeta } from '../../src/lib/viz/contracts'
 import { NOW, PROJECT_ID, USER } from '../visual/production/fixtures'
 
@@ -94,6 +95,35 @@ export async function networkQuiet(page: Page, api: MockedApi) {
       since = Date.now()
     }
   }
+}
+
+/** How long SWR drops a repeated read of one key after its answer (its default `dedupingInterval`; the app sets none). */
+const SWR_DEDUPE_MS = 2_000
+
+/**
+ * The requests `act` makes on the run page, and none of the page's own polls. The page re-reads its run every 5 s
+ * whatever tab is open (`useRun`), so a count over real time holds a poll whenever the load was slow. Here the page's
+ * timers are stopped and moved by hand, by less than one interval between the last poll and the end of the count:
+ *
+ *   1. one interval on, so the polls have just been answered and the next ones are a whole interval away;
+ *   2. past SWR's dedupe window, or a second read of the run made by `act` would be dropped instead of counted;
+ *   3. `act`, then a second for whatever it left on a timer.
+ *
+ * `act` runs with the timers stopped: it can wait for an answer to be drawn, not for a debounce.
+ */
+export async function askedOnRunPage(page: Page, api: MockedApi, act: () => Promise<void>): Promise<string[]> {
+  await networkQuiet(page, api)
+  await page.clock.pauseAt(NOW)
+  await page.clock.runFor(REFRESH_INTERVALS.REALTIME)
+  await networkQuiet(page, api)
+  await page.clock.runFor(SWR_DEDUPE_MS + 500)
+  const before = observed(api).length
+  await act()
+  await page.clock.runFor(1_000)
+  await networkQuiet(page, api)
+  const asked = observed(api).slice(before)
+  await page.clock.resume()
+  return asked
 }
 
 const P = PROJECT_ID
@@ -422,11 +452,19 @@ export async function mountEverySection(page: Page, api: MockedApi, { rounds = 1
   await expect(page.locator('[data-lazy-section]'), 'a lazy section never mounted').toHaveCount(0)
 }
 
-/** Scroll a lazy section near: its placeholder if it is still one, then the section itself. */
+/**
+ * Scroll a lazy section near: its placeholder if it is still one, then the section itself. Either may come first: the
+ * placeholder arrives with the section's code, often after the page's heading, and the section replaces it the moment it
+ * mounts, a few ms later. So one of the two is awaited, and the placeholder is looked up and scrolled in ONE step inside
+ * the page: counted first and scrolled after, it could be gone in between ("Element is not attached", or a wait for it
+ * until the test times out). A placeholder that is gone has become the section, and the last scroll waits for that.
+ */
 export async function bringNear(page: Page, id: string) {
   const placeholder = page.locator(`[data-lazy-section="${id}"]`)
-  if ((await placeholder.count()) > 0) await placeholder.first().scrollIntoViewIfNeeded()
-  await section(page, id).first().scrollIntoViewIfNeeded()
+  const mounted = section(page, id)
+  await expect(placeholder.or(mounted).first(), `${id}: a placeholder or the section`).toBeAttached({ timeout: 20_000 })
+  await placeholder.evaluateAll((found) => found[0]?.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
+  await mounted.first().scrollIntoViewIfNeeded()
 }
 
 /** The frame inside a Wave 3 section, drawn (scrolled near first). */

@@ -18,7 +18,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { expectNoOverlay } from '../lib/inPage'
 import { expectMainFits, inPageLine, minContentSlack } from '../lib/inPageGeometry'
-import { assertHermetic, networkQuiet, observed, openRollout } from '../lib/rollout'
+import { askedOnRunPage, assertHermetic, networkQuiet, openRollout } from '../lib/rollout'
 import { RUN_ID } from '../visual/production/fixtures'
 import { RANGE_BASE_BUILD, RANGE_COMMITS, runChangesWorld } from '../visual/production/fixtures-integrations-runtime'
 
@@ -95,12 +95,11 @@ for (const [width, height] of [[1440, 900], [1280, 900]] as const) {
 test('opening the Changes tab asks exactly the regression diff and the duration regressions', async ({ page }) => {
   const world = runChangesWorld('listed')
   const { api, errors } = await openRollout(page, `/runs/${RUN_ID}`, { handlers: world.handlers, ready: (p) => p.locator('[data-primary] table') })
-  await networkQuiet(page, api)
-  const before = observed(api).length
-  await page.getByRole('tablist', { name: 'Run sections' }).getByRole('tab', { name: 'Changes' }).click()
-  await expect(card(page).getByText(`Commits since build #${RANGE_BASE_BUILD} (3)`, { exact: true })).toBeVisible()
-  await networkQuiet(page, api)
-  expect([...observed(api).slice(before)].sort()).toEqual([
+  const asked = await askedOnRunPage(page, api, async () => {
+    await page.getByRole('tablist', { name: 'Run sections' }).getByRole('tab', { name: 'Changes' }).click()
+    await expect(card(page).getByText(`Commits since build #${RANGE_BASE_BUILD} (3)`, { exact: true })).toBeVisible()
+  })
+  expect([...asked].sort()).toEqual([
     `GET /api/v1/runs/${RUN_ID}/duration-regressions`,
     `GET /api/v1/runs/${RUN_ID}/likely-affected-tests?limit=20`,
     `GET /api/v1/runs/${RUN_ID}/regression-diff`,
