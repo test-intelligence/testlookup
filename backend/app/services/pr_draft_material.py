@@ -276,7 +276,7 @@ def generation_digest(
     ).hexdigest()
 
 
-async def _check_binding(
+async def check_binding(
     db: AsyncSession, project_id: UUID, fetched: FetchedChange
 ) -> ChangeRequestSettings:
     """The author lookup has locked the integration and the settings row."""
@@ -313,7 +313,7 @@ async def collect_context(
         raise ValueError("No model input capacity remains")
     async with sessions.begin() as db:
         author = await pr_draft_author.resolve_author(db, project_id)
-        await _check_binding(db, project_id, fetched)
+        await check_binding(db, project_id, fetched)
         await change_snapshots.check_context(
             db, project_id, snapshot_id, revision, fetched
         )
@@ -345,7 +345,7 @@ async def collect_context(
         omitted.extend(gaps)
     async with sessions.begin() as db:
         current = await pr_draft_author.resolve_author(db, project_id)
-        policy = await _check_binding(db, project_id, fetched)
+        policy = await check_binding(db, project_id, fetched)
         row = await change_snapshots.check_context(
             db, project_id, snapshot_id, revision, fetched
         )

@@ -72,3 +72,11 @@ The report counts only agreed observations from at least two testers as measured
 ## Decision status
 
 Model acceptance remains pending. The historical inputs have been prepared. No live reference or local outputs, tester judgments or reproduced detections have been collected by this workflow. There is no quality verdict yet.
+
+## Evaluate the pytest author
+
+Run `python -m tests.pr_pytest_evaluation` from the backend directory in a checkout with the pinned commits. It counts PRs with at least one eligible Python change using the same source selection as the writer. It makes no model calls. The initial report has no measured pass rate.
+
+Use only cases accepted by independent reviewers on that historical input. For a single author run, keep a private JSONL sheet with one record per case, including every abstention and provider error. Record the run UUID in `run_id`, PR number in `pr`, full pinned revision in `head`, printed prompt version in `prompt`, case UUID in `case_id` and one of `proposed`, `abstained` or `failed` in `outcome`. Only a proposed file may include `checks`, in the same format as the generated test review API. Record only results from the isolated runner, with fault IDs and no logs or code. Retain the source evidence and model settings privately for review.
+
+Run `python -m tests.pr_pytest_evaluation --scores "$PRIVATE/pytest.jsonl"`. The report separates incomplete checks and counts a pass only when all four checks have been measured and passed. Inspect the number of PRs with evidence, abstentions, errors and missing results alongside the measured pass rate. This descriptive report does not authorize release.

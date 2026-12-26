@@ -126,7 +126,7 @@ def validate_source(path: str, content: str) -> str:
     return hashlib.sha256(path.encode() + b"\0" + content.encode()).hexdigest()
 
 
-async def _current(
+async def current_case(
     db: AsyncSession,
     project_id: UUID,
     case_id: UUID,
@@ -187,7 +187,7 @@ async def propose(
 ) -> File:
     """Private author entrypoint. Never import a verdict from generated output."""
     digest = validate_source(path, content)
-    case, snapshot = await _current(db, project_id, case_id, snapshot_id)
+    case, snapshot = await current_case(db, project_id, case_id, snapshot_id)
     if (case.version, snapshot.head_sha, snapshot.base_sha) != (
         case_version,
         head_sha,
@@ -250,7 +250,7 @@ async def _locked(
         raise HTTPException(404, "Test file not found.")
     if not initial.snapshot_id:
         raise HTTPException(409, STALE)
-    case, snapshot = await _current(db, project_id, case_id, initial.snapshot_id)
+    case, snapshot = await current_case(db, project_id, case_id, initial.snapshot_id)
     row = await db.scalar(
         query.with_for_update()
         .options(undefer(File.content))

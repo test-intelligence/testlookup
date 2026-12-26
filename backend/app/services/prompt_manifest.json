@@ -65,6 +65,10 @@
       "content_hash": "b96eda2d909a",
       "version": 1
     },
+    "pr_pytest_author": {
+      "content_hash": "d113c2125769",
+      "version": 1
+    },
     "pr_test_drafts": {
       "content_hash": "8d32eefc2ddf",
       "version": 1

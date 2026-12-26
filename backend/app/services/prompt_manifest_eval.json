@@ -1,6 +1,6 @@
 {
-  "attested_at": "2026-12-26T01:45:50.862170+00:00",
-  "change_id": "pr-test-drafts-e2-s3",
+  "attested_at": "2026-12-26T05:03:55.013364+00:00",
+  "change_id": "pr-pytest-author-e5-s2",
   "database_review": {
     "baselines": 0,
     "checks": {
@@ -9,11 +9,11 @@
       "release_decision": "insufficient_samples",
       "root_cause": "insufficient_samples"
     },
-    "evaluated_at": "2026-12-26T01:45:05.613255+00:00",
+    "evaluated_at": "2026-12-26T05:00:24.570206+00:00",
     "verdict": "fail"
   },
   "eval_gate_run_id": null,
-  "eval_manifest_checksum": "4acfcaefe7c7e372989ee5d3b07da25c02b9f50cc8175bb95cf6fead51dd5e6d",
+  "eval_manifest_checksum": "ec44e4a467cc20db8e26c9976b06b839023aa9b61e7181e2faa6e0da12f7c61e",
   "gate_results": [
     {
       "agent_name": "AnalysisAgent",
@@ -104,11 +104,11 @@
       "task_type": "release_decision"
     }
   ],
-  "manifest_digest": "a68eef978cf31d9fbb3feb25a532d226b27e6e448f120c18c15f2a01a9b8f291",
+  "manifest_digest": "ce68a155a6c2582040c79557b66876eb01a808c6c70233a7d7bf38b0bd20b1d9",
   "mode": "source_review",
-  "notes": "Owner-authorized source review of pr_test_drafts v1. Reviewed intent-first instructions, untrusted input, tool-free calls, exact evidence ranges, a single bounded retry and stale work refusal. The contract tests use simulated model replies. The offline verdict is still insufficient_samples. Database evaluation failed with zero baselines and all four checks insufficient. No PR model output, quality threshold or human score is attested. E2-S7 remains pending.",
+  "notes": "Owner-authorized source review of pr_pytest_author v1 after automated contract tests. Reviewed the untrusted text boundary, role separation, limits on calls and cost, and validation of case and file identities. The model replies were simulated. Offline results remain insufficient_samples. The database gate failed with no baselines. Live author quality, sandbox results and independent scores remain pending.",
   "offline_review": {
-    "eval_manifest_checksum": "30b7f27cd2802619414a85f28dd77ea2a6dcdb8cc5c2cfe059f1effbcd407206",
+    "eval_manifest_checksum": "a55b79e1c135c6a7d0000298e1ca95d744c3f6c633e3961be5971bcc7de64cff",
     "unmeasured_prompts": [
       "anomaly_narrative",
       "fast_classifier_system",
@@ -118,18 +118,8 @@
     ],
     "verdict": "insufficient_samples"
   },
-  "pr_draft_contract": {
-    "independent_scores": false,
-    "live_generation": false,
-    "passed": 75,
-    "prompt": "pr_test_drafts",
-    "tests": [
-      "tests/services/test_pr_draft_generation.py",
-      "tests/integration/test_pr_draft_generation_postgres.py"
-    ],
-    "version": "v1:8d32eefc2ddf"
-  },
   "prior_attestations": {
+    "pr_draft_review": "4acfcaefe7c7e372989ee5d3b07da25c02b9f50cc8175bb95cf6fead51dd5e6d",
     "requirements_review": "028c5ab55d93e9d8a84a391ab188d48fdc2df5c00e46a6e63db6b8303e44ee9f"
   },
   "prompt_versions": {
@@ -142,6 +132,7 @@
     "fixer_generate_patch": "v1:a9267b59f0a0",
     "investigator_hypothesis_weigh": "v1:44a0c89134b9",
     "investigator_synthesis_narrative": "v1:f7d92dd09981",
+    "pr_pytest_author": "v1:d113c2125769",
     "pr_test_drafts": "v1:8d32eefc2ddf",
     "react_triage": "v3:e71c26f0ad74",
     "regression_watchman_classify": "v1:2ac1510063fd",
@@ -165,6 +156,17 @@
     "test_case_requirements": "v2:ee09fef522b5",
     "test_case_review": "v1:43f1dfbc6c86",
     "test_case_strategy": "v1:2070533050ae"
+  },
+  "pytest_author_contract": {
+    "independent_scores": false,
+    "live_generation": false,
+    "passed": 31,
+    "prompt": "pr_pytest_author",
+    "tests": [
+      "tests/services/test_pytest_author.py",
+      "tests/integration/test_pytest_author_postgres.py"
+    ],
+    "version": "v1:d113c2125769"
   },
   "schema_version": 1,
   "verdict": "pass",
