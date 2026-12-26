@@ -31776,6 +31776,13 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Rejection Reasons",
       "type": "object"
     },
+    "trust": {
+      "items": {
+        "$ref": "#/components/schemas/Trust"
+      },
+      "title": "Trust",
+      "type": "array"
+    },
     "unreviewed_prs": {
       "anyOf": [
         {
@@ -31789,6 +31796,7 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "required": [
+    "trust",
     "days",
     "authorship_counts",
     "accepted",
@@ -40585,6 +40593,50 @@ These are the full generated JSON Schema definitions, including required fields,
     "enabled"
   ],
   "title": "RagStatusResponse",
+  "type": "object"
+}
+```
+
+## Rate
+
+```json
+{
+  "properties": {
+    "count": {
+      "title": "Count",
+      "type": "integer"
+    },
+    "minimum": {
+      "default": 10,
+      "title": "Minimum",
+      "type": "integer"
+    },
+    "percent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Percent"
+    },
+    "samples": {
+      "title": "Samples",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "count",
+    "total",
+    "samples"
+  ],
+  "title": "Rate",
   "type": "object"
 }
 ```
@@ -62397,6 +62449,58 @@ These are the full generated JSON Schema definitions, including required fields,
     "test_run_id"
   ],
   "title": "TriggerPipelineRequest",
+  "type": "object"
+}
+```
+
+## Trust
+
+```json
+{
+  "properties": {
+    "accepted": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "authorship": {
+      "enum": [
+        "agent",
+        "person",
+        "unknown"
+      ],
+      "title": "Authorship",
+      "type": "string"
+    },
+    "caught_faults": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "confirmed": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "linked_defects": {
+      "title": "Linked Defects",
+      "type": "integer"
+    },
+    "post_merge": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "rejected_later": {
+      "$ref": "#/components/schemas/Rate"
+    },
+    "removed": {
+      "$ref": "#/components/schemas/Rate"
+    }
+  },
+  "required": [
+    "authorship",
+    "accepted",
+    "caught_faults",
+    "confirmed",
+    "removed",
+    "rejected_later",
+    "post_merge",
+    "linked_defects"
+  ],
+  "title": "Trust",
   "type": "object"
 }
 ```

@@ -17,12 +17,13 @@ from app.models.postgres import (
     ManagedTestCase as Case,
     ProjectActivityEvent as Activity,
 )
-from app.services import pytest_bug_reports as bugs
+from app.services import pr_draft_trust, pytest_bug_reports as bugs
 from app.services.pr_draft_author import MODE
 from app.services.pr_draft_decisions import REASONS
 
 
 class Measures(BaseModel):
+    trust: list[pr_draft_trust.Trust]
     days: int
     authorship_counts: dict[str, int]
     accepted: int
@@ -133,6 +134,7 @@ async def measure(
         .group_by(Request.authorship)
     )
     return Measures(
+        trust=await pr_draft_trust.report(db, project_id, start, end),
         authorship_counts={label: total for label, total in counts},
         confirmed_bugs=confirmed,
         dismissed_bugs=dismissed,

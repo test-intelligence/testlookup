@@ -147,6 +147,25 @@ As a project QA lead or administrator select **Review measures**. The initial pe
 
 For review alerts, open **My notifications** and select **Pull request drafts are ready for review** for your project and preferred channel. Only subscribed human QA engineers, QA leads and administrators with review access receive the count and link. A batch with no drafts sends no alert.
 
+### Trust report by PR author
+
+A project QA lead or administrator can expand **Trust report by PR author** in **Review measures**. Choose 7, 30, 90 or 365 days. A label describes the PR author. It says nothing about who reviewed a draft. A correction changes the breakdown. Erased, expired and unclassified authors appear under **Unknown**.
+
+Each rate shows a numerator, denominator and sample size. The provisional minimum for each rate is **10 samples** within its group and period. Below it, only counts are shown. The overall acceptance measure above the report still shows the project's operational alert. There is no overall trust score.
+
+| Measure | What is counted | One sample |
+| --- | --- | --- |
+| Drafts accepted | Accepted drafts among accept and reject decisions made in the period | One decision |
+| Injected faults detected | Faults caught among all faults tested in completed mutation checks in the period, including filtered proposals | One checked revision, even when it tested many faults |
+| Bug reports confirmed | Confirmations among human confirmations and dismissals in the period | One decided report |
+| Later retired | Cases subsequently deprecated or archived among drafts accepted in the period | One accepted case |
+| Rejected after acceptance | Cases subsequently rejected in human review among drafts accepted in the period | One accepted case |
+| Merged PRs with linked defects | PRs with a defect recorded after merge on a linked execution, among PRs merged in the period with a draft accepted by merge time and an observed test on the exact merge commit | One observed merge |
+
+The two later-outcome rows can overlap. A restored case keeps its earlier history. A reviewer may reject a test for reasons unrelated to a product defect. The defect count includes resolved defects. A run must match the project, repository, full merge commit, time window and PR number when supplied. No link proves the PR caused a defect.
+
+Activity history supplies measured checks and bug decisions. Checks predating this instrumentation have no sample. The post-merge measure needs the original PR metadata. After the 60-day snapshot retention period it cannot include that PR. Older or partially retained periods can understate these counts. Prefer recent periods for comparisons and check sample sizes. No result changes the requirement for human review.
+
 ## Troubleshooting
 
 | Symptom | Check |

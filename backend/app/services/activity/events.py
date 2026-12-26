@@ -499,6 +499,8 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
           "Requested pytest work for case {entity_label} ({action})"),
     _spec("test_case.agent_visibility_changed", "test_management", "test_case",
           "Changed case visibility for coding agents to {visibility}"),
+    _spec("test_case.pytest_faults_checked", "test_management", "test_case",
+          "Checked {tested} injected faults for case {entity_label}"),
     _spec("test_case.generated_file_reviewed", "test_management", "test_case",
           "Test file for case {entity_label} {decision}"),
     _spec("test_library.pr_build_reported", "test_management", "test_library",

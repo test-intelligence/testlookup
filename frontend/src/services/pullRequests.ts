@@ -133,7 +133,27 @@ const path = (projectId: string) => `/api/v1/projects/${projectId}/change-reques
 
 export const pageSize = 20
 
+export interface TrustRate {
+  count: number
+  total: number
+  samples: number
+  minimum: number
+  percent: number | null
+}
+
+export interface TrustGroup {
+  authorship: Authorship
+  accepted: TrustRate
+  caught_faults: TrustRate
+  confirmed: TrustRate
+  removed: TrustRate
+  rejected_later: TrustRate
+  post_merge: TrustRate
+  linked_defects: number
+}
+
 export interface DraftMeasures {
+  trust?: TrustGroup[]
   days: number
   authorship_counts?: Partial<Record<Authorship, number>>
   accepted: number

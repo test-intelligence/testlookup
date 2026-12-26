@@ -333,6 +333,25 @@ async def record_checks(
     row.review_visible = row.review_visible or passed or bool(results.bug)
     row.revision += 1
     await db.flush()
+    if results.mutation in {"passed", "failed"} and (results.caught or results.missed):
+        from app.services.pr_draft_trust import FAULT_EVENT
+
+        # Count failed and filtered proposals too. Discard all source and output.
+        await record(
+            db,
+            project_id=case.project_id,
+            event_type=FAULT_EVENT,
+            actor=ActorRef.system("pytest_worker"),
+            entity_id=case.id,
+            entity_label=str(case.id),
+            source_table="generated_test_files",
+            source_id=row.id,
+            context={
+                "tested": len(set(results.caught + results.missed)),
+                "caught": len(set(results.caught)),
+            },
+            strict=True,
+        )
     await _refresh_hidden_counts(db, case, row.snapshot_id)
 
 

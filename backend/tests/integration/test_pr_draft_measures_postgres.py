@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.models.postgres import (
     AgentRun,
@@ -42,7 +42,13 @@ async def reports(generating):
     w = generating
     w.app.include_router(router)
     w.url = f"/api/v1/projects/{w.pid}/change-requests/measures"
-    return w
+    try:
+        yield w
+    finally:
+        # Notifications outlive project deletion. Remove this fixture's logs
+        # before its user-wide preferences cascade in the outer fixture.
+        async with w.sessions.begin() as db:
+            await db.execute(delete(NotificationLog).filter_by(project_id=w.pid))
 
 
 async def get(w, **params):
@@ -54,6 +60,12 @@ async def get(w, **params):
 async def test_only_effective_project_leads_can_read_empty_window(reports):
     w = reports
     data = await get(w)
+    groups = data.pop("trust")
+    assert [group["authorship"] for group in groups] == ["agent", "person", "unknown"]
+    assert all(
+        not group["accepted"]["total"] and group["accepted"]["percent"] is None
+        for group in groups
+    )
     assert data == dict(
         days=30,
         authorship_counts={"unknown": 1},
@@ -79,7 +91,7 @@ async def test_only_effective_project_leads_can_read_empty_window(reports):
         w.actor = actor
         assert (await w.client.get(w.url)).status_code == 403
     w.actor = w.admin
-    assert await get(w) == data
+    assert await get(w) == dict(data, trust=groups)
 
 
 async def test_decisions_use_review_time_and_exclude_pending_and_other_projects(

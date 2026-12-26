@@ -99,6 +99,11 @@ test('Review a saved PR from its history, inspect pinned lines and revisit decis
 })
 
 test('Review PR measures by period without showing invented results', async ({ page }) => {
+  const small = { count: 1, total: 4, samples: 4, minimum: 10, percent: null }
+  const trust = ['agent', 'person', 'unknown'].map(authorship => ({
+    authorship, accepted: small, caught_faults: small, confirmed: small,
+    removed: small, rejected_later: small, post_merge: small, linked_defects: 1,
+  }))
   const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
   const { api, errors } = await openRollout(page, '/test-management?tab=pull-requests', {
     handlers: [
@@ -106,7 +111,7 @@ test('Review PR measures by period without showing invented results', async ({ p
       [`${path}/measures`, ({ route }) => new URL(route.request().url()).searchParams.get('days') === '7'
         ? { days: 7, acceptance_percent: null, rejection_reasons: {}, cost_usd: null, unreviewed_prs: null }
         : { days: 30, acceptance_percent: 25, accepted: 1, rejected: 3, acceptance_limit: 55,
-          below_limit: true, rejection_reasons: { 'not relevant': 3 }, median_review_seconds: 240,
+          trust, below_limit: true, rejection_reasons: { 'not relevant': 3 }, median_review_seconds: 240,
           cost_usd: 0.014, cost_basis: 'estimated', unreviewed_prs: 2 }],
       ...PR_REVIEW_HANDLERS,
     ],
@@ -117,6 +122,10 @@ test('Review PR measures by period without showing invented results', async ({ p
   await expect(panel.getByRole('alert')).toContainText('55%')
   await expect(panel.getByText('4 min')).toBeVisible()
   await expect(panel.getByText('$0.014')).toBeVisible()
+  await panel.getByText('Trust report by PR author').click()
+  const table = panel.getByRole('table', { name: 'Trust report by PR author' })
+  await expect(table).toContainText('Too few samples')
+  await expect(table).not.toContainText('%')
   await panel.getByLabel('Period').selectOption('7')
   await expect(panel.getByText('No data')).toHaveCount(5)
   await expect(panel.getByRole('alert')).toHaveCount(0)

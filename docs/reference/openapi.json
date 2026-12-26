@@ -29633,6 +29633,13 @@
             "title": "Rejection Reasons",
             "type": "object"
           },
+          "trust": {
+            "items": {
+              "$ref": "#/components/schemas/Trust"
+            },
+            "title": "Trust",
+            "type": "array"
+          },
           "unreviewed_prs": {
             "anyOf": [
               {
@@ -29646,6 +29653,7 @@
           }
         },
         "required": [
+          "trust",
           "days",
           "authorship_counts",
           "accepted",
@@ -37812,6 +37820,45 @@
           "enabled"
         ],
         "title": "RagStatusResponse",
+        "type": "object"
+      },
+      "Rate": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "minimum": {
+            "default": 10,
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "total",
+          "samples"
+        ],
+        "title": "Rate",
         "type": "object"
       },
       "Receipt": {
@@ -58129,6 +58176,53 @@
           "test_run_id"
         ],
         "title": "TriggerPipelineRequest",
+        "type": "object"
+      },
+      "Trust": {
+        "properties": {
+          "accepted": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "authorship": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Authorship",
+            "type": "string"
+          },
+          "caught_faults": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "confirmed": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "linked_defects": {
+            "title": "Linked Defects",
+            "type": "integer"
+          },
+          "post_merge": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "rejected_later": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/Rate"
+          }
+        },
+        "required": [
+          "authorship",
+          "accepted",
+          "caught_faults",
+          "confirmed",
+          "removed",
+          "rejected_later",
+          "post_merge",
+          "linked_defects"
+        ],
+        "title": "Trust",
         "type": "object"
       },
       "UIDismissalCreate": {
