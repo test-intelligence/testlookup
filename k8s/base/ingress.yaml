@@ -69,6 +69,17 @@ spec:
                 name: testlookup-backend-diagnostics
                 port:
                   number: 8000
+          # Where an MCP client learns how to sign a person in (RFC 8414, a fixed
+          # address). The backend answers 404 while MCP_OAUTH_ENABLED is off.
+          # Add new paths here, below /health/: the cloud overlays patch the entries
+          # above by their position in this list.
+          - path: /.well-known/oauth-authorization-server
+            pathType: Prefix
+            backend:
+              service:
+                name: testlookup-backend
+                port:
+                  number: 8000
           # No /metrics route: the endpoint has no authentication and would
           # publish internal counters to the internet. Prometheus scrapes each
           # pod directly (k8s/monitoring/podmonitors.yaml), and /metrics

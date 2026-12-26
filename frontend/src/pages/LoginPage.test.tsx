@@ -408,6 +408,23 @@ describe('LoginPage — single sign-on', () => {
     )
   })
 
+  it("keeps an assistant's long sign-in request in this tab and sends only its path", async () => {
+    mockSSOStatus.mockResolvedValue({ sso_enabled: true, has_active_config: true, enforcement_mode: null })
+    mockApiGet.mockResolvedValue({ data: { redirect_url: 'https://idp.example/sso?SAMLRequest=x' } })
+    const search = `?client_id=a&redirect_uri=b&state=${'s'.repeat(600)}`
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: { pathname: '/oauth/authorize', search } } }]}>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /sign in with sso/i }))
+    await waitFor(() =>
+      expect(mockApiGet).toHaveBeenCalledWith('/api/v1/sso/login-url', { params: { next: '/oauth/authorize' }, withCredentials: true }),
+    )
+    expect(sessionStorage.getItem('oauth:request')).toContain(search)
+    sessionStorage.clear()
+  })
+
   it('a refused SSO sign-in comes back with a notice, not a blank form', async () => {
     render(
       <MemoryRouter initialEntries={['/login?sso_error=1']}>

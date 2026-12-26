@@ -5441,6 +5441,15 @@ class IdentityEventType(str, PyEnum):
     AGENT_KEY_CREATED = "AGENT_KEY_CREATED"
     # The agent was revoked because its sponsor was deactivated or erased (same transaction).
     AGENT_SPONSOR_DEACTIVATED = "AGENT_SPONSOR_DEACTIVATED"
+    # OAuth sign-in for assistants (docs/architecture/mcp-oauth-design.md). "Connection" is what the
+    # person sees; the row is an oauth_grants row.
+    OAUTH_CONNECTION_APPROVED = "OAUTH_CONNECTION_APPROVED"
+    OAUTH_CONNECTION_REFUSED = "OAUTH_CONNECTION_REFUSED"
+    OAUTH_CONNECTION_ENDED = "OAUTH_CONNECTION_ENDED"
+    OAUTH_REPLAY_DETECTED = "OAUTH_REPLAY_DETECTED"
+    OAUTH_CLIENT_REGISTERED = "OAUTH_CLIENT_REGISTERED"
+    OAUTH_CLIENT_DISABLED = "OAUTH_CLIENT_DISABLED"
+    OAUTH_CLIENT_ENABLED = "OAUTH_CLIENT_ENABLED"
 
 
 class SSOConfiguration(Base):
@@ -5631,9 +5640,9 @@ class IdentityEvent(Base):
     success: Mapped[bool] = mapped_column(Boolean, default=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text)
     # Which credential made the request that wrote this row (migration 0276):
-    # "session" or "api_key", and the key's id for a key. Set on insert from
-    # the request (models/audit_credential.py); NULL for rows written by the
-    # worker or before 0276.
+    # "session", "api_key" or "oauth_grant", and the id of the key or the
+    # connection. Set on insert from the request (models/audit_credential.py);
+    # NULL for rows written by the worker or before 0276.
     actor_credential_kind: Mapped[Optional[str]] = mapped_column(String(20))
     actor_credential_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -5756,6 +5765,122 @@ class RefreshTokenRecord(Base):
     last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     client_address: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
     client_agent: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+
+
+# ── OAuth sign-in for assistants (MCP server) ─────────────────────────────────
+
+
+class OAuthClient(Base):
+    """An assistant that may ask a person to sign in: ChatGPT, Claude, or one an administrator registered.
+
+    Every client is public: it holds no secret, and PKCE protects the exchange.
+    ``client_id`` is an HTTPS address for a client that publishes a metadata
+    document (the address is its identity) and a generated id for one an
+    administrator registered. ``redirect_uris`` is what the client declares;
+    the operator's own list is checked as well, on every request.
+    """
+    __tablename__ = "oauth_clients"
+    __table_args__ = (
+        CheckConstraint("kind IN ('metadata_document', 'registered')", name="ck_oauth_client_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    client_id: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    redirect_uris: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # When the stored copy of a metadata document must be fetched again. NULL for a registered client.
+    document_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class OAuthGrant(Base):
+    """One connection: a person let one client act as them in one project, through one MCP server.
+
+    The tokens of a connection are only as good as this row: every request
+    reads it, so setting ``revoked_at`` stops the next one. ``scopes`` is never
+    empty (an empty list means full access for a legacy API key, and the same
+    code enforces both).
+    """
+    __tablename__ = "oauth_grants"
+    __table_args__ = (
+        Index("ix_oauth_grant_user", "user_id"),
+        Index("ix_oauth_grant_project", "project_id"),
+        Index("ix_oauth_grant_client", "client_pk"),
+        Index("ix_oauth_grant_expires", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    client_pk: Mapped[uuid.UUID] = mapped_column(ForeignKey("oauth_clients.id", ondelete="CASCADE"), nullable=False)
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False)
+    # The MCP server the connection is for (RFC 8707). Its tokens are refused for any other.
+    resource: Mapped[str] = mapped_column(String(500), nullable=False)
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    # Where the person approved it: personal data (subject_data_inventory).
+    client_address: Mapped[Optional[str]] = mapped_column(String(45))
+    client_agent: Mapped[Optional[str]] = mapped_column(String(300))
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    revoked_reason: Mapped[Optional[str]] = mapped_column(String(40))
+    revoked_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class OAuthAuthorizationCode(Base):
+    """What a person approved, waiting for the client to exchange it: 60 seconds, one use.
+
+    Only the SHA-256 hash of the code is stored. ``grant_id`` is the connection
+    the first use created, so a second use can end it.
+    """
+    __tablename__ = "oauth_authorization_codes"
+    __table_args__ = (
+        Index("ix_oauth_code_user", "user_id"),
+        Index("ix_oauth_code_expires", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    client_pk: Mapped[uuid.UUID] = mapped_column(ForeignKey("oauth_clients.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False)
+    resource: Mapped[str] = mapped_column(String(500), nullable=False)
+    redirect_uri: Mapped[str] = mapped_column(String(1000), nullable=False)
+    code_challenge: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    grant_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("oauth_grants.id", ondelete="SET NULL"))
+    client_address: Mapped[Optional[str]] = mapped_column(String(45))
+    client_agent: Mapped[Optional[str]] = mapped_column(String(300))
+
+
+class OAuthToken(Base):
+    """An access or refresh token of a connection. Only the SHA-256 hash is stored.
+
+    A refresh token is replaced on every use: ``replaced_at`` is set in the
+    same transaction that issues its successor, and presenting it again ends
+    the connection.
+    """
+    __tablename__ = "oauth_tokens"
+    __table_args__ = (
+        Index("ix_oauth_token_grant", "grant_id"),
+        Index("ix_oauth_token_expires", "expires_at"),
+        CheckConstraint("kind IN ('access', 'refresh')", name="ck_oauth_token_kind"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    grant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("oauth_grants.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    replaced_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
 
 # ── Service Ownership (ENT-04) ────────────────────────────────────────────────

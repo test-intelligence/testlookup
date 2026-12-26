@@ -460,6 +460,30 @@ _AUTH_RATE_LIMITS: dict[str, tuple[str, str]] = {
         "60/minute",
         "Too many sign-in attempts. Try again in a minute.",
     ),
+    # ── OAuth sign-in for assistants ───────────────────────────────────────
+    # An assistant's servers refresh for all their people from a few addresses,
+    # so the token ceiling is high; its codes and tokens are 256 random bits.
+    # There is no limit per client: a client id is public and shared by
+    # everyone who uses that assistant, so one stranger could use it up and
+    # stop everybody's refreshes.
+    "/api/v1/oauth/token": (
+        "300/minute",
+        "Too many token requests. Try again in a minute.",
+    ),
+    "/api/v1/oauth/revoke": (
+        "60/minute",
+        "Too many revocation requests. Try again in a minute.",
+    ),
+    # Opening the consent page can make the API fetch the client's document.
+    "/api/v1/oauth/authorize/review": (
+        "30/minute",
+        "Too many sign-in requests. Try again in a minute.",
+    ),
+    # Checks an authenticator code, like the MFA routes above.
+    "/api/v1/oauth/authorize/decision": (
+        "10/minute",
+        "Too many attempts to connect an assistant. Try again in a minute.",
+    ),
 }
 
 # The middleware below throttles POSTs. These entries of _AUTH_RATE_LIMITS are

@@ -53,7 +53,8 @@ export function useDocumentTitle(pageTitle?: string, routeKey = ''): void {
 // `/runs/:id/intelligence`, `/agents/run/:id`, `/deep-investigate/:id`, see routing/legacyRedirects)
 // carry no title: the page they land on sets its own before paint.
 const ROUTE_TITLES: Record<string, string> = {
-  '/login': 'Login', '/reset-password': 'Reset Password', '/overview': 'Dashboard',
+  '/login': 'Login', '/reset-password': 'Reset Password', '/oauth/authorize': 'Connect an assistant',
+  '/overview': 'Dashboard',
   '/getting-started': 'Getting Started', '/docs': 'Documentation', '/value-metrics': 'Value Metrics',
   '/runs': 'Runs', '/coverage': 'Coverage', '/coverage/suite': 'Suite Coverage',
   '/suites': 'Suites', '/failures': 'Failure Analysis', '/trends': 'Trends', '/explore': 'Explorer', '/defects': 'Defects',

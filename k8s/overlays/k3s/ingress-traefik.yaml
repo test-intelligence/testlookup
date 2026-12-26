@@ -39,6 +39,15 @@ spec:
                 name: testlookup-backend
                 port:
                   number: 8000
+          # Where an MCP client learns how to sign a person in (RFC 8414, a fixed
+          # address). The backend answers 404 while MCP_OAUTH_ENABLED is off.
+          - path: /.well-known/oauth-authorization-server
+            pathType: Prefix
+            backend:
+              service:
+                name: testlookup-backend
+                port:
+                  number: 8000
           - path: /ws/
             pathType: Prefix
             backend:

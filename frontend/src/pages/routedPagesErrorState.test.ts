@@ -85,6 +85,8 @@ const REVIEWED: Record<string, ErrorState> = {
   WorkflowEditorPage: 'data-unavailable',
   MyFailuresPage: 'own-error-ui',
   McpWriteApprovalPage: 'data-unavailable',
+  // An assistant's sign-in request: no answer shows Retry, a refusal shows the API's sentence.
+  OAuthAuthorizePage: 'data-unavailable',
   'settings/AIConfigPage': 'own-error-ui',
   // W23c AGT-10: "Could not load the review gate." + Retry.
   'settings/ReviewGatePage': 'own-error-ui',

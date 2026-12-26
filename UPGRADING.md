@@ -145,6 +145,12 @@ Migration `0286` adds the tables `test_baselines` and `test_baseline_items` and 
 - **A test case from before version history gets its first version when a baseline first freezes it.** That version has the change type `baseline` and holds the case as it stands. It is written once per case, and the case itself does not change.
 - **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive does not carry baselines: an imported project starts with none.
 
+### Assistants can sign in with OAuth, once you turn it on
+
+Migration `0287` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_authorization_codes`, `oauth_tokens`) and changes no other. OAuth sign-in is off by default, and nothing about access tokens or API keys changes, whether it is on or off.
+
+The shipped web server and ingresses send one more path to the API: `/.well-known/oauth-authorization-server` on the web address. If you run your own proxy with a list of paths, add it there before you turn OAuth on. The API answers it with `404` until then. [Sign in with OAuth](user-guide/assistant-connectors.md#sign-in-with-oauth) has the steps.
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

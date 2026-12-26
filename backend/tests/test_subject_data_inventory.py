@@ -484,16 +484,19 @@ def test_7_pinned_counts():
     # strategy version (202 -> 203, postgres_fk 138 -> 139, reference 105 -> 106, exported 135 -> 136).
     # TM-3 V3 (deliberate): + test_baselines.created_by_id, who made a baseline (203 -> 204, postgres_fk 139 -> 140,
     # reference 106 -> 107, exported 136 -> 137).
-    assert counts == (204, 140, 28, 8, 10, 16, 1, 1), (
+    # MCP OAuth (deliberate): + oauth_grants.user_id and oauth_authorization_codes.user_id, deleted with the
+    # person like their API keys, and two references, oauth_grants.revoked_by_id and oauth_clients.created_by_id
+    # (204 -> 208, postgres_fk 140 -> 144, delete 27 -> 29, reference 107 -> 109, exported 137 -> 140)
+    assert counts == (208, 144, 28, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (27, 118, 24, 16, 13, 6), erase
-    assert (erase["pseudonymise"], erase["reference"]) == (11, 107), erase  # E01: + 3 agent references (97 -> 100)
+            erase["no_personal_data"], erase["out_of_scope"]) == (29, 120, 24, 16, 13, 6), erase
+    assert (erase["pseudonymise"], erase["reference"]) == (11, 109), erase  # E01: + 3 agent references (97 -> 100)
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (137, 67)
+    assert (exported, len(locations) - exported) == (140, 68)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────
@@ -513,7 +516,7 @@ def test_8_lookups_and_purity():
     deletes = inv.postgres_locations(erase="delete")
     assert deletes and all(location.store == "postgres" and location.erase == "delete" for location in deletes)
     exported = inv.postgres_locations(export=True)
-    assert all(location.export_as != "none" for location in exported) and len(exported) == 137
+    assert all(location.export_as != "none" for location in exported) and len(exported) == 140
     tree = ast.parse(INVENTORY_PY.read_text(encoding="utf-8"))
     modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     modules += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]

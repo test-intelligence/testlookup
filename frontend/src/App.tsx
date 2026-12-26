@@ -114,6 +114,7 @@ const SummaryReportPage = lazy(() => import('@/pages/SummaryReportPage'))
 const ChatPage = lazy(() => import('@/pages/ChatPage'))
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'))
 const McpWriteApprovalPage = lazy(() => import('@/pages/McpWriteApprovalPage'))
+const OAuthAuthorizePage = lazy(() => import('@/pages/OAuthAuthorizePage'))
 
 // The chart gallery (`/__charts`) is the visual-regression harness's subject
 // and exists in DEVELOPMENT builds only. `import.meta.env.DEV` is a build-time
@@ -370,6 +371,8 @@ export default function App() {
       )}
       <Route element={<ProtectedRoute />}>
         <Route path="/reset-password" element={renderLazyRoute(ResetPasswordPage)} />
+        {/* An assistant's sign-in request (OAuth): one question to a signed-in person, without the app's navigation. */}
+        <Route path="/oauth/authorize" element={renderLazyRoute(OAuthAuthorizePage)} />
         <Route path="/*" element={<AppLayout />}>
           <Route index element={<Navigate to="/overview" replace />} />
           {appRoutes.map(({ path, component }) => (

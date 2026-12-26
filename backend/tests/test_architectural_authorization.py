@@ -1526,6 +1526,12 @@ GLOBAL_PATH_PARAMS: dict[str, str] = {
     "erasure_request_id": (
         "an instance-wide erasure request, read and decided only by require_role(ADMIN) in a signed-in session"
     ),
+    # MCP OAuth: DELETE /oauth/grants/{grant_id}. A connection is one person's approval of an assistant. It is
+    # owned by that person, like their sign-ins, and names a project only as the limit of what it may reach.
+    "grant_id": (
+        "a person's own connected assistant; oauth.end_connection answers 404 unless the caller approved it "
+        "or is an administrator, and takes a signed-in session only"
+    ),
 }
 
 #: Path ids in use when this scan was added that neither list classifies. Their
@@ -1747,6 +1753,10 @@ PUBLIC_PREFIX_KNOWN_EXEMPT: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api-docs"),
     ("GET", "/api-docs/redoc"),
     ("GET", "/api-docs/assets/{name}"),
+    # The OAuth server metadata (routers/oauth.py, RFC 8414), at the address the
+    # standard fixes. Only this server's own addresses and scope names, the same
+    # for every caller, and 404 while MCP_OAUTH_ENABLED is off.
+    ("GET", "/.well-known/oauth-authorization-server"),
 })
 
 #: Cap on the list above. The two scans in this file cap their backlogs at 3
@@ -1754,9 +1764,9 @@ PUBLIC_PREFIX_KNOWN_EXEMPT: frozenset[tuple[str, str]] = frozenset({
 #: The cap is today's count plus room for one, so the next addition is
 #: deliberate. (Raised from 6 in N26 for the two app-level routes above, and
 #: from 8 to 11 when the three API reference routes moved from FastAPI's own
-#: pages, which the scan could not see, to routers/api_docs.py: ten today
-#: plus room for one.)
-PUBLIC_PREFIX_EXEMPT_CAP = 11
+#: pages, which the scan could not see, to routers/api_docs.py: ten then,
+#: plus room for one. Raised to 12 when the OAuth metadata took that room.)
+PUBLIC_PREFIX_EXEMPT_CAP = 12
 
 #: Routes outside ``/api/v1`` that DO carry a tenant-owned id and do NOT check
 #: it. Deliberately separate from the exempt list above: these are open, they

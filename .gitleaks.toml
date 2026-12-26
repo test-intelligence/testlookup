@@ -33,6 +33,13 @@ description = "Cloudflare tunnel token (base64 JSON with a/t/s keys)"
 regex = '''eyJhIjoi[A-Za-z0-9+/=_\-]{40,}'''
 keywords = ["eyjhijoi"]
 
+# The credentials of OAuth sign-in for assistants: access token, refresh token, authorization code.
+[[rules]]
+id = "testlookup-oauth-token"
+description = "TestLookup OAuth token or authorization code"
+regex = '''tl(?:at|rt|ac)_[A-Za-z0-9_\-]{30,}'''
+keywords = ["tlat_", "tlrt_", "tlac_"]
+
 [[allowlists]]
 description = "Chart axis keys such as p95_duration_ms read as high-entropy generic keys"
 targetRules = ["generic-api-key"]

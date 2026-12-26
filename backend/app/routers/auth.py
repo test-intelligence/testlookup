@@ -42,6 +42,7 @@ from app.db.postgres import get_db
 from app.models.postgres import IdentityEventType, User, UserRole
 from app.services import security_notice
 from app.services import mfa_service, ui_dismissal_service
+from app.services.oauth import connections as oauth_connections
 from app.services.auth_session_tokens import issue_access_jwt, issue_mfa_jwt
 from app.services.refresh_token_service import (
     RefreshTokenError,
@@ -384,6 +385,7 @@ async def reset_password(
     except RevocationUnavailable as exc:
         await db.rollback()
         raise HTTPException(status_code=503, detail="Token revocation store unavailable; password reset was not applied") from exc
+    await _disconnect_assistants(db, user, reason=oauth_connections.ENDED_PASSWORD_CHANGED)
     _record_identity_event(
         db, IdentityEventType.PASSWORD_RESET_REDEEMED, user.id, None,
         detail={"admin_issued": token.issued_by_user_id is not None},
@@ -975,6 +977,7 @@ async def first_time_reset(
     except RevocationUnavailable as exc:
         await db.rollback()
         raise HTTPException(status_code=503, detail="Token revocation store unavailable; password reset was not applied") from exc
+    await _disconnect_assistants(db, current_user, reason=oauth_connections.ENDED_PASSWORD_CHANGED)
     _record_identity_event(db, IdentityEventType.PASSWORD_CHANGED, current_user.id, None, detail={"first_time": True})
     await db.commit()
     logger.info("First-time password reset completed: user_id=%s", current_user.id)
@@ -1263,6 +1266,16 @@ async def end_my_session(
     return None
 
 
+async def _disconnect_assistants(db: AsyncSession, user: User, *, reason: str) -> None:
+    """End every connection an assistant holds as ``user``; the caller commits.
+
+    Unlike an API key, which a pipeline may depend on, a connection was
+    approved from a browser session. A new password says that session may have
+    been someone else's, so the connection ends with it, without asking.
+    """
+    await oauth_connections.end_connections_of_person(db, user.id, reason=reason, ended_by=user.id)
+
+
 async def _stage_key_revocation(db: AsyncSession, user: User) -> list:
     """Revoke every API key ``user`` holds (see ``api_keys.stage_revocation_of_every_key``)."""
     from app.routers.api_keys import stage_revocation_of_every_key  # noqa: PLC0415
@@ -1296,7 +1309,8 @@ async def logout(
         False,
         description=(
             "With all=true: also revoke every API key this user holds, and the keys "
-            "those keys minted. Ignored without all=true."
+            "those keys minted, and disconnect every assistant they connected. "
+            "Ignored without all=true."
         ),
     ),
     current_user: User = Depends(require_interactive_session),
@@ -1316,7 +1330,8 @@ async def logout(
 
     ``?all=true&revoke_api_keys=true`` also revokes the user's API keys. A
     session and a key are separate credentials: signing out everywhere leaves
-    keys working unless this is asked for.
+    keys working unless this is asked for. An assistant connected through OAuth
+    is treated as a key here.
     """
     if everywhere:
         # Same order as a password change: take the user row lock so a sign-in
@@ -1332,6 +1347,8 @@ async def logout(
                 detail="Token revocation store unavailable; you were not signed out. Try again.",
             ) from exc
         revoked_keys = await _stage_key_revocation(db, current_user) if revoke_api_keys else []
+        if revoke_api_keys:
+            await _disconnect_assistants(db, current_user, reason=oauth_connections.ENDED_SIGNED_OUT)
         _record_identity_event(
             db, IdentityEventType.LOGOUT_ALL, current_user.id, None,
             detail={"api_keys_revoked": len(revoked_keys)} if revoke_api_keys else None,
@@ -1446,6 +1463,7 @@ async def change_password(
     except RevocationUnavailable as exc:
         await db.rollback()
         raise HTTPException(status_code=503, detail="Token revocation store unavailable; password change was not applied") from exc
+    await _disconnect_assistants(db, current_user, reason=oauth_connections.ENDED_PASSWORD_CHANGED)
     revoked_keys = await _stage_key_revocation(db, current_user) if payload.revoke_api_keys else []
     detail: dict = {"first_time": False}
     if payload.revoke_api_keys:

@@ -3528,6 +3528,10 @@ The older per-domain sections omitted these tables. Their full field definitions
 
 | Table | Model | Complete definition |
 |---|---|---|
+| `oauth_clients` | `OAuthClient` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_clients) |
+| `oauth_grants` | `OAuthGrant` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_grants) |
+| `oauth_authorization_codes` | `OAuthAuthorizationCode` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_authorization_codes) |
+| `oauth_tokens` | `OAuthToken` | [Fields and constraints](../docs/reference/data-dictionary.md#oauth_tokens) |
 | `live_ingestion_attempts` | `LiveIngestionAttempt` | [Fields and constraints](../docs/reference/data-dictionary.md#live_ingestion_attempts) |
 | `live_event_receipts` | `LiveEventReceipt` | [Fields and constraints](../docs/reference/data-dictionary.md#live_event_receipts) |
 | `live_projection_checkpoints` | `LiveProjectionCheckpoint` | [Fields and constraints](../docs/reference/data-dictionary.md#live_projection_checkpoints) |

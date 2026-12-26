@@ -151,6 +151,24 @@ Two more production-only behaviours:
 | `SAML_MAX_ASSERTION_LIFETIME_SECONDS` | int | `600` | Longest a SAML assertion may still be usable when it arrives (60 to 86400), measured to the earlier of its two `NotOnOrAfter` values; `SAML_CLOCK_SKEW_SECONDS` is added on top. |
 | `SSO_MAX_PROVISIONED_ROLE` | `VIEWER` \| `TESTER` \| `QA_ENGINEER` \| `QA_LEAD` \| `ADMIN` | `ADMIN` | Ceiling on the role an IdP group mapping (SSO just-in-time provisioning) or a SCIM provision can grant. Higher resolved roles are clamped and logged at WARNING. Set `QA_LEAD` to refuse IdP-driven admin grants. An invalid value stops startup. |
 
+### OAuth sign-in for assistants
+
+Lets ChatGPT, Claude and other MCP clients connect as a person who approved them in the browser. The steps are in [Sign in with OAuth](../../user-guide/assistant-connectors.md#sign-in-with-oauth); what each check is for is in [the design](../architecture/mcp-oauth-design.md). With `MCP_OAUTH_ENABLED=true` the API refuses to start, and names the setting, when a required value is missing, a secret is too short or reused, or an address is neither `https` nor loopback. It also needs `PUBLIC_BASE_URL` to be an `https` (or loopback) address with no path, because that is the name the sign-in goes by.
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `MCP_OAUTH_ENABLED` | bool | `false` | Master switch. While false every OAuth route answers 404 and every OAuth token is refused. Setting it back to false stops every connection at once. Cannot be combined with `DEMO_MODE`. |
+| `MCP_OAUTH_RESOURCES` | list | empty | Comma-separated public addresses of the MCP servers a token may be issued for (`https://mcp.example.com/mcp`), as people type them into the assistant. A token works only at the one it was issued for. Required. |
+| `MCP_OAUTH_RESOURCE_SECRET` | str | empty | Shared with the MCP server (`TESTLOOKUP_MCP_RESOURCE_SECRET`). The API accepts an OAuth token only with a proof made with it. At least 32 characters, and not the value of another secret. Generate with `openssl rand -hex 32`. Required. **Secret.** |
+| `MCP_OAUTH_RESOURCE_SECRET_PREVIOUS` | str | empty | The value before a rotation. To rotate without an interruption: set this to the old value and `MCP_OAUTH_RESOURCE_SECRET` to the new one, restart the API, change the MCP server, then remove this. **Secret.** |
+| `MCP_OAUTH_CLIENT_ID_HOSTS` | list | empty | Hosts whose assistants may connect by publishing a description of themselves (`chatgpt.com,claude.ai`; exact names, no wildcards). The API fetches that description from a listed host, also while `AI_OFFLINE_MODE` is on. Empty: only assistants an administrator registered can connect, and nothing is fetched. |
+| `MCP_OAUTH_REDIRECT_URIS` | list | empty | Addresses that may receive the answer to a sign-in, compared as exact strings. Empty: none. |
+| `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS` | bool | `false` | Also send the answer to the person's own computer (`http://localhost`, any port), which command-line clients use. Any program on that computer could receive it, and the approval page says so. |
+| `MCP_OAUTH_SCOPES` | list | `project:read` | What a connection may be given: `project:read`, and optionally `project:write` and `ai`. `project:admin` is refused at start-up. Removing one takes it from existing connections too. |
+| `MCP_OAUTH_ACCESS_TOKEN_MINUTES` | int | `30` | How long one access token works (1 to 1440). |
+| `MCP_OAUTH_REFRESH_TOKEN_DAYS` | int | `30` | How long a connection may go unused before it has to be approved again (1 to 365). |
+| `MCP_OAUTH_GRANT_MAX_DAYS` | int | `90` | How long a connection lasts from its approval, however much it is used (1 to 365). |
+
 ## Databases
 
 ### PostgreSQL

@@ -8,9 +8,11 @@ could point ``TESTLOOKUP_API_URL`` at another host and collect the user's
 TestLookup username and password. Real environment variables win over the file.
 """
 
+import ipaddress
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import SplitResult, urlsplit
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -60,6 +62,15 @@ class Settings(BaseSettings):
     # caller's bearer credential, forwarded to the API as ``X-API-Key``. Off by
     # default: a network caller then needs a TestLookup access token.
     mcp_api_key_auth: bool = False
+    # Network transports: let an assistant sign a person in through their
+    # browser (OAuth). The API must have MCP_OAUTH_ENABLED on, and the three
+    # values below are needed: this server's public ``/mcp`` address, the
+    # authorization server's name exactly as the API states it, and the secret
+    # both sides share (MCP_OAUTH_RESOURCE_SECRET on the API).
+    mcp_oauth: bool = False
+    mcp_resource_url: str = ""
+    mcp_oauth_issuer: str = ""
+    mcp_resource_secret: str = ""
     otlp_logs_endpoint: str = ""
     otlp_traces_endpoint: str = ""
     otlp_metrics_endpoint: str = ""
@@ -85,6 +96,73 @@ def disabled_tools(configured: Settings | None = None) -> frozenset[str]:
     """The tool names ``TESTLOOKUP_MCP_DISABLED_TOOLS`` lists."""
     raw = (configured or settings).mcp_disabled_tools
     return frozenset(name.strip() for name in raw.split(",") if name.strip())
+
+
+MIN_RESOURCE_SECRET_LENGTH = 32
+
+
+def _split(url: str) -> SplitResult | None:
+    try:
+        parts = urlsplit(url)
+        parts.port  # noqa: B018 - raises ValueError for a port that is not a number in range
+    except ValueError:
+        return None
+    return parts if parts.scheme and parts.hostname else None
+
+
+def canonical_url(url: str) -> str:
+    """One spelling per address: lower-case scheme and host, no trailing slash.
+
+    The API compares the address as an exact string and spells it the same way
+    (``canonical_resource`` in ``backend/app/core/oauth_settings.py``).
+    """
+    parts = _split(url.strip())
+    if parts is None:
+        return url.strip()
+    return f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path.rstrip('/')}"
+
+
+def resource_url(configured: Settings | None = None) -> str:
+    """This server's own public address: what an OAuth token must have been issued for."""
+    return canonical_url((configured or settings).mcp_resource_url)
+
+
+def oauth_issuer(configured: Settings | None = None) -> str:
+    """The authorization server's name, spelled as the API spells it (``issuer`` in the same backend module)."""
+    return (configured or settings).mcp_oauth_issuer.strip().rstrip("/")
+
+
+def _is_this_machine(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _address_refusal(name: str, value: str) -> str | None:
+    parts = _split(value.strip())
+    if parts is None or "," in value:
+        return f"{name} must be one full public address, for example https://mcp.example.com/mcp"
+    if parts.scheme.lower() != "https" and not (parts.scheme.lower() == "http" and _is_this_machine(parts.hostname or "")):
+        return f"{name} must use https"
+    if parts.username is not None or parts.password is not None or parts.query or parts.fragment:
+        return f"{name} must not carry a user name, a query or a fragment"
+    return None
+
+
+def oauth_refusals(configured: Settings) -> list[str]:
+    """Why the server must not start with OAuth sign-in configured this way. Empty while it is off."""
+    if not configured.mcp_oauth:
+        return []
+    found = [
+        _address_refusal("TESTLOOKUP_MCP_RESOURCE_URL", configured.mcp_resource_url),
+        _address_refusal("TESTLOOKUP_MCP_OAUTH_ISSUER", configured.mcp_oauth_issuer),
+        f"TESTLOOKUP_MCP_RESOURCE_SECRET must have at least {MIN_RESOURCE_SECRET_LENGTH} characters"
+        if len(configured.mcp_resource_secret) < MIN_RESOURCE_SECRET_LENGTH else None,
+    ]
+    return [refusal for refusal in found if refusal]
 
 
 settings = Settings()

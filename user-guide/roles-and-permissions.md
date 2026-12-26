@@ -200,6 +200,11 @@ credential on the network once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set (see
 [Connecting AI assistants](assistant-connectors.md)). The full procedure is in
 [Agent identities](administration.md#agent-identities--an-ai-agent-as-an-accountable-principal-settingsai-agentstabidentities).
 
+An assistant that a **person** connects by [signing in](assistant-connectors.md#sign-in-with-oauth) is not an agent
+identity. It acts as that person, whatever their role, in the one project they chose and with the permissions they
+ticked (`project:read`, and `project:write` or `ai` where the operator offers them, never `project:admin`). Its writes
+are recorded under the person's name with the connection's id.
+
 The **Investigator** and **Fixer** are a different thing: built-in agents that work inside TestLookup under the
 policies on **Settings › AI agents › Policies**, not principals with a role.
 

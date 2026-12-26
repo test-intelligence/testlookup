@@ -3,7 +3,8 @@ Async HTTP client for the TestLookup backend.
 
 Handles authentication automatically:
 - A network caller's own credential is forwarded as it arrived (an access
-  token as ``Authorization: Bearer``, an API key as ``X-API-Key``)
+  token as ``Authorization: Bearer``, an API key as ``X-API-Key``, an OAuth
+  token as ``Authorization: Bearer`` with this server's proof beside it)
 - stdio sends ``TESTLOOKUP_API_KEY`` when one is configured; otherwise it
   logs in on the first request and again, once, on a 401
 - Falls back to unauthenticated requests if no credentials are set
@@ -12,16 +13,19 @@ Handles authentication automatically:
 from __future__ import annotations
 
 import contextvars
+import hashlib
+import hmac
 import ipaddress
 import logging
 import re
+import time
 import uuid
 from typing import Any, Optional
 from urllib.parse import quote
 
 import httpx
 
-from config import settings  # type: ignore[import]
+from config import resource_url, settings  # type: ignore[import]
 from telemetry_context import mark_backend_failure, note_backend_error, outgoing_operation_headers
 
 logger = logging.getLogger("testlookup.mcp.client")
@@ -360,7 +364,61 @@ def caller_credential_headers(credential: str) -> dict[str, str]:
     """
     if is_api_key(credential):
         return {API_KEY_HEADER: credential}
+    if is_oauth_token(credential):
+        return {"Authorization": f"Bearer {credential}", **resource_proof_headers(credential)}
     return {"Authorization": f"Bearer {credential}"}
+
+
+# ── OAuth tokens ──────────────────────────────────────────────────────────────
+#
+# A token an assistant got by signing a person in is good at this server and
+# nowhere else. The API therefore takes one only together with a proof that
+# this server sent it: an HMAC over the time, this server's address and the
+# token, keyed by a secret the two share. ``backend/app/services/oauth/proof.py``
+# checks it, and ``tests/test_mcp_oauth_resource.py`` holds the two to one format.
+
+#: How every OAuth access token starts.
+OAUTH_TOKEN_PREFIX = "tlat_"
+RESOURCE_HEADER = "X-MCP-Resource"
+RESOURCE_PROOF_HEADER = "X-MCP-Resource-Proof"
+
+
+def is_oauth_token(credential: str) -> bool:
+    """Whether a network caller's bearer value is treated as an OAuth token: only with ``TESTLOOKUP_MCP_OAUTH`` on."""
+    return bool(settings.mcp_oauth) and credential.startswith(OAUTH_TOKEN_PREFIX)
+
+
+def resource_proof_headers(token: str) -> dict[str, str]:
+    """This server's address, and the proof that it is the one sending ``token``, made for this request."""
+    resource = resource_url(settings)
+    sent_at = int(time.time())
+    message = f"v1\n{sent_at}\n{resource}\n{hashlib.sha256(token.encode('utf-8')).hexdigest()}"
+    mac = hmac.new(settings.mcp_resource_secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()
+    return {RESOURCE_HEADER: resource, RESOURCE_PROOF_HEADER: f"v1,t={sent_at},mac={mac}"}
+
+
+async def introspect_oauth_token(token: str) -> Optional[dict[str, Any]]:
+    """Ask the API what an OAuth token is worth now, or ``None``. Asked on every request, like the other two."""
+    try:
+        resp = await _get_auth_client().post(
+            "/api/v1/oauth/introspect", data={"token": token}, headers=resource_proof_headers(token)
+        )
+    except httpx.HTTPError:
+        return None
+    if resp.status_code != 200:
+        # A refused token is answered with 200 and "active": false, so this is the set-up, not the caller.
+        logger.warning(
+            "The TestLookup API did not accept this MCP server's question about an OAuth token (HTTP %s). Check that "
+            "MCP_OAUTH_ENABLED is on there, that MCP_OAUTH_RESOURCES lists %s, that both sides have the same "
+            "resource secret, and that the clocks agree.",
+            resp.status_code, resource_url(settings),
+        )
+        return None
+    try:
+        answer = resp.json()
+    except ValueError:
+        return None
+    return answer if isinstance(answer, dict) else None
 
 
 async def verify_bearer_token(token: str) -> Optional[dict[str, Any]]:

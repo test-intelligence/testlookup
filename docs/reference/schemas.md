@@ -8995,6 +8995,160 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Body_oauth_introspect
+
+```json
+{
+  "properties": {
+    "token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Token"
+    }
+  },
+  "title": "Body_oauth_introspect",
+  "type": "object"
+}
+```
+
+## Body_oauth_revoke
+
+```json
+{
+  "properties": {
+    "client_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Id"
+    },
+    "token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Token"
+    }
+  },
+  "title": "Body_oauth_revoke",
+  "type": "object"
+}
+```
+
+## Body_oauth_token
+
+```json
+{
+  "properties": {
+    "client_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Id"
+    },
+    "code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code"
+    },
+    "code_verifier": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code Verifier"
+    },
+    "grant_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Grant Type"
+    },
+    "redirect_uri": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Redirect Uri"
+    },
+    "refresh_token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Refresh Token"
+    },
+    "resource": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Resource"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scope"
+    }
+  },
+  "title": "Body_oauth_token",
+  "type": "object"
+}
+```
+
 ## Body_reassign_assigned_failure_api_v1_me_assigned_failures__test_case_id__reassign_put
 
 ```json
@@ -11277,6 +11431,126 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ClientIn
+
+```json
+{
+  "properties": {
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "redirect_uris": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Redirect Uris",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "redirect_uris"
+  ],
+  "title": "ClientIn",
+  "type": "object"
+}
+```
+
+## ClientOut
+
+```json
+{
+  "properties": {
+    "client_id": {
+      "title": "Client Id",
+      "type": "string"
+    },
+    "connections": {
+      "default": 0,
+      "title": "Connections",
+      "type": "integer"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created At"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "is_active": {
+      "title": "Is Active",
+      "type": "boolean"
+    },
+    "is_allowed": {
+      "title": "Is Allowed",
+      "type": "boolean"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "redirect_uris": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Redirect Uris",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "client_id",
+    "kind",
+    "name",
+    "redirect_uris",
+    "is_active",
+    "is_allowed"
+  ],
+  "title": "ClientOut",
+  "type": "object"
+}
+```
+
+## ClientsOut
+
+```json
+{
+  "properties": {
+    "clients": {
+      "items": {
+        "$ref": "#/components/schemas/ClientOut"
+      },
+      "title": "Clients",
+      "type": "array"
+    }
+  },
+  "required": [
+    "clients"
+  ],
+  "title": "ClientsOut",
+  "type": "object"
+}
+```
+
 ## ClusterEpicCreateRequest
 
 ```json
@@ -12538,6 +12812,137 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## ConnectionOut
+
+```json
+{
+  "properties": {
+    "approved_at": {
+      "format": "date-time",
+      "title": "Approved At",
+      "type": "string"
+    },
+    "client_address": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Address"
+    },
+    "client_host": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Host"
+    },
+    "client_name": {
+      "title": "Client Name",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "last_used_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Last Used At"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "project_name": {
+      "title": "Project Name",
+      "type": "string"
+    },
+    "resource": {
+      "title": "Resource",
+      "type": "string"
+    },
+    "resource_host": {
+      "title": "Resource Host",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+    },
+    "user_agent": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "User Agent"
+    }
+  },
+  "required": [
+    "id",
+    "client_name",
+    "project_id",
+    "project_name",
+    "scopes",
+    "resource",
+    "resource_host",
+    "approved_at",
+    "expires_at"
+  ],
+  "title": "ConnectionOut",
+  "type": "object"
+}
+```
+
+## ConnectionsOut
+
+```json
+{
+  "properties": {
+    "connections": {
+      "items": {
+        "$ref": "#/components/schemas/ConnectionOut"
+      },
+      "title": "Connections",
+      "type": "array"
+    }
+  },
+  "required": [
+    "connections"
+  ],
+  "title": "ConnectionsOut",
+  "type": "object"
+}
+```
+
 ## ConnectorConfigTestRequest
 
 ```json
@@ -12608,6 +13013,286 @@ These are the full generated JSON Schema definitions, including required fields,
     "success"
   ],
   "title": "ConnectorTestResult",
+  "type": "object"
+}
+```
+
+## ConsentDecisionIn
+
+```json
+{
+  "properties": {
+    "client_id": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Client Id",
+      "type": "string"
+    },
+    "code_challenge": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code Challenge"
+    },
+    "code_challenge_method": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code Challenge Method"
+    },
+    "decision": {
+      "enum": [
+        "approved",
+        "refused"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "mfa_code": {
+      "anyOf": [
+        {
+          "maxLength": 12,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Mfa Code"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Project Id"
+    },
+    "recovery_code": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Recovery Code"
+    },
+    "redirect_uri": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Redirect Uri",
+      "type": "string"
+    },
+    "resource": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Resource"
+    },
+    "response_type": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Response Type"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scope"
+    },
+    "scopes": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Scopes",
+      "type": "array"
+    },
+    "state": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "State"
+    }
+  },
+  "required": [
+    "client_id",
+    "redirect_uri",
+    "decision"
+  ],
+  "title": "ConsentDecisionIn",
+  "type": "object"
+}
+```
+
+## ConsentDecisionOut
+
+```json
+{
+  "properties": {
+    "redirect_to": {
+      "title": "Redirect To",
+      "type": "string"
+    }
+  },
+  "required": [
+    "redirect_to"
+  ],
+  "title": "ConsentDecisionOut",
+  "type": "object"
+}
+```
+
+## ConsentDetails
+
+```json
+{
+  "properties": {
+    "access_ends_after_days": {
+      "title": "Access Ends After Days",
+      "type": "integer"
+    },
+    "account": {
+      "title": "Account",
+      "type": "string"
+    },
+    "account_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Account Name"
+    },
+    "client_host": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Client Host"
+    },
+    "client_name": {
+      "title": "Client Name",
+      "type": "string"
+    },
+    "mfa_required": {
+      "title": "Mfa Required",
+      "type": "boolean"
+    },
+    "projects": {
+      "items": {
+        "$ref": "#/components/schemas/ConsentProject"
+      },
+      "title": "Projects",
+      "type": "array"
+    },
+    "redirect_host": {
+      "title": "Redirect Host",
+      "type": "string"
+    },
+    "redirect_is_loopback": {
+      "title": "Redirect Is Loopback",
+      "type": "boolean"
+    },
+    "resource": {
+      "title": "Resource",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Scopes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "client_name",
+    "redirect_host",
+    "redirect_is_loopback",
+    "resource",
+    "account",
+    "projects",
+    "scopes",
+    "access_ends_after_days",
+    "mfa_required"
+  ],
+  "title": "ConsentDetails",
+  "type": "object"
+}
+```
+
+## ConsentProject
+
+```json
+{
+  "properties": {
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name"
+  ],
+  "title": "ConsentProject",
   "type": "object"
 }
 ```
@@ -22906,7 +23591,14 @@ These are the full generated JSON Schema definitions, including required fields,
     "AGENT_UPDATED",
     "AGENT_REVOKED",
     "AGENT_KEY_CREATED",
-    "AGENT_SPONSOR_DEACTIVATED"
+    "AGENT_SPONSOR_DEACTIVATED",
+    "OAUTH_CONNECTION_APPROVED",
+    "OAUTH_CONNECTION_REFUSED",
+    "OAUTH_CONNECTION_ENDED",
+    "OAUTH_REPLAY_DETECTED",
+    "OAUTH_CLIENT_REGISTERED",
+    "OAUTH_CLIENT_DISABLED",
+    "OAUTH_CLIENT_ENABLED"
   ],
   "title": "IdentityEventType",
   "type": "string"
@@ -32206,6 +32898,45 @@ These are the full generated JSON Schema definitions, including required fields,
     "queued"
   ],
   "title": "NotifyTestOwnerResponse",
+  "type": "object"
+}
+```
+
+## OAuthTokenOut
+
+```json
+{
+  "properties": {
+    "access_token": {
+      "title": "Access Token",
+      "type": "string"
+    },
+    "expires_in": {
+      "title": "Expires In",
+      "type": "integer"
+    },
+    "refresh_token": {
+      "title": "Refresh Token",
+      "type": "string"
+    },
+    "scope": {
+      "title": "Scope",
+      "type": "string"
+    },
+    "token_type": {
+      "const": "Bearer",
+      "default": "Bearer",
+      "title": "Token Type",
+      "type": "string"
+    }
+  },
+  "required": [
+    "access_token",
+    "expires_in",
+    "refresh_token",
+    "scope"
+  ],
+  "title": "OAuthTokenOut",
   "type": "object"
 }
 ```
@@ -42327,6 +43058,139 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "ReviewGateWrite",
+  "type": "object"
+}
+```
+
+## ReviewIn
+
+```json
+{
+  "description": "The query of ``/oauth/authorize``, passed on by the page as it arrived.",
+  "properties": {
+    "client_id": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Client Id",
+      "type": "string"
+    },
+    "code_challenge": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code Challenge"
+    },
+    "code_challenge_method": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Code Challenge Method"
+    },
+    "redirect_uri": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Redirect Uri",
+      "type": "string"
+    },
+    "resource": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Resource"
+    },
+    "response_type": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Response Type"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scope"
+    },
+    "state": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "State"
+    }
+  },
+  "required": [
+    "client_id",
+    "redirect_uri"
+  ],
+  "title": "ReviewIn",
+  "type": "object"
+}
+```
+
+## ReviewOut
+
+```json
+{
+  "description": "What to show, or where to send the browser when the request itself is wrong. Exactly one is set.",
+  "properties": {
+    "consent": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/ConsentDetails"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "redirect_to": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Redirect To"
+    }
+  },
+  "title": "ReviewOut",
   "type": "object"
 }
 ```

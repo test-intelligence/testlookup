@@ -576,6 +576,13 @@ services:
       # Off by default. true lets a network caller present a TestLookup API key as
       # its bearer credential (connectors that hold one long-lived credential).
       - TESTLOOKUP_MCP_API_KEY_AUTH=${TESTLOOKUP_MCP_API_KEY_AUTH:-false}
+      # OAuth sign-in for assistants, off by default. Set MCP_OAUTH_* and
+      # PUBLIC_BASE_URL once, in .env: the API reads the same values, and the two
+      # must agree. See user-guide/assistant-connectors.md.
+      - TESTLOOKUP_MCP_OAUTH=${MCP_OAUTH_ENABLED:-false}
+      - TESTLOOKUP_MCP_OAUTH_ISSUER=${PUBLIC_BASE_URL:-}
+      - TESTLOOKUP_MCP_RESOURCE_URL=${TESTLOOKUP_MCP_RESOURCE_URL:-${MCP_OAUTH_RESOURCES:-}}
+      - TESTLOOKUP_MCP_RESOURCE_SECRET=${MCP_OAUTH_RESOURCE_SECRET:-}
       # true refuses every write before it is sent, whatever the caller may do.
       - TESTLOOKUP_MCP_READ_ONLY=${TESTLOOKUP_MCP_READ_ONLY:-false}
       # The Host names the server answers to. Add the public name when a reverse

@@ -557,9 +557,11 @@ def test_the_gitleaks_rules_add_the_tokens_the_defaults_missed() -> None:
     config = tomllib.loads((ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))
     assert config["extend"]["useDefault"] is True
     rules = {rule["id"]: re.compile(rule["regex"]) for rule in config["rules"]}
-    assert set(rules) == {"testlookup-ingest-key", "k3s-node-token", "cloudflare-tunnel-token"}
+    assert set(rules) == {"testlookup-ingest-key", "testlookup-oauth-token", "k3s-node-token", "cloudflare-tunnel-token"}
     # Built here so no token-shaped literal sits in the tree.
     assert rules["testlookup-ingest-key"].search("qai_" + "Z" * 32)
+    for prefix in ("tlat_", "tlrt_", "tlac_"):
+        assert rules["testlookup-oauth-token"].search(prefix + "Z" * 43), prefix
     assert rules["k3s-node-token"].search("K10" + "0f" * 21 + "::server:" + "Abc123")
     assert rules["cloudflare-tunnel-token"].search("eyJhIjoi" + "Q" * 48)
     for allow in config["allowlists"]:
@@ -1009,17 +1011,34 @@ def test_the_ci_locks_hold_what_their_jobs_install() -> None:
     _lock_pins(ROOT / "backend" / "requirements-ragas-lock.txt")
 
 
-def test_the_backend_cli_extras_agree_with_the_backend_lock() -> None:
-    """backend-test installs requirements-lock.txt and requirements-cli-test.txt
-    in ONE pip call; a package both pin must be pinned to the same version, or
-    the job fails to resolve. `make lock-python` keeps them in step."""
+def test_the_backend_test_extras_agree_with_the_backend_lock() -> None:
+    """backend-test installs requirements-lock.txt, requirements-cli-test.txt
+    and requirements-mcp-test.txt in ONE pip call; a package that two of them
+    pin must be pinned to the same version, or the job fails to resolve.
+    `make lock-python` keeps them in step."""
     backend = _lock_pins(ROOT / "backend" / "requirements-lock.txt")
-    extras = _lock_pins(ROOT / "backend" / "requirements-cli-test.txt")
-    drift = {name: (backend[name], version) for name, version in extras.items()
-             if name in backend and backend[name] != version}
-    assert not drift, f"re-run `make lock-python`: {drift}"
-    missing = _declared(ROOT / "cli" / "pyproject.toml") - set(backend) - set(extras)
-    assert not missing, missing
+    pinned = dict(backend)
+    for lock, wanted in (
+        ("requirements-cli-test.txt", _declared(ROOT / "cli" / "pyproject.toml")),
+        ("requirements-mcp-test.txt", _required(ROOT / "mcp" / "requirements.txt")),
+    ):
+        extras = _lock_pins(ROOT / "backend" / lock)
+        drift = {name: (pinned[name], version) for name, version in extras.items()
+                 if name in pinned and pinned[name] != version}
+        assert not drift, f"re-run `make lock-python`: {lock} {drift}"
+        missing = wanted - set(backend) - set(extras)
+        assert not missing, (lock, missing)
+        pinned |= extras
+    installs = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "-r requirements-lock.txt -r requirements-cli-test.txt -r requirements-mcp-test.txt\n" in installs
+
+
+def test_the_mcp_server_in_the_backend_tests_is_the_one_that_ships() -> None:
+    """The sign-in test in the backend suite starts the real MCP server. It
+    must run on the MCP SDK version the MCP image installs."""
+    tested = _lock_pins(ROOT / "backend" / "requirements-mcp-test.txt")
+    shipped = _lock_pins(ROOT / "mcp" / "requirements-lock.txt")
+    assert tested["mcp"] == shipped["mcp"], "re-run `make lock-python`"
 
 
 def test_the_security_policy_links_the_private_reporting_form() -> None:
