@@ -23,6 +23,8 @@ TEST_HISTORY_DOWNLOADED = "test_history_downloaded"
 PLAN_RESULTS_DOWNLOADED = "plan_results_downloaded"
 TRACEABILITY_DOWNLOADED = "traceability_downloaded"
 TEST_CASES_DOWNLOADED = "test_cases_downloaded"
+#: TM-3 V3: one baseline's case list.
+TEST_BASELINE_DOWNLOADED = "test_baseline_downloaded"
 
 #: How the caller proved who they are.
 VIA_SESSION = "session"

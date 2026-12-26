@@ -5157,6 +5157,181 @@ class TestPlanVersionDetailResponse(TestPlanVersionResponse):
     items: List[TestPlanVersionItem]
 
 
+# ── TM-3 V3: baselines ───────────────────────────────────────────────────────
+
+
+class TestBaselineSource(BaseModel):
+    """What a baseline is taken from: the case list's filters, one suite, or a plan."""
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["filter", "suite", "plan"]
+    plan_id: Optional[uuid.UUID] = None                 # kind=plan
+    suite_name: Optional[str] = Field(None, max_length=500)   # kind=suite
+    # kind=filter and kind=suite: the case list's own filters. No status = every case in use
+    # (deprecated and archived cases are left out, as on the list).
+    status: Optional[List[str]] = None
+    test_type: Optional[List[str]] = None
+    priority: Optional[List[str]] = None
+    automation: Optional[str] = None
+    requirement: Optional[str] = Field(None, max_length=200)
+    search: Optional[str] = Field(None, max_length=200)
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        self.suite_name = (self.suite_name or "").strip() or None
+        self.search = (self.search or "").strip() or None
+        filters = (self.status, self.test_type, self.priority, self.automation, self.requirement, self.search)
+        if self.kind == "plan":
+            if self.plan_id is None:
+                raise ValueError("Choose the test plan to freeze.")
+            if self.suite_name or any(filters):
+                raise ValueError("A plan is frozen whole: send no suite and no filters with it.")
+        elif self.plan_id is not None:
+            raise ValueError("plan_id goes with kind plan only.")
+        if self.kind == "suite" and self.suite_name is None:
+            raise ValueError("Choose the suite to freeze.")
+        if self.kind == "filter" and self.suite_name is not None:
+            raise ValueError("suite_name goes with kind suite only.")
+        return self
+
+
+class TestBaselinePreviewRequest(BaseModel):
+    project_id: uuid.UUID
+    source: TestBaselineSource
+
+
+class TestBaselinePreviewResponse(BaseModel):
+    """What a baseline taken now would hold (nothing is saved)."""
+    count: int
+    by_status: Dict[str, int]
+    source_label: str
+
+
+class TestBaselineCreate(TestBaselinePreviewRequest):
+    name: str = Field(..., max_length=200)
+    description: Optional[str] = Field(None, max_length=2000)
+    release_id: Optional[uuid.UUID] = None
+    supersedes_id: Optional[uuid.UUID] = None           # the older baseline this one replaces
+
+    @field_validator("name")
+    @classmethod
+    def _named(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Give the baseline a name.")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def _described(cls, value: Optional[str]) -> Optional[str]:
+        return (value or "").strip() or None
+
+
+class TestBaselineDelete(BaseModel):
+    reason: str = Field(..., max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reasoned(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Say why the baseline is deleted (at least 3 characters).")
+        return value
+
+
+class TestBaselineResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    description: Optional[str] = None
+    release_id: Optional[uuid.UUID] = None              # None: no release, or it was deleted since
+    release_name: Optional[str] = None                  # as it was when the baseline was made
+    source_kind: str
+    source_label: Optional[str] = None
+    source_filter: Optional[dict] = None
+    source_plan_id: Optional[uuid.UUID] = None
+    source_plan_version: Optional[int] = None
+    item_count: int
+    content_digest: str                                 # SHA-256 over the sorted "case id:version" lines
+    supersedes_id: Optional[uuid.UUID] = None
+    supersedes_name: Optional[str] = None
+    superseded_by_id: Optional[uuid.UUID] = None        # None: this baseline is the newest of its line
+    superseded_by_name: Optional[str] = None
+    created_by_id: Optional[uuid.UUID] = None
+    created_by_name: Optional[str] = None
+    created_at: datetime
+
+
+class TestBaselineListResponse(BaseModel):
+    items: List[TestBaselineResponse]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class TestBaselineStateCounts(BaseModel):
+    """What became of the frozen cases since."""
+    unchanged: int
+    changed: int                                        # the live case has another version now
+    retired: int                                        # deprecated or archived since
+    missing: int                                        # the case is no longer in the project
+
+
+class TestBaselineDetailResponse(TestBaselineResponse):
+    states: TestBaselineStateCounts
+    digest_matches: bool                                # the stored cases still give content_digest
+
+
+class TestBaselineItemResponse(BaseModel):
+    test_case_id: uuid.UUID
+    case_version: int                                   # the frozen version, and how it read:
+    case_title: str
+    case_status: Optional[str] = None
+    suite_name: Optional[str] = None
+    current_version: Optional[int] = None               # the live case today
+    current_status: Optional[str] = None
+    state: str                                          # unchanged | changed | retired | missing
+    recorded: bool                                      # False: the text of this version was never saved
+
+
+class TestBaselineItemListResponse(BaseModel):
+    items: List[TestBaselineItemResponse]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class TestBaselineCompareCounts(BaseModel):
+    added: int
+    removed: int
+    changed: int
+    unchanged: int
+
+
+class TestBaselineCompareItem(BaseModel):
+    test_case_id: uuid.UUID
+    case_title: str
+    suite_name: Optional[str] = None
+    from_version: Optional[int] = None                  # None: added
+    to_version: Optional[int] = None                    # None: removed
+    change: str                                         # added | removed | changed | unchanged
+
+
+class TestBaselineCompareResponse(BaseModel):
+    from_id: uuid.UUID
+    from_name: str
+    to_id: uuid.UUID
+    to_name: str
+    counts: TestBaselineCompareCounts
+    items: List[TestBaselineCompareItem]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
 class TestCaseBulkItemResult(BaseModel):
     id: uuid.UUID
     outcome: str                            # BULK_OUTCOMES

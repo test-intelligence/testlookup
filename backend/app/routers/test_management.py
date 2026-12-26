@@ -6,6 +6,7 @@ from app.routers import (
     test_case_export_jobs,
     test_management_ai,
     test_management_audit,
+    test_management_baselines,
     test_management_cases,
     test_management_data_exports,
     test_management_editing,
@@ -25,6 +26,7 @@ router.include_router(test_management_library.router)
 router.include_router(test_management_ai.router)
 router.include_router(test_management_plans.router)
 router.include_router(test_management_strategies.router)
+router.include_router(test_management_baselines.router)
 router.include_router(test_management_audit.router)
 router.include_router(test_management_exports.router)
 router.include_router(test_management_data_exports.router)

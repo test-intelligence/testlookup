@@ -14,7 +14,17 @@ import type {
   ManagedTestCase,
   ManagedTestCaseListResponse,
   PaginatedResponse,
+  TestBaseline,
+  TestBaselineChange,
+  TestBaselineComparison,
+  TestBaselineCreate,
+  TestBaselineDetail,
+  TestBaselineItem,
+  TestBaselineItemState,
+  TestBaselinePreview,
+  TestBaselineSource,
   TestCaseComment,
+  TestCaseVersionDiff,
   AllowedTestCaseTransition,
   TestCaseEvidenceGapKind,
   TestCaseEvidenceGapResponse,
@@ -417,6 +427,40 @@ export const testManagementService = {
       `/api/v1/test-management/strategies/${strategyId}/export/pdf`,
       `test-strategy-${strategyId}.pdf`,
     ),
+
+  // Baselines (TM-3 V3). Every refusal is shown where it happened, in the server's sentence: no toast.
+  listBaselines: (projectId: string, params?: { page?: number; size?: number }): Promise<PaginatedResponse<TestBaseline>> =>
+    getData('/api/v1/test-management/baselines', { params: { project_id: projectId, ...params }, suppressToast: true }),
+
+  previewBaseline: (projectId: string, source: TestBaselineSource): Promise<TestBaselinePreview> =>
+    postData('/api/v1/test-management/baselines/preview', { project_id: projectId, source }, { suppressToast: true }),
+
+  createBaseline: (data: TestBaselineCreate): Promise<TestBaselineDetail> =>
+    postData('/api/v1/test-management/baselines', data, { suppressToast: true }),
+
+  getBaseline: (id: string): Promise<TestBaselineDetail> =>
+    getData(`/api/v1/test-management/baselines/${id}`, { suppressToast: true }),
+
+  listBaselineItems: (
+    id: string, params?: { page?: number; size?: number; search?: string; state?: TestBaselineItemState },
+  ): Promise<PaginatedResponse<TestBaselineItem>> =>
+    getData(`/api/v1/test-management/baselines/${id}/items`, { params, suppressToast: true }),
+
+  compareBaselines: (
+    from: string, to: string, params?: { page?: number; size?: number; change?: TestBaselineChange },
+  ): Promise<TestBaselineComparison> =>
+    getData('/api/v1/test-management/baselines/compare', { params: { from, to, ...params }, suppressToast: true }),
+
+  /** The reason is kept in the audit trail. QA lead. */
+  deleteBaseline: (id: string, reason: string): Promise<void> =>
+    deleteData<void, { reason: string }>(`/api/v1/test-management/baselines/${id}`, { suppressToast: true }, { reason }),
+
+  exportBaselineUrl: (id: string, format: DataExportFormat): string =>
+    `/api/v1/test-management/baselines/${id}/export?format=${format}`,
+
+  /** TM-3 V6: what changed in a case from one saved version to another. */
+  getCaseVersionDiff: (caseId: string, from: number, to: number): Promise<TestCaseVersionDiff> =>
+    getData(`/api/v1/test-management/cases/${caseId}/diff`, { params: { from, to }, suppressToast: true }),
 
   // Test Suites
   listSuites: (projectId: string | null, options?: { suppressToast?: boolean }): Promise<Array<{

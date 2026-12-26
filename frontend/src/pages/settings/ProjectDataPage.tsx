@@ -96,7 +96,7 @@ const MODE_SPECS: ModeSpec[] = [
       'suite_memberships, suite_membership_events',
       'releases, release_gate_policies, perf_baselines',
       'flaky_quarantine_requests',
-      'managed_test_cases, test_plans, test_strategies',
+      'managed_test_cases, test_plans, test_strategies, test_baselines',
       'knowledge_sources (cascades to chunks + batches)',
     ],
     keeps: [

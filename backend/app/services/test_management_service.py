@@ -386,11 +386,8 @@ async def parse_case_list_filters(
     return filters, single
 
 
-async def list_managed_test_cases(
-    db: AsyncSession,
+def managed_case_list_query(
     project_id: Optional[uuid.UUID],
-    page: int,
-    size: int,
     status: Optional[TestCaseLifecycleState | str] = None,
     include_archived: bool = False,
     test_type: Optional[str] = None,
@@ -403,14 +400,10 @@ async def list_managed_test_cases(
     filters: Optional[CaseListFilters] = None,
     search_requirements: bool = False,
 ):
-    """One page of authored cases.
+    """The authored cases the case list shows for these filters, unordered. Pure.
 
-    ``filters`` None builds today's statement exactly. With ``filters`` (W13
-    TCL-01, the list and export routes), the single ``status`` / ``test_type``
-    / ``priority`` fold into it (its own lists win), ``apply_case_list_filters``
-    replaces those three predicates, and a status list (like one ``status``
-    today) drops the default retired exclusion. ``search_requirements`` adds
-    the requirement term to the search (``managed_case_search_clause``).
+    ``list_managed_test_cases`` pages it and a baseline (TM-3 V3) freezes it,
+    so "freeze what the list shows" cannot drift from the list.
     """
     query = select(ManagedTestCase)
     if project_id:
@@ -471,6 +464,39 @@ async def list_managed_test_cases(
         )
     if search:
         query = query.where(managed_case_search_clause(search, requirements=search_requirements))
+    return query
+
+
+async def list_managed_test_cases(
+    db: AsyncSession,
+    project_id: Optional[uuid.UUID],
+    page: int,
+    size: int,
+    status: Optional[TestCaseLifecycleState | str] = None,
+    include_archived: bool = False,
+    test_type: Optional[str] = None,
+    priority: Optional[str] = None,
+    feature_area: Optional[str] = None,
+    ai_generated: Optional[bool] = None,
+    search: Optional[str] = None,
+    suite_name: Optional[str] = None,
+    *,
+    filters: Optional[CaseListFilters] = None,
+    search_requirements: bool = False,
+):
+    """One page of authored cases.
+
+    ``filters`` None builds today's statement exactly. With ``filters`` (W13
+    TCL-01, the list and export routes), the single ``status`` / ``test_type``
+    / ``priority`` fold into it (its own lists win), ``apply_case_list_filters``
+    replaces those three predicates, and a status list (like one ``status``
+    today) drops the default retired exclusion. ``search_requirements`` adds
+    the requirement term to the search (``managed_case_search_clause``).
+    """
+    query = managed_case_list_query(
+        project_id, status, include_archived, test_type, priority, feature_area, ai_generated, search, suite_name,
+        filters=filters, search_requirements=search_requirements,
+    )
     return await paginate_scalars(db, query.order_by(ManagedTestCase.created_at.desc()), page, size)
 
 

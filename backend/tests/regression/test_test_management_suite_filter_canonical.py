@@ -50,7 +50,8 @@ from app.services import test_management_service as tms  # noqa: E402
 
 pytestmark = pytest.mark.regression
 
-_MANAGED = inspect.getsource(tms.list_managed_test_cases)
+#: The list's filters live in the query it pages; a baseline (TM-3 V3) freezes the same query.
+_MANAGED = inspect.getsource(tms.managed_case_list_query)
 _AUTOMATION = inspect.getsource(tms.list_automation_test_cases)
 
 
@@ -58,6 +59,11 @@ _SOURCES = {
     "list_managed_test_cases": _MANAGED,
     "list_automation_test_cases": _AUTOMATION,
 }
+
+
+def test_the_case_list_pages_that_query():
+    """The guard below reads the builder, so the list must be built from it."""
+    assert "managed_case_list_query(" in inspect.getsource(tms.list_managed_test_cases)
 
 
 @pytest.mark.parametrize("name", sorted(_SOURCES))

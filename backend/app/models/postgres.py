@@ -3862,6 +3862,86 @@ class TestStrategyVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class TestBaseline(Base):
+    """A named, frozen set of case versions (TM-3 V3, migration 0286).
+
+    Written once by ``test_baseline_service.create_baseline`` and never
+    updated: a newer baseline that replaces it names it in ``supersedes_id``,
+    so "superseded" is read from the newer row and this one stays as it was.
+    Deleting one needs QA_LEAD and a reason, kept in the audit trail.
+    """
+    __tablename__ = "test_baselines"
+    __table_args__ = (
+        Index("ix_test_baselines_project_created", "project_id", "created_at"),
+        Index("uq_test_baselines_project_name", "project_id", text("lower(name)"), unique=True),
+        UniqueConstraint("supersedes_id", name="uq_test_baselines_supersedes"),
+        CheckConstraint("source_kind IN ('filter', 'suite', 'plan')", name="ck_test_baselines_source_kind"),
+        CheckConstraint("item_count > 0", name="ck_test_baselines_item_count"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    # The release it is for. The name stays when the release is deleted.
+    release_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("releases.id", ondelete="SET NULL"), nullable=True
+    )
+    release_name: Mapped[Optional[str]] = mapped_column(String(255))
+
+    # What it was taken from
+    #: test_baseline_vocab.SOURCE_KINDS (filter | suite | plan)
+    source_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: the filters in words, the suite's name or the plan's name
+    source_label: Mapped[Optional[str]] = mapped_column(String(500))
+    #: the case list's filters as sent (None for a plan)
+    source_filter: Mapped[Optional[dict]] = mapped_column(JSONB(none_as_null=True))
+    source_plan_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plans.id", ondelete="SET NULL"), nullable=True
+    )
+    source_plan_version: Mapped[Optional[int]] = mapped_column(Integer)
+
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: SHA-256 over the sorted ``case id:version`` lines (test_baseline_service.content_digest)
+    content_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    #: the older baseline this one replaces; one baseline is replaced once
+    supersedes_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_baselines.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TestBaselineItem(Base):
+    """One case in a baseline, at the version that was frozen (TM-3 V3, migration 0286).
+
+    ``test_case_id`` has no foreign key on purpose: a frozen set does not lose
+    a member when a case row goes. The title, status and suite are those of
+    the frozen version; its whole text is the ``test_case_versions`` row.
+    """
+    __tablename__ = "test_baseline_items"
+    __table_args__ = (
+        UniqueConstraint("baseline_id", "test_case_id", name="uq_test_baseline_items_baseline_case"),
+        CheckConstraint("case_version >= 1", name="ck_test_baseline_items_version"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    baseline_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_baselines.id", ondelete="CASCADE"), nullable=False
+    )
+    test_case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    case_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    case_title: Mapped[str] = mapped_column(String(500), nullable=False)
+    case_status: Mapped[Optional[str]] = mapped_column(String(30))
+    suite_name: Mapped[Optional[str]] = mapped_column(String(500))
+
+
 # ── Knowledge Source Registry (RAG-1) ─────────────────────────────────────────
 
 

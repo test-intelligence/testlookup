@@ -1,4 +1,4 @@
-import { Fragment, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Fragment, Suspense, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import useSWR from 'swr'
 import { useDataFreshness } from '@/hooks/useDataFreshness'
 import { useNow } from '@/hooks/useNow'
@@ -44,6 +44,7 @@ import { serverReason } from '@/services/apiErrors'
 import { ALL_PROJECTS_ID, useProjectStore } from '@/store/projectStore'
 import { useAuthStore } from '@/store/authStore'
 import { appMutate } from '@/utils/swrCacheMutate'
+import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import {
   useTestCases, useTestPlans, useAuditLog,
@@ -139,10 +140,13 @@ import CaseRequirementsSection from '@/pages/test-management/CaseRequirementsSec
 import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
 
+// TM-3 V3: read only when the section is opened.
+const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/BaselinesTab'))
+
 // ─── Constants / helpers ─────────────────────────────────────────────────────
 //
 // UX redesign P4 item 7: eight tabs became Cases · Suites · Plans · Approvals
-// · More ▾ (Strategy, Duplicates, Audit log, Knowledge). Strategy, Duplicates,
+// · More ▾ (Strategy, Baselines, Duplicates, Audit log, Knowledge). Strategy, Duplicates,
 // Audit log, Approvals (was Reviews) and the AI Generate modal are in
 // `./test-management/`; the shared pills, colours and date formats too.
 
@@ -4003,6 +4007,9 @@ function AddTestSuiteModal({
   )
 }
 
+const NOTHING_HIDDEN: readonly TmTab[] = []
+const BASELINES_HIDDEN: readonly TmTab[] = ['baselines']
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function TestManagementPage() {
@@ -4018,12 +4025,17 @@ export default function TestManagementPage() {
   const lifecycleV2 = useFeatureEnabled('test_case_lifecycle_v2')
   // W13 TCL-06: read ONCE here, beside the lifecycle flag, and passed down.
   const requirementTraceability = useFeatureEnabled('test_case_requirement_traceability')
+  // TM-3 V3: the More menu offers Baselines only while the project has them on.
+  const baselines = useFeatureEnabled('test_baselines')
   const followInPage = useAiTasks(projectId)
   // With another tab open, the case that the URL still names leaves with its project as well.
   const closeCaseParam = useDetailParam('case', { history: 'replace', accept: isDetailToken }).close
+  // A baseline belongs to its project too, and its section has no other place to notice.
+  const closeBaselineParam = useDetailParam('baseline', { history: 'replace' }).close
   useProjectSwitch(useCallback(() => {
     if (activeTab !== 'cases') closeCaseParam()
-  }, [activeTab, closeCaseParam]))
+    closeBaselineParam()
+  }, [activeTab, closeBaselineParam, closeCaseParam]))
 
   if (!project && !isAllProjects) {
     return (
@@ -4047,7 +4059,7 @@ export default function TestManagementPage() {
         title="Test Case Management"
         subtitle={`Manage test cases, suites, plans and approvals${project ? ` for ${project.name}` : ' — All Projects'}`}
         helpTopic={HELP_TOPIC}
-        tabs={<TestCasesTabBar value={activeTab} onChange={setTab} />}
+        tabs={<TestCasesTabBar value={activeTab} onChange={setTab} hidden={baselines ? NOTHING_HIDDEN : BASELINES_HIDDEN} />}
       />
 
       <div data-tab-panel={activeTab}>
@@ -4058,6 +4070,11 @@ export default function TestManagementPage() {
         {activeTab === 'plans'      && <TestPlansTab projectId={tabProjectId} />}
         {activeTab === 'approvals'  && <ApprovalsTab key={projectKey} projectId={tabProjectId} lifecycleV2={lifecycleV2} />}
         {activeTab === 'strategy'   && <StrategyTab key={projectKey} projectId={tabProjectId} followAiTask={followInPage} />}
+        {activeTab === 'baselines'  && (
+          <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
+            <BaselinesTab key={projectKey} projectId={tabProjectId} />
+          </Suspense>
+        )}
         {activeTab === 'duplicates' && <DuplicatesTab projectId={tabProjectId} />}
         {activeTab === 'audit'      && <AuditTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'knowledge'  && <KnowledgeGenerationTab />}

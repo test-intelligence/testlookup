@@ -479,6 +479,11 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # TM-3 V2: staged by services/test_strategy_history_service.py record_strategy_version, one row per saved
     # version (context: version, change). A strategy's audit rows are not mirrored, so this is its only feed row.
     _spec("test_strategy.versioned", "test_management", "test", "Test strategy {entity_label} saved as v{version} ({change})"),
+    # TM-3 V3: staged by services/test_baseline_service.py on the request session (context: count, source;
+    # superseded_by; reason). A baseline's audit rows are not mirrored, so these are its feed rows.
+    _spec("baseline.created", "test_management", "test", "Baseline {entity_label} froze {count} test cases"),
+    _spec("baseline.superseded", "test_management", "test", "Baseline {entity_label} was superseded by {superseded_by}"),
+    _spec("baseline.deleted", "test_management", "test", "Baseline {entity_label} was deleted: {reason}"),
     _spec("suite.sync_deleted", "test_management", "suite", "{count} tests were removed from suite {entity_label}"),
     # W28 TCM-03 / TCM-04: staged by services/test_case_editing_service.py on
     # the request session (outcome: a rolled-back request leaves no row).

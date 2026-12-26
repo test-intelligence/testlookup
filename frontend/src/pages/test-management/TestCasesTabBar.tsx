@@ -9,12 +9,18 @@ type BarValue = (typeof TM_PRIMARY_TABS)[number]['id'] | 'more'
 
 /**
  * Cases · Suites · Plans · Approvals · More ▾ (UX redesign P4 item 7). The
- * fifth tab is a menu: it opens a list of the four long-tail sections and
+ * fifth tab is a menu: it opens a list of the long-tail sections and
  * picking one selects it; while one of them is open, the tab is selected and
  * names it. Built from the kit's `Tabs` and `HeaderPopover` (the page
- * header's menu), not a new primitive.
+ * header's menu), not a new primitive. A hidden section that is open all the
+ * same (a link) is still named by the tab.
  */
-export default function TestCasesTabBar({ value, onChange }: { value: TmTab; onChange: (next: TmTab) => void }) {
+export default function TestCasesTabBar({ value, onChange, hidden = [] }: {
+  value: TmTab
+  onChange: (next: TmTab) => void
+  /** Sections the menu does not offer (a feature switched off for the project). */
+  hidden?: readonly TmTab[]
+}) {
   const barRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLElement | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -53,7 +59,7 @@ export default function TestCasesTabBar({ value, onChange }: { value: TmTab; onC
       />
       <HeaderPopover anchorRef={anchorRef} open={menuOpen} onClose={() => setMenuOpen(false)} width={200} ariaLabel="More sections">
         <div className="p-1">
-          {TM_MORE_TABS.map((t) => (
+          {TM_MORE_TABS.filter((t) => !hidden.includes(t.id)).map((t) => (
             <button
               key={t.id}
               type="button"
