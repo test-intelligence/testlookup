@@ -201,13 +201,19 @@ async def test_plan_run_checks_the_frozen_pr_version_even_after_repinning(
 
     assert first.case_version == 1 < second.case_version == case.version
     refused = await record(first)
-    assert refused.status_code == 409 and "Review this pull request case" in refused.text
+    assert (
+        refused.status_code == 409 and "Review this pull request case" in refused.text
+    )
     accepted = await record(second)
     assert accepted.status_code == 201, accepted.text[:250]
     async with w.sessions() as db:
         assert (await db.get(RunItem, first.id)).result_count == 0
         (result,) = (
-            await db.scalars(select(RunResult).where(RunResult.run_item_id.in_([first.id, second.id])))
+            await db.scalars(
+                select(RunResult).where(
+                    RunResult.run_item_id.in_([first.id, second.id])
+                )
+            )
         ).all()
         assert result.run_item_id == second.id and result.case_version == case.version
 
