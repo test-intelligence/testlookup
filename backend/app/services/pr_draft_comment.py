@@ -1,0 +1,226 @@
+"""Update one counts-only GitHub comment per project. No DB transaction spans HTTP."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.models.postgres import (
+    ChangeRequest as Request,
+    ChangeRequestSettings as Policy,
+    ChangeSnapshot as Snapshot,
+    GenerationBatch as Batch,
+    ManagedTestCase as Case,
+    GitHubIntegration,
+    DraftCommentDelivery as Delivery,
+)
+from app.services import github_change_source, github_webhook_auth, pr_draft_author
+from app.services import github_pr_comment_service as comments
+from app.services import pr_draft_comment_queue as queue
+
+Sessions = async_sessionmaker[AsyncSession]
+ERROR = "Could not update the GitHub draft comment. Check access and the public URL."
+
+
+def marker(project: UUID) -> str:
+    return f"<!-- testlookup-pr-drafts:{project} -->"
+
+
+@dataclass(frozen=True)
+class Summary:
+    pending: int
+    accepted: int
+    rejected: int
+    batch: UUID | None
+    failed: bool
+
+
+def render(work: queue.Claim, counts: Summary, public_url: str) -> str:
+    """Every value comes from settings, a server UUID, or an aggregate count."""
+    base = public_url.strip().rstrip("/")
+    parts = urlsplit(base)
+    if (
+        parts.scheme not in {"https", "http"}
+        or not parts.hostname
+        or parts.username is not None
+        or parts.query
+        or parts.fragment
+        or not re.fullmatch(r"https?://[a-zA-Z0-9.:\[\]-]+(?:/[\w./-]*)?", base)
+    ):
+        raise ValueError("A public dashboard URL is required for GitHub comments.")
+    url = f"{base}/test-management?tab=pull-requests&project={work.project}"
+    if counts.batch:
+        url += f"&prBatch={counts.batch}"
+    else:
+        url += f"&prNumber={work.number}"
+    if counts.failed:
+        status = "Draft generation failed."
+    elif counts.pending == 1:
+        status = "1 draft test is ready for review."
+    elif counts.pending:
+        status = f"{counts.pending} draft tests are ready for review."
+    elif counts.accepted or counts.rejected:
+        status = "Draft review complete."
+    else:
+        status = "No new draft tests needed."
+    return (
+        f"{marker(work.project)}\n**{status}**\n\n"
+        f"Awaiting review {counts.pending} · Accepted {counts.accepted} · Rejected {counts.rejected}\n\n"
+        f"[Open in TestLookup]({url})"
+    )
+
+
+async def _summary(db: AsyncSession, work: queue.Claim, state: str) -> Summary:
+    """Include retained earlier drafts, and open the newest attempt that needs a decision."""
+    pending = (Case.pr_draft_decision == "pending") & (Case.status == "draft")
+    rows = (
+        await db.execute(
+            select(
+                Batch.id,
+                func.count(Case.id).filter(pending),
+                func.count(Case.id).filter(Case.pr_draft_decision == "accepted"),
+                func.count(Case.id).filter(Case.pr_draft_decision == "rejected"),
+            )
+            .join(Snapshot, Batch.change_snapshot_id == Snapshot.id)
+            .outerjoin(
+                Case,
+                (Case.generation_batch_id == Batch.id)
+                & (Case.project_id == work.project),
+            )
+            .where(
+                Snapshot.change_request_id == work.request,
+                Batch.project_id == work.project,
+                Batch.generation_mode == pr_draft_author.MODE,
+                Batch.status == "complete",
+            )
+            .group_by(Batch.id)
+            .order_by(Batch.created_at.desc(), Batch.id.desc())
+        )
+    ).all()
+    batch = next(
+        (r[0] for r in rows if r[1]), rows[0][0] if rows and state != "failed" else None
+    )
+    return Summary(
+        sum(r[1] for r in rows),
+        sum(r[2] for r in rows),
+        sum(r[3] for r in rows),
+        batch,
+        state == "failed",
+    )
+
+
+async def _current(
+    sessions: Sessions, work: queue.Claim
+) -> comments.StickyComment | None:
+    if settings.AI_OFFLINE_MODE or datetime.now(timezone.utc) >= work.deadline:
+        return None
+    async with sessions.begin() as db:
+        try:
+            await pr_draft_author.check_authority(db, work.project)
+        except pr_draft_author.DraftAuthorBlocked:
+            return None
+        policy = await db.get(Policy, work.project)
+        if (
+            not policy
+            or not policy.comment_enabled
+            or policy.target_hash != work.target
+        ):
+            return None
+        integration = await db.scalar(
+            select(GitHubIntegration).filter_by(project_id=work.project)
+        )
+        if not integration:
+            return None
+        api_base = integration.api_base_url.rstrip("/")
+        root = github_webhook_auth.web_origin(api_base)
+        state = await db.scalar(
+            select(Snapshot.state)
+            .join(Request, Request.id == Snapshot.change_request_id)
+            .join(Delivery, Delivery.request_id == Request.id)
+            .where(
+                Request.id == work.request,
+                Request.project_id == work.project,
+                Request.provider == "github",
+                Request.repository == work.repository,
+                Request.number == work.number,
+                Request.state.in_(("open", "merged")),
+                func.lower(Request.url)
+                == f"{root}/{work.repository}/pull/{work.number}",
+                Snapshot.head_sha == Request.head_sha,
+                Delivery.revision == work.revision,
+                Delivery.lease_until == work.deadline,
+                Delivery.target_hash == work.target,
+            )
+        )
+        if state not in ("drafted", "no_tests", "failed"):
+            return None
+        counts = await _summary(db, work, state)
+        return comments.StickyComment(
+            api_base,
+            work.repository,
+            work.number,
+            marker(work.project),
+            render(work, counts, settings.PUBLIC_BASE_URL),
+        )
+
+
+async def _send(sessions: Sessions, work: queue.Claim) -> str:
+    ctx = await _current(sessions, work)
+    if not ctx:
+        return "skipped"
+    source = await github_change_source.for_project(
+        sessions, work.project, work.repository
+    )
+    if source.target.api_base.rstrip("/") != ctx.api_base:
+        return "skipped"
+    _, root, _ = await source._root(work.repository)
+    headers = {
+        "Authorization": f"Bearer {source.target.pat}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "TestLookup/1.0",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    existing = await comments.lookup_comment(
+        ctx.api_base, ctx.repo, ctx.pr_number, headers, ctx.marker
+    )
+    if existing and existing.body == ctx.body:
+        return "unchanged"
+    # Recheck consent and the current decision revision after the listing.
+    if await _current(sessions, work) != ctx:
+        return "skipped"
+    _, response = await comments._write_comment(
+        ctx,
+        f"{root}/issues/{work.number}/comments",
+        headers,
+        existing.id if existing else None,
+        retry_create=False,
+    )
+    if response.status_code not in (200, 201):
+        raise RuntimeError("GitHub did not accept the comment")
+    return "updated" if existing else "created"
+
+
+async def run_one(sessions: Sessions) -> str:
+    if settings.AI_OFFLINE_MODE:
+        return "offline"
+    async with sessions.begin() as db:
+        work = await queue.claim(db, datetime.now(timezone.utc))
+    if not work:
+        return "idle"
+    try:
+        async with asyncio.timeout(90):
+            outcome = await _send(sessions, work)
+    except Exception:
+        # Provider responses, URLs and exception messages may contain secrets.
+        outcome = "failed"
+    async with sessions.begin() as db:
+        await queue.finish(db, work, ERROR if outcome == "failed" else None)
+    return outcome

@@ -542,6 +542,7 @@ EXCLUDED: Mapping[str, str] = {
     "agent_action_ledger": "audit_or_activity",
     # jobs, leases, outboxes
     "agent_action_dispatch_outbox": "job_or_outbox",
+    "draft_comment_deliveries": "job_or_outbox",
     "deletion_jobs": "job_or_outbox",
     "report_exports": "job_or_outbox",
     "semantic_reindex_jobs": "job_or_outbox",

@@ -530,6 +530,23 @@ class ChangeRequest(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class DraftCommentDelivery(Base):
+    """One coalescing delivery per project PR. Never stores a body or token."""
+    __tablename__ = "draft_comment_deliveries"
+    __table_args__ = (
+        Index("ix_draft_comment_due", "due_at", postgresql_where=text("due_at IS NOT NULL")),
+        CheckConstraint("revision > 0 AND failures >= 0", name="ck_draft_comment_counters"),
+    )
+
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("change_requests.id", ondelete="CASCADE"), primary_key=True)
+    target_hash: Mapped[str] = mapped_column(String(64))
+    revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    failures: Mapped[int] = mapped_column(Integer, server_default="0")
+    due_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    lease_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[Optional[str]] = mapped_column(String(80))
+
+
 class ChangeSnapshot(Base):
     """File metadata for one head. Patches and file bodies stay in memory."""
     __tablename__ = "change_snapshots"

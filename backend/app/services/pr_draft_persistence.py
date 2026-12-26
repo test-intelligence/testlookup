@@ -21,6 +21,7 @@ from app.models.postgres import (
 from app.services import case_generation, change_snapshots, pr_draft_author, pr_draft_replacement
 from app.services.change_source import FetchedChange
 from app.services import pr_draft_generation as generation
+from app.services import pr_draft_comment_queue
 from app.services import rag_faithfulness_service as faithfulness
 from app.services.pr_draft_context import DraftContext, INTENT
 from app.services.pr_draft_duplicates import find_matches
@@ -229,6 +230,7 @@ async def save_drafts(
             reason=reason,
         )
         await pr_draft_replacement.retire(db, project_id, replacing, closed=False)
+        await pr_draft_comment_queue.schedule(db, snapshot, project_id)
         if on_saved:
             await on_saved(db, snapshot)
         return SavedDrafts(batch.id, tuple(created.values()))

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import PullRequestReview from './PullRequestReview'
 import { reviewUrl } from './prReviewUrl'
@@ -6,6 +6,7 @@ import useSWR from 'swr'
 import Pagination from '@/components/ui/Pagination'
 import { Table, Th, Td, Tr } from '@/components/ui/Table'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useProjectStore } from '@/store/projectStore'
 import { pageSize, pullRequests, type PullRequest, type PullRequestCaseLink } from '@/services/pullRequests'
 import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
 
@@ -145,17 +146,39 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
 }
 
 export default function PullRequestsTab({ projectId }: { projectId: string | null }) {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const batch = params.get('prBatch')
+  const linked = params.get('project')
+  const projects = useProjectStore(s => s.projects)
+  const setActiveProject = useProjectStore(s => s.setActiveProject)
+  const target = linked && projects?.find(p => p.id === linked)
+  useEffect(() => {
+    if (!linked) return
+    if (linked !== projectId) {
+      if (target) setActiveProject(target)
+      return
+    }
+    const next = new URLSearchParams(params)
+    next.delete('project')
+    setParams(next, { replace: true })
+  }, [linked, projectId, target, setActiveProject, params, setParams])
+  // Never resolve a shared-repository link using a different project's active selection.
+  if (linked && linked !== projectId) {
+    return !target && projects?.length
+      ? <p role="alert">The linked project is unavailable. <Link className="underline" to="/test-management?tab=pull-requests">View pull requests</Link></p>
+      : <p role="status">Opening the linked project…</p>
+  }
   if (!projectId) return <p className="card p-4 text-sm">Choose a project to view its pull requests.</p>
   if (batch) return <PullRequestReview key={projectId + batch} projectId={projectId} batchId={batch} />
-  return <ProjectRequests key={projectId} projectId={projectId} />
+  const number = params.get('prNumber') ?? ''
+  const initialQuery = /^[1-9]\d{0,18}$/.test(number) ? number : ''
+  return <ProjectRequests key={projectId + initialQuery} projectId={projectId} initialQuery={initialQuery} />
 }
 
-function ProjectRequests({ projectId }: { projectId: string }) {
+function ProjectRequests({ projectId, initialQuery }: { projectId: string; initialQuery: string }) {
   const { canViewSettings } = usePermissions()
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState(initialQuery)
+  const [query, setQuery] = useState(initialQuery)
   const [state, setState] = useState('')
   const [status, setStatus] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)

@@ -23,6 +23,7 @@ from app.models.postgres import (
 )
 from app.models.schemas import ManagedTestCaseUpdate, RagCaseAcceptEdits
 from app.services import pr_draft_decisions as pr
+from app.services import pr_draft_comment_queue
 from app.routers.test_management_shared import apply_model_updates
 from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
@@ -304,6 +305,8 @@ async def accept_case(
     for row in evidence:
         row.snapshot_id = None
     batch.cases_accepted = (batch.cases_accepted or 0) + 1
+    if is_pr:
+        await pr_draft_comment_queue.reviewed(db, batch)
     await db.flush()
 
     logger.info("case_accepted_batch", case_id=case_id, batch_id=batch_id)
@@ -389,6 +392,8 @@ async def reject_case(
         reason=normalized_reason,
     )
     batch.cases_rejected = (batch.cases_rejected or 0) + 1
+    if is_pr:
+        await pr_draft_comment_queue.reviewed(db, batch)
     await db.flush()
 
     logger.info(

@@ -10328,6 +10328,25 @@ def generate_pr_drafts() -> str:
 
 
 @celery_app.task(
+    name="app.worker.tasks.update_pr_draft_comment",
+    queue="ai_analysis",
+    soft_time_limit=100,
+    time_limit=115,
+)
+def update_pr_draft_comment() -> str:
+    """Deliver one opted-in GitHub comment independently of PR generation."""
+    from app.db.postgres import get_session_factory
+    from app.services.pr_draft_comment import run_one
+
+    async def _run() -> str:
+        with _beat_span("update_pr_draft_comment"):
+            return await run_one(get_session_factory())
+
+    result: str = _run_async(_run())
+    return result
+
+
+@celery_app.task(
     name="app.worker.tasks.watch_drop_folders",
     bind=True,
     queue="default",

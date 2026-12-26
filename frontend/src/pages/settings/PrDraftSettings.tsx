@@ -127,6 +127,12 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
           {config.can_edit && <button type="button" className="btn-primary text-xs" disabled={invalid}
             onClick={() => void run('save')}>Save draft settings</button>}
         </div>
+        {config.comment_enabled && (
+          <p className="text-xs text-[var(--color-text-muted)]">
+            The comment shows counts and a TestLookup link. Set PUBLIC_BASE_URL and allow the GitHub
+            integration to write PR comments. Drafting continues if GitHub refuses the comment.
+          </p>
+        )}
         {invalid && <p role="alert">Choose a whole number from 1 to 8.</p>}
       </fieldset>
       {target && (

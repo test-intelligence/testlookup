@@ -50,6 +50,19 @@ test('Review a saved PR from its history, inspect pinned lines and revisit decis
   assertHermetic(api, errors)
 })
 
+test('Review a saved PR from a project-specific GitHub draft comment link', async ({ page }) => {
+  const { api, errors } = await openRollout(page,
+    `/test-management?tab=pull-requests&project=${PROJECT_ID}&prBatch=${BATCH}`, {
+      handlers: PR_REVIEW_HANDLERS,
+      ready: p => p.getByRole('region', { name: 'Pull request review' }),
+    })
+  await expect(page.getByText('Awaiting decision', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(url => url.pathname + url.search === REVIEW_PATH)
+  await networkQuiet(page, api)
+  expect(requestsTo(api, PREVIEW_API)).toHaveLength(1)
+  assertHermetic(api, errors)
+})
+
 test('Review a saved PR after merge with retained work and changed citations', async ({ page }) => {
   const merge = 'https://github.com/acme/checkout/commit/' + 'c'.repeat(40)
   const [pending, accepted] = REVIEW.cases

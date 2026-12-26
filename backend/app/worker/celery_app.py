@@ -116,6 +116,7 @@ celery_app.conf.update(
         "app.worker.tasks.extract_case_requirements_task": {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.refresh_github_pull_requests":    {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_pr_drafts":              {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.update_pr_draft_comment":         {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_ai_test_cases_task":     {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.create_ai_test_plan_task":         {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_ai_strategy_task":        {"queue": AI_ANALYSIS_QUEUE},
@@ -154,6 +155,11 @@ celery_app.conf.update(
         },
         "generate-pr-drafts": {
             "task": "app.worker.tasks.generate_pr_drafts",
+            "schedule": 10.0,
+            "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
+        },
+        "update-pr-draft-comment": {
+            "task": "app.worker.tasks.update_pr_draft_comment",
             "schedule": 10.0,
             "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
         },

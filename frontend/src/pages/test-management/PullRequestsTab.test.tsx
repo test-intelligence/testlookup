@@ -9,6 +9,10 @@ const list = vi.hoisted(() => vi.fn())
 const detail = vi.hoisted(() => vi.fn())
 const generate = vi.hoisted(() => vi.fn())
 const access = vi.hoisted(() => ({ canViewSettings: false }))
+const store = vi.hoisted(() => ({ projects: [{ id: 'second' }], setActiveProject: vi.fn() }))
+vi.mock('@/store/projectStore', () => ({
+  useProjectStore: (selector: (state: typeof store) => unknown) => selector(store),
+}))
 vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { list, detail, generate } }))
 vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => access }))
 
@@ -20,10 +24,10 @@ const pr = {
 const page = { items: [pr], total: 1 }
 const full = { ...pr, snapshots: [], runs: [], more_runs: false, more_snapshots: false }
 
-function mount(projectId: string | null = 'first') {
+function mount(projectId: string | null = 'first', initial = '/') {
   const cache = new Map()
   const tree = (id: string | null) => (
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initial]}>
       <SWRConfig value={{ provider: () => cache, shouldRetryOnError: false, dedupingInterval: 0 }}>
         <PullRequestsTab projectId={id} />
       </SWRConfig>
@@ -38,7 +42,24 @@ describe('Pull requests', () => {
     list.mockReset().mockResolvedValue(page)
     detail.mockReset().mockResolvedValue(full)
     generate.mockReset()
+    store.setActiveProject.mockReset()
     access.canViewSettings = false
+  })
+
+  it('waits for the project in a GitHub link before looking up the PR number', async () => {
+    const switchTo = mount('first', '/test-management?tab=pull-requests&project=second&prNumber=4')
+    expect(store.setActiveProject).toHaveBeenCalledWith({ id: 'second' })
+    expect(list).not.toHaveBeenCalled()
+    switchTo('second')
+    await waitFor(() => expect(list).toHaveBeenCalledWith('second', '4', '', '', 1))
+    expect(screen.getByRole('searchbox')).toHaveValue('4')
+  })
+
+  it('does not resolve a GitHub link against another project if membership is missing', () => {
+    mount('first', '/test-management?tab=pull-requests&project=private&prNumber=4')
+    expect(screen.getByRole('alert')).toHaveTextContent('linked project is unavailable')
+    expect(store.setActiveProject).not.toHaveBeenCalled()
+    expect(list).not.toHaveBeenCalled()
   })
 
   it('keeps matched case titles as text and links each case, including similar drafts', async () => {

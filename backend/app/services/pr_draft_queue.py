@@ -21,6 +21,7 @@ from app.models.postgres import (
     ChangeSnapshot as Snapshot,
 )
 from app.services import change_snapshots as snapshots
+from app.services import pr_draft_comment_queue
 from app.services.agent_investigation_service import write_agent_run_row
 from app.services.pr_draft_generation import PROMPT
 from app.services.pr_draft_model import DraftModel
@@ -141,6 +142,8 @@ async def record(
     )
     elapsed = (datetime.now(timezone.utc) - started).total_seconds()
     row.generation_deadline = None
+    if row.state == "failed" and attempt in (None, row.attempt):
+        await pr_draft_comment_queue.schedule(db, row, project)
     version = get_prompt(PROMPT).version_tag
     usage = "usage unavailable" if outcome == "interrupted" else "no calls"
     if model and model.calls:

@@ -45,6 +45,18 @@ describe('Pull request draft settings', () => {
     })
   })
 
+  it('explains the public link and permission only when comments are enabled', async () => {
+    service.update.mockResolvedValue({ ...data, enabled: true, comment_enabled: true })
+    show()
+    fireEvent.click(await screen.findByLabelText(/Enable drafts/))
+    expect(screen.queryByText(/PUBLIC_BASE_URL/)).toBeNull()
+    fireEvent.click(screen.getByLabelText('Update one PR comment for this project'))
+    expect(screen.getByText(/PUBLIC_BASE_URL/)).toBeVisible()
+    fireEvent.click(button('Save draft settings'))
+    await screen.findByText('Pull request settings saved.')
+    expect(service.update).toHaveBeenCalledWith('p1', expect.objectContaining({ comment_enabled: true }))
+  })
+
   it('uses server authorization to keep project members read-only', async () => {
     service.get.mockResolvedValue({ ...data, can_edit: false })
     show()
