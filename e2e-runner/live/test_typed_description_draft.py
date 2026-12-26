@@ -13,6 +13,18 @@ RULE = "A guest can check out without an account."
 DOCUMENTS_OFF = "Knowledge RAG feature is not enabled"
 
 
+def queued_draft(done, task_id, requirement):
+    """Check the worker's batch receipt and return the ID to compare with independent readback."""
+    assert (done["task_id"], done["status"], done["error"]) == (task_id, "success", None)
+    result = done["result"]
+    assert result["batch_id"] and result["generation_mode"] == "raw"
+    assert result["saved"] == 1 and result["citations"] == []
+    (draft_id,) = result["created_ids"]
+    (proposal,) = result["test_cases"]
+    assert draft_id and proposal["title"] == f"Verify {requirement}"
+    return draft_id
+
+
 def test_description_becomes_a_draft_without_the_documents_feature(project, role_client):
     owner, project_id, name = project
     tester, tester_user = role_client("TESTER")
@@ -60,13 +72,13 @@ def test_description_becomes_a_draft_without_the_documents_feature(project, role
     assert queued["status"] == "queued"
     task = f"{CASES}/ai-task/{queued['task_id']}"
     done = until(lambda: call(tester, "GET", task), lambda row: row["status"] != "pending", "the queued generation")
-    assert (done["status"], done["result"], done["error"]) == ("success", {"saved": 1}, None)
+    reported = queued_draft(done, queued["task_id"], REQUIREMENT)
     assert call(viewer, "GET", task)["status"] == "success"
     call(outsider, "GET", task, 404)
     after = cases()
     assert len(after) == 2 and after[draft] == f"Verify {REQUIREMENT}"
-    (queued_draft,) = set(after) - {draft}
-    second = call(owner, "GET", f"{CASES}/{queued_draft}")
+    assert set(after) - {draft} == {reported}
+    second = call(owner, "GET", f"{CASES}/{reported}")
     assert (second["status"], second["author_id"], second["ai_generated"], second["title"]) == (
         "draft", tester_user["id"], True, f"Verify {REQUIREMENT}",
     )

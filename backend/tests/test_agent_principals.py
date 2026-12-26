@@ -41,11 +41,13 @@ from app.db.postgres import Base, get_db  # noqa: E402
 from app.models.postgres import (  # noqa: E402
     AccessAuditLog,
     AgentPermissionGrant,
-    ManagedTestCase,
     ApiKey,
     AppSetting,
     FederatedIdentity,
     IdentityEvent,
+    ManagedTestCase,
+    OAuthAuthorizationCode,
+    OAuthGrant,
     Project,
     ProjectActivityEvent,
     ProjectMember,
@@ -57,7 +59,7 @@ from app.models.postgres import (  # noqa: E402
 
 _TABLES = [m.__table__ for m in (User, Project, ProjectMember, ApiKey, AppSetting, IdentityEvent, AgentPermissionGrant,
                                  RefreshTokenRecord, SettingsAuditLog, AccessAuditLog, ProjectActivityEvent,
-                                 FederatedIdentity, ManagedTestCase)]
+                                 FederatedIdentity, ManagedTestCase, OAuthAuthorizationCode, OAuthGrant)]
 BASE = "/api/v1/agent-principals"
 
 
@@ -368,6 +370,29 @@ async def test_sign_in_paths_and_session_tokens_refuse_an_agent(client, db, worl
     assert (await client.get("/api/v1/auth/me", headers=_jwt(agent))).status_code == 401
     # Its key works.
     assert (await client.get("/api/v1/auth/me", headers=_key(raw))).status_code == 200
+
+
+async def test_oauth_refusal_never_falls_back_to_an_agent_key_and_key_access_stays_restricted(
+    client, db, world, monkeypatch,
+):
+    from app.core.config import settings
+    from app.core.oauth_settings import ACCESS_PREFIX
+
+    monkeypatch.setattr(settings, "MCP_OAUTH_ENABLED", True)
+    _, raw = await _agent_with_key(client, world)
+    project_id = world["project"].id
+    permissions = f"/api/v1/me/permissions?project_id={project_id}"
+    assert (await client.get(permissions, headers=_key(raw))).status_code == 200
+    db.add(ManagedTestCase(project_id=project_id, title="Private case", hidden_from_agents=True))
+    await db.commit()
+
+    # The key alone permits this reviewed endpoint. A refused OAuth bearer wins over the key.
+    me = "/api/v1/auth/me"
+    assert (await client.get(me, headers=_key(raw))).status_code == 200
+    refused = await client.get(me, headers={**_key(raw), "Authorization": f"Bearer {ACCESS_PREFIX}unverified"})
+    assert refused.status_code == 401 and "invalid_token" in refused.headers["www-authenticate"]
+    restricted = await client.get(permissions, headers=_key(raw))
+    assert restricted.status_code == 403 and "limits agents" in restricted.json()["detail"]
 
 
 async def test_post_keys_refuses_an_agent_and_keys_for_an_agent(client, world):

@@ -45,6 +45,16 @@ async def test_a_session_and_a_read_are_unaffected(monkeypatch):
     await deps.identity_plane_by_a_person(_request("GET", api_key=True))
 
 
+async def test_an_assistants_oauth_token_is_not_a_signed_in_person(monkeypatch):
+    """It arrives where a session token does, and is told apart by its prefix."""
+    monkeypatch.setattr(settings, "IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION", True)
+    presented = {"type": "http", "path": "/api/v1/users", "headers": [(b"authorization", b"Bearer tlat_placeholder")]}
+    with pytest.raises(HTTPException) as refused:
+        await deps.identity_plane_by_a_person(Request({**presented, "method": "POST"}))
+    assert refused.value.status_code == 403
+    await deps.identity_plane_by_a_person(Request({**presented, "method": "GET"}))
+
+
 async def test_a_key_sent_beside_a_session_token_is_refused(monkeypatch):
     """The key is what authenticates the request once the token has expired."""
     monkeypatch.setattr(settings, "IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION", True)

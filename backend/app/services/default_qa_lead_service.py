@@ -29,6 +29,7 @@ import secrets
 from app.core.security import get_password_hash
 from app.core.token_revocation import revoke_all_user_tokens
 from app.models.postgres import Project, ProjectMember, User, UserRole
+from app.services.oauth import connections as oauth_connections
 from app.services.refresh_token_service import _revoke_family as _revoke_refresh_family
 
 logger = structlog.get_logger(__name__)
@@ -282,6 +283,9 @@ async def reset_default_qa_lead_password(
     await _revoke_refresh_family(db, user.id, reason="password_reset")
     await db.flush()
     await revoke_all_user_tokens(user.id, db)
+    await oauth_connections.end_connections_of_person(
+        db, user.id, reason=oauth_connections.ENDED_PASSWORD_CHANGED
+    )
     logger.info(
         "default_qa_lead_password_reset",
         project_id=str(project.id),

@@ -1331,9 +1331,8 @@ async def unlink_test_run(
 ):
     await _refuse_while_held(db, release_id)
     # Read before the unlink: the run's project is what the bump invalidates.
-    project_id = await db.scalar(
-        select(TestRun.project_id).where(TestRun.id == uuid.UUID(run_id))
-    )
+    run_uuid = release_service.uuid_or_404(run_id, "Link not found")
+    project_id = await db.scalar(select(TestRun.project_id).where(TestRun.id == run_uuid))
     await release_service.unlink_test_run(db, release_id, run_id, actor=current_user)
     await db.commit()
     # VIZ-212: the unlink promoted a survivor (or cleared the primary release).

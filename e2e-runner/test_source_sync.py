@@ -319,3 +319,70 @@ def test_the_fixture_refuses_one_read_of_one_issue_and_counts_every_read():
         fixture.put(ISSUE_PATH + keys[1], headers=basic, json={})
         ledger = fixture.get("/_fake/requests").json()
         assert [issue_reads(ledger, key) for key in (refused, neighbour, absent, keys[1])] == [3, 1, 1, 0]
+
+
+def test_generation_evidence_correlates_http_without_exposing_private_fields(tmp_path):
+    import httpx
+    import json
+    from generation_evidence import CASES, PROPERTY as GENERATION, record
+
+    properties = []
+    identifier = "efafe6e3-6fa1-424b-ad36-8ffb6374aaa3"
+    private = "sensitive-canary"
+    for path, code, data in (
+        (CASES + "rag-generate", 503, {
+            "detail": "Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration.",
+        }),
+        (CASES + "rag-generate", 503, {"detail": "Knowledge RAG feature is not enabled. " + private}),
+        (CASES + "rag-generate", 503, {"detail": "provider returned no test cases"}),
+        (CASES + "rag-generate", 200, {"test_cases": [private], "citations": [private], "created_ids": []}),
+        (CASES + "ai-task/" + private, 200, {"status": "pending"}),
+        (CASES + "ai-task/" + private, 200, {"status": "success", "result": {"created_ids": [private]}}),
+        ("/api/v1/feature-flags/knowledge_rag/status", 200, {"enabled": False}),
+        ("/api/v1/other", 500, {"detail": private}),
+    ):
+        method = "POST" if path.endswith("rag-generate") else "GET"
+        request = httpx.Request(method, "http://fixture" + path, params={"query": private})
+        response = httpx.Response(code, request=request, headers={"x-request-id": identifier, "other": private},
+                                  json={**data, "extra": private})
+        record(response, properties)
+    assert private not in str(properties)
+    properties.extend([
+        (GENERATION, private), (GENERATION, json.dumps({"op": private, "http": 200, "state": "success"})),
+        (GENERATION, json.dumps({"op": "typed", "http": 422, "state": "other", "extra": private,
+                                 "request_id": private, "test_cases": private})),
+    ])
+    xml = junit_file(tmp_path, (JOURNEY, "failure", private, properties))
+    row = client_results(xml, {JOURNEY: "TL-TCM-004"})["TL-TCM-004"]
+    assert row["status"] == "FAILED" and private not in json.dumps(row)
+    assert row["generation_events"] == [
+        {"op": "grounded", "http": 503, "state": "paused", "request_id": identifier},
+        {"op": "grounded", "http": 503, "state": "other", "request_id": identifier},
+        {"op": "grounded", "http": 503, "state": "empty", "request_id": identifier},
+        {"op": "grounded", "http": 200, "state": "other", "request_id": identifier,
+         "test_cases": 1, "citations": 1, "created_ids": 0},
+        {"op": "worker", "http": 200, "state": "success", "request_id": identifier, "created_ids": 1},
+        {"op": "flag", "http": 200, "state": "disabled", "request_id": identifier},
+        {"op": "typed", "http": 422, "state": "other"},
+    ]
+
+
+def test_generation_request_can_match_a_later_access_log_line(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import evidence
+
+    identifier = "efafe6e3-6fa1-424b-ad36-8ffb6374aaa3"
+    case = {"generation_events": [{"request_id": identifier}, {"op": "worker"}]}
+    (tmp_path / "results.json").write_text(json.dumps({"start": "now", "cases": [case]}))
+    captured = {}
+    monkeypatch.setattr(evidence, "render", lambda directory, report: captured.update(report))
+    lines = (
+        f"worker-1 | {identifier} private\n"
+        f'backend-1 | {{"request_id":"{identifier}","status_code":503,"detail":"private"}}\n'
+    )
+    evidence.attach_logs(tmp_path, lambda *args, **kwargs: SimpleNamespace(stdout=lines))
+    assert captured["log_evidence"] == {
+        "matched": {identifier: {"service": "backend-1", "request_id": identifier, "logged_status": 503}},
+        "unmatched": [],
+    }

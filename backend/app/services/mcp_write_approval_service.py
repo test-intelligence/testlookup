@@ -603,8 +603,12 @@ async def require_fresh_factor(
     code: Optional[str],
     recovery_code: Optional[str],
     ip_address: Optional[str],
+    reason: str = "mcp_write_approval",
 ) -> None:
-    """Verify a live, replay-protected factor while holding the user row lock."""
+    """Verify a live, replay-protected factor while holding the user row lock.
+
+    ``reason`` names what the factor was asked for in the audit row of a wrong one.
+    """
     await db.execute(select(User.id).where(User.id == user.id).with_for_update())
     await db.refresh(user)
     locked = mfa_service.locked_until(user)
@@ -634,7 +638,7 @@ async def require_fresh_factor(
             db,
             user,
             policy,
-            reason="mcp_write_approval",
+            reason=reason,
             ip_address=ip_address,
         )
         raise ApprovalRefused("approval_factor_invalid", 401)

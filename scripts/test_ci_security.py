@@ -76,6 +76,18 @@ def test_every_trivy_scan_blocks_at_high_and_critical_with_the_acceptance_file()
         assert _flag(argv, "--exit-code") == "1", argv
         assert _flag(argv, "--ignorefile") == ".trivyignore.yaml", argv
         assert _flag(argv, "--scanners") in (None, "vuln"), argv
+        if argv[1] == "image":
+            assert "--show-suppressed" in argv, argv
+
+
+def test_no_dependabot_registry_is_declared_without_credentials() -> None:
+    """GitHub rejects the whole file for a registry with a type and a URL only (#855)."""
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+    declared = config.get("registries", {})
+    bare = [name for name, entry in declared.items() if not set(entry) - {"type", "url", "replaces-base"}]
+    assert not bare, f"no credentials: {bare}"
+    used = {name for update in config["updates"] for name in update.get("registries", []) if update["registries"] != "*"}
+    assert used <= set(declared), f"used and not declared: {sorted(used - set(declared))}"
 
 
 def test_the_dependency_scan_covers_the_whole_tree_except_the_samples() -> None:
@@ -160,10 +172,38 @@ def test_cli_coverage_has_an_independent_measured_floor() -> None:
     assert "--cov=client" not in script
 
 
+def _warn_expiring_findings(due: dict[dt.date, list[str]], today: dt.date) -> None:
+    import warnings
+
+    # CI can skip rebuilding an unchanged image. Surface the approaching
+    # expiry even then, without changing what Trivy accepts or rejects.
+    for expires, ids in sorted(due.items()):
+        if expires <= today + dt.timedelta(days=14):
+            warnings.warn(
+                f".trivyignore.yaml expiry {expires}: re-scan the affected image or lockfile "
+                f"without suppressions and re-triage {', '.join(sorted(ids))}",
+                stacklevel=2,
+            )
+
+
+def test_acceptance_warning_lists_only_findings_due_within_two_weeks() -> None:
+    today = dt.date(2026, 12, 24)
+    with pytest.warns(UserWarning) as seen:
+        _warn_expiring_findings({
+            today: ["expired"],
+            today + dt.timedelta(days=14): ["first", "second"],
+            today + dt.timedelta(days=15): ["later"],
+        }, today)
+    assert len(seen) == 2
+    assert "expired" in str(seen[0].message)
+    assert "2027-01-07" in str(seen[1].message) and "first, second" in str(seen[1].message)
+
+
 def test_every_accepted_finding_says_why_and_expires() -> None:
     doc = yaml.safe_load(IGNORE.read_text(encoding="utf-8"))
     assert set(doc) == {"vulnerabilities"}
     today = dt.datetime.now(dt.timezone.utc).date()
+    due: dict[dt.date, list[str]] = {}
     for entry in doc["vulnerabilities"] or []:
         assert re.fullmatch(r"(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})", entry["id"]), entry
         assert len(str(entry.get("statement", "")).strip()) >= 20, f"{entry['id']}: say WHY"
@@ -172,6 +212,8 @@ def test_every_accepted_finding_says_why_and_expires() -> None:
         assert expires <= today + dt.timedelta(days=MAX_ACCEPTANCE_DAYS), (
             f"{entry['id']}: acceptance longer than {MAX_ACCEPTANCE_DAYS} days"
         )
+        due.setdefault(expires, []).append(entry["id"])
+    _warn_expiring_findings(due, today)
 
 
 # ── remediation of the first PR scans (PR #26) ───────────────────────────────
@@ -184,12 +226,11 @@ ACCEPTED: set[str] = set()
 # seven util-linux CVEs (Alpine 3.24 ships util-linux 2.42.3-r1; the nginx stage runs apk upgrade).
 
 # Findings accepted inside the Cypress binary of the e2e-runner image, each scoped to that binary's
-# directory and never accepted repo-wide. Of the 48 accepted for the 16.5.0 binary, the image scan still
-# reported these seven inside the 16.6.0 binary on 2026-12-23 (PR #816): @graphql-tools/utils,
-# @opentelemetry/propagator-jaeger, domutils (two), plist, webpack-dev-middleware and ws as bundled by
-# Cypress. The other 41 were deleted with the move.
+# directory and never accepted repo-wide. The suppressed table in job 160751283730
+# on 2026-12-26 still listed these six IDs for Cypress 16.6.0. The plist acceptance
+# is no longer needed. A finding for it must once again fail the image scan.
 CYPRESS_BUNDLE = {
-    "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165", "CVE-2026-124078",
+    "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
     "CVE-2026-76844", "CVE-2026-140009",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
@@ -585,9 +626,11 @@ def test_the_gitleaks_rules_add_the_tokens_the_defaults_missed() -> None:
     config = tomllib.loads((ROOT / ".gitleaks.toml").read_text(encoding="utf-8"))
     assert config["extend"]["useDefault"] is True
     rules = {rule["id"]: re.compile(rule["regex"]) for rule in config["rules"]}
-    assert set(rules) == {"testlookup-ingest-key", "k3s-node-token", "cloudflare-tunnel-token"}
+    assert set(rules) == {"testlookup-ingest-key", "testlookup-oauth-token", "k3s-node-token", "cloudflare-tunnel-token"}
     # Built here so no token-shaped literal sits in the tree.
     assert rules["testlookup-ingest-key"].search("qai_" + "Z" * 32)
+    for prefix in ("tlat_", "tlrt_", "tlac_"):
+        assert rules["testlookup-oauth-token"].search(prefix + "Z" * 43), prefix
     assert rules["k3s-node-token"].search("K10" + "0f" * 21 + "::server:" + "Abc123")
     assert rules["cloudflare-tunnel-token"].search("eyJhIjoi" + "Q" * 48)
     for allow in config["allowlists"]:
@@ -1037,17 +1080,34 @@ def test_the_ci_locks_hold_what_their_jobs_install() -> None:
     _lock_pins(ROOT / "backend" / "requirements-ragas-lock.txt")
 
 
-def test_the_backend_cli_extras_agree_with_the_backend_lock() -> None:
-    """backend-test installs requirements-lock.txt and requirements-cli-test.txt
-    in ONE pip call; a package both pin must be pinned to the same version, or
-    the job fails to resolve. `make lock-python` keeps them in step."""
+def test_the_backend_test_extras_agree_with_the_backend_lock() -> None:
+    """backend-test installs requirements-lock.txt, requirements-cli-test.txt
+    and requirements-mcp-test.txt in ONE pip call; a package that two of them
+    pin must be pinned to the same version, or the job fails to resolve.
+    `make lock-python` keeps them in step."""
     backend = _lock_pins(ROOT / "backend" / "requirements-lock.txt")
-    extras = _lock_pins(ROOT / "backend" / "requirements-cli-test.txt")
-    drift = {name: (backend[name], version) for name, version in extras.items()
-             if name in backend and backend[name] != version}
-    assert not drift, f"re-run `make lock-python`: {drift}"
-    missing = _declared(ROOT / "cli" / "pyproject.toml") - set(backend) - set(extras)
-    assert not missing, missing
+    pinned = dict(backend)
+    for lock, wanted in (
+        ("requirements-cli-test.txt", _declared(ROOT / "cli" / "pyproject.toml")),
+        ("requirements-mcp-test.txt", _required(ROOT / "mcp" / "requirements.txt")),
+    ):
+        extras = _lock_pins(ROOT / "backend" / lock)
+        drift = {name: (pinned[name], version) for name, version in extras.items()
+                 if name in pinned and pinned[name] != version}
+        assert not drift, f"re-run `make lock-python`: {lock} {drift}"
+        missing = wanted - set(backend) - set(extras)
+        assert not missing, (lock, missing)
+        pinned |= extras
+    installs = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "-r requirements-lock.txt -r requirements-cli-test.txt -r requirements-mcp-test.txt\n" in installs
+
+
+def test_the_mcp_server_in_the_backend_tests_is_the_one_that_ships() -> None:
+    """The sign-in test in the backend suite starts the real MCP server. It
+    must run on the MCP SDK version the MCP image installs."""
+    tested = _lock_pins(ROOT / "backend" / "requirements-mcp-test.txt")
+    shipped = _lock_pins(ROOT / "mcp" / "requirements-lock.txt")
+    assert tested["mcp"] == shipped["mcp"], "re-run `make lock-python`"
 
 
 def test_the_security_policy_links_the_private_reporting_form() -> None:

@@ -41,7 +41,8 @@ REPORTED = {"ledger": 2, "seal": 9, "stream": 10}
 class World:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.db = TaskDb(["app_settings", "settings_audit_log", "deletion_jobs", "refresh_token_records",
-                          "password_reset_tokens", "projects"], monkeypatch)
+                          "password_reset_tokens", "oauth_tokens", "oauth_authorization_codes", "oauth_grants",
+                          "projects"], monkeypatch)
         self.redis = LockRedis()
         self.order: list[str] = []
         self.broken: set[str] = set()
@@ -206,4 +207,7 @@ def test_the_real_credential_cleanup_deletes_only_what_expired_long_ago(world, m
                                         replay_detected=False))
     result = _run()
     assert [row.id for row in world.db.all(RefreshTokenRecord)] == [live]
-    assert result["expired_credentials"] == {"refresh_token_records": 1, "password_reset_tokens": 0}
+    assert result["expired_credentials"] == {
+        "refresh_token_records": 1, "password_reset_tokens": 0,
+        "oauth_tokens": 0, "oauth_authorization_codes": 0, "oauth_grants": 0,
+    }
