@@ -110,6 +110,9 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "decision_report_eval_cycles": {"corpus_sha256": _HEX64},
     "project_workflow_defaults": {"base": "offline", "workflow_id": "wf.filler"},
     "run_cadences": {"mode": "cron", "cron": "0 3 * * *"},
+    # the MCP server a connection was approved for: the operator's own address, never text about a person. It is
+    # named in the audit row that ending the connection writes, and that row is kept.
+    "oauth_grants": {"resource": "https://mcp.example.com/mcp"},
 }
 #: Tables whose rows must not share a parent (a partial unique per parent: one open review per case, one version
 #: number per case, plan or strategy, one active investigation per run, one decision per run, one pending override
@@ -742,6 +745,11 @@ async def _assert_postgres(sessions: Any, P: SimpleNamespace, ids: SimpleNamespa
             "SELECT count(*) FROM identity_events WHERE event_type = 'AGENT_SPONSOR_DEACTIVATED' "
             "AND detail->>'sponsor_user_id' = :u"), {"u": str(ids.subject)})).scalar()
         assert revoked == 1, revoked
+        # the assistant they connected through OAuth: ended by the lockout, which the kept trail says without naming them
+        ended = (await db.execute(text(
+            "SELECT detail->>'reason' AS reason, detail->>'resource' AS resource FROM identity_events "
+            "WHERE event_type = 'OAUTH_CONNECTION_ENDED' AND user_id = :u"), {"u": ids.subject})).all()
+        assert [tuple(row) for row in ended] == [("account_erased", "https://mcp.example.com/mcp")], ended
         # (6) the bystander: intact, except the mention token in their comment
         bystander = (await db.execute(text("SELECT username, email, full_name, is_active FROM users WHERE id = :u"),
                                       {"u": ids.bystander})).one()
@@ -830,6 +838,9 @@ async def _cleanup(db: Any, world: SimpleNamespace, P: SimpleNamespace, probe: s
         # E01: the lockout revokes the agent the subject sponsored and records it (the agent row is seeded)
         await db.execute(text("DELETE FROM identity_events WHERE event_type = 'AGENT_SPONSOR_DEACTIVATED' "
                               "AND detail->>'sponsor_user_id' = :s"), {"s": str(ids.subject)})
+        # ... and it ends the assistant the subject connected through OAuth, and records that
+        await db.execute(text("DELETE FROM identity_events WHERE event_type = 'OAUTH_CONNECTION_ENDED' "
+                              "AND user_id = :s"), {"s": ids.subject})
         await db.execute(text("DELETE FROM refresh_token_records WHERE user_id = ANY(:p)"), {"p": people})
         await db.commit()
     failures = await world.seeder.cleanup()
