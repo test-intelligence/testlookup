@@ -331,6 +331,15 @@ even after a redelivery, before changing PR state. Duplicate deliveries are
 acknowledged without scheduling another read. A 202 response acknowledges intake
 and does not guarantee a matching project, a successful GitHub read or generation.
 
+An enabled project can also work behind a firewall with outbound GitHub access.
+The default worker polls even when there is no inbound webhook. It lists open PRs
+on the first pass, then checks recent updates across all states, including merges
+and closures. Each page queues refresh requests before the poll advances.
+**Settings → Integration Health** shows the last completed poll separately from
+the connection probe. A completed poll means the list was processed. Individual
+PR reads may still be waiting. Allow about five to six minutes between polls,
+plus processing time for large repositories and any delay requested by GitHub.
+
 ### GitLab (`/settings/gitlab`)
 
 Per-project GitLab integration for self-managed instances and gitlab.com. One **base URL** (defaults to `https://gitlab.com`; the API root is `{base}/api/v4`), one **project path** (`group/project`, or a numeric project id), and one **PAT** (stored encrypted, never returned; needs `api` scope, or a project/group access token with the same). Gated by the `gitlab` feature flag (on for a new install; an upgraded install keeps it off until an administrator turns it on) and `AI_OFFLINE_MODE`. Two surfaces, both posted server-side after a run finalizes (no GitLab token in your CI):

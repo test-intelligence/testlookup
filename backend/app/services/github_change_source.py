@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from typing import Any
 from urllib.parse import urlsplit
@@ -92,6 +94,9 @@ class _Download:
                 status == 403 and (retry or response.headers.get("X-RateLimit-Remaining") == "0")
             ):
                 delay = int(retry) if re.fullmatch(r"[0-9]{1,8}", retry) else None
+                reset = response.headers.get("X-RateLimit-Reset", "")
+                if re.fullmatch(r"[0-9]{1,10}", reset):
+                    delay = max(delay or 0, int(reset) - int(time.time()) + 1)
                 raise ChangeUnavailable("GitHub rate limit reached. Try again later.", retry_after=delay)
             if status == 404:
                 if blob:
@@ -215,15 +220,39 @@ class _Files:
 
 
 @dataclass(frozen=True)
+class UpdatedPull:
+    number: int
+    updated: datetime
+    head: str
+    state: str
+
+
+def _updated(item: dict, repo: str) -> UpdatedPull:
+    number = item["number"]
+    updated = datetime.fromisoformat(item["updated_at"])
+    head = item["head"]["sha"]
+    if (
+        type(number) is not int
+        or not 0 < number < 2**63
+        or updated.tzinfo is None
+        or item["state"] not in ("open", "closed")
+        or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head)
+        or github_repository(item["base"]["repo"]["full_name"]) != repo
+    ):
+        raise ChangeUnavailable(_BAD_DATA)
+    return UpdatedPull(number, updated.astimezone(timezone.utc), head, item["state"])
+
+
+@dataclass(frozen=True)
 class GitHubChangeSource:
     target: github_target.GitHubTarget
     excluded_paths: tuple[str, ...] = ()
     excluded_bots: tuple[str, ...] = ()
 
-    async def read(self, repository: str, number: int) -> FetchedChange:
+    async def _root(self, repository: str) -> tuple[str, str, str]:
         _check_online()
         repo = github_repository(repository)
-        if repo != github_repository(self.target.repo) or type(number) is not int or not 0 < number < 2**63:
+        if repo != github_repository(self.target.repo):
             raise ChangeUnavailable(_NO_ACCESS)
         base = self.target.api_base.rstrip("/")
         parts = urlsplit(base)
@@ -237,10 +266,45 @@ class GitHubChangeSource:
         ):
             raise ChangeUnavailable(_NO_ACCESS)
         root = f"{base}/repos/{repo}"
-        url = f"{root}/pulls/{number}"
-        if await egress_block_reason(url, scope=IntegrationScope.GITHUB):
+        if await egress_block_reason(root, scope=IntegrationScope.GITHUB):
             raise ChangeUnavailable("The configured GitHub host is blocked by outbound policy.")
         host = "github.com" if parts.hostname == "api.github.com" else parts.netloc
+        return repo, root, host
+
+    async def updates(
+        self, repository: str, page: int, since: datetime | None
+    ) -> tuple[list[UpdatedPull], bool]:
+        """Initial open PR scan, then all states since the last completed scan.
+
+        GitHub's pulls endpoint has no since filter. Stop at an older timestamp
+        only if the page is in the requested order. Never follow Link URLs.
+        """
+        if type(page) is not int or page < 1:
+            raise ChangeUnavailable(_BAD_DATA)
+        repo, root, _ = await self._root(repository)
+        state = "open" if since is None else "all"
+        url = f"{root}/pulls?state={state}&sort=updated&direction=desc&per_page={_PER_PAGE}&page={page}"
+        try:
+            async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0) as client:
+                client.headers["Authorization"] = f"Bearer {self.target.pat}"
+                raw = await _Download(client, _MAX_PAGE).json(url)
+            if not isinstance(raw, list) or len(raw) > _PER_PAGE:
+                raise ChangeUnavailable(_BAD_DATA)
+            items = [_updated(item, repo) for item in raw]
+            if any(a.updated < b.updated for a, b in zip(items, items[1:])):
+                raise ChangeUnavailable(_BAD_DATA)
+            relevant = [item for item in items if since is None or item.updated >= since]
+            return relevant, len(relevant) == _PER_PAGE
+        except httpx.HTTPError:
+            raise ChangeUnavailable(_UNAVAILABLE) from None
+        except KeyError, AttributeError, TypeError, ValueError, RecursionError, OverflowError:
+            raise ChangeUnavailable(_BAD_DATA) from None
+
+    async def read(self, repository: str, number: int) -> FetchedChange:
+        if type(number) is not int or not 0 < number < 2**63:
+            raise ChangeUnavailable(_NO_ACCESS)
+        repo, root, host = await self._root(repository)
+        url = f"{root}/pulls/{number}"
         link = f"https://{host}/{repo}/pull/{number}"
         try:
             async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0) as client:

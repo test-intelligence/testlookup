@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import get_accessible_project_ids, require_role, resolve_project_scope
 from app.db.postgres import get_db, release_read_connection
 from app.models.postgres import (
+    ChangeRequestSettings,
     GitHubIntegration,
     GitLabIntegration,
     IntegrationHealthCheck,
@@ -103,8 +104,10 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
     if accessible is not None and not accessible:
         return []
     github = (
-        select(GitHubIntegration.project_id, Project.name, GitHubIntegration.api_base_url)
+        select(GitHubIntegration.project_id, Project.name, GitHubIntegration.api_base_url,
+               ChangeRequestSettings.enabled, ChangeRequestSettings.last_poll_at, ChangeRequestSettings.poll_error)
         .join(Project, Project.id == GitHubIntegration.project_id)
+        .outerjoin(ChangeRequestSettings, ChangeRequestSettings.project_id == GitHubIntegration.project_id)
         .where(GitHubIntegration.enabled.is_(True))
     )
     gitlab = (
@@ -116,9 +119,12 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
         github = github.where(GitHubIntegration.project_id.in_(accessible))
         gitlab = gitlab.where(GitLabIntegration.project_id.in_(accessible))
     integrations: list[tuple[str, uuid.UUID, Optional[str], Optional[str]]] = []
+    polls: dict[uuid.UUID, dict[str, Any]] = {}
     for provider, stmt in (("github", github), ("gitlab", gitlab)):
         for listed in (await db.execute(stmt.order_by(Project.name))).all():
             integrations.append((provider, listed[0], listed[1], listed[2]))
+            if provider == "github" and listed[3]:
+                polls[listed[0]] = {"last_pr_poll_at": _iso(listed[4]), "pr_poll_error": listed[5]}
     if not integrations:
         return []
 
@@ -146,6 +152,8 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
             "label": name,
             "target": target_label(base),
         }
+        if provider == "github" and pid in polls:
+            row.update(polls[pid])
         if hc is None:
             # Absence is not health: never probed reads "unknown", not healthy.
             row.update(status="unknown", probed=False, message=NOT_PROBED_MESSAGE)

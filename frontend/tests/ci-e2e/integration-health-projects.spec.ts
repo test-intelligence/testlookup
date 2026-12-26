@@ -69,13 +69,18 @@ for (const width of [1280, 1440]) {
     test.use({ viewport: { width, height: 1200 } })
 
     test(`as ADMIN: one scope=all read, a row per project integration, Probe now on one project — ${width}`, async ({ page }) => {
-      const world = integrationHealthWorld({ viewer: 'ADMIN' })
+      const lastPrPollAt = '2026-10-22T08:15:00Z'
+      const world = integrationHealthWorld({ viewer: 'ADMIN', lastPrPollAt })
       const { api, errors } = await openRollout(page, '/settings/integration-health', { handlers: world.handlers, ready: h1, user: ADMIN })
       const payment = row(page, 'GitHub · Payment Service')
       const checkout = row(page, 'GitHub · Checkout')
       const gateway = row(page, 'GitLab · API Gateway')
       await expect(payment).toContainText(PAYMENT_TARGET)
       await expect(payment).toContainText('healthy')
+      await expect(payment).toContainText('Last successful PR poll')
+      await expect(payment.locator('time')).toHaveAttribute('datetime', lastPrPollAt)
+      await expect(checkout).not.toContainText('PR poll')
+      await expect(gateway).not.toContainText('PR poll')
       await expect(checkout).toContainText('api.github.com')
       await expect(checkout).toContainText('auth_error')
       await expect(checkout).toContainText('HTTP 401: the token was refused')

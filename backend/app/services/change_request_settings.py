@@ -344,7 +344,13 @@ async def save(
     previous = row.enabled and row.target_hash == update.target
     if row.enabled and (not update.enabled or not previous):
         await github_checks_service.cancel_pending_refreshes(db, project_id)
+    if not previous or not update.enabled:
+        row.poll_page = 1
+        row.poll_failures = 0
+        row.poll_through = row.poll_started_at = row.poll_due_at = None
+        row.poll_error = None
     if row.target_hash != update.target:
+        row.last_poll_at = None
         row.webhook_ciphertext = None
     values = update.model_dump(exclude={"target"})
     values["target_hash"] = update.target

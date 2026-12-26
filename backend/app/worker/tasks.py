@@ -10271,6 +10271,25 @@ async def _drop_folder_watcher_sweep(*, owner: str, now: datetime | None = None)
 
 
 @celery_app.task(
+    name="app.worker.tasks.poll_github_pull_requests",
+    queue="default",
+    soft_time_limit=75,
+    time_limit=85,
+)
+def poll_github_pull_requests() -> dict[str, int]:
+    """List one page per due GitHub project and durably request PR refreshes."""
+    from app.db.postgres import get_session_factory
+    from app.services.github_poll import sweep
+
+    async def _run() -> dict[str, int]:
+        with _beat_span("poll_github_pull_requests"):
+            return await sweep(get_session_factory())
+
+    counts: dict[str, int] = _run_async(_run())
+    return counts
+
+
+@celery_app.task(
     name="app.worker.tasks.refresh_github_pull_requests",
     queue="default",
     soft_time_limit=145,

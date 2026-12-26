@@ -140,6 +140,11 @@ celery_app.conf.update(
     # recovery path for cluster investigations.
     broker_transport_options={"visibility_timeout": 3600},
     beat_schedule={
+        "github-pr-poll": {
+            "task": "app.worker.tasks.poll_github_pull_requests",
+            "schedule": 30.0,
+            "options": {"queue": "default", "expires": 30},
+        },
         "github-pr-refresh": {
             "task": "app.worker.tasks.refresh_github_pull_requests",
             "schedule": 10.0,

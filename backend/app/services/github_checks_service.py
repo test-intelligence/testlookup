@@ -164,7 +164,9 @@ async def revoke_draft_consent(db: AsyncSession, project_id: uuid.UUID, actor: U
             ChangeRequestSettings.project_id == project_id,
             ChangeRequestSettings.target_hash.is_not(None),
         )
-        .values(enabled=False, comment_enabled=False, sponsor_id=None, target_hash=None, webhook_ciphertext=None)
+        .values(enabled=False, comment_enabled=False, sponsor_id=None, target_hash=None, webhook_ciphertext=None,
+                last_poll_at=None, poll_through=None, poll_started_at=None, poll_due_at=None, poll_page=1,
+                poll_error=None, poll_failures=0)
         .returning(ChangeRequestSettings.project_id)
     )
     if revoked == project_id:

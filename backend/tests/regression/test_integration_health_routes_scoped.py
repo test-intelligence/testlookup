@@ -84,6 +84,7 @@ class _World:
             base = "api_base_url" if rows is self.github else "base_url"
             return _Result([
                 (r.project_id, self.names[r.project_id], getattr(r, base))
+                + ((False, None, None) if rows is self.github else ())
                 for r in rows
                 if r.enabled and (projects is None or str(r.project_id) in projects)
             ])

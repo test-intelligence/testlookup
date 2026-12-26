@@ -1,5 +1,6 @@
 """HTTP contract checks use no network and no live provider credentials."""
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -72,6 +73,58 @@ def route(monkeypatch):
         return calls
 
     return setup
+
+
+def listing(number, second, **values):
+    return details() | {"number": number, "updated_at": f"2026-10-22T00:00:{second:02d}Z"} | values
+
+
+async def test_initial_open_then_recent_all_with_boundary_and_pagination(route, monkeypatch):
+    monkeypatch.setattr(github, "_PER_PAGE", 2)
+    page = [listing(9, 42), listing(7, 41)]
+    calls = route(lambda req: httpx.Response(200, json=page))
+    first, more = await source().updates(REPO, 1, None)
+    assert more and [item.number for item in first] == [9, 7]
+    assert dict(calls[0].url.params) == {
+        "state": "open",
+        "sort": "updated",
+        "direction": "desc",
+        "per_page": "2",
+        "page": "1",
+    }
+    page[0]["state"] = "closed"
+    result, more = await source().updates(REPO, 2, datetime(2026, 10, 22, 0, 0, 42, tzinfo=timezone.utc))
+    assert not more and len(result) == 1 and result[0].state == "closed"
+    assert calls[1].url.params["state"] == "all" and calls[1].url.params["page"] == "2"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [listing(5, 10), listing(6, 11)],
+        [listing(4, 20, updated_at="2026-10-22")],
+        [listing(4, 20, base={"repo": {"full_name": "other/repo"}})],
+        [listing(True, 10)],
+        [listing(7, 0, head={"sha": "bad"})],
+        {"message": "private"},
+    ],
+)
+async def test_invalid_poll_page_cannot_advance_cursor(route, payload):
+    route(lambda _: httpx.Response(200, json=payload))
+    with pytest.raises(ChangeUnavailable, match="incomplete"):
+        await source().updates(REPO, 1, None)
+
+
+async def test_rate_limit_reset_and_retry_after_are_both_respected(route, monkeypatch):
+    monkeypatch.setattr(github.time, "time", lambda: 1000.75)
+    route(
+        lambda _: httpx.Response(
+            403, headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1150", "Retry-After": "15"}
+        )
+    )
+    with pytest.raises(ChangeUnavailable) as failure:
+        await source().updates(REPO, 1, None)
+    assert failure.value.retry_after == 151
 
 
 async def test_excluded_bot_does_not_read_files_or_source(route):

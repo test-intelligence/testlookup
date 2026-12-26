@@ -441,6 +441,7 @@ class ChangeRequestSettings(Base):
     __tablename__ = "change_request_settings"
     __table_args__ = (
         CheckConstraint("max_cases BETWEEN 1 AND 8", name="ck_change_request_max_cases"),
+        Index("ix_change_settings_poll_due", "poll_due_at", postgresql_where=text("enabled")),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
@@ -455,6 +456,13 @@ class ChangeRequestSettings(Base):
     # Consent and a repository webhook are bound to the saved GitHub target.
     target_hash: Mapped[Optional[str]] = mapped_column(String(64))
     webhook_ciphertext: Mapped[Optional[str]] = mapped_column(Text, deferred=True)
+    last_poll_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_through: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_due_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    poll_page: Mapped[int] = mapped_column(Integer, server_default="1")
+    poll_failures: Mapped[int] = mapped_column(Integer, server_default="0")
+    poll_error: Mapped[Optional[str]] = mapped_column(String(160))
 
 
 class ChangeDelivery(Base):
