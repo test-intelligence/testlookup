@@ -51,8 +51,8 @@ function declaredRoutes(): string[] {
     matches.length,
     'App.tsx route tables could not be parsed — the entry shape changed',
   ).toBeGreaterThan(50)
-  // `/login` and `/reset-password` are declared outside the tables.
-  return [...matches.map((m) => `/${m[1]}`), '/login', '/reset-password']
+  // `/login`, `/reset-password` and `/oauth/authorize` are declared outside the tables.
+  return [...matches.map((m) => `/${m[1]}`), '/login', '/reset-password', '/oauth/authorize']
 }
 
 /**

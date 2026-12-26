@@ -1,6 +1,6 @@
 # Connecting AI assistants: Claude, ChatGPT and Codex
 
-Connect an AI assistant to TestLookup so people can ask it about test runs, failures, flaky tests and release readiness, and have it carry out triage steps you allow. Every assistant connects through the [MCP server](../mcp/README.md), which acts as one TestLookup user or API key, so the assistant sees and changes only what that identity may.
+Connect an AI assistant to TestLookup so people can ask it about test runs, failures, flaky tests and release readiness, and have it carry out triage steps you allow. Every assistant connects through the [MCP server](../mcp/README.md), which acts as one TestLookup user, API key or approved connection, so the assistant sees and changes only what that identity may.
 
 The design, the interfaces and the list of what is not built are in [Assistant connectors](../docs/architecture/assistant-connectors.md). Worked triage recipes are in the [agent cookbook](agent-cookbook.md).
 
@@ -15,7 +15,7 @@ The steps inside Claude, ChatGPT and Codex follow each vendor's documentation as
 | [Claude Desktop](#claude-desktop) | A config entry that starts the server on your machine | Nowhere: it runs locally |
 | [Claude on the web, desktop and mobile](#claude-custom-connector) | A custom connector | The internet, over HTTPS |
 | [Claude API](#claude-api-and-openai-api) and [OpenAI API](#claude-api-and-openai-api) | An MCP entry in the request | The internet, over HTTPS |
-| [ChatGPT on the web](#chatgpt) | Not available yet | |
+| [ChatGPT on the web](#chatgpt) | A custom MCP server; each person [signs in](#sign-in-with-oauth) | The internet, over HTTPS |
 
 ## Before you connect anything
 
@@ -35,6 +35,7 @@ Use an API key that can only read, is limited to one project, and expires.
 
 - **A shared assistant or a bot:** register an [AI agent identity](roles-and-permissions.md#ai-agents) under **Settings › AI agents › Agent identities** and create a key for it there. Its actions are recorded under its own name, and its key lasts at most 30 days.
 - **Your own assistant:** create a key under **Settings › Account › My API keys** and choose the `project:read` scope. Add `project:write` only if the assistant should change things, and `ai` if it should start AI analysis.
+- **ChatGPT, or a Claude connector that several people use:** no key. Each person [signs in with OAuth](#sign-in-with-oauth).
 
 A key with no scopes has its owner's full access. Do not give one to an assistant.
 
@@ -66,6 +67,69 @@ curl -s http://localhost:8002/mcp \
 ```
 
 The answer names the server (`"name":"TestLookup"`). `401` means the credential was refused; see [Troubleshooting](#troubleshooting).
+
+## Sign in with OAuth
+
+With OAuth sign-in a person connects an assistant by signing in to TestLookup in their browser and approving it. Nobody copies a key, and each person's assistant acts as that person. ChatGPT on the web can connect only this way.
+
+It is off by default. These steps are for whoever runs TestLookup.
+
+### Turn it on
+
+1. **Publish two addresses over HTTPS.** The MCP server (`https://testlookup-mcp.example.com/mcp`), as for any hosted connector, and the TestLookup web address. The assistant's servers call three paths there: `/.well-known/oauth-authorization-server`, `/api/v1/oauth/token` and `/api/v1/oauth/revoke`. Each person's browser opens `/oauth/authorize`.
+2. **Set these on the API.** Take only the lines for the assistants you want.
+
+   ```bash
+   PUBLIC_BASE_URL=https://testlookup.example.com
+   MCP_OAUTH_ENABLED=true
+   MCP_OAUTH_RESOURCES=https://testlookup-mcp.example.com/mcp
+   # Generate this value with: openssl rand -hex 32
+   MCP_OAUTH_RESOURCE_SECRET=
+   MCP_OAUTH_CLIENT_ID_HOSTS=chatgpt.com,claude.ai
+   MCP_OAUTH_REDIRECT_URIS=https://chatgpt.com/connector_platform_oauth_redirect,https://claude.ai/api/mcp/auth_callback
+   ```
+
+   The hosts and addresses are the ones OpenAI and Anthropic published on 24 December 2026. If the assistant's own connection screen shows another callback address, use that one.
+3. **Set the matching values on the MCP server.** With Docker Compose, put the lines above in `.env`, add `TESTLOOKUP_MCP_ALLOWED_HOSTS`, and the rest is filled in for you. Otherwise:
+
+   ```bash
+   TESTLOOKUP_MCP_OAUTH=true
+   TESTLOOKUP_MCP_RESOURCE_URL=https://testlookup-mcp.example.com/mcp
+   TESTLOOKUP_MCP_OAUTH_ISSUER=https://testlookup.example.com
+   # The same value as MCP_OAUTH_RESOURCE_SECRET
+   TESTLOOKUP_MCP_RESOURCE_SECRET=
+   TESTLOOKUP_MCP_ALLOWED_HOSTS=testlookup-mcp.example.com
+   ```
+
+4. **Restart both.** If a value is missing or unsafe, the server that needs it does not start and names the setting.
+5. **Check it.** The first command names the second address; the second lists the sign-in endpoints.
+
+   ```bash
+   curl -s https://testlookup-mcp.example.com/.well-known/oauth-protected-resource/mcp
+   curl -s https://testlookup.example.com/.well-known/oauth-authorization-server
+   ```
+
+A connection can only read until you add to `MCP_OAUTH_SCOPES`: `project:read,project:write,ai` lets people also tick "Triage and write below the QA-lead role" and "Ask questions and start AI runs". All settings are in the [configuration reference](../docs/operations/configuration.md#oauth-sign-in-for-assistants).
+
+**Command-line tools** such as Claude Code can sign in this way too. They receive the answer on the person's own computer, which any program there could imitate, so that is a separate switch: `MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS=true`. A key works for them without it.
+
+**An assistant that publishes no description of itself**, or a TestLookup that cannot reach the vendor's site: an administrator registers the assistant with `POST /api/v1/oauth/clients` (a name and its callback addresses, which must also be in `MCP_OAUTH_REDIRECT_URIS`) and types the `client_id` it returns into the assistant.
+
+### Connect
+
+1. In the assistant, add the MCP server's address. It opens TestLookup in your browser.
+2. Sign in if you are not signed in already.
+3. Read the page. It names the application and the site it belongs to, where the answer goes, and your account. Continue only if you started this yourself.
+4. Choose **one project** and tick what the assistant may do besides reading. If your account has two-factor authentication, enter a fresh code.
+5. Choose **Allow**.
+
+The assistant can never do more than you can, and it works for that project only. Connect again for another project.
+
+### Disconnect
+
+**Settings › Profile › Connected assistants** lists every assistant connected as you, with its project, its permissions and when it was last used. **Disconnect** stops its next request.
+
+A connection also ends by itself after 90 days (`MCP_OAUTH_GRANT_MAX_DAYS`), after 30 days without use, when you change or reset your password, when you leave the project, and when an administrator deactivates your account or ends your sessions. Administrators can list and end anyone's connections with `GET /api/v1/oauth/grants?user_id=…` and `DELETE /api/v1/oauth/grants/{id}`, and stop one assistant for everybody with `DELETE /api/v1/oauth/clients/{id}`. `MCP_OAUTH_ENABLED=false` stops all of them at once.
 
 ## Claude Code
 
@@ -118,13 +182,15 @@ A custom connector makes TestLookup available in Claude on the web, in the deskt
 
 1. Publish `/mcp` over HTTPS on port 443, behind your ingress or reverse proxy.
 2. Set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to the public host name (for example `testlookup-mcp.example.com`). The server refuses any other `Host` with `421`.
-3. Set `TESTLOOKUP_MCP_API_KEY_AUTH=true`.
+3. Choose how people are identified:
+   - **Each person signs in (recommended).** [Turn on OAuth sign-in](#turn-it-on) with the Claude lines.
+   - **One key for everybody.** Set `TESTLOOKUP_MCP_API_KEY_AUTH=true`.
 4. At your firewall, allow only the address ranges Anthropic publishes for its connector traffic.
-5. In Claude, open **Settings › Connectors** and add a custom connector with the URL `https://testlookup-mcp.example.com/mcp`. For its sign-in choose the option that sends a fixed credential with each request, and give the API key. The server reads it from the `Authorization: Bearer` header.
+5. In Claude, open **Settings › Connectors** and add a custom connector with the URL `https://testlookup-mcp.example.com/mcp`. With OAuth sign-in, choose **Connect** and approve it in TestLookup. With a key, choose the sign-in option that sends a fixed credential with each request, and give the API key. The server reads it from the `Authorization: Bearer` header.
 
-This route was written from Anthropic's documentation and has not been tried against a live Claude account.
+Both ways were written from Anthropic's documentation and have not been tried against a live Claude account.
 
-Everyone who uses that connector acts as the key's identity, so use an agent identity's read-only key. On Team and Enterprise plans an owner adds the connector for the organization.
+With one key, everyone who uses the connector acts as the key's identity, so use an agent identity's read-only key. On Team and Enterprise plans an owner adds the connector for the organization.
 
 ## Claude API and OpenAI API
 
@@ -132,7 +198,16 @@ Both APIs can call a remote MCP server from a request, which is how you build yo
 
 ## ChatGPT
 
-ChatGPT on the web cannot connect to TestLookup yet. For a custom MCP server ChatGPT offers sign-in with OAuth or no sign-in at all, and TestLookup's MCP server requires a credential and does not implement OAuth. Until it does:
+ChatGPT on the web connects with OAuth sign-in. It has no field for a key.
+
+1. Publish `/mcp` and the web address over HTTPS, and [turn on OAuth sign-in](#turn-it-on) with the ChatGPT lines.
+2. Set `TESTLOOKUP_MCP_ALLOWED_HOSTS` to the MCP server's public host name.
+3. In ChatGPT, turn on developer mode, add a custom MCP server with the URL `https://testlookup-mcp.example.com/mcp`, and choose OAuth as its authentication. On a workspace plan an administrator may have to allow this first.
+4. ChatGPT opens TestLookup. [Approve the connection](#connect).
+
+This was written from OpenAI's documentation as read on 24 December 2026. **It has not been tried against ChatGPT.** What was tried is the same sequence with the MCP SDK's own OAuth client.
+
+Without OAuth sign-in:
 
 - use **Codex**, which accepts a bearer credential, for work in a repository;
 - use the **OpenAI API** route above for your own bot.
@@ -147,6 +222,10 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 |---|---|---|
 | `401` with an API key | API-key sign-in is off, or the key is revoked, expired or has no `project:read` scope | Set `TESTLOOKUP_MCP_API_KEY_AUTH=true` and restart; check the key under **My API keys** |
 | `401` with an access token after half an hour | Access tokens last 30 minutes | Use an API key, or sign in again |
+| The assistant asks to sign in again and again, or says the server has no OAuth | OAuth sign-in is off on one of the two servers, or their addresses or secrets differ | Run the two commands under [Turn it on](#turn-it-on). `authorization_servers` in the first answer must equal `issuer` in the second, and `resource` must be the address given to the assistant |
+| The page says "This assistant cannot be connected" | Its site is not in `MCP_OAUTH_CLIENT_ID_HOSTS`, its callback address is not in `MCP_OAUTH_REDIRECT_URIS`, or it was disabled | The page gives the reason and the address. Add it if you trust the assistant |
+| The page says "Connecting assistants is turned off" | `MCP_OAUTH_ENABLED` is off on the API | Turn it on |
+| An assistant that worked must be connected again | The connection ended: see [Disconnect](#disconnect). It also ends when a renewal is sent twice, which protects against a copied token | Connect again |
 | `421` | The request's `Host` is not allowed | Add the public host name to `TESTLOOKUP_MCP_ALLOWED_HOSTS` |
 | A tool answers `HTTP 403` | The key's scope or project does not cover the request | Expected for a write with a read-only key. Otherwise check the key's project and scopes |
 | A tool answers `code: read_only` | `TESTLOOKUP_MCP_READ_ONLY=true` | Unset it if the assistant should write |

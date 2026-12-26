@@ -70,7 +70,10 @@ attachments, are kept unchanged in object storage until retention removes them.
   stack traces and analysis through it, and sends what it reads to the provider
   of its model. TestLookup does not start this and offline mode does not stop
   it: it happens only when you run the MCP server and give an assistant a
-  credential. See [Connecting AI assistants](user-guide/assistant-connectors.md).
+  credential, or approve its sign-in where the operator has turned OAuth
+  sign-in on. The approval page says what will be sent before a person agrees.
+  For that sign-in TestLookup also fetches the assistant's public description
+  from the hosts named in `MCP_OAUTH_CLIENT_ID_HOSTS` (none by default). See [Connecting AI assistants](user-guide/assistant-connectors.md).
 - **Integrations:** Jira, Confluence, GitHub, GitLab, Slack, Microsoft Teams,
   outbound webhooks, e-mail through your SMTP server, Splunk, OpenShift and
   Prometheus.

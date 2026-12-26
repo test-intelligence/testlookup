@@ -31,6 +31,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import ApiKey, RefreshTokenRecord
+from app.services.oauth import connections
 
 logger = structlog.get_logger(__name__)
 
@@ -54,7 +55,8 @@ async def stage_credential_revocation(db: AsyncSession, user_id: uuid.UUID) -> R
     * every access token issued before now (the durable per-user cutoff),
     * every refresh token (the sessions are deleted, as on erasure),
     * every active API key (``is_active = False``; re-activating the account
-      does not bring them back — the person mints new ones).
+      does not bring them back — the person mints new ones),
+    * every assistant connected through OAuth.
     """
     from app.core.token_revocation import revoke_all_user_tokens
 
@@ -69,6 +71,7 @@ async def stage_credential_revocation(db: AsyncSession, user_id: uuid.UUID) -> R
         await db.execute(
             update(ApiKey).where(ApiKey.user_id == user_id, ApiKey.is_active.is_(True)).values(is_active=False)
         )
+    await connections.end_connections_of_person(db, user_id, reason=connections.ENDED_ACCOUNT_LOCKED)
     sessions = int(getattr(deleted, "rowcount", 0) or 0)
     logger.info("user_credentials_revoked", user_id=str(user_id), sessions=sessions, api_keys=len(hashes))
     return RevokedCredentials(user_id=user_id, sessions=sessions, key_hashes=tuple(h for h in hashes if h))
@@ -80,13 +83,15 @@ async def stage_session_revocation(db: AsyncSession, user_id: uuid.UUID) -> Revo
     For an administrator who suspects a session was taken over but has no
     reason to deactivate the person: every access token issued before now
     stops working and every refresh token is deleted, so each device signs in
-    again. Finish with :func:`finish_credential_revocation` after the commit
+    again. Assistants connected through OAuth are disconnected: whoever held
+    the session could have approved one. Finish with :func:`finish_credential_revocation` after the commit
     (it also ends open live sessions).
     """
     from app.core.token_revocation import revoke_all_user_tokens
 
     await revoke_all_user_tokens(user_id, db)
     deleted = await db.execute(delete(RefreshTokenRecord).where(RefreshTokenRecord.user_id == user_id))
+    await connections.end_connections_of_person(db, user_id, reason=connections.ENDED_SESSIONS_ENDED)
     sessions = int(getattr(deleted, "rowcount", 0) or 0)
     logger.info("user_sessions_revoked", user_id=str(user_id), sessions=sessions)
     return RevokedCredentials(user_id=user_id, sessions=sessions)
@@ -98,8 +103,8 @@ async def stage_project_key_revocation(
     """Switch off ``user_id``'s active API keys that are bound to ``project_id``. The caller commits.
 
     For a person who is removed from a project: a key bound to it would otherwise outlive the membership
-    it was minted under. Their other keys (unbound, or bound elsewhere) are untouched, and so are their
-    sessions. Finish with :func:`finish_key_revocation` after the commit.
+    it was minted under. Assistants they connected to the project are disconnected for the same reason.
+    Their other keys (unbound, or bound elsewhere) are untouched, and so are their sessions. Finish with :func:`finish_key_revocation` after the commit.
     """
     mine = (ApiKey.user_id == user_id, ApiKey.project_id == project_id, ApiKey.is_active.is_(True))
     hashes = (await db.execute(select(ApiKey.key_hash).where(*mine))).scalars().all()
@@ -107,6 +112,9 @@ async def stage_project_key_revocation(
         await db.execute(update(ApiKey).where(*mine).values(is_active=False))
         logger.info("project_bound_keys_revoked", user_id=str(user_id), project_id=str(project_id),
                     api_keys=len(hashes))
+    await connections.end_connections_of_person(
+        db, user_id, project_id=project_id, reason=connections.ENDED_LEFT_PROJECT
+    )
     return RevokedCredentials(user_id=user_id, key_hashes=tuple(h for h in hashes if h))
 
 
