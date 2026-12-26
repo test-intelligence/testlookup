@@ -96,6 +96,11 @@ describe('approvalLine', () => {
     expect(line).toEqual({ text: 'Version 3 approved by a removed user', changedSince: 'The text has changed since' })
   })
 
+  it('imported from a project archive: who and when, and no version', () => {
+    const line = approvalLine(strategy({ approved_by_name: 'Lena Lead', approved_at: '2026-12-20T10:00:00Z' }))
+    expect(line?.text).toMatch(/^Approved by Lena Lead on .*2026; which version was not recorded$/)
+  })
+
   it('approved before approvals were recorded', () => {
     expect(approvalLine(strategy({ status: 'approved' }))?.text).toBe('Approved; who approved it and when was not recorded')
   })

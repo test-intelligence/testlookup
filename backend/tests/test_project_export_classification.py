@@ -618,3 +618,22 @@ def test_11_history_status_vocabularies_match_the_enums():
     assert set(HISTORY_RUN_STATUSES) == {s.value for s in LaunchStatus} - {"IN_PROGRESS"}
     assert set(TERMINAL_PIPELINE_STATUSES) < {s.value for s in PipelineRunStatus}
     assert not {"pending", "running", "retry_wait"} & set(TERMINAL_PIPELINE_STATUSES)
+
+
+def test_an_archive_written_by_an_older_version_lists_no_column_this_version_hides():
+    """Dropping a column that archives already carry makes every one of them ``unknown_column`` on import."""
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+    import zipfile  # noqa: PLC0415
+
+    archive = Path(__file__).parent / "fixtures" / "project_export_w24_schema1.zip"
+    with zipfile.ZipFile(archive) as zf:
+        entities = json.loads(zf.read("manifest.json"))["entities"]
+    by_table = {spec.table: spec for spec in e.EXPORTED}
+    refused = {
+        f"{table}.{column}"
+        for table, entry in entities.items() if table in by_table
+        for column in set(entry["columns"]) - set(e.exported_columns(by_table[table]))
+    }
+    assert len(entities) == 30 and entities["test_strategies"]["columns"]
+    assert refused == set()

@@ -156,12 +156,14 @@ export interface ApprovalLine {
 
 /** "Version 3 approved by Lena Lead on 26 Dec 2026"; null when nobody has approved the strategy. */
 export function approvalLine(strategy: TestStrategy): ApprovalLine | null {
+  const who = strategy.approved_by_name?.trim() || 'a removed user'
+  const when = strategy.approved_at ? ` on ${fmtDate(strategy.approved_at)}` : ''
   if (typeof strategy.approved_version !== 'number') {
+    // Imported from a project archive, which carries no version numbers.
+    if (strategy.approved_at) return { text: `Approved by ${who}${when}; which version was not recorded`, changedSince: null }
     // Approved before approvals were recorded.
     return strategy.status === 'approved' ? { text: 'Approved; who approved it and when was not recorded', changedSince: null } : null
   }
-  const who = strategy.approved_by_name?.trim() || 'a removed user'
-  const when = strategy.approved_at ? ` on ${fmtDate(strategy.approved_at)}` : ''
   return {
     text: `Version ${strategy.approved_version} approved by ${who}${when}`,
     changedSince: strategy.changed_since_approval ? 'The text has changed since' : null,

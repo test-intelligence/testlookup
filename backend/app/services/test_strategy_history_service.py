@@ -242,7 +242,7 @@ async def strategies_read(db: AsyncSession, strategies: list[TestStrategy]) -> d
     label after an approval leaves the approved text as it was.
     """
     approved = [strategy for strategy in strategies if strategy.approved_version is not None]
-    names = await _names(db, (strategy.approved_by_id for strategy in approved))
+    names = await _names(db, (strategy.approved_by_id for strategy in strategies))
     moved = [strategy.id for strategy in approved if strategy.approved_version != strategy.version]
     snapshots: dict[uuid.UUID, TestStrategyVersion] = {}
     if moved:
@@ -271,12 +271,14 @@ async def strategies_read(db: AsyncSession, strategies: list[TestStrategy]) -> d
 
 def approval_sentence(strategy: TestStrategy, facts: dict[str, Any]) -> str:
     """The approval line of the Word and PDF exports."""
+    who = facts.get("approved_by_name") or "a removed user"
+    when = f" on {strategy.approved_at:%Y-%m-%d}" if strategy.approved_at else ""
     if strategy.approved_version is None:
+        if strategy.approved_at:  # a strategy imported from a project archive, which carries no version numbers
+            return f"Approval: approved by {who}{when}; which version was not recorded"
         if strategy.status == vocab.STATUS_APPROVED:
             return "Approval: approved; who approved it and when was not recorded"
         return "Approval: not approved"
-    who = facts.get("approved_by_name") or "a removed user"
-    when = f" on {strategy.approved_at:%Y-%m-%d}" if strategy.approved_at else ""
     line = f"Approval: version {strategy.approved_version} approved by {who}{when}"
     if facts.get("changed_since_approval"):
         line += f"; the text has changed since, and version {strategy.version} is not approved"

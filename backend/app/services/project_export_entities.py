@@ -205,10 +205,11 @@ _TEST_PLAN_ITEMS = EntitySpec(
                      "executed_case_version", "test_case_result_id", "execution_status"),
 )
 _TEST_STRATEGIES = EntitySpec(
-    "test_strategies", user_refs=("created_by_id",),
-    # TM-3 V2: test_strategy_versions does not travel, so ``version`` starts again at 1 and an approval of a
-    # version the copy does not hold is not carried over (who and when included).
-    drop=("version", "approved_version", "approved_by_id", "approved_at"),
+    "test_strategies", user_refs=("created_by_id", "approved_by_id"),
+    # TM-3 V2: test_strategy_versions does not travel, so ``version`` starts again at 1 and the number of the
+    # approved version, which the copy does not hold, stays behind. Who approved it and when still travel: every
+    # archive written before 0285 lists those two columns, and a dropped column is refused as ``unknown_column``.
+    drop=("version", "approved_version"),
 )
 _RELEASES = EntitySpec(
     # is_active kept — the import restores the one-active-release invariant itself (I-7)

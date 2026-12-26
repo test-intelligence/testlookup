@@ -135,7 +135,7 @@ To give every existing strategy its first version now, an instance administrator
 curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/backfill-test-strategy-baselines"
 ```
 
-A project archive does not carry strategy versions or the approval record: an imported strategy starts at version 1 with no history.
+A project archive does not carry strategy versions: an imported strategy starts at version 1 with no history. Who approved it and when are carried, as before; which version was approved is not. Archives written before the upgrade import as before.
 
 ## 0.1.1
 

@@ -82,6 +82,8 @@ def _strategy(**values):
      {"approved_by_name": "Lena Lead", "changed_since_approval": True},
      "Approval: version 3 approved by Lena Lead on 2026-12-26; the text has changed since, and version 4 is not approved"),
     ({"approved_version": 3}, {"approved_by_name": None}, "Approval: version 3 approved by a removed user"),
+    ({"approved_at": datetime(2026, 12, 26, 9, tzinfo=timezone.utc)}, {"approved_by_name": "Lena Lead"},
+     "Approval: approved by Lena Lead on 2026-12-26; which version was not recorded"),
 ])
 def test_the_approval_line_says_who_which_version_and_what_is_not_known(values, facts, line):
     assert history.approval_sentence(_strategy(**values), facts) == line
