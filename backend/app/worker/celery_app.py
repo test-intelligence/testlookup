@@ -386,6 +386,16 @@ celery_app.conf.update(
             "schedule": crontab(minute=50),
             "options": {"queue": "default"},
         },
+        # TM-2 E4: the test-case export janitor -- the ONLY expiry path of a
+        # background case export (24 h), removes the files of failed / expired
+        # exports, fails one a dead worker left running (``interrupted``) and
+        # re-sends a lost enqueue (at most 3 times). Hourly at :05, clear of
+        # the :20 / :35 / :50 sweeps above.
+        "sweep-test-case-export-jobs": {
+            "task": "app.worker.tasks.sweep_test_case_export_jobs",
+            "schedule": crontab(minute=5),
+            "options": {"queue": "default"},
+        },
         "recover-waiting-run-finalizations": {
             "task": "app.worker.tasks.recover_waiting_run_finalizations",
             "schedule": crontab(minute="*"),

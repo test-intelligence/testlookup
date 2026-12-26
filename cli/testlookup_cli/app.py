@@ -24,6 +24,7 @@ from testlookup_cli.commands.compliance_pack import compliance_pack_app
 from testlookup_cli.commands.release import release_app
 from testlookup_cli.commands.activity import activity_app
 from testlookup_cli.commands.cases import cases_app
+from testlookup_cli.commands.plans import plans_app
 from testlookup_cli.commands.parity import defects_app, investigations_app, quarantine_app
 
 app = typer.Typer(
@@ -86,6 +87,8 @@ app.add_typer(investigations_app, name="investigations")
 app.add_typer(activity_app, name="activity")
 # W34 STRAT-11: authored test cases, read-only (`tests` is a run's results).
 app.add_typer(cases_app, name="cases")
+# TM-2 E3: a plan's results as data.
+app.add_typer(plans_app, name="plans")
 
 # Single top-level command (not a group): `testlookup ci-verdict <id>` (or `--run <id>`).
 # US-5.2 — exits 0 when the only failures in a run are quarantined tests.

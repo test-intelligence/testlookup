@@ -185,6 +185,9 @@ def world(monkeypatch):
     monkeypatch.setattr(suite_reviews.svc, "get_or_create_review", AsyncMock(return_value=_review_row()))
     monkeypatch.setattr(suite_reviews.svc, "update_review", reached["update_review"])
     monkeypatch.setattr(suite_reviews.svc, "enrich_reviewers", AsyncMock(return_value={}))
+    # TM-4 A3 stages an audit row after the verdict; this file's session is a stand-in with no add().
+    # What the row holds is proven on PostgreSQL in test_test_management_audit_coverage_postgres.py.
+    monkeypatch.setattr(suite_reviews, "audit_event", AsyncMock(return_value=None))
 
     monkeypatch.setattr(ai, "resolve_project_scope", AsyncMock(return_value=(P, None)))
     monkeypatch.setattr(ai, "analyze_case_coverage", reached["analyze_case_coverage"])

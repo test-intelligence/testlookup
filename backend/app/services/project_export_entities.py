@@ -185,7 +185,10 @@ _TEST_PLANS = EntitySpec(
     "test_plans",
     # the four counters are recomputed by the import from the items (W37 F-W30-3); W37 D-3: actual_start_date /
     # actual_end_date stay dropped (no writer exists)
-    drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases"),
+    # TM-3 V1: ``version`` counts the plan's versions on the SOURCE; test_plan_versions does not travel, so a
+    # copy starts again at 1 (the column default).
+    drop=("actual_start_date", "actual_end_date", "executed_cases", "passed_cases", "failed_cases", "blocked_cases",
+          "version"),
     user_refs=("created_by_id",), cleared=("assigned_to_id",),
 )
 _PLAN_EXECUTION_RESULT = {"test_case_result_id": "test_cases"}   # → a per-run case (HISTORY; unbounded in the remap)
@@ -515,6 +518,10 @@ EXCLUDED: Mapping[str, str] = {
     "access_audit_logs": "audit_or_activity",
     "project_activity_events": "audit_or_activity",
     "test_case_audit_logs": "audit_or_activity",
+    # TM-3 V1: a plan's versions record the changes made HERE; their item lists hold case ids as JSON,
+    # which the import does not remap. A copied plan starts its history afresh (its first change, or the
+    # backfill task, writes its first version from the plan as imported).
+    "test_plan_versions": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",
@@ -526,6 +533,7 @@ EXCLUDED: Mapping[str, str] = {
     "report_exports": "job_or_outbox",
     "semantic_reindex_jobs": "job_or_outbox",
     "project_data_jobs": "job_or_outbox",
+    "test_case_export_jobs": "job_or_outbox",              # a background case export: its file expires in a day
     # an archive never grants access
     "project_members": "access_grant",
     "api_keys": "access_grant",

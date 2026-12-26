@@ -67,6 +67,10 @@ vi.mock('@/services/testManagementService', async (importOriginal) => {
       listSuites: vi.fn(),
       getSuiteCases: vi.fn(),
       addPlanItem: vi.fn(),
+      addPlanItems: vi.fn(),
+      pinPlanItemsToLatest: vi.fn(),
+      updatePlan: vi.fn(),
+      getPlanHistory: vi.fn(),
     },
   }
 })
@@ -194,12 +198,14 @@ describe('/test-management: the Status moves in the Details tab (W28)', () => {
 const PLAN: TestPlan = {
   id: 'plan-1', project_id: 'project-1', name: 'Release 2.4 regression', status: 'active', ai_generated: false,
   total_cases: 2, executed_cases: 1, passed_cases: 1, failed_cases: 0, blocked_cases: 0,
-  created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z',
+  created_at: '2026-10-01T00:00:00Z', updated_at: '2026-10-01T00:00:00Z', version: 4,
 }
+// item-1 is pinned to v1 and its case is at v2; item-2 is from before pinning (it follows the case).
 const ITEMS: TestPlanItem[] = [
   {
     id: 'item-1', plan_id: 'plan-1', test_case_id: 'c-1aaaaaaa', order_index: 0, execution_status: 'passed', test_case_title: 'Pay by card',
     executed_at: '2026-10-05T00:00:00Z', executed_case_version: 1, case_version: 2, created_at: '2026-10-01T00:00:00Z',
+    pinned_case_version: 1,
   },
   {
     id: 'item-2', plan_id: 'plan-1', test_case_id: 'c-2bbbbbbb', order_index: 1, execution_status: 'not_run', test_case_title: null,
@@ -264,14 +270,18 @@ describe('/test-management Plans (W28)', () => {
       { suite_name: 'Cart', test_count: 8, authored_count: 0, passed_count: 8, failed_count: 0, last_run_at: null, last_run_id: null, pass_rate: 100 },
     ])
     service.addPlanItem.mockResolvedValue({} as TestPlanItem)
+    service.addPlanItems.mockImplementation(async (_plan, ids) => ({ added: ids.length, already_in_plan: 0, not_found: 0, plan_version: 5 }))
+    service.pinPlanItemsToLatest.mockResolvedValue({ updated: 1, already_current: 0, plan_version: 5 })
   })
   afterEach(() => {
     act(() => useAuthStore.setState({ user: null }))
   })
 
-  it('the items table: #, Test Case, Status, Ran against, Actions (Status stays the third cell)', async () => {
+  it('the items table: #, Test Case, Status, Pinned to, Ran against, Actions (Status stays the third cell)', async () => {
     const table = await openPlan()
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['#', 'Test Case', 'Status', 'Ran against', 'Actions'])
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+      '#', 'Test Case', 'Status', 'Pinned to', 'Ran against', 'Actions',
+    ])
     const first = within(table).getAllByRole('row')[1]
     expect(within(first).getAllByRole('cell')[2]).toHaveTextContent('Passed')
   })
@@ -290,11 +300,130 @@ describe('/test-management Plans (W28)', () => {
     fireEvent.click(within(table).getByRole('button', { name: /^v1/ }))
     const versionRow = table.querySelector('[data-plan-item-version-row="item-1"]') as HTMLElement
     expect(versionRow).not.toBeNull()
-    expect(versionRow.querySelector('td')).toHaveAttribute('colspan', '5')
+    expect(versionRow.querySelector('td')).toHaveAttribute('colspan', '6')
+    expect(versionRow).toHaveTextContent('Steps it ran against (v1)')
     expect(versionRow).toHaveTextContent('Old step text')
     expect(versionRow).not.toHaveTextContent('New step text')
     fireEvent.click(within(table).getByRole('button', { name: /^v1/ }))
     expect(table.querySelector('[data-plan-item-version-row]')).toBeNull()
+  })
+
+  it('TM-3 V4: the Pinned to cell says the pin and where the case is now; its button opens the steps to run', async () => {
+    const table = await openPlan()
+    const [, first, second] = within(table).getAllByRole('row')
+    expect(within(first).getAllByRole('cell')[3]).toHaveTextContent(/^v1 · case now v2Update to latest$/)
+    // An item from before pinning follows the case, and can be pinned to what the case reads now.
+    expect(within(second).getAllByRole('cell')[3]).toHaveTextContent(/^follows the casePin to v1$/)
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Pinned to v1' }))
+    const stepsRow = table.querySelector('[data-plan-item-version-row="item-1"]') as HTMLElement
+    expect(stepsRow).toHaveTextContent('Steps to run (pinned v1)')
+    expect(stepsRow).toHaveTextContent('Old step text')
+    // One row under an item at a time: the version it ran replaces the version it is pinned to.
+    fireEvent.click(within(table).getByRole('button', { name: /^v1/ }))
+    expect(table.querySelectorAll('[data-plan-item-version-row]')).toHaveLength(1)
+    expect(table.querySelector('[data-plan-item-version-row="item-1"]')).toHaveTextContent('Steps it ran against (v1)')
+  })
+
+  it('TM-3 V4: Update to latest sends that item only, re-reads the items and says what happened', async () => {
+    const mutateItems = vi.fn()
+    vi.mocked(usePlanItems).mockReturnValue({ data: ITEMS, isLoading: false, mutate: mutateItems } as unknown as ReturnType<typeof usePlanItems>)
+    const table = await openPlan()
+    fireEvent.click(within(table).getByRole('button', { name: 'Update to latest' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Now on the latest version of its case'))
+    expect(service.pinPlanItemsToLatest.mock.calls).toEqual([['plan-1', ['item-1']]])
+    expect(mutateItems).toHaveBeenCalled()
+    // One pinned item behind: no Update all (it would say the same as the row's button).
+    expect(document.querySelector('[data-plan-update-all]')).toBeNull()
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Pin to v1' }))
+    await waitFor(() => expect(service.pinPlanItemsToLatest).toHaveBeenCalledTimes(2))
+    expect(service.pinPlanItemsToLatest.mock.calls[1]).toEqual(['plan-1', ['item-2']])
+  })
+
+  it('TM-3 V4: a refused update shows the server sentence', async () => {
+    service.pinPlanItemsToLatest.mockRejectedValue({ response: { status: 404, data: { detail: 'Item not found' } } })
+    const table = await openPlan()
+    fireEvent.click(within(table).getByRole('button', { name: 'Update to latest' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Item not found'))
+  })
+
+  it('TM-3 V4: Update all to latest asks first, then sends the pinned items that are behind (never an unpinned one)', async () => {
+    const items: TestPlanItem[] = [
+      ITEMS[0],
+      { ...ITEMS[0], id: 'item-3', test_case_id: 'c-3', test_case_title: 'Refund', pinned_case_version: 2, case_version: 5 },
+      { ...ITEMS[0], id: 'item-4', test_case_id: 'c-4', test_case_title: 'Void', pinned_case_version: 3, case_version: 3 },
+      ITEMS[1],
+    ]
+    vi.mocked(usePlanItems).mockReturnValue({ data: items, isLoading: false, mutate: vi.fn() } as unknown as ReturnType<typeof usePlanItems>)
+    service.pinPlanItemsToLatest.mockResolvedValue({ updated: 2, already_current: 0, plan_version: 5 })
+    await openPlan()
+    fireEvent.click(screen.getByRole('button', { name: 'Update all to latest (2)' }))
+    const confirm = await screen.findByTestId('plan-update-all-confirm')
+    expect(confirm).toHaveTextContent("Update 2 test cases to the latest version of their case? Testers then run the steps as they read now. The plan's history keeps the versions they were pinned to.")
+    expect(service.pinPlanItemsToLatest).not.toHaveBeenCalled()       // the first click sends nothing
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Update all' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 test cases are now on their latest version'))
+    expect(service.pinPlanItemsToLatest.mock.calls).toEqual([['plan-1', ['item-1', 'item-3']]])
+    await waitFor(() => expect(screen.queryByTestId('plan-update-all-confirm')).toBeNull())
+  })
+
+  it('TM-3 V4: a viewer reads the pins and is offered no button that moves one', async () => {
+    signIn('VIEWER')
+    const table = await openPlan()
+    const [, first, second] = within(table).getAllByRole('row')
+    expect(within(first).getAllByRole('cell')[3]).toHaveTextContent(/^v1 · case now v2$/)
+    expect(within(second).getAllByRole('cell')[3]).toHaveTextContent(/^follows the case$/)
+    expect(screen.queryByRole('button', { name: 'Update to latest' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Pin to/ })).toBeNull()
+  })
+
+  it('TM-3 V1: History shows the plan\'s versions in place of its test cases, and Test cases brings them back', async () => {
+    service.getPlanHistory.mockResolvedValue([
+      {
+        id: 'pv-4', plan_id: 'plan-1', version: 4, name: PLAN.name, status: 'active', tags: [], item_count: 2, change_type: 'items_added',
+        changed_fields: [], changed_by_name: 'Tess Tester', source: 'person', created_at: '2026-10-04T00:00:00Z',
+        item_changes: { added: { count: 1, items: [{ test_case_id: 'c-1aaaaaaa', test_case_title: 'Pay by card', pinned_case_version: 1 }] } },
+      },
+    ])
+    await openPlan()
+    const views = document.querySelector('[data-plan-views]') as HTMLElement
+    expect(within(views).getAllByRole('button').map((b) => b.textContent)).toEqual(['Test cases', 'Historyv4'])
+    fireEvent.click(within(views).getByRole('button', { name: /^History/ }))
+    const card = await waitFor(() => {
+      const found = document.querySelector('[data-plan-history-version="4"]') as HTMLElement
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(card).toHaveTextContent('v4 — test cases added')
+    expect(card).toHaveTextContent('Added 1 test case: Pay by card (v1)')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(service.getPlanHistory).toHaveBeenCalledWith('plan-1')
+    fireEvent.click(within(views).getByRole('button', { name: 'Test cases' }))
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+  })
+
+  it('TM-3 V1: a status change names the plan version it was made on; a stale one re-reads the list and says so', async () => {
+    const mutatePlans = vi.fn()
+    vi.mocked(useTestPlans).mockReturnValue({
+      data: { items: [PLAN], total: 1, page: 1, size: 10, pages: 1 }, isLoading: false, mutate: mutatePlans,
+    } as unknown as ReturnType<typeof useTestPlans>)
+    service.updatePlan.mockResolvedValueOnce({ ...PLAN, status: 'completed', version: 5 })
+    renderPlans()
+    const select = screen.getByDisplayValue('active')
+    fireEvent.change(select, { target: { value: 'completed' } })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Status updated'))
+    expect(service.updatePlan.mock.calls).toEqual([['plan-1', { status: 'completed', expected_version: 4 }]])
+
+    mutatePlans.mockClear()
+    service.updatePlan.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: { current_version: 6, expected_version: 4, message: 'Test plan changed; refresh before saving edits' } } },
+    })
+    fireEvent.change(select, { target: { value: 'archived' } })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      'This plan changed since the list was read. The list has been refreshed: try again.',
+    ))
+    expect(mutatePlans).toHaveBeenCalled()
   })
 
   it('D-61: the Link Suite form names Approved and Active, and each option counts authored cases, not run tests', async () => {
@@ -320,8 +449,29 @@ describe('/test-management Plans (W28)', () => {
     } as never)
     await linkSuite()
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
-    expect(service.addPlanItem.mock.calls.map((c) => c[1])).toEqual([{ test_case_id: 'm-active' }, { test_case_id: 'm-approved' }])
+    // TM-3 V1: ONE request for the suite (one plan version), never one per case.
+    expect(service.addPlanItems.mock.calls).toEqual([['plan-1', ['m-active', 'm-approved']]])
+    expect(service.addPlanItem).not.toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalledWith('Linked 2 test cases from "Checkout" · 2 not Approved or Active left out')
+  })
+
+  it('TM-3 V1: Link Suite says what the plan already held and what is gone, from the answer', async () => {
+    service.getSuiteCases.mockResolvedValue({
+      items: [suiteRow('m-1', 'active'), suiteRow('m-2', 'active'), suiteRow('m-3', 'approved'), suiteRow('m-draft', 'draft')],
+      total: 4, page: 1, pages: 1, size: 500,
+    } as never)
+    service.addPlanItems.mockResolvedValue({ added: 1, already_in_plan: 1, not_found: 1, plan_version: 5 })
+    await linkSuite()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      'Linked 1 test case from "Checkout" · 1 already in the plan · 1 no longer in the project · 1 not Approved or Active left out',
+    ))
+  })
+
+  it('TM-3 V1: a refused Link Suite shows the server sentence', async () => {
+    service.getSuiteCases.mockResolvedValue({ items: [suiteRow('m-1', 'active')], total: 1, page: 1, pages: 1, size: 500 } as never)
+    service.addPlanItems.mockRejectedValue({ response: { status: 403, data: { detail: 'Requires TESTER or above' } } })
+    await linkSuite()
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Requires TESTER or above'))
   })
 
   it('the box adds the non-retired others; a retired case is never linked', async () => {
@@ -331,9 +481,7 @@ describe('/test-management Plans (W28)', () => {
     } as never)
     await linkSuite(true)
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
-    expect(service.addPlanItem.mock.calls.map((c) => c[1])).toEqual([
-      { test_case_id: 'm-active' }, { test_case_id: 'm-draft' }, { test_case_id: 'm-unknown' },
-    ])
+    expect(service.addPlanItems.mock.calls).toEqual([['plan-1', ['m-active', 'm-draft', 'm-unknown']]])
     expect(toast.success).toHaveBeenCalledWith('Linked 3 test cases from "Checkout"')
   })
 
@@ -353,6 +501,6 @@ describe('/test-management Plans (W28)', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
       'No Approved or Active cases in "Checkout". Tick "Also add cases that are not Approved or Active" to add the others.',
     ))
-    expect(service.addPlanItem).not.toHaveBeenCalled()
+    expect(service.addPlanItems).not.toHaveBeenCalled()
   })
 })

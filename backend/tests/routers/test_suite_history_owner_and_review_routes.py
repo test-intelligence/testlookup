@@ -16,6 +16,7 @@ from app.models.postgres import (
     SuiteMembershipEvent,
     SuiteRunReview,
     TestCase,
+    TestCaseAuditLog,
     TestRun,
     TestSuite,
     TestSuiteOwner,
@@ -31,8 +32,9 @@ DAY = datetime(2026, 6, 1, tzinfo=timezone.utc)
 
 @pytest.fixture
 async def sessions():
+    # TestCaseAuditLog: naming a suite's owner and giving a verdict on a suite's run each write an audit row.
     async with database(SuiteMembership, SuiteMembershipEvent, CanonicalTestCase, TestSuite, TestRun, TestCase,
-                        FeatureFlag, TestSuiteOwner, SuiteRunReview) as maker:
+                        FeatureFlag, TestSuiteOwner, SuiteRunReview, TestCaseAuditLog) as maker:
         @event.listens_for(maker.kw["bind"].sync_engine, "connect")
         def _connected(connection, _record):
             connection.create_function("LEAST", 2, min)  # the analytics envelope counts with it

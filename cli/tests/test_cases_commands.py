@@ -26,6 +26,8 @@ C2 = "1a2b3c99-0000-4000-8000-000000000002"
 C3 = "9f8e7d6c-0000-4000-8000-000000000003"
 LIST = "/api/v1/test-management/cases"
 EXPORT = "/api/v1/test-management/cases/export/excel"
+EXPORT_V2 = "/api/v1/test-management/cases/export/v2"
+EXPORT_HISTORY = "/api/v1/test-management/cases/history/export"
 
 
 def _case(cid, title, **kw):
@@ -198,6 +200,66 @@ def test_export_writes_the_bytes_and_sends_only_the_excel_routes_filters(api, tm
         "project_id": P1, "status": ["approved"], "test_type": ["functional"], "priority": ["high"],
         "search": "login", "owner": "me", "automation": "not_automated", "requirement": "REQ-7",
     }
+
+
+@pytest.mark.parametrize(("argv", "path", "fmt"), [
+    (("--format", "xlsx-v2"), EXPORT_V2, "xlsx-v2"),
+    (("--format", "csv"), EXPORT_V2, "csv"),
+    (("-f", "JSON"), EXPORT_V2, "json"),
+    (("--history", "--format", "csv"), EXPORT_HISTORY, "csv"),
+    (("--history", "--format", "xlsx"), EXPORT_HISTORY, "xlsx"),
+    (("--history", "-f", "json"), EXPORT_HISTORY, "json"),
+])
+def test_export_format_picks_the_route_and_sends_the_format(api, tmp_path, argv, path, fmt):
+    """TM-2: the lossless formats go to the v2 route, --history to the history route, each with its format
+    and the same filters; the v1 workbook route is not called."""
+    out = tmp_path / "out.bin"
+    result = _run("cases", "export", "-p", P1, "-o", str(out), "--status", "approved", "--requirement", "REQ-7", *argv)
+    assert result.exit_code == 0, result.output
+    assert _sent(api, path) == [{"project_id": P1, "status": ["approved"], "requirement": "REQ-7", "format": fmt}]
+    assert _sent(api, EXPORT) == [], "the v1 workbook was not asked for"
+    assert out.read_bytes() == b"PK\x03\x04xlsx-bytes"
+    assert f"({fmt})" in result.output and ("history" in result.output) is ("--history" in argv)
+
+
+@pytest.mark.parametrize(("name", "history", "path", "fmt"), [
+    ("cases.xlsx", False, EXPORT, None),          # the workbook the command has always written: no format sent
+    ("cases.csv", False, EXPORT_V2, "csv"),
+    ("cases.JSON", False, EXPORT_V2, "json"),
+    ("cases.dat", False, EXPORT, None),
+    ("history.csv", True, EXPORT_HISTORY, "csv"),
+    ("history.xlsx", True, EXPORT_HISTORY, "xlsx"),
+    ("history.json", True, EXPORT_HISTORY, "json"),
+    ("history.txt", True, EXPORT_HISTORY, "csv"),
+])
+def test_with_no_format_the_files_extension_decides(api, tmp_path, name, history, path, fmt):
+    result = _run("cases", "export", "-p", P1, "-o", str(tmp_path / name), *(["--history"] if history else []))
+    assert result.exit_code == 0, result.output
+    assert _sent(api, path) == [{"project_id": P1} if fmt is None else {"project_id": P1, "format": fmt}]
+    assert len(api["calls"]) == 1, "one export request, and no other"
+
+
+@pytest.mark.parametrize(("argv", "listed"), [
+    (("--format", "pdf"), "xlsx, xlsx-v2, csv, json"),
+    (("--history", "--format", "xlsx-v2"), "csv, xlsx, json"),     # the history has no v2 workbook
+])
+def test_an_unknown_export_format_is_refused_before_any_request(api, tmp_path, argv, listed):
+    out = tmp_path / "x.out"
+    result = _run("cases", "export", "-p", P1, "-o", str(out), *argv)
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert result.exit_code == 2, result.output
+    assert "Unknown export format" in plain and listed in " ".join(plain.split())
+    assert api["calls"] == [] and not out.exists()
+
+
+@pytest.mark.parametrize("argv", [("--format", "csv"), ("--history",)])
+@pytest.mark.parametrize(("status", "code"), [(403, 4), (404, 5), (422, 2)])
+def test_the_new_exports_keep_the_refusals_exit_codes(api, tmp_path, argv, status, code):
+    api["error"] = status
+    out = tmp_path / "x.csv"
+    result = _run("cases", "export", "-p", P1, "-o", str(out), *argv)
+    assert result.exit_code == code, result.output
+    assert not out.exists(), "a refused export leaves no file"
 
 
 def test_export_offers_no_suite():

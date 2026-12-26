@@ -13,7 +13,7 @@ import uuid
 import structlog
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Optional, cast
+from typing import Any, Optional, cast
 
 from fastapi import HTTPException
 from sqlalchemy import and_, case, func, literal, or_, select, union_all
@@ -57,6 +57,12 @@ from app.services.test_case_lifecycle_service import (
     version_source,
 )
 from app.services.test_case_parameters import mask_parameters, merge_masked_parameters
+from app.services import test_plan_history_vocab as plan_history_vocab
+from app.services.test_plan_history_service import (
+    ensure_plan_baseline,
+    record_plan_version,
+    refuse_stale as refuse_stale_plan,
+)
 from app.services.test_case_review_policy import project_requires_case_review
 
 logger = structlog.get_logger(__name__)
@@ -1104,12 +1110,30 @@ async def get_plan_or_404(
             TestPlan,
             await get_or_404(db, TestPlan, plan_id, "Test plan not found"),
         )
+    # ``populate_existing``: the route's access guard has already loaded this
+    # plan on this session, and a SELECT ... FOR UPDATE hands back that object
+    # as it was read then. A request that waited here for another change would
+    # go on with the plan from before that change: its version check would pass
+    # on a stale number and its history row would hold the old fields.
     statement = select(TestPlan).where(TestPlan.id == plan_id)
-    statement = statement.with_for_update()
+    statement = statement.with_for_update().execution_options(populate_existing=True)
     plan = (await db.execute(statement)).scalar_one_or_none()
     if plan is None:
         raise HTTPException(status_code=404, detail="Test plan not found")
     return cast(TestPlan, plan)
+
+
+async def lock_plan_for_change(db: AsyncSession, plan_id: uuid.UUID) -> TestPlan:
+    """Lock the plan for a change to its definition (TM-3 V1).
+
+    Every path that changes a plan's fields, its items or an item's pinned
+    version starts here and ends with ``record_plan_version``. A plan from
+    before plan history gets its first version written now, from the plan as
+    it stands, so its history never begins with the change itself.
+    """
+    plan = await get_plan_or_404(db, plan_id, for_update=True)
+    await ensure_plan_baseline(db, plan)
+    return plan
 
 
 async def get_plan_item_or_404(db: AsyncSession, plan_id: uuid.UUID, item_id: uuid.UUID) -> TestPlanItem:
@@ -1196,6 +1220,7 @@ async def create_test_plan(db: AsyncSession, payload: TestPlanCreate, current_us
     db.add(plan)
     await db.flush()  # materialize plan.id so the audit row can reference it
     await audit_event(db, "test_plan", plan.id, plan.project_id, "created", current_user, details=f"Test plan '{plan.name}' created")
+    await record_plan_version(db, plan, current_user, plan_history_vocab.CREATED)
     return plan
 
 
@@ -1205,8 +1230,12 @@ async def update_test_plan(
     payload: TestPlanUpdate,
     current_user: User,
 ) -> TestPlan:
-    plan = await get_plan_or_404(db, plan_id, for_update=True)
+    plan = await lock_plan_for_change(db, plan_id)
     updates = payload.model_dump(exclude_unset=True)
+    # TM-3 V1: an edit may say which version it was made on; a stale one is
+    # refused as a case edit is. Neither field is a column of the plan.
+    refuse_stale_plan(plan, updates.pop("expected_version", None))
+    change_summary = updates.pop("change_summary", None)
     assignee_id = updates.get("assigned_to_id")
     if assignee_id is not None and assignee_id != plan.assigned_to_id:
         await _require_assignable(db, plan.project_id, assignee_id)
@@ -1222,6 +1251,7 @@ async def update_test_plan(
     await audit_event(
         db, "test_plan", plan.id, plan.project_id, "updated", current_user, new_values=_audit_values(updates),
     )
+    await record_plan_version(db, plan, current_user, plan_history_vocab.UPDATED, summary=change_summary)
     return plan
 
 
@@ -1234,14 +1264,16 @@ async def add_test_plan_item(
     # The plan row is the aggregate and membership serialization point. This
     # prevents concurrent add/remove/execute requests from publishing counts
     # calculated from different snapshots.
-    plan = await get_plan_or_404(db, plan_id, for_update=True)
-    case_id = await db.scalar(
-        select(ManagedTestCase.id).where(
-            ManagedTestCase.id == payload.test_case_id,
-            ManagedTestCase.project_id == plan.project_id,
+    plan = await lock_plan_for_change(db, plan_id)
+    case_row = (
+        await db.execute(
+            select(ManagedTestCase.id, ManagedTestCase.version).where(
+                ManagedTestCase.id == payload.test_case_id,
+                ManagedTestCase.project_id == plan.project_id,
+            )
         )
-    )
-    if case_id is None:
+    ).first()
+    if case_row is None:
         # Do not disclose whether an identifier belongs to another project.
         raise HTTPException(status_code=404, detail="Test case not found")
     existing_item_id = await db.scalar(
@@ -1252,7 +1284,15 @@ async def add_test_plan_item(
     )
     if existing_item_id is not None:
         raise HTTPException(status_code=409, detail="Test case is already in this plan")
-    item = TestPlanItem(plan_id=plan_id, **payload.model_dump(exclude_unset=True))
+    values = payload.model_dump(exclude_unset=True)
+    if "order_index" not in values:
+        # No place asked for: the item goes after the plan's last one. Every
+        # item used to get 0, which left the plan's order to chance.
+        values["order_index"] = await next_plan_order_index(db, plan_id)
+    # TM-3 V4: the item is planned with the case as it reads now. A later edit
+    # of the case does not change what this plan tests until someone updates
+    # the item to the latest version.
+    item = TestPlanItem(plan_id=plan_id, pinned_case_version=pinned_version_of(case_row.version), **values)
     db.add(item)
     await db.flush()  # materialize item.id and expose it to recompute_plan_counts
     await recompute_plan_counts(db, plan)
@@ -1266,9 +1306,28 @@ async def add_test_plan_item(
         new_values={
             "plan_id": str(plan.id),
             "test_case_id": str(item.test_case_id),
+            "pinned_case_version": item.pinned_case_version,
         },
     )
+    await record_plan_version(db, plan, current_user, plan_history_vocab.ITEMS_ADDED)
     return item
+
+
+def pinned_version_of(case_version: Any) -> Optional[int]:
+    """The version an item is pinned to when it is added: the case's current one."""
+    if isinstance(case_version, int) and not isinstance(case_version, bool) and case_version >= 1:
+        return case_version
+    return None
+
+
+async def next_plan_order_index(db: AsyncSession, plan_id: uuid.UUID) -> int:
+    """The place after the plan's last item (0 for an empty plan)."""
+    highest = await db.scalar(
+        select(func.max(TestPlanItem.order_index)).where(TestPlanItem.plan_id == plan_id)
+    )
+    if not isinstance(highest, int) or isinstance(highest, bool):
+        return 0
+    return highest + 1
 
 
 async def remove_test_plan_item(
@@ -1277,7 +1336,7 @@ async def remove_test_plan_item(
     item_id: uuid.UUID,
     current_user: User,
 ) -> None:
-    plan = await get_plan_or_404(db, plan_id, for_update=True)
+    plan = await lock_plan_for_change(db, plan_id)
     item = await get_plan_item_or_404(db, plan_id, item_id)
     test_case_id = item.test_case_id
     await db.delete(item)
@@ -1294,6 +1353,7 @@ async def remove_test_plan_item(
             "test_case_id": str(test_case_id),
         },
     )
+    await record_plan_version(db, plan, current_user, plan_history_vocab.ITEMS_REMOVED)
 
 
 async def record_test_plan_execution(
@@ -1327,16 +1387,22 @@ async def record_test_plan_execution(
     # W28 TCM-05: the case version this execution ran against (one row per
     # plan and case, so a re-execution records the version current then).
     # Not part of the audit values below, which stay as they were.
-    case_version = (
-        await db.execute(
-            select(ManagedTestCase.version).where(ManagedTestCase.id == item.test_case_id)
+    # TM-3 V4: a pinned item is run as its pinned version reads, so that is
+    # the version recorded; an unpinned item follows the live case, as before.
+    pinned = item.pinned_case_version
+    if isinstance(pinned, int) and not isinstance(pinned, bool):
+        item.executed_case_version = pinned
+    else:
+        case_version = (
+            await db.execute(
+                select(ManagedTestCase.version).where(ManagedTestCase.id == item.test_case_id)
+            )
+        ).scalar_one_or_none()
+        item.executed_case_version = (
+            case_version
+            if isinstance(case_version, int) and not isinstance(case_version, bool)
+            else None
         )
-    ).scalar_one_or_none()
-    item.executed_case_version = (
-        case_version
-        if isinstance(case_version, int) and not isinstance(case_version, bool)
-        else None
-    )
     await recompute_plan_counts(db, plan)
     await audit_event(
         db,

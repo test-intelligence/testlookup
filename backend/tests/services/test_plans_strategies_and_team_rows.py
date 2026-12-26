@@ -22,6 +22,8 @@ from app.models.postgres import TestCase as CaseRow
 from app.models.postgres import TestCaseAuditLog as AuditRow
 from app.models.postgres import TestCaseHistory as HistoryRow
 from app.models.postgres import TestPlan as PlanRow
+from app.models.postgres import TestPlanItem as PlanItemRow
+from app.models.postgres import TestPlanVersion as PlanVersionRow
 from app.models.postgres import TestRun as RunRow
 from app.models.postgres import TestStrategy as StrategyRow
 from app.models.postgres import TestSuite as SuiteRow
@@ -54,7 +56,7 @@ async def world(monkeypatch):
     monkeypatch.setattr("app.services.activity.service.record", record)
     async with sqlite_sessions(
         Defect, FlakyCoachResult, ManagedTestCase, Project, ProjectMember, SuiteMembership, SuiteMembershipEvent, User,
-        CaseRow, AuditRow, HistoryRow, PlanRow, RunRow, StrategyRow, SuiteRow,
+        CaseRow, AuditRow, HistoryRow, PlanRow, PlanItemRow, PlanVersionRow, RunRow, StrategyRow, SuiteRow,
     ) as maker, maker() as db:
         project_id, other_id = uuid.uuid4(), uuid.uuid4()
         people = []

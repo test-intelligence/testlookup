@@ -2491,6 +2491,7 @@ _Constraints:_ UniqueConstraint(`project_id`, `case_a_id`, `case_b_id`); CheckCo
 | `failed_cases` | `Integer` |  | NN def |  |
 | `blocked_cases` | `Integer` |  | NN def |  |
 | `tags` | `JSON` |  |  |  |
+| `version` | `Integer` |  | NN def |  |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
@@ -2511,10 +2512,42 @@ _Constraints:_ Index(`ix_tp_project`, `project_id`); Index(`ix_tp_status`, `stat
 | `execution_notes` | `Text` |  |  |  |
 | `actual_duration_minutes` | `Integer` |  |  |  |
 | `executed_case_version` | `Integer` |  |  |  |
+| `pinned_case_version` | `Integer` |  |  |  |
 | `test_case_result_id` | `UUID` | FK |  | → `test_cases.id` |
 | `created_at` | `DateTime` |  | NN def |  |
 
 _Constraints:_ Index(`ix_tpi_plan`, `plan_id`); UniqueConstraint(`plan_id`, `test_case_id`)
+
+#### `test_plan_versions`  <sub>(model `TestPlanVersion`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `plan_id` | `UUID` | FK | NN | → `test_plans.id` |
+| `version` | `Integer` |  | NN |  |
+| `name` | `String(500)` |  | NN |  |
+| `description` | `Text` |  |  |  |
+| `objective` | `Text` |  |  |  |
+| `status` | `String(30)` |  |  |  |
+| `planned_start_date` | `DateTime` |  |  |  |
+| `planned_end_date` | `DateTime` |  |  |  |
+| `actual_start_date` | `DateTime` |  |  |  |
+| `actual_end_date` | `DateTime` |  |  |  |
+| `assigned_to_id` | `UUID` | FK |  | → `users.id` |
+| `tags` | `JSONB` |  |  |  |
+| `items` | `JSONB` |  | NN def |  |
+| `item_count` | `Integer` |  | NN def |  |
+| `change_type` | `String(30)` |  | NN |  |
+| `change_summary` | `String(500)` |  |  |  |
+| `changed_fields` | `JSONB` |  |  |  |
+| `item_changes` | `JSONB` |  |  |  |
+| `changed_by_id` | `UUID` | FK |  | → `users.id` |
+| `source` | `String(16)` |  |  |  |
+| `created_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ UniqueConstraint(`plan_id`, `version`); CheckConstraint(`ck_tpv_change_type`); CheckConstraint(`ck_tpv_source`)
+
+One immutable row per version of a test plan (migration 0284, TM-3 V1): the plan's fields and its whole item list as they stood after a change. `items` is `[{test_case_id, pinned_case_version, order_index, priority_override}]` in plan order; `changed_fields` names the plan fields the version changed and `item_changes` the cases it added, removed or repinned. `change_type` is one of `created`, `updated`, `items_added`, `items_removed`, `repinned`, `restored`, `baseline` (the first row of a plan that existed before 0284, written by the backfill task or just before the plan's next change). `test_plans.version` is the number of the newest row; `test_plan_items.pinned_case_version` is the case version an item was planned with (NULL = the item follows the live case).
 
 #### `test_strategies`  <sub>(model `TestStrategy`)</sub>
 
@@ -2566,6 +2599,31 @@ _Constraints:_ Index(`ix_ts_project`, `project_id`)
 _Constraints:_ Index(`ix_tcal_entity`, `entity_type`, `entity_id`); Index(`ix_tcal_project_created`, `project_id`, `created_at`); Index(`ix_tcal_actor`, `actor_id`)
 
 ### Knowledge, RAG & Generation
+
+
+#### `test_case_export_jobs`  <sub>(model `TestCaseExportJob`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `ForeignKey` | FK | NN | `projects.id` |
+| `requested_by_id` | `ForeignKey` | FK |  | `users.id` |
+| `kind` | `String(10)` |  | NN |  |
+| `format` | `String(10)` |  | NN |  |
+| `filters` | `JSONB` |  | NN def |  |
+| `status` | `String(12)` |  | NN def |  |
+| `row_count` | `Integer` |  |  |  |
+| `bytes` | `BigInteger` |  |  |  |
+| `storage_key` | `Text` |  |  |  |
+| `error_code` | `String(40)` |  |  |  |
+| `error` | `Text` |  |  |  |
+| `attempts` | `Integer` |  | NN def |  |
+| `requested_at` | `DateTime` |  | NN def |  |
+| `started_at` | `DateTime` |  |  |  |
+| `finished_at` | `DateTime` |  |  |  |
+| `expires_at` | `DateTime` |  |  |  |
+
+One row per background export of a project's test cases or their version history (migration 0283, TM-2 E4). `kind` is `cases` or `history`, `format` one of `xlsx-v2`, `csv`, `json`, `xlsx`, and `status` one of `queued`, `running`, `succeeded`, `failed`, `expired` (`ck_tcej_kind`, `ck_tcej_format`, `ck_tcej_status`). `filters` holds the case list's filters as the request gave them; the worker parses them again as the requester. `uq_tcej_one_live` (partial unique on `requested_by_id`, `project_id` where the status is `queued` or `running`) allows one export in progress per person and project. `storage_key` names the stored file until the hourly janitor removes it, 24 hours after the export finished; it is never returned by the API.
 
 #### `knowledge_sources`  <sub>(model `KnowledgeSource`)</sub>
 
@@ -3431,6 +3489,7 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `classification_hints` | `ClassificationHint` | [Fields and constraints](../docs/reference/data-dictionary.md#classification_hints) |
 | `project_data_jobs` | `ProjectDataJob` | [Fields and constraints](../docs/reference/data-dictionary.md#project_data_jobs) |
 | `subject_rights_jobs` | `SubjectRightsJob` | [Fields and constraints](../docs/reference/data-dictionary.md#subject_rights_jobs) |
+| `test_case_export_jobs` | `TestCaseExportJob` | [Fields and constraints](../docs/reference/data-dictionary.md#test_case_export_jobs) |
 | `upload_dispatch_receipts` | `UploadDispatchReceipt` | [Fields and constraints](../docs/reference/data-dictionary.md#upload_dispatch_receipts) |
 | `agent_permission_grants` | `AgentPermissionGrant` | [Fields and constraints](../docs/reference/data-dictionary.md#agent_permission_grants) |
 | `suite_membership_parity_runs` | `SuiteMembershipParityRun` | [Fields and constraints](../docs/reference/data-dictionary.md#suite_membership_parity_runs) |

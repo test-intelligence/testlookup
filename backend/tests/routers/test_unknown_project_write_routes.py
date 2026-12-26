@@ -19,6 +19,7 @@ from app.models.postgres import (
     ServiceOwnershipRule,
     TeamNotificationChannel,
     TestCase,
+    TestCaseAuditLog,
     TestRun,
     TestSuite,
     TestSuiteOwner,
@@ -62,7 +63,8 @@ WRITES = {
 @pytest.fixture
 async def sessions(monkeypatch):
     accept_str_uuids(monkeypatch)
-    async with database(FeatureFlag, InstanceRetentionPolicy, TestCase, TestRun,
+    # TestCaseAuditLog: creating a suite and naming a suite's owner each write a row of the catalogue's audit trail.
+    async with database(FeatureFlag, InstanceRetentionPolicy, TestCase, TestCaseAuditLog, TestRun,
                         *(model for _, model, _ in WRITES.values())) as maker:
         yield maker
 

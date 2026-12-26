@@ -46,9 +46,10 @@ class _Session:
         return None
 
 
-def _case(title: str):
+def _case(title: str, version: int = 1):
     return SimpleNamespace(
         id=uuid.uuid4(), title=title, priority="high", test_type="functional", estimated_duration_minutes=None,
+        version=version,   # TM-3 V4: the task pins each plan item to the version the model was shown
     )
 
 

@@ -4,6 +4,86 @@
 
 Generated from tracked source by `scripts/generate_reference.py`. Do not edit by hand. What the checks cover is recorded in [verification](../../maintainers/verification.md).
 
+## GET `/api/v1/test-management-downloads/{job_id}`
+
+Download Case Export By Ticket
+
+Stream the export the ticket opens, as the credentialed download does, plus ``Referrer-Policy:
+no-referrer``. Every refusal is the 404 ``LINK_GONE`` text; a storage fault before the first byte is a 502
+text. Writes one audit row (the account the ticket was issued to) before the first byte.
+
+Source: [backend/app/routers/test_case_export_jobs.py:405](../../../backend/app/routers/test_case_export_jobs.py#L405).
+
+Dependency chain: `get_db`, `require_case_export_ticket.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+job_id: uuid.UUID, request: Request, db: AsyncSession=Depends(get_db), job: TestCaseExportJob=Depends(require_case_export_ticket())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "download_case_export_by_ticket_api_v1_test_management_downloads__job_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Job Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "ticket",
+      "required": true,
+      "schema": {
+        "maxLength": 128,
+        "minLength": 16,
+        "title": "Ticket",
+        "type": "string"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  }
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+_plain(vocab.sentence('file_unreadable'), status.HTTP_502_BAD_GATEWAY)
+response
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
 ## GET `/api/v1/test-management/audit`
 
 Get Audit Log
@@ -436,6 +516,546 @@ Response(content=body, media_type=export.MEDIA_TYPES[fmt], headers={'Content-Dis
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## GET `/api/v1/test-management/case-exports`
+
+List Case Exports
+
+This account's ten newest background exports of the project, newest first.
+
+Source: [backend/app/routers/test_case_export_jobs.py:217](../../../backend/app/routers/test_case_export_jobs.py#L217).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_case_exports_api_v1_test_management_case_exports_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseExportJobList"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/case-exports/cases`
+
+Start Case Export
+
+Export the cases the list's filters select, in the background (``xlsx-v2``, ``csv`` or ``json``).
+
+Open to every member of the project, like the direct export (the role is stated, as every write route's
+is: ``VIEWER``, the lowest). 409 ``export_running`` while this account
+has another export of the project in progress; 422 ``job_too_large`` above 100,000 cases.
+
+Source: [backend/app/routers/test_case_export_jobs.py:172](../../../backend/app/routers/test_case_export_jobs.py#L172).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: CaseExportRequest, project_id: Optional[uuid.UUID]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.VIEWER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "start_case_export_api_v1_test_management_case_exports_cases_post",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/CaseExportRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseExportJobRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/case-exports/history`
+
+Start Case History Export
+
+Export every saved version of the cases the list's filters select, in the background (``QA_LEAD`` or
+higher; ``csv``, ``xlsx`` or ``json``). The refusals of ``POST /case-exports/cases``, counted in versions.
+
+Source: [backend/app/routers/test_case_export_jobs.py:189](../../../backend/app/routers/test_case_export_jobs.py#L189).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: CaseExportRequest, project_id: Optional[uuid.UUID]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "start_case_history_export_api_v1_test_management_case_exports_history_post",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/CaseExportRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseExportJobRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/case-exports/{job_id}`
+
+Get Case Export
+
+One background export: its status, and its size and file name once it has succeeded.
+
+Source: [backend/app/routers/test_case_export_jobs.py:231](../../../backend/app/routers/test_case_export_jobs.py#L231).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+job: TestCaseExportJob=Depends(require_case_export_job())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_case_export_api_v1_test_management_case_exports__job_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Job Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseExportJobRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/case-exports/{job_id}/download`
+
+Download Case Export
+
+The export's file, for a client that sends its credential. 409 while it is not ready or after it failed,
+410 once it has expired, 502 when the stored file cannot be read.
+
+Source: [backend/app/routers/test_case_export_jobs.py:281](../../../backend/app/routers/test_case_export_jobs.py#L281).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), job: TestCaseExportJob=Depends(require_case_export_job())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "download_case_export_api_v1_test_management_case_exports__job_id__download_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Job Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+response
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## POST `/api/v1/test-management/case-exports/{job_id}/download-ticket`
+
+Issue Case Export Download Ticket
+
+A single-use ticket for ``GET /api/v1/test-management-downloads/{job_id}``. Refuses exactly as the
+download does; 503 ``ticket_unavailable`` when the ticket store cannot be reached.
+
+Source: [backend/app/routers/test_case_export_jobs.py:303](../../../backend/app/routers/test_case_export_jobs.py#L303).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_export_job.<locals>._check`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+response: Response, current_user: User=Depends(require_role(UserRole.VIEWER)), job: TestCaseExportJob=Depends(require_case_export_job())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "issue_case_export_download_ticket_api_v1_test_management_case_exports__job_id__download_ticket_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Job Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/CaseExportDownloadTicket"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
 
 ## GET `/api/v1/test-management/cases`
 
@@ -1446,7 +2066,10 @@ and keeps its own default of every status. Columns 1-18 are unchanged;
 ``ID``, ``Suite`` and ``Description`` are appended as 19-21 (an import
 reads them back; prepending would renumber the pinned columns).
 
-Source: [backend/app/routers/test_management_exports.py:84](../../../backend/app/routers/test_management_exports.py#L84).
+Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
+``POST /case-exports/cases`` exports them in the background).
+
+Source: [backend/app/routers/test_management_exports.py:97](../../../backend/app/routers/test_management_exports.py#L97).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1667,7 +2290,10 @@ workbook's; ``Test Data``, ``Steps JSON`` (every step's action AND expected
 result) and ``Parameters JSON`` (a masked value is never written) follow.
 The import reads all three back.
 
-Source: [backend/app/routers/test_management_exports.py:246](../../../backend/app/routers/test_management_exports.py#L246).
+Holds at most 10,000 cases: more is ``422`` ``export_too_large`` (TM-2 E4;
+``POST /case-exports/cases`` exports them in the background).
+
+Source: [backend/app/routers/test_management_exports.py:264](../../../backend/app/routers/test_management_exports.py#L264).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1889,6 +2515,242 @@ Handler return expressions (source excerpts, not an inferred wire schema):
 ```python
 Response(content=b'', media_type='application/octet-stream')
 Response(content=export_service.render(fmt, records, project_id=project_id), media_type=export_service.MEDIA_TYPES[fmt], headers={'Content-Disposition': f'attachment; filename={export_service.FILE_NAMES[fmt]}'})
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## GET `/api/v1/test-management/cases/history/export`
+
+Export Test Case History Bulk
+
+Every saved version of the cases the list's filters select, one row per version (``QA_LEAD`` or higher).
+
+One project per file (422 without ``project_id``). ``format`` is ``csv``,
+``xlsx`` or ``json``. More than 50,000 versions is ``422``
+``export_too_large`` with the count, never a shortened file (TM-2 E4:
+``POST /case-exports/history`` exports them in the background).
+
+Source: [backend/app/routers/test_management_data_exports.py:65](../../../backend/app/routers/test_management_data_exports.py#L65).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=None, format: str=Query('csv'), status: Optional[List[str]]=Query(None), test_type: Optional[List[str]]=Query(None), priority: Optional[List[str]]=Query(None), search: Optional[str]=None, owner: Optional[str]=None, automation: Optional[str]=None, requirement: Optional[str]=None, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD))
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=data_export.HISTORY_NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_test_case_history_bulk_api_v1_test_management_cases_history_export_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+        "default": "csv",
+        "title": "Format",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Status"
+      }
+    },
+    {
+      "in": "query",
+      "name": "test_type",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Test Type"
+      }
+    },
+    {
+      "in": "query",
+      "name": "priority",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Priority"
+      }
+    },
+    {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Search"
+      }
+    },
+    {
+      "in": "query",
+      "name": "owner",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Owner"
+      }
+    },
+    {
+      "in": "query",
+      "name": "automation",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Automation"
+      }
+    },
+    {
+      "in": "query",
+      "name": "requirement",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Requirement"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+await _send(db, table, fmt, action=download_audit.TEST_HISTORY_DOWNLOADED, project_id=project_id, actor=current_user)
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
@@ -2710,6 +3572,106 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
   ]
 }
 ```
+
+## GET `/api/v1/test-management/cases/{case_id}/history/export`
+
+Export Test Case History
+
+Every saved version of one case, oldest first: what changed, who saved it, the writer and the summary.
+
+Open to every member of the case's project, like the History panel, and
+not limited to its 100 newest versions. ``format`` is ``csv``, ``xlsx`` or ``json``.
+
+Source: [backend/app/routers/test_management_data_exports.py:115](../../../backend/app/routers/test_management_data_exports.py#L115).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+case_id: uuid.UUID, format: str=Query('csv'), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_test_case_history_api_v1_test_management_cases__case_id__history_export_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+        "default": "csv",
+        "title": "Format",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+await _send(db, table, fmt, action=download_audit.TEST_HISTORY_DOWNLOADED, project_id=case.project_id, actor=current_user, subject=f'case:{case.id}')
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
 ## POST `/api/v1/test-management/cases/{case_id}/request-review`
 
@@ -3644,7 +4606,7 @@ List Plans
 
 
 
-Source: [backend/app/routers/test_management_plans.py:94](../../../backend/app/routers/test_management_plans.py#L94).
+Source: [backend/app/routers/test_management_plans.py:110](../../../backend/app/routers/test_management_plans.py#L110).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3777,7 +4739,7 @@ Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:126](../../../backend/app/routers/test_management_plans.py#L126).
+Source: [backend/app/routers/test_management_plans.py:142](../../../backend/app/routers/test_management_plans.py#L142).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3858,7 +4820,7 @@ Ai Create Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:237](../../../backend/app/routers/test_management_plans.py#L237).
+Source: [backend/app/routers/test_management_plans.py:324](../../../backend/app/routers/test_management_plans.py#L324).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -3947,7 +4909,7 @@ Ai Create Plan Async
 
 
 
-Source: [backend/app/routers/test_management_plans.py:299](../../../backend/app/routers/test_management_plans.py#L299).
+Source: [backend/app/routers/test_management_plans.py:390](../../../backend/app/routers/test_management_plans.py#L390).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4036,7 +4998,7 @@ Get Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:138](../../../backend/app/routers/test_management_plans.py#L138).
+Source: [backend/app/routers/test_management_plans.py:154](../../../backend/app/routers/test_management_plans.py#L154).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -4117,7 +5079,7 @@ Update Plan
 
 
 
-Source: [backend/app/routers/test_management_plans.py:148](../../../backend/app/routers/test_management_plans.py#L148).
+Source: [backend/app/routers/test_management_plans.py:164](../../../backend/app/routers/test_management_plans.py#L164).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -4202,13 +5164,100 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/test-management/plans/{plan_id}/export/csv`
+
+Export Test Plan Results Csv
+
+A plan's results as CSV: the same rows and columns as ``/export/xlsx``.
+
+Source: [backend/app/routers/test_management_data_exports.py:158](../../../backend/app/routers/test_management_data_exports.py#L158).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), plan: TestPlan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_test_plan_results_csv_api_v1_test_management_plans__plan_id__export_csv_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+await _plan_results(db, plan, current_user, 'csv')
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
 ## GET `/api/v1/test-management/plans/{plan_id}/export/pdf`
 
 Export Test Plan Pdf
 
 Export a test plan to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:488](../../../backend/app/routers/test_management_exports.py#L488).
+Source: [backend/app/routers/test_management_exports.py:511](../../../backend/app/routers/test_management_exports.py#L511).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4301,7 +5350,7 @@ Export Test Plan Word
 
 Export a test plan to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:393](../../../backend/app/routers/test_management_exports.py#L393).
+Source: [backend/app/routers/test_management_exports.py:416](../../../backend/app/routers/test_management_exports.py#L416).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -4388,13 +5437,288 @@ StreamingResponse(buf, media_type='application/vnd.openxmlformats-officedocument
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## GET `/api/v1/test-management/plans/{plan_id}/export/xlsx`
+
+Export Test Plan Results Xlsx
+
+A plan's results as a workbook: one row per item with the case, the version its result ran
+against, the result, the tester, the date, the notes and the duration.
+
+Source: [backend/app/routers/test_management_data_exports.py:146](../../../backend/app/routers/test_management_data_exports.py#L146).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), plan: TestPlan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_test_plan_results_xlsx_api_v1_test_management_plans__plan_id__export_xlsx_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+await _plan_results(db, plan, current_user, 'xlsx')
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## GET `/api/v1/test-management/plans/{plan_id}/history`
+
+Get Plan History
+
+The plan's newest versions, newest first (``limit``, at most 100), each with what it changed.
+
+Source: [backend/app/routers/test_management_plans.py:247](../../../backend/app/routers/test_management_plans.py#L247).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), plan=Depends(require_plan_access), limit: int=Query(plan_history_vocab.HISTORY_LIMIT, ge=1, le=plan_history_vocab.HISTORY_LIMIT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_plan_history_api_v1_test_management_plans__plan_id__history_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+        "default": 100,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/TestPlanVersionResponse"
+            },
+            "title": "Response Get Plan History Api V1 Test Management Plans  Plan Id  History Get",
+            "type": "array"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/plans/{plan_id}/history/{version}`
+
+Get Plan Version
+
+One plan version with its whole item list.
+
+Source: [backend/app/routers/test_management_plans.py:259](../../../backend/app/routers/test_management_plans.py#L259).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, version: int, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_plan_version_api_v1_test_management_plans__plan_id__history__version__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+        "title": "Version",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanVersionDetailResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/plans/{plan_id}/items`
 
 List Plan Items
 
 
 
-Source: [backend/app/routers/test_management_plans.py:162](../../../backend/app/routers/test_management_plans.py#L162).
+Source: [backend/app/routers/test_management_plans.py:178](../../../backend/app/routers/test_management_plans.py#L178).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`.
 
@@ -4479,7 +5803,7 @@ Add Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:188](../../../backend/app/routers/test_management_plans.py#L188).
+Source: [backend/app/routers/test_management_plans.py:205](../../../backend/app/routers/test_management_plans.py#L205).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -4564,13 +5888,195 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/plans/{plan_id}/items/bulk`
+
+Add Plan Items
+
+Add up to 500 cases to a plan as one plan version (linking a suite sends one request).
+
+Source: [backend/app/routers/test_management_plans.py:219](../../../backend/app/routers/test_management_plans.py#L219).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: TestPlanItemsBulkCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "add_plan_items_api_v1_test_management_plans__plan_id__items_bulk_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanItemsBulkCreate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanItemsBulkResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plans/{plan_id}/items/pin-latest`
+
+Pin Plan Items
+
+Pin the named items (or every item) to their case's current version (TM-3 V4).
+
+Source: [backend/app/routers/test_management_plans.py:233](../../../backend/app/routers/test_management_plans.py#L233).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: TestPlanPinLatestRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "pin_plan_items_api_v1_test_management_plans__plan_id__items_pin_latest_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanPinLatestRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanPinLatestResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## DELETE `/api/v1/test-management/plans/{plan_id}/items/{item_id}`
 
 Remove Plan Item
 
 
 
-Source: [backend/app/routers/test_management_plans.py:202](../../../backend/app/routers/test_management_plans.py#L202).
+Source: [backend/app/routers/test_management_plans.py:289](../../../backend/app/routers/test_management_plans.py#L289).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -4654,7 +6160,7 @@ Record Execution
 
 
 
-Source: [backend/app/routers/test_management_plans.py:214](../../../backend/app/routers/test_management_plans.py#L214).
+Source: [backend/app/routers/test_management_plans.py:301](../../../backend/app/routers/test_management_plans.py#L301).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
 
@@ -4725,6 +6231,97 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
         "application/json": {
           "schema": {
             "$ref": "#/components/schemas/TestPlanItemResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/plans/{plan_id}/restore`
+
+Restore Plan
+
+Bring the plan back to an older version, saved as a new version (TM-3 V1).
+
+Source: [backend/app/routers/test_management_plans.py:271](../../../backend/app/routers/test_management_plans.py#L271).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_plan_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+plan_id: uuid.UUID, payload: TestPlanRestoreRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER)), _plan=Depends(require_plan_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "restore_plan_api_v1_test_management_plans__plan_id__restore_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Plan Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestPlanRestoreRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestPlanRestoreResponse"
           }
         }
       },
@@ -5187,7 +6784,7 @@ Export Test Strategy Pdf
 
 Export a test strategy to a PDF document.
 
-Source: [backend/app/routers/test_management_exports.py:719](../../../backend/app/routers/test_management_exports.py#L719).
+Source: [backend/app/routers/test_management_exports.py:742](../../../backend/app/routers/test_management_exports.py#L742).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5280,7 +6877,7 @@ Export Test Strategy Word
 
 Export a test strategy to a Word (.docx) document.
 
-Source: [backend/app/routers/test_management_exports.py:607](../../../backend/app/routers/test_management_exports.py#L607).
+Source: [backend/app/routers/test_management_exports.py:630](../../../backend/app/routers/test_management_exports.py#L630).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5378,7 +6975,7 @@ when neither an explicit owner nor a project manager is configured —
 callers should not rely on a 404 for the empty case so the UI can show
 a neutral "Unassigned" badge).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:64](../../../backend/app/routers/test_management_suite_reviews.py#L64).
+Source: [backend/app/routers/test_management_suite_reviews.py:65](../../../backend/app/routers/test_management_suite_reviews.py#L65).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5581,7 +7178,7 @@ List Suite Reviews
 
 
 
-Source: [backend/app/routers/test_management_suite_reviews.py:182](../../../backend/app/routers/test_management_suite_reviews.py#L182).
+Source: [backend/app/routers/test_management_suite_reviews.py:201](../../../backend/app/routers/test_management_suite_reviews.py#L201).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5745,7 +7342,7 @@ List Reviews For Run
 
 All suite reviews for a single run (used by the run-detail page).
 
-Source: [backend/app/routers/test_management_suite_reviews.py:209](../../../backend/app/routers/test_management_suite_reviews.py#L209).
+Source: [backend/app/routers/test_management_suite_reviews.py:228](../../../backend/app/routers/test_management_suite_reviews.py#L228).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -5839,7 +7436,7 @@ Set the review state for (run, suite). Creates the row on first call.
 Non-gating: the AI pipeline already wrote ``AIAnalysis`` rows for this
 run independently. This call records the human verdict on top.
 
-Source: [backend/app/routers/test_management_suite_reviews.py:230](../../../backend/app/routers/test_management_suite_reviews.py#L230).
+Source: [backend/app/routers/test_management_suite_reviews.py:249](../../../backend/app/routers/test_management_suite_reviews.py#L249).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -5954,7 +7551,7 @@ summary of the analytics envelope (ids and counts, no names, <= 2 KB;
 ``analytics_meta.header_summary``) travels in the ``X-Analytics-Meta``
 header (VIZ-204).
 
-Source: [backend/app/routers/test_management_exports.py:845](../../../backend/app/routers/test_management_exports.py#L845).
+Source: [backend/app/routers/test_management_exports.py:868](../../../backend/app/routers/test_management_exports.py#L868).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -6097,7 +7694,7 @@ Suite-match semantics: per-row ``tc.suite_name`` OR run-level
 the Java class as the per-row name but ``testlookup.suite`` at the
 run level still surfaces the case under the run-level suite.
 
-Source: [backend/app/routers/test_management_exports.py:1350](../../../backend/app/routers/test_management_exports.py#L1350).
+Source: [backend/app/routers/test_management_exports.py:1373](../../../backend/app/routers/test_management_exports.py#L1373).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -6242,7 +7839,7 @@ Get Suite Changes
 
 Return suite membership change events, optionally filtered by run.
 
-Source: [backend/app/routers/test_management_exports.py:1609](../../../backend/app/routers/test_management_exports.py#L1609).
+Source: [backend/app/routers/test_management_exports.py:1632](../../../backend/app/routers/test_management_exports.py#L1632).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -6376,7 +7973,7 @@ Get Suite Deleted
 
 Return deleted/needs_review members from the <suite>-deleted bucket.
 
-Source: [backend/app/routers/test_management_exports.py:1660](../../../backend/app/routers/test_management_exports.py#L1660).
+Source: [backend/app/routers/test_management_exports.py:1683](../../../backend/app/routers/test_management_exports.py#L1683).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -6481,7 +8078,7 @@ Get Suite Membership
 
 Return current suite membership records from the traceability model.
 
-Source: [backend/app/routers/test_management_exports.py:1555](../../../backend/app/routers/test_management_exports.py#L1555).
+Source: [backend/app/routers/test_management_exports.py:1578](../../../backend/app/routers/test_management_exports.py#L1578).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -6607,7 +8204,7 @@ Per-day trend points for one suite over the time window.
 suite is the path segment; a ``suite_name`` query parameter cannot widen
 or narrow it and is reported in ``meta.ignored_filters``.
 
-Source: [backend/app/routers/test_management_exports.py:1257](../../../backend/app/routers/test_management_exports.py#L1257).
+Source: [backend/app/routers/test_management_exports.py:1280](../../../backend/app/routers/test_management_exports.py#L1280).
 
 Dependency chain: `OAuth2PasswordBearer`, `analytics_scope.<locals>.dependency`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -6734,6 +8331,120 @@ Handler return expressions (source excerpts, not an inferred wire schema):
 
 ```python
 {**body, 'meta': meta}
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## GET `/api/v1/test-management/traceability/export`
+
+Export Traceability
+
+The project's requirements and the cases linked to each: key, title, state, case, link type.
+
+Needs requirement traceability on for the project (404 otherwise, like the
+Traceability tab's reads). ``format`` is ``csv``, ``xlsx`` or ``json``.
+
+Source: [backend/app/routers/test_management_data_exports.py:172](../../../backend/app/routers/test_management_data_exports.py#L172).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=Query(None), format: str=Query('csv'), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=404, detail=TRACEABILITY_OFF)
+HTTPException(status_code=422, detail=TRACEABILITY_NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_traceability_api_v1_test_management_traceability_export_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+        "default": "csv",
+        "title": "Format",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+await _send(db, table, fmt, action=download_audit.TRACEABILITY_DOWNLOADED, project_id=project_id, actor=current_user)
 ```
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.

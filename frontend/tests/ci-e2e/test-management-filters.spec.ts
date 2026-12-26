@@ -22,6 +22,7 @@ import { PROJECT_ID } from '../visual/production/fixtures'
 import {
   caseFiltersWorld,
   EXPORT_API,
+  EXPORT_JOBS_API,
   EXPORT_V2_API,
   LIBRARY_TEXT,
   LIBRARY_USERS,
@@ -96,6 +97,9 @@ test('TCL-01 as a QA engineer: Status = Draft + Review requested and Owner = Me 
   const formats = page.getByRole('menuitem')
   await expect(formats).toHaveText([/^Excel/, /^Excel, all fields/, /^CSV, all fields/, /^JSON/])
   expect(requestsTo(api, EXPORT_API), 'opening the menu sends nothing').toHaveLength(0)
+  // It reads the project's background exports, to offer one that is running or ready (TM-2).
+  await expect.poll(() => requestsTo(api, EXPORT_JOBS_API).length).toBe(1)
+  expect(new URL(requestsTo(api, EXPORT_JOBS_API)[0].slice(4), 'http://x').searchParams.get('project_id')).toBe(PROJECT_ID)
   await formats.first().click()
   await expect.poll(() => requestsTo(api, EXPORT_API).length).toBe(1)
   const exported = new URL(requestsTo(api, EXPORT_API)[0].slice(4), 'http://x').searchParams
@@ -106,6 +110,7 @@ test('TCL-01 as a QA engineer: Status = Draft + Review requested and Owner = Me 
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   await page.getByRole('menuitem', { name: /^CSV, all fields/ }).click()
   await expect.poll(() => requestsTo(api, EXPORT_V2_API).length).toBe(1)
+  expect(requestsTo(api, EXPORT_JOBS_API), 'the exports are read once, not at every opening').toHaveLength(1)
   const lossless = new URL(requestsTo(api, EXPORT_V2_API)[0].slice(4), 'http://x').searchParams
   expect(lossless.get('format')).toBe('csv')
   expect(lossless.getAll('status'), 'the same filters, as repeated keys').toEqual(['draft', 'review_requested'])

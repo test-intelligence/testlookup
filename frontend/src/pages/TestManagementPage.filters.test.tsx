@@ -193,16 +193,20 @@ describe('/test-management Cases: the filter bar (W13 TCL-01)', () => {
   })
 
   it('the Excel export carries the same filters, a list as repeated keys', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: new Blob(['x']) } as never)
+    // Opening the menu reads the person's background exports (TM-2 E4); it never downloads anything.
+    vi.mocked(api.get).mockImplementation(async (url: string) => (
+      url.includes('/case-exports') ? { data: { items: [] } } : { data: new Blob(['x']) }
+    ) as never)
+    const downloads = () => vi.mocked(api.get).mock.calls.filter(([url]) => String(url).includes('/cases/export/'))
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     renderTab('/test-management?status=draft,review_requested&owner=me')
     // TM-2 E1: Export opens the formats; "Excel" is the workbook it always wrote.
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
-    expect(api.get).not.toHaveBeenCalled()
+    expect(downloads()).toHaveLength(0)
     fireEvent.click(screen.getAllByRole('menuitem').find((el) => el.textContent?.startsWith('Excel')) as HTMLElement)
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
-    const url = new URL(vi.mocked(api.get).mock.calls[0][0] as string, 'http://x')
+    await waitFor(() => expect(downloads()).toHaveLength(1))
+    const url = new URL(downloads()[0][0] as string, 'http://x')
     expect(url.pathname).toBe('/api/v1/test-management/cases/export/excel')
     expect(url.searchParams.getAll('status')).toEqual(['draft', 'review_requested'])
     expect(url.searchParams.get('owner')).toBe('me')

@@ -283,6 +283,8 @@ export interface TestPlan {
   blocked_cases: number
   created_at: string
   updated_at: string
+  /** TM-3 V1: the plan's current version; 1 for a plan from before plan history. */
+  version?: number
 }
 
 export interface TestPlanItem {
@@ -303,6 +305,102 @@ export interface TestPlanItem {
   case_version?: number | null
   /** D-62: the case's title (the list route's join); null on a create / execute answer, or a deleted case. */
   test_case_title?: string | null
+  /** TM-3 V4: the case version this item was planned with; null = the item follows the live case. */
+  pinned_case_version?: number | null
+}
+
+// ── TM-3 V1 / V4: plan history, restore and version pinning ─────────────────
+
+export interface TestPlanVersionItemChange {
+  test_case_id: string
+  test_case_title?: string | null
+  /** added / removed: the pin the item had. */
+  pinned_case_version?: number | null
+  /** repinned */
+  from_version?: number | null
+  to_version?: number | null
+}
+
+export interface TestPlanVersionItemChangeList {
+  /** Exact; `items` names at most 200 of them. */
+  count: number
+  items: TestPlanVersionItemChange[]
+}
+
+export interface TestPlanVersionItemChanges {
+  added?: TestPlanVersionItemChangeList | null
+  removed?: TestPlanVersionItemChangeList | null
+  repinned?: TestPlanVersionItemChangeList | null
+  reordered?: number
+}
+
+/** One version of a plan, without its item list (`GET /plans/{id}/history`, newest first). */
+export interface TestPlanVersion {
+  id: string
+  plan_id: string
+  version: number
+  name: string
+  description?: string | null
+  objective?: string | null
+  status?: string | null
+  planned_start_date?: string | null
+  planned_end_date?: string | null
+  actual_start_date?: string | null
+  actual_end_date?: string | null
+  assigned_to_id?: string | null
+  assigned_to_name?: string | null
+  tags: string[]
+  item_count: number
+  /** created | updated | items_added | items_removed | repinned | restored | baseline */
+  change_type: string
+  change_summary?: string | null
+  changed_fields: string[]
+  item_changes?: TestPlanVersionItemChanges | null
+  changed_by_id?: string | null
+  changed_by_name?: string | null
+  /** person | ai | api | system */
+  source?: string | null
+  created_at: string
+}
+
+export interface TestPlanVersionItem {
+  test_case_id: string
+  /** null: the case is no longer in the project. */
+  test_case_title?: string | null
+  pinned_case_version?: number | null
+  case_version?: number | null
+  order_index: number
+  priority_override?: string | null
+}
+
+export interface TestPlanVersionDetail extends TestPlanVersion {
+  items: TestPlanVersionItem[]
+}
+
+export interface TestPlanRestoreResult {
+  plan: TestPlan
+  from_version: number
+  /** false: the plan already read as that version, nothing was written. */
+  restored: boolean
+  items_added: number
+  items_removed: number
+  /** Cases of the old version that the project no longer has. */
+  items_skipped: number
+  /** That version's owner can no longer be assigned the plan; the plan kept the owner it has. */
+  owner_kept?: boolean
+}
+
+export interface TestPlanItemsBulkResult {
+  added: number
+  already_in_plan: number
+  not_found: number
+  plan_version: number
+}
+
+export interface TestPlanPinLatestResult {
+  updated: number
+  already_current: number
+  plan_version: number
 }
 
 // ── W28 editing (TCM-01, TCM-03, TCM-04) ────────────────────────────────────

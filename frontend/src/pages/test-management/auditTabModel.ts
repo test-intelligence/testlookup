@@ -5,20 +5,27 @@
  * The vocabularies below are what the product WRITES to the test-management
  * audit trail (`audit_event` callers and the suite sync). They only fill the
  * filter lists: the table shows whatever action a row carries, in its own
- * words.
+ * words. A backend test reads these two lists and fails when the product
+ * writes a word that is not in them
+ * (backend/tests/regression/test_test_management_writes_are_audited.py).
  */
 import type { AuditExportFormat, AuditExportManifest, AuditLogFilters } from '@/services/testManagementService'
 import { formatNumber } from '@/utils/formatters'
 
-export const AUDIT_ENTITY_TYPES = ['test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case', 'suite_membership'] as const
+export const AUDIT_ENTITY_TYPES = [
+  'test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case',
+  'test_suite', 'suite_membership', 'suite_owner', 'suite_review', 'duplicate_candidate',
+] as const
 
 export const AUDIT_ACTIONS = [
   'created', 'updated', 'imported',
   'request_review', 'claim_review', 'withdraw_review', 'unclaim', 'approve', 'reject', 'request_changes',
   'activate', 'flag_stale', 'revise', 'deprecate', 'reinstate', 'archive',
-  'ai_generated', 'ai_reviewed', 'case_accepted_batch',
-  'added', 'removed', 'executed',
+  'ai_generated', 'ai_reviewed', 'generation_accepted', 'generation_rejected', 'dismiss_stale',
+  'added', 'removed', 'executed', 'repinned', 'restored',
+  'requirement_linked', 'requirement_unlinked',
   'promote', 'confirm_retirement', 'unlink_managed_case', 'sync_deleted',
+  'deleted', 'set_default', 'moved', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',
 ] as const
 
 /** The server refuses more than 20 actions in one filter. */

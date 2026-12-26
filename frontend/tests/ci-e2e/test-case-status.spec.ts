@@ -19,9 +19,10 @@
  *    FIRST with its hint, and `edited after approval` on its row;
  *  - `/projects` › Edit Project › tick `Require review before a test case becomes Active` → exactly
  *    `PUT /api/v1/projects/{id}` `{ require_case_review: true }`;
- *  - Plans › Link Suite links only the Active (approved / active) manual cases by default: two POSTs and
+ *  - Plans › Link Suite links only the Active (approved / active) manual cases by default: ONE `POST …/items/bulk`
+ *    with the two ids (TM-3 V1: one plan version) and
  *    `Linked 2 test cases from "Checkout" · 1 not Approved or Active left out`; with `Also add cases that are not Approved or Active` three
- *    (the Draft too); the Deprecated case and the automation row never.
+ *    ids (the Draft too), of which the plan already holds two; the Deprecated case and the automation row never.
  *
  * Harness: `tests/lib/rollout.ts` (fail closed, pinned clock). Fixtures: `testCaseEditingWorld()`,
  * `projectsReviewWorld()` (`fixtures-test-case-editing.ts`).
@@ -262,9 +263,9 @@ test('Plans › Link Suite links the Active manual cases by default (and says ho
   await expect(form).toHaveCount(0)
   await expect(page.getByText('Linked 2 test cases from "Checkout" · 1 not Approved or Active left out', { exact: true })).toBeVisible()
   await networkQuiet(page, api)
+  // TM-3 V1: ONE request for the suite (one plan version), never one per case.
   expect(world.writes).toEqual([
-    { line: `POST ${ITEMS}`, body: { test_case_id: active.id } },
-    { line: `POST ${ITEMS}`, body: { test_case_id: approved.id } },
+    { line: `POST ${ITEMS}/bulk`, body: { test_case_ids: [active.id, approved.id] } },
   ])
 
   await page.getByRole('button', { name: 'Link Suite', exact: true }).first().click()
@@ -273,15 +274,14 @@ test('Plans › Link Suite links the Active manual cases by default (and says ho
   await form.getByLabel('Also add cases that are not Approved or Active').check()
   await form.getByRole('button', { name: 'Link Suite', exact: true }).click()
   await expect(form).toHaveCount(0)
-  await expect(page.getByText('Linked 3 test cases from "Checkout"', { exact: true })).toBeVisible()
+  // The two the plan already holds are counted by the server, never added twice.
+  await expect(page.getByText('Linked 1 test case from "Checkout" · 2 already in the plan', { exact: true })).toBeVisible()
   await networkQuiet(page, api)
-  expect(world.writes.slice(2)).toEqual([
-    { line: `POST ${ITEMS}`, body: { test_case_id: active.id } },
-    { line: `POST ${ITEMS}`, body: { test_case_id: approved.id } },
-    { line: `POST ${ITEMS}`, body: { test_case_id: draft.id } },
+  expect(world.writes.slice(1)).toEqual([
+    { line: `POST ${ITEMS}/bulk`, body: { test_case_ids: [active.id, approved.id, draft.id] } },
   ])
-  expect(world.writes.map((w) => (w.body as { test_case_id: string }).test_case_id), 'never the deprecated case or the automation row')
-    .not.toContain(SUITE_CASES[4].id)
-  expect(world.writes.map((w) => (w.body as { test_case_id: string }).test_case_id)).not.toContain(SUITE_CASES[1].id)
+  const sent = world.writes.flatMap((w) => (w.body as { test_case_ids: string[] }).test_case_ids)
+  expect(sent, 'never the deprecated case or the automation row').not.toContain(SUITE_CASES[4].id)
+  expect(sent).not.toContain(SUITE_CASES[1].id)
   assertHermetic(api, errors)
 })

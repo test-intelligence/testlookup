@@ -18,6 +18,11 @@ from typing import Any, Optional
 EXPORT_DOWNLOADED = "export_downloaded"
 PACK_DOWNLOADED = "pack_downloaded"
 TEST_AUDIT_EXPORT_DOWNLOADED = "test_audit_export_downloaded"
+#: TM-2 E2 / E3 / E5 / E4: the test-management data exports (``settings_audit_log.action`` holds 30 characters).
+TEST_HISTORY_DOWNLOADED = "test_history_downloaded"
+PLAN_RESULTS_DOWNLOADED = "plan_results_downloaded"
+TRACEABILITY_DOWNLOADED = "traceability_downloaded"
+TEST_CASES_DOWNLOADED = "test_cases_downloaded"
 
 #: How the caller proved who they are.
 VIA_SESSION = "session"
@@ -68,4 +73,31 @@ def audit_trail_download_row(*, project_id: uuid.UUID, actor: Any, fmt: str, row
         actor_id=getattr(actor, "id", None),
         actor_name=_actor_name(actor),
         changed_fields=[f"project_id={project_id}", f"format={fmt}", f"rows={rows}", f"sha256={sha256}"],
+    )
+
+
+def test_data_download_row(
+    *, action: str, project_id: Any, actor: Any, fmt: str, rows: int, subject: Optional[str] = None,
+    via: Optional[str] = None,
+):
+    """One download of test-management data (version history, a plan's results, the requirement links,
+    a large case export): who took what, in which format, and how many rows.
+
+    ``subject`` names the one thing exported when there is one (``case:<id>``, ``plan:<id>``, ``job:<id>``).
+    Recorded here and never in ``test_case_audit_logs``: an export is not a change to the catalogue, and a
+    read that wrote to the trail would change the next audit export of the same selection.
+    """
+    from app.models.postgres import SettingsAuditLog  # noqa: PLC0415
+
+    fields = [f"project_id={project_id}", f"format={fmt}", f"rows={rows}"]
+    if subject:
+        fields.append(f"subject={subject}")
+    if via:
+        fields.append(f"via={via}")
+    return SettingsAuditLog(
+        setting_key=f"test_management_export:{project_id}",
+        action=action,
+        actor_id=getattr(actor, "id", None),
+        actor_name=_actor_name(actor),
+        changed_fields=fields,
     )

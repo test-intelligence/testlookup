@@ -227,6 +227,8 @@ STAGE_ONLY_SERVICES: frozenset[str] = frozenset({
     "subject_rights_vocab.py",
     "subject_data_inventory.py",
     "subject_rights_job_service.py",
+    # TM-2 E4: the route, the runner and the janitor own each transaction of a background case export.
+    "test_case_export_job_service.py",
     "subject_export_service.py",
     "subject_erasure_service.py",
     "user_account_guards.py",

@@ -47,6 +47,8 @@ export const CASES_API = '/api/v1/test-management/cases'
 export const EXPORT_API = '/api/v1/test-management/cases/export/excel'
 /** TM-2 E1: the lossless formats (`format=xlsx-v2|csv|json`), beside the reading workbook above. */
 export const EXPORT_V2_API = '/api/v1/test-management/cases/export/v2'
+/** TM-2: the project's background exports; the Export menu reads it once when it first opens, to resume one. */
+export const EXPORT_JOBS_API = '/api/v1/test-management/case-exports'
 export const HEALTH_API = '/api/v1/test-management/health'
 export const EVIDENCE_GAPS_API = '/api/v1/test-management/cases/evidence-gaps'
 export const IMPORT_API = '/api/v1/test-management/cases/import'
@@ -284,6 +286,11 @@ function libraryBase(options: BaseOptions = {}) {
     [EXPORT_V2_API, (request) => {
       record(reads, request, null)
       return respondRaw('"Title","ID"\r\n', 'text/csv; charset=utf-8')
+    }],
+    // No export in progress and none finished: the menu offers its formats and nothing else.
+    [EXPORT_JOBS_API, (request) => {
+      record(reads, request, null)
+      return []
     }],
     [HEALTH_API, () => healthNow()],
     // Before the by-id read below (a one-segment path that would match it).

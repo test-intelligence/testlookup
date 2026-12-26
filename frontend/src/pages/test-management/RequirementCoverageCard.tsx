@@ -35,6 +35,14 @@ import {
   sourcesLine,
   verifiedValue,
 } from './requirementsModel'
+import DataExportMenu from './DataExportMenu'
+import {
+  TRACEABILITY_EXPORT_FAILED,
+  TRACEABILITY_EXPORT_LABEL,
+  TRACEABILITY_EXPORT_MENU_LABEL,
+  TRACEABILITY_EXPORT_NOTE,
+  traceabilityExportOptions,
+} from './dataExportModel'
 
 export interface RequirementCoverageCardProps {
   projectId: string
@@ -147,9 +155,21 @@ export default function RequirementCoverageCard({ projectId, summary, onFilterRe
                 ))}
               </ul>
             )}
-            <button type="button" className={LINK_BUTTON} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-              {showAll ? HIDE_ALL_GAPS : SHOW_ALL_GAPS}
-            </button>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <button type="button" className={LINK_BUTTON} aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                {showAll ? HIDE_ALL_GAPS : SHOW_ALL_GAPS}
+              </button>
+              {/* TM-2 E5: every link with each requirement's state, as a file. */}
+              <DataExportMenu
+                name="traceability"
+                tone="link"
+                label={TRACEABILITY_EXPORT_LABEL}
+                menuLabel={TRACEABILITY_EXPORT_MENU_LABEL}
+                options={traceabilityExportOptions(projectId)}
+                note={TRACEABILITY_EXPORT_NOTE}
+                failedText={TRACEABILITY_EXPORT_FAILED}
+              />
+            </div>
             {showAll && <AllGaps projectId={projectId} onFilterRequirement={onFilterRequirement} onOpenCase={onOpenCase} />}
           </>
         )}

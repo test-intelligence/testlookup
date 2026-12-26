@@ -3,9 +3,11 @@
 from fastapi import APIRouter
 
 from app.routers import (
+    test_case_export_jobs,
     test_management_ai,
     test_management_audit,
     test_management_cases,
+    test_management_data_exports,
     test_management_editing,
     test_management_exports,
     test_management_library,
@@ -25,4 +27,7 @@ router.include_router(test_management_plans.router)
 router.include_router(test_management_strategies.router)
 router.include_router(test_management_audit.router)
 router.include_router(test_management_exports.router)
+router.include_router(test_management_data_exports.router)
 router.include_router(test_management_suite_reviews.router)
+# TM-2 E4: /case-exports (its ticket download is a PUBLIC router, registered in bootstrap).
+router.include_router(test_case_export_jobs.router)

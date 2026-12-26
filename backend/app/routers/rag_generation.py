@@ -405,8 +405,21 @@ async def dismiss_stale(
     """Clear the stale mark on a generated case after a person has rechecked
     it against the current source. Needs QA_ENGINEER in the case's project."""
     await _require_case_project_access(db, current_user, case_id)
+    from app.models.postgres import ManagedTestCase
     from app.services.rag_staleness_service import dismiss_stale as _dismiss
+    from app.services.test_management_audit_service import audit_event
+
+    case = await db.get(ManagedTestCase, case_id)
+    was_stale = bool(case is not None and case.is_stale)
+    stale_reason = case.stale_reason if case is not None else None
     await _dismiss(db, case_id)
+    if case is not None and was_stale:
+        # TM-4 A3: clearing the mark says "a person rechecked this case"; the trail keeps who.
+        # (A case that was not marked changes nothing and records nothing.)
+        await audit_event(
+            db, "test_case", case.id, case.project_id, "dismiss_stale", current_user,
+            old_values={"is_stale": True, "stale_reason": stale_reason}, new_values={"is_stale": False},
+        )
     await db.commit()
 
 

@@ -19,17 +19,33 @@ from app.models.schemas import (
     TestPlanCreate,
     TestPlanItemCreate,
     TestPlanItemResponse,
+    TestPlanItemsBulkCreate,
+    TestPlanItemsBulkResponse,
     TestPlanListResponse,
+    TestPlanPinLatestRequest,
+    TestPlanPinLatestResponse,
     TestPlanResponse,
+    TestPlanRestoreRequest,
+    TestPlanRestoreResponse,
     TestPlanUpdate,
+    TestPlanVersionDetailResponse,
+    TestPlanVersionResponse,
 )
 from app.routers.test_management_shared import logger, require_plan_access, row
 from app.services.test_management_audit_service import audit_event
+from app.services import test_plan_history_vocab as plan_history_vocab
+from app.services.test_plan_change_service import (
+    add_test_plan_items,
+    pin_plan_items_to_latest,
+    restore_plan_version,
+)
+from app.services.test_plan_history_service import plan_history, plan_version_detail, record_plan_version
 from app.services.test_management_service import (
     add_test_plan_item,
     create_test_plan,
     get_plan_or_404,
     list_test_plans,
+    pinned_version_of,
     record_test_plan_execution,
     recompute_plan_counts,
     remove_test_plan_item,
@@ -174,7 +190,8 @@ async def list_plan_items(
         select(TestPlanItem, ManagedTestCase.version, ManagedTestCase.title)
         .outerjoin(ManagedTestCase, ManagedTestCase.id == TestPlanItem.test_case_id)
         .where(TestPlanItem.plan_id == plan_id)
-        .order_by(TestPlanItem.order_index)
+        # The plan's order, as a plan version stores it: place, then the order added.
+        .order_by(TestPlanItem.order_index, TestPlanItem.created_at, TestPlanItem.id)
     )
     items: list[TestPlanItemResponse] = []
     for item, case_version, case_title in result.all():
@@ -197,6 +214,76 @@ async def add_plan_item(
     await db.commit()
     await db.refresh(item)
     return row(item, TestPlanItemResponse)
+
+
+@router.post("/plans/{plan_id}/items/bulk", response_model=TestPlanItemsBulkResponse)
+async def add_plan_items(
+    plan_id: uuid.UUID,
+    payload: TestPlanItemsBulkCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+    _plan=Depends(require_plan_access),
+):
+    """Add up to 500 cases to a plan as one plan version (linking a suite sends one request)."""
+    result = await add_test_plan_items(db, plan_id, payload.test_case_ids, current_user)
+    await db.commit()
+    return result
+
+
+@router.post("/plans/{plan_id}/items/pin-latest", response_model=TestPlanPinLatestResponse)
+async def pin_plan_items(
+    plan_id: uuid.UUID,
+    payload: TestPlanPinLatestRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+    _plan=Depends(require_plan_access),
+):
+    """Pin the named items (or every item) to their case's current version (TM-3 V4)."""
+    result = await pin_plan_items_to_latest(db, plan_id, payload.item_ids, current_user)
+    await db.commit()
+    return result
+
+
+@router.get("/plans/{plan_id}/history", response_model=list[TestPlanVersionResponse])
+async def get_plan_history(
+    plan_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    plan=Depends(require_plan_access),
+    limit: int = Query(plan_history_vocab.HISTORY_LIMIT, ge=1, le=plan_history_vocab.HISTORY_LIMIT),
+):
+    """The plan's newest versions, newest first (``limit``, at most 100), each with what it changed."""
+    return await plan_history(db, plan, limit=limit)
+
+
+@router.get("/plans/{plan_id}/history/{version}", response_model=TestPlanVersionDetailResponse)
+async def get_plan_version(
+    plan_id: uuid.UUID,
+    version: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    plan=Depends(require_plan_access),
+):
+    """One plan version with its whole item list."""
+    return await plan_version_detail(db, plan, version)
+
+
+@router.post("/plans/{plan_id}/restore", response_model=TestPlanRestoreResponse)
+async def restore_plan(
+    plan_id: uuid.UUID,
+    payload: TestPlanRestoreRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+    _plan=Depends(require_plan_access),
+):
+    """Bring the plan back to an older version, saved as a new version (TM-3 V1)."""
+    result = await restore_plan_version(
+        db, plan_id, payload.version, payload.expected_version, payload.change_summary, current_user,
+    )
+    plan = result["plan"]
+    await db.commit()
+    await db.refresh(plan)
+    return {**result, "plan": row(plan, TestPlanResponse)}
 
 
 @router.delete("/plans/{plan_id}/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -288,9 +375,13 @@ async def ai_create_plan(
     await db.flush()
     order_map = {entry.get("title", ""): entry.get("execution_order", 999) for entry in optimization.get("optimized_order", [])}
     for case in cases:
-        db.add(TestPlanItem(plan_id=plan.id, test_case_id=case.id, order_index=order_map.get(case.title, 999)))
+        db.add(TestPlanItem(
+            plan_id=plan.id, test_case_id=case.id, order_index=order_map.get(case.title, 999),
+            pinned_case_version=pinned_version_of(case.version),   # TM-3 V4: planned with the case as it reads now
+        ))
     await recompute_plan_counts(db, plan)
     await audit_event(db, "test_plan", plan.id, payload.project_id, "ai_generated", current_user, details="AI-optimized test plan created")
+    await record_plan_version(db, plan, current_user, plan_history_vocab.CREATED, source="ai")
     await db.commit()
     await db.refresh(plan)
     return row(plan, TestPlanResponse)

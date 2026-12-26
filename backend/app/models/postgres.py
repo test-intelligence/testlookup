@@ -3648,9 +3648,74 @@ class TestPlan(Base):
     failed_cases: Mapped[int] = mapped_column(Integer, default=0)
     blocked_cases: Mapped[int] = mapped_column(Integer, default=0)
     tags: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)          # TG-1: custom tags
+    # TM-3 V1 (migration 0284): the number of the plan's current version. A
+    # change to the plan's definition (its fields, its items, an item's pinned
+    # version) writes a ``test_plan_versions`` row and moves this on; recording
+    # an execution does not.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
+
+
+class TestPlanVersion(Base):
+    """One immutable version of a test plan: its fields and its item list (TM-3 V1, migration 0284).
+
+    Written by ``test_plan_history_service.record_plan_version`` in the
+    transaction of the change, never updated afterwards. ``items`` is the
+    plan's whole item list at this version; ``changed_fields`` and
+    ``item_changes`` say what this version changed against the one before it,
+    so the history reads without comparing two item lists.
+    """
+    __tablename__ = "test_plan_versions"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "version", name="uq_test_plan_versions_plan_version"),
+        CheckConstraint(
+            "change_type IN ('created', 'updated', 'items_added', 'items_removed', 'repinned', "
+            "'restored', 'baseline')",
+            name="ck_tpv_change_type",
+        ),
+        CheckConstraint("source IS NULL OR source IN ('person', 'ai', 'api', 'system')", name="ck_tpv_source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plans.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    # The plan's fields at this version
+    name: Mapped[str] = mapped_column(String(500), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    objective: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[Optional[str]] = mapped_column(String(30))
+    planned_start_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    planned_end_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    actual_start_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    actual_end_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    assigned_to_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    tags: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+
+    #: [{test_case_id, pinned_case_version, order_index, priority_override}], in plan order
+    items: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
+    #: test_plan_history_vocab.CHANGE_TYPES
+    change_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    change_summary: Mapped[Optional[str]] = mapped_column(String(500))
+    #: the names of the plan fields this version changed (None on a first version)
+    changed_fields: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+    #: {"added": [...], "removed": [...], "repinned": [...], "reordered": n}; see the history service
+    item_changes: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    changed_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    #: test_plan_history_vocab.SOURCES (person | ai | api | system)
+    source: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class TestPlanItem(Base):
@@ -3678,6 +3743,9 @@ class TestPlanItem(Base):
     # W28 TCM-05 (migration 0222): the case version the recorded (latest)
     # execution ran against. NULL = not run, or run before 0222.
     executed_case_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # TM-3 V4 (migration 0284): the case version this item was planned with.
+    # NULL = the item follows the live case (every item added before 0284).
+    pinned_case_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
     # Optional link to an actual automated test run result
     test_case_result_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("test_cases.id", ondelete="SET NULL"), nullable=True)
@@ -9188,6 +9256,68 @@ class ReleaseOverrideApproval(Base):
     decision: Mapped[str] = mapped_column(String(20), nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class TestCaseExportJob(Base):
+    """One background export of a project's test cases or their version history (TM-2 E4; migration 0283).
+
+    A NEW table, as ``subject_rights_jobs`` is: the janitors of
+    ``project_data_jobs`` and ``subject_rights_jobs`` read their tables without
+    a kind filter, and this job has its own vocabulary
+    (``services/test_case_export_job_vocab.py``, CHECKed here). ``filters`` is
+    the case list's filters as the request gave them; the worker parses them
+    again as the requester. ``storage_key`` (the stored file) is NEVER returned
+    and never logged. Readable by the account that asked for it, while it can
+    still read the project.
+    """
+
+    __tablename__ = "test_case_export_jobs"
+    __table_args__ = (
+        CheckConstraint("kind IN ('cases', 'history')", name="ck_tcej_kind"),
+        CheckConstraint("format IN ('xlsx-v2', 'csv', 'json', 'xlsx')", name="ck_tcej_format"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'succeeded', 'failed', 'expired')", name="ck_tcej_status",
+        ),
+        # one queued / running export per person and project (409 export_running)
+        Index(
+            "uq_tcej_one_live", "requested_by_id", "project_id", unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_tcej_requester", "requested_by_id", "project_id", text("requested_at DESC")),   # "my exports"
+        Index("ix_tcej_status_requested", "status", "requested_at"),                                # the janitor
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    requested_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    #: test_case_export_job_vocab.JOB_KINDS
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    #: test_case_export_job_vocab.ALL_FORMATS (each kind's own list is checked by the service)
+    format: Mapped[str] = mapped_column(String(10), nullable=False)
+    #: the case list's filters as asked: status / test_type / priority (lists), search, owner, automation, requirement
+    filters: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    #: test_case_export_job_vocab.JOB_STATUSES
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="queued", server_default=text("'queued'"))
+    row_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    #: the stored file (NULL once removed). NEVER in a response or a log line.
+    storage_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    #: a test_case_export_job_vocab.ERROR_SENTENCES code, and its sentence as the person reads it
+    error_code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    #: how many times the janitor sent a queued job again
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: a succeeded export is downloadable until then
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # Each new audit row records which credential made the request (see the module).

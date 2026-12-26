@@ -30,7 +30,7 @@ def _plan_row():
         status="draft", planned_start_date=None, planned_end_date=None, actual_start_date=None,
         actual_end_date=None, created_by_id=None, assigned_to_id=None, ai_generated=False,
         total_cases=0, executed_cases=0, passed_cases=0, failed_cases=0, blocked_cases=0,
-        tags=None, created_at=NOW, updated_at=NOW,
+        tags=None, created_at=NOW, updated_at=NOW, version=1,
     )
 
 
@@ -42,16 +42,55 @@ async def test_update_test_plan_sets_status_and_audits(monkeypatch):
     audit = AsyncMock()
     monkeypatch.setattr(svc, "get_plan_or_404", AsyncMock(return_value=plan))
     monkeypatch.setattr(svc, "audit_event", audit)
+    # TM-3 V1: an edit is a new plan version, written after the change.
+    version = AsyncMock()
+    monkeypatch.setattr(svc, "ensure_plan_baseline", AsyncMock(return_value=False))
+    monkeypatch.setattr(svc, "record_plan_version", version)
+    actor = SimpleNamespace(id=uuid.uuid4())
+    db = AsyncMock()
 
     result = await svc.update_test_plan(
-        AsyncMock(), PLAN, PlanUpdate(status="active", name="Release 4 smoke"),
-        SimpleNamespace(id=uuid.uuid4()),
+        db, PLAN, PlanUpdate(status="active", name="Release 4 smoke", expected_version=1, change_summary="Go live"),
+        actor,
     )
 
     assert result.status == "active"
     assert result.name == "Release 4 smoke"
     audit.assert_awaited_once()
-    assert audit.await_args.kwargs["new_values"]["status"] == "active"
+    assert audit.await_args.kwargs["new_values"] == {"status": "active", "name": "Release 4 smoke"}
+    # expected_version and change_summary are not columns of the plan
+    assert not hasattr(result, "expected_version") and not hasattr(result, "change_summary")
+    version.assert_awaited_once_with(db, plan, actor, "updated", summary="Go live")
+
+
+@pytest.mark.asyncio
+async def test_a_stale_edit_is_refused_before_anything_changes(monkeypatch):
+    import app.services.test_management_service as svc
+    from fastapi import HTTPException
+
+    plan = _plan_row()
+    plan.version = 4
+    audit = AsyncMock()
+    version = AsyncMock()
+    monkeypatch.setattr(svc, "get_plan_or_404", AsyncMock(return_value=plan))
+    monkeypatch.setattr(svc, "audit_event", audit)
+    monkeypatch.setattr(svc, "ensure_plan_baseline", AsyncMock(return_value=False))
+    monkeypatch.setattr(svc, "record_plan_version", version)
+
+    with pytest.raises(HTTPException) as exc:
+        await svc.update_test_plan(
+            AsyncMock(), PLAN, PlanUpdate(name="Release 4 smoke", expected_version=3),
+            SimpleNamespace(id=uuid.uuid4()),
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == {
+        "current_version": 4, "expected_version": 3,
+        "message": "Test plan changed; refresh before saving edits",
+    }
+    assert plan.name == "Release 4"
+    audit.assert_not_awaited()
+    version.assert_not_awaited()
 
 
 @pytest.mark.parametrize("status", ["draft", "active", "in_progress", "completed", "archived"])
@@ -77,6 +116,8 @@ def test_route_answers_422_for_unknown_status_and_200_for_a_known_one(monkeypatc
     row = _plan_row()
     monkeypatch.setattr(svc, "get_plan_or_404", AsyncMock(return_value=row))
     monkeypatch.setattr(svc, "audit_event", AsyncMock())
+    monkeypatch.setattr(svc, "ensure_plan_baseline", AsyncMock(return_value=False))
+    monkeypatch.setattr(svc, "record_plan_version", AsyncMock())
 
     user = SimpleNamespace(
         id=uuid.uuid4(), role="QA_LEAD", is_active=True, api_key_project_id=None,

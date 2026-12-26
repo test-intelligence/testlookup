@@ -185,6 +185,64 @@ async def trigger_unassigned_failures_backfill(
 
 
 @router.post(
+    "/backfill-test-plan-baselines",
+    dependencies=[Depends(require_instance_admin())],
+)
+async def trigger_test_plan_baseline_backfill(
+    dry_run: bool = True,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Give every test plan from before plan history its first version (TM-3 V1).
+
+    A plan created before migration 0284 has no history row. The task writes
+    one per plan, from the plan as it stands (``change_type`` ``baseline``),
+    in batches of 500. With ``dry_run`` (the default) nothing is queued and
+    nothing is written: the answer says how many plans have no history yet.
+
+    Idempotent and safe to stop: a plan with a version is never selected
+    again, and a plan the task has not reached gets the same row just before
+    its next change.
+    """
+    from app.services.test_plan_history_service import plans_without_history  # noqa: PLC0415
+
+    counts = await plans_without_history(db)
+    if dry_run:
+        return {"queued": False, "dry_run": True, **counts}
+    try:
+        from app.worker.tasks import backfill_test_plan_baselines
+        result = backfill_test_plan_baselines.apply_async()
+        logger.info(
+            "admin_triggered_test_plan_baseline_backfill",
+            actor_user_id=str(current_user.id),
+            task_id=result.id,
+            without_history=counts["without_history"],
+        )
+        await _record_trigger(
+            db, current_user, "backfill_test_plan_baselines", result.id,
+            without_history=counts["without_history"],
+        )
+        return {
+            "queued": True,
+            "dry_run": False,
+            "task_id": result.id,
+            "task_name": "backfill_test_plan_baselines",
+            "actor_user_id": str(current_user.id),
+            **counts,
+        }
+    except Exception as exc:
+        logger.error(
+            "admin_test_plan_baseline_backfill_dispatch_failed",
+            actor_user_id=str(current_user.id),
+            error=str(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.",
+        ) from exc
+
+
+@router.post(
     "/drain-active-live-sessions",
     dependencies=[Depends(require_instance_admin())],
 )

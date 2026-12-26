@@ -18,8 +18,8 @@
  *  - L4 the case pane › Lifecycle › Deprecate → a 409 shows its inline alert and keeps the form, the retry
  *    succeeds; Escape closes the form only;
  *  - L5 Plans › New Plan → `POST …/plans` (the whole body); a blank name is refused; L6 a plan › Link Suite →
- *    the suites read on open, `GET …/suites/Checkout/cases?size=500`, one `POST …/plans/{id}/items` per MANUAL
- *    case in order, the toast, the items and the plans re-read;
+ *    the suites read on open, `GET …/suites/Checkout/cases?size=500`, ONE `POST …/plans/{id}/items/bulk` with the
+ *    MANUAL cases in order (TM-3 V1: one plan version), the toast, the items and the plans re-read;
  *  - L7 Suites › Add test suite (QA lead) → `POST /api/v1/suites` (trimmed, tags split / trimmed / deduped, null
  *    when empty); a duplicate name keeps Create disabled with its sentence;
  *  - L8 More › Strategy › Generate Strategy → `POST …/strategies/ai-generate/async` (context trimmed, the name
@@ -380,7 +380,7 @@ test('L5 Plans › New Plan: Cancel sends nothing; a blank name is refused; the 
   assertHermetic(api, errors)
 })
 
-test('L6 a plan › Link Suite: the suites read on open; Cancel sends nothing; Checkout → its cases read, one POST per manual case in order', async ({ page }) => {
+test('L6 a plan › Link Suite: the suites read on open; Cancel sends nothing; Checkout → its cases read, ONE POST with the manual cases in order', async ({ page }) => {
   const { world, api, errors } = await open(page, '/test-management?tab=plans')
   await page.getByRole('heading', { name: TM_PLAN_NAME }).click()
   await expect(page.getByText('No test cases in this plan yet. Link a suite or add test cases.')).toBeVisible()
@@ -415,9 +415,9 @@ test('L6 a plan › Link Suite: the suites read on open; Cancel sends nothing; C
   await expect(page.getByText('Linked 2 test cases from "Checkout"', { exact: true })).toBeVisible()
   await networkQuiet(page, api)
   expect(requestsTo(api, `${SUITES}/Checkout/cases`)).toEqual([`GET ${SUITES}/Checkout/cases?project_id=${P}&size=500`])
+  // TM-3 V1: one request for the suite, so the plan's history gains one version (not one per case).
   expect(world.writes).toEqual([
-    { line: `POST ${itemsPath}`, body: { test_case_id: CHECKOUT_SUITE_CASES[0].id } },
-    { line: `POST ${itemsPath}`, body: { test_case_id: CHECKOUT_SUITE_CASES[2].id } },
+    { line: `POST ${itemsPath}/bulk`, body: { test_case_ids: [CHECKOUT_SUITE_CASES[0].id, CHECKOUT_SUITE_CASES[2].id] } },
   ])
   expect(requestsTo(api, itemsPath).length, 'the items re-read').toBeGreaterThan(itemReads)
   expect(requestsTo(api, '/api/v1/test-management/plans').length, 'the plans re-read').toBeGreaterThan(plansReads)
