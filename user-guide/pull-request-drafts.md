@@ -83,6 +83,8 @@ The command checks that the original PR still points to the tested commit. It cr
 
 A timeout can leave a branch or a draft on GitHub. Check the repository before retrying. A branch without a matching draft is left untouched. Download the patch if the command cannot verify the target or if the bundle exceeds 16 files or 512 KiB.
 
+For the separate browser feasibility study, see [the sample cart, Chromium checks and deployment trade-offs](../docs/architecture/browser-test-study.md).
+
 ## Optional GitHub comment
 
 Configure `PUBLIC_BASE_URL` with the browser-facing TestLookup URL. Give the integration permission to write issue comments on pull requests and confirm the installation approved the permission. Enable **Update one PR comment for this project**. Each enabled project has a separate comment even on a shared repository. The comment includes counts, fixed status text and a project-specific link. Test run summaries have a separate comment. Readers still need access to the TestLookup project.
