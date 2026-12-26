@@ -654,6 +654,7 @@ WRITERS: dict[tuple[str, str], str] = {
                                                      "e-mail's \"Flagged by\" line; never stored",
     ("app/routers/api_keys.py", "kw:actor_name"): _IDE,
     ("app/services/agent_principal_service.py", "kw:actor_name"): _IDE,
+    ("app/services/pr_draft_author.py", "kw:actor_name"): _IDE,
     ("app/routers/app_settings.py", "kw:actor_name"): _IDE,
     ("app/routers/auth.py", "User.email"): "users.*",
     ("app/routers/auth.py", "User.full_name"): "users.*",

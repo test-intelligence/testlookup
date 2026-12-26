@@ -296,3 +296,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0286_pr_draft_settings.py](../../backend/migrations/versions/0286_pr_draft_settings.py) | `'0286'` | `'0285'` | Bind project opt-in to a GitHub target and seed the PR draft stop switch. |
 | [backend/migrations/versions/0287_change_deliveries.py](../../backend/migrations/versions/0287_change_deliveries.py) | `'0287'` | `'0286'` | Durable GitHub delivery deduplication and refresh work. |
 | [backend/migrations/versions/0288_github_poll.py](../../backend/migrations/versions/0288_github_poll.py) | `'0288'` | `'0287'` | Track per-project GitHub polling progress and successful completion. |
+| [backend/migrations/versions/0289_pr_draft_author.py](../../backend/migrations/versions/0289_pr_draft_author.py) | `'0289'` | `'0288'` | Bind keyless PR draft authors to their original project and sponsor. |

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
-from app.core.agent_principals import is_agent
+from app.core.agent_principals import is_agent, sponsor_is_usable
 from app.core.config import settings
 from app.models.postgres import (
     AppSetting,
@@ -37,6 +37,21 @@ from app.services.change_source import github_repository
 from app.services.url_safety import same_api_base
 
 FLAG = "pr_test_drafts"
+INACTIVE_SPONSOR = (
+    "The sponsor is inactive. A QA lead must switch drafting off and back on."
+)
+
+
+def human_sponsor(user: User | None) -> bool:
+    return bool(
+        user
+        and sponsor_is_usable(user)
+        and not is_agent(user)
+        and not user.is_service_account
+        and not user.is_synthetic
+    )
+
+
 Target = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 PathPattern = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)
@@ -188,7 +203,12 @@ async def active_for(
         and row.sponsor_id
         and await db.scalar(
             select(User.id).filter_by(
-                id=row.sponsor_id, is_active=True, principal_type="human"
+                id=row.sponsor_id,
+                is_active=True,
+                principal_type="human",
+                erased_at=None,
+                is_service_account=False,
+                is_synthetic=False,
             )
         )
     )
@@ -228,10 +248,8 @@ async def describe(
         )
     if row and row.enabled and bound:
         sponsor = await db.get(User, row.sponsor_id) if row.sponsor_id else None
-        if not sponsor or not sponsor.is_active or is_agent(sponsor):
-            blockers.append(
-                "The sponsor is inactive. A QA lead must switch drafting off and back on."
-            )
+        if not human_sponsor(sponsor):
+            blockers.append(INACTIVE_SPONSOR)
     try:
         config = await ai_config_resolver.get_effective_ai_config(
             db=db, fresh=True, fail_closed=True

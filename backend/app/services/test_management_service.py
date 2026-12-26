@@ -19,6 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, case, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.services.run_compare_service import normalize_suite_name
 from app.models.postgres import (
     ManagedTestCase,
@@ -832,6 +833,8 @@ async def create_managed_test_case(
     payload: ManagedTestCaseCreate,
     current_user: User,
 ) -> ManagedTestCase:
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author can only create cases through the draft job.")
     # Validate the project exists before insert — otherwise asyncpg surfaces a
     # ForeignKeyViolationError that becomes an opaque 500. This commonly hits
     # when the frontend has a stale activeProjectId in localStorage.
@@ -918,6 +921,8 @@ async def update_managed_test_case(
     ``change_type`` names the version (``updated``; ``bulk_updated`` and
     ``restored`` for the bulk and restore services).
     """
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author cannot edit existing cases.")
     test_case = await get_test_case_or_404(db, case_id, for_update=True)
     if test_case.status in RETIRED_STATES:
         raise HTTPException(status_code=409, detail=f"Cannot edit a {test_case.status} test case")
@@ -1091,6 +1096,8 @@ async def add_test_case_comment(
     payload: TestCaseCommentCreate,
     current_user: User,
 ) -> TestCaseComment:
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author cannot comment on cases.")
     await get_test_case_or_404(db, case_id)
     comment = TestCaseComment(
         test_case_id=case_id,

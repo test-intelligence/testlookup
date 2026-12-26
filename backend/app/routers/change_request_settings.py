@@ -5,7 +5,6 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.agent_principals import is_agent
 from app.core.deps import (
     get_current_active_user,
     get_db,
@@ -21,7 +20,7 @@ _PATH = "/{project_id}/change-request-settings"
 
 
 def _human(user: User) -> None:
-    if is_agent(user):
+    if not drafts.human_sponsor(user):
         raise HTTPException(403, "Only a person can manage pull request drafting.")
 
 
@@ -32,7 +31,7 @@ async def get_draft_settings(
     current_user: User = Depends(get_current_active_user),
     _: User = Depends(require_project_access()),
 ):
-    editable = not is_agent(current_user) and await holds_role_for_project_write(
+    editable = drafts.human_sponsor(current_user) and await holds_role_for_project_write(
         db, current_user, project_id, UserRole.QA_LEAD
     )
     return await drafts.describe(db, project_id, can_edit=editable)

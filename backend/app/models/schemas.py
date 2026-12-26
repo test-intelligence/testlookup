@@ -4673,6 +4673,7 @@ class ManagedTestCaseResponse(BaseModel):
     archived_at: Optional[datetime] = None
     archived_by_id: Optional[uuid.UUID] = None
     author_id: Optional[uuid.UUID] = None
+    draft_author: Optional[str] = None
     assignee_id: Optional[uuid.UUID] = None
     reviewer_id: Optional[uuid.UUID] = None
     is_automated: bool

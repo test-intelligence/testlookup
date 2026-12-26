@@ -152,6 +152,7 @@ export interface ManagedTestCase {
   status: TestCaseLifecycleState
   version: number
   author_id?: string
+  draft_author?: string | null
   assignee_id?: string
   reviewer_id?: string
   allowed_actions?: TestCaseTransitionAction[]

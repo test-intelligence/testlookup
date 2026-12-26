@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 from pydantic import BaseModel, Field, ValidationError, ConfigDict
+from app.core.agent_principals import is_draft_author
 from app.models.postgres import GenerationBatch, ManagedTestCase
 from app.models.schemas import ManagedTestCaseCreate, ConfirmedRequirements
 from app.services.test_case_lifecycle_service import stage_test_case_snapshot
@@ -130,6 +131,12 @@ def content(data, pid, *, require_checks=False):
 
 
 async def stage_generated_case(db, batch, user, fields):
+    from app.services import pr_draft_author
+
+    if not fields.keys() <= FIELDS | {"title"}:
+        raise AICasesNotBuilt(INVALID)
+    if is_draft_author(user) or getattr(batch, "generation_mode", None) == pr_draft_author.MODE:
+        await pr_draft_author.require_batch_author(db, batch, user)
     case = ManagedTestCase(
         **fields,
         project_id=batch.project_id,

@@ -202,6 +202,15 @@ class User(Base):
             "(principal_type = 'agent' AND sponsor_user_id IS NOT NULL AND COALESCE(role, '') = 'AGENT'))",
             name="ck_users_principal_type",
         ),
+        CheckConstraint(
+            "pr_draft_project_id IS NULL OR (principal_type = 'agent' AND is_synthetic AND NOT has_local_password)",
+            name="ck_users_pr_draft_agent",
+        ),
+        Index(
+            "uq_users_pr_draft_sponsor", "pr_draft_project_id", "sponsor_user_id", unique=True,
+            postgresql_where=text("pr_draft_project_id IS NOT NULL"),
+            sqlite_where=text("pr_draft_project_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -282,6 +291,9 @@ class User(Base):
     )
     agent_purpose: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     agent_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Immutable job identity, not membership. Preserve the restriction even after
+    # project deletion, when an ON DELETE SET NULL would leave a regular agent.
+    pr_draft_project_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True))
 
 
 class AgentPermissionGrant(Base):

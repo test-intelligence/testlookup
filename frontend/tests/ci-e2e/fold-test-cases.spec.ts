@@ -121,6 +121,31 @@ test('Cases: a clicked case docks beside the list, not over it (master-detail)',
   expect(errors).toEqual([])
 })
 
+test('PR draft author and sponsor stay visible as plain text after assignment', async ({ page }) => {
+  const draft = {
+    id: '00000000-aaaa-4000-8000-000000000000', project_id: PROJECT_ID,
+    title: 'Check the receipt total', status: 'draft', version: 1,
+    priority: 'medium', severity: 'major', test_type: 'functional', source: 'managed',
+    ai_generated: true, is_automated: false, automation_status: 'manual', allowed_actions: [],
+    owner: 'New tester', assignee_id: 'tester',
+    draft_author: 'TestLookup draft tests · Sponsored by <b>QA Lead</b>',
+    created_at: '2026-01-01T09:00:00Z', updated_at: '2026-01-01T09:00:00Z',
+  }
+  const { api, errors } = await openRollout(page, '/test-management', {
+    ready,
+    handlers: [
+      ['/api/v1/test-management/cases', () => ({ items: [draft], total: 1, page: 1, size: 25, pages: 1 })],
+      ...TEST_CASES,
+    ],
+  })
+  const row = page.getByRole('row').filter({ hasText: draft.title })
+  await expect(row).toContainText(draft.owner)
+  await row.click()
+  await expect(page.locator('[data-case-panel]')).toContainText(draft.draft_author)
+  await networkQuiet(page, api)
+  expect(errors).toEqual([])
+})
+
 test('Cases: the Insights drawer holds the former right rail', async ({ page }, testInfo) => {
   const { api, errors } = await openRollout(page, '/test-management', { handlers: TEST_CASES, ready })
   await expect(opened(page, 'Insights')).toHaveCount(0)

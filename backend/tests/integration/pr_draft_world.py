@@ -106,6 +106,7 @@ async def world(monkeypatch):
     finally:
         async with sessions.begin() as db:
             await db.execute(delete(Project).where(Project.id.in_([pid, other])))
+            await db.execute(delete(User).where(User.pr_draft_project_id.in_([pid, other])))
             await db.execute(delete(User).where(User.id.in_([a.id for a in actors])))
         await engine.dispose()
         secret_service.reset_fernet_cache()

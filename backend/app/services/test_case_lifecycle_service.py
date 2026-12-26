@@ -32,6 +32,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.core.permissions import LADDER, rank_index
 from app.models.postgres import (
     ManagedTestCase,
@@ -688,6 +689,8 @@ async def transition(
     the lock, a stale ``expected_version``, a move the table does not allow,
     and only then the roles.
     """
+    if is_draft_author(actor):
+        raise HTTPException(403, "The draft author cannot perform case lifecycle actions.")
     try:
         action = LifecycleAction(action)
     except ValueError as exc:
@@ -821,6 +824,41 @@ async def transition(
             review.reviewed_at = now
         test_case.reviewer_id = None
 
+    await _stage_change(
+        db, test_case, actor, action, new_status, role, now, normalized_reason,
+        notes=notes, changed_fields=changed_fields, source=version_source(actor),
+        policy=_policy_snapshot(review_required=bool(review_required), self_approval=self_approval),
+    )
+    return LifecycleTransitionResult(case=test_case, review=review)
+
+
+async def retire_untouched_pr_draft(
+    db: AsyncSession, project_id: uuid.UUID, case_id: uuid.UUID, *, closed: bool
+) -> bool:
+    """Job-only retirement. Both the actor and the case come from locked rows."""
+    from app.services.pr_draft_author import lock_untouched
+
+    eligible = await lock_untouched(db, project_id, case_id)
+    if eligible is None:
+        return False
+    author, draft = eligible
+    reason = "Pull request closed without merging" if closed else "Replaced by newer pull request drafts"
+    await _stage_change(
+        db, draft, author, LifecycleAction.DEPRECATE, TestCaseLifecycleState.DEPRECATED.value,
+        UserRole.AGENT.value, datetime.now(timezone.utc), reason,
+        source="ai", policy={"rule": "own_untouched_pr_draft"},
+    )
+    return True
+
+
+async def _stage_change(
+    db: AsyncSession, test_case: ManagedTestCase, actor: User, action: LifecycleAction,
+    new_status: str, role: str, now: datetime, normalized_reason: Optional[str],
+    *, source: str, policy: dict, notes: Optional[str] = None,
+    changed_fields: Optional[list[str]] = None,
+) -> None:
+    """Single status writer for validated transitions under the case lock."""
+    old_status = test_case.status
     test_case.status = new_status
     test_case.lifecycle_state_changed_at = now
     test_case.version += 1
@@ -859,7 +897,7 @@ async def transition(
         change_type=action.value,
         change_summary=normalized_reason or notes or action.value.replace("_", " ").title(),
         changed_fields=sorted(set(changed_fields or []) | {"status"}),
-        source=version_source(actor),
+        source=source,
         requirement_links=await requirement_links_of(db, test_case.id),
     )
     await audit_event(
@@ -873,9 +911,7 @@ async def transition(
         new_values={"status": new_status},
         details=notes,
         reason=normalized_reason,
-        policy_snapshot=_policy_snapshot(
-            review_required=bool(review_required), self_approval=self_approval
-        ),
+        policy_snapshot=policy,
         transition_from=old_status,
         transition_to=new_status,
     )
@@ -885,7 +921,6 @@ async def transition(
         (str(test_case.project_id), old_status, new_status, role),
     )
     await db.flush()
-    return LifecycleTransitionResult(case=test_case, review=review)
 
 
 async def auto_claim_and_decide(

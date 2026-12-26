@@ -30238,6 +30238,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Description"
     },
+    "draft_author": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Draft Author"
+    },
     "edited_after_approval": {
       "default": false,
       "title": "Edited After Approval",

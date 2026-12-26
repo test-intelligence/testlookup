@@ -10,7 +10,7 @@ Get Draft Settings
 
 
 
-Source: [backend/app/routers/change_request_settings.py:28](../../../backend/app/routers/change_request_settings.py#L28).
+Source: [backend/app/routers/change_request_settings.py:27](../../../backend/app/routers/change_request_settings.py#L27).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -91,7 +91,7 @@ Update Draft Settings
 
 
 
-Source: [backend/app/routers/change_request_settings.py:41](../../../backend/app/routers/change_request_settings.py#L41).
+Source: [backend/app/routers/change_request_settings.py:40](../../../backend/app/routers/change_request_settings.py#L40).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -182,7 +182,7 @@ Send Draft Test Event
 
 Run a signed ping through local validation. No GitHub or model call.
 
-Source: [backend/app/routers/change_request_settings.py:69](../../../backend/app/routers/change_request_settings.py#L69).
+Source: [backend/app/routers/change_request_settings.py:68](../../../backend/app/routers/change_request_settings.py#L68).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -273,7 +273,7 @@ Rotate Draft Webhook Secret
 
 Replace the repository signing secret and return the new value only once.
 
-Source: [backend/app/routers/change_request_settings.py:54](../../../backend/app/routers/change_request_settings.py#L54).
+Source: [backend/app/routers/change_request_settings.py:53](../../../backend/app/routers/change_request_settings.py#L53).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

@@ -698,6 +698,11 @@ function CaseDetailPanel({
                   <pre className="text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg-secondary)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{caseItem.test_data}</pre>
                 </div>
               )}
+              {caseItem.draft_author && (
+                <p className="text-sm break-words text-[var(--color-text-secondary)]">
+                  <span className="font-medium">Author</span> {caseItem.draft_author}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 {(isAutomation ? [
                   // What an automation result actually carries; severity,

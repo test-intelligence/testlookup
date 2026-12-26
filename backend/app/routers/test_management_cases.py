@@ -65,6 +65,7 @@ from app.services.test_case_lifecycle_service import (
     transition,
     transition_availability_for,
 )
+from app.services.pr_draft_author import author_labels
 from app.services.test_case_parameters import mask_parameters
 from app.services.test_case_review_policy import (
     project_requires_case_review,
@@ -193,6 +194,7 @@ async def case_response(
     current_user: User,
     owner_names: dict[uuid.UUID, str] | None = None,
     *,
+    draft_authors: dict[uuid.UUID, str] | None = None,
     review_required: bool | None = None,
 ) -> ManagedTestCaseResponse:
     """One authored case as the API answers it (public: G-B's router uses it).
@@ -228,6 +230,9 @@ async def case_response(
         owner_names = await _owner_names(db, [test_case])
     owner_id = _owner_id(test_case)
     response.owner = owner_names.get(owner_id) if owner_id is not None else None
+    if draft_authors is None:
+        draft_authors = await author_labels(db, [test_case])
+    response.draft_author = draft_authors.get(test_case.id)
     return response
 
 
@@ -322,9 +327,11 @@ async def list_test_cases(
         names = await _owner_names(db, list(items))
         # After the names: the integration suite scripts exactly one result.
         reviews = await review_required_by_project(db, {item.project_id for item in items})
+        draft_authors = await author_labels(db, list(items))
         responses = [
             await case_response(
                 db, item, current_user, names,
+                draft_authors=draft_authors,
                 review_required=reviews.get(item.project_id, False),
             )
             for item in items
@@ -372,11 +379,13 @@ async def list_test_cases(
     )
     names = await _owner_names(db, managed_rows)
     reviews = await review_required_by_project(db, {item.project_id for item in managed_rows})
+    draft_authors = await author_labels(db, managed_rows)
     managed_responses = [
         (
             item,
             await case_response(
                 db, item, current_user, names,
+                draft_authors=draft_authors,
                 review_required=reviews.get(item.project_id, False),
             ),
         )

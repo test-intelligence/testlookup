@@ -30,6 +30,7 @@ from app.core.agent_principals import (
     PRINCIPAL_AGENT,
     PRINCIPAL_HUMAN,
     is_agent,
+    is_draft_author,
     load_agent_scope,
     sponsor_grants,
     sponsor_is_usable,
@@ -292,6 +293,8 @@ async def update_agent(
     permissions: Optional[Sequence[str]] = None,
     expires_days: Optional[int] = None,
 ) -> User:
+    if is_draft_author(agent):
+        raise AgentPrincipalError(403, "The draft job account cannot receive grants or be edited")
     if not agent.is_active:
         raise AgentPrincipalError(409, "The agent is revoked; register a new one")
     before = (await grants_by_project(db, [agent.id]))[agent.id]
@@ -415,6 +418,8 @@ async def mint_agent_key(
     expires_days: int = AGENT_KEY_DEFAULT_TTL_DAYS,
 ) -> tuple[ApiKey, str]:
     """A key for the agent, bound to one of its projects, scoped, expiring (never after the agent does)."""
+    if is_draft_author(agent):
+        raise AgentPrincipalError(403, "The draft job account cannot have an API key")
     if not agent.is_active:
         raise AgentPrincipalError(409, "The agent is revoked; register a new one")
     wanted = list(dict.fromkeys(s.strip() for s in scopes if s and s.strip()))

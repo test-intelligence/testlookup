@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import case as sql_case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.core.deps import get_accessible_project_ids
 from app.models.postgres import (
     GenerationBatch,
@@ -48,6 +49,8 @@ async def _get_batch_or_404(
     *,
     for_update: bool = False,
 ) -> GenerationBatch:
+    if is_draft_author(user):
+        raise HTTPException(403, "The draft author cannot review generated cases.")
     stmt = select(GenerationBatch).where(GenerationBatch.id == batch_id)
     if for_update:
         stmt = stmt.with_for_update()
