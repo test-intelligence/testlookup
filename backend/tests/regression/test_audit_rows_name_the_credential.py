@@ -108,11 +108,12 @@ def test_each_way_of_authenticating_binds_its_credential():
         if isinstance(call, ast.Call) and ast.unparse(call.func) == "credential_context.bind"
     ]
     bound_credentials = [tuple(ast.unparse(arg) for arg in call.args) for call in calls]
-    assert len(calls) == 3
+    assert len(calls) == 4
     assert bound_credentials.count(("credential_context.KIND_API_KEY", "api_key.id")) == 2
     assert bound_credentials.count(("credential_context.KIND_SESSION",)) == 1
+    assert bound_credentials.count(("credential_context.KIND_OAUTH_GRANT", "grant.id")) == 1
     assert all(
-        any(keyword.arg == "user_id" and ast.unparse(keyword.value) == "user.id" for keyword in call.keywords)
+        any(keyword.arg == "user_id" and ast.unparse(keyword.value) in ("user.id", "found.user.id") for keyword in call.keywords)
         for call in calls
     )
 

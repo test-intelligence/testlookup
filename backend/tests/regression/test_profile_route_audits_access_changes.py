@@ -69,9 +69,10 @@ def _world(monkeypatch, **user_fields):
     db = MagicMock()
     added: list[object] = []
     db.add = added.append
-    # A deactivation also revokes the person's credentials: cutoff, sessions, key lookup.
+    # A deactivation also revokes the person's credentials: cutoff, sessions, connected assistants, key lookup.
     db.execute = AsyncMock(side_effect=[_Result(target)] + [_Result() for _ in range(10)])
     db.commit = AsyncMock()
+    db.flush = AsyncMock()
     db.refresh = AsyncMock()
 
     from app.services import stream_service
