@@ -173,4 +173,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    from app.worker.loop_runner import run_async
+
+    run_async(main(), close_on_exit=True)

@@ -515,6 +515,8 @@ Data retention (runs, results, artifacts) is configured per project at `/setting
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | `REPORT_EXPORT_SYNC_MAX_TESTS` | int | `200000` | A Summary Report export whose window holds more tests than this renders in the background instead of in the request. |
+| `PYTEST_SANDBOX_RUNTIME` | `docker` or `kubernetes` | empty | Runner for generated pytest files. Leave empty to disable execution. Kubernetes Jobs require the `gvisor` RuntimeClass and the dedicated `testlookup-pytest-sandbox` namespace with enforced deny-all network policies. See [runner setup](../../k8s/components/pytest-sandbox/README.md). |
+| `PYTEST_SANDBOX_IMAGE` | str | empty | Trusted image with Python, pytest and the project’s dependencies. Pin it as `repository@sha256:<64 lowercase hex digits>`. Docker also accepts a local `sha256:<64 lowercase hex digits>` image ID. An empty value or a tag alone leaves the runner unconfigured. |
 | `CELERY_WORKER_CONCURRENCY` | int | `4` | See [Valkey and Celery](#valkey-redis-protocol-and-celery). |
 | `LIVE_INGEST_SHARD_COUNT` | int | `8` | See [Ingestion](#ingestion-and-live-streaming). |
 

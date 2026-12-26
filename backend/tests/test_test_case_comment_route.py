@@ -26,7 +26,6 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.models.postgres import (
-    ManagedTestCase,
     NotificationLog,
     ProjectActivityEvent,
 )
@@ -52,10 +51,6 @@ class ScriptedSession:
         self.commits = 0
         self.refreshed: list = []
 
-    async def get(self, model, ident):
-        assert model is ManagedTestCase and ident == CASE
-        return self.case
-
     def add(self, obj):
         self.added.append(obj)
 
@@ -70,6 +65,10 @@ class ScriptedSession:
         compiled = stmt.compile(dialect=postgresql.dialect())
         sql = re.sub(r"\s+", " ", str(compiled))
         self.queries.append(sql)
+        if "FROM managed_test_cases" in sql:
+            assert "managed_test_cases.id = %(id_1)s" in sql and compiled.params["id_1"] == CASE
+            assert "FOR UPDATE" in sql and stmt.get_execution_options()["populate_existing"]
+            return SimpleNamespace(scalar_one_or_none=lambda: self.case)
         if "FROM test_case_comments" in sql:
             assert "test_case_comments.id = %(id_1)s" in sql
             assert "test_case_comments.test_case_id = %(test_case_id_1)s" in sql
@@ -173,8 +172,19 @@ def test_a_comment_without_a_mention_is_one_ledger_row_and_no_notification(clien
     [event] = db.of(ProjectActivityEvent)
     assert event.context["mentions"] == [] and event.context["mention_count"] == 0
     assert db.of(NotificationLog) == []
-    assert db.queries == []            # no parent, no "@": no query at all
+    [lock] = db.queries  # no parent or member lookup
+    assert "FROM managed_test_cases" in lock
     assert db.commits == 1
+
+
+@pytest.mark.parametrize("status", ["deprecated", "archived"])
+def test_a_retired_pending_pr_draft_cannot_receive_a_comment_or_notify_members(client, status):
+    http, state = client
+    db = state["db"]
+    db.case.pr_draft_decision, db.case.status = "pending", status
+    resp = _post(http, {"content": "@alice please check"})
+    assert resp.status_code == 409 and "retired" in resp.json()["detail"]
+    assert len(db.queries) == 1 and db.added == [] and db.commits == 0
 
 
 def test_an_unknown_or_non_member_name_stays_text(client):

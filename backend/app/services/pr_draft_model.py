@@ -86,7 +86,8 @@ class DraftModel:
     async def for_project(cls, project_id: UUID) -> DraftModel:
         offline = settings.AI_OFFLINE_MODE
         endpoint = await configured_endpoint()
-        client = await llm_factory.get_llm(endpoint=endpoint)
+        with budget.cost_budget_scope(project_id):
+            client = await llm_factory.get_llm(endpoint=endpoint)
         if not isinstance(client, llm_factory.BudgetedLLM):
             raise ModelRefused(UNAVAILABLE)
         instance = cls(project_id, endpoint, client, offline=offline)

@@ -32,7 +32,18 @@ def test_namespace_policy_quota_and_unprivileged_account():
     policy["spec"]["egress"] = [{}]
     assert not kube.denied({"items": [policy]})
     assert not docs["ServiceAccount"]["automountServiceAccountToken"]
-    assert not any("secrets" in rule["resources"] for rule in docs["Role"]["rules"])
+    assert docs["Role"]["metadata"]["namespace"] == kube.NAMESPACE
+    assert docs["Role"]["rules"] == [
+        {"apiGroups": ["batch"], "resources": ["jobs"], "verbs": ["create", "delete"]},
+        {"apiGroups": [""], "resources": ["configmaps"], "verbs": ["create"]},
+        {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
+        {
+            "apiGroups": ["networking.k8s.io"],
+            "resources": ["networkpolicies"],
+            "verbs": ["list"],
+        },
+    ]
+    assert {"RoleBinding", "ClusterRoleBinding"}.isdisjoint(docs)
     assert docs["ResourceQuota"]["spec"]["hard"]["pods"] == "8"
 
 

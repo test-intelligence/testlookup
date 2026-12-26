@@ -3,13 +3,20 @@
 from alembic import op
 import sqlalchemy as sa
 
+from migrations.pr_draft_indexes import stale_index
+
 revision = "0293"
 down_revision = "0292"
 branch_labels = None
 depends_on = None
 
+INDEX = "uq_gb_change_attempt"
+DEFINITION = "(change_snapshot_id, change_attempt)"
+
 
 def upgrade() -> None:
+    # Inline the FK so ADD COLUMN IF NOT EXISTS retries the whole change,
+    # without adding a second foreign key on an interrupted build.
     op.add_column(
         "generation_batches",
         sa.Column(
@@ -17,12 +24,21 @@ def upgrade() -> None:
             sa.Uuid(),
             sa.ForeignKey("change_snapshots.id", ondelete="SET NULL"),
         ),
+        if_not_exists=True,
+        inline_references=True,
     )
-    op.add_column("generation_batches", sa.Column("change_attempt", sa.Integer()))
-    op.create_unique_constraint(
-        "uq_gb_change_attempt",
-        "generation_batches",
-        ["change_snapshot_id", "change_attempt"],
+    op.add_column("generation_batches", sa.Column("change_attempt", sa.Integer()), if_not_exists=True)
+    stale = stale_index("generation_batches", INDEX, DEFINITION, unique=True)
+    with op.get_context().autocommit_block():
+        if stale:
+            op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {stale}")
+        op.execute(
+            f"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS {INDEX} "
+            f"ON generation_batches {DEFINITION}"
+        )
+    # Attachment, checks and the new evidence table commit with the revision.
+    op.execute(
+        f"ALTER TABLE generation_batches ADD CONSTRAINT {INDEX} UNIQUE USING INDEX {INDEX}"
     )
     op.create_check_constraint(
         "ck_gb_change_attempt",

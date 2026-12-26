@@ -1622,11 +1622,11 @@ export function githubInPageWorld() {
   const PATH = `/api/v1/projects/${PROJECT_ID}/github-integration`
   const draftsPath = `/api/v1/projects/${PROJECT_ID}/change-request-settings`
   const drafts = {
-    enabled: false, comment_enabled: false, max_cases: 8,
-    excluded_paths: [], excluded_bots: ['dependabot[bot]'],
+    git_provider: 'github', enabled: false, comment_enabled: false, max_cases: 8,
+    acceptance_limit: 50, agent_accounts: [], excluded_paths: [], excluded_bots: ['dependabot[bot]'],
     provider: 'ollama', model: 'test-model', model_warning: true,
     webhook_path: `/api/v1/webhooks/github/projects/${PROJECT_ID}`,
-    webhook_configured: false, can_edit: true,
+    webhook_configured: false, legacy_webhook: false, active_elsewhere: false, can_edit: true,
     target: 'a'.repeat(64), repository: 'acme/web-shop', auth_kind: 'pat', blockers: [],
   }
   const state = {

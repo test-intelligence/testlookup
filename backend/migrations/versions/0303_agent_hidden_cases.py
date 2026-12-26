@@ -3,10 +3,15 @@
 from alembic import op
 import sqlalchemy as sa
 
+from migrations.pr_draft_indexes import stale_index
+
 revision = "0303"
 down_revision = "0302"
 branch_labels = None
 depends_on = None
+
+INDEX = "ix_mtc_hidden_project"
+DEFINITION = "(project_id) WHERE hidden_from_agents"
 
 
 def upgrade() -> None:
@@ -18,6 +23,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.false(),
         ),
+        if_not_exists=True,
     )
     op.add_column(
         "managed_test_cases",
@@ -27,13 +33,13 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.false(),
         ),
+        if_not_exists=True,
     )
-    op.create_index(
-        "ix_mtc_hidden_project",
-        "managed_test_cases",
-        ["project_id"],
-        postgresql_where=sa.text("hidden_from_agents"),
-    )
+    stale = stale_index("managed_test_cases", INDEX, DEFINITION)
+    with op.get_context().autocommit_block():
+        if stale:
+            op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {stale}")
+        op.execute(f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {INDEX} ON managed_test_cases {DEFINITION}")
     op.create_check_constraint(
         "ck_mtc_hidden_delivery",
         "managed_test_cases",
@@ -42,7 +48,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    with op.get_context().autocommit_block():
+        op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {INDEX}")
     op.drop_constraint("ck_mtc_hidden_delivery", "managed_test_cases", type_="check")
-    op.drop_index("ix_mtc_hidden_project", table_name="managed_test_cases")
     op.drop_column("managed_test_cases", "pr_delivery_started")
     op.drop_column("managed_test_cases", "hidden_from_agents")

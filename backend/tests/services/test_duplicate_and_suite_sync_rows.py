@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import JSON, Column, DateTime, MetaData, Table, UniqueConstraint, event, func, select, text
+from sqlalchemy import JSON, Boolean, Column, DateTime, MetaData, Table, UniqueConstraint, event, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -46,11 +46,19 @@ MODELS = (
 
 def _portable(table: Table) -> Table:
     """The table without its PostgreSQL-only checks and defaults; unique constraints stay."""
+    def portable_default(column):
+        if column.server_default is not None:
+            if isinstance(column.type, DateTime):
+                return func.now()
+            if isinstance(column.type, Boolean):
+                return column.server_default.arg
+        return None
+
     columns = [
         Column(
             c.name, JSON() if isinstance(c.type, JSON) else c.type,
             primary_key=c.primary_key, nullable=c.nullable,
-            server_default=func.now() if c.server_default is not None and isinstance(c.type, DateTime) else None,
+            server_default=portable_default(c),
         )
         for c in table.columns
     ]
@@ -134,6 +142,12 @@ async def _candidates(db) -> dict:
 
 async def _detect(db, project_id, semantic=False):
     return await dup.detect_duplicates_for_project(db, project_id, enable_semantic=semantic)
+
+
+async def test_an_authored_case_starts_visible_and_without_pr_delivery(db):
+    row = await _authored(db, uuid.uuid4(), "Pay by card")
+    await db.refresh(row)
+    assert row.hidden_from_agents is False and row.pr_delivery_started is False
 
 
 async def test_a_rescan_adds_nothing_and_stays_inside_the_project(db):
