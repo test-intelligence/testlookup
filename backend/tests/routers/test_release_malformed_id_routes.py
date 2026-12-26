@@ -1,7 +1,10 @@
-"""``/api/v1/releases/{release_id}``: an id that is not a UUID names no release, so it is a 404 like an unknown one.
+"""``/api/v1/releases/{release_id}``: an id that is not a UUID names nothing, so it is a 404 like an unknown one.
 
 An administrator's read passed the release guard before the id was looked at, so ``GET /releases/abc`` reached
 ``uuid.UUID("abc")`` in the service and answered 500. A project member got 400 "Invalid release_id".
+
+The phase and run ids of the same routes have no guard that parses them for every caller, so a malformed one
+was a 500 as well.
 """
 from __future__ import annotations
 
@@ -11,8 +14,16 @@ import uuid
 import pytest
 
 from app.main import app
-from app.models.postgres import Release, ReleaseOutcome, ReleasePhase, ReleaseTestRunLink, TestRun, UserRole
-from tests.routers.router_app import auth, database, make_project, make_user, running_app
+from app.models.postgres import (
+    Release,
+    ReleaseOutcome,
+    ReleasePhase,
+    ReleaseTestRunLink,
+    RetentionHold,
+    TestRun,
+    UserRole,
+)
+from tests.routers.router_app import auth, database, make_project, make_user, running_app, save
 
 RELEASES = "/api/v1/releases"
 NOT_FOUND = (404, {"detail": "Release not found"})
@@ -35,7 +46,7 @@ def _url(path: str, release_id: str) -> str:
 
 @pytest.fixture
 async def sessions():
-    async with database(Release, ReleasePhase, ReleaseOutcome, ReleaseTestRunLink, TestRun) as maker:
+    async with database(Release, ReleasePhase, ReleaseOutcome, ReleaseTestRunLink, TestRun, RetentionHold) as maker:
         yield maker
 
 
@@ -89,3 +100,39 @@ async def test_the_role_check_still_comes_first(client, sessions):
 
     assert (await client.get(f"{RELEASES}/abc")).status_code == 401
     assert (await client.delete(f"{RELEASES}/abc", headers=auth(viewer))).status_code == 403
+
+
+@pytest.fixture
+async def release(sessions):
+    project = await make_project(sessions)
+    return await save(sessions, Release(id=uuid.uuid4(), project_id=project.id, name="1.0", status="planning"))
+
+
+@pytest.mark.parametrize(
+    "method, path, body, detail",
+    [
+        ("PUT", "phases/{id}", {"name": "Regression"}, "Phase not found"),
+        ("DELETE", "phases/{id}", None, "Phase not found"),
+        ("POST", "phases/{id}/gate/evaluate", None, "Phase not found"),
+        ("DELETE", "test-runs/{id}", None, "Link not found"),
+    ],
+)
+async def test_a_malformed_phase_or_run_id_reads_as_an_unknown_one(client, admin, release, method, path, body, detail):
+    for other_id in (str(uuid.uuid4()), "abc"):
+        response = await client.request(
+            method, f"{RELEASES}/{release.id}/{path.format(id=other_id)}", json=body, headers=auth(admin)
+        )
+        assert (response.status_code, response.json()) == (404, {"detail": detail}), other_id
+
+
+async def test_linking_a_run_by_a_malformed_id_reads_as_an_unknown_one(client, admin, release, sessions):
+    run = await save(sessions, TestRun(id=uuid.uuid4(), project_id=release.project_id, build_number="7"))
+    url = f"{RELEASES}/{release.id}/test-runs"
+
+    for other_id in (str(uuid.uuid4()), "abc"):
+        no_run = await client.post(url, json={"test_run_id": other_id}, headers=auth(admin))
+        no_phase = await client.post(
+            url, json={"test_run_id": str(run.id), "phase_id": other_id}, headers=auth(admin)
+        )
+        assert (no_run.status_code, no_run.json()) == (404, {"detail": "Test run not found"}), other_id
+        assert (no_phase.status_code, no_phase.json()) == (404, {"detail": "Phase not found"}), other_id
