@@ -7,7 +7,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_role
+from app.core.deps import human_case_decision, get_current_active_user, require_role
 from app.core.test_library_vocab import EVIDENCE_GAP_KIND_PATTERN
 from app.db.postgres import get_db
 from app.models.postgres import (
@@ -468,6 +468,7 @@ async def get_test_case(
 
 
 @router.patch("/cases/{case_id}", response_model=ManagedTestCaseResponse)
+@human_case_decision("update")
 async def update_test_case(
     case_id: uuid.UUID,
     payload: ManagedTestCaseUpdate,
@@ -558,6 +559,7 @@ async def request_review(
 
 
 @router.post("/cases/{case_id}/transition", response_model=ManagedTestCaseResponse)
+@human_case_decision("transition")
 async def transition_test_case(
     case_id: uuid.UUID,
     payload: TestCaseTransitionRequest,
@@ -605,6 +607,7 @@ async def get_allowed_transitions(
 
 
 @router.post("/cases/{case_id}/review-action", response_model=ManagedTestCaseResponse)
+@human_case_decision("review")
 async def review_action(
     case_id: uuid.UUID,
     payload: ReviewActionRequest,

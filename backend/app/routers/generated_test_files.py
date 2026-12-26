@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, get_db, require_role
+from app.core.deps import human_case_decision, get_current_active_user, get_db, require_role
 from app.models.postgres import ManagedTestCase, User, UserRole
 from app.routers.test_management_shared import require_case_access
 from app.services import (
@@ -44,6 +44,7 @@ async def preview_pytest_delivery(
 
 
 @router.post(_PATH + "/{file_id}/delivery", response_model=delivery.Preview)
+@human_case_decision("file_delivery")
 async def authorize_pytest_delivery(
     file_id: UUID,
     payload: delivery.Approval,
@@ -102,6 +103,7 @@ async def request_generated_test_job(
 
 
 @router.post(_PATH + "/{file_id}/review", response_model=files.FileRead)
+@human_case_decision("file_review")
 async def review_generated_test(
     file_id: UUID,
     payload: files.Review,

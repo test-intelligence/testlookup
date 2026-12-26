@@ -16042,6 +16042,52 @@
         "title": "DraftSettingsUpdate",
         "type": "object"
       },
+      "DraftStatus": {
+        "description": "Handles for a pinned request and progress only. No case or failure text.",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "draft_count": {
+            "title": "Draft Count",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "received",
+              "fetching",
+              "ready",
+              "generating",
+              "drafted",
+              "no_tests",
+              "skipped",
+              "failed",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "revision",
+          "attempt",
+          "state",
+          "draft_count"
+        ],
+        "title": "DraftStatus",
+        "type": "object"
+      },
       "DraftWebhookSecret": {
         "properties": {
           "secret": {
@@ -86815,6 +86861,23 @@
           },
           {
             "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-API-Key",
             "required": false,
             "schema": {
@@ -86868,6 +86931,81 @@
           }
         ],
         "summary": "Generate Again",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}/status": {
+      "get": {
+        "description": "Read drafting progress for the current head, including undecided draft counts.",
+        "operationId": "draft_status_api_v1_projects__project_id__change_requests__change_request_id__status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Draft Status",
         "tags": [
           "Pull requests"
         ]

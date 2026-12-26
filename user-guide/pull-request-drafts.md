@@ -38,6 +38,16 @@ Use the **Authorship** filter on the Pull requests tab. Expand a row for the rea
 
 A signed-in project QA engineer or lead can choose **Correct authorship** and **Save label**. The correction appears in project activity and stays with the request across new commits. Refresh if the head or label has changed. **Review measures** groups requests first seen in the selected period by their current label.
 
+## Request drafts as a project agent
+
+Register a project agent with **Request PR test drafts** (`testcase.request_drafts`). Its human sponsor must hold the permission in the same project. Issue a short-lived key for that project with `project:read` and `project:write`. An agent account named in the Git settings is only an authorship hint. It grants no access.
+
+1. Find the tracked change with `list_pull_requests` and call `get_pr_draft_status` with its ID. Requests already queued or running need no further action.
+2. For an open, eligible change in a terminal drafting state, pass the current snapshot ID and revision to `request_pr_drafts`. A person reviews the request in another browser session with MFA. Repeat the same call with the returned approval ID. A new head, a changed revision or a reused approval requires a fresh review.
+3. Poll status for the next attempt. The ordinary generation worker checks project settings, exclusions, budget, prices and case limits. A signed-in reviewer makes the case decisions. The access audit records refused agent attempts without storing notes or case text.
+
+For direct API clients, use `GET /api/v1/projects/{project_id}/change-requests/{change_request_id}/status` and send its `snapshot_id` and `revision` to `POST` on the sibling `/generate` endpoint. A direct request requires a valid grant and key scopes. Browser approval applies to the MCP write. With `API_KEY_AI_SCOPE_REQUIRED=true` the server refuses project agent generation because the agent key policy excludes the general `ai` scope. Reviewers can still request drafts through the application.
+
 ## Decide on drafts
 
 Check the commit and compare the expected result with the evidence beside the case. Switch between citations to check the exact lines before and after the change. A case labelled **Describes current behaviour** relies on implementation evidence. Check it against the intended requirement before accepting. Review omitted files and similar cases before deciding.

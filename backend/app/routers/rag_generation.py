@@ -11,7 +11,7 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
-from app.core.deps import AI_GENERATE, uses_ai
+from app.core.deps import human_case_decision, AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.services.pr_draft_review import PullRequestPreview
@@ -280,6 +280,7 @@ async def cases_needing_review(
         Depends(require_generation_batch_access()),
     ],
 )
+@human_case_decision("accept_batch")
 async def batch_accept(
     batch_id: uuid.UUID,
     payload: BatchAcceptRequest,
@@ -309,6 +310,7 @@ async def batch_accept(
         Depends(require_generation_batch_access()),
     ],
 )
+@human_case_decision("accept")
 async def accept_case(
     batch_id: uuid.UUID,
     case_id: uuid.UUID,
@@ -334,6 +336,7 @@ async def accept_case(
         Depends(require_generation_batch_access()),
     ],
 )
+@human_case_decision("reject")
 async def reject_case(
     batch_id: uuid.UUID,
     case_id: uuid.UUID,

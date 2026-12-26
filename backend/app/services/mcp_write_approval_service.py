@@ -25,10 +25,15 @@ from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_context
+from app.core.agent_principals import is_agent
+from app.core.permissions import Permission
 from app.core.config import settings
 from app.core.deps import holds_role_for_project_write, resolve_project_scope
 from app.models.postgres import (
     AIAnalysis,
+    ChangeRequest,
+    ChangeSnapshot,
+    ChangeRequestSettings,
     AgentConfig,
     FlakyQuarantineRequest,
     McpWriteApproval,
@@ -64,7 +69,13 @@ class ActionSpec:
     dispatch_keys: frozenset[str]
 
 
+_DRAFT_IDS = frozenset({"project_id", "change_request_id", "snapshot_id"})
+_DRAFT_ARGS = _DRAFT_IDS | {"revision"}
+
 ACTION_SPECS: dict[str, ActionSpec] = {
+    "pr_drafts.request": ActionSpec(
+        "Request draft tests for a pull request", UserRole.QA_ENGINEER, _DRAFT_ARGS, _DRAFT_ARGS,
+    ),
     "quarantine.approve": ActionSpec(
         "Approve quarantine", UserRole.QA_LEAD,
         frozenset({"request_id", "notes", "quarantine_duration_days"}),
@@ -143,6 +154,7 @@ ACTION_SPECS: dict[str, ActionSpec] = {
 }
 
 _UUID_ARGUMENTS: dict[str, frozenset[str]] = {
+    "pr_drafts.request": _DRAFT_IDS,
     "quarantine.approve": frozenset({"request_id"}),
     "quarantine.reject": frozenset({"request_id"}),
     "quarantine.release": frozenset({"request_id"}),
@@ -203,6 +215,11 @@ def canonical_arguments(action: str, arguments: dict[str, Any]) -> tuple[dict[st
     unknown = set(arguments) - set(spec.allowed_keys)
     if unknown:
         raise ApprovalRefused("arguments_unknown", 422)
+    if action == "pr_drafts.request" and (
+        set(arguments) != _DRAFT_ARGS or type(arguments["revision"]) is not int
+        or not 1 <= arguments["revision"] <= 2**31 - 1
+    ):
+        raise ApprovalRefused("arguments_invalid", 422)
     canonical = _json_value(arguments)
     for name in _UUID_ARGUMENTS[action]:
         if name in canonical:
@@ -241,6 +258,18 @@ async def _lock_target_state(
     db: AsyncSession, action: str, arguments: dict[str, Any]
 ) -> None:
     """Lock the mutable rows whose approved snapshot gates the mutation."""
+    if action == "pr_drafts.request":
+        from app.services.change_snapshots import StaleSnapshot, lock_current
+
+        try:
+            request, _ = await lock_current(
+                db, _uuid(arguments, "project_id"), _uuid(arguments, "snapshot_id"), arguments["revision"]
+            )
+        except StaleSnapshot:
+            raise ApprovalRefused("approval_target_drifted", 409) from None
+        if request.id != _uuid(arguments, "change_request_id"):
+            raise ApprovalRefused("approval_target_drifted", 409)
+        return
     if action.startswith("quarantine.") and action != "quarantine.promote":
         statement = select(FlakyQuarantineRequest.id).where(
             FlakyQuarantineRequest.id == _uuid(arguments, "request_id")
@@ -335,7 +364,28 @@ async def resolve_project_and_state(
     row: Row[Any] | None
     state: Any
 
-    if action.startswith("quarantine.") and action != "quarantine.promote":
+    if action == "pr_drafts.request":
+        row = (await db.execute(
+            select(
+                ChangeRequest.id, ChangeRequest.head_sha, ChangeRequest.state, ChangeRequest.url,
+                ChangeSnapshot.id, ChangeSnapshot.revision, ChangeSnapshot.state, ChangeSnapshot.base_sha,
+                ChangeRequestSettings.target_hash, ChangeRequestSettings.max_cases, ChangeRequestSettings.enabled,
+                ChangeRequestSettings.excluded_paths, ChangeRequestSettings.excluded_bots,
+            )
+            .join(ChangeSnapshot, ChangeSnapshot.change_request_id == ChangeRequest.id)
+            .join(ChangeRequestSettings, ChangeRequestSettings.project_id == ChangeRequest.project_id)
+            .where(
+                ChangeRequest.project_id == supplied_project,
+                ChangeRequest.id == _uuid(arguments, "change_request_id"),
+                ChangeRequest.head_sha == ChangeSnapshot.head_sha,
+                ChangeSnapshot.id == _uuid(arguments, "snapshot_id"),
+                ChangeSnapshot.revision == arguments["revision"],
+            )
+        )).one_or_none()
+        if row is None:
+            raise ApprovalRefused("approval_target_drifted", 409)
+        state = _row_values(row)
+    elif action.startswith("quarantine.") and action != "quarantine.promote":
         request_id = _uuid(arguments, "request_id")
         row = (
             await db.execute(
@@ -675,7 +725,12 @@ async def _require_action_role(
         await resolve_project_scope(db, user, str(project_id))
     except HTTPException:
         raise ApprovalRefused("action_not_authorized", 403) from None
-    if not await holds_role_for_project_write(db, user, project_id, spec.role):
+    if action == "pr_drafts.request" and is_agent(user):
+        if not await holds_role_for_project_write(
+            db, user, project_id, spec.role, permission=Permission.PR_DRAFT_REQUEST
+        ):
+            raise ApprovalRefused("action_not_authorized", 403)
+    elif not await holds_role_for_project_write(db, user, project_id, spec.role):
         raise ApprovalRefused("action_not_authorized", 403)
 
 
@@ -694,6 +749,8 @@ async def purge_expired_arguments(db: AsyncSession) -> None:
 async def propose(
     db: AsyncSession, *, action: str, arguments: dict[str, Any], user: User
 ) -> McpWriteApproval:
+    if is_agent(user) and action != "pr_drafts.request":
+        raise ApprovalRefused("action_not_authorized", 403)
     # Bound abandoned proposals as well as proposals that are later consumed.
     # This opportunistic sweep runs on every use of the approval subsystem.
     await purge_expired_arguments(db)

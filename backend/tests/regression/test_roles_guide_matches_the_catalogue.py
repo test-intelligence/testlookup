@@ -45,7 +45,7 @@ AREAS: dict[str, tuple[Permission, ...]] = {
         Permission.DEFECT_CREATE, Permission.QUARANTINE_PROPOSE, Permission.QUARANTINE_DECIDE,
     ),
     "Tests and plans": (
-        Permission.TESTCASE_WRITE, Permission.TESTCASE_REVIEW, Permission.TESTCASE_APPROVE,
+        Permission.PR_DRAFT_REQUEST, Permission.TESTCASE_WRITE, Permission.TESTCASE_REVIEW, Permission.TESTCASE_APPROVE,
         Permission.TESTPLAN_WRITE, Permission.TESTPLAN_SCHEDULE, Permission.TESTPLAN_EXECUTE,
         Permission.OWNERSHIP_MANAGE, Permission.TAXONOMY_MANAGE,
     ),

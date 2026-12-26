@@ -17162,6 +17162,57 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## DraftStatus
+
+```json
+{
+  "description": "Handles for a pinned request and progress only. No case or failure text.",
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "draft_count": {
+      "title": "Draft Count",
+      "type": "integer"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "snapshot_id": {
+      "format": "uuid",
+      "title": "Snapshot Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "received",
+        "fetching",
+        "ready",
+        "generating",
+        "drafted",
+        "no_tests",
+        "skipped",
+        "failed",
+        "superseded"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "revision",
+    "attempt",
+    "state",
+    "draft_count"
+  ],
+  "title": "DraftStatus",
+  "type": "object"
+}
+```
+
 ## DraftWebhookSecret
 
 ```json

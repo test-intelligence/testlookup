@@ -146,7 +146,11 @@ async def get_batch_preview(
     change_project_id: uuid.UUID | None = None,
 ) -> dict:
     """Read persisted cases. Check PR scope before loading any generated text."""
+    from app.core.agent_principals import is_agent
+
     batch = await _get_batch_or_404(db, batch_id, user)
+    if batch.generation_mode == "pull_request" and is_agent(user):
+        raise HTTPException(403, "Project agents may read draft counts and state only.")
     if change_project_id is not None and (
         batch.project_id != change_project_id
         or batch.generation_mode != "pull_request"

@@ -1323,6 +1323,7 @@ jobs:
           tests/integration/test_pr_draft_duplicates_postgres.py
           tests/integration/test_pr_draft_evaluation_postgres.py
           tests/integration/test_pr_draft_generation_postgres.py
+          tests/integration/test_pr_agent_requests_postgres.py
           tests/integration/test_pr_draft_jobs_postgres.py
           tests/integration/test_pr_draft_material_postgres.py
           tests/integration/test_pr_draft_measures_postgres.py

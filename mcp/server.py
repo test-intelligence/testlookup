@@ -95,6 +95,7 @@ from tools import reviews
 from tools import agent_actions
 from tools import agents
 from tools import activity
+from tools import pr_drafts
 from tools import test_management
 from resources import registry
 from prompts import templates
@@ -193,6 +194,8 @@ mcp = MCPServer(
         "the other analytics tools it takes `release_id` and `suite_name`, so use it "
         "for any release- or suite-scoped number; for a long window group by `week` or "
         "pass `top_n`.\n\n"
+        "Use list_pull_requests and get_pr_draft_status for progress. request_pr_drafts requires browser "
+        "approval and may consume project budget. Only a person can review and activate tests. "
         "Test management (W34, read-only): `list_managed_test_cases` lists a project's "
         "authored test cases (status, type, priority, suite, owner, automation and "
         "requirement filters; paged) and `get_managed_test_case` returns one with its "
@@ -251,6 +254,7 @@ reviews.register(marked_tools)          # E8.4 review queue (read-only)
 agent_actions.register(marked_tools)    # W15 agent-action queue (read-only)
 agents.register(marked_tools)           # E1.5 agent catalog + single-agent invocations
 activity.register(marked_tools)         # W18 DEV-04 project activity ledger (read-only)
+pr_drafts.register(marked_tools)
 test_management.register(marked_tools)  # W34 STRAT-11 authored test cases (read-only)
 
 # A name in TESTLOOKUP_MCP_DISABLED_TOOLS that matches no tool switches nothing off:

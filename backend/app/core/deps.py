@@ -991,7 +991,10 @@ async def _bind_usable_agent_scope(db: AsyncSession, user: User, api_key: ApiKey
         # Legacy project-read routes check the agent's own membership. Its sponsor
         # can lose theirs independently, so enforce their common read grant here.
         if granted(scope.read, Permission.PROJECT_READ):
+            from app.services.agent_case_visibility import restrict_agent_reads
+
             bind_agent_scope(user, scope)
+            restrict_agent_reads(db)
             return
     _count_auth_failure("invalid_token")
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=AGENT_CREDENTIAL_REFUSED)
@@ -1161,9 +1164,45 @@ def refuse_until_password_changed(user: User, path: str | None) -> None:
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED)
 
 
+def human_case_decision(operation: str) -> Callable[[Callable], Callable]:
+    """Mark a decision so even read-only agent key attempts are denied and audited."""
+    def mark(endpoint: Callable) -> Callable:
+        setattr(endpoint, "_human_case_decision", operation)
+        return endpoint
+    return mark
+
+
+async def _deny_agent_decision(request: Request, user: User, db: AsyncSession) -> None:
+    operation = getattr(request.scope.get("endpoint"), "_human_case_decision", None)
+    if not operation:
+        return
+    from app.services.access_audit_service import log_access_change
+
+    # Only fixed operation names reach the audit log. Never copy request data,
+    # caller-supplied record IDs, notes, or a claimed project into another tenant.
+    if operation in {"transition", "review", "file_review", "update", "mcp_decision"}:
+        try:
+            payload = await request.json()
+        except (ValueError, UnicodeError):
+            payload = None
+        if isinstance(payload, dict):
+            action = payload.get("action") or payload.get("decision") or payload.get("status")
+            if action in ("approve", "reject", "activate", "active", "approved", "rejected", "accept"):
+                operation = action
+    await log_access_change(
+        db, "agent_decision_refused", actor=user, project_id=_api_key_bound_project(user),
+        after_value={"operation": operation},
+    )
+    # Authentication has run but no target has been loaded or modified. Persist
+    # the access audit before the request's intentional 403 rolls back.
+    await db.commit()
+    raise HTTPException(403, "Project agents cannot decide on tests or approve MCP actions.")
+
+
 async def get_current_active_user(
     request: Request,
     current_user: User = Depends(get_current_user_or_api_key),
+    db: AsyncSession = Depends(get_db),
 ) -> User:
     """Return the current user from JWT or API key, raising 403 if disabled.
 
@@ -1186,6 +1225,7 @@ async def get_current_active_user(
     refuse_until_password_changed(current_user, routed_path(request))
     if is_agent(current_user):
         bind_agent_request_mode(current_user, is_write=_is_write(request))
+        await _deny_agent_decision(request, current_user, db)
     if (
         _is_write(request)
         and not _route_takes_scoped_key_writes(request)

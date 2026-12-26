@@ -365,6 +365,16 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 | `list_managed_test_cases` | `project_id`, `status?`, `test_type?`, `priority?`, `suite_name?`, `search?`, `owner?`, `automation?`, `requirement?`, `include_archived?`, `page?`, `size?` | A project's authored cases, newest first (`project_id` may be the project name; `status`, `test_type` and `priority` are lists; without `status`, deprecated and archived cases are left out). Returns `summary` (a markdown table with the `TC-` short id and the full id), `items`, `total`, `pages` and `more` (call again with the next `page`) |
 | `get_managed_test_case` | `case_id`, `include_history?` | One authored case with its steps, preconditions and expected result; `include_history=true` adds its saved versions, newest first (at most 100). `case_id` is the full id; a `TC-` short id is refused with a pointer to `list_managed_test_cases(search=...)` |
 
+### Pull request drafts
+
+Use a registered project agent with `testcase.request_drafts` and a project key scoped to `project:read` and `project:write`. The [project must already allow drafting](../user-guide/pull-request-drafts.md#request-drafts-as-a-project-agent). The write uses the browser approval flow above.
+
+| Tool | Parameters | Description |
+|------|-----------|-------------|
+| `list_pull_requests` | `project_id`, `offset?`, `limit?` | List tracked change IDs, providers, numbers, states and counts. |
+| `get_pr_draft_status` | `project_id`, `change_request_id` | Get the current snapshot ID, revision, attempt, state and pending count. |
+| `request_pr_drafts` | `project_id`, `change_request_id`, `snapshot_id`, `revision`, `approval_id?` | Request another draft attempt for the exact snapshot. May spend project budget. |
+
 ### Decision trail
 
 | Tool | Parameters | Description |

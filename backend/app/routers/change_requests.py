@@ -4,13 +4,17 @@ from datetime import datetime
 from typing import Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import BigInteger, and_, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
+from app.core.agent_principals import is_agent
+from app.core.ai_request_limit import refuse_past_the_generation_limit
+from app.core.permissions import Permission
 from app.core.deps import (
+    AI_GENERATE, uses_ai, require_permission,
     api_key_grant, get_current_active_user, get_db, holds_role_for_project_write, require_project_access, require_role,
 )
 from app.models.postgres import (
@@ -18,6 +22,8 @@ from app.models.postgres import (
     ManagedTestCase, Project, TestRun, User, UserRole,
 )
 from app.services import change_request_settings as drafts, change_snapshots, draft_hosts, pr_authorship, pr_draft_decisions
+from app.routers.mcp_write_approvals import enforce_execution_approval
+from app.services.mcp_write_approval_service import EXECUTION_HEADER
 from app.services.activity.service import ActorRef, record
 from app.services.pr_draft_measures import Measures, measure
 
@@ -108,17 +114,20 @@ class PullRequestDetail(PullRequestRead):
 
 
 def _requests(project_id: UUID):
+    # Only the aggregate is readable for undecided tests. Keep individual rows
+    # out of the ORM result and the session's identity map.
+    cases = ManagedTestCase.__table__
     pending = (
-        select(func.count(ManagedTestCase.id.distinct()))
+        select(func.count(cases.c.id.distinct()))
         .select_from(ChangeSnapshot)
         .join(GenerationBatch, GenerationBatch.change_snapshot_id == ChangeSnapshot.id)
-        .join(ManagedTestCase, ManagedTestCase.generation_batch_id == GenerationBatch.id)
-        .join(GenerationChangeEvidence, GenerationChangeEvidence.case_id == ManagedTestCase.id)
+        .join(cases, cases.c.generation_batch_id == GenerationBatch.id)
+        .join(GenerationChangeEvidence, GenerationChangeEvidence.case_id == cases.c.id)
         .where(
             ChangeSnapshot.change_request_id == ChangeRequest.id,
             GenerationBatch.project_id == project_id,
-            ManagedTestCase.project_id == project_id,
-            ManagedTestCase.status == "draft",
+            cases.c.project_id == project_id,
+            cases.c.status == "draft",
             GenerationChangeEvidence.snapshot_id == ChangeSnapshot.id,
         )
         .correlate(ChangeRequest)
@@ -219,8 +228,43 @@ async def list_pull_requests(
     )
     provider = await db.scalar(select(ChangeRequestSettings.git_provider).filter_by(project_id=project_id))
     return PullRequestPage(
-        items=[_summary(*item) for item in result], total=total or 0,
+        items=[
+            _summary(pr, status, None if is_agent(current_user) else reason, pending)
+            for pr, status, reason, pending in result
+        ],
+        total=total or 0,
         git_provider=provider or "github",
+    )
+
+
+class DraftStatus(BaseModel):
+    """Handles for a pinned request and progress only. No case or failure text."""
+
+    snapshot_id: UUID
+    revision: int
+    attempt: int
+    state: SnapshotState
+    draft_count: int
+
+
+@router.get(_PATH + "/{change_request_id}/status")
+async def draft_status(
+    project_id: UUID,
+    change_request_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    _member: User = Depends(require_project_access()),
+) -> DraftStatus:
+    """Read drafting progress for the current head, including undecided draft counts."""
+    item = (await db.execute(
+        _requests(project_id)
+        .add_columns(ChangeSnapshot.id, ChangeSnapshot.revision, ChangeSnapshot.attempt)
+        .where(ChangeRequest.id == change_request_id)
+    )).one_or_none()
+    if item is None:
+        raise HTTPException(404, "Pull request not found.")
+    _, state, _, pending, snapshot_id, revision, attempt = item
+    return DraftStatus(
+        snapshot_id=snapshot_id, revision=revision, attempt=attempt, state=state, draft_count=pending,
     )
 
 
@@ -281,8 +325,12 @@ async def _retry(
     db: AsyncSession, project_id: UUID, user: User, pr: ChangeRequest, *, lock: bool = False,
 ) -> GenerateRequest | None:
     if (
-        pr.state != "open" or pr.provider not in ("github", "gitlab") or not drafts.human_sponsor(user)
-        or not await holds_role_for_project_write(db, user, project_id, UserRole.QA_ENGINEER)
+        pr.state != "open" or pr.provider not in ("github", "gitlab") or not (
+            drafts.human_sponsor(user) or (is_agent(user) and api_key_grant(user) is not None)
+        )
+        or not await holds_role_for_project_write(
+            db, user, project_id, UserRole.QA_ENGINEER, permission=Permission.PR_DRAFT_REQUEST
+        )
     ):
         return None
     integration = await draft_hosts.get(db, project_id, pr.provider, lock=lock)
@@ -320,23 +368,33 @@ async def correct_authorship(
 
 
 @router.post(_PATH + "/{change_request_id}/generate", status_code=202)
+@uses_ai(AI_GENERATE)
 async def generate_again(
     project_id: UUID,
     change_request_id: UUID,
     payload: GenerateRequest,
+    approval_id: UUID | None = Header(None, alias=EXECUTION_HEADER),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role(UserRole.QA_ENGINEER)),
+    current_user: User = Depends(require_permission(Permission.PR_DRAFT_REQUEST)),
     _: User = Depends(require_project_access()),
 ) -> SnapshotRead:
     """Queue exactly the attempt reviewed by this project member."""
-    if not drafts.human_sponsor(current_user):
-        raise HTTPException(403, "Only a person can request draft generation.")
+    if not drafts.human_sponsor(current_user) and not (is_agent(current_user) and api_key_grant(current_user)):
+        raise HTTPException(403, "Only a reviewer or a registered project agent can request drafts.")
+    await refuse_past_the_generation_limit(current_user)
     pr = await db.scalar(_requests(project_id).where(ChangeRequest.id == change_request_id))
     if not pr:
         raise HTTPException(404, "Pull request not found.")
     conflict = "Generation is unavailable or this pull request changed. Refresh and try again."
     if payload != await _retry(db, project_id, current_user, pr, lock=True):
         raise HTTPException(409, conflict)
+    await enforce_execution_approval(
+        db, approval_id=approval_id, action="pr_drafts.request", user=current_user,
+        arguments={
+            "project_id": str(project_id), "change_request_id": str(change_request_id),
+            **payload.model_dump(mode="json"),
+        },
+    )
     try:
         locked, row = await change_snapshots.lock_current(
             db, project_id, payload.snapshot_id, payload.revision
@@ -369,6 +427,8 @@ async def pull_request_detail(
     _: User = Depends(require_project_access()),
 ) -> PullRequestDetail:
     """Read snapshot history and runs that specify this repository and PR number."""
+    if is_agent(current_user):
+        raise HTTPException(403, "Use the drafting status endpoint for project agents.")
     item = (
         await db.execute(_requests(project_id).where(ChangeRequest.id == change_request_id))
     ).one_or_none()

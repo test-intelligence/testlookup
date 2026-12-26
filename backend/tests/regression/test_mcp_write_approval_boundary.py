@@ -16,6 +16,7 @@ from app.services import mcp_write_approval_service as approvals
 
 
 EXPECTED_ACTIONS = {
+    "pr_drafts.request",
     "quarantine.approve", "quarantine.reject", "quarantine.release", "quarantine.promote",
     "classification.correct", "classification.outcome", "failure.assign",
     "notifications.transition_policy", "compliance.generate", "agent.invoke",
