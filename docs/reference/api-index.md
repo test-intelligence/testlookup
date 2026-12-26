@@ -821,6 +821,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/webhooks/events` | List Webhook Events | [Outbound Webhooks](api/outbound-webhooks.md) |
 | POST | `/api/v1/webhooks/github/app` | Github App Delivery | [GitHub Integration](api/github-integration.md) |
 | POST | `/api/v1/webhooks/github/projects/{project_id}` | Github Project Delivery | [GitHub Integration](api/github-integration.md) |
+| POST | `/api/v1/webhooks/gitlab/projects/{project_id}` | Gitlab Project Delivery | [GitLab Integration](api/gitlab-integration.md) |
 | DELETE | `/api/v1/webhooks/{subscription_id}` | Delete Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
 | GET | `/api/v1/webhooks/{subscription_id}` | Get Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
 | PATCH | `/api/v1/webhooks/{subscription_id}` | Update Webhook Subscription | [Outbound Webhooks](api/outbound-webhooks.md) |
@@ -835,4 +836,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **826 HTTP operations**, **704 paths**, **96 domain pages**.
+Total: **827 HTTP operations**, **705 paths**, **96 domain pages**.

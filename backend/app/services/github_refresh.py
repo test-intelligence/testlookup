@@ -12,8 +12,8 @@ from sqlalchemy.orm import aliased
 
 from app.models.postgres import ChangeDelivery
 from app.services import change_request_settings as drafts
-from app.services import change_snapshots, github_change_source, github_checks_service
-from app.services.change_source import ChangeUnavailable, FetchedChange, github_repository
+from app.services import change_snapshots, draft_hosts, github_change_source, gitlab_change_source
+from app.services.change_source import ChangeUnavailable, FetchedChange
 from app.services.retention_hold_service import project_not_held
 
 log = structlog.get_logger(__name__)
@@ -32,6 +32,7 @@ class Claim:
     number: int
     paths: tuple[str, ...]
     bots: tuple[str, ...]
+    provider: str = 'github'
 
 
 async def _claim(db: AsyncSession, now: datetime) -> Claim | None:
@@ -54,7 +55,7 @@ async def _claim(db: AsyncSession, now: datetime) -> Claim | None:
     )
     if job is None:
         return None
-    integration = await github_checks_service.get_integration(db, job.project_id)
+    integration = await draft_hosts.selected(db, job.project_id)
     options = await drafts.settings_row(db, job.project_id)
     if (
         not integration
@@ -62,10 +63,10 @@ async def _claim(db: AsyncSession, now: datetime) -> Claim | None:
         or options.target_hash != job.target_hash
         or not await drafts.active_for(db, integration, options)
     ):
-        job.finished_at, job.reason = now, "PR drafting is disabled or the GitHub target changed."
+        job.finished_at, job.reason = now, "PR drafting is disabled or the Git host target changed."
         return None
     if job.attempts >= MAX_ATTEMPTS:
-        job.finished_at, job.reason = now, "The GitHub refresh lease expired too many times."
+        job.finished_at, job.reason = now, "The Git host refresh lease expired too many times."
         return None
     job.attempts += 1
     job.next_attempt_at = now + LEASE
@@ -73,11 +74,12 @@ async def _claim(db: AsyncSession, now: datetime) -> Claim | None:
         job.id,
         job.project_id,
         job.attempts,
-        github_repository(f"{integration.repo_owner}/{integration.repo_name}"),
-        integration.api_base_url.rstrip("/"),
+        draft_hosts.repository(integration),
+        draft_hosts.base(integration),
         job.number,
         tuple(options.excluded_paths),
         tuple(options.excluded_bots),
+        options.git_provider,
     )
 
 
@@ -85,7 +87,7 @@ async def _finish(
     db: AsyncSession, claim: Claim, now: datetime, result: FetchedChange | ChangeUnavailable
 ) -> str:
     # Respect the same integration -> settings lock order as the settings API.
-    integration = await github_checks_service.get_integration(db, claim.project_id, for_update=True)
+    integration = await draft_hosts.get(db, claim.project_id, claim.provider, lock=True)
     options = await drafts.settings_row(db, claim.project_id, lock=True)
     job = await db.scalar(
         select(ChangeDelivery)
@@ -100,7 +102,7 @@ async def _finish(
         or options.target_hash != job.target_hash
         or not await drafts.active_for(db, integration, options)
     ):
-        job.finished_at, job.reason = now, "PR drafting is disabled or the GitHub target changed."
+        job.finished_at, job.reason = now, "PR drafting is disabled or the Git host target changed."
         return "inactive"
     if tuple(options.excluded_paths) != claim.paths or tuple(options.excluded_bots) != claim.bots:
         result = ChangeUnavailable("PR draft exclusions changed during refresh.")
@@ -114,10 +116,17 @@ async def _finish(
         job.finished_at = now
         return "failed"
     info = result.change
-    if (info.provider, info.repository, info.number) != ("github", claim.repository, claim.number):
-        job.finished_at, job.reason = now, "GitHub returned a different pull request."
+    if (
+        (info.provider, info.repository, info.number) != (claim.provider, claim.repository, claim.number)
+        or not draft_hosts.matches(integration, info.provider, info.repository, info.number, info.url)
+    ):
+        job.finished_at, job.reason = now, "Git host returned a different change."
         return "failed"
-    snapshot = await change_snapshots.observe(db, claim.project_id, info)
+    try:
+        snapshot = await change_snapshots.observe(db, claim.project_id, info)
+    except change_snapshots.StaleSnapshot:
+        job.finished_at, job.reason = now, "The change belongs to another Git host."
+        return "failed"
     excluded = (info.author_login or "").lower() in claim.bots
     if snapshot.state == "skipped" and snapshot.reason == "Excluded bot" and not excluded:
         await change_snapshots.advance(
@@ -150,7 +159,8 @@ async def _one(sessions: async_sessionmaker[AsyncSession]) -> str:
     result: FetchedChange | ChangeUnavailable
     try:
         async with asyncio.timeout(120):
-            source = await github_change_source.for_project(
+            reader = gitlab_change_source if claim.provider == "gitlab" else github_change_source
+            source = await reader.for_project(
                 sessions,
                 claim.project_id,
                 claim.repository,
@@ -158,16 +168,16 @@ async def _one(sessions: async_sessionmaker[AsyncSession]) -> str:
                 excluded_bots=claim.bots,
             )
             if source.target.api_base.rstrip("/") != claim.api_base:
-                raise ChangeUnavailable("The configured GitHub host changed.")
+                raise ChangeUnavailable("The configured Git host changed.")
             result = await source.read(claim.repository, claim.number)
     except ChangeUnavailable as exc:
         result = exc
     except TimeoutError:
-        result = ChangeUnavailable("GitHub timed out.")
+        result = ChangeUnavailable("Git host timed out.")
     except Exception:
         # Neither provider errors nor exception strings cross this boundary.
         log.warning("github_refresh_failed", reason="provider")
-        result = ChangeUnavailable("GitHub refresh failed.")
+        result = ChangeUnavailable("Git host refresh failed.")
     async with sessions.begin() as db:
         return await _finish(db, claim, datetime.now(timezone.utc), result)
 

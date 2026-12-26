@@ -48,6 +48,17 @@ describe('Pull requests', () => {
     access.canViewSettings = false
   })
 
+  it('presents a merge request and links to the configured GitLab instance', async () => {
+    const item = { ...pr, provider: 'gitlab', url: 'https://git.example.test/example/tools/-/merge_requests/4' }
+    list.mockResolvedValue({ git_provider: 'gitlab', items: [item], total: 1 })
+    detail.mockResolvedValue({ ...full, ...item })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /!4 Totals/ }))
+    expect(await screen.findByRole('link', { name: 'Open !4 on GitLab' })).toHaveAttribute('href', item.url)
+    expect(screen.getByText(/mark this merge request ready/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Find a merge request')).toBeInTheDocument()
+  })
+
   it('identifies unverified builds without linking to a host or offering generation', async () => {
     const item = { ...pr, provider: 'ci', state: 'open', snapshot_state: 'ready', reason: null }
     list.mockResolvedValue({ items: [item], total: 1 })

@@ -233,6 +233,16 @@ def _route_is_protected(route: APIRoute) -> bool:
         return _route_role_floor(SimpleNamespace(scope={"route": route})) is UserRole.ADMIN
 
     # Outermost project scope covers everything nested under it.
+    # Change uploads accept only a bound project write key with an ingest role.
+    if (path == "/api/v1/projects/{project_id}/change-requests/upload"
+            and route.endpoint.__module__ == "app.routers.build_changes"
+            and route.methods == {"POST"}):
+        return any("require_project_ingest_key" in n for n in dep_names)
+    # Only this signed or explicitly token-authenticated GitLab endpoint is public.
+    if (path == "/api/v1/webhooks/gitlab/projects/{project_id}"
+            and route.endpoint.__module__ == "app.routers.gitlab_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_gitlab_delivery_auth" in n for n in dep_names)
     # A GitHub repository webhook has no user session. Only this POST accepts
     # its project's signing secret, then checks the saved repo and host.
     if (path == "/api/v1/webhooks/github/projects/{project_id}"

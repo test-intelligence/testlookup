@@ -5662,6 +5662,10 @@ def test_write_routes_state_a_role_passes_every_way_a_role_is_stated(tmp_path: P
         async def in_signature(user=Depends(require_role(UserRole.TESTER))):
             return {}
 
+        @router.post("/upload")
+        async def ingest(user=Depends(require_project_ingest_key)):
+            return {}
+
         @router.put("/b", dependencies=[Depends(require_project_role(UserRole.QA_ENGINEER))])
         async def in_decorator():
             return {}

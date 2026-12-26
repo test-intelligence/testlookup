@@ -3,6 +3,8 @@
 import hashlib
 import json
 import re
+from dataclasses import dataclass
+from datetime import datetime
 from fnmatch import fnmatchcase
 from typing import Annotated, Literal, Protocol
 from urllib.parse import urlsplit
@@ -142,6 +144,14 @@ class FetchedChange(BaseModel):
     head_branch: str = Field(default="", max_length=1024, exclude=True, repr=False)
     files: tuple[ChangedFile, ...] = Field(default=(), max_length=LIST_LIMIT)
     unlisted_files: int = Field(default=0, ge=0)
+
+
+@dataclass(frozen=True)
+class UpdatedPull:
+    number: int
+    updated: datetime
+    head: str
+    state: str
 
 
 class ChangeUnavailable(Exception):

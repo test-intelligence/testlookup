@@ -17,7 +17,7 @@ Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_curren
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _: User=Depends(require_project_access())
+project_id: uuid.UUID, git_provider: draft_hosts.Provider='github', db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), _: User=Depends(require_project_access())
 ```
 
 ### Declared wire contract
@@ -35,6 +35,20 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
       "schema": {
         "format": "uuid",
         "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "git_provider",
+      "required": false,
+      "schema": {
+        "default": "github",
+        "enum": [
+          "github",
+          "gitlab"
+        ],
+        "title": "Git Provider",
         "type": "string"
       }
     },
@@ -91,7 +105,7 @@ Update Draft Settings
 
 
 
-Source: [backend/app/routers/change_request_settings.py:40](../../../backend/app/routers/change_request_settings.py#L40).
+Source: [backend/app/routers/change_request_settings.py:45](../../../backend/app/routers/change_request_settings.py#L45).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -180,9 +194,9 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 
 Send Draft Test Event
 
-Run a signed ping through local validation. No GitHub or model call.
+Check the webhook secret locally without contacting a Git host or model.
 
-Source: [backend/app/routers/change_request_settings.py:68](../../../backend/app/routers/change_request_settings.py#L68).
+Source: [backend/app/routers/change_request_settings.py:82](../../../backend/app/routers/change_request_settings.py#L82).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -273,7 +287,7 @@ Rotate Draft Webhook Secret
 
 Replace the repository signing secret and return the new value only once.
 
-Source: [backend/app/routers/change_request_settings.py:53](../../../backend/app/routers/change_request_settings.py#L53).
+Source: [backend/app/routers/change_request_settings.py:60](../../../backend/app/routers/change_request_settings.py#L60).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -706,7 +720,7 @@ Github App Delivery
 
 Refresh each matching project using the configured App installation.
 
-Source: [backend/app/routers/github_deliveries.py:161](../../../backend/app/routers/github_deliveries.py#L161).
+Source: [backend/app/routers/github_deliveries.py:165](../../../backend/app/routers/github_deliveries.py#L165).
 
 Dependency chain: `get_db`.
 
@@ -744,7 +758,7 @@ Github Project Delivery
 
 Accept a repository webhook signed with this project's secret.
 
-Source: [backend/app/routers/github_deliveries.py:153](../../../backend/app/routers/github_deliveries.py#L153).
+Source: [backend/app/routers/github_deliveries.py:157](../../../backend/app/routers/github_deliveries.py#L157).
 
 Dependency chain: `get_db`, `require_project_webhook_signature`.
 

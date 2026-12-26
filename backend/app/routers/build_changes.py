@@ -8,15 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import (
-    INGEST_MIN_ROLE,
-    INGEST_PROJECT_ROLE_DETAIL,
-    ensure_ingest_role,
-    get_api_key_context,
-    get_db,
-    holds_role_for_project_write,
-    resolve_project_scope,
-)
+from app.core.deps import get_db, require_project_ingest_key
 from app.models.postgres import Project, User
 from app.services import (
     build_change,
@@ -76,17 +68,10 @@ def _report_body() -> dict:
 async def upload_change(
     project_id: UUID,
     request: Request,
-    auth: tuple[User, UUID | None] = Depends(get_api_key_context),
+    user: User = Depends(require_project_ingest_key),
     db: AsyncSession = Depends(get_db),
 ) -> Receipt:
     """Report a CI snapshot using this project's write key, without contacting a host."""
-    user, bound_project = auth
-    if bound_project != project_id:
-        raise HTTPException(403, "A key bound to this project is required.")
-    ensure_ingest_role(user)
-    await resolve_project_scope(db, user, str(project_id))
-    if not await holds_role_for_project_write(db, user, project_id, INGEST_MIN_ROLE):
-        raise HTTPException(403, INGEST_PROJECT_ROLE_DETAIL)
     if not await db.scalar(select(Project.is_active).filter_by(id=project_id)):
         raise HTTPException(404, "Active project not found.")
     if not await feature_flags.is_enabled(

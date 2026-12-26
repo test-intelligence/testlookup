@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.postgres import ChangeDelivery, ChangeRequestSettings
 from app.services import change_request_settings as drafts
 from app.services import github_change_source as github
-from app.services import github_checks_service
-from app.services.change_source import ChangeUnavailable, github_repository
+from app.services import draft_hosts, gitlab_change_source
+from app.services.change_source import ChangeUnavailable
 
 log = structlog.get_logger(__name__)
 INTERVAL = timedelta(minutes=5)
@@ -32,6 +32,7 @@ class Poll:
     page: int
     since: datetime | None
     lease: datetime
+    provider: str = "github"
 
 
 async def claim(db: AsyncSession, now: datetime, limit: int = 8) -> list[Poll]:
@@ -45,7 +46,7 @@ async def claim(db: AsyncSession, now: datetime, limit: int = 8) -> list[Poll]:
     )
     batch = []
     for row in rows.all():
-        integration = await github_checks_service.get_integration(db, row.project_id)
+        integration = await draft_hosts.get(db, row.project_id, row.git_provider)
         if not integration or not row.target_hash or not await drafts.active_for(db, integration, row):
             row.poll_due_at = now + timedelta(seconds=60)
             continue
@@ -55,11 +56,12 @@ async def claim(db: AsyncSession, now: datetime, limit: int = 8) -> list[Poll]:
             Poll(
                 row.project_id,
                 row.target_hash,
-                github_repository(f"{integration.repo_owner}/{integration.repo_name}"),
-                integration.api_base_url.rstrip("/"),
+                draft_hosts.repository(integration),
+                draft_hosts.base(integration),
                 row.poll_page,
                 row.poll_through - OVERLAP if row.poll_through else None,
                 row.poll_due_at,
+                row.git_provider,
             )
         )
     return batch
@@ -71,7 +73,7 @@ async def complete(
     now: datetime,
     result: tuple[list[github.UpdatedPull], bool] | ChangeUnavailable,
 ) -> int:
-    integration = await github_checks_service.get_integration(db, poll.project_id, for_update=True)
+    integration = await draft_hosts.get(db, poll.project_id, poll.provider, lock=True)
     row = await drafts.settings_row(db, poll.project_id, lock=True)
     if (
         not row
@@ -137,16 +139,17 @@ async def _read(sessions: async_sessionmaker[AsyncSession], poll: Poll) -> int:
     result: tuple[list[github.UpdatedPull], bool] | ChangeUnavailable
     try:
         async with asyncio.timeout(60):
-            source = await github.for_project(sessions, poll.project_id, poll.repository)
+            reader = gitlab_change_source if poll.provider == "gitlab" else github
+            source = await reader.for_project(sessions, poll.project_id, poll.repository)
             if source.target.api_base.rstrip("/") != poll.api_base:
-                raise ChangeUnavailable("The GitHub host changed.")
+                raise ChangeUnavailable("The Git host changed.")
             result = await source.updates(poll.repository, poll.page, poll.since)
     except ChangeUnavailable as exc:
         result = exc
     except TimeoutError:
-        result = ChangeUnavailable("GitHub polling timed out.")
+        result = ChangeUnavailable("Git host polling timed out.")
     except Exception:
-        result = ChangeUnavailable("GitHub polling failed.")
+        result = ChangeUnavailable("Git host polling failed.")
     async with sessions.begin() as db:
         return await complete(db, poll, datetime.now(timezone.utc), result)
 

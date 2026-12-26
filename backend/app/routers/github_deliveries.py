@@ -38,10 +38,14 @@ def _refuse(status: int, reason: str) -> NoReturn:
 
 
 async def _read(request: Request) -> bytes:
+    return await read_delivery(request, "github", _refuse)
+
+
+async def read_delivery(request: Request, provider: str, refuse) -> bytes:
     # Use only the transport peer after trusted proxy handling. Bound buckets
     # even if an unauthenticated caller varies the project or delivery ID.
     peer = request.client.host if request.client else "unknown"
-    key = f"testlookup:rate:github:{hashlib.sha256(peer.encode()).hexdigest()}:{int(time.time()) // 60}"
+    key = f"testlookup:rate:{provider}:{hashlib.sha256(peer.encode()).hexdigest()}:{int(time.time()) // 60}"
     try:
         async with asyncio.timeout(0.5):
             redis = redis_client.get_redis()
@@ -49,19 +53,19 @@ async def _read(request: Request) -> bytes:
             if count == 1:
                 await redis.expire(key, 90)
     except Exception:
-        _refuse(503, "limiter_unavailable")
+        refuse(503, "limiter_unavailable")
     if count > PER_MINUTE:
-        _refuse(429, "rate_limited")
+        refuse(429, "rate_limited")
     length = request.headers.get("content-length")
     if length is not None:
         if not re.fullmatch(r"[0-9]{1,12}", length):
-            _refuse(400, "invalid_length")
+            refuse(400, "invalid_length")
         if int(length) > MAX_BODY:
-            _refuse(413, "too_large")
+            refuse(413, "too_large")
     data = bytearray()
     async for part in request.stream():
         if len(part) > MAX_BODY - len(data):
-            _refuse(413, "too_large")
+            refuse(413, "too_large")
         data.extend(part)
     return bytes(data)
 
@@ -75,7 +79,7 @@ async def _receive(request: Request, db: AsyncSession, project_id: UUID | None) 
         secret = await github_auth.app_webhook_secret(db)
     else:
         row = await drafts.settings_row(db, project_id, lock=True)
-        if row and row.webhook_ciphertext:
+        if row and row.git_provider == "github" and row.webhook_ciphertext:
             target = row.target_hash
             secret = secret_service.decrypt_value(row.webhook_ciphertext)
     signatures = request.headers.getlist("x-hub-signature-256")
@@ -100,7 +104,7 @@ async def _receive(request: Request, db: AsyncSession, project_id: UUID | None) 
     candidates = (
         select(GitHubIntegration, ChangeRequestSettings)
         .join(ChangeRequestSettings, ChangeRequestSettings.project_id == GitHubIntegration.project_id)
-        .where(ChangeRequestSettings.enabled, GitHubIntegration.enabled)
+        .where(ChangeRequestSettings.enabled, ChangeRequestSettings.git_provider == "github", GitHubIntegration.enabled)
         .with_for_update(of=ChangeRequestSettings, read=True)
     )
     if app:

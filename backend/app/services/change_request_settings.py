@@ -19,12 +19,16 @@ from app.models.postgres import (
     AppSetting,
     ChangeRequestSettings,
     GitHubIntegration,
+    GitLabIntegration,
     Project,
     User,
 )
 from app.services import (
     ai_config_resolver,
+    draft_hosts,
     feature_flags,
+    gitlab_integration_service as gitlab,
+    gitlab_webhook_auth as lab_hooks,
     github_auth,
     github_checks_service,
     github_webhook_auth as hooks,
@@ -33,7 +37,6 @@ from app.services import (
     secret_service,
 )
 from app.services.activity.service import ActorRef, record
-from app.services.change_source import github_repository
 from app.services.url_safety import same_api_base
 
 FLAG = "pr_test_drafts"
@@ -64,6 +67,7 @@ DEFAULT_BOTS = ("dependabot[bot]", "renovate[bot]")
 
 class DraftOptions(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, from_attributes=True)
+    git_provider: draft_hosts.Provider = "github"
     enabled: bool = False
     max_cases: int = Field(default=8, ge=1, le=8)
     acceptance_limit: int = Field(default=50, ge=0, le=100)
@@ -109,6 +113,8 @@ class DraftSettingsRead(DraftOptions):
     model_warning: bool
     webhook_path: str
     webhook_configured: bool
+    legacy_webhook: bool = False
+    active_elsewhere: bool = False
     blockers: list[str]
     can_edit: bool
 
@@ -116,6 +122,8 @@ class DraftSettingsRead(DraftOptions):
 class DraftWebhookTarget(BaseModel):
     model_config = ConfigDict(extra="forbid")
     target: Target
+    git_provider: draft_hosts.Provider = "github"
+    mode: lab_hooks.Mode = "signed"
 
 
 class DraftWebhookSecret(BaseModel):
@@ -185,7 +193,9 @@ async def settings_row(
 
 
 async def active_for(
-    db: AsyncSession, integration: GitHubIntegration, row: ChangeRequestSettings | None
+    db: AsyncSession,
+    integration: draft_hosts.Integration,
+    row: ChangeRequestSettings | None,
 ) -> bool:
     """Re-evaluate before background work. Never depend on an earlier UI response."""
     return bool(
@@ -193,7 +203,14 @@ async def active_for(
         and row.enabled
         and row.project_id == integration.project_id
         and integration.enabled
-        and row.target_hash == hooks.binding(integration)
+        and row.git_provider == draft_hosts.provider(integration)
+        and row.target_hash == draft_hosts.binding(integration)
+        and (
+            row.git_provider != "gitlab"
+            or await feature_flags.is_enabled(
+                "gitlab", db=db, project_id=row.project_id, fresh=True
+            )
+        )
         and not settings.AI_OFFLINE_MODE
         and await feature_flags.is_enabled(
             FLAG, db=db, project_id=row.project_id, fresh=True
@@ -216,15 +233,22 @@ async def active_for(
 
 
 async def describe(
-    db: AsyncSession, project_id: UUID, *, can_edit: bool
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    can_edit: bool,
+    git_provider: draft_hosts.Provider = "github",
 ) -> DraftSettingsRead:
     if not await db.scalar(select(Project.id).filter_by(id=project_id, is_active=True)):
         raise HTTPException(404, "Project not found.")
-    integration = await github_checks_service.get_integration(db, project_id)
+    integration = await draft_hosts.get(db, project_id, git_provider)
+    label = "GitLab" if git_provider == "gitlab" else "GitHub"
     row = await settings_row(db, project_id)
-    binding = hooks.binding(integration) if integration else None
+    binding = draft_hosts.binding(integration) if integration else None
+    elsewhere = bool(row and row.enabled and row.git_provider != git_provider)
     bound = bool(row and binding and row.target_hash == binding)
     options = DraftOptions.model_validate(row) if row else DraftOptions()
+    options.git_provider = git_provider
     if not bound:
         options.enabled = False
         options.comment_enabled = False
@@ -235,17 +259,28 @@ async def describe(
         blockers.append(
             "An administrator must enable pr_test_drafts for this project in Feature Flags."
         )
+    if elsewhere:
+        blockers.append("Disable drafting on the other Git host before switching.")
     if settings.AI_OFFLINE_MODE:
-        blockers.append("Offline mode blocks GitHub access.")
+        blockers.append(f"Offline mode blocks {label} access.")
+    if git_provider == "gitlab" and not await feature_flags.is_enabled(
+        "gitlab", db=db, project_id=project_id, fresh=True
+    ):
+        blockers.append("An administrator must enable GitLab for this project.")
     if not integration or not integration.enabled:
-        blockers.append("Connect and enable a GitHub repository for this project.")
+        blockers.append(f"Connect and enable a {label} repository for this project.")
+    elif isinstance(integration, GitLabIntegration):
+        if not integration.has_pat or not await secret_service.has_secret(
+            db, gitlab.SECRET_SCOPE, gitlab._secret_key(project_id)
+        ):
+            blockers.append("Check the GitLab token and test the connection.")
     elif not await _access(db, integration):
         blockers.append(
             "GitHub access is missing. Check the token or App installation and test the connection."
         )
-    if row and row.enabled and not bound:
+    if row and row.enabled and not bound and not elsewhere:
         blockers.append(
-            "The GitHub connection changed. Confirm the new repository before enabling drafts."
+            f"The {label} connection changed. Confirm the new repository before enabling drafts."
         )
     if row and row.enabled and bound:
         sponsor = await db.get(User, row.sponsor_id) if row.sponsor_id else None
@@ -264,7 +299,7 @@ async def describe(
     ):
         blockers.append("AI offline mode blocks the selected hosted model.")
     provider, model = config.get("provider"), config.get("model")
-    app = integration is not None and integration.auth_kind == "app"
+    app = isinstance(integration, GitHubIntegration) and integration.auth_kind == "app"
     if app:
         configured = await secret_service.has_secret(
             db, github_auth.APP_SCOPE, github_auth.APP_WEBHOOK_SECRET
@@ -272,7 +307,16 @@ async def describe(
     else:
         configured = bool(bound and row and row.webhook_ciphertext)
     repository = None
-    if integration:
+    legacy = False
+    if isinstance(integration, GitLabIntegration):
+        if configured and row and row.webhook_ciphertext:
+            secret = secret_service.decrypt_value(row.webhook_ciphertext)
+            legacy = bool(secret and not secret.startswith("whsec_"))
+        try:
+            repository = f"{draft_hosts.base(integration).removeprefix('https://')}/{draft_hosts.repository(integration)}"
+        except ValueError:
+            blockers.append("Check the GitLab base URL and project path.")
+    elif integration:
         repository = f"{integration.repo_owner}/{integration.repo_name}"
         try:
             origin = hooks.web_origin(integration.api_base_url)
@@ -291,7 +335,9 @@ async def describe(
         auth_kind=("app" if app else "pat") if integration else None,
         webhook_path="/api/v1/webhooks/github/app"
         if app
-        else f"/api/v1/webhooks/github/projects/{project_id}",
+        else f"/api/v1/webhooks/{git_provider}/projects/{project_id}",
+        legacy_webhook=legacy,
+        active_elsewhere=elsewhere,
         webhook_configured=configured,
         blockers=blockers,
         can_edit=can_edit,
@@ -299,24 +345,30 @@ async def describe(
 
 
 async def _locked(
-    db: AsyncSession, project_id: UUID, expected: str | None
-) -> tuple[Project, GitHubIntegration | None, ChangeRequestSettings | None]:
+    db: AsyncSession,
+    project_id: UUID,
+    expected: str | None,
+    git_provider: draft_hosts.Provider,
+) -> tuple[Project, draft_hosts.Integration | None, ChangeRequestSettings | None]:
     # Lock the project even on first use, when there is no settings row yet.
     project = await db.scalar(
         select(Project).filter_by(id=project_id, is_active=True).with_for_update()
     )
     if not project:
         raise HTTPException(404, "Project not found.")
-    integration = await github_checks_service.get_integration(
-        db, project_id, for_update=True
-    )
-    current = hooks.binding(integration) if integration else None
+    integration = await draft_hosts.get(db, project_id, git_provider, lock=True)
+    current = draft_hosts.binding(integration) if integration else None
     if current != expected:
         raise HTTPException(
             409,
-            "The GitHub connection changed. Reload settings and check the repository.",
+            "The Git connection changed. Reload settings and check the repository.",
         )
-    return project, integration, await settings_row(db, project_id, lock=True)
+    row = await settings_row(db, project_id, lock=True)
+    if row and row.enabled and row.git_provider != git_provider:
+        raise HTTPException(
+            409, "Disable drafting on the other Git host before switching."
+        )
+    return project, integration, row
 
 
 async def _audit(
@@ -338,10 +390,13 @@ async def _audit(
 async def save(
     db: AsyncSession, project_id: UUID, update: DraftSettingsUpdate, actor: User
 ) -> None:
-    project, integration, row = await _locked(db, project_id, update.target)
+    project, integration, row = await _locked(
+        db, project_id, update.target, update.git_provider
+    )
     if row:
         # Omitted safety filters must survive a partial edit or reconnection.
         current = DraftOptions.model_validate(row)
+        current.git_provider = update.git_provider
         if row.target_hash != update.target:
             current.enabled = current.comment_enabled = False
         update = DraftSettingsUpdate.model_validate(
@@ -349,13 +404,13 @@ async def save(
         )
     if update.enabled:
         if not integration or not integration.enabled:
-            raise HTTPException(409, "Connect and enable a GitHub repository first.")
+            raise HTTPException(409, "Connect and enable a repository first.")
         try:
-            github_repository(f"{integration.repo_owner}/{integration.repo_name}")
-            hooks.web_origin(integration.api_base_url)
+            draft_hosts.repository(integration)
+            draft_hosts.base(integration)
         except ValueError:
             raise HTTPException(
-                409, "Check the GitHub API base, repository owner and name."
+                409, "Check the Git host address and repository."
             ) from None
     if not row:
         row = ChangeRequestSettings(project_id=project_id)
@@ -385,10 +440,18 @@ async def save(
 
 
 async def rotate(
-    db: AsyncSession, project_id: UUID, target: str, actor: User
+    db: AsyncSession,
+    project_id: UUID,
+    target: str,
+    actor: User,
+    *,
+    git_provider: draft_hosts.Provider = "github",
+    mode: lab_hooks.Mode = "signed",
 ) -> DraftWebhookSecret:
-    project, integration, row = await _locked(db, project_id, target)
-    if not integration or integration.auth_kind != "pat":
+    project, integration, row = await _locked(db, project_id, target, git_provider)
+    if not integration or (
+        isinstance(integration, GitHubIntegration) and integration.auth_kind != "pat"
+    ):
         raise HTTPException(
             409, "GitHub App webhooks use the installation's App secret."
         )
@@ -400,8 +463,17 @@ async def rotate(
         changed.extend(["enabled", "comment_enabled", "sponsor_id", "target_hash"])
         row.enabled = row.comment_enabled = False
         row.sponsor_id = None
+        row.last_poll_at = row.poll_through = row.poll_started_at = row.poll_due_at = (
+            None
+        )
+        row.poll_error = None
+        row.poll_failures = 0
+        row.poll_page = 1
     row.target_hash = target
-    secret = secrets.token_hex(32)
+    row.git_provider = git_provider
+    secret = (
+        lab_hooks.generate(mode) if git_provider == "gitlab" else secrets.token_hex(32)
+    )
     row.webhook_ciphertext = secret_service.encrypt_value(secret)
     await db.flush()
     await _audit(db, project, actor, changed)
@@ -409,15 +481,25 @@ async def rotate(
 
 
 async def test_event(
-    db: AsyncSession, project_id: UUID, target: str, actor: User
+    db: AsyncSession,
+    project_id: UUID,
+    target: str,
+    actor: User,
+    *,
+    git_provider: draft_hosts.Provider = "github",
 ) -> DraftWebhookTest:
-    project, integration, row = await _locked(db, project_id, target)
+    project, integration, row = await _locked(db, project_id, target, git_provider)
     secret = None
-    if integration and integration.auth_kind == "app":
+    if isinstance(integration, GitHubIntegration) and integration.auth_kind == "app":
         secret = await github_auth.app_webhook_secret(db)
     elif row and row.target_hash == target and row.webhook_ciphertext:
         secret = secret_service.decrypt_value(row.webhook_ciphertext)
-    ok = bool(integration and hooks.check_ping(integration, secret))
+    if isinstance(integration, GitLabIntegration):
+        ok = lab_hooks.check_ping(integration, secret)
+        label = "GitLab MR webhook"
+    else:
+        ok = bool(integration and hooks.check_ping(integration, secret))
+        label = "GitHub PR webhook"
     await record(
         db,
         project_id=project_id,
@@ -425,14 +507,18 @@ async def test_event(
         actor=ActorRef.from_user(actor),
         entity_id=project.id,
         entity_type="integration",
-        entity_label="GitHub PR webhook",
-        context={"provider": "GitHub PR webhook", "ok": ok},
+        entity_label=label,
+        context={"provider": label, "ok": ok},
         strict=True,
     )
     return DraftWebhookTest(
         success=ok,
         message=(
-            "The signed test event passed locally. Check delivery from GitHub separately."
+            (
+                "Local test passed. Check delivery from GitLab separately."
+                if git_provider == "gitlab"
+                else "The signed test event passed locally. Check delivery from GitHub separately."
+            )
             if ok
             else "Local test failed. Check that the integration is enabled and the webhook secret is configured."
         ),

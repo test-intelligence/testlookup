@@ -95,6 +95,7 @@ export interface ReviewedDraft {
 }
 
 export interface PullRequestPreview {
+  provider?: string
   batch_id: string
   can_decide: boolean
   rejection_reasons: string[]
@@ -163,7 +164,7 @@ export const pullRequests = {
   generate: (projectId: string, id: string, retry: NonNullable<PullRequestDetail['retry']>) =>
     postData<{ attempt: number }>(`${path(projectId)}/${id}/generate`, retry),
   list: (projectId: string, q: string, state: string, snapshotState: string, page: number) =>
-    getData<{ items: PullRequest[]; total: number }>(path(projectId), {
+    getData<{ items: PullRequest[]; total: number; git_provider?: string }>(path(projectId), {
       params: {
         q: q || undefined, state: state || undefined, snapshot_state: snapshotState || undefined,
         offset: (page - 1) * pageSize, limit: pageSize,

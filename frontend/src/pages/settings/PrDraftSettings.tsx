@@ -1,36 +1,38 @@
 import { useEffect, useState } from 'react'
 import InlineConfirm from '@/components/ui/inPage/InlineConfirm'
 import { serverReason } from '@/services/apiErrors'
-import { prDraftSettingsService as service, type DraftSettings } from '@/services/prDraftSettingsService'
+import { prDraftSettingsService as service, type DraftSettings, type GitProvider } from '@/services/prDraftSettingsService'
 
 const input = 'input mt-1 w-full text-sm'
 const button = 'btn-ghost text-xs'
 const lines = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean)
 
-export default function PrDraftSettings({ projectId }: { projectId: string }) {
+export default function PrDraftSettings({ projectId, host = 'github' }: { projectId: string; host?: GitProvider }) {
+  const merge = host === 'gitlab'
+  const request = merge ? 'merge request' : 'pull request'
   const [settings, setSettings] = useState<DraftSettings | null>(null)
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   useEffect(() => {
     let cancelled = false
-    service.get(projectId).then(
+    service.get(projectId, host).then(
       (data) => { if (!cancelled) setSettings(data) },
       () => { if (!cancelled) setFailed(true) },
     )
     return () => { cancelled = true }
-  }, [projectId, retry])
+  }, [projectId, host, retry])
 
   return (
-    <section aria-label="Pull request drafting" className="card space-y-3 p-4 text-sm">
-      <h3 className="font-semibold">Draft tests from pull requests</h3>
+    <section aria-label={merge ? 'Merge request drafting' : 'Pull request drafting'} className="card space-y-3 p-4 text-sm">
+      <h3 className="font-semibold">Draft tests from {request}s</h3>
       {failed ? (
         <div role="alert">
-          Could not load pull request settings.{' '}
+          Could not load {request} settings.{' '}
           <button type="button" className={button} onClick={() => { setFailed(false); setRetry(retry + 1) }}>Retry</button>
         </div>
       ) : settings ? (
         <DraftForm projectId={projectId} initial={settings} />
-      ) : <p role="status">Loading pull request settings…</p>}
+      ) : <p role="status">Loading {request} settings…</p>}
     </section>
   )
 }
@@ -46,6 +48,11 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [secret, setSecret] = useState('')
+  const [legacy, setLegacy] = useState(!!initial.legacy_webhook)
+  const lab = config.git_provider === 'gitlab'
+  const host = lab ? 'GitLab' : 'GitHub'
+  const request = lab ? 'merge request' : 'pull request'
+  const editable = config.can_edit && !config.active_elsewhere
   const { target } = config
   const invalidCount = !/^[1-8]$/.test(count)
   const invalidLimit = !/^(100|[1-9]?\d)$/.test(limit)
@@ -53,7 +60,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
   const webhook = new URL(config.webhook_path, window.location.origin).href
 
   async function run(action: 'save' | 'rotate' | 'test') {
-    if (busy || !config.can_edit) return
+    if (busy || !editable) return
     setBusy(true)
     setConfirming(false)
     setError('')
@@ -61,6 +68,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
     try {
       if (action === 'save') {
         const saved = await service.update(projectId, {
+          ...(lab ? { git_provider: 'gitlab' as const } : {}),
           target, enabled: config.enabled, max_cases: Number(count),
           acceptance_limit: Number(limit),
           excluded_paths: lines(paths), excluded_bots: lines(bots),
@@ -70,19 +78,19 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         setLimit(String(saved.acceptance_limit))
         setPaths(saved.excluded_paths.join('\n'))
         setBots(saved.excluded_bots.join('\n'))
-        setNotice('Pull request settings saved.')
+        setNotice(lab ? 'Merge request settings saved.' : 'Pull request settings saved.')
       } else if (target && action === 'rotate') {
         setSecret('')
-        const result = await service.rotate(projectId, target)
+        const result = lab ? await service.rotate(projectId, target, 'gitlab', legacy) : await service.rotate(projectId, target)
         setSecret(result.secret)
-        setConfig({ ...config, webhook_configured: true })
+        setConfig({ ...config, webhook_configured: true, legacy_webhook: lab && legacy })
       } else if (target) {
-        const result = await service.test(projectId, target)
+        const result = lab ? await service.test(projectId, target, 'gitlab') : await service.test(projectId, target)
         if (result.success) setNotice(result.message)
         else setError(result.message)
       }
     } catch (err) {
-      setError(serverReason(err) ?? 'Could not update pull request settings. Reload and try again.')
+      setError(serverReason(err) ?? `Could not update ${request} settings. Reload and try again.`)
     } finally {
       setBusy(false)
     }
@@ -92,16 +100,16 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
     <div className="space-y-3">
       <div className="space-y-1">
         <label className="flex items-center gap-2 font-medium">
-          <input type="checkbox" checked={config.enabled} disabled={busy || !config.can_edit || !target}
+          <input type="checkbox" checked={config.enabled} disabled={busy || !editable || !target}
             onChange={(event) => setConfig({ ...config, enabled: event.target.checked })} />
           Enable drafts{config.repository ? ` for ${config.repository}` : ''}
         </label>
         <p className="text-xs text-[var(--color-text-muted)]">
           {config.model && config.provider
-            ? `Drafting sends PR text and selected source code to ${config.provider} / ${config.model}.`
+            ? `Drafting sends ${lab ? 'merge request' : 'PR'} text and selected source code to ${config.provider} / ${config.model}.`
             : 'No model selected.'} Each draft needs human review.
         </p>
-        {config.model_warning && <p className="text-xs">This model has not been approved for PR draft quality. The proposed reference model is gpt-6.3-astra.</p>}
+        {config.model_warning && <p className="text-xs">This model has not been approved for {lab ? 'merge request' : 'PR'} draft quality. The proposed reference model is gpt-6.3-astra.</p>}
       </div>
       {config.blockers.length > 0 && (
         <div className="rounded-md border border-[var(--color-border)] p-3 text-xs">
@@ -110,7 +118,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
         </div>
       )}
       {!config.can_edit && <p className="text-xs">A QA lead or administrator can change these settings.</p>}
-      <fieldset disabled={busy || !config.can_edit} className="space-y-3">
+      <fieldset disabled={busy || !editable} className="space-y-3">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <label className="text-xs">Excluded paths, one pattern per line
             <textarea className={input} rows={3} placeholder="vendor/*" value={paths} onChange={(e) => setPaths(e.target.value)} />
@@ -131,15 +139,15 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={config.comment_enabled}
               onChange={(e) => setConfig({ ...config, comment_enabled: e.target.checked })} />
-            Update one PR comment for this project
+            {lab ? 'Update one merge request note for this project' : 'Update one PR comment for this project'}
           </label>
           {config.can_edit && <button type="button" className="btn-primary text-xs" disabled={invalid}
             onClick={() => void run('save')}>Save draft settings</button>}
         </div>
         {config.comment_enabled && (
           <p className="text-xs text-[var(--color-text-muted)]">
-            The comment shows counts and a TestLookup link. Set PUBLIC_BASE_URL and allow the GitHub
-            integration to write PR comments. Drafting continues if GitHub refuses the comment.
+            The {lab ? 'note' : 'comment'} shows counts and a TestLookup link. Set PUBLIC_BASE_URL and allow the {host}
+            {' '}integration to write {lab ? 'merge request notes' : 'PR comments'}. Drafting continues if {host} refuses the update.
           </p>
         )}
         {invalidCount && <p role="alert">Choose a whole number from 1 to 8.</p>}
@@ -147,15 +155,23 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
       </fieldset>
       {target && (
         <div className="space-y-2 border-t border-[var(--color-border)] pt-3 text-xs">
-          <p className="font-semibold">GitHub webhook</p>
-          <p>Use this URL for pull request events with a JSON payload.</p>
+          <p className="font-semibold">{host} webhook</p>
+          <p>Use this URL for {request} events with a JSON payload.</p>
           <code className="block break-all">{webhook}</code>
           <p>{config.auth_kind === 'app'
             ? 'An administrator manages the shared signing secret in GitHub App settings.'
             : 'Use a separate signing secret for this project in the repository webhook settings.'}
             {' '}{config.webhook_configured ? 'Secret configured.' : 'No signing secret configured.'}
           </p>
-          {config.can_edit && (
+          {lab && <p>{config.legacy_webhook ? 'A legacy secret token is active.' : 'Use a signing token for signed events.'}</p>}
+          {editable && lab && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={legacy} disabled={busy || confirming}
+                onChange={e => setLegacy(e.target.checked)} />
+              Create a plain secret token for older GitLab versions without signing support
+            </label>
+          )}
+          {editable && (
             <div className="flex flex-wrap gap-2">
               {config.auth_kind === 'pat' && !confirming && (
                 <button type="button" className={button} disabled={busy}
@@ -167,7 +183,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
                 onClick={() => void run('test')}>Send test event</button>
             </div>
           )}
-          {confirming && <InlineConfirm message="Replace this signing secret? GitHub deliveries will fail until you update the webhook."
+          {confirming && <InlineConfirm message={`Replace this signing secret? ${host} deliveries will fail until you update the webhook.}`}
             confirmLabel="Replace secret" tone="danger" onConfirm={() => void run('rotate')} onCancel={() => setConfirming(false)} />}
           {secret && (
             <div className="space-y-1">
@@ -176,7 +192,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
               <button className={button} type="button" onClick={() => setSecret('')}>Hide secret</button>
             </div>
           )}
-          <p className="text-[var(--color-text-muted)]">The test checks a signed event locally. Verify delivery in GitHub after setup.</p>
+          <p className="text-[var(--color-text-muted)]">The test checks {config.legacy_webhook ? 'the token' : 'a signed event'} locally. Verify delivery in {host} after setup.</p>
         </div>
       )}
       {error && <p role="alert">{error}</p>}

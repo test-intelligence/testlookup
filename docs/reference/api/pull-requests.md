@@ -281,22 +281,20 @@ Upload Change
 
 Report a CI snapshot using this project's write key, without contacting a host.
 
-Source: [backend/app/routers/build_changes.py:72](../../../backend/app/routers/build_changes.py#L72).
+Source: [backend/app/routers/build_changes.py:64](../../../backend/app/routers/build_changes.py#L64).
 
-Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
+Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`, `require_project_ingest_key`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-project_id: UUID, request: Request, auth: tuple[User, UUID | None]=Depends(get_api_key_context), db: AsyncSession=Depends(get_db)
+project_id: UUID, request: Request, user: User=Depends(require_project_ingest_key), db: AsyncSession=Depends(get_db)
 ```
 
 Direct handler error branches (dependency/service errors can add others):
 
 ```python
-HTTPException(403, 'A key bound to this project is required.')
 HTTPException(403, 'Pull request drafts are disabled for this project.')
-HTTPException(403, INGEST_PROJECT_ROLE_DETAIL)
 HTTPException(404, 'Active project not found.')
 HTTPException(409, 'This build conflicts with a previously reported snapshot.')
 HTTPException(422, 'Invalid build change report.')
@@ -500,7 +498,7 @@ Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:332](../../../backend/app/routers/change_requests.py#L332).
+Source: [backend/app/routers/change_requests.py:336](../../../backend/app/routers/change_requests.py#L336).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -633,7 +631,7 @@ Generate Again
 
 Queue exactly the attempt reviewed by this project member.
 
-Source: [backend/app/routers/change_requests.py:294](../../../backend/app/routers/change_requests.py#L294).
+Source: [backend/app/routers/change_requests.py:298](../../../backend/app/routers/change_requests.py#L298).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

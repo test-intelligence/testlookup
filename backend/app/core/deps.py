@@ -1624,6 +1624,20 @@ def ensure_ingest_scope(user: User) -> None:
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=INGEST_SCOPE_REQUIRED_DETAIL)
 
 
+async def require_project_ingest_key(
+    project_id: uuid.UUID,
+    auth: tuple[User, uuid.UUID | None] = Depends(get_api_key_context),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Require this project's write key and an effective ingest role in this project."""
+    user, bound_project = auth
+    if bound_project != project_id:
+        raise HTTPException(403, "A key bound to this project is required.")
+    await ensure_ingest_role_in_project(db, user, project_id)
+    await resolve_project_scope(db, user, str(project_id))
+    return user
+
+
 def require_development_environment() -> None:
     """404 "Not found" unless ``APP_ENV`` is ``development``.
 

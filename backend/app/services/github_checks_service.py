@@ -151,7 +151,9 @@ async def cancel_pending_refreshes(db: AsyncSession, project_id: uuid.UUID) -> N
     )
 
 
-async def revoke_draft_consent(db: AsyncSession, project_id: uuid.UUID, actor: User) -> None:
+async def revoke_draft_consent(
+    db: AsyncSession, project_id: uuid.UUID, actor: User, *, git_provider: str = "github"
+) -> None:
     """While holding the integration lock, prevent a switch back from reviving old consent."""
     from sqlalchemy import update
 
@@ -162,6 +164,7 @@ async def revoke_draft_consent(db: AsyncSession, project_id: uuid.UUID, actor: U
         update(ChangeRequestSettings)
         .where(
             ChangeRequestSettings.project_id == project_id,
+            ChangeRequestSettings.git_provider == git_provider,
             ChangeRequestSettings.target_hash.is_not(None),
         )
         .values(enabled=False, comment_enabled=False, sponsor_id=None, target_hash=None, webhook_ciphertext=None,
@@ -175,7 +178,7 @@ async def revoke_draft_consent(db: AsyncSession, project_id: uuid.UUID, actor: U
             db, project_id=project_id, event_type="project.updated", actor=ActorRef.from_user(actor),
             entity_id=project_id, entity_label="Pull request drafting",
             changed_fields=["enabled", "comment_enabled", "sponsor_id", "target_hash", "repository_webhook_secret"],
-            context={"changed": "Pull request drafting disabled after the GitHub target changed"},
+            context={"changed": "Test drafting disabled after the Git host target changed"},
             strict=True,
         )
 

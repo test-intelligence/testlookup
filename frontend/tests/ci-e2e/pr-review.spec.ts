@@ -4,6 +4,25 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { BATCH, PREVIEW_API, PR_REVIEW_HANDLERS, REVIEW, REVIEW_PATH } from '../visual/production/fixtures-pr-review'
 
+test('Review a GitLab merge request with a committed source link', async ({ page }) => {
+  const url = 'https://git.example.test/acme/checkout/-/merge_requests/7'
+  const blob = 'https://git.example.test/acme/checkout/-/blob/' + REVIEW.head_sha + '/src/checkout/delivery.ts#L36-38'
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({
+        ...REVIEW, url, provider: 'gitlab',
+        cases: [{ ...REVIEW.cases[0], evidence: [{ ...REVIEW.cases[0].evidence[0], url: blob }] }],
+      })],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('region', { name: 'Merge request review' }),
+  })
+  await expect(page.getByRole('link', { name: 'Open merge request' })).toHaveAttribute('href', url)
+  await expect(page.getByRole('link', { name: /View .+ on GitLab/ })).toHaveAttribute('href', blob)
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 test('Review a build report without treating it as a verified host change', async ({ page }) => {
   const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
   const item = {

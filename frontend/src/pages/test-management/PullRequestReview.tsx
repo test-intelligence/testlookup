@@ -21,7 +21,7 @@ const kinds: Record<string, string> = {
   test: 'Test', case: 'Existing case',
 }
 
-function EvidencePanel({ rows }: { rows: ChangeEvidence[] }) {
+function EvidencePanel({ rows, lab }: { rows: ChangeEvidence[]; lab: boolean }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const selected = rows.find(e => e.id === activeId) ?? rows[0]
   return <section aria-label="Change evidence" className="min-w-0 space-y-3">
@@ -32,7 +32,7 @@ function EvidencePanel({ rows }: { rows: ChangeEvidence[] }) {
           <button key={e.id} type="button" aria-pressed={selected.id === e.id}
             className="rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs aria-pressed:border-[var(--color-primary)] aria-pressed:bg-[var(--color-bg-secondary)] aria-pressed:font-semibold"
             onClick={() => setActiveId(e.id)}>
-            {idx + 1} · {kinds[e.kind] ?? e.kind}
+            {idx + 1} · {lab ? (kinds[e.kind] ?? e.kind).replace('PR ', 'MR ') : kinds[e.kind] ?? e.kind}
           </button>
         ))}
       </div>
@@ -54,13 +54,13 @@ function EvidencePanel({ rows }: { rows: ChangeEvidence[] }) {
         </div>
       </div>
       {selected.url && <a href={selected.url} target="_blank" rel="noopener noreferrer" className={link}>
-        View {selected.commit_sha.slice(0, 12)} on GitHub <ExternalLink size={13} />
+        View {selected.commit_sha.slice(0, 12)} on {lab ? 'GitLab' : 'GitHub'} <ExternalLink size={13} />
       </a>}
     </>}
   </section>
 }
 
-function Draft({ draft, older, children }: { draft: ReviewedDraft; older: boolean; children: ReactNode }) {
+function Draft({ draft, older, children, lab }: { lab: boolean; draft: ReviewedDraft; older: boolean; children: ReactNode }) {
   return <div className="grid gap-5 md:grid-cols-2">
     <article className="min-w-0 space-y-3" aria-label="Generated case">
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -89,7 +89,7 @@ function Draft({ draft, older, children }: { draft: ReviewedDraft; older: boolea
       <Link className={link} to={`/test-management?tab=cases&case=${encodeURIComponent(draft.id)}`}>Open case <ArrowRight size={14} /></Link>
       {children}
     </article>
-    <EvidencePanel rows={draft.evidence} />
+    <EvidencePanel lab={lab} rows={draft.evidence} />
   </div>
 }
 
@@ -128,8 +128,9 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
   )
   const active = data?.cases.find(c => c.id === currentId) ?? data?.cases[0]
   const mismatch = data && (data.project_id !== projectId || data.batch_id !== batchId)
-  return <section aria-label="Pull request review" className="space-y-3 text-sm [overflow-wrap:anywhere]">
-    <Link to={listUrl} className={link}><ArrowLeft size={15} /> Pull requests</Link>
+  const lab = data?.provider === 'gitlab'
+  return <section aria-label={lab ? 'Merge request review' : 'Pull request review'} className="space-y-3 text-sm [overflow-wrap:anywhere]">
+    <Link to={listUrl} className={link}><ArrowLeft size={15} /> {lab ? 'Merge requests' : 'Pull requests'}</Link>
     {error || mismatch || !valid ? (
       <p role="alert">Could not load this attempt for the selected project.
         {valid && <button type="button" className="btn-ghost" onClick={() => void mutate()}>Retry</button>}
@@ -139,7 +140,7 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
         <div className="min-w-0 space-y-1">
           <p className={textMuted}>{data.repository} · {data.state} · <code>{data.head_sha.slice(0, 12)}</code></p>
           <h3 className="text-lg font-semibold">
-            <GitPullRequest size={17} className="mr-1.5 inline" />#{data.number} {data.title}
+            <GitPullRequest size={17} className="mr-1.5 inline" />{lab ? '!' : '#'}{data.number} {data.title}
           </h3>
           <p className={textMuted}>Attempt {data.attempt} · {formatCompactDateTime(data.generated_at)}
           </p>
@@ -150,7 +151,7 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
           {data.merge_url && data.state === 'merged' && (
             <a className={link} href={data.merge_url} target="_blank" rel="noopener noreferrer">Merge commit <ExternalLink size={13} /></a>
           )}
-          {data.url && <a className={link} href={data.url} target="_blank" rel="noopener noreferrer">Open PR <ExternalLink size={13} /></a>}
+          {data.url && <a className={link} href={data.url} target="_blank" rel="noopener noreferrer">Open {lab ? 'merge request' : 'PR'} <ExternalLink size={13} /></a>}
         </div>
       </header>
       <div className="card space-y-4 p-4">
@@ -165,7 +166,7 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
             </select>
           </div>
           {notice && <p role="alert">{notice}</p>}
-          <Draft key={active.id} draft={active} older={data.older_commit}>
+          <Draft lab={lab} key={active.id} draft={active} older={data.older_commit}>
             <PullRequestDecisions key={active.version} data={data} draft={active} busy={busy} setBusy={setBusy}
               refresh={() => mutate()} notify={notify} />
           </Draft>

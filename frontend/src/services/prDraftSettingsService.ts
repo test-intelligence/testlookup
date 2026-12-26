@@ -1,6 +1,9 @@
 import { getData, postData, putData } from './http'
 
+export type GitProvider = 'github' | 'gitlab'
+
 export interface DraftSettingsUpdate {
+  git_provider?: GitProvider
   target: string | null
   enabled: boolean
   comment_enabled: boolean
@@ -18,6 +21,8 @@ export interface DraftSettings extends DraftSettingsUpdate {
   model_warning: boolean
   webhook_path: string
   webhook_configured: boolean
+  legacy_webhook?: boolean
+  active_elsewhere?: boolean
   blockers: string[]
   can_edit: boolean
 }
@@ -25,10 +30,12 @@ export interface DraftSettings extends DraftSettingsUpdate {
 const path = (projectId: string) => `/api/v1/projects/${projectId}/change-request-settings`
 
 export const prDraftSettingsService = {
-  get: (projectId: string) => getData<DraftSettings>(path(projectId)),
+  get: (projectId: string, host: GitProvider = 'github') => getData<DraftSettings>(
+    path(projectId) + (host === 'gitlab' ? '?git_provider=gitlab' : ''),
+  ),
   update: (projectId: string, body: DraftSettingsUpdate) => putData<DraftSettings>(path(projectId), body),
-  rotate: (projectId: string, target: string) =>
-    postData<{ secret: string }>(`${path(projectId)}/webhook-secret`, { target }),
-  test: (projectId: string, target: string) =>
-    postData<{ success: boolean; message: string }>(`${path(projectId)}/test`, { target }),
+  rotate: (projectId: string, target: string, host: GitProvider = 'github', legacy = false) =>
+    postData<{ secret: string }>(`${path(projectId)}/webhook-secret`, { target, git_provider: host, mode: legacy ? 'legacy' : 'signed' }),
+  test: (projectId: string, target: string, host: GitProvider = 'github') =>
+    postData<{ success: boolean; message: string }>(`${path(projectId)}/test`, { target, git_provider: host }),
 }

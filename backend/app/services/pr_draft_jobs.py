@@ -12,6 +12,8 @@ from app.models.postgres import ChangeRequestSettings, ChangeSnapshot
 from app.services import (
     change_snapshots as snapshots,
     github_change_source,
+    gitlab_change_source,
+    draft_hosts,
     pr_draft_author,
     pr_draft_generation as generation,
     pr_draft_material,
@@ -35,9 +37,14 @@ async def _guard(db: AsyncSession, work: Work) -> ChangeSnapshot:
     policy = await db.get(ChangeRequestSettings, work.project)
     if not policy or not work.matches(policy):
         raise snapshots.StaleSnapshot
-    _, row = await snapshots.lock_current(
+    request, row = await snapshots.lock_current(
         db, work.project, work.snapshot, work.revision
     )
+    integration = await draft_hosts.get(db, work.project, work.provider)
+    if not integration or not draft_hosts.matches(
+        integration, request.provider, request.repository, request.number, request.url
+    ):
+        raise snapshots.StaleSnapshot
     if row.generation_deadline != work.deadline:
         raise snapshots.StaleSnapshot
     return row
@@ -45,7 +52,10 @@ async def _guard(db: AsyncSession, work: Work) -> ChangeSnapshot:
 
 async def _read(sessions: Sessions, work: Work) -> tuple[FetchedChange, int]:
     async with asyncio.timeout(120):
-        source = await github_change_source.for_project(
+        reader = (
+            gitlab_change_source if work.provider == "gitlab" else github_change_source
+        )
+        source = await reader.for_project(
             sessions,
             work.project,
             work.repository,
@@ -55,11 +65,11 @@ async def _read(sessions: Sessions, work: Work) -> tuple[FetchedChange, int]:
         fetched = await source.read(work.repository, work.number)
     info = fetched.change
     if (info.provider, info.repository, info.number) != (
-        "github",
+        work.provider,
         work.repository,
         work.number,
     ):
-        raise ChangeUnavailable("GitHub returned a different pull request.")
+        raise ChangeUnavailable("The host returned a different change.")
     async with sessions.begin() as db:
         row = await _guard(db, work)
         current = await snapshots.observe(db, work.project, info)
@@ -124,7 +134,7 @@ async def _generate(
     return "drafted" if result.case_ids else "no_tests"
 
 
-def _failure(exc: Exception) -> tuple[str, str]:
+def _failure(exc: Exception, provider: str = "github") -> tuple[str, str]:
     # Neither GitHub errors nor provider exceptions may reach the broker,
     # snapshot, ledger or metrics. Only fixed diagnostics from our guards.
     if isinstance(exc, (CostCapExceeded, PipelineBudgetExceeded)):
@@ -138,6 +148,8 @@ def _failure(exc: Exception) -> tuple[str, str]:
     if isinstance(exc, generation.InvalidDraftOutput):
         return "invalid", generation.INVALID
     if isinstance(exc, ChangeUnavailable):
+        if provider == "gitlab":
+            return "gitlab", "Could not refresh the merge request. Check GitLab access."
         return "github", "Could not refresh the pull request. Check GitHub access."
     if isinstance(exc, TimeoutError):
         return "timeout", "Generation timed out. Check usage before retrying."
@@ -160,7 +172,7 @@ async def run_one(sessions: Sessions) -> str:
             model = await pr_draft_model.DraftModel.for_project(work.project)
             outcome = await _generate(sessions, work, model)
     except Exception as exc:
-        outcome, reason = _failure(exc)
+        outcome, reason = _failure(exc, work.provider)
         async with sessions.begin() as db:
             row = await db.get(ChangeSnapshot, work.snapshot, with_for_update=True)
             if row is None or row.generation_deadline != work.deadline:

@@ -32,7 +32,7 @@ from app.models.postgres import (
     User,
     UserRole,
 )
-from app.services import change_request_settings as drafts, github_checks_service
+from app.services import change_request_settings as drafts, draft_hosts
 from app.services.agent_principal_service import AGENT_EMAIL_DOMAIN
 from app.services.sso_service import log_identity_event
 from app.services.subject_erasure_service import erased_display
@@ -52,8 +52,8 @@ async def check_authority(
     db: AsyncSession, project_id: UUID
 ) -> tuple[User, User | None]:
     """Lock and check the sponsor and any existing author without creating an account."""
-    integration = await github_checks_service.get_integration(
-        db, project_id, for_update=True
+    integration = await draft_hosts.selected(
+        db, project_id, lock=True
     )
     row = await drafts.settings_row(db, project_id, lock=True)
     if not row or not row.enabled or not integration:

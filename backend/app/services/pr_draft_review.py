@@ -89,6 +89,7 @@ class OmittedFile(BaseModel):
 
 
 class PullRequestPreview(BaseModel):
+    provider: str
     batch_id: UUID
     can_decide: bool
     rejection_reasons: tuple[str, ...] = decisions.REASONS
@@ -114,8 +115,18 @@ class PullRequestPreview(BaseModel):
 
 
 def _root(pr: ChangeRequest) -> str | None:
-    """Use only the validated GitHub host and repository of this request."""
+    """Use the saved provider and immutable commit, never a model-supplied URL."""
     try:
+        if pr.provider == "gitlab":
+            from app.services.change_hosts import https_base
+
+            suffix = f"/-/merge_requests/{pr.number}"
+            if not pr.url.endswith(suffix):
+                return None
+            root = https_base(pr.url[:-len(suffix)])
+            if not pr.repository.isdecimal() and not root.endswith("/" + pr.repository):
+                return None
+            return root + "/-"
         link = urlsplit(pr.url)
         if (
             pr.provider != "github"
@@ -144,7 +155,8 @@ def _citation_url(root: str | None, row: Evidence) -> str | None:
             and "\\" not in row.source
         ):
             path = quote(row.source, safe="/")
-            return f"{root}/blob/{row.commit_sha}/{path}#L{row.first_line}-L{row.last_line}"
+            separator = "-" if root.endswith("/-") else "-L"
+            return f"{root}/blob/{row.commit_sha}/{path}#L{row.first_line}{separator}{row.last_line}"
     return f"{root}/commit/{row.commit_sha}"
 
 
@@ -323,6 +335,7 @@ async def preview(
         batch_id=batch_id,
         can_decide=await decisions.can_decide(db, user, project_id),
         project_id=project_id,
+        provider=pr.provider,
         repository=pr.repository,
         title=pr.title,
         number=pr.number,

@@ -25,6 +25,10 @@ class GitLabTarget:
     project_path: str
     pat: str = field(repr=False)
 
+    @property
+    def api_base(self) -> str:
+        return self.base_url
+
 
 def gitlab_repository(value: str) -> str:
     """GitLab project ID or a complete namespace, including any subgroups."""

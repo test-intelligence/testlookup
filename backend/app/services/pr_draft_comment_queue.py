@@ -44,6 +44,10 @@ async def schedule(db: AsyncSession, snapshot: Snapshot, project_id: UUID) -> No
         select(Policy.target_hash).where(
             Policy.project_id == project_id,
             Policy.enabled,
+            Policy.git_provider
+            == select(Request.provider)
+            .where(Request.id == snapshot.change_request_id)
+            .scalar_subquery(),
             Policy.comment_enabled,
         )
     )
@@ -109,6 +113,7 @@ class Claim:
     number: int
     revision: int
     deadline: datetime
+    provider: str = "github"
 
 
 async def claim(db: AsyncSession, now: datetime) -> Claim | None:
@@ -137,6 +142,7 @@ async def claim(db: AsyncSession, now: datetime) -> Claim | None:
         request.number,
         row.revision,
         row.lease_until,
+        request.provider,
     )
 
 

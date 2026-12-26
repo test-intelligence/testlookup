@@ -14,12 +14,11 @@ from app.core.deps import (
     get_current_active_user, get_db, holds_role_for_project_write, require_project_access, require_role,
 )
 from app.models.postgres import (
-    ChangeRequest, ChangeSnapshot, GenerationBatch, GenerationChangeEvidence,
+    ChangeRequest, ChangeRequestSettings, ChangeSnapshot, GenerationBatch, GenerationChangeEvidence,
     ManagedTestCase, Project, TestRun, User, UserRole,
 )
-from app.services import change_request_settings as drafts, change_snapshots, github_checks_service
+from app.services import change_request_settings as drafts, change_snapshots, draft_hosts
 from app.services.activity.service import ActorRef, record
-from app.services.change_source import github_repository
 from app.services.pr_draft_measures import Measures, measure
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Pull requests"])
@@ -49,6 +48,7 @@ class PullRequestRead(BaseModel):
 
 
 class PullRequestPage(BaseModel):
+    git_provider: str = "github"
     items: list[PullRequestRead]
     total: int
 
@@ -199,7 +199,7 @@ async def list_pull_requests(
             ChangeRequest.repository.icontains(search, autoescape=True),
             and_(~ChangeRequest.login_erased, ChangeRequest.author_login.icontains(search, autoescape=True)),
         ]
-        number = search.removeprefix("#")
+        number = search.removeprefix("#").removeprefix("!")
         if number.isdecimal() and 0 < int(number) < 2**63:
             fields.append(ChangeRequest.number == int(number))
         stmt = stmt.where(or_(*fields))
@@ -207,7 +207,11 @@ async def list_pull_requests(
     result = await db.execute(
         stmt.order_by(ChangeRequest.updated_at.desc(), ChangeRequest.id).offset(offset).limit(limit)
     )
-    return PullRequestPage(items=[_summary(*item) for item in result], total=total or 0)
+    provider = await db.scalar(select(ChangeRequestSettings.git_provider).filter_by(project_id=project_id))
+    return PullRequestPage(
+        items=[_summary(*item) for item in result], total=total or 0,
+        git_provider=provider or "github",
+    )
 
 
 async def _add_matches(db: AsyncSession, project_id: UUID, snapshots: list[SnapshotRead]) -> None:
@@ -267,15 +271,15 @@ async def _retry(
     db: AsyncSession, project_id: UUID, user: User, pr: ChangeRequest, *, lock: bool = False,
 ) -> GenerateRequest | None:
     if (
-        pr.state != "open" or pr.provider != "github" or not drafts.human_sponsor(user)
+        pr.state != "open" or pr.provider not in ("github", "gitlab") or not drafts.human_sponsor(user)
         or not await holds_role_for_project_write(db, user, project_id, UserRole.QA_ENGINEER)
     ):
         return None
-    integration = await github_checks_service.get_integration(db, project_id, for_update=lock)
+    integration = await draft_hosts.get(db, project_id, pr.provider, lock=lock)
     policy = await drafts.settings_row(db, project_id, lock=lock)
     if (
         not integration or not policy or not await drafts.active_for(db, integration, policy)
-        or pr.repository != github_repository(f"{integration.repo_owner}/{integration.repo_name}")
+        or not draft_hosts.matches(integration, pr.provider, pr.repository, pr.number, pr.url)
         or (pr.author_login or "").lower() in policy.excluded_bots
     ):
         return None

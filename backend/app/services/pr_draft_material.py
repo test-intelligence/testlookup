@@ -18,7 +18,6 @@ from app.core.test_library_vocab import RETIRED_STATES, normalize_requirement_ke
 from app.models.postgres import (
     CanonicalTestCase,
     ChangeRequestSettings,
-    GitHubIntegration,
     KnowledgeChunk,
     KnowledgeSource,
     ManagedTestCase,
@@ -30,14 +29,13 @@ from app.services import (
     defect_jira_service,
     feature_flags,
     duplicate_detection_service,
-    github_webhook_auth,
+    draft_hosts,
     pr_draft_author,
     requirement_traceability_service,
 )
 from app.services.change_source import (
     FetchedChange,
     excluded_path,
-    github_repository,
     ignored_source_path,
 )
 from app.services.connectors.base import ConnectorFetchError
@@ -283,18 +281,11 @@ async def _check_binding(
 ) -> ChangeRequestSettings:
     """The author lookup has locked the integration and the settings row."""
     settings_row = await db.get(ChangeRequestSettings, project_id)
-    integration = await db.scalar(
-        select(GitHubIntegration).filter_by(project_id=project_id)
-    )
-    # A CI manifest is only a build report. Even a matching repository,
-    # number and commit cannot inherit a GitHub project's generation consent.
-    if not settings_row or not integration or fetched.change.provider != "github":
-        raise change_snapshots.StaleSnapshot
-    repo = github_repository(f"{integration.repo_owner}/{integration.repo_name}")
-    root = github_webhook_auth.web_origin(integration.api_base_url)
-    if (
-        repo != fetched.change.repository
-        or fetched.change.url.lower() != f"{root}/{repo}/pull/{fetched.change.number}"
+    integration = await draft_hosts.selected(db, project_id)
+    change = fetched.change
+    # Build uploads never inherit a host's consent, even for the same repository and head.
+    if not settings_row or not integration or not draft_hosts.matches(
+        integration, change.provider, change.repository, change.number, change.url
     ):
         raise change_snapshots.StaleSnapshot
     if (fetched.change.author_login or "").lower() in settings_row.excluded_bots:

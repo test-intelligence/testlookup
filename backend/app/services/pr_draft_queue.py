@@ -45,10 +45,12 @@ class Work:
     paths: tuple[str, ...]
     bots: tuple[str, ...]
     deadline: datetime
+    provider: str = 'github'
 
     def matches(self, policy: Policy) -> bool:
         return (
-            policy.target_hash == self.target
+            policy.git_provider == self.provider
+            and policy.target_hash == self.target
             and tuple(policy.excluded_paths) == self.paths
             and tuple(policy.excluded_bots) == self.bots
         )
@@ -70,7 +72,8 @@ def _due(now: datetime):
             Policy.enabled,
             Policy.target_hash.is_not(None),
             Request.state == "open",
-            Request.provider == "github",
+            Request.provider == Policy.git_provider,
+            Policy.git_provider.in_(("github", "gitlab")),
             Snapshot.head_sha == Request.head_sha,
             Snapshot.state.in_(("received", "ready")),
             Snapshot.updated_at <= now - COOLDOWN,
@@ -121,6 +124,7 @@ async def claim(sessions: Sessions) -> Work | None:
             tuple(policy.excluded_paths),
             tuple(policy.excluded_bots),
             row.generation_deadline,
+            request.provider,
         )
     metrics.pr_draft_queue_seconds.observe(max(0, queued))
     return work

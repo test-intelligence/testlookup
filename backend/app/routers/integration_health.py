@@ -105,26 +105,28 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
         return []
     github = (
         select(GitHubIntegration.project_id, Project.name, GitHubIntegration.api_base_url,
-               ChangeRequestSettings.enabled, ChangeRequestSettings.last_poll_at, ChangeRequestSettings.poll_error)
+               ChangeRequestSettings.enabled, ChangeRequestSettings.last_poll_at, ChangeRequestSettings.poll_error, ChangeRequestSettings.git_provider)
         .join(Project, Project.id == GitHubIntegration.project_id)
         .outerjoin(ChangeRequestSettings, ChangeRequestSettings.project_id == GitHubIntegration.project_id)
         .where(GitHubIntegration.enabled.is_(True))
     )
     gitlab = (
-        select(GitLabIntegration.project_id, Project.name, GitLabIntegration.base_url)
+        select(GitLabIntegration.project_id, Project.name, GitLabIntegration.base_url,
+               ChangeRequestSettings.enabled, ChangeRequestSettings.last_poll_at, ChangeRequestSettings.poll_error, ChangeRequestSettings.git_provider)
         .join(Project, Project.id == GitLabIntegration.project_id)
+        .outerjoin(ChangeRequestSettings, ChangeRequestSettings.project_id == GitLabIntegration.project_id)
         .where(GitLabIntegration.enabled.is_(True))
     )
     if accessible is not None:
         github = github.where(GitHubIntegration.project_id.in_(accessible))
         gitlab = gitlab.where(GitLabIntegration.project_id.in_(accessible))
     integrations: list[tuple[str, uuid.UUID, Optional[str], Optional[str]]] = []
-    polls: dict[uuid.UUID, dict[str, Any]] = {}
+    polls: dict[tuple[str, uuid.UUID], dict[str, Any]] = {}
     for provider, stmt in (("github", github), ("gitlab", gitlab)):
         for listed in (await db.execute(stmt.order_by(Project.name))).all():
             integrations.append((provider, listed[0], listed[1], listed[2]))
-            if provider == "github" and listed[3]:
-                polls[listed[0]] = {"last_pr_poll_at": _iso(listed[4]), "pr_poll_error": listed[5]}
+            if listed[3] and listed[6] == provider:
+                polls[(provider, listed[0])] = {"last_pr_poll_at": _iso(listed[4]), "pr_poll_error": listed[5]}
     if not integrations:
         return []
 
@@ -152,8 +154,8 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
             "label": name,
             "target": target_label(base),
         }
-        if provider == "github" and pid in polls:
-            row.update(polls[pid])
+        if (provider, pid) in polls:
+            row.update(polls[(provider, pid)])
         if hc is None:
             # Absence is not health: never probed reads "unknown", not healthy.
             row.update(status="unknown", probed=False, message=NOT_PROBED_MESSAGE)

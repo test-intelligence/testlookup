@@ -1,8 +1,8 @@
-# Draft tests from a GitHub pull request
+# Draft tests from a GitHub pull request or GitLab merge request
 
 TestLookup can propose manual test cases for a change. A human decides which drafts to keep and reviews them before activation. Drafting does not block a merge. Start with comments off and use a repository approved for your chosen model.
 
-## Set up one project
+## Set up a GitHub project
 
 For isolated installations, [report a snapshot from the build](build-reported-changes.md) without a GitHub connection.
 
@@ -13,6 +13,14 @@ For isolated installations, [report a snapshot from the build](build-reported-ch
 5. For faster updates, configure pull request events with JSON payloads. Use the URL shown in **GitHub webhook**. For a project webhook, choose **Create webhook secret**, copy the value directly to GitHub's secret field, then hide it. For an App, use its configured webhook and secret. Update both ends when rotating a secret. Never include it in a ticket. GitHub needs a reachable HTTPS endpoint. The local signed test checks the configuration. Verify an actual delivery in GitHub separately.
 6. If a webhook cannot reach your installation, use the automatic polling fallback. The scheduler checks for updates roughly every five minutes, with a short offset per project. Rate limits can delay it.
 7. Open or update a small pull request in the configured repository. Check **Test Management → More → Pull requests** for the number, head commit and drafting status. Open the PR row and select **Review attempt**. A successful attempt can also explain that no new cases are needed.
+
+## Set up a GitLab project
+
+1. Enable `gitlab` and `pr_test_drafts` for this project. Check the model, budget and worker prerequisites above. One Git host can sponsor drafting per project. Turn off drafting on the previous host before switching. Other integration features can coexist.
+2. In **Settings → GitLab**, save and test the HTTPS base URL, full project path or numeric ID, and a credential that can read merge requests, diffs and files through the API. Include any installation path in the base URL. Allow that destination in the outbound policy. A repository change requires new consent.
+3. Check the exclusions and model destination, enable drafting and save. Polling starts with open merge requests. Later polls include closed and merged requests. A title edit with unchanged commits does not start a new attempt.
+4. For faster delivery, create a webhook secret and configure merge request events at the displayed HTTPS URL. Use a signing token with the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Keep both clocks within five minutes. On older installations that support only `X-Gitlab-Token`, explicitly select the plain token option and generate a separate secret. A failed signature cannot fall back to the plain token. Verify an actual delivery on your GitLab version. The test button checks local configuration only.
+5. In **Test Management → More → Pull requests**, find the merge request by its `!` number and check the cited commit. For a single updating note, set `PUBLIC_BASE_URL`, permit the credential to read its own identity and write notes, and select **Update one merge request note for this project**. An incomplete listing or a matching note owned by another account stops the write. Drafting continues.
 
 ## Decide on drafts
 

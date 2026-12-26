@@ -16743,6 +16743,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Acceptance Limit",
       "type": "integer"
     },
+    "active_elsewhere": {
+      "default": false,
+      "title": "Active Elsewhere",
+      "type": "boolean"
+    },
     "auth_kind": {
       "anyOf": [
         {
@@ -16798,6 +16803,20 @@ These are the full generated JSON Schema definitions, including required fields,
       "maxItems": 100,
       "title": "Excluded Paths",
       "type": "array"
+    },
+    "git_provider": {
+      "default": "github",
+      "enum": [
+        "github",
+        "gitlab"
+      ],
+      "title": "Git Provider",
+      "type": "string"
+    },
+    "legacy_webhook": {
+      "default": false,
+      "title": "Legacy Webhook",
+      "type": "boolean"
     },
     "max_cases": {
       "default": 8,
@@ -16924,6 +16943,15 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Excluded Paths",
       "type": "array"
     },
+    "git_provider": {
+      "default": "github",
+      "enum": [
+        "github",
+        "gitlab"
+      ],
+      "title": "Git Provider",
+      "type": "string"
+    },
     "max_cases": {
       "default": 8,
       "maximum": 8.0,
@@ -16976,6 +17004,24 @@ These are the full generated JSON Schema definitions, including required fields,
 {
   "additionalProperties": false,
   "properties": {
+    "git_provider": {
+      "default": "github",
+      "enum": [
+        "github",
+        "gitlab"
+      ],
+      "title": "Git Provider",
+      "type": "string"
+    },
+    "mode": {
+      "default": "signed",
+      "enum": [
+        "signed",
+        "legacy"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
     "target": {
       "pattern": "^[0-9a-f]{64}$",
       "title": "Target",
@@ -38758,6 +38804,11 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "git_provider": {
+      "default": "github",
+      "title": "Git Provider",
+      "type": "string"
+    },
     "items": {
       "items": {
         "$ref": "#/components/schemas/PullRequestRead"
@@ -38880,6 +38931,10 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Project Id",
       "type": "string"
     },
+    "provider": {
+      "title": "Provider",
+      "type": "string"
+    },
     "reason": {
       "anyOf": [
         {
@@ -38931,6 +38986,7 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "required": [
+    "provider",
     "batch_id",
     "can_decide",
     "project_id",

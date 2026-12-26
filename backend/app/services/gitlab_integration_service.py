@@ -157,11 +157,12 @@ async def _post_allowed(
 
 
 async def get_integration(
-    db: AsyncSession, project_id: uuid.UUID,
+    db: AsyncSession, project_id: uuid.UUID, *, for_update: bool = False,
 ) -> Optional[GitLabIntegration]:
-    result = await db.execute(
-        select(GitLabIntegration).where(GitLabIntegration.project_id == project_id)
-    )
+    query = select(GitLabIntegration).where(GitLabIntegration.project_id == project_id)
+    if for_update:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    result = await db.execute(query)
     return result.scalar_one_or_none()
 
 
@@ -189,7 +190,7 @@ async def upsert_integration(
     ratchet) so the integration row, secret row, and audit entry land in one
     transaction.
     """
-    row = await get_integration(db, project_id)
+    row = await get_integration(db, project_id, for_update=True)
     if row is None:
         row = GitLabIntegration(
             project_id=project_id,
@@ -204,6 +205,14 @@ async def upsert_integration(
         # the integration to a different host.
         from app.services.url_safety import url_origin
 
+        if (
+            row.base_url.rstrip("/") != _normalize_base_url(base_url).rstrip("/")
+            or row.project_path != (project_path or "").strip()
+            or (row.enabled and not enabled)
+        ):
+            from app.services.github_checks_service import revoke_draft_consent
+
+            await revoke_draft_consent(db, project_id, actor, git_provider="gitlab")
         if token is None and row.has_pat and url_origin(row.base_url) != url_origin(_normalize_base_url(base_url)):
             token = ""
         row.base_url = _normalize_base_url(base_url)

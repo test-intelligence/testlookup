@@ -25,10 +25,11 @@ const reasonNames: Record<string, string> = {
   merged: 'This PR has merged.', 'Excluded bot': 'The author is excluded by this project’s bot settings.',
 }
 
-function Status({ state, reason }: { state: string; reason: string | null }) {
+function Status({ state, reason, lab }: { state: string; reason: string | null; lab?: boolean }) {
+  const hint = reason && (reasonNames[reason] ?? reason)
   return <>
     <span className="font-medium">{statusNames[state] ?? state}</span>
-    {reason && <p className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{reasonNames[reason] ?? reason}</p>}
+    {reason && <p className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{lab ? hint?.replace('this PR', 'this merge request').replace('This PR', 'This merge request') : hint}</p>}
   </>
 }
 
@@ -58,6 +59,7 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
   )
   if (error) return <p role="alert">Could not load pull request details. <button type="button" className="btn-ghost" onClick={() => void mutate()}>Retry</button></p>
   if (!data) return <p role="status">Loading pull request details…</p>
+  const lab = data.provider === 'gitlab'
   const reported = data.provider === 'ci'
   const retry = !reported && data.state === 'open' ? data.retry : null
   async function generate() {
@@ -77,11 +79,11 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
     }
   }
   return (
-    <section aria-label={`Details for pull request #${data.number}`} className="space-y-3 text-sm [overflow-wrap:anywhere]">
+    <section aria-label={`Details for ${lab ? 'merge request !' : 'pull request #'}${data.number}`} className="space-y-3 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-3">
         {reported ? <span>Reported by the build. The Git host has not verified this change.</span> :
         <a className="text-[var(--color-primary)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
-          Open #{data.number} on GitHub
+          Open {lab ? '!' : '#'}{data.number} on {lab ? 'GitLab' : 'GitHub'}
         </a>}
         <span>Base branch <code>{data.base_branch}</code></span>
         <span>Head <code>{data.head_sha.slice(0, 12)}</code></span>
@@ -101,7 +103,7 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
           <ul className="mt-1 space-y-2">
             {data.snapshots.map((s) => (
               <li key={s.id}>
-                <code>{s.head_sha.slice(0, 12)}</code> · <Status state={s.state} reason={s.reason} />
+                <code>{s.head_sha.slice(0, 12)}</code> · <Status lab={lab} state={s.state} reason={s.reason} />
                 <p className="text-xs text-[var(--color-text-muted)]">
                   Attempt {s.attempt} · {formatCompactDateTime(s.created_at)}{!reported && s.is_fork && ' · Fork'}
                 </p>
@@ -193,6 +195,9 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
     { keepPreviousData: false },
   )
 
+  const lab = data?.git_provider === 'gitlab'
+  const name = lab ? 'merge request' : 'pull request'
+  const stateLabel = lab ? 'MR state' : 'PR state'
   function goTo(next: number) {
     setExpanded(null)
     setPage(next)
@@ -205,18 +210,18 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
     setStatus('')
   }
   return (
-    <section aria-label="Pull requests" className="space-y-3 text-sm">
+    <section aria-label={lab ? 'Merge requests' : 'Pull requests'} className="space-y-3 text-sm">
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
         e.preventDefault()
         goTo(1)
         setQuery(search.trim())
       }}>
-        <label className="min-w-0 flex-1 text-xs">Find a pull request
+        <label className="min-w-0 flex-1 text-xs">Find a {name}
           <input type="search" className="input mt-1 w-full" maxLength={150} placeholder="Number, title, author or repository"
             value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <button type="submit" className="btn-secondary">Search</button>
-        <label className="text-xs">PR state
+        <label className="text-xs">{stateLabel}
           <select className="input mt-1 block" value={state} onChange={(e) => { goTo(1); setState(e.target.value) }}>
             <option value="">All states</option>
             <option value="open">Open</option>
@@ -249,22 +254,22 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
           {page > 1 ? (
             <button type="button" className="btn-ghost" onClick={() => goTo(1)}>Return to the first page</button>
           ) : query || state || status ? (
-            <p>No pull requests match these filters.</p>
+            <p>No {name}s match these filters.</p>
           ) : (
             <>
-              <h3 className="font-semibold">No pull requests yet</h3>
-              <p>Connect a repository in Settings → GitHub and enable PR drafting for this project.
-                A QA lead or administrator can set it up. Pull requests appear after a successful poll or webhook refresh.</p>
-              {canViewSettings && <Link to="/settings/github" className="underline">Open GitHub settings</Link>}
+              <h3 className="font-semibold">No {name}s yet</h3>
+              <p>Connect a repository in Settings → {lab ? 'GitLab' : 'GitHub'} and enable {lab ? 'MR' : 'PR'} drafting for this project.
+                A QA lead or administrator can set it up. {lab ? 'Merge requests' : 'Pull requests'} appear after a successful poll or webhook refresh.</p>
+              {canViewSettings && <Link to={lab ? '/settings/gitlab' : '/settings/github'} className="underline">Open {lab ? 'GitLab' : 'GitHub'} settings</Link>}
               <p>For isolated installations, report a snapshot from CI with <code>testlookup upload change</code>.</p>
             </>
           )}
         </div>
       ) : (
         <div className="card overflow-x-auto">
-          <Table density="dense" aria-label="Project pull requests">
+          <Table density="dense" aria-label={`Project ${name}s`}>
             <thead>
-              <Tr><Th>Pull request</Th><Th>Author</Th><Th>PR state</Th><Th>Drafting</Th><Th numeric>Drafts</Th><Th>First seen</Th></Tr>
+              <Tr><Th>{lab ? 'Merge request' : 'Pull request'}</Th><Th>Author</Th><Th>{stateLabel}</Th><Th>Drafting</Th><Th numeric>Drafts</Th><Th>First seen</Th></Tr>
             </thead>
             <tbody>
               {data.items.map((pr) => {
@@ -274,13 +279,13 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
                     <Tr selected={open}>
                       <Td className="max-w-sm whitespace-normal [overflow-wrap:anywhere]">
                         <button className="text-left font-medium underline" type="button" aria-expanded={open}
-                          onClick={() => setExpanded(open ? null : pr.id)}>#{pr.number} {pr.title}</button>
+                          onClick={() => setExpanded(open ? null : pr.id)}>{pr.provider === 'gitlab' ? '!' : '#'}{pr.number} {pr.title}</button>
                         <p className="text-xs text-[var(--color-text-muted)]">{pr.repository}</p>
                         {pr.provider === 'ci' && <span className="text-xs">Build report · Unverified</span>}
                       </Td>
                       <Td className="max-w-40 whitespace-normal [overflow-wrap:anywhere]">{pr.author_login ?? '—'}</Td>
                       <Td className="capitalize">{pr.state}</Td>
-                      <Td className="max-w-56 whitespace-normal"><Status state={pr.snapshot_state} reason={pr.reason} /></Td>
+                      <Td className="max-w-56 whitespace-normal"><Status lab={pr.provider === 'gitlab'} state={pr.snapshot_state} reason={pr.reason} /></Td>
                       <Td numeric>{pr.draft_count}</Td>
                       <Td><time dateTime={pr.created_at} title={formatCompactDateTime(pr.created_at)}>{shortAgo(pr.created_at)}</time></Td>
                     </Tr>

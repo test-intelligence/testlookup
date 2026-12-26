@@ -1312,6 +1312,7 @@ jobs:
           tests/integration/test_change_requests_api_postgres.py
           tests/integration/test_build_changes_postgres.py
           tests/integration/test_change_hosts_postgres.py
+          tests/integration/test_gitlab_drafts_postgres.py
           tests/integration/test_pr_draft_author_postgres.py
           tests/integration/test_pr_draft_comment_postgres.py
           tests/integration/test_pr_draft_decisions_postgres.py

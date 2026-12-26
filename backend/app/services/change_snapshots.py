@@ -92,6 +92,11 @@ async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeS
             .execution_options(populate_existing=True)
         )
     ).one()
+    # A new host can reuse the same repository path, number and even SHA.
+    # Do not let a new integration inherit a different site's draft history.
+    if change.provider in {"github", "gitlab"} and request.url != change.url:
+        if change.provider != "github" or request.url.lower() != change.url.lower():
+            raise StaleSnapshot
     previous_state = request.state
     branch_changed = request.base_branch != branch
 

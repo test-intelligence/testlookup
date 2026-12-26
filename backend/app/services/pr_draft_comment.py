@@ -1,4 +1,4 @@
-"""Update one counts-only GitHub comment per project. No DB transaction spans HTTP."""
+"""Update one counts-only comment per project. No DB transaction spans HTTP."""
 
 from __future__ import annotations
 
@@ -19,10 +19,16 @@ from app.models.postgres import (
     ChangeSnapshot as Snapshot,
     GenerationBatch as Batch,
     ManagedTestCase as Case,
-    GitHubIntegration,
     DraftCommentDelivery as Delivery,
 )
-from app.services import github_change_source, github_webhook_auth, pr_draft_author
+from app.core.http_client import create_integration_http_client
+from app.services import (
+    draft_hosts,
+    github_change_source,
+    gitlab_change_source,
+    pr_draft_author,
+)
+from app.services.url_safety import IntegrationScope
 from app.services import github_pr_comment_service as comments
 from app.services import pr_draft_comment_queue as queue
 
@@ -134,13 +140,17 @@ async def _current(
             or policy.target_hash != work.target
         ):
             return None
-        integration = await db.scalar(
-            select(GitHubIntegration).filter_by(project_id=work.project)
-        )
-        if not integration:
+        integration = await draft_hosts.get(db, work.project, work.provider)
+        request = await db.get(Request, work.request)
+        if (
+            not integration
+            or not request
+            or not draft_hosts.matches(
+                integration, work.provider, work.repository, work.number, request.url
+            )
+        ):
             return None
-        api_base = integration.api_base_url.rstrip("/")
-        root = github_webhook_auth.web_origin(api_base)
+        api_base = draft_hosts.base(integration)
         state = await db.scalar(
             select(Snapshot.state)
             .join(Request, Request.id == Snapshot.change_request_id)
@@ -148,12 +158,11 @@ async def _current(
             .where(
                 Request.id == work.request,
                 Request.project_id == work.project,
-                Request.provider == "github",
+                Request.provider == work.provider,
                 Request.repository == work.repository,
                 Request.number == work.number,
                 Request.state.in_(("open", "merged")),
-                func.lower(Request.url)
-                == f"{root}/{work.repository}/pull/{work.number}",
+                Request.url == request.url,
                 Snapshot.head_sha == Request.head_sha,
                 Delivery.revision == work.revision,
                 Delivery.lease_until == work.deadline,
@@ -172,10 +181,68 @@ async def _current(
         )
 
 
+async def _send_gitlab(
+    sessions: Sessions, work: queue.Claim, ctx: comments.StickyComment
+) -> str:
+    source = await gitlab_change_source.for_project(
+        sessions, work.project, work.repository
+    )
+    if source.target.api_base.rstrip("/") != ctx.api_base:
+        return "skipped"
+    root = await source._root(work.repository)
+    notes = f"{root}/merge_requests/{work.number}/notes"
+    async with create_integration_http_client(
+        scope=IntegrationScope.GITLAB, timeout=15.0
+    ) as client:
+        client.headers["PRIVATE-TOKEN"] = source.target.pat
+        download = gitlab_change_source._Download(client)
+        author = (await download.json(f"{ctx.api_base}/api/v4/user"))["id"]
+        if type(author) is not int or author < 1:
+            raise ValueError("Unknown GitLab note author")
+        existing = None
+        for page in range(1, 4):
+            rows = await download.json(
+                f"{notes}?per_page=100&page={page}&order_by=created_at&sort=asc"
+            )
+            if not isinstance(rows, list) or len(rows) > 100:
+                raise ValueError("Incomplete GitLab note listing")
+            for row in rows:
+                if row["body"].startswith(ctx.marker):
+                    if (
+                        type(row["id"]) is not int
+                        or row["id"] < 1
+                        or type(row["author"]["id"]) is not int
+                        or row["author"]["id"] != author
+                    ):
+                        raise ValueError("Cannot confirm GitLab note ownership")
+                    if row["body"] == ctx.body:
+                        return "unchanged"
+                    existing = row["id"]
+                    break
+            if existing or len(rows) < 100:
+                break
+        else:
+            raise ValueError("Incomplete GitLab note listing")
+        # Recheck opt-in and revision before writing. On an ambiguous response,
+        # the next leased attempt lists notes again before it can create.
+        if settings.AI_OFFLINE_MODE or await _current(sessions, work) != ctx:
+            return "skipped"
+        async with client.stream(
+            "PUT" if existing else "POST",
+            f"{notes}/{existing}" if existing else notes,
+            json={"body": ctx.body},
+        ) as response:
+            if response.status_code not in (200, 201):
+                raise RuntimeError("GitLab did not accept the note")
+    return "updated" if existing else "created"
+
+
 async def _send(sessions: Sessions, work: queue.Claim) -> str:
     ctx = await _current(sessions, work)
     if not ctx:
         return "skipped"
+    if work.provider == "gitlab":
+        return await _send_gitlab(sessions, work, ctx)
     source = await github_change_source.for_project(
         sessions, work.project, work.repository
     )
@@ -222,5 +289,10 @@ async def run_one(sessions: Sessions) -> str:
         # Provider responses, URLs and exception messages may contain secrets.
         outcome = "failed"
     async with sessions.begin() as db:
-        await queue.finish(db, work, ERROR if outcome == "failed" else None)
+        message = (
+            "Could not update the GitLab draft note. Check access and the public URL."
+            if work.provider == "gitlab"
+            else ERROR
+        )
+        await queue.finish(db, work, message if outcome == "failed" else None)
     return outcome

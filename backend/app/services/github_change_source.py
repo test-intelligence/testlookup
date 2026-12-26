@@ -22,6 +22,7 @@ from app.core.config import settings
 from app.core.http_client import create_integration_http_client
 from app.services import change_hosts, github_target
 from app.services.change_source import (
+    UpdatedPull,
     MAX_FILES as _MAX_FILES,
     MAX_PATCH as _MAX_PATCH,
     MAX_CONTENT as _MAX_CONTENT,
@@ -208,14 +209,6 @@ class _Files:
         patch = redact_text(patch)
         digest = file_digest(patch, content)
         return ChangedFile(path=path, digest=digest, patch=patch, content=content)
-
-
-@dataclass(frozen=True)
-class UpdatedPull:
-    number: int
-    updated: datetime
-    head: str
-    state: str
 
 
 def _updated(item: dict, repo: str) -> UpdatedPull:

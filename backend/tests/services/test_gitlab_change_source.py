@@ -51,10 +51,17 @@ def diff(path="src/a.py", **more):
     }
 
 
-@pytest.mark.parametrize("value", [
-    "https://git lab.example", " https://lab.example", "https://git.example:",
-    "https://git%20.example", "https://git.example/../lab", "https://user@git.example",
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://git lab.example",
+        " https://lab.example",
+        "https://git.example:",
+        "https://git%20.example",
+        "https://git.example/../lab",
+        "https://user@git.example",
+    ],
+)
 async def test_reject_ambiguous_credential_destinations(value):
     with pytest.raises(ValueError):
         hosts.https_base(value)
@@ -86,6 +93,10 @@ def host(monkeypatch):
                     "retry-after": "12",
                 },
             )
+        if path.startswith(PROJECT + "/merge_requests?"):
+            return httpx.Response(
+                200, json=w.updates, headers={"Link": "https://wrong.invalid"}
+            )
         if path == MR:
             return httpx.Response(
                 200, json=w.versions.pop(0) if w.versions else w.details
@@ -106,6 +117,33 @@ def host(monkeypatch):
         hosts.GitLabTarget(BASE, REPO, "dummy-pat"), ("private/*",), ("robot",)
     )
     return w
+
+
+async def test_initial_poll_and_subsequent_all_states(host):
+    from datetime import datetime, timezone
+
+    row = {
+        "iid": 11,
+        "updated_at": "2026-01-02T13:28:16Z",
+        "sha": HEAD,
+        "state": "opened",
+    }
+    host.updates = [row | {"iid": i + 1} for i in range(100)]
+    items, more = await host.reader.updates(REPO, 1, None)
+    assert more and len(items) == 100 and "scope=all&state=opened" in host.calls[0]
+    host.updates = [row | {"state": "merged"}]
+    items, more = await host.reader.updates(
+        REPO, 2, datetime(2026, 1, 1, tzinfo=timezone.utc)
+    )
+    assert not more and [i.state for i in items] == ["merged"]
+    assert (
+        "page=2" in host.calls[-1]
+        and "state=all" in host.calls[-1]
+        and "updated_after=" in host.calls[-1]
+    )
+    host.updates = [row | {"iid": True}]
+    with pytest.raises(ChangeUnavailable):
+        await host.reader.updates(REPO, 1, None)
 
 
 async def test_multiple_pages_and_slot_limit_are_honest(host):

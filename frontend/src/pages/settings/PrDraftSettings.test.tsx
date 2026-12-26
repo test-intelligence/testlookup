@@ -14,6 +14,28 @@ const data: DraftSettings = {
   webhook_path: '/api/v1/webhooks/github/projects/p1', webhook_configured: false, auth_kind: 'pat',
   blockers: ['Offline mode blocks GitHub access.'], can_edit: true,
 }
+it('uses GitLab consent and defaults to signed deliveries, with explicit legacy rotation', async () => {
+  const gitlab = { ...data, git_provider: 'gitlab' as const, blockers: [], webhook_path: '/api/v1/webhooks/gitlab/projects/p1' }
+  service.get.mockResolvedValue(gitlab)
+  service.rotate.mockResolvedValue({ secret: 'example-secret' })
+  service.update.mockResolvedValue({ ...gitlab, enabled: true })
+  render(<PrDraftSettings projectId="p1" host="gitlab" />)
+  await screen.findByText('GitLab webhook')
+  expect(service.get).toHaveBeenCalledWith('p1', 'gitlab')
+  fireEvent.click(screen.getByLabelText('Enable drafts for acme/checkout'))
+  fireEvent.click(button('Save draft settings'))
+  await screen.findByText('Merge request settings saved.')
+  expect(service.update).toHaveBeenCalledWith('p1', expect.objectContaining({ git_provider: 'gitlab', enabled: true }))
+  fireEvent.click(button('Create webhook secret'))
+  await screen.findByText('example-secret')
+  expect(service.rotate).toHaveBeenCalledWith('p1', 'current-target', 'gitlab', false)
+  fireEvent.click(screen.getByLabelText(/plain secret token/))
+  fireEvent.click(button('Rotate webhook secret'))
+  fireEvent.click(button('Replace secret'))
+  await screen.findByText('A legacy secret token is active.')
+  expect(service.rotate).toHaveBeenLastCalledWith('p1', 'current-target', 'gitlab', true)
+})
+
 const show = () => render(<PrDraftSettings projectId="p1" />)
 const button = (name: string) => screen.getByRole('button', { name })
 beforeEach(() => {

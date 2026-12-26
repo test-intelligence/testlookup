@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from urllib.parse import quote
+from datetime import datetime, timezone
+from urllib.parse import quote, urlencode
 from uuid import UUID
 
 import httpx
@@ -25,6 +26,7 @@ from app.services.change_source import (
     ChangeState,
     ChangeUnavailable,
     FetchedChange,
+    UpdatedPull,
     excluded_path,
     file_digest,
     ignored_source_path,
@@ -223,6 +225,78 @@ class GitLabChangeSource:
     excluded_paths: tuple[str, ...] = ()
     excluded_bots: tuple[str, ...] = ()
 
+    async def _root(self, repository: str) -> str:
+        if settings.AI_OFFLINE_MODE or repository != self.target.project_path:
+            raise ChangeUnavailable(_DENIED)
+        project = change_hosts.gitlab_repository(repository)
+        base = change_hosts.https_base(self.target.base_url)
+        root = f"{base}/api/v4/projects/{quote(project, safe='')}"
+        if await egress_block_reason(root, scope=IntegrationScope.GITLAB):
+            raise ChangeUnavailable(
+                "The configured GitLab host is blocked by outbound policy."
+            )
+        return root
+
+    async def updates(
+        self, repository: str, page: int, since: datetime | None
+    ) -> tuple[list[UpdatedPull], bool]:
+        """Read open MRs on first sync, then all changed states. Never follow Link headers."""
+        if type(page) is not int or page < 1:
+            raise ChangeUnavailable(_INVALID)
+        try:
+            root = await self._root(repository)
+            query = dict(
+                scope="all",
+                state="opened" if since is None else "all",
+                order_by="updated_at",
+                sort="desc",
+                per_page=str(_PAGE),
+                page=str(page),
+            )
+            if since:
+                query["updated_after"] = since.isoformat()
+            async with create_integration_http_client(
+                scope=IntegrationScope.GITLAB, timeout=15.0
+            ) as client:
+                client.headers["PRIVATE-TOKEN"] = self.target.pat
+                rows = await _Download(client).json(
+                    f"{root}/merge_requests?{urlencode(query)}"
+                )
+            if not isinstance(rows, list) or len(rows) > _PAGE:
+                raise ChangeUnavailable(_INVALID)
+            updates = []
+            for row in rows:
+                iid, head, state = row["iid"], row["sha"], row["state"]
+                stamp = datetime.fromisoformat(row["updated_at"])
+                if (
+                    type(iid) is not int
+                    or not 0 < iid < 2**63
+                    or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head)
+                    or state not in ("opened", "closed", "merged")
+                    or stamp.tzinfo is None
+                    or (
+                        repository.isdecimal()
+                        and int(repository) != row["target_project_id"]
+                    )
+                ):
+                    raise ChangeUnavailable(_INVALID)
+                if since is None or stamp >= since:
+                    updates.append(
+                        UpdatedPull(iid, stamp.astimezone(timezone.utc), head, state)
+                    )
+            return updates, len(rows) == _PAGE
+        except httpx.HTTPError:
+            raise ChangeUnavailable("Unable to reach GitLab.") from None
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            RecursionError,
+            OverflowError,
+        ):
+            raise ChangeUnavailable(_INVALID) from None
+
     async def read(self, repository: str, number: int) -> FetchedChange:
         if settings.AI_OFFLINE_MODE:
             raise ChangeUnavailable("Offline mode blocks GitLab.")
@@ -233,13 +307,9 @@ class GitLabChangeSource:
         ):
             raise ChangeUnavailable(_DENIED)
         try:
-            project = change_hosts.gitlab_repository(repository)
+            project = repository
+            root = await self._root(repository)
             base = change_hosts.https_base(self.target.base_url)
-            root = f"{base}/api/v4/projects/{quote(project, safe='')}"
-            if await egress_block_reason(root, scope=IntegrationScope.GITLAB):
-                raise ChangeUnavailable(
-                    "The configured GitLab host is blocked by outbound policy."
-                )
             url = f"{root}/merge_requests/{number}"
             async with create_integration_http_client(
                 scope=IntegrationScope.GITLAB, timeout=15.0

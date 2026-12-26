@@ -15645,6 +15645,11 @@
             "title": "Acceptance Limit",
             "type": "integer"
           },
+          "active_elsewhere": {
+            "default": false,
+            "title": "Active Elsewhere",
+            "type": "boolean"
+          },
           "auth_kind": {
             "anyOf": [
               {
@@ -15700,6 +15705,20 @@
             "maxItems": 100,
             "title": "Excluded Paths",
             "type": "array"
+          },
+          "git_provider": {
+            "default": "github",
+            "enum": [
+              "github",
+              "gitlab"
+            ],
+            "title": "Git Provider",
+            "type": "string"
+          },
+          "legacy_webhook": {
+            "default": false,
+            "title": "Legacy Webhook",
+            "type": "boolean"
           },
           "max_cases": {
             "default": 8,
@@ -15821,6 +15840,15 @@
             "title": "Excluded Paths",
             "type": "array"
           },
+          "git_provider": {
+            "default": "github",
+            "enum": [
+              "github",
+              "gitlab"
+            ],
+            "title": "Git Provider",
+            "type": "string"
+          },
           "max_cases": {
             "default": 8,
             "maximum": 8.0,
@@ -15863,6 +15891,24 @@
       "DraftWebhookTarget": {
         "additionalProperties": false,
         "properties": {
+          "git_provider": {
+            "default": "github",
+            "enum": [
+              "github",
+              "gitlab"
+            ],
+            "title": "Git Provider",
+            "type": "string"
+          },
+          "mode": {
+            "default": "signed",
+            "enum": [
+              "signed",
+              "legacy"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
           "target": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Target",
@@ -36095,6 +36141,11 @@
       },
       "PullRequestPage": {
         "properties": {
+          "git_provider": {
+            "default": "github",
+            "title": "Git Provider",
+            "type": "string"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PullRequestRead"
@@ -36212,6 +36263,10 @@
             "title": "Project Id",
             "type": "string"
           },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
           "reason": {
             "anyOf": [
               {
@@ -36263,6 +36318,7 @@
           }
         },
         "required": [
+          "provider",
           "batch_id",
           "can_decide",
           "project_id",
@@ -85249,6 +85305,20 @@
             }
           },
           {
+            "in": "query",
+            "name": "git_provider",
+            "required": false,
+            "schema": {
+              "default": "github",
+              "enum": [
+                "github",
+                "gitlab"
+              ],
+              "title": "Git Provider",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "X-API-Key",
             "required": false,
@@ -85372,7 +85442,7 @@
     },
     "/api/v1/projects/{project_id}/change-request-settings/test": {
       "post": {
-        "description": "Run a signed ping through local validation. No GitHub or model call.",
+        "description": "Check the webhook secret locally without contacting a Git host or model.",
         "operationId": "send_draft_test_event_api_v1_projects__project_id__change_request_settings_test_post",
         "parameters": [
           {
@@ -121677,6 +121747,48 @@
         "summary": "Github Project Delivery",
         "tags": [
           "GitHub Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/gitlab/projects/{project_id}": {
+      "post": {
+        "description": "Ask the worker to re-read a merge request from the configured GitLab project.",
+        "operationId": "gitlab_project_delivery_api_v1_webhooks_gitlab_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gitlab Project Delivery",
+        "tags": [
+          "GitLab Integration"
         ]
       }
     },

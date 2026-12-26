@@ -12,7 +12,7 @@ Probe history for a provider: the deployment-wide history, or -- with
 ``project_id`` (checked by ``resolve_project_scope`` first) -- that
 project's integration.
 
-Source: [backend/app/routers/integration_health.py:357](../../../backend/app/routers/integration_health.py#L357).
+Source: [backend/app/routers/integration_health.py:359](../../../backend/app/routers/integration_health.py#L359).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -135,7 +135,7 @@ ADMIN: one provider, or (no provider) every deployment-wide probe plus
 every per-project integration. The request session's connection is handed
 back before any probe makes an HTTP call.
 
-Source: [backend/app/routers/integration_health.py:258](../../../backend/app/routers/integration_health.py#L258).
+Source: [backend/app/routers/integration_health.py:260](../../../backend/app/routers/integration_health.py#L260).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -261,7 +261,7 @@ per-project GitHub / GitLab integration of the reader's projects (an admin:
 every project), then one row per paused outbound webhook in them. Five
 reads for ``all``, none per row.
 
-Source: [backend/app/routers/integration_health.py:210](../../../backend/app/routers/integration_health.py#L210).
+Source: [backend/app/routers/integration_health.py:212](../../../backend/app/routers/integration_health.py#L212).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -364,7 +364,7 @@ credentials are wrong".
 The trend is deployment-wide (W10 INT-04): per-project probes
 (``scope_key <> ''``) stay out of both statements.
 
-Source: [backend/app/routers/integration_health.py:397](../../../backend/app/routers/integration_health.py#L397).
+Source: [backend/app/routers/integration_health.py:399](../../../backend/app/routers/integration_health.py#L399).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
