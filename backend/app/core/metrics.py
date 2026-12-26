@@ -85,6 +85,19 @@ test_strategy_baselines_backfilled_total = Counter(
     "Test strategies given their first history version by the backfill task",
 )
 
+# ── Test plan runs (TM-5, TM-9 B1 and M4) ──────────────────────────────────────
+# Both are incremented in ``worker/test_plan_run_runner``: the first after each plan's commit, by the
+# results that plan gained; the second once per nightly comparison (its answer is a ``data_backfills`` row).
+test_plan_run_results_imported_total = Counter(
+    "testlookup_test_plan_run_results_imported_total",
+    "Results recorded before test plan runs that the backfill task put into a run",
+)
+test_plan_run_parity_checks_total = Counter(
+    "testlookup_test_plan_run_parity_checks_total",
+    "Nightly comparisons of test plans with their current run, by outcome",
+    ["status"],  # clean | drift | failed
+)
+
 # ── Manual report upload (MRU-15) ───────────────────────────────────────────────
 
 uploads_total = Counter(

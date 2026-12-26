@@ -534,6 +534,13 @@ EXCLUDED: Mapping[str, str] = {
     # ids would carry a digest that no longer matches its content; freeze the copied project again instead.
     "test_baselines": "audit_or_activity",
     "test_baseline_items": "audit_or_activity",
+    # TM-5 X1-X3: a plan's runs record what was executed HERE, by whom, against the versions of the cases here.
+    # The newest result of each case travels with test_plan_items (schema 3), so the copy shows the same results
+    # and its first run is made from them.
+    "test_plan_runs": "audit_or_activity",
+    "test_plan_run_items": "audit_or_activity",
+    "test_plan_run_results": "audit_or_activity",
+    "test_plan_run_step_results": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",
@@ -621,6 +628,7 @@ NOT_PROJECT_SCOPED: Mapping[str, str] = {
     "audit_prunings": "what this deployment's retention purge removed from a sealed stretch",
     "audit_stream_cursors": "how far this deployment has sent its audit rows to its collector",
     "model_versions": "the instance model registry",
+    "data_backfills": "how far this deployment's data backfills got, and what its nightly comparisons found",
     "nightly_job_observations": "instance scheduler observations, recomputed by this deployment's jobs",
     "ai_eval_datasets": "instance eval datasets",
     "decision_report_eval_cycles": "instance eval cycles",

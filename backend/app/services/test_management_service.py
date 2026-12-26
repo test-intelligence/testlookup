@@ -1339,6 +1339,9 @@ async def add_test_plan_item(
         },
     )
     await record_plan_version(db, plan, current_user, plan_history_vocab.ITEMS_ADDED)
+    from app.services.test_plan_run_service import show_the_current_run  # noqa: PLC0415  (it imports this module)
+
+    await show_the_current_run(db, plan, current_user)
     return item
 
 
@@ -1365,9 +1368,12 @@ async def remove_test_plan_item(
     item_id: uuid.UUID,
     current_user: User,
 ) -> None:
+    from app.services.test_plan_run_service import keep_results_of  # noqa: PLC0415  (it imports this module)
+
     plan = await lock_plan_for_change(db, plan_id)
     item = await get_plan_item_or_404(db, plan_id, item_id)
     test_case_id = item.test_case_id
+    await keep_results_of(db, plan, [item])
     await db.delete(item)
     await recompute_plan_counts(db, plan)
     await audit_event(
@@ -1385,18 +1391,9 @@ async def remove_test_plan_item(
     await record_plan_version(db, plan, current_user, plan_history_vocab.ITEMS_REMOVED)
 
 
-async def record_test_plan_execution(
-    db: AsyncSession,
-    plan_id: uuid.UUID,
-    item_id: uuid.UUID,
-    execution_status: str,
-    execution_notes: Optional[str],
-    actual_duration_minutes: Optional[int],
-    current_user: User,
-) -> TestPlanItem:
-    plan = await get_plan_or_404(db, plan_id, for_update=True)
-    item = await get_plan_item_or_404(db, plan_id, item_id)
-    old_values = {
+def execution_values(item: TestPlanItem) -> dict:
+    """The result a plan item shows, as its audit rows keep it."""
+    return {
         "execution_status": item.execution_status,
         "execution_notes": item.execution_notes,
         "actual_duration_minutes": item.actual_duration_minutes,
@@ -1407,6 +1404,25 @@ async def record_test_plan_execution(
             item.executed_at.isoformat() if item.executed_at is not None else None
         ),
     }
+
+
+async def record_test_plan_execution(
+    db: AsyncSession,
+    plan_id: uuid.UUID,
+    item_id: uuid.UUID,
+    execution_status: str,
+    execution_notes: Optional[str],
+    actual_duration_minutes: Optional[int],
+    current_user: User,
+) -> TestPlanItem:
+    """Record a result on a plan item, and in the plan's current run (TM-5 X2)."""
+    from app.services import test_plan_run_service as runs  # noqa: PLC0415  (it imports this module)
+
+    plan = await get_plan_or_404(db, plan_id, for_update=True)
+    item = await get_plan_item_or_404(db, plan_id, item_id)
+    # Before the item changes: the results from before runs are read from it. 409 when the run is closed.
+    run, runs_on = await runs.run_for_a_plan_result(db, plan, current_user)
+    old_values = execution_values(item)
     executed_at = datetime.now(timezone.utc)
     item.execution_status = execution_status
     item.executed_by_id = current_user.id
@@ -1433,7 +1449,7 @@ async def record_test_plan_execution(
             else None
         )
     await recompute_plan_counts(db, plan)
-    await audit_event(
+    audit_id = await audit_event(
         db,
         "test_plan_item",
         item.id,
@@ -1449,4 +1465,5 @@ async def record_test_plan_execution(
             "executed_at": executed_at.isoformat(),
         },
     )
+    await runs.add_plan_result(db, plan, run, item, current_user, audit_id=audit_id, enabled=runs_on)
     return item

@@ -16,8 +16,10 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/admin/maintenance/ai-cache` | Read Ai Cache Stats | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-placeholder-test-cases` | Trigger Placeholder Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-test-plan-baselines` | Trigger Test Plan Baseline Backfill | [Admin Maintenance](api/admin-maintenance.md) |
+| POST | `/api/v1/admin/maintenance/backfill-test-plan-runs` | Trigger Test Plan Run Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-test-strategy-baselines` | Trigger Test Strategy Baseline Backfill | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/backfill-unassigned-failures` | Trigger Unassigned Failures Backfill | [Admin Maintenance](api/admin-maintenance.md) |
+| GET | `/api/v1/admin/maintenance/data-backfills` | List Data Backfills | [Admin Maintenance](api/admin-maintenance.md) |
 | GET | `/api/v1/admin/maintenance/dlq` | Read Dead Letters | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/drain-active-live-sessions` | Trigger Drain Active Sessions | [Admin Maintenance](api/admin-maintenance.md) |
 | POST | `/api/v1/admin/maintenance/outbox/requeue` | Requeue Failed Outbox Operations | [Admin Maintenance](api/admin-maintenance.md) |
@@ -744,6 +746,15 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/cases/{case_id}/timeline` | Get Test Case Timeline | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/transition` | Transition Test Case | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/health` | Get Library Health | [Test Management](api/test-management.md) |
+| DELETE | `/api/v1/test-management/plan-runs/{plan_run_id}` | Delete Test Plan Run | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}` | Get Test Plan Run | [Test Management](api/test-management.md) |
+| PATCH | `/api/v1/test-management/plan-runs/{plan_run_id}` | Update Test Plan Run | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/add-new-cases` | Add New Cases To Test Plan Run | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/close` | Close Test Plan Run | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/items` | List Test Plan Run Items | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}` | Get Test Plan Run Item | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/items/{run_item_id}/results` | Record Test Plan Run Result | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plan-runs/{plan_run_id}/reopen` | Reopen Test Plan Run | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/plans` | List Plans | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans` | Create Plan | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/ai-create` | Ai Create Plan | [Test Management](api/test-management.md) |
@@ -763,6 +774,8 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | DELETE | `/api/v1/test-management/plans/{plan_id}/items/{item_id}` | Remove Plan Item | [Test Management](api/test-management.md) |
 | PATCH | `/api/v1/test-management/plans/{plan_id}/items/{item_id}/execute` | Record Execution | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/plans/{plan_id}/restore` | Restore Plan | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/plans/{plan_id}/runs` | List Test Plan Runs | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/plans/{plan_id}/runs` | Start Test Plan Run | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/rag/status` | Rag Status | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/strategies` | List Strategies | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/strategies/ai-generate` | Ai Generate Strategy | [Test Management](api/test-management.md) |
@@ -831,4 +844,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **822 HTTP operations**, **699 paths**, **95 domain pages**.
+Total: **835 HTTP operations**, **709 paths**, **95 domain pages**.

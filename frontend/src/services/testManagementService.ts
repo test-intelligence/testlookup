@@ -23,6 +23,12 @@ import type {
   TestBaselineItemState,
   TestBaselinePreview,
   TestBaselineSource,
+  TestPlanRunDetail,
+  TestPlanRunFields,
+  TestPlanRunItem,
+  TestPlanRunItemDetail,
+  TestPlanRunList,
+  TestPlanRunResultInput,
   TestCaseComment,
   TestCaseVersionDiff,
   AllowedTestCaseTransition,
@@ -280,7 +286,7 @@ export const testManagementService = {
   // "passed/failed/blocked" click. backend/tests/regression/
   // test_plan_item_execute_verb.py pins the server half of the contract.
   executeItem: (planId: string, itemId: string, data: { execution_status: string; execution_notes?: string; actual_duration_minutes?: number }): Promise<TestPlanItem> =>
-    patchData(`/api/v1/test-management/plans/${planId}/items/${itemId}/execute`, data),
+    patchData(`/api/v1/test-management/plans/${planId}/items/${itemId}/execute`, data, { suppressToast: true }),
 
   aiCreatePlan: (data: { project_id: string; plan_name?: string; constraints?: string }): Promise<TestPlan> =>
     postData('/api/v1/test-management/plans/ai-create', data),
@@ -457,6 +463,47 @@ export const testManagementService = {
 
   exportBaselineUrl: (id: string, format: DataExportFormat): string =>
     `/api/v1/test-management/baselines/${id}/export?format=${format}`,
+
+  // Test plan runs (TM-5). As with baselines, a refusal is shown where it happened, in the server's sentence: no toast.
+  listPlanRuns: (planId: string, params?: { page?: number; size?: number }): Promise<TestPlanRunList> =>
+    getData(`/api/v1/test-management/plans/${planId}/runs`, { params, suppressToast: true }),
+
+  /** Every test case of the plan, each at its pinned version. The plan then shows this run. */
+  startPlanRun: (planId: string, data: TestPlanRunFields): Promise<TestPlanRunDetail> =>
+    postData(`/api/v1/test-management/plans/${planId}/runs`, data, { suppressToast: true }),
+
+  getPlanRun: (runId: string): Promise<TestPlanRunDetail> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}`, { suppressToast: true }),
+
+  updatePlanRun: (runId: string, data: TestPlanRunFields): Promise<TestPlanRunDetail> =>
+    patchData(`/api/v1/test-management/plan-runs/${runId}`, data, { suppressToast: true }),
+
+  /** Only a run nothing was recorded in. */
+  deletePlanRun: (runId: string): Promise<void> =>
+    deleteData(`/api/v1/test-management/plan-runs/${runId}`, { suppressToast: true }),
+
+  closePlanRun: (runId: string): Promise<TestPlanRunDetail> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/close`, {}, { suppressToast: true }),
+
+  /** The reason is kept in the audit trail. */
+  reopenPlanRun: (runId: string, reason: string): Promise<TestPlanRunDetail> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/reopen`, { reason }, { suppressToast: true }),
+
+  /** The test cases the plan gained since the run was started. */
+  addNewCasesToPlanRun: (runId: string): Promise<{ added: number }> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/add-new-cases`, {}, { suppressToast: true }),
+
+  listPlanRunItems: (
+    runId: string, params?: { page?: number; size?: number; status?: string; search?: string },
+  ): Promise<PaginatedResponse<TestPlanRunItem>> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/items`, { params, suppressToast: true }),
+
+  getPlanRunItem: (runId: string, itemId: string): Promise<TestPlanRunItemDetail> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/items/${itemId}`, { suppressToast: true }),
+
+  /** Appends a result; the earlier ones are kept. */
+  recordPlanRunResult: (runId: string, itemId: string, data: TestPlanRunResultInput): Promise<TestPlanRunItemDetail> =>
+    postData(`/api/v1/test-management/plan-runs/${runId}/items/${itemId}/results`, data, { suppressToast: true }),
 
   /** TM-3 V6: what changed in a case from one saved version to another. */
   getCaseVersionDiff: (caseId: string, from: number, to: number): Promise<TestCaseVersionDiff> =>

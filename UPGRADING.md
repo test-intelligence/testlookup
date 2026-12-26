@@ -145,6 +145,31 @@ Migration `0286` adds the tables `test_baselines` and `test_baseline_items` and 
 - **A test case from before version history gets its first version when a baseline first freezes it.** That version has the change type `baseline` and holds the case as it stands. It is written once per case, and the case itself does not change.
 - **Resetting a project deletes its baselines.** The full reset names `test_baselines` in its list. A project archive does not carry baselines: an imported project starts with none.
 
+### Test plan runs are off until you turn them on, and older results are kept
+
+Migration `0287` adds the tables `test_plan_runs`, `test_plan_run_items`, `test_plan_run_results`, `test_plan_run_step_results` and `data_backfills`, and the feature flag `test_plan_runs`. It changes no existing table and rewrites no row. Its downgrade drops the five tables, and with them every run, every step result and every result but the newest of each plan item; plans, their items and the newest results stay.
+
+- **The flag is off on an upgraded install.** Turn it on in **Settings › Feature flags**, for every project or for chosen ones. A new install has it on. While it is off, an open plan does not offer **Runs** and the run routes answer `404`; a plan looks and works as before.
+- **Results go to both places, with the flag on or off.** A result recorded on a plan is written to the plan item, as before, and to the plan's newest run. A plan without a run gets one at its first result (`Run 1`). Turning the flag on or off later therefore loses nothing.
+- **A plan now shows its newest run.** Starting a run sets the plan's items back to "not run" and its counts to zero; the earlier run keeps its results. This happens only when somebody starts a run.
+- **A closed run refuses results.** With the flag on, `PATCH /api/v1/test-management/plans/{id}/items/{item}/execute` answers `409` when the plan's newest run is closed. A script that records results on a plan has to expect that, or somebody starts a new run first. With the flag off there is nobody to reopen a run, so the result reopens it and the audit trail says why.
+- **The plan's Results file has a row per result.** With the flag on and at least one run, `GET …/plans/{id}/export/xlsx` and `…/csv` write one row per result of every run, and one for each test case of a run that has no result. The columns keep their places; **Run**, **Run Number**, **Run State**, **Release**, **Build** and **Result Number** come after them. With the flag off the file is unchanged.
+- **Results recorded before the upgrade** stay on the plan item, where only the newest is visible, and in the audit trail, which has them all. They are brought into a run named `Imported results` the next time somebody records a result, starts a run or removes a test case from that plan. To bring them in for every plan now, an instance administrator can run the backfill. It is optional.
+
+```bash
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/backfill-test-plan-runs"
+```
+
+That is a dry run (the default): it answers how many plans have results to bring in (`plans_to_import`) and how many recorded results the audit trail holds for them (`audited_results`), and changes nothing. Add `?dry_run=false` to queue the task `app.worker.tasks.backfill_test_plan_runs` on the `default` queue. It imports one plan per transaction, goes on by itself until none is left, and can be stopped and run again: a result is imported once. It does not change a plan, its items or its counts. The counter is `testlookup_test_plan_run_results_imported_total`. A result the audit trail no longer holds is taken from the plan item, so for such a plan only the newest result of a test case is known; the report counts those (`latest_only`) and names the plans.
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "$TESTLOOKUP_URL/api/v1/admin/maintenance/data-backfills?name=test_plan_runs"
+```
+
+Every night at 04:40 UTC the task `app.worker.tasks.check_test_plan_run_parity` compares each plan with its newest run and stores the answer, which the same route shows with `?name=test_plan_run_parity`. `drift: 0` means that both agree. The counter `testlookup_test_plan_run_parity_checks_total` counts the checks by `status` (`clean`, `drift`, `failed`).
+
+**Workers and the API** can be upgraded in either order. **To go back,** turn the flag off: the plan keeps the results of its newest run. A project archive does not carry runs: it carries each plan item with its newest result, as before, and the copy's first run is made from them.
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

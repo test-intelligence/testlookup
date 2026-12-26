@@ -216,7 +216,9 @@ async def preview(db: AsyncSession, project_id: uuid.UUID, source: Source) -> di
     return {"count": len(cases), "by_status": by_status, "source_label": source.label()}
 
 
-async def _save_first_versions(db: AsyncSession, cases: list[Frozen]) -> list[Frozen]:
+async def save_first_versions(
+    db: AsyncSession, cases: list[Frozen], *, summary: str = vocab.FIRST_VERSION_SUMMARY,
+) -> list[Frozen]:
     """Save a version of each case that has none at its current number, so the frozen version can be read later.
 
     Only cases from before versions were saved need it. The rows are locked
@@ -249,7 +251,7 @@ async def _save_first_versions(db: AsyncSession, cases: list[Frozen]) -> list[Fr
                 test_case.version = version
                 stage_test_case_snapshot(
                     db, test_case, actor_id=None, change_type=vocab.FIRST_VERSION_TYPE,
-                    change_summary=vocab.FIRST_VERSION_SUMMARY,
+                    change_summary=summary,
                     requirement_links=await requirement_links_of(db, test_case.id),
                 )
             replaced[test_case.id] = Frozen(
@@ -265,7 +267,10 @@ async def _save_first_versions(db: AsyncSession, cases: list[Frozen]) -> list[Fr
 # ── writing ──────────────────────────────────────────────────────────────────
 
 
-async def _release(db: AsyncSession, project_id: uuid.UUID, release_id: Optional[uuid.UUID]) -> Optional[Release]:
+async def project_release(
+    db: AsyncSession, project_id: uuid.UUID, release_id: Optional[uuid.UUID],
+) -> Optional[Release]:
+    """The release of THIS project; 404 for another project's."""
     if release_id is None:
         return None
     release = (
@@ -317,10 +322,10 @@ async def create_baseline(
     supersedes_id: Optional[uuid.UUID] = None,
 ) -> TestBaseline:
     """Freeze what the source selects under ``name``; with ``supersedes_id`` it replaces that baseline."""
-    release = await _release(db, project_id, release_id)
+    release = await project_release(db, project_id, release_id)
     older = await _older(db, project_id, supersedes_id)
     await _refuse_a_taken_name(db, project_id, name)
-    cases = await _save_first_versions(db, await frozen_cases(db, project_id, source))
+    cases = await save_first_versions(db, await frozen_cases(db, project_id, source))
     baseline = TestBaseline(
         id=uuid.uuid4(),
         project_id=project_id,

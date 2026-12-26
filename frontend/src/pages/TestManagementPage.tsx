@@ -47,7 +47,7 @@ import { appMutate } from '@/utils/swrCacheMutate'
 import { lazyWithRetry } from '@/utils/lazyWithRetry'
 import { errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
 import {
-  useTestCases, useTestPlans, useAuditLog,
+  usePlanRuns, useTestCases, useTestPlans, useAuditLog,
   useTestCaseHistory, useTestCaseReviews, useTestCaseComments,
   usePlanItems, useUsers } from '@/hooks/useTestManagement'
 import { useSuites } from '@/hooks/useSuites'
@@ -92,6 +92,7 @@ import {
   PLAN_RESULTS_LABEL,
   PLAN_RESULTS_MENU_LABEL,
   PLAN_RESULTS_NOTE,
+  PLAN_RUN_RESULTS_NOTE,
   planResultsExportOptions,
 } from '@/pages/test-management/dataExportModel'
 import { PlanItemPinCell, PlanItemVersionCell, PlanItemVersionSteps } from '@/pages/test-management/PlanItemVersion'
@@ -141,7 +142,10 @@ import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
 
 // TM-3 V3: read only when the section is opened.
+import PlanCurrentRun, { planTakesResults } from '@/pages/test-management/PlanCurrentRun'
 const BaselinesTab = lazyWithRetry(() => import('@/pages/test-management/BaselinesTab'))
+const PlanRunsPanel = lazyWithRetry(() => import('@/pages/test-management/PlanRunsPanel'))
+const RunPage = lazyWithRetry(() => import('@/pages/test-management/RunPage'))
 
 // ─── Constants / helpers ─────────────────────────────────────────────────────
 //
@@ -2440,10 +2444,15 @@ interface PlanItemsViewProps {
   projectId?: string | null
   /** D-57: linking a suite and recording an execution are TESTER on the API. */
   canWrite?: boolean
+  /** TM-5: given while test plan runs are on: the results shown here are those of the plan's newest run. */
+  runs?: { onOpen: (runId: string) => void; onRuns: () => void }
 }
 
-function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }: PlanItemsViewProps) {
+function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false, runs }: PlanItemsViewProps) {
   const { data: items, error, isLoading, mutate } = usePlanItems(planId)
+  const planRuns = usePlanRuns(runs ? planId : null, 1, 1)
+  // A closed run takes no more results: the buttons go, and the line above the list says what to do.
+  const canRecord = canWrite && (!runs || planTakesResults(planRuns.data))
   const [executing, setExecuting] = useState<string | null>(null)
   const [showLinkSuite, setShowLinkSuite] = useState(false)
   // W28 TCM-05 / TM-3 V4: one item's steps open at a time, in a row under it: the version its result ran
@@ -2478,9 +2487,12 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
       await testManagementService.executeItem(planId, itemId, { execution_status: execStatus })
       mutate()
       onMutate()
+      if (runs) void planRuns.mutate()
       toast.success('Execution recorded')
-    } catch {
-      toast.error('Failed to record execution')
+    } catch (err) {
+      // TM-5: the plan's run can have been closed since the list was read; the server says so.
+      if (runs) void planRuns.mutate()
+      toast.error(errorSentence(err, 'Failed to record execution'))
     } finally {
       setExecuting(null)
     }
@@ -2503,10 +2515,13 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
 
   return (
     <div className="space-y-3">
-      {canWrite && (
+      {(canWrite || (runs && planRuns.data)) && (
         <div className="flex items-center justify-end gap-2">
+          {runs && planRuns.data && (
+            <PlanCurrentRun runs={planRuns.data} canWrite={canWrite} onOpen={runs.onOpen} onRuns={runs.onRuns} />
+          )}
           {/* TM-3 V4: the pinned items whose case has moved on, in one request (one plan version). */}
-          {behind.length > 1 && (
+          {canWrite && behind.length > 1 && (
             <button
               onClick={() => setConfirmUpdateAll(true)}
               disabled={pinning !== null}
@@ -2516,12 +2531,14 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
               Update all to latest ({behind.length})
             </button>
           )}
-          <button
-            onClick={() => setShowLinkSuite(true)}
-            className="btn-secondary flex items-center gap-1.5 text-xs"
-          >
-            <Layers className="h-3.5 w-3.5" /> Link Suite
-          </button>
+          {canWrite && (
+            <button
+              onClick={() => setShowLinkSuite(true)}
+              className="btn-secondary flex items-center gap-1.5 text-xs"
+            >
+              <Layers className="h-3.5 w-3.5" /> Link Suite
+            </button>
+          )}
         </div>
       )}
       {canWrite && confirmUpdateAll && (
@@ -2592,7 +2609,7 @@ function PlanItemsView({ planId, onMutate, projectId = null, canWrite = false }:
               </td>
               <td className="td text-right">
                 <div className="flex items-center justify-end gap-1">
-                  {canWrite && ['passed','failed','blocked'].map(s => (
+                  {canRecord && ['passed','failed','blocked'].map(s => (
                     <button
                       key={s}
                       disabled={executing === item.id}
@@ -2778,12 +2795,18 @@ const AI_PLAN_FAILED = 'The plan could not be built. Try again later.'
 /** TM-3 V1: a plan edit made on an older version of the plan (the API's 409). */
 const PLAN_CHANGED_ELSEWHERE = 'This plan changed since the list was read. The list has been refreshed: try again.'
 
+const PLAN_VIEWS = [['items', 'Test cases'], ['history', 'History']] as const
+const PLAN_VIEWS_WITH_RUNS = [['items', 'Test cases'], ['runs', 'Runs'], ['history', 'History']] as const
+
 function TestPlansTab({ projectId }: TestPlansTabProps) {
   const [page, setPage] = useProjectPage(projectId)
   const [showCreate, setShowCreate] = useState(false)
   const [expandedPlan, setExpandedPlan] = useState<string | null>(null)
-  // TM-3 V1: what the open plan shows under its buttons: its test cases, or its history.
-  const [planView, setPlanView] = useState<'history' | 'items'>('items')
+  // TM-3 V1 / TM-5: what the open plan shows under its buttons: its test cases, its runs, or its history.
+  const [planView, setPlanView] = useState<'history' | 'items' | 'runs'>('items')
+  // TM-5: a run opens in place of the plans (`?planRun=<id>`); the list keeps its page and its open plan.
+  const runsOn = useFeatureEnabled('test_plan_runs')
+  const openRun = useDetailParam('planRun')
   const [aiLoading, setAiLoading] = useState(false)
   const [downloadingPlan, setDownloadingPlan] = useState<{ id: string; format: 'word' | 'pdf' } | null>(null)
 
@@ -2867,6 +2890,17 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
         <div className="h-full bg-[var(--status-broken)]" style={{ width: `${blockedPct}%` }} title={`Blocked: ${plan.blocked_cases}`} />
         <div className="h-full bg-[var(--color-bg-card)]" style={{ width: `${notRunPct}%` }} title="Not run" />
       </div>
+    )
+  }
+
+  if (openRun.id) {
+    return (
+      <Suspense fallback={<div className="flex justify-center py-12"><LoadingSpinner /></div>}>
+        <RunPage
+          key={openRun.id} runId={openRun.id}
+          onBack={(planId) => { if (planId) { setExpandedPlan(planId); setPlanView('runs') } openRun.close() }}
+        />
+      </Suspense>
     )
   }
 
@@ -3027,13 +3061,13 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         label={PLAN_RESULTS_LABEL}
                         menuLabel={PLAN_RESULTS_MENU_LABEL}
                         options={planResultsExportOptions(plan.id)}
-                        note={PLAN_RESULTS_NOTE}
+                        note={runsOn ? PLAN_RUN_RESULTS_NOTE : PLAN_RESULTS_NOTE}
                         failedText={PLAN_RESULTS_FAILED}
                         disabled={downloadingPlan !== null}
                       />
                     </div>
                     <div className="flex gap-1 border-b border-[var(--color-border)]" data-plan-views="">
-                      {([['items', 'Test cases'], ['history', 'History']] as const).map(([view, label]) => (
+                      {(runsOn ? PLAN_VIEWS_WITH_RUNS : PLAN_VIEWS).map(([view, label]) => (
                         <button
                           key={view}
                           type="button"
@@ -3054,10 +3088,17 @@ function TestPlansTab({ projectId }: TestPlansTabProps) {
                         </button>
                       ))}
                     </div>
-                    {planView === 'items' ? (
-                      <PlanItemsView planId={plan.id} onMutate={mutate} projectId={projectId} canWrite={canWritePlans} />
+                    {planView === 'history' ? (
+                      <PlanHistoryPanel plan={plan} canRestore={canWritePlans} runsOn={runsOn} onChanged={() => { void mutate() }} />
+                    ) : planView === 'runs' && runsOn ? (
+                      <Suspense fallback={<div className="flex justify-center py-8"><LoadingSpinner size="sm" /></div>}>
+                        <PlanRunsPanel plan={plan} onOpen={openRun.open} />
+                      </Suspense>
                     ) : (
-                      <PlanHistoryPanel plan={plan} canRestore={canWritePlans} onChanged={() => { void mutate() }} />
+                      <PlanItemsView
+                        planId={plan.id} onMutate={mutate} projectId={projectId} canWrite={canWritePlans}
+                        runs={runsOn ? { onOpen: openRun.open, onRuns: () => setPlanView('runs') } : undefined}
+                      />
                     )}
                   </div>
                 )}
@@ -4013,7 +4054,7 @@ const BASELINES_HIDDEN: readonly TmTab[] = ['baselines']
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function TestManagementPage() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [tabParam, setTab] = useTabParam<TmTab>(TM_TAB_IDS, 'cases')
   // A link from before P4 (`?tab=Test+Suites&suite=<name>`, `?tab=reviews`)
   // opens the tab that has its content now; choosing a tab writes the new id.
@@ -4028,14 +4069,18 @@ export default function TestManagementPage() {
   // TM-3 V3: the More menu offers Baselines only while the project has them on.
   const baselines = useFeatureEnabled('test_baselines')
   const followInPage = useAiTasks(projectId)
-  // With another tab open, the case that the URL still names leaves with its project as well.
-  const closeCaseParam = useDetailParam('case', { history: 'replace', accept: isDetailToken }).close
-  // A baseline belongs to its project too, and its section has no other place to notice.
-  const closeBaselineParam = useDetailParam('baseline', { history: 'replace' }).close
+  // A case, a baseline or a test plan run that the URL still names leaves with its project. In ONE write: a second one
+  // in the same tick would start from the address before the first. On the Cases tab an open case closes itself.
+  const routeState: unknown = useLocation().state
   useProjectSwitch(useCallback(() => {
-    if (activeTab !== 'cases') closeCaseParam()
-    closeBaselineParam()
-  }, [activeTab, closeBaselineParam, closeCaseParam]))
+    const named = ['case', 'baseline', 'planRun'].filter((key) => searchParams.has(key))
+    if (named.length === 0 || (activeTab === 'cases' && named.includes('case'))) return
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      named.forEach((key) => next.delete(key))
+      return next
+    }, { replace: true, state: routeState })
+  }, [activeTab, routeState, searchParams, setSearchParams]))
 
   if (!project && !isAllProjects) {
     return (

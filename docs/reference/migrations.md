@@ -294,3 +294,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0284_test_plan_history.py](../../backend/migrations/versions/0284_test_plan_history.py) | `'0284'` | `'0283'` | Test plan history and version pinning. |
 | [backend/migrations/versions/0285_strategy_history_case_links_labels.py](../../backend/migrations/versions/0285_strategy_history_case_links_labels.py) | `'0285'` | `'0284'` | Test strategy history, and requirement links and labels on case versions. |
 | [backend/migrations/versions/0286_test_baselines.py](../../backend/migrations/versions/0286_test_baselines.py) | `'0286'` | `'0285'` | Test baselines: a named, frozen set of case versions, and its flag. |
+| [backend/migrations/versions/0287_test_plan_runs.py](../../backend/migrations/versions/0287_test_plan_runs.py) | `'0287'` | `'0286'` | Test plan runs: a plan can be run many times and every result is kept, and their flag. |

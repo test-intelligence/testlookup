@@ -3942,6 +3942,180 @@ class TestBaselineItem(Base):
     suite_name: Mapped[Optional[str]] = mapped_column(String(500))
 
 
+class TestPlanRun(Base):
+    """One run of a test plan: the plan's cases, each at one version, and what came of them (TM-5 X1, 0287).
+
+    The run with the highest ``number`` is the plan's current one:
+    ``test_plan_items`` and the plan's counters show its results
+    (``test_plan_run_service.mirror_plan``). A closed run takes no results.
+    """
+    __tablename__ = "test_plan_runs"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "number", name="uq_test_plan_runs_plan_number"),
+        Index("ix_test_plan_runs_project_created", "project_id", "created_at"),
+        CheckConstraint("state IN ('open', 'closed')", name="ck_test_plan_runs_state"),
+        CheckConstraint("source IN ('person', 'result', 'import')", name="ck_test_plan_runs_source"),
+        CheckConstraint("(state = 'closed') = (closed_at IS NOT NULL)", name="ck_test_plan_runs_closed_at"),
+        CheckConstraint("number >= 1", name="ck_test_plan_runs_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plans.id", ondelete="CASCADE"), nullable=False
+    )
+    #: 1, 2, 3 … within the plan
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: test_plan_run_vocab.STATES (open | closed)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="open", server_default=text("'open'"))
+    #: test_plan_run_vocab.RUN_SOURCES (person | result | import)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: the plan's version when the run was started
+    plan_version: Mapped[Optional[int]] = mapped_column(Integer)
+    # The release it is for. The name stays when the release is deleted.
+    release_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("releases.id", ondelete="SET NULL"), nullable=True
+    )
+    release_name: Mapped[Optional[str]] = mapped_column(String(255))
+    build: Mapped[Optional[str]] = mapped_column(String(200))
+
+    created_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closed_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
+class TestPlanRunItem(Base):
+    """One case in a run, at the version the run was started with (TM-5 X1, migration 0287).
+
+    ``test_case_id`` has no foreign key on purpose: a finished run does not
+    lose a member when a case row goes. ``status``, ``executed_by_id`` and
+    ``executed_at`` are those of the newest of its ``result_count`` results.
+    """
+    __tablename__ = "test_plan_run_items"
+    __table_args__ = (
+        UniqueConstraint("run_id", "test_case_id", name="uq_test_plan_run_items_run_case"),
+        Index("ix_test_plan_run_items_plan_item", "plan_item_id"),
+        Index("ix_test_plan_run_items_case", "test_case_id"),
+        CheckConstraint("case_version >= 1", name="ck_test_plan_run_items_version"),
+        CheckConstraint(
+            "status IN ('not_run', 'passed', 'failed', 'blocked', 'skipped')", name="ck_test_plan_run_items_status"
+        ),
+        CheckConstraint("(status = 'not_run') = (result_count = 0)", name="ck_test_plan_run_items_results"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plan_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    #: NULL: the case was taken out of the plan since
+    plan_item_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plan_items.id", ondelete="SET NULL"), nullable=True
+    )
+    test_case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    case_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    case_title: Mapped[str] = mapped_column(String(500), nullable=False)
+    suite_name: Mapped[Optional[str]] = mapped_column(String(500))
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
+    #: test_plan_run_vocab.ITEM_STATUSES
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="not_run", server_default=text("'not_run'")
+    )
+    executed_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    executed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    result_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
+
+class TestPlanRunResult(Base):
+    """One recorded result of a run item (TM-5 X2, migration 0287). Appended, never updated.
+
+    ``number`` counts per item, so the unique constraint refuses two results
+    that were both written as "the next one".
+    """
+    __tablename__ = "test_plan_run_results"
+    __table_args__ = (
+        UniqueConstraint("run_item_id", "number", name="uq_test_plan_run_results_item_number"),
+        UniqueConstraint("audit_log_id", name="uq_test_plan_run_results_audit_log"),
+        CheckConstraint(
+            "status IN ('passed', 'failed', 'blocked', 'skipped')", name="ck_test_plan_run_results_status"
+        ),
+        CheckConstraint("source IN ('person', 'import')", name="ck_test_plan_run_results_source"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_item_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plan_run_items.id", ondelete="CASCADE"), nullable=False
+    )
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: test_plan_run_vocab.RESULT_STATUSES
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    duration_minutes: Mapped[Optional[int]] = mapped_column(Integer)
+    #: the version it ran against; NULL: an imported result that did not record one
+    case_version: Mapped[Optional[int]] = mapped_column(Integer)
+    recorded_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: test_plan_run_vocab.RESULT_SOURCES (person | import)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: the audit row written with it; no foreign key, the audit trail is purged on its own clock
+    audit_log_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class TestPlanRunStepResult(Base):
+    """The outcome of one step of a result (TM-5 X3, migration 0287)."""
+    __tablename__ = "test_plan_run_step_results"
+    __table_args__ = (
+        UniqueConstraint("result_id", "step_number", name="uq_test_plan_run_step_results_step"),
+        CheckConstraint("step_number >= 1", name="ck_test_plan_run_step_results_number"),
+        CheckConstraint(
+            "status IN ('passed', 'failed', 'blocked', 'skipped')", name="ck_test_plan_run_step_results_status"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    result_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_plan_run_results.id", ondelete="CASCADE"), nullable=False
+    )
+    step_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+
+
+class DataBackfill(Base):
+    """One run of a data backfill or a parity check: how far it got and what it found (TM-9 M2, 0287).
+
+    A backfill that was stopped is still ``running``; the next one goes on
+    after ``cursor`` (``services/data_backfill_service``).
+    """
+    __tablename__ = "data_backfills"
+    __table_args__ = (
+        Index("ix_data_backfills_name_started", "name", "started_at"),
+        CheckConstraint("state IN ('running', 'finished', 'failed')", name="ck_data_backfills_state"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    cursor: Mapped[Optional[str]] = mapped_column(String(64))
+    report: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    error: Mapped[Optional[str]] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+
 # ── Knowledge Source Registry (RAG-1) ─────────────────────────────────────────
 
 

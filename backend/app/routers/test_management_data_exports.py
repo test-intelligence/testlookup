@@ -138,7 +138,14 @@ async def export_test_case_history(
 
 async def _plan_results(db: AsyncSession, plan: TestPlan, user: User, fmt: str) -> Response:
     _excel_ready(fmt)
-    table = await data_export.plan_results_table(db, plan)
+    from app.services import test_plan_run_service as runs  # noqa: PLC0415
+    from app.services.test_plan_run_store import latest_run  # noqa: PLC0415
+
+    # TM-5: with test plan runs on, every result of every run. A plan without a run yet has only its items' results.
+    if await runs.runs_enabled(db, project_id=plan.project_id, user=user) and await latest_run(db, plan.id):
+        table = await data_export.plan_run_results_table(db, plan)
+    else:
+        table = await data_export.plan_results_table(db, plan)
     return await _send(db, table, fmt, action=download_audit.PLAN_RESULTS_DOWNLOADED,
                        project_id=plan.project_id, actor=user, subject=f"plan:{plan.id}")
 
