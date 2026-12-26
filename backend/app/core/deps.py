@@ -2133,12 +2133,21 @@ async def resolve_authorized_test_case(
     )
 
 
+def _is_uuid(raw: str) -> bool:
+    try:
+        uuid.UUID(raw)
+    except ValueError:
+        return False
+    return True
+
+
 def _make_project_scoped_guard(
     model_getter: Callable,
     id_param: str,
     guard_name: str,
     not_found_detail: str,
     deny_detail: str,
+    malformed_id_is_unknown: bool = False,
 ):
     """Factory for "load a project-scoped resource and check membership" guards.
 
@@ -2155,6 +2164,12 @@ def _make_project_scoped_guard(
     so we can lazy-import the model inside and avoid circular imports at
     module load time.
 
+    ``malformed_id_is_unknown`` answers an id that is not a UUID with the
+    ``not_found_detail`` 404 instead of a 400, and does so BEFORE the
+    administrator's early return. Set it where the handlers take the id as a
+    string: an administrator's read is not looked up here, so the handler
+    would be the first to parse the id, and would fail with a 500.
+
     We override ``_check.__qualname__`` with the caller's ``guard_name`` so
     the architectural ratchet (which identifies guards by qualname substring
     match) can tell the three wrappers apart.
@@ -2167,12 +2182,15 @@ def _make_project_scoped_guard(
         current_user: User = Depends(get_current_active_user),
     ) -> User:
         _refuse_scoped_key_write(request, current_user)
+        raw = request.path_params.get(id_param)
+        if malformed_id_is_unknown and raw and not _is_uuid(raw):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=not_found_detail)
+
         bound_project_id = _api_key_bound_project(current_user)
         administrator = bound_project_id is None and _normalize_user_role(current_user.role) == UserRole.ADMIN
         if administrator and getattr(current_user, _REQUEST_WRITES_ATTR, False) is not True:
             return current_user
 
-        raw = request.path_params.get(id_param)
         if not raw:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -2224,6 +2242,7 @@ def require_release_access():
         guard_name="require_release_access",
         not_found_detail="Release not found",
         deny_detail="You do not have access to this release",
+        malformed_id_is_unknown=True,
     )
 
 
