@@ -336,3 +336,11 @@ async def test_reenable_cannot_resurrect_a_previously_claimed_delivery(live):
     async with w.sessions.begin() as db:
         assert await refresh._finish(db, claim, now, authoritative()) == "stale"
     assert not await rows(w, ChangeRequest)
+
+
+async def test_promoted_test_delivery_cannot_spawn_another_generation(live,monkeypatch):
+    change = authoritative().model_copy(update={"head_branch": "testlookup/pytest-" + "b" * 32})
+    reader(monkeypatch,AsyncMock(return_value=change))
+    assert (await send(live)).status_code == 202
+    assert (await refresh.sweep(live.sessions)).get("ignored")==1
+    assert not await snapshots(live)

@@ -479,6 +479,11 @@ async def fetch_default_branch(
         return None
 
 
+def draft_pr_payload(*, title: str, branch: str, base: str, body: str) -> dict[str, Any]:
+    """The Fixer and test delivery always open a draft into the verified target."""
+    return {"title": title[:250], "head": branch, "base": base, "body": body, "draft": True}
+
+
 async def open_draft_pr(
     *,
     api_base_url: str,
@@ -626,10 +631,7 @@ async def open_draft_pr(
             )
             pr = await client.post(
                 f"{repo_url}/pulls", headers=headers,
-                json={
-                    "title": title[:250], "head": branch, "base": default_branch,
-                    "body": body, "draft": True,
-                },
+                json=draft_pr_payload(title=title, branch=branch, base=default_branch, body=body),
             )
             if pr.status_code not in (200, 201):
                 # Parse GitHub's structured error message rather than storing

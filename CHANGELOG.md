@@ -15,6 +15,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 - Test Management now lists tracked pull requests under More. Project members can filter by PR or drafting status and open commit history and matching test runs.
 - Review proposed cases against cited changes, accept or reject them, and revisit accepted evidence after the original snapshot expires. GitHub and GitLab projects can opt into one updating review comment per project. Isolated deployments can report changes from CI.
 - On installations with a dedicated pytest worker, reviewers can request a test file for an accepted case, inspect its four check results, edit and recheck it, and accept it for run matching. Forks require a human project lead or administrator to start checks.
+- Download an accepted pytest file as a new-file patch. Project leads can authorize a separate delivery operator to open a GitHub draft PR for the reviewed commit. Existing branches are never updated.
 - Review repeated assertion failures against the cited intent and base commit. Confirm or dismiss a report, optionally create a defect, and see decision counts in project measures. Only confirmed counts appear in enabled review comments.
 
 - Under **Test Management → Cases → AI Generate**, testers can review extracted requirements, resolve questions and see which drafts link to each requirement. The one-step option remains available. Both paths save drafts with AI version history.

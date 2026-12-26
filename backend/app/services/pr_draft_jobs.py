@@ -23,7 +23,7 @@ from app.services import (
     pr_draft_queue as queue,
 )
 from app.services.case_generation import UNAVAILABLE, UNPRICED
-from app.services.change_source import ChangeUnavailable, FetchedChange
+from app.services.change_source import ChangeUnavailable, FetchedChange, delivery_branch
 from app.services.llm_cost_reservation import CostCapExceeded
 from app.services.llm_factory import PipelineBudgetExceeded
 from app.services.pr_draft_queue import Sessions, Work
@@ -64,6 +64,8 @@ async def _read(sessions: Sessions, work: Work) -> tuple[FetchedChange, int]:
             excluded_bots=work.bots,
         )
         fetched = await source.read(work.repository, work.number)
+    if work.provider == 'github' and delivery_branch(fetched.head_branch):
+        raise snapshots.StaleSnapshot
     info = fetched.change
     if (info.provider, info.repository, info.number) != (
         work.provider,

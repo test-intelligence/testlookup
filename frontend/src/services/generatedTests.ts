@@ -40,12 +40,22 @@ export type TestJob = {
   can_generate: boolean
 }
 
+export type DeliveryPreview = { message: string; digest: string | null; paths: string[]; approval_id: string | null }
 export const generatedTests = {
+  delivery: (file: GeneratedTest, digest?: string) => {
+    const url = `${path(file.case_id)}/${encodeURIComponent(file.id)}/delivery`
+    return digest
+      ? postData<DeliveryPreview>(url, { revision: file.revision, digest }, { suppressToast: true })
+      : getData<DeliveryPreview>(url, { params: { revision: file.revision }, suppressToast: true })
+  },
   job: (caseId: string) => getData<TestJob>(path(caseId) + '/job', { suppressToast: true }),
   start: (caseId: string, token: string, file?: GeneratedTest) =>
     postData<TestJob>(path(caseId) + '/job', file
       ? { action: 'recheck', token, file_id: file.id, revision: file.revision }
       : { action: 'generate', token }, { suppressToast: true }),
+  patch: (file: GeneratedTest) =>
+    getData<Blob>(`${path(file.case_id)}/${encodeURIComponent(file.id)}/patch`,
+      { params: { revision: file.revision }, responseType: 'blob', suppressToast: true }),
   forCase: (caseId: string) => getData<GeneratedTest[]>(path(caseId), { suppressToast: true }),
   review: (file: GeneratedTest, decision: TestReview) =>
     postData<GeneratedTest>(`${path(file.case_id)}/${encodeURIComponent(file.id)}/review`,

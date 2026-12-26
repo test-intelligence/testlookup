@@ -64,6 +64,25 @@ A failed initial proposal can receive one automatic correction. A correction mus
 
 Choose **Dismiss bug** or **Confirm bug** and confirm the decision. You can also create a medium-severity project defect when confirming. The defect includes the case identifier, commits and base result. It omits the test code and intent text. Only the confirmed count can appear in an enabled project comment. No comment is triggered by detection or dismissal. **Review measures** shows confirmed and dismissed reports for the selected period.
 
+### Deliver accepted pytest files
+
+**Download patch** retrieves the current accepted file. Review it before applying it to a checkout of the tested commit. Use `git apply --check <patch-file>` to check that the file can be added safely. The download remains available after snapshot expiry while the accepted file exists.
+
+For an open GitHub PR within the same repository, a project QA lead or administrator can choose **Review draft PR delivery**. Check the target commit and every file listed. **Authorize delivery** records consent for that exact set of accepted files for 15 minutes. Send the approval ID to the delivery operator. Prepare the complete set before authorizing. GitLab, forks, offline installs, unavailable snapshots, closed PRs and changes to the tested revision use the patch download instead.
+
+The delivery operator runs the following command from the backend directory in a dedicated process with the application database configuration and a separate repository-scoped token. The token needs read and write access to contents and pull requests, and access to the authenticated user endpoint. Supply it through standard input from the operator's secret store. Keep it out of command arguments, the web app, model configuration, shared workers and test containers. Review the destination repository's visibility and CI permissions before authorizing.
+
+```sh
+python -m app.worker.deliver_pytest \\
+  --project "$PROJECT_ID" --approval "$APPROVAL_ID" \\
+  --api-base https://api.github.com --repository "$OWNER_AND_REPO" \\
+  < "$DELIVERY_TOKEN_FILE"
+```
+
+The command checks that the original PR still points to the tested commit. It creates one new `testlookup/pytest-…` branch from that commit and opens a draft PR into the author's branch. It never updates an existing branch, merges, or marks a draft ready. If the same draft exists, the command returns its link. If additional files have been accepted, it adds a notice to that draft and leaves the files available as patches. TestLookup ignores its own delivery branches when discovering changes.
+
+A timeout can leave a branch or a draft on GitHub. Check the repository before retrying. A branch without a matching draft is left untouched. Download the patch if the command cannot verify the target or if the bundle exceeds 16 files or 512 KiB.
+
 ## Optional GitHub comment
 
 Configure `PUBLIC_BASE_URL` with the browser-facing TestLookup URL. Give the integration permission to write issue comments on pull requests and confirm the installation approved the permission. Enable **Update one PR comment for this project**. Each enabled project has a separate comment even on a shared repository. The comment includes counts, fixed status text and a project-specific link. Test run summaries have a separate comment. Readers still need access to the TestLookup project.

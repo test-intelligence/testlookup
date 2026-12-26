@@ -316,3 +316,101 @@ async def test_one_correction_then_recheck_before_review(proposal, monkeypatch, 
         assert rows[0]["checks"]["bug"]["base_result"] == "not_checked"
     else:
         assert not rows
+
+
+async def test_only_accepted_revision_downloads_even_after_expiry(proposal):
+    w = proposal
+    url = w.api + "/" + str(w.file_id) + "/patch"
+
+    async def patch(revision=3):
+        return await w.client.get(url, params={"revision": revision})
+
+    await check(w)
+    assert (await patch(2)).status_code == 404
+    assert (
+        await w.client.post(w.action, json={"action": "accept", "revision": 2})
+    ).status_code == 200
+    assert (await patch(2)).status_code == 404
+    async with w.sessions.begin() as db:
+        await db.execute(delete(ChangeSnapshot).filter_by(id=w.snapshot))
+    reply = await patch()
+    assert reply.status_code == 200, reply.text
+    assert reply.headers["cache-control"] == "no-store"
+    assert reply.headers["x-content-type-options"] == "nosniff"
+    assert reply.headers["content-disposition"].endswith(f'{w.file_id}.patch"')
+    assert "--- /dev/null" in reply.text and f"+++ b/{PATH}" in reply.text
+    assert (
+        await w.client.get(
+            url.replace(str(w.cid), str(w.second)), params={"revision": 3}
+        )
+    ).status_code == 404
+    w.actor = w.limited
+    assert (await patch()).status_code == 403
+    w.actor = w.lead
+    async with w.sessions.begin() as db:
+        await db.execute(
+            update(File).filter_by(id=w.file_id).values(content=SRC + "# changed")
+        )
+    assert (await patch()).status_code == 409
+
+
+async def test_delivery_authority_binds_material_and_expires(proposal, monkeypatch):
+    from app.core.config import settings
+    from app.services import pytest_delivery_approval as approval
+    from datetime import datetime, UTC, timedelta
+    from uuid import UUID
+
+    w = proposal
+    await check(w)
+    assert (
+        await w.client.post(w.action, json={"action": "accept", "revision": 2})
+    ).status_code == 200
+    route = w.api + "/" + str(w.file_id) + "/delivery"
+
+    async def preview():
+        response = await w.client.get(route, params={"revision": 3})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", True)
+    assert "Offline" in (await preview())["message"]
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", False)
+    assert "fork" in (await preview())["message"]
+    async with w.sessions.begin() as db:
+        await db.execute(
+            update(ChangeSnapshot).filter_by(id=w.snapshot).values(is_fork=False)
+        )
+    data = await preview()
+    assert data["paths"] == [PATH] and SRC not in str(data)
+    payload = {"digest": data["digest"], "revision": 3}
+    w.actor = w.limited
+    assert (await w.client.post(route, json=payload)).status_code == 403
+    w.actor = w.lead
+    assert (
+        await w.client.post(route, json=payload | {"digest": "b" * 64})
+    ).status_code == 409
+    response = await w.client.post(route, json=payload)
+    assert response.status_code == 200, response.text
+    identity = UUID(response.json()["approval_id"])
+    async with w.sessions.begin() as db:
+        bundle = await approval.approved(db, w.pid, identity)
+        assert bundle.files[0].content == SRC and bundle.head == w.args["head_sha"]
+        with pytest.raises(HTTPException):
+            await approval.approved(db, w.other, identity)
+
+    class Future(datetime):
+        @classmethod
+        def now(cls, tz=UTC):
+            return datetime.now(tz) + timedelta(minutes=16)
+
+    with monkeypatch.context() as ctx:
+        ctx.setattr(approval, "datetime", Future)
+        async with w.sessions.begin() as db:
+            with pytest.raises(HTTPException):
+                await approval.approved(db, w.pid, identity)
+    async with w.sessions.begin() as db:
+        await db.execute(
+            update(Case).filter_by(id=w.cid).values(version=Case.version + 1)
+        )
+        with pytest.raises(HTTPException):
+            await approval.approved(db, w.pid, identity)

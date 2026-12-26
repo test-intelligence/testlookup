@@ -350,6 +350,10 @@ class GitHubChangeSource:
                 download = _Download(client, _MAX_TRANSFER)
                 for _ in range(3):
                     before = await _details(download, url, repo, number, link)
+                    from app.services.change_source import delivery_branch
+
+                    if delivery_branch(before.head_branch):
+                        return FetchedChange(change=before.change, head_branch=before.head_branch)
                     if (
                         before.change.state != "open"
                         or (before.change.author_login or "").lower() in self.excluded_bots

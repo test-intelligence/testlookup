@@ -413,6 +413,7 @@ async def _accept(db: AsyncSession, case: Case, row: File, user: User) -> None:
             user,
             reviewed_fingerprint=row.test_fingerprint,
         )
+    row.case_version = case.version
     row.snapshot_id = None
     row.state = "accepted"
 

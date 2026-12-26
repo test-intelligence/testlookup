@@ -736,6 +736,9 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/test-management/cases/{case_id}/generated-tests` | Read Generated Tests | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/generated-tests/job` | Generated Test Job | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/generated-tests/job` | Request Generated Test Job | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/delivery` | Preview Pytest Delivery | [Test Management](api/test-management.md) |
+| POST | `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/delivery` | Authorize Pytest Delivery | [Test Management](api/test-management.md) |
+| GET | `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/patch` | Download Generated Test Patch | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/review` | Review Generated Test | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history` | Get Test Case History | [Test Management](api/test-management.md) |
 | GET | `/api/v1/test-management/cases/{case_id}/history/export` | Export Test Case History | [Test Management](api/test-management.md) |
@@ -840,4 +843,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **831 HTTP operations**, **708 paths**, **96 domain pages**.
+Total: **834 HTTP operations**, **710 paths**, **96 domain pages**.

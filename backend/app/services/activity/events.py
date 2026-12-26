@@ -493,6 +493,8 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # TM-3 V6: staged by services/test_case_version_service.py label_version (context: version, label).
     _spec("test_case.version_labelled", "test_management", "test_case",
           "Test case {entity_label}: v{version} labelled {label}"),
+    _spec("test_case.pytest_delivery_authorized", "test_management", "test_case",
+          "Authorized draft delivery of {count} test files for case {entity_label}"),
     _spec("test_case.generated_test_requested", "test_management", "test_case",
           "Requested pytest work for case {entity_label} ({action})"),
     _spec("test_case.generated_file_reviewed", "test_management", "test_case",

@@ -7524,6 +7524,32 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Approval
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1.0,
+      "title": "Revision",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "revision",
+    "digest"
+  ],
+  "title": "Approval",
+  "type": "object"
+}
+```
+
 ## AttributionPreviewResponse
 
 ```json
@@ -36773,6 +36799,54 @@ These are the full generated JSON Schema definitions, including required fields,
     "member_result_ids"
   ],
   "title": "PreScanGroup",
+  "type": "object"
+}
+```
+
+## Preview
+
+```json
+{
+  "properties": {
+    "approval_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Approval Id"
+    },
+    "digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Digest"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Paths",
+      "type": "array"
+    }
+  },
+  "required": [
+    "message"
+  ],
+  "title": "Preview",
   "type": "object"
 }
 ```

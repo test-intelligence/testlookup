@@ -13,7 +13,7 @@ from sqlalchemy.orm import aliased
 from app.models.postgres import ChangeDelivery
 from app.services import change_request_settings as drafts
 from app.services import change_snapshots, draft_hosts, github_change_source, gitlab_change_source
-from app.services.change_source import ChangeUnavailable, FetchedChange
+from app.services.change_source import ChangeUnavailable, FetchedChange, delivery_branch
 from app.services.retention_hold_service import project_not_held
 
 log = structlog.get_logger(__name__)
@@ -122,6 +122,9 @@ async def _finish(
     ):
         job.finished_at, job.reason = now, "Git host returned a different change."
         return "failed"
+    if info.provider == "github" and delivery_branch(result.head_branch):
+        job.finished_at, job.reason = now, "TestLookup test delivery"
+        return "ignored"
     try:
         snapshot = await change_snapshots.observe(db, claim.project_id, info)
     except change_snapshots.StaleSnapshot:

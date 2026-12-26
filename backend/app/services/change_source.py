@@ -137,6 +137,13 @@ class ChangedFile(BaseModel):
     content: str | None = Field(default=None, exclude=True, repr=False)
 
 
+DELIVERY_PREFIX = "testlookup/pytest-"
+
+
+def delivery_branch(branch: str) -> bool:
+    return bool(re.fullmatch(DELIVERY_PREFIX + r"[a-f0-9]{32}", branch))
+
+
 class FetchedChange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     change: Change

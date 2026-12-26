@@ -402,3 +402,12 @@ async def test_resolution_releases_database_before_token_exchange_and_read(route
     route(handle)
     reader = await github.for_project(sessions, uuid4(), REPO)
     assert (await reader.read(REPO, 7)).change.number == 7
+
+
+async def test_delivery_branch_never_downloads_code_even_if_promoted(route):
+    body = details()
+    branch = "testlookup/pytest-" + "a" * 32
+    body["head"]["ref"] = branch
+    calls = route(lambda _: httpx.Response(200, json=body))
+    result = await source().read(REPO,7)
+    assert result.head_branch == branch and not result.files and len(calls) == 1

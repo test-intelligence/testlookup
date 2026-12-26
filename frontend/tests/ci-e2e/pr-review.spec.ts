@@ -299,3 +299,42 @@ test('Review a saved PR possible bug against its intent and dismiss it without f
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })
+
+test('Review a saved PR delivery approval for the listed files only', async ({ page }) => {
+  const tc = REVIEW.cases[1]
+  const path = `/api/v1/test-management/cases/${tc.id}/generated-tests`
+  const file = {
+    id: 'one', case_id: tc.id, path: 'tests/test_shipping.py', content: 'def test_shipping():\n    assert fee(50) == 0',
+    language: 'python', framework: 'pytest', revision: 3, head_sha: REVIEW.head_sha, state: 'accepted', can_review: false,
+    checks: { discovery: 'passed', stability: 'passed', mutation: 'passed', added_value: 'passed',
+      caught: ['M1'], missed: [], additional: ['M1'] },
+  }
+  const writes: unknown[] = []
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({ ...REVIEW, cases: [tc] })],
+      [path, () => [file]],
+      [path + '/job', () => ({ state: 'disabled' })],
+      [path + '/one/delivery', () => ({
+        digest: 'approved-set', paths: [file.path, 'tests/test_cost.py'], message: 'Authorize the two test files?',
+      })],
+      [path + '/one/delivery', ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return { message: 'Send this approval ID to your delivery operator.', approval_id: 'approval-1' }
+      }, 'POST'],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('region', { name: 'Pull request review' }),
+  })
+  await page.getByRole('button', { name: 'Show generated tests' }).click()
+  const panel = page.getByRole('region', { name: 'Generated test files' })
+  await expect(panel.getByRole('button', { name: 'Download patch' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Review draft PR delivery' }).click()
+  await expect(panel.getByText('tests/test_cost.py')).toBeVisible()
+  expect(writes).toEqual([])
+  await panel.getByRole('button', { name: 'Authorize delivery' }).click()
+  await expect(panel.getByText('approval-1')).toBeVisible()
+  expect(writes).toEqual([{ revision: 3, digest: 'approved-set' }])
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})

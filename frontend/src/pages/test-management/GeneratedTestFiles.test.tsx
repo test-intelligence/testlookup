@@ -4,6 +4,7 @@ import GeneratedTestFiles from './GeneratedTestFiles'
 
 const http = vi.hoisted(() => ({ getData: vi.fn(), postData: vi.fn() }))
 vi.mock('@/services/http', () => http)
+vi.mock('@/hooks/usePermissions', () => ({ usePermissions: () => ({ isQaLead: true }) }))
 
 const file = {
   id: 'one', case_id: 'abc', path: 'tests/test_total.py', content: '# <img src=x>\nassert total() == 4',
@@ -120,4 +121,33 @@ it('requires human confirmation and offers defect creation separately from file 
   expect(screen.queryByText('Confirm bug')).toBeNull()
   expect(http.postData).toHaveBeenCalledExactlyOnceWith(path + '/one/review',
     { action: 'confirm_with_defect', revision: 2 }, expect.anything())
+})
+
+it('downloads only the accepted revision through the scoped endpoint', async () => {
+  const download = vi.spyOn(await import('@/utils/download'), 'downloadBlob').mockImplementation(() => {})
+  const patch = new Blob(['--- /dev/null\n+++ b/tests/test_total.py\n'])
+  await show({ ...file, state: 'accepted', can_review: false })
+  http.getData.mockResolvedValueOnce(patch)
+  click('Download patch')
+  await vi.waitFor(() => expect(download).toHaveBeenCalledWith(patch, 'testlookup-one.patch'))
+  expect(http.getData).toHaveBeenLastCalledWith(path + '/one/patch', expect.objectContaining({
+    params: { revision: 2 }, responseType: 'blob',
+  }))
+  download.mockRestore()
+})
+
+it('binds delivery authorization to the reviewed file list and never posts on cancel', async () => {
+  await show({ ...file, state: 'accepted', can_review: false })
+  http.getData.mockResolvedValue({ digest: 'reviewed', paths: ['tests/test_another.py'], message: 'Authorize these files?' })
+  click('Review draft PR delivery')
+  expect(await screen.findByText('tests/test_another.py')).toBeVisible()
+  click('Cancel')
+  expect(http.postData).not.toHaveBeenCalled()
+  click('Review draft PR delivery')
+  await screen.findByText('tests/test_another.py')
+  http.postData.mockResolvedValue({ message: 'Operator approval expires soon.', approval_id: 'delivery-123' })
+  click('Authorize delivery')
+  expect(await screen.findByText('delivery-123')).toBeVisible()
+  expect(http.postData).toHaveBeenCalledExactlyOnceWith(path + '/one/delivery',
+    { revision: 2, digest: 'reviewed' }, expect.anything())
 })

@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { usePermissions } from '@/hooks/usePermissions'
+import { downloadBlob } from '@/utils/download'
 import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
-import { generatedTests, type GeneratedTest, type TestJob, type TestReview } from '@/services/generatedTests'
+import { generatedTests, type GeneratedTest, type DeliveryPreview, type TestJob, type TestReview } from '@/services/generatedTests'
 
 const labels = {
   discovery: 'Build and discovery', stability: 'Repeatability', mutation: 'Fault detection', added_value: 'Added coverage',
@@ -19,6 +21,40 @@ const jobLabels: Record<TestJob['state'], string> = {
   expired: 'The last request expired. Check usage before starting again.', possible_bug: 'Review the repeated assertion failure below.',
 }
 
+function DraftDelivery({ file }: { file: GeneratedTest }) {
+  const { isQaLead } = usePermissions()
+  const [preview, setPreview] = useState<DeliveryPreview | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function review(digest?: string) {
+    setBusy(true)
+    setFailed(false)
+    try {
+      setPreview(await generatedTests.delivery(file, digest))
+    } catch {
+      setFailed(true)
+      setPreview(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!isQaLead) return null
+  return <div className="space-y-2">
+    {failed && <p role="alert">Delivery unavailable. Refresh to check permissions and the current commit, or download the patch.</p>}
+    {!preview ? <button type="button" className="btn-secondary" disabled={busy}
+      onClick={() => void review()}>Review draft PR delivery</button> : preview.digest ? <>
+      <ul className="break-all font-mono text-xs">{preview.paths.map(path => <li key={path}>{path}</li>)}</ul>
+      <p>Authorization expires in 15 minutes. An operator can publish these files to GitHub.
+        Existing branches remain unchanged. Additional files are delivered as patches.</p>
+      <InlineConfirm message={preview.message} confirmLabel="Authorize delivery" tone="danger" busy={busy}
+        onConfirm={() => void review(preview.digest ?? undefined)} onCancel={() => setPreview(null)} />
+    </> : <>
+      <p role="status">{preview.message}</p>
+      {preview.approval_id && <code className="break-all">{preview.approval_id}</code>}
+    </>}
+  </div>
+}
+
 function FileReview({ file, writable, replace, recheck }: {
   recheck?: () => void
   file: GeneratedTest; writable: boolean; replace: (next: GeneratedTest) => void
@@ -31,6 +67,18 @@ function FileReview({ file, writable, replace, recheck }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const ready = file.state === 'ready' && fields.every(field => file.checks[field] === 'passed')
+  async function download() {
+    setBusy(true)
+    setError('')
+    try {
+      const blob = await generatedTests.patch(file)
+      downloadBlob(blob, `testlookup-${file.id}.patch`)
+    } catch {
+      setError('Could not download this accepted revision. Refresh to check access and availability.')
+    } finally {
+      setBusy(false)
+    }
+  }
   async function submit(decision: TestReview) {
     setBusy(true)
     setError('')
@@ -73,6 +121,11 @@ function FileReview({ file, writable, replace, recheck }: {
     {([['Caught', file.checks.caught], ['Missed', file.checks.missed], ['Missed by existing tests', file.checks.additional]] as const)
       .map(([label, ids]) => ids.length > 0 && <p key={label} className="text-xs"><strong>{label}</strong> · {ids.join(', ')}</p>)}
     {error && <p role="alert">{error}</p>}
+    {writable && file.state === 'accepted' && <div className="space-y-2">
+      <p>Review the patch before applying it. Use this download for forks and for closed or changed branches.</p>
+      <button type="button" className="btn-secondary" disabled={busy} onClick={() => void download()}>Download patch</button>
+      <DraftDelivery file={file} />
+    </div>}
     {writable && file.can_review && report && !report.decision && file.intent && (decision
       ? <InlineConfirm message={decision === 'dismiss' ? 'Dismiss this report?' :
           createDefect ? 'Confirm this bug and create a project defect?' : 'Confirm this bug?'}
