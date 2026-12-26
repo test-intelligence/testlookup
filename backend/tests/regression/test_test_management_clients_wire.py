@@ -181,7 +181,8 @@ def test_cli_plans_send_only_what_the_plan_routes_read():
     assert _module_constant(CLI_PLANS, "PLANS") == PLANS
     assert _dict_keys(_function(CLI_PLANS, "_plans")) == {"project_id", "page", "size", "status"} <= _query_names(PLANS)
     for fmt in _module_constant(CLI_PLANS, "EXPORT_FORMATS"):
-        assert _query_names(f"{PLANS}/{{plan_id}}/export/{fmt}") == set()
+        # The command sends none: ``run_id`` (TM-5 X8) is optional, and without it the file is the plan's as before.
+        assert _query_names(f"{PLANS}/{{plan_id}}/export/{fmt}") == {"run_id"}
     assert _module_constant(CLI_PLANS, "MAX_SIZE") == 100      # the list route's ``size`` is 1-100
 
 

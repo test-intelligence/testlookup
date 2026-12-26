@@ -10,6 +10,7 @@ from sqlalchemy import select, text
 
 from app.models.postgres import (
     Defect,
+    FeatureFlag,
     ProjectActivityEvent,
     Release,
     ReleaseAttributionRule,
@@ -33,7 +34,7 @@ DAY = datetime(2026, 6, 1, tzinfo=timezone.utc)
 async def sessions(monkeypatch):
     accept_str_uuids(monkeypatch)
     async with database(Release, ReleasePhase, ReleaseTestRunLink, ReleaseGateDecision, ReleaseAttributionRule,
-                        RetentionHold, TestRun, TestCase, Defect) as maker:
+                        RetentionHold, TestRun, TestCase, Defect, FeatureFlag) as maker:
         yield maker
 
 

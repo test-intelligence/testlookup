@@ -103,12 +103,13 @@ async def test_an_instance_viewer_who_is_project_qa_lead_cannot_reassign() -> No
 async def test_removal_unassigns_open_failures_and_suite_ownership() -> None:
     project, user = uuid.uuid4(), uuid.uuid4()
     db = AsyncMock()
-    db.execute = AsyncMock(side_effect=[SimpleNamespace(rowcount=4), SimpleNamespace(rowcount=2)])
+    db.execute = AsyncMock(side_effect=[SimpleNamespace(rowcount=n) for n in (4, 2, 3)])
 
     counts = await assignment.release_work_of_removed_member(db, project, user)
 
-    assert counts == {"failures_unassigned": 4, "suites_unowned": 2}
-    failures, suites = (str(call.args[0]) for call in db.execute.await_args_list)
+    assert counts == {"failures_unassigned": 4, "suites_unowned": 2, "run_cases_unassigned": 3}
+    failures, suites, run_cases = (str(call.args[0]) for call in db.execute.await_args_list)
+    assert run_cases.startswith("UPDATE test_plan_run_items SET assigned_to_id=") and "test_plan_runs.project_id" in run_cases
     assert failures.startswith("UPDATE test_cases SET assigned_to_user_id=")
     assert "triage_status" in failures and "test_runs.project_id" in failures
     assert suites.startswith("UPDATE test_suite_owners SET owner_user_id=")

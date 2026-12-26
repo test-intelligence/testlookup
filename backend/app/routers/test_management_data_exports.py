@@ -17,10 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_active_user, require_role, resolve_project_scope
 from app.db.postgres import get_db
-from app.models.postgres import ManagedTestCase, TestBaseline, TestCaseVersion, TestPlan, User, UserRole
+from app.models.postgres import ManagedTestCase, TestBaseline, TestCaseVersion, TestPlan, TestPlanRun, User, UserRole
 from app.routers.test_management_shared import require_baseline_access, require_case_access, require_plan_access
 from app.services import download_audit
 from app.services import test_management_data_export as data_export
+from app.services import test_plan_run_vocab as run_vocab
 
 logger = structlog.get_logger(__name__)
 
@@ -136,11 +137,21 @@ async def export_test_case_history(
 # ── plan results (E3) ────────────────────────────────────────────────────────
 
 
-async def _plan_results(db: AsyncSession, plan: TestPlan, user: User, fmt: str) -> Response:
+async def _plan_results(
+    db: AsyncSession, plan: TestPlan, user: User, fmt: str, run_id: Optional[uuid.UUID] = None,
+) -> Response:
     _excel_ready(fmt)
     from app.services import test_plan_run_service as runs  # noqa: PLC0415
     from app.services.test_plan_run_store import latest_run  # noqa: PLC0415
 
+    if isinstance(run_id, uuid.UUID):       # one run of this plan (TM-5 X8)
+        await runs.require_runs(db, plan.project_id, user)
+        run = await db.get(TestPlanRun, run_id)
+        if run is None or run.plan_id != plan.id:
+            raise HTTPException(status_code=404, detail=run_vocab.NOT_FOUND)
+        table = await data_export.plan_run_results_table(db, plan, run_id=run.id)
+        return await _send(db, table, fmt, action=download_audit.PLAN_RESULTS_DOWNLOADED,
+                           project_id=plan.project_id, actor=user, subject=f"plan_run:{run.id}")
     # TM-5: with test plan runs on, every result of every run. A plan without a run yet has only its items' results.
     if await runs.runs_enabled(db, project_id=plan.project_id, user=user) and await latest_run(db, plan.id):
         table = await data_export.plan_run_results_table(db, plan)
@@ -153,24 +164,26 @@ async def _plan_results(db: AsyncSession, plan: TestPlan, user: User, fmt: str) 
 @router.get("/plans/{plan_id}/export/xlsx")
 async def export_test_plan_results_xlsx(
     plan_id: uuid.UUID,
+    run_id: Optional[uuid.UUID] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
     plan: TestPlan = Depends(require_plan_access),
 ):
     """A plan's results as a workbook: one row per item with the case, the version its result ran
-    against, the result, the tester, the date, the notes and the duration."""
-    return await _plan_results(db, plan, current_user, "xlsx")
+    against, the result, the tester, the date, the notes and the duration. With ``run_id``, one run's."""
+    return await _plan_results(db, plan, current_user, "xlsx", run_id)
 
 
 @router.get("/plans/{plan_id}/export/csv")
 async def export_test_plan_results_csv(
     plan_id: uuid.UUID,
+    run_id: Optional[uuid.UUID] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
     plan: TestPlan = Depends(require_plan_access),
 ):
     """A plan's results as CSV: the same rows and columns as ``/export/xlsx``."""
-    return await _plan_results(db, plan, current_user, "csv")
+    return await _plan_results(db, plan, current_user, "csv", run_id)
 
 
 # ── requirement links (E5) ───────────────────────────────────────────────────

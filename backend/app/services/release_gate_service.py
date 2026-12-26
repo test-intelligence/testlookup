@@ -40,6 +40,7 @@ from app.models.postgres import Release, TestRun
 from app.services import release_defect_service as defect_svc
 from app.services import release_gate_decision_service as decisions
 from app.services import release_gate_reasons
+from app.services import release_manual_run_service as manual_svc
 from app.services import release_rollup_service as rollup_svc
 from app.services.notification import gate_notifications
 
@@ -100,6 +101,13 @@ async def evaluate_release(
         verdict = _worse_of(verdict, defects["verdict"])
         blocking = list(blocking) + list(defects["reasons"])
 
+    # TM-5 X8: the release's test plan runs. They change nothing here unless
+    # the gate policy makes them block (``release_manual_run_service``).
+    manual = await manual_svc.manual_run_evidence(db, release_id, release.project_id) if release is not None else None
+    manual_verdict, manual_reasons = manual_svc.judge(manual)
+    verdict = _worse_of(verdict, manual_verdict)
+    blocking = list(blocking) + manual_reasons
+
     decision = None
     if record:
         # W09 NTF-01: the verdict recorded immediately before this one, read only
@@ -118,6 +126,9 @@ async def evaluate_release(
             attribution_mix=rollup.attribution_mix,
             ingestion_complete=not bool(rollup.incomplete_runs),
             incomplete_runs=rollup.incomplete_runs,
+            # Only where the policy changed what counts: every other verdict is decided without one.
+            policy_id=manual["policy_id"] if manual else None,
+            policy_snapshot={"manual_runs": {"blocking": True}} if manual and manual["blocking"] else None,
             baseline_release_id=baseline_id,
             blocking_reasons=blocking,
             created_by_id=created_by_id,
@@ -136,6 +147,8 @@ async def evaluate_release(
         # Attached whole, not reduced to its verdict: a reader deciding whether
         # to override needs to see WHICH defects, and how many were unrated.
         "defects": defects,
+        # The release's test plan runs and whether they counted; None with the feature off.
+        "manual_runs": manual,
         "decision_id": str(decision.id) if decision is not None else None,
         "recorded": record,
     }

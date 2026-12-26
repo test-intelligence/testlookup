@@ -488,6 +488,7 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # result, reason). "test_plan_run", not "test_run": a test run is an automated run. An audit row of a run
     # is not mirrored, so these are its feed rows.
     _spec("test_plan_run.created", "test_management", "test", "{entity_label} of plan {plan} started"),
+    _spec("test_plan_run.assigned", "test_management", "test", "{cases} of {entity_label} assigned to {assignee}"),
     _spec("test_plan_run.closed", "test_management", "test", "{entity_label} of plan {plan} was closed"),
     _spec("test_plan_run.reopened", "test_management", "test", "{entity_label} of plan {plan} was reopened: {reason}"),
     _spec("test_plan_run.result_recorded", "test_management", "test", "{entity_label}: {result} in {run} of plan {plan}"),

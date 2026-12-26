@@ -541,6 +541,8 @@ EXCLUDED: Mapping[str, str] = {
     "test_plan_run_items": "audit_or_activity",
     "test_plan_run_results": "audit_or_activity",
     "test_plan_run_step_results": "audit_or_activity",
+    # TM-5 X6: the environments those runs name; only the runs use them, so they stay with the runs.
+    "test_environments": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",

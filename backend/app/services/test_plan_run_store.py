@@ -30,6 +30,7 @@ from app.models.postgres import (
     ManagedTestCase,
     Release,
     TestCaseVersion,
+    TestEnvironment,
     TestPlan,
     TestPlanItem,
     TestPlanRun,
@@ -136,6 +137,7 @@ async def plan_cases(db: AsyncSession, plan: TestPlan, *, as_it_ran: bool = Fals
 async def insert_run(
     db: AsyncSession, plan: TestPlan, *, number: int, name: str, source: str,
     created_by_id: Optional[uuid.UUID] = None, release: Optional[Release] = None, build: Optional[str] = None,
+    environment: Optional[TestEnvironment] = None, matrix_id: Optional[uuid.UUID] = None,
     started_at: Optional[datetime] = None,
 ) -> TestPlanRun:
     run = TestPlanRun(
@@ -143,6 +145,8 @@ async def insert_run(
         state=vocab.OPEN, source=source, plan_version=plan.version,
         release_id=release.id if release else None, release_name=release.name if release else None,
         build=build, created_by_id=created_by_id, created_at=started_at or datetime.now(timezone.utc),
+        environment_id=environment.id if environment else None,
+        environment_name=environment.name if environment else None, matrix_id=matrix_id,
     )
     db.add(run)
     await db.flush()

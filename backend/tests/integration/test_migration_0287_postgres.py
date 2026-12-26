@@ -41,6 +41,11 @@ MIGRATION = Path(__file__).resolve().parents[2] / "migrations" / "versions" / "0
 FLAG = "test_plan_runs"
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
 PARENTS = ("users", "projects", "releases", "test_plans", "test_plan_items")
+#: Columns a later migration added (0288, tested in ``test_migration_0288_postgres.py``).
+LATER = {
+    "test_plan_runs": {"environment_id", "environment_name", "matrix_id"},
+    "test_plan_run_items": {"assigned_to_id", "assigned_by_id", "assigned_at"},
+}
 
 
 @pytest.fixture
@@ -226,7 +231,8 @@ async def test_the_tables_match_the_orm_and_go_with_the_downgrade(conn):
             got = await _rows(
                 conn, "SELECT column_name, is_nullable FROM information_schema.columns "
                       "WHERE table_schema = :s AND table_name = :t", s=schema, t=model.__tablename__)
-            assert set(got) == want, (schema, model.__tablename__)
+            later = LATER.get(model.__tablename__, set()) if schema == scratch else set()
+            assert set(got) == {one for one in want if one[0] not in later}, (schema, model.__tablename__)
     await _run(conn, "downgrade")
     assert await _rows(
         conn, "SELECT table_name FROM information_schema.tables WHERE table_schema = :s "

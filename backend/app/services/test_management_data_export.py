@@ -32,8 +32,9 @@ from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.postgres import (
     ManagedTestCase,
@@ -84,7 +85,8 @@ PLAN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
 #: With test plan runs on (TM-5): one row per result, and which run it is in. The columns above keep their place.
 PLAN_RUN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
     *PLAN_RESULT_COLUMNS, ("run", "Run"), ("run_number", "Run Number"), ("run_state", "Run State"),
-    ("release", "Release"), ("build", "Build"), ("result_number", "Result Number"), ("step_results", "Step Results"),
+    ("release", "Release"), ("build", "Build"), ("environment", "Environment"), ("assigned_to", "Assigned To"),
+    ("result_number", "Result Number"), ("step_results", "Step Results"),
 )
 TRACEABILITY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("requirement_key", "Requirement"), ("requirement_title", "Requirement Title"), ("state", "State"),
@@ -270,15 +272,17 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
     return _plan_table(plan, PLAN_RESULT_COLUMNS, rows)
 
 
-def _plan_table(plan: TestPlan, columns: tuple[tuple[str, str], ...], rows: list[dict]) -> Table:
+def _plan_table(plan: TestPlan, columns: tuple[tuple[str, str], ...], rows: list[dict], *, run_number: Optional[int] = None) -> Table:
     stem = "test-plan-results-" + filename_segment(plan.name, fallback=str(plan.id)[:8], max_length=40)
+    if run_number is not None:
+        stem += f"-run-{run_number}"
     meta = {"project_id": _id(plan.project_id), "plan_id": str(plan.id), "plan_name": plan.name,
             "plan_status": plan.status, "plan_version": plan.version}
     return Table("testlookup.test_plan_results", columns, rows, stem, "Results", meta)
 
 
-async def _step_results(db: AsyncSession, plan: TestPlan) -> dict[uuid.UUID, str]:
-    """Per result of the plan's runs, what was recorded for its steps: ``1 passed; 2 failed: No card is offered``."""
+async def _step_results(db: AsyncSession, chosen: Any) -> dict[uuid.UUID, str]:
+    """Per result of the ``chosen`` runs, what was recorded for its steps: ``1 passed; 2 failed: No card is offered``."""
     step, result, item, run = TestPlanRunStepResult, TestPlanRunResult, TestPlanRunItem, TestPlanRun
     rows = (
         await db.execute(
@@ -286,7 +290,7 @@ async def _step_results(db: AsyncSession, plan: TestPlan) -> dict[uuid.UUID, str
             .join(result, result.id == step.result_id)
             .join(item, item.id == result.run_item_id)
             .join(run, run.id == item.run_id)
-            .where(run.plan_id == plan.id)
+            .where(chosen)
             .order_by(step.result_id, step.step_number)
         )
     ).all()
@@ -298,10 +302,11 @@ async def _step_results(db: AsyncSession, plan: TestPlan) -> dict[uuid.UUID, str
     return {result_id: "; ".join(steps) for result_id, steps in told.items()}
 
 
-async def plan_run_results_table(db: AsyncSession, plan: TestPlan) -> Table:
-    """One row per result of every run of ``plan``, and one for a case that has not run: runs in the order
-    they were started, cases in plan order, results oldest first."""
-    run, item, result = TestPlanRun, TestPlanRunItem, TestPlanRunResult
+async def plan_run_results_table(db: AsyncSession, plan: TestPlan, *, run_id: Optional[uuid.UUID] = None) -> Table:
+    """One row per result of every run of ``plan`` (with ``run_id``, of that run), and one for a case that has
+    not run: runs in the order they were started, cases in plan order, results oldest first."""
+    run, item, result, assignee = TestPlanRun, TestPlanRunItem, TestPlanRunResult, aliased(User)
+    chosen = run.plan_id == plan.id if run_id is None else and_(run.plan_id == plan.id, run.id == run_id)
     statement = (
         select(
             run.name.label("run"), run.number.label("run_number"), run.state, run.release_name, run.build,
@@ -309,7 +314,8 @@ async def plan_run_results_table(db: AsyncSession, plan: TestPlan) -> Table:
             result.id.label("result_id"), result.number.label("result_number"), result.status, result.recorded_at, result.notes,
             result.duration_minutes, result.case_version.label("version_run"),
             ManagedTestCase.version.label("current_version"), ManagedTestCase.priority,
-            TestPlanItem.priority_override, User.full_name, User.username,
+            TestPlanItem.priority_override, User.full_name, User.username, run.environment_name,
+            assignee.full_name.label("assignee_full_name"), assignee.username.label("assignee_username"),
         )
         .select_from(run)
         .join(item, item.run_id == run.id)
@@ -317,14 +323,15 @@ async def plan_run_results_table(db: AsyncSession, plan: TestPlan) -> Table:
         .outerjoin(ManagedTestCase, ManagedTestCase.id == item.test_case_id)
         .outerjoin(TestPlanItem, TestPlanItem.id == item.plan_item_id)
         .outerjoin(User, User.id == result.recorded_by_id)
-        .where(run.plan_id == plan.id)
+        .outerjoin(assignee, assignee.id == item.assigned_to_id)
+        .where(chosen)
         .order_by(run.number, item.order_index, item.case_title, item.id, result.number)
         .limit(DATA_EXPORT_MAX_ROWS + 1)
     )
     found = (await db.execute(statement)).all()
     refuse_too_many(len(found))
-    steps = await _step_results(db, plan)
-    return _plan_table(plan, PLAN_RUN_RESULT_COLUMNS, [
+    steps = await _step_results(db, chosen)
+    rows = [
         {
             "order": row.order_index + 1,
             "case_id": _id(row.test_case_id),
@@ -343,11 +350,16 @@ async def plan_run_results_table(db: AsyncSession, plan: TestPlan) -> Table:
             "run_state": row.state,
             "release": row.release_name,
             "build": row.build,
+            "environment": row.environment_name,
+            "assigned_to": _name(row.assignee_full_name, row.assignee_username),
             "result_number": row.result_number,
             "step_results": steps.get(row.result_id),
         }
         for row in found
-    ])
+    ]
+    # The runs of one plan on several environments are saved side by side: the file says which one it is.
+    number = found[0].run_number if run_id is not None and found else None
+    return _plan_table(plan, PLAN_RUN_RESULT_COLUMNS, rows, run_number=number)
 
 
 # ── requirement links (E5) ───────────────────────────────────────────────────

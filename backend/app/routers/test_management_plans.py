@@ -40,6 +40,8 @@ from app.services.test_plan_change_service import (
     restore_plan_version,
 )
 from app.services.test_plan_history_service import plan_history, plan_version_detail, record_plan_version
+from app.services.test_plan_run_assignee_service import plan_item_assignees
+from app.services.test_plan_run_service import runs_enabled
 from app.services.test_management_service import (
     add_test_plan_item,
     create_test_plan,
@@ -182,7 +184,7 @@ async def list_plan_items(
     current_user: User = Depends(get_current_active_user),
     _plan=Depends(require_plan_access),
 ):
-    await get_plan_or_404(db, plan_id)
+    plan = await get_plan_or_404(db, plan_id)
     # W28 TCM-05: each item with its case's CURRENT version (one outer join),
     # beside the version its recorded execution ran against. D-62: the same
     # join carries the case's title, so a plan row names its case.
@@ -194,11 +196,14 @@ async def list_plan_items(
         .order_by(TestPlanItem.order_index, TestPlanItem.created_at, TestPlanItem.id)
     )
     items: list[TestPlanItemResponse] = []
+    # TM-5 X5: who is to run each case, as the plan's newest run has it.
+    runs_on = await runs_enabled(db, project_id=plan.project_id, user=current_user)
+    assignees = await plan_item_assignees(db, plan_id, plan.project_id, current_user) if runs_on else {}
     for item, case_version, case_title in result.all():
         response = row(item, TestPlanItemResponse)
         response.case_version = case_version if isinstance(case_version, int) else None
         response.test_case_title = case_title if isinstance(case_title, str) else None
-        items.append(response)
+        items.append(response.model_copy(update=assignees.get(item.id, {})))
     return items
 
 
