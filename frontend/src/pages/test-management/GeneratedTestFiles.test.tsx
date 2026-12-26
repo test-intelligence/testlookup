@@ -60,3 +60,37 @@ it.each([[true, false], [false, true]])('requires both scope and server permissi
   expect(screen.queryByText('Reject file')).toBeNull()
   expect(screen.queryByText('Accept file')).toBeNull()
 })
+
+it('requires explicit consent for generation and never resends an uncertain request', async () => {
+  http.getData.mockResolvedValueOnce([]).mockResolvedValueOnce({
+    state: 'idle', token: 'review', fork: true, can_generate: true,
+  })
+  render(<GeneratedTestFiles caseId="abc" title="Total" writable />)
+  click('Show generated tests')
+  expect(await screen.findByText(/runs its code in isolation/)).toBeVisible()
+  click('Draft pytest file')
+  expect(screen.getByText(/\$0.50 each/)).toBeVisible()
+  click('Cancel')
+  expect(http.postData).not.toHaveBeenCalled()
+  click('Draft pytest file')
+  http.postData.mockRejectedValue(new Error('private'))
+  click('Generate and check')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Refresh to check')
+  expect(screen.queryByText('Draft pytest file')).toBeNull()
+  expect(http.postData).toHaveBeenCalledExactlyOnceWith(path + '/job',
+    { action: 'generate', token: 'review' }, expect.anything())
+})
+
+it('exposes a model-free recheck for the pending revision and blocks duplicate requests', async () => {
+  http.getData.mockResolvedValueOnce([{ ...file, state: 'pending' }])
+    .mockResolvedValueOnce({ state: 'idle', token: 'review', can_generate: false })
+  render(<GeneratedTestFiles caseId="abc" title="Total" writable />)
+  click('Show generated tests')
+  expect(await screen.findByText('Recheck saved file')).toBeVisible()
+  http.postData.mockResolvedValue({ state: 'queued', token: null })
+  click('Recheck saved file')
+  expect(await screen.findByText(/Queued for isolated checks/)).toBeVisible()
+  expect(screen.queryByText('Recheck saved file')).toBeNull()
+  expect(http.postData).toHaveBeenCalledExactlyOnceWith(path + '/job',
+    { action: 'recheck', token: 'review', file_id: file.id, revision: file.revision }, expect.anything())
+})

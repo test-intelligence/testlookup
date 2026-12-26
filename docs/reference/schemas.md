@@ -51602,6 +51602,109 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Start
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "enum": [
+        "generate",
+        "recheck"
+      ],
+      "title": "Action",
+      "type": "string"
+    },
+    "file_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "File Id"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Revision"
+    },
+    "token": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Token",
+      "type": "string"
+    }
+  },
+  "required": [
+    "token",
+    "action"
+  ],
+  "title": "Start",
+  "type": "object"
+}
+```
+
+## Status
+
+```json
+{
+  "properties": {
+    "can_generate": {
+      "default": false,
+      "title": "Can Generate",
+      "type": "boolean"
+    },
+    "fork": {
+      "default": false,
+      "title": "Fork",
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "disabled",
+        "idle",
+        "queued",
+        "running",
+        "ready",
+        "filtered",
+        "failed",
+        "expired",
+        "possible_bug"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Token"
+    }
+  },
+  "required": [
+    "state"
+  ],
+  "title": "Status",
+  "type": "object"
+}
+```
+
 ## StepAction
 
 ```json

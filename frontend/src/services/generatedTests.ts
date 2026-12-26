@@ -26,7 +26,19 @@ export interface GeneratedTest {
 
 const path = (caseId: string) => `/api/v1/test-management/cases/${encodeURIComponent(caseId)}/generated-tests`
 
+export type TestJob = {
+  state: 'disabled' | 'idle' | 'queued' | 'running' | 'ready' | 'filtered' | 'failed' | 'expired' | 'possible_bug'
+  token: string | null
+  fork: boolean
+  can_generate: boolean
+}
+
 export const generatedTests = {
+  job: (caseId: string) => getData<TestJob>(path(caseId) + '/job', { suppressToast: true }),
+  start: (caseId: string, token: string, file?: GeneratedTest) =>
+    postData<TestJob>(path(caseId) + '/job', file
+      ? { action: 'recheck', token, file_id: file.id, revision: file.revision }
+      : { action: 'generate', token }, { suppressToast: true }),
   forCase: (caseId: string) => getData<GeneratedTest[]>(path(caseId), { suppressToast: true }),
   review: (file: GeneratedTest, decision: TestReview) =>
     postData<GeneratedTest>(`${path(file.case_id)}/${encodeURIComponent(file.id)}/review`,

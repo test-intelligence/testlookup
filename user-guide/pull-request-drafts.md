@@ -46,6 +46,12 @@ In a single project, QA engineers and above can edit the source and **Save edit*
 
 **Accept file** links the discovered test identity to the case for matching future runs. It does not publish code or mark the case as automated. Accepted files stay with the case after the original snapshot expires, subject to erasure. Other proposals expire with the snapshot.
 
+### Request a draft or a recheck
+
+With the isolated worker enabled, open **Show generated tests** on an accepted case from the current PR or MR. Select **Draft pytest file** and review the cost notice. **Generate and check** sends selected code and the case to the configured model. Each of the two possible calls is limited to $0.50 and subject to the project budget. Unpriced paid models are blocked. On a fork, a project QA lead or administrator must start the work.
+
+After saving an edit, choose **Recheck saved file**. This checks only the saved revision. **Refresh test files** shows progress. Requests wait up to 15 minutes for a worker. Interrupted work expires after 40 minutes and is never retried automatically. Check usage before requesting another draft. A filtered initial proposal stays hidden.
+
 ### How the checks work
 
 The worker collects one named pytest test and checks its assertions. It runs the candidate three times on its own, then twice with a healthy existing suite in shuffled order. It injects at most four small faults into changed Python lines at the reviewed commit. It changes a comparison, a Boolean value or an integer return value, then runs the same fault against both suites. The worker records which faults the candidate catches, which it misses and which were missed by the existing suite. No eligible fault or an unavailable comparison leaves the result **Not checked**.

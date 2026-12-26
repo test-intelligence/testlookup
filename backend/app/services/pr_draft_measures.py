@@ -106,7 +106,7 @@ async def measure(
             select(AgentRun.usage_status, func.sum(AgentRun.cost_usd))
             .where(
                 AgentRun.project_id == project_id,
-                AgentRun.agent_id == "pr_test_drafts",
+                AgentRun.agent_id.in_(("pr_test_drafts", "pr_pytest_author")),
                 AgentRun.created_at >= start,
                 AgentRun.created_at <= end,
             )

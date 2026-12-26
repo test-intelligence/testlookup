@@ -224,6 +224,11 @@ test('Review a saved PR test file and require fresh results after an edit', asyn
     handlers: [
       [PREVIEW_API, () => ({ ...REVIEW, cases: [tc] })],
       [path, () => [file]],
+      [path + '/job', () => ({ state: 'idle', token: 'review', can_generate: true, fork: true })],
+      [path + '/job', ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return { state: 'queued', token: null }
+      }, 'POST'],
       [path + '/one/review', ({ route }) => {
         writes.push(route.request().postDataJSON())
         return { ...file, content, state: 'pending', revision: 3, checks: {
@@ -245,7 +250,10 @@ test('Review a saved PR test file and require fresh results after an edit', asyn
   await expect(panel.getByText('Not checked')).toHaveCount(4)
   await expect(panel.getByText(/assert fee\(51\)/)).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Accept file' })).toBeDisabled()
-  expect(writes).toEqual([{ revision: 2, action: 'edit', content }])
+  await panel.getByRole('button', { name: 'Recheck saved file' }).click()
+  await expect(panel.getByText(/Queued for isolated checks/)).toBeVisible()
+  expect(writes).toEqual([{ revision: 2, action: 'edit', content },
+    { action: 'recheck', file_id: 'one', revision: 3, token: 'review' }])
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })

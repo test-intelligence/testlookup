@@ -4182,6 +4182,28 @@ class GenerationBatch(Base):
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class GeneratedTestJob(Base):
+    """One current request per case. Never replay an interrupted model call."""
+    __tablename__ = "generated_test_jobs"
+    __table_args__ = (
+        Index("ix_gtj_claim", "state", "updated_at"),
+        Index("ix_gtj_snapshot", "snapshot_id"),
+        CheckConstraint("state IN ('queued','running','ready','filtered','failed','expired','possible_bug')", name="ck_gtj_state"),
+        CheckConstraint("(file_id IS NULL AND revision IS NULL) OR (file_id IS NOT NULL AND revision IS NOT NULL AND revision > 0)", name="ck_gtj_target"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("managed_test_cases.id", ondelete="CASCADE"), unique=True)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("change_snapshots.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    file_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("generated_test_files.id", ondelete="CASCADE"))
+    revision: Mapped[Optional[int]] = mapped_column(Integer)
+    binding: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(16))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class GeneratedTestFile(Base):
     """A pytest proposal. Pending files expire with the snapshot, accepted files with the case."""
     __tablename__ = "generated_test_files"

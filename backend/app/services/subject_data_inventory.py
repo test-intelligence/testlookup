@@ -146,6 +146,8 @@ _A: tuple[Location, ...] = (
          label="MCP writes they proposed"),
     _row("mcp_write_approvals", "approved_by_id", export_as="reference", category="references", erase="delete",
          label="MCP writes they approved"),
+    _row("generated_test_jobs", "user_id", export_as="metadata", category="usage", erase="delete",
+         label="Last pytest request per case", columns=("project_id", "case_id", "state", "updated_at")),
     _row("product_usage_events", "user_id", export_as="metadata", category="usage", erase="delete",
          label="Product usage events", columns=("event_name", "event_payload", "project_id", "created_at")),
     _row("user_invitations", "accepted_user_id", export_as="metadata", category="invitations", erase="delete",

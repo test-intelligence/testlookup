@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
-import { generatedTests, type GeneratedTest, type TestReview } from '@/services/generatedTests'
+import { generatedTests, type GeneratedTest, type TestJob, type TestReview } from '@/services/generatedTests'
 
 const labels = {
   discovery: 'Build and discovery', stability: 'Repeatability', mutation: 'Fault detection', added_value: 'Added coverage',
@@ -11,7 +11,16 @@ const states = {
   ready: 'Ready for review', pending: 'Awaiting checks', failed: 'Checks incomplete', accepted: 'Accepted', rejected: 'Rejected',
 }
 
-function FileReview({ file, writable, replace }: {
+const jobLabels: Record<TestJob['state'], string> = {
+  disabled: '', idle: '', queued: 'Queued for isolated checks. Refresh to see progress.',
+  running: 'Checking this case in isolation. Refresh for results.',
+  ready: 'The last check passed.', filtered: 'No new file passed all four checks.',
+  failed: 'The last request stopped. Check access, budget and worker settings before trying again.',
+  expired: 'The last request expired. Check usage before starting again.', possible_bug: 'Possible bug found',
+}
+
+function FileReview({ file, writable, replace, recheck }: {
+  recheck?: () => void
   file: GeneratedTest; writable: boolean; replace: (next: GeneratedTest) => void
 }) {
   const [source, setSource] = useState<string | null>(null)
@@ -56,6 +65,8 @@ function FileReview({ file, writable, replace }: {
           onConfirm={() => void submit({ action: 'reject' })} onCancel={() => reject(false)} />
       : <fieldset className="flex flex-wrap gap-2" disabled={busy}>
         {source === null ? <>
+          {file.state === 'pending' && recheck && <button type="button" className="btn-secondary"
+            onClick={recheck}>Recheck saved file</button>}
           <button type="button" className="btn-primary" disabled={!ready}
             onClick={() => void submit({ action: 'accept' })}>Accept file</button>
           <button type="button" className="btn-secondary" onClick={() => setSource(file.content)}>Edit file</button>
@@ -76,13 +87,42 @@ export default function GeneratedTestFiles({ caseId, title, writable }: {
   const [rows, setRows] = useState<GeneratedTest[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
+  const [job, setJob] = useState<TestJob | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [submitting, submit] = useState(false)
+  const [jobError, setJobError] = useState('')
+  async function start(file?: GeneratedTest) {
+    if (!job?.token || !writable || submitting) return
+    submit(true)
+    setJobError('')
+    try {
+      setJob(await generatedTests.start(caseId, job.token, file))
+    } catch {
+      setJob(null)
+      setJobError('Could not confirm this request. Refresh to check its status before trying again.')
+    } finally {
+      submit(false)
+      setConfirming(false)
+    }
+  }
   const open = loading || !!rows || error
   async function load() {
     setLoading(true)
+    setConfirming(false)
+    setJob(null)
+    setJobError('')
     setRows(null)
     setError(false)
     try {
-      setRows((await generatedTests.forCase(caseId)).filter(file => file.case_id === caseId))
+      const files = await generatedTests.forCase(caseId)
+      if (writable) {
+        try {
+          setJob(await generatedTests.job(caseId))
+        } catch {
+          setJobError('Generation and checks are unavailable for this case.')
+        }
+      }
+      setRows(files.filter(file => file.case_id === caseId))
     } catch {
       setError(true)
     } finally {
@@ -90,7 +130,7 @@ export default function GeneratedTestFiles({ caseId, title, writable }: {
     }
   }
   return <section aria-label="Generated test files" className="min-w-0 space-y-3 text-sm">
-    <button type="button" className="btn-secondary" aria-expanded={open} disabled={loading}
+    <button type="button" className="btn-secondary" aria-expanded={open} disabled={loading || submitting}
       onClick={() => {
         if (open) {
           setRows(null)
@@ -102,9 +142,19 @@ export default function GeneratedTestFiles({ caseId, title, writable }: {
     {loading && <p role="status">Loading test files…</p>}
     {error && <p role="alert">Could not load test files.</p>}
     {rows && <h4 className="font-semibold">Test files for {title}</h4>}
+    {rows && writable && jobError && <p role="alert">{jobError}</p>}
+    {rows && writable && job && job.state !== 'disabled' && <div className="space-y-2">
+      {jobLabels[job.state] && <p role="status">{jobLabels[job.state]}</p>}
+      {job.fork && job.token && <p>This change comes from a fork. Starting checks runs its code in isolation.</p>}
+      {job.token && job.can_generate && (confirming
+        ? <InlineConfirm message="Send this case and selected code to the configured model? One draft and one possible correction cost up to $0.50 each."
+            confirmLabel="Generate and check" tone="danger" busy={submitting} onConfirm={() => void start()} onCancel={() => setConfirming(false)} />
+        : <button type="button" className="btn-secondary" disabled={submitting} onClick={() => setConfirming(true)}>Draft pytest file</button>)}
+    </div>}
     {rows?.length === 0 && <p>No test files available for review.</p>}
-    {rows?.map(file => <FileReview key={`${file.id}-${file.revision}`} file={file} writable={writable}
+    {rows?.map(file => <FileReview key={`${file.id}-${file.revision}`} file={file} writable={writable && !submitting}
+      recheck={job?.token ? () => void start(file) : undefined}
       replace={next => setRows(current => current?.map(row => row.id === next.id ? next : row) ?? null)} />)}
-    {(rows || error) && <button type="button" className="btn-ghost" onClick={() => void load()}>Refresh test files</button>}
+    {(rows || error) && <button type="button" className="btn-ghost" disabled={submitting} onClick={() => void load()}>Refresh test files</button>}
   </section>
 }
