@@ -424,6 +424,10 @@ test('GitHub drafts require opt-in and the secret stays out of settings and test
   await enable.check()
   await drafts.getByLabel('Excluded paths').fill('vendor/*\n generated/* ')
   await drafts.getByLabel('Maximum drafts').fill('3')
+  const limit = drafts.getByLabel('Warn below acceptance')
+  await expect(limit).toHaveValue('50')
+  await limit.fill('65')
+  await drafts.getByLabel('Agent accounts').fill('review-bot')
   await drafts.getByRole('button', { name: 'Save draft settings' }).click()
   await expect(drafts.getByText('Pull request settings saved.')).toBeVisible()
   const send = drafts.getByRole('button', { name: 'Send test event' })
@@ -439,11 +443,12 @@ test('GitHub drafts require opt-in and the secret stays out of settings and test
   const target = 'a'.repeat(64)
   expect(world.writes).toEqual([
     { line: `PUT ${path}`, body: {
-      target, enabled: true, comment_enabled: false, max_cases: 3,
+      target, enabled: true, comment_enabled: false, max_cases: 3, acceptance_limit: 65,
+      agent_accounts: ['review-bot'],
       excluded_paths: ['vendor/*', 'generated/*'], excluded_bots: ['dependabot[bot]'],
     } },
-    { line: `POST ${path}/webhook-secret`, body: { target } },
-    { line: `POST ${path}/test`, body: { target } },
+    { line: `POST ${path}/webhook-secret`, body: { target, git_provider: 'github', mode: 'signed' } },
+    { line: `POST ${path}/test`, body: { target, git_provider: 'github' } },
   ])
   assertHermetic(api, errors)
 })

@@ -95,6 +95,7 @@ const MODE_SPECS: ModeSpec[] = [
       'test_suites, canonical_test_cases',
       'suite_memberships, suite_membership_events',
       'change_request_settings, change_deliveries, change_requests, change_snapshots (CASCADE)',
+      'bitbucket_integrations (Bitbucket connections and credentials)',
       'generation_batches (pull requests only), generation_change_evidence (including accepted cases)',
       'releases, release_gate_policies, perf_baselines',
       'flaky_quarantine_requests',
