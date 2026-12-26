@@ -199,12 +199,11 @@ ACCEPTED: set[str] = set()
 # seven util-linux CVEs (Alpine 3.24 ships util-linux 2.42.3-r1; the nginx stage runs apk upgrade).
 
 # Findings accepted inside the Cypress binary of the e2e-runner image, each scoped to that binary's
-# directory and never accepted repo-wide. Of the 48 accepted for the 16.5.0 binary, the image scan still
-# reported these seven inside the 16.6.0 binary on 2026-12-23 (PR #816): @graphql-tools/utils,
-# @opentelemetry/propagator-jaeger, domutils (two), plist, webpack-dev-middleware and ws as bundled by
-# Cypress. The other 41 were deleted with the move.
+# directory and never accepted repo-wide. The suppressed table in job 160751283730
+# on 2026-12-26 still listed these six IDs for Cypress 16.6.0. The plist acceptance
+# is no longer needed. A finding for it must once again fail the image scan.
 CYPRESS_BUNDLE = {
-    "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165", "CVE-2026-124078",
+    "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
     "CVE-2026-76844", "CVE-2026-140009",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"
