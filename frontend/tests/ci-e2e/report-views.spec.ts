@@ -80,6 +80,8 @@ const viewsButton = (p: Page) => p.locator('[data-saved-views-trigger]')
 
 /** The first suite the Trends suite select offers (the fixture's own spelling). */
 async function firstSuite(page: Page): Promise<string> {
+  // The suites come from `/runs`, a read of their own: until it answers, "All suites" (the empty value) is the only option.
+  await expect(suiteSelect(page).locator('option:not([value=""])')).not.toHaveCount(0)
   const values = await suiteSelect(page).locator('option').evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value))
   const suite = values.find((value) => value !== '')
   expect(suite, 'the Trends fixture offers a suite').toBeTruthy()

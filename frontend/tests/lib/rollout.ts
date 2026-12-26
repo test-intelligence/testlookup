@@ -179,6 +179,25 @@ export async function expectDrawn(frame: Locator, what: string) {
   await expect(frame.locator('[data-chart-body]')).toBeVisible()
 }
 
+/**
+ * The page template's KPI strip holds its DATA: `tiles` compact tiles, each with its value, and `sparklines` of them
+ * with a drawn sparkline. Await it before a one-shot `page.evaluate` of the strip: the tiles are on screen before
+ * their reads answer (a skeleton: no value, no aside, no change line), so a page heading, or the tile count alone,
+ * says nothing about them. The values and the sparklines come from separate reads (on the Overview `/metrics/summary`
+ * and `/metrics/trends`), and an aside whose series is still on its way holds a text hint ("no executions recorded"),
+ * so it is the sparkline that is awaited, not its `[data-metric-aside]` box.
+ */
+export async function expectKpiStripDrawn(page: Page, { tiles, sparklines }: { tiles: number; sparklines: number }) {
+  const cards = page.locator(`${MAIN} [data-kpi-strip] [data-metric-card="compact"]`)
+  const timeout = 20_000
+  await expect(cards, 'KPI tiles').toHaveCount(tiles, { timeout })
+  await expect(cards.locator('p.tabular-nums'), 'KPI tiles with their value').toHaveCount(tiles, { timeout })
+  await expect(cards.locator('[data-metric-aside] [data-testid="sparkline"]'), 'KPI sparklines drawn').toHaveCount(sparklines, { timeout })
+}
+
+/** The Overview's strip on the `OVERVIEW` / `OVERVIEW_ON` fixtures: a value in every tile, a sparkline in three. */
+export const OVERVIEW_STRIP = { tiles: 5, sparklines: 3 } as const
+
 /** Every chart frame on the page, and the state each is in (for a failure message). */
 export async function frameStates(page: Page): Promise<string[]> {
   return page.locator('[data-chart-frame]').evaluateAll((frames) =>

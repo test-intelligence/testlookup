@@ -22,11 +22,13 @@ import { landmark, TALL_VIEWPORT, type ApiHandlers } from '../lib/production-pag
 import { textEscapes } from '../lib/chart-text-escapes'
 import {
   expectDrawn,
+  expectKpiStripDrawn,
   expectNoErrorFrame,
   expectNoHorizontalOverflow,
   frameStates,
   networkQuiet,
   openRollout,
+  OVERVIEW_STRIP,
   sectionFrame,
 } from '../lib/rollout'
 import {
@@ -92,7 +94,9 @@ test.describe('the presentation toggle at 1280 px', () => {
   test('toggles, grows the metric values onto the raised tokens, survives a reload, and turns off again', async ({ page }) => {
     const { api, errors } = await openRollout(page, '/overview', { handlers: OVERVIEW_ON, ready: overviewReady })
     // Phase D S1: the catalogue's headline row mounts on every load; read the
-    // metric values once it has drawn, so the desk and room lists are one page.
+    // metric values once it AND the KPI strip have drawn (separate reads: the
+    // charts say nothing about the KPIs), so the desk and room lists are one page.
+    await expectKpiStripDrawn(page, OVERVIEW_STRIP)
     await expectDrawn(sectionFrame(page, 'overview-trend', 'Pass rate trend'), 'trend')
     await expectDrawn(sectionFrame(page, 'overview-donut', 'Status breakdown'), 'donut')
     let toggle = await presentationToggle(page)
@@ -129,6 +133,8 @@ test.describe('the presentation toggle at 1280 px', () => {
     // A preference of this browser: it survives a reload.
     await page.reload()
     await expect(overviewReady(page)).toBeVisible()
+    // The reload asks for the KPIs again; the last `metricValues` below reads them once.
+    await expectKpiStripDrawn(page, OVERVIEW_STRIP)
     await expect(html).toHaveAttribute('data-presentation', 'on')
     toggle = await presentationToggle(page)
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')
