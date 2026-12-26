@@ -1,0 +1,280 @@
+"""Bounded, read-only GitHub and GitHub Enterprise inputs for PR drafts.
+
+Only use the configured integration host. Never follow URLs in a response, even
+for forks. The file list supplies immutable blob IDs for the observed head.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from fnmatch import fnmatchcase
+from typing import Any
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.core.http_client import create_integration_http_client
+from app.services import github_target
+from app.services.change_source import (
+    Change,
+    ChangeState,
+    ChangedFile,
+    ChangeUnavailable,
+    FetchedChange,
+    github_repository,
+)
+from app.services.redaction_service import redact_text
+from app.services.url_safety import IntegrationScope, egress_block_reason
+
+_MAX_FILES = 40
+_MAX_PATCH = 64 * 1024
+_MAX_CONTENT = 128 * 1024
+_MAX_TOTAL = 1024 * 1024
+_MAX_PAGE = 8 * 1024 * 1024
+_MAX_TRANSFER = 32 * 1024 * 1024
+_PER_PAGE = 100
+_LIST_LIMIT = 3000
+_BAD_DATA = "GitHub returned incomplete or invalid pull request data."
+_NO_ACCESS = "GitHub access denied. Check the repository and integration permissions."
+_OFFLINE = "Offline mode blocks access to GitHub."
+_UNAVAILABLE = "GitHub could not be reached. Try again later."
+_TOO_LARGE = "GitHub response exceeded the download limit."
+
+
+def _check_online() -> None:
+    if settings.AI_OFFLINE_MODE:
+        raise ChangeUnavailable(_OFFLINE)
+
+
+async def for_project(
+    sessions: async_sessionmaker[AsyncSession],
+    project_id: UUID,
+    repository: str,
+    *,
+    excluded_paths: tuple[str, ...] = (),
+) -> GitHubChangeSource:
+    """Resolve the project on a disposable session. Check runs have a separate gate."""
+    _check_online()
+    async with sessions() as db:
+        result = await github_target.resolve_github_target(
+            db, project_id, ci_repo=github_repository(repository), check_gate=False, release_before_http=True
+        )
+    if result.target is None:
+        raise ChangeUnavailable(
+            {
+                "no_integration": "Connect this project to GitHub first.",
+                "integration_disabled": "This project's GitHub integration is disabled.",
+                "repo_mismatch": "The repository does not match this project's GitHub integration.",
+            }.get(result.reason or "", _NO_ACCESS)
+        )
+    return GitHubChangeSource(result.target, excluded_paths=excluded_paths)
+
+
+@dataclass
+class _Download:
+    client: httpx.AsyncClient
+    remaining: int
+
+    async def get(self, url: str, *, blob: bool = False) -> bytes | None:
+        _check_online()
+        headers = {"Accept": "application/vnd.github.raw+json" if blob else "application/vnd.github+json"}
+        async with self.client.stream("GET", url, headers=headers) as response:
+            status = response.status_code
+            retry = response.headers.get("Retry-After", "")
+            if status == 429 or (
+                status == 403 and (retry or response.headers.get("X-RateLimit-Remaining") == "0")
+            ):
+                delay = int(retry) if re.fullmatch(r"[0-9]{1,8}", retry) else None
+                raise ChangeUnavailable("GitHub rate limit reached. Try again later.", retry_after=delay)
+            if status == 404:
+                if blob:
+                    return None
+                raise ChangeUnavailable("Pull request not found or no longer accessible.")
+            if status in {401, 403}:
+                raise ChangeUnavailable(_NO_ACCESS)
+            if status != 200:
+                raise ChangeUnavailable(_UNAVAILABLE)
+            data = bytearray()
+            async for chunk in response.aiter_bytes(chunk_size=16384):
+                self.remaining -= len(chunk)
+                if self.remaining < 0:
+                    raise ChangeUnavailable(_TOO_LARGE)
+                data.extend(chunk)
+                if blob and len(data) > _MAX_CONTENT:
+                    break
+                if len(data) > _MAX_PAGE:
+                    raise ChangeUnavailable(_TOO_LARGE)
+            return bytes(data)
+
+    async def json(self, url: str) -> Any:
+        return json.loads(await self.get(url) or b"")
+
+
+def _excluded(path: str, patterns: tuple[str, ...]) -> bool:
+    name = path.rsplit("/", 1)[-1].lower()
+    return (
+        name.startswith(".env")
+        or name.endswith((".pem", ".key", ".p12", ".pfx"))
+        or name in {"id_rsa", "id_ed25519", ".npmrc", ".netrc"}
+        or any(fnmatchcase(path, pattern) for pattern in patterns)
+    )
+
+
+@dataclass(frozen=True, repr=False)
+class _Details:
+    change: Change
+    description: str
+    count: int
+
+
+async def _details(download: _Download, url: str, repo: str, number: int, link: str) -> _Details:
+    raw = await download.json(url)
+    base = raw["base"]
+    head = raw["head"]
+    if (
+        raw["number"] != number
+        or github_repository(base["repo"]["full_name"]) != repo
+        or raw["state"] not in ("open", "closed")
+        or type(raw["changed_files"]) is not int
+        or raw["changed_files"] < 0
+    ):
+        raise ChangeUnavailable(_BAD_DATA)
+    head_repo = (head.get("repo") or {}).get("full_name")
+    if not isinstance(raw.get("draft"), bool):
+        raise ChangeUnavailable(_BAD_DATA)
+    state: ChangeState = "open"
+    if raw["state"] == "closed":
+        state = "merged" if raw.get("merged") else "closed"
+    elif raw.get("draft"):
+        state = "draft"
+    change = Change(
+        provider="github",
+        repository=repo,
+        number=number,
+        title=redact_text(raw["title"])[:512],
+        author_login=(raw.get("user") or {}).get("login"),
+        url=link,
+        state=state,
+        closed_at=raw.get("closed_at"),
+        base_sha=base["sha"],
+        base_branch=base["ref"],
+        head_sha=head["sha"],
+        is_fork=not head_repo or github_repository(head_repo) != repo,
+    )
+    return _Details(change, redact_text((raw.get("body") or "")[:16384]), raw["changed_files"])
+
+
+@dataclass
+class _Files:
+    patterns: tuple[str, ...]
+    remaining: int
+    slots: int
+
+    async def item(self, download: _Download, root: str, raw: dict[str, Any]) -> ChangedFile:
+        path = raw["filename"]
+        if not path or path.startswith("/") or ".." in path.split("/") or "\x00" in path:
+            raise ChangeUnavailable(_BAD_DATA)
+        previous = raw.get("previous_filename")
+        if _excluded(path, self.patterns) or (previous and _excluded(previous, self.patterns)):
+            return ChangedFile(path=path, omitted="excluded")
+        patch = raw.get("patch")
+        if not patch:
+            return ChangedFile(path=path, omitted="unavailable")
+        size = len(patch.encode())
+        if self.slots <= 0 or size > min(self.remaining, _MAX_PATCH):
+            return ChangedFile(path=path, omitted="limit")
+        self.slots -= 1
+        content = None
+        if raw["status"] != "removed":
+            sha = raw["sha"]
+            if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha):
+                raise ChangeUnavailable(_BAD_DATA)
+            data = await download.get(f"{root}/git/blobs/{sha}", blob=True)
+            if data is None:
+                return ChangedFile(path=path, omitted="unavailable")
+            size += len(data)
+            if len(data) > _MAX_CONTENT or size > self.remaining:
+                return ChangedFile(path=path, omitted="limit")
+            try:
+                if b"\x00" in data:
+                    return ChangedFile(path=path, omitted="binary")
+                content = redact_text(data.decode("utf-8"))
+            except UnicodeDecodeError:
+                return ChangedFile(path=path, omitted="binary")
+        self.remaining -= size
+        patch = redact_text(patch)
+        digest = hashlib.sha256(json.dumps([patch, content], ensure_ascii=False).encode()).hexdigest()
+        return ChangedFile(path=path, digest=digest, patch=patch, content=content)
+
+
+@dataclass(frozen=True)
+class GitHubChangeSource:
+    target: github_target.GitHubTarget
+    excluded_paths: tuple[str, ...] = ()
+
+    async def read(self, repository: str, number: int) -> FetchedChange:
+        _check_online()
+        repo = github_repository(repository)
+        if repo != github_repository(self.target.repo) or type(number) is not int or not 0 < number < 2**63:
+            raise ChangeUnavailable(_NO_ACCESS)
+        base = self.target.api_base.rstrip("/")
+        parts = urlsplit(base)
+        if (
+            parts.scheme != "https"
+            or not parts.hostname
+            or parts.username is not None
+            or parts.query
+            or parts.fragment
+            or "\\" in base
+        ):
+            raise ChangeUnavailable(_NO_ACCESS)
+        root = f"{base}/repos/{repo}"
+        url = f"{root}/pulls/{number}"
+        if await egress_block_reason(url, scope=IntegrationScope.GITHUB):
+            raise ChangeUnavailable("The configured GitHub host is blocked by outbound policy.")
+        host = "github.com" if parts.hostname == "api.github.com" else parts.netloc
+        link = f"https://{host}/{repo}/pull/{number}"
+        try:
+            async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0) as client:
+                client.headers["Authorization"] = f"Bearer {self.target.pat}"
+                download = _Download(client, _MAX_TRANSFER)
+                for _ in range(3):
+                    before = await _details(download, url, repo, number, link)
+                    if before.change.state != "open":
+                        return FetchedChange(change=before.change, description=before.description)
+                    files = []
+                    budget = _Files(self.excluded_paths, _MAX_TOTAL, _MAX_FILES)
+                    for start in range(0, min(before.count, _LIST_LIMIT), _PER_PAGE):
+                        page = await download.json(
+                            f"{url}/files?per_page={_PER_PAGE}&page={1 + start // _PER_PAGE}"
+                        )
+                        if not isinstance(page, list) or len(page) > _PER_PAGE:
+                            raise ChangeUnavailable(_BAD_DATA)
+                        for raw in page:
+                            files.append(await budget.item(download, root, raw))
+                        if len(page) < _PER_PAGE:
+                            break
+                    after = await _details(download, url, repo, number, link)
+                    if before != after:
+                        continue
+                    if len(files) != min(before.count, _LIST_LIMIT) or len({f.path for f in files}) != len(
+                        files
+                    ):
+                        raise ChangeUnavailable(_BAD_DATA)
+                    return FetchedChange(
+                        change=after.change,
+                        description=after.description,
+                        files=tuple(files),
+                        unlisted_files=after.count - len(files),
+                    )
+        except httpx.HTTPError:
+            raise ChangeUnavailable(_UNAVAILABLE) from None
+        except KeyError, AttributeError, TypeError, ValueError, RecursionError:
+            raise ChangeUnavailable(_BAD_DATA) from None
+        raise ChangeUnavailable("The pull request changed repeatedly during the read. Try again later.")

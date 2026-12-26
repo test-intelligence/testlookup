@@ -5,16 +5,17 @@ across network I/O, never a database session. Refresh locked rows even in a
 session that has seen a previous version.
 """
 
+import asyncio
 from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.postgres import ChangeRequest, ChangeSnapshot
 from app.services import commit_author_pseudonym
-from app.services.change_source import Change, FetchedChange
+from app.services.change_source import Change, ChangeSource, ChangeUnavailable, FetchedChange
 from app.services.redaction_service import redact_credential_shapes, redact_text
 from app.services.retention_hold_service import project_not_held
 
@@ -143,18 +144,12 @@ async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeS
     return snapshot
 
 
-async def advance(
+async def _locked(
     db: AsyncSession,
     project_id: UUID,
     snapshot_id: UUID,
     revision: int,
-    target: str,
-    *,
-    manual: bool = False,
-    reason: str | None = None,
-    fetched: FetchedChange | None = None,
-) -> ChangeSnapshot:
-    """Apply a worker result only to the exact active observation it claimed."""
+) -> tuple[ChangeRequest, ChangeSnapshot]:
     request = await db.scalar(
         select(ChangeRequest)
         .join(ChangeSnapshot)
@@ -172,6 +167,22 @@ async def advance(
         or snapshot.revision != revision
     ):
         raise StaleSnapshot
+    return request, snapshot
+
+
+async def advance(
+    db: AsyncSession,
+    project_id: UUID,
+    snapshot_id: UUID,
+    revision: int,
+    target: str,
+    *,
+    manual: bool = False,
+    reason: str | None = None,
+    fetched: FetchedChange | None = None,
+) -> ChangeSnapshot:
+    """Apply a worker result only to the exact active observation it claimed."""
+    request, snapshot = await _locked(db, project_id, snapshot_id, revision)
     next_state(snapshot.state, target, manual=manual)
     if (target == "ready" and not manual) != (fetched is not None):
         raise ValueError("Only completion of a fetch requires file metadata")
@@ -194,6 +205,8 @@ async def advance(
             path = redact_credential_shapes(item.path)
             metadata = {"path": path[:1024], "digest": item.digest, "omitted": item.omitted}
             (omitted if item.omitted else included).append(metadata)
+        if fetched.unlisted_files:
+            omitted.append({"omitted": "provider_limit", "count": fetched.unlisted_files})
         snapshot.files, snapshot.omitted_files = included, omitted
     if target in {"skipped", "failed", "no_tests"}:
         if not reason or not reason.strip():
@@ -209,6 +222,47 @@ async def advance(
         _move(snapshot, target, reason)
     await db.flush()
     return snapshot
+
+
+async def fetch(
+    sessions: async_sessionmaker[AsyncSession],
+    project_id: UUID,
+    snapshot_id: UUID,
+    revision: int,
+    source: ChangeSource,
+) -> FetchedChange | None:
+    """Claim once, release the transaction for HTTP, then recheck ownership.
+
+    A changed head/base observed by the reader can supersede the claim only
+    while it is still current. A newer poll or webhook always wins the race.
+    """
+    async with sessions.begin() as db:
+        row = await advance(db, project_id, snapshot_id, revision, "fetching")
+        parent = await db.get(ChangeRequest, row.change_request_id)
+        if parent is None:
+            raise StaleSnapshot
+        provider, repository, number = parent.provider, parent.repository, parent.number
+        claimed = row.revision
+    try:
+        async with asyncio.timeout(120):
+            fetched = await source.read(repository, number)
+        info = fetched.change
+        if (info.provider, info.repository, info.number) != (provider, repository, number):
+            raise ChangeUnavailable("The provider returned a different pull request.")
+    except (ChangeUnavailable, TimeoutError) as exc:
+        reason = str(exc) if isinstance(exc, ChangeUnavailable) else "The pull request read timed out."
+        async with sessions.begin() as db:
+            await advance(db, project_id, snapshot_id, claimed, "failed", reason=reason)
+        raise
+    async with sessions.begin() as db:
+        await _locked(db, project_id, snapshot_id, claimed)
+        current = await observe(db, project_id, info)
+        if current.state == "received":
+            await advance(db, project_id, current.id, current.revision, "fetching")
+        if current.state != "fetching":
+            return None
+        await advance(db, project_id, current.id, current.revision, "ready", fetched=fetched)
+    return fetched
 
 
 async def expire_closed(db: AsyncSession, *, now: datetime, limit: int = 500) -> int:

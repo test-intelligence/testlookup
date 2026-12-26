@@ -16,6 +16,12 @@ A signed GitHub App delivery, a signed project webhook and polling all cause a r
 - The processing path is received, fetching, ready, generating, then drafted or no tests. Record skipped or failed outcomes with a safe reason. Explicit regeneration increments the attempt before producing another batch. Never replace edited or decided cases. Replace untouched drafts only after the replacement batch saves successfully.
 - Network calls run outside database transactions. A provider implements `ChangeSource` and returns a bounded snapshot. Repository content stays in memory during generation. Persist file metadata and hashes, never a full patch. Run the 60-day retention window from closure, respecting project holds. Keep accepted evidence with the case until case deletion, subject to erasure.
 
+## GitHub read limits
+
+Read GitHub.com or Enterprise through the project's configured API base. Keep credentials on that origin, with redirects disabled. Use the immutable blob IDs from the PR file listing. Re-read the PR after the last page. Discard the entire read if the head, base or request details moved and try up to three times in total.
+
+List up to 3,000 paths in pages of 100. Count any additional paths as unlisted. Read at most 40 file patches and their blobs per attempt. Skip excluded paths on either side of a rename. Allow up to 64 KiB per patch, 128 KiB per blob and 1 MiB combined before redaction. Limit the description to 16,384 characters. Fail the read if a JSON response exceeds 8 MiB or the total transfer exceeds 32 MiB. The snapshot worker has a two-minute deadline. These are reader limits. Model context and spending checks apply separately.
+
 ## Generation and review
 
 PR text and Jira supply intent. A diff alone can show existing behavior but cannot establish a correct expected outcome. The server checks evidence IDs and excerpts, removes exact duplicates and labels close matches. A sponsored service account creates up to eight drafts per attempt. Calculate actual project cost and enforce the budget before a paid call. Refuse unknown rates. Keep the minimum quality recommendation separate from price admission.

@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.models.postgres import ChangeRequest, ChangeRequestSettings, ChangeSnapshot, Project, RetentionHold
 from app.services import change_snapshots as snapshots
 from app.services import operational_retention, project_reset_service, subject_erasure_service
-from app.services.change_source import Change, ChangedFile, FetchedChange
+from app.services.change_source import Change, ChangedFile, ChangeUnavailable, FetchedChange
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -226,3 +226,74 @@ async def test_invalid_case_limit_rejected_by_database(projects):
     with pytest.raises(IntegrityError):
         async with sessions.begin() as db:
             db.add(ChangeRequestSettings(project_id=pid, max_cases=9))
+
+
+async def test_fetch_releases_database_and_saves_only_the_new_head(projects):
+    sessions, pid, _ = projects
+    async with sessions.begin() as db:
+        old = await snapshots.observe(db, pid, change())
+
+    class Reader:
+        async def read(self, repository, number):
+            assert (repository, number) == ("example/repo", 9)
+            assert sessions.kw["bind"].pool.checkedout() == 0
+            return FetchedChange(
+                change=change(head_sha="c" * 40),
+                unlisted_files=14,
+                files=(ChangedFile(path="large.txt", omitted="limit"),),
+            )
+
+    result = await snapshots.fetch(sessions, pid, old.id, old.revision, Reader())
+    async with sessions() as db:
+        parent = await db.get(ChangeRequest, old.change_request_id)
+        assert parent.head_sha == result.change.head_sha == "c" * 40
+        assert (await db.get(ChangeSnapshot, old.id)).state == "superseded"
+        current = await db.scalar(
+            select(ChangeSnapshot).filter_by(change_request_id=parent.id, head_sha=parent.head_sha)
+        )
+        assert current.state == "ready" and current.files == []
+        assert current.omitted_files == [
+            {"path": "large.txt", "digest": None, "omitted": "limit"},
+            {"omitted": "provider_limit", "count": 14},
+        ]
+
+
+async def test_concurrent_observation_cannot_be_undone_by_slow_reader(projects):
+    sessions, pid, _ = projects
+    async with sessions.begin() as db:
+        row = await snapshots.observe(db, pid, change())
+
+    class Reader:
+        async def read(self, repository, number):
+            async with sessions.begin() as db:
+                await snapshots.observe(db, pid, change(head_sha="d" * 40))
+            return FetchedChange(change=change())
+
+    with pytest.raises(snapshots.StaleSnapshot):
+        await snapshots.fetch(sessions, pid, row.id, row.revision, Reader())
+    async with sessions() as db:
+        assert (await db.get(ChangeRequest, row.change_request_id)).head_sha == "d" * 40
+        assert (await db.get(ChangeSnapshot, row.id)).state == "superseded"
+
+
+@pytest.mark.parametrize(
+    "failure,reason",
+    [
+        (ChangeUnavailable("GitHub rate limit reached.", retry_after=23), "GitHub rate limit reached."),
+        (TimeoutError("secret provider diagnostic"), "The pull request read timed out."),
+    ],
+)
+async def test_failed_fetch_records_a_safe_reason(projects, failure, reason):
+    sessions, pid, _ = projects
+    async with sessions.begin() as db:
+        row = await snapshots.observe(db, pid, change())
+
+    class Reader:
+        async def read(self, repository, number):
+            raise failure
+
+    with pytest.raises(type(failure)):
+        await snapshots.fetch(sessions, pid, row.id, row.revision, Reader())
+    async with sessions() as db:
+        saved = await db.get(ChangeSnapshot, row.id)
+        assert (saved.state, saved.reason) == ("failed", reason)

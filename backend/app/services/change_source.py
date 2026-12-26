@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 Commit = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
+ChangeState = Literal["open", "draft", "closed", "merged"]
 
 
 def github_repository(value: str) -> str:
@@ -38,8 +39,15 @@ class Change(BaseModel):
     author_login: str | None = Field(default=None, max_length=255)
     url: str = Field(max_length=2048)
     is_fork: bool
-    state: Literal["open", "draft", "closed", "merged"]
+    state: ChangeState
     closed_at: AwareDatetime | None = None
+
+    @field_validator("title", "author_login", "base_branch", "repository")
+    @classmethod
+    def storable_text(cls, value: str | None) -> str | None:
+        if value is not None and "\x00" in value:
+            raise ValueError("Invalid change metadata")
+        return value
 
     @field_validator("repository")
     @classmethod
@@ -83,6 +91,15 @@ class FetchedChange(BaseModel):
     change: Change
     description: str = Field(default="", exclude=True, repr=False)
     files: tuple[ChangedFile, ...] = Field(default=(), max_length=3000)
+    unlisted_files: int = Field(default=0, ge=0)
+
+
+class ChangeUnavailable(Exception):
+    """Only safe, user-facing reasons may cross the provider boundary."""
+
+    def __init__(self, reason: str, *, retry_after: int | None = None):
+        super().__init__(reason)
+        self.retry_after = retry_after
 
 
 class ChangeSource(Protocol):

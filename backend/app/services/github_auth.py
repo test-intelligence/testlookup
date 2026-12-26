@@ -213,8 +213,9 @@ async def get_github_token(
     *,
     integration: Any = None,
     raise_app_errors: bool = False,
+    release_before_http: bool = False,
 ) -> Optional[GitHubCredential]:
-    """The project's GitHub credential, or None. ``integration`` skips a re-read when the caller has the row."""
+    """Get the project's credential. Only opt into release on a dedicated read session."""
     from app.services import secret_service
 
     row = integration
@@ -249,7 +250,10 @@ async def get_github_token(
                     "is configured for (GITHUB_APP_API_BASE_URL). Use that base URL, or switch the "
                     "project to a personal access token."
                 )
-            token = await installation_token(app_base, int(row.installation_id), app)
+            installation_id = int(row.installation_id)
+            if release_before_http:
+                await db.close()
+            token = await installation_token(app_base, installation_id, app)
         except GitHubAppUnavailable as exc:
             logger.warning("github_app_token_unavailable: project=%s reason=%s", project_id, exc)
             if raise_app_errors:
