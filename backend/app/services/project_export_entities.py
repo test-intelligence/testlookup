@@ -556,6 +556,9 @@ EXCLUDED: Mapping[str, str] = {
     # an archive never grants access
     "project_members": "access_grant",
     "api_keys": "access_grant",
+    "assistant_consent": "access_grant",
+    "assistant_oauth_grant": "access_grant",
+    "assistant_protocol_receipt": "access_grant",
     "agent_permission_grants": "access_grant",      # E01: an agent's grants; agents are instance users, never copied
     "scim_group_mappings": "access_grant",
     "test_suite_owners": "access_grant",            # an owner must be a QA lead member; memberships are not copied
@@ -607,6 +610,9 @@ _INSTANCE = "instance-wide setting or secret (never exported)"
 #: Tables that belong to the DEPLOYMENT, not to a project → why.
 NOT_PROJECT_SCOPED: Mapping[str, str] = {
     "users": _IDENTITY,
+    "assistant_identity_link": _IDENTITY,
+    "assistant_consent_replay": _IDENTITY,
+    "assistant_disconnect": _IDENTITY,
     "user_invitations": _IDENTITY,
     "user_ui_dismissals": _IDENTITY,
     "password_reset_tokens": _IDENTITY,

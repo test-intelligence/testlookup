@@ -486,16 +486,18 @@ def test_7_pinned_counts():
     # reference 106 -> 107, exported 136 -> 137).
     # TM-5 X1, X2 (deliberate): + who started and who closed a test plan run, who executed a run's case last and who
     # recorded each result (204 -> 208, postgres_fk 140 -> 144, reference 107 -> 111, exported 137 -> 141).
-    assert counts == (208, 144, 28, 8, 10, 16, 1, 1), (
+    # Assistant storage adds one direct and two composite user references. Only timestamps
+    # and the read scope travel in a personal export. Erasure deletes all three.
+    assert counts == (211, 145, 30, 8, 10, 16, 1, 1), (
         f"(locations, postgres_fk, postgres_other, objects, mongo, redis, chroma, logs) = {counts}: a location was "
         "added or moved — classify it in subject_data_inventory.py and update this pin deliberately"
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (27, 122, 24, 16, 13, 6), erase
+            erase["no_personal_data"], erase["out_of_scope"]) == (30, 122, 24, 16, 13, 6), erase
     assert (erase["pseudonymise"], erase["reference"]) == (11, 111), erase  # E01: + 3 agent references (97 -> 100)
     exported = sum(1 for location in locations if location.export_as != "none")
-    assert (exported, len(locations) - exported) == (141, 67)
+    assert (exported, len(locations) - exported) == (143, 68)
 
 
 # ── (8) fail-open, and the module stays pure data ────────────────────────────
@@ -515,8 +517,22 @@ def test_8_lookups_and_purity():
     deletes = inv.postgres_locations(erase="delete")
     assert deletes and all(location.store == "postgres" and location.erase == "delete" for location in deletes)
     exported = inv.postgres_locations(export=True)
-    assert all(location.export_as != "none" for location in exported) and len(exported) == 141
+    assert all(location.export_as != "none" for location in exported) and len(exported) == 143
     tree = ast.parse(INVENTORY_PY.read_text(encoding="utf-8"))
     modules = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     modules += [node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     assert set(modules) <= {"__future__", "dataclasses", "typing"}, modules
+
+
+def test_assistant_personal_export_has_no_portable_authority():
+    rows = {loc.table: loc for loc in inv.INVENTORY if (loc.table or "").startswith("assistant_")}
+    expected = {
+        "assistant_consent": (),
+        "assistant_oauth_grant": ("scope", "created_at", "expires_at", "revoked_at"),
+        "assistant_identity_link": ("linked_at", "revoked_at"),
+    }
+    for table, fields in expected.items():
+        loc = rows[table]
+        assert loc.erase == "delete" and loc.column == "user_id"
+        assert loc.export_as == ("metadata" if fields else "none")
+        assert loc.columns == fields and not loc.extra and not loc.child_tables

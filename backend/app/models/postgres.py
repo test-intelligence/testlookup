@@ -9646,3 +9646,6 @@ class TestCaseExportJob(Base):
 from app.models import audit_credential as _audit_credential  # noqa: E402
 
 _audit_credential.register(__import__("sys").modules[__name__])
+
+# Register the assistant tables for schema comparisons. No routes are installed.
+from app.models import assistant_storage as _assistant_storage  # noqa: E402,F401
