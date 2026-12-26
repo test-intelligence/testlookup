@@ -13,6 +13,7 @@ export const TM_PRIMARY_TABS = [
 /** The "More ▾" menu, in its order. */
 export const TM_MORE_TABS = [
   { id: 'strategy', label: 'Strategy' },
+  { id: 'baselines', label: 'Baselines' },
   { id: 'duplicates', label: 'Duplicates' },
   { id: 'audit', label: 'Audit log' },
   { id: 'knowledge', label: 'Knowledge' },

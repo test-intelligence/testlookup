@@ -682,3 +682,132 @@ export interface DuplicateDetectionRunResult {
   sampled: boolean
   note?: string | null
 }
+
+// ── Baselines (TM-3 V3) ────────────────────────────────────────────────────
+// Mirrors backend ``app.models.schemas`` TestBaseline* models.
+
+export type TestBaselineSourceKind = 'filter' | 'suite' | 'plan'
+
+/** What a baseline is taken from. `plan` takes `plan_id` alone; the others take the case list's filters. */
+export interface TestBaselineSource {
+  kind: TestBaselineSourceKind
+  plan_id?: string
+  suite_name?: string
+  status?: string[]
+  test_type?: string[]
+  priority?: string[]
+  automation?: string
+}
+
+export interface TestBaselinePreview {
+  count: number
+  by_status: Record<string, number>
+  source_label: string
+}
+
+export interface TestBaselineCreate {
+  project_id: string
+  name: string
+  description?: string
+  release_id?: string
+  supersedes_id?: string
+  source: TestBaselineSource
+}
+
+export interface TestBaseline {
+  id: string
+  project_id: string
+  name: string
+  description?: string | null
+  release_id?: string | null
+  release_name?: string | null
+  source_kind: TestBaselineSourceKind
+  source_label?: string | null
+  source_plan_id?: string | null
+  source_plan_version?: number | null
+  item_count: number
+  content_digest: string
+  supersedes_id?: string | null
+  supersedes_name?: string | null
+  /** Set when a newer baseline replaced this one. */
+  superseded_by_id?: string | null
+  superseded_by_name?: string | null
+  created_by_name?: string | null
+  created_at: string
+}
+
+/** What became of a frozen case since. */
+export type TestBaselineItemState = 'unchanged' | 'changed' | 'retired' | 'missing'
+
+export interface TestBaselineDetail extends TestBaseline {
+  states: Record<TestBaselineItemState, number>
+  digest_matches: boolean
+}
+
+export interface TestBaselineItem {
+  test_case_id: string
+  case_version: number
+  case_title: string
+  case_status?: string | null
+  suite_name?: string | null
+  current_version?: number | null
+  current_status?: string | null
+  state: TestBaselineItemState
+  /** False: the text of this version was never saved. */
+  recorded: boolean
+}
+
+export type TestBaselineChange = 'added' | 'removed' | 'changed' | 'unchanged'
+
+export interface TestBaselineCompareItem {
+  test_case_id: string
+  case_title: string
+  suite_name?: string | null
+  from_version?: number | null
+  to_version?: number | null
+  change: TestBaselineChange
+}
+
+export interface TestBaselineComparison extends PaginatedResponse<TestBaselineCompareItem> {
+  from_id: string
+  from_name: string
+  to_id: string
+  to_name: string
+  counts: Record<TestBaselineChange, number>
+}
+
+/** One field of `GET /cases/{id}/diff` (TM-3 V6). */
+export interface TestCaseFieldDiff {
+  field: string
+  label: string
+  before?: unknown
+  after?: unknown
+  steps?: Array<{
+    position: number
+    kind: 'added' | 'removed' | 'changed'
+    part?: 'action' | 'expected_result' | null
+    before?: string | null
+    after?: string | null
+  }> | null
+  parameters?: Array<{
+    name: string
+    kind: 'added' | 'removed' | 'changed' | 'masked'
+    before?: string | null
+    after?: string | null
+  }> | null
+  requirement_links?: Array<{
+    requirement_key: string
+    kind: 'added' | 'removed' | 'changed'
+    before?: string | null
+    after?: string | null
+  }> | null
+}
+
+export interface TestCaseVersionDiff {
+  test_case_id: string
+  from_version: number
+  from_label?: string | null
+  to_version: number
+  to_label?: string | null
+  changes: TestCaseFieldDiff[]
+}

@@ -2618,6 +2618,47 @@ _Constraints:_ UniqueConstraint(`strategy_id`, `version`); CheckConstraint(`ck_t
 
 One immutable row per version of a test strategy (migration 0285, TM-3 V2): the whole document, its label and its status as they stood after a change; `changed_fields` names what the version changed. `change_type` is one of `created`, `updated`, `status_changed`, `approved`, `restored`, `baseline` (the first row of a strategy that existed before 0285, written by the backfill task or just before the strategy's next change). An `approved` row is the approval: `changed_by_id` approved and `created_at` says when. `test_strategies.version` is the number of the newest row and `approved_version` the version the last approval was of.
 
+#### `test_baselines`  <sub>(model `TestBaseline`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `name` | `String(200)` |  | NN |  |
+| `description` | `Text` |  |  |  |
+| `release_id` | `UUID` | FK |  | → `releases.id` |
+| `release_name` | `String(255)` |  |  |  |
+| `source_kind` | `String(16)` |  | NN |  |
+| `source_label` | `String(500)` |  |  |  |
+| `source_filter` | `JSONB` |  |  |  |
+| `source_plan_id` | `UUID` | FK |  | → `test_plans.id` |
+| `source_plan_version` | `Integer` |  |  |  |
+| `item_count` | `Integer` |  | NN |  |
+| `content_digest` | `String(64)` |  | NN |  |
+| `supersedes_id` | `UUID` | FK |  | → `test_baselines.id` |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ Index(`ix_test_baselines_project_created`, `project_id`, `created_at`); Index(`uq_test_baselines_project_name`, `project_id`, `lower(name)`, unique); UniqueConstraint(`supersedes_id`); CheckConstraint(`ck_test_baselines_source_kind`); CheckConstraint(`ck_test_baselines_item_count`)
+
+A named, frozen set of case versions (migration 0286, TM-3 V3), taken from the case list's filters, a suite or a plan. A row is written once and never updated: a newer baseline that replaces it names it in `supersedes_id`, so "replaced" is read from the newer row. `content_digest` is the SHA-256 of the sorted `case id:version` lines; a read computes it again from the items and says whether it still matches. The name is unique per project, whatever its letter case. `release_name` stays when the release is deleted.
+
+#### `test_baseline_items`  <sub>(model `TestBaselineItem`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `baseline_id` | `UUID` | FK | NN | → `test_baselines.id` |
+| `test_case_id` | `UUID` |  | NN |  |
+| `case_version` | `Integer` |  | NN |  |
+| `case_title` | `String(500)` |  | NN |  |
+| `case_status` | `String(30)` |  |  |  |
+| `suite_name` | `String(500)` |  |  |  |
+
+_Constraints:_ UniqueConstraint(`baseline_id`, `test_case_id`); CheckConstraint(`ck_test_baseline_items_version`)
+
+One case of a baseline at the version that was frozen, with the title, status and suite that version had. Its whole text is the `test_case_versions` row of that number. `test_case_id` has no foreign key on purpose: a frozen set does not lose a member when a case row goes.
+
 #### `test_case_audit_logs`  <sub>(model `TestCaseAuditLog`)</sub>
 
 | Column | Type | Key | Flags | References |

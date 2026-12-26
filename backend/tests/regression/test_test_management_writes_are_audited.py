@@ -70,6 +70,7 @@ NOT_IN_THE_HANDLER: dict[str, Any] = {
     f"POST {PREFIX}/plans/ai-create/async": Via("app.worker.tasks:create_ai_test_plan_task"),
     f"POST {PREFIX}/strategies/ai-generate/async": Via("app.worker.tasks:generate_ai_strategy_task"),
     f"POST {PREFIX}/cases/ai-coverage": Exempt("writes nothing: a model call that returns an analysis"),
+    f"POST {PREFIX}/baselines/preview": Exempt("writes nothing: counts the test cases a baseline would hold"),
     f"POST {PREFIX}/cases/rag-retrieve": Exempt("writes nothing: returns the retrieved sources"),
     f"POST {PREFIX}/cases/ai-requirements/async": Exempt(
         "writes nothing: queues a model call that previews the requirements found in a description; the "

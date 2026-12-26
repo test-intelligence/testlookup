@@ -530,6 +530,10 @@ EXCLUDED: Mapping[str, str] = {
     "test_plan_versions": "audit_or_activity",
     # TM-3 V2: the same for a strategy's versions: they record the changes and approvals made HERE.
     "test_strategy_versions": "audit_or_activity",
+    # TM-3 V3: a baseline records what was frozen HERE, by whom and for which release. A copy under new case
+    # ids would carry a digest that no longer matches its content; freeze the copied project again instead.
+    "test_baselines": "audit_or_activity",
+    "test_baseline_items": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",
