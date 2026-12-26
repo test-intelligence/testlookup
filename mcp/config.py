@@ -14,8 +14,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+#: The most characters one tool result or resource holds, unless the operator says otherwise. Claude Code, the
+#: strictest client that documents a number, moves a longer text to a file instead of showing it to the model.
+DEFAULT_MAX_RESULT_CHARS = 50_000
+#: Less than this leaves no room for a result's start, its end and the statement that it was cut.
+MIN_MAX_RESULT_CHARS = 10_000
 
 #: The directory that holds ``server.py`` (and this file).
 SERVER_DIR = Path(__file__).resolve().parent
@@ -58,6 +64,9 @@ class Settings(BaseSettings):
     mcp_read_only: bool = False
     # Comma-separated tool names that are not registered at all.
     mcp_disabled_tools: str = ""
+    # The most characters one tool result or resource may hold. A longer one is
+    # cut and says so (``result_size``). 0 switches the limit off.
+    mcp_max_result_chars: int = DEFAULT_MAX_RESULT_CHARS
     # Network transports: also accept a TestLookup API key (``qai_...``) as the
     # caller's bearer credential, forwarded to the API as ``X-API-Key``. Off by
     # default: a network caller then needs a TestLookup access token.
@@ -90,6 +99,15 @@ class Settings(BaseSettings):
     def __init__(self, **values: Any) -> None:
         values.setdefault("_env_file", env_file())
         super().__init__(**values)
+
+    @field_validator("mcp_max_result_chars")
+    @classmethod
+    def _room_for_a_statement(cls, value: int) -> int:
+        if value != 0 and value < MIN_MAX_RESULT_CHARS:
+            raise ValueError(
+                f"TESTLOOKUP_MCP_MAX_RESULT_CHARS must be 0 (no limit) or at least {MIN_MAX_RESULT_CHARS}"
+            )
+        return value
 
 
 def disabled_tools(configured: Settings | None = None) -> frozenset[str]:
