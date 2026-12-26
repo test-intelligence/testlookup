@@ -75,6 +75,8 @@ def test_every_trivy_scan_blocks_at_high_and_critical_with_the_acceptance_file()
         assert _flag(argv, "--exit-code") == "1", argv
         assert _flag(argv, "--ignorefile") == ".trivyignore.yaml", argv
         assert _flag(argv, "--scanners") in (None, "vuln"), argv
+        if argv[1] == "image":
+            assert "--show-suppressed" in argv, argv
 
 
 def test_only_the_compose_updater_uses_the_anonymous_jaeger_registry() -> None:
