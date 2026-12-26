@@ -68,6 +68,13 @@ REQUIRED_JOBS = {
     "security-deps": "Security — Dependency scan (Trivy fs)",
 }
 
+# The visual matrix contributes one combined result to the policy. Its
+# individual shard names are not standalone ruleset checks.
+POLICY_CHECKS = {
+    **REQUIRED_JOBS,
+    "visual-regression": "Frontend — Chart visual regression (all shards)",
+}
+
 # The job-level condition ci.yml puts on every job that classification may
 # skip. ``!cancelled()`` replaces the implicit ``success()``, so the job still
 # runs when the classifier FAILED (its output is then empty, which is not
@@ -285,8 +292,8 @@ def verdict(needs: object) -> tuple[bool, list[tuple[str, str, str]]]:
         rows.append((CLASSIFIER_JOB, result, ""))
 
     allowed = ("success",) if full == "true" else ("success", "skipped")
-    jobs = list(REQUIRED_JOBS) + sorted(
-        j for j in needs if j != CLASSIFIER_JOB and j not in REQUIRED_JOBS
+    jobs = list(POLICY_CHECKS) + sorted(
+        j for j in needs if j != CLASSIFIER_JOB and j not in POLICY_CHECKS
     )
     for job in jobs:
         result, _ = entry(job)
@@ -378,7 +385,7 @@ def _cmd_verdict(args: argparse.Namespace) -> int:
         "| Job | Check | Result | Finding |", "| --- | --- | --- | --- |",
     ]
     for job, result, finding in rows:
-        name = REQUIRED_JOBS.get(job, "CI — Change classification" if job == CLASSIFIER_JOB else "")
+        name = POLICY_CHECKS.get(job, "CI — Change classification" if job == CLASSIFIER_JOB else "")
         summary.append(f"| `{_show(job)}` | {name} | {_show(result)} | {finding or 'in order'} |")
     _append(args.summary, "\n".join(summary) + "\n")
     return 0 if ok else 1

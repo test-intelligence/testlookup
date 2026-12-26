@@ -345,7 +345,7 @@ class TestTheClassifyCommand:
 
 # ── 3. the verdict ───────────────────────────────────────────────────────────
 
-REQUIRED = list(ci_policy.REQUIRED_JOBS)
+REQUIRED = list(ci_policy.POLICY_CHECKS)
 
 
 def _needs(full: Optional[str], results: Optional[dict] = None, changes: str = "success",
@@ -449,9 +449,9 @@ class TestTheVerdictCommand:
         assert code == 1 and "**Result:** fail" in summary
         assert "FAIL backend-test: failure" in capsys.readouterr().out
 
-    def test_the_summary_names_each_required_check_as_the_ruleset_does(self, monkeypatch, tmp_path):
+    def test_the_summary_names_each_policy_check(self, monkeypatch, tmp_path):
         _, summary = self._run(monkeypatch, tmp_path, json.dumps(_needs("true")))
-        for name in ci_policy.REQUIRED_JOBS.values():
+        for name in ci_policy.POLICY_CHECKS.values():
             assert name in summary
 
     @pytest.mark.parametrize("value", [None, "", "not json", "null", "[]"])
@@ -518,6 +518,13 @@ class TestCiYmlIsWiredToThePolicy:
         assert JOBS[job]["name"] == name
         assert "continue-on-error" not in JOBS[job]
         assert "strategy" not in JOBS[job], "a matrix job reports one check per cell, under other names"
+
+    def test_visual_job_stays_a_blocking_matrix(self):
+        job = JOBS["visual-regression"]
+        assert job["strategy"]["matrix"]["shard"] == [1, 2]
+        assert "continue-on-error" not in job
+        steps = [s for s in job["steps"] if "npm run test:visual" in s.get("run", "")]
+        assert len(steps) == 1 and "continue-on-error" not in steps[0]
 
     @pytest.mark.parametrize("job", REQUIRED)
     def test_each_required_job_is_gated_by_exactly_the_policy_condition(self, job):
@@ -729,9 +736,13 @@ class TestTheTriggerMatrix:
         results = _simulate(*PR, "true", failing=(job,))
         assert results[job] == "failure" and results[ci_policy.RESULT_JOB] == "failure"
 
-    def test_a_failed_job_the_ruleset_does_not_require_does_not_fail_the_policy_result(self):
-        # Same as before TL-O06: the result job requires what the ruleset
-        # requires, no more.
+    def test_visual_matrix_failure_blocks_the_policy_and_main_publication(self):
+        for event, ref in (PR, MAIN):
+            results = _simulate(event, ref, "true", failing=("visual-regression",))
+            assert results["visual-regression"] == results[ci_policy.RESULT_JOB] == "failure"
+            assert results["build-images"] == results["deploy-dev"] == "skipped"
+
+    def test_an_unrelated_job_outside_policy_keeps_its_own_verdict(self):
         results = _simulate(*PR, "true", failing=("js-sdk-test",))
         assert results["js-sdk-test"] == "failure" and results[ci_policy.RESULT_JOB] == "success"
 
