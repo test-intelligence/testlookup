@@ -55,7 +55,8 @@ function DraftDelivery({ file }: { file: GeneratedTest }) {
   </div>
 }
 
-function FileReview({ file, writable, replace, recheck }: {
+function FileReview({ file, writable, replace, recheck, hidden }: {
+  hidden: boolean
   recheck?: () => void
   file: GeneratedTest; writable: boolean; replace: (next: GeneratedTest) => void
 }) {
@@ -121,7 +122,7 @@ function FileReview({ file, writable, replace, recheck }: {
     {([['Caught', file.checks.caught], ['Missed', file.checks.missed], ['Missed by existing tests', file.checks.additional]] as const)
       .map(([label, ids]) => ids.length > 0 && <p key={label} className="text-xs"><strong>{label}</strong> · {ids.join(', ')}</p>)}
     {error && <p role="alert">{error}</p>}
-    {writable && file.state === 'accepted' && <div className="space-y-2">
+    {writable && !hidden && file.state === 'accepted' && <div className="space-y-2">
       <p>Review the patch before applying it. Use this download for forks and for closed or changed branches.</p>
       <button type="button" className="btn-secondary" disabled={busy} onClick={() => void download()}>Download patch</button>
       <DraftDelivery file={file} />
@@ -162,7 +163,8 @@ function FileReview({ file, writable, replace, recheck }: {
 }
 
 // Keep source only for this view. A fresh open always rechecks permission and retention.
-export default function GeneratedTestFiles({ caseId, title, writable }: {
+export default function GeneratedTestFiles({ caseId, title, writable, hidden = false }: {
+  hidden?: boolean
   caseId: string; title: string; writable: boolean
 }) {
   const [rows, setRows] = useState<GeneratedTest[] | null>(null)
@@ -233,7 +235,7 @@ export default function GeneratedTestFiles({ caseId, title, writable }: {
         : <button type="button" className="btn-secondary" disabled={submitting} onClick={() => setConfirming(true)}>Draft pytest file</button>)}
     </div>}
     {rows?.length === 0 && <p>No test files available for review.</p>}
-    {rows?.map(file => <FileReview key={`${file.id}-${file.revision}`} file={file} writable={writable && !submitting}
+    {rows?.map(file => <FileReview hidden={hidden} key={`${file.id}-${file.revision}`} file={file} writable={writable && !submitting}
       recheck={job?.token ? () => void start(file) : undefined}
       replace={next => setRows(current => current?.map(row => row.id === next.id ? next : row) ?? null)} />)}
     {(rows || error) && <button type="button" className="btn-ghost" disabled={submitting} onClick={() => void load()}>Refresh test files</button>}

@@ -4,7 +4,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional, Sequence, cast
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -1101,6 +1101,7 @@ async def get_current_user_or_api_key(
     db: AsyncSession = Depends(get_db),
     bearer_token: Optional[str] = Depends(oauth2_scheme_optional),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+    request: Request = cast(Request, None),
 ) -> User:
     """Authenticate via JWT Bearer token OR X-API-Key header.
 
@@ -1120,6 +1121,12 @@ async def get_current_user_or_api_key(
     # Try API key
     if x_api_key:
         ctx = await _validate_api_key(db, x_api_key)
+        if is_agent(ctx.user):
+            from app.services.agent_case_visibility import require_safe_access
+
+            if request is not None:
+                await _deny_agent_decision(request, ctx.user, db)
+            await require_safe_access(db, ctx.project_id, request)
         return ctx.user
 
     raise HTTPException(
@@ -1202,7 +1209,6 @@ async def _deny_agent_decision(request: Request, user: User, db: AsyncSession) -
 async def get_current_active_user(
     request: Request,
     current_user: User = Depends(get_current_user_or_api_key),
-    db: AsyncSession = Depends(get_db),
 ) -> User:
     """Return the current user from JWT or API key, raising 403 if disabled.
 
@@ -1225,7 +1231,6 @@ async def get_current_active_user(
     refuse_until_password_changed(current_user, routed_path(request))
     if is_agent(current_user):
         bind_agent_request_mode(current_user, is_write=_is_write(request))
-        await _deny_agent_decision(request, current_user, db)
     if (
         _is_write(request)
         and not _route_takes_scoped_key_writes(request)
@@ -1344,6 +1349,9 @@ async def _authenticate_streaming_api_key(
         )
     if is_agent(user):
         await _bind_usable_agent_scope(db, user, api_key)
+        from app.services.agent_case_visibility import require_safe_access
+
+        await require_safe_access(db, api_key.project_id)
         grants = agent_project_grants(user, api_key.project_id, is_write=True)
         if not granted(grants, Permission.RUN_INGEST):
             raise _permission_refusal(Permission.RUN_INGEST, in_project=True)
@@ -1417,6 +1425,10 @@ async def get_api_key_context(
 
     if x_api_key:
         ctx = await _validate_api_key(db, x_api_key)
+        if is_agent(ctx.user):
+            from app.services.agent_case_visibility import require_safe_access
+
+            await require_safe_access(db, ctx.project_id)
         return ctx.user, ctx.project_id
 
     raise HTTPException(

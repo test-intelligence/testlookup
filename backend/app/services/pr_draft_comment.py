@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
@@ -28,6 +28,7 @@ from app.services import (
     github_change_source,
     gitlab_change_source,
     pr_draft_author,
+    hidden_pr_cases,
 )
 from app.services.url_safety import IntegrationScope
 from app.services import github_pr_comment_service as comments
@@ -49,6 +50,8 @@ class Summary:
     batch: UUID | None
     failed: bool
     confirmed: int = 0
+    hidden_passed: int = 0
+    hidden_failed: int = 0
 
 
 def render(work: queue.Claim, counts: Summary, public_url: str) -> str:
@@ -79,11 +82,14 @@ def render(work: queue.Claim, counts: Summary, public_url: str) -> str:
         status = "Draft review complete."
     else:
         status = "No new draft tests needed."
+    hidden = ""
+    if counts.hidden_passed or counts.hidden_failed:
+        hidden = f"Hidden tests · {counts.hidden_passed} passed · {counts.hidden_failed} failed\n\n"
     confirmed = f"Confirmed bugs {counts.confirmed}\n\n" if counts.confirmed else ""
     return (
         f"{marker(work.project)}\n**{status}**\n\n"
         f"Awaiting review {counts.pending} · Accepted {counts.accepted} · Rejected {counts.rejected}\n\n"
-        f"{confirmed}[Open in TestLookup]({url})"
+        f"{confirmed}{hidden}[Open in TestLookup]({url})"
     )
 
 
@@ -102,7 +108,8 @@ async def _summary(db: AsyncSession, work: queue.Claim, state: str) -> Summary:
             .outerjoin(
                 Case,
                 (Case.generation_batch_id == Batch.id)
-                & (Case.project_id == work.project),
+                & (Case.project_id == work.project)
+                & Case.hidden_from_agents.is_(False),
             )
             .where(
                 Snapshot.change_request_id == work.request,
@@ -119,8 +126,27 @@ async def _summary(db: AsyncSession, work: queue.Claim, state: str) -> Summary:
     )
     confirmed = await db.scalar(
         bugs.counts(work.project).where(
-            Activity.context["change_request_id"].as_string() == str(work.request)
+            Activity.context["change_request_id"].as_string() == str(work.request),
+            ~select(Case.id)
+            .where(
+                Case.project_id == work.project,
+                Case.hidden_from_agents,
+                Case.id.cast(String) == Activity.entity_id,
+            )
+            .exists(),
         )
+    )
+    current = await db.scalar(
+        select(Snapshot.id)
+        .join(Request, Request.id == Snapshot.change_request_id)
+        .where(
+            Request.project_id == work.project,
+            Request.id == work.request,
+            Request.head_sha == Snapshot.head_sha,
+        )
+    )
+    outcomes = (
+        await hidden_pr_cases.outcomes(db, work.project, current) if current else (0, 0)
     )
     return Summary(
         sum(r[1] for r in rows),
@@ -129,6 +155,7 @@ async def _summary(db: AsyncSession, work: queue.Claim, state: str) -> Summary:
         batch,
         state == "failed",
         confirmed or 0,
+        *outcomes,
     )
 
 

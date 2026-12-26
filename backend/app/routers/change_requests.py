@@ -21,7 +21,7 @@ from app.models.postgres import (
     ChangeRequest, ChangeRequestSettings, ChangeSnapshot, GenerationBatch, GenerationChangeEvidence,
     ManagedTestCase, Project, TestRun, User, UserRole,
 )
-from app.services import change_request_settings as drafts, change_snapshots, draft_hosts, pr_authorship, pr_draft_decisions
+from app.services import change_request_settings as drafts, change_snapshots, draft_hosts, hidden_pr_cases, pr_authorship, pr_draft_decisions
 from app.routers.mcp_write_approvals import enforce_execution_approval
 from app.services.mcp_write_approval_service import EXECUTION_HEADER
 from app.services.activity.service import ActorRef, record
@@ -128,6 +128,7 @@ def _requests(project_id: UUID):
             GenerationBatch.project_id == project_id,
             cases.c.project_id == project_id,
             cases.c.status == "draft",
+            cases.c.hidden_from_agents.is_(False),
             GenerationChangeEvidence.snapshot_id == ChangeSnapshot.id,
         )
         .correlate(ChangeRequest)
@@ -245,6 +246,8 @@ class DraftStatus(BaseModel):
     attempt: int
     state: SnapshotState
     draft_count: int
+    hidden_passed: int
+    hidden_failed: int
 
 
 @router.get(_PATH + "/{change_request_id}/status")
@@ -263,7 +266,9 @@ async def draft_status(
     if item is None:
         raise HTTPException(404, "Pull request not found.")
     _, state, _, pending, snapshot_id, revision, attempt = item
+    passed, failed = await hidden_pr_cases.outcomes(db, project_id, snapshot_id)
     return DraftStatus(
+        hidden_passed=passed, hidden_failed=failed,
         snapshot_id=snapshot_id, revision=revision, attempt=attempt, state=state, draft_count=pending,
     )
 
@@ -351,6 +356,20 @@ async def _retry(
     ):
         return None
     return GenerateRequest(snapshot_id=row.id, revision=row.revision)
+
+
+@router.put("/{project_id}/pr-draft-cases/{case_id}/visibility", status_code=204)
+async def change_case_visibility(
+    project_id: UUID,
+    case_id: UUID,
+    payload: hidden_pr_cases.Visibility,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.QA_LEAD)),
+    _: User = Depends(require_project_access()),
+) -> Response:
+    """Set whether an accepted pull request case is hidden from project agents."""
+    await hidden_pr_cases.set_visibility(db, project_id, case_id, current_user, payload)
+    return Response(status_code=204)
 
 
 @router.post(_PATH + "/{change_request_id}/authorship", status_code=204)

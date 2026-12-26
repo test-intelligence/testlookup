@@ -38,6 +38,39 @@ pytestmark = [
 ]
 
 
+async def test_hidden_repeat_failure_reports_only_counts(proposal, monkeypatch):
+    from app.models.postgres import ManagedTestCase
+    from app.services import hidden_pr_cases
+    from types import SimpleNamespace
+
+    w = proposal
+    async with w.sessions.begin() as db:
+        case = await db.get(ManagedTestCase, w.cid)
+        await hidden_pr_cases.set_visibility(
+            db,
+            w.pid,
+            case.id,
+            w.lead,
+            hidden_pr_cases.Visibility(
+                case_version=case.version, previous=False, hidden=True
+            ),
+        )
+    await check(w, monkeypatch, ["passed"] * 4)
+    async with w.sessions() as db:
+        snap = await db.get(ChangeSnapshot, w.snapshot)
+        work = SimpleNamespace(project=w.pid, request=snap.change_request_id, number=11)
+        summary = await comments._summary(db, work, "drafted")
+        assert (summary.hidden_passed, summary.hidden_failed) == (0, 1)
+        body = comments.render(work, summary, "https://qa.example")
+        assert "Hidden tests · 0 passed · 1 failed" in body
+        assert (
+            case.title not in body
+            and str(w.cid) not in body
+            and str(w.file_id) not in body
+        )
+        assert "Confirmed bugs" not in body
+
+
 async def check(w, monkeypatch, base, *, allow=True):
     reader = AsyncMock()
     reader.python_tree.return_value = {"cart.py": w.source.files[0].content}

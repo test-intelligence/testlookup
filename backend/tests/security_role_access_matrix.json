@@ -380,6 +380,7 @@
  "PUT /api/v1/projects/{project_id}/llm-quota": ["ADMIN"],
  "PUT /api/v1/projects/{project_id}/ownership/source-roots": ["QA_LEAD", "ADMIN"],
  "PUT /api/v1/projects/{project_id}/ownership/team-channels/{team_name}": ["QA_LEAD", "ADMIN"],
+ "PUT /api/v1/projects/{project_id}/pr-draft-cases/{case_id}/visibility": ["QA_LEAD", "ADMIN"],
  "PUT /api/v1/projects/{project_id}/quarantine/policy": ["QA_LEAD", "ADMIN"],
  "PUT /api/v1/projects/{project_id}/retention-policy": ["ADMIN"],
  "PUT /api/v1/projects/{project_id}/value-metrics/assumptions": ["QA_LEAD", "ADMIN"],

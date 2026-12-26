@@ -6,6 +6,7 @@ import GeneratedCaseContent from '@/components/rag/GeneratedCaseContent'
 import { pullRequests, type ChangeEvidence, type PullRequestPreview, type ReviewedDraft } from '@/services/pullRequests'
 import { formatCompactDateTime } from '@/utils/formatters'
 import { listUrl, reviewUrl } from './prReviewUrl'
+import { InlineConfirm } from '@/components/ui/inPage/InlineConfirm'
 import GeneratedTestFiles from './GeneratedTestFiles'
 import PullRequestDecisions from './PullRequestDecisions'
 
@@ -116,6 +117,27 @@ function Omissions({ data, offset, move, busy }: {
   </details>
 }
 
+function AgentVisibility({ draft, allowed, busy, save }: {
+  draft: ReviewedDraft; allowed: boolean; busy: boolean; save: () => Promise<void>
+}) {
+  const [confirm, setConfirm] = useState(false)
+  const hidden = !!draft.hidden_from_agents
+  if (draft.pr_delivery_started) return <p className={textMuted}>Delivery has started. This test can no longer be hidden.</p>
+  if (!allowed && !hidden) return null
+  return <div className="space-y-2">
+    {hidden && <p className="font-medium">Hidden from coding agents · Sandbox only</p>}
+    {allowed && (confirm ? <InlineConfirm busy={busy} tone="danger"
+      message={hidden
+        ? 'Allow project agents to see this case again? Other hidden cases still restrict project access.'
+        : 'Hide this case and block patch downloads and repository delivery? Agent keys across this project will only have access to PR draft requests and progress.'}
+      confirmLabel={hidden ? 'Make visible' : 'Hide case'}
+      onCancel={() => setConfirm(false)} onConfirm={() => { setConfirm(false); void save() }} />
+      : <button type="button" className="btn-secondary" disabled={busy} onClick={() => setConfirm(true)}>
+        {hidden ? 'Show to coding agents' : 'Hide from coding agents'}
+      </button>)}
+  </div>
+}
+
 export default function PullRequestReview({ projectId, batchId }: { projectId: string; batchId: string }) {
   const [currentId, select] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -129,6 +151,19 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
   )
   const active = data?.cases.find(c => c.id === currentId) ?? data?.cases[0]
   const mismatch = data && (data.project_id !== projectId || data.batch_id !== batchId)
+  async function toggleHidden(draft: ReviewedDraft) {
+    if (busy || !data?.can_manage_visibility) return
+    setBusy(true)
+    notify('')
+    try {
+      await pullRequests.setHidden(projectId, draft, !draft.hidden_from_agents)
+    } catch {
+      notify('Could not change visibility. Check your access and the latest case and delivery status.')
+    } finally {
+      await mutate()
+      setBusy(false)
+    }
+  }
   const lab = data?.provider === 'gitlab'
   return <section aria-label={lab ? 'Merge request review' : 'Pull request review'} className="space-y-3 text-sm [overflow-wrap:anywhere]">
     <Link to={listUrl} className={link}><ArrowLeft size={15} /> {lab ? 'Merge requests' : 'Pull requests'}</Link>
@@ -170,8 +205,12 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
           <Draft lab={lab} key={active.id} draft={active} older={data.older_commit}>
             <PullRequestDecisions key={active.version} data={data} draft={active} busy={busy} setBusy={setBusy}
               refresh={() => mutate()} notify={notify} />
-            {active.disposition === 'accepted' && <GeneratedTestFiles caseId={active.id} title={active.title}
-              writable={data.can_decide && !data.older_commit} />}
+            {active.disposition === 'accepted' && <>
+              <AgentVisibility key={String(active.hidden_from_agents)} draft={active} allowed={!!data.can_manage_visibility}
+                busy={busy} save={() => toggleHidden(active)} />
+              <GeneratedTestFiles caseId={active.id} title={active.title} hidden={active.hidden_from_agents}
+                writable={data.can_decide && !data.older_commit} />
+            </>}
           </Draft>
         </>}
       </div>

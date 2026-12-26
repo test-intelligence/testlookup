@@ -3411,6 +3411,8 @@ class ManagedTestCase(Base):
     __tablename__ = "managed_test_cases"
     __table_args__ = (
         Index("ix_mtc_project_status", "project_id", "status"),
+        Index("ix_mtc_hidden_project", "project_id", postgresql_where=text("hidden_from_agents")),
+        CheckConstraint("NOT (hidden_from_agents AND pr_delivery_started)", name="ck_mtc_hidden_delivery"),
         Index("ix_mtc_project_fingerprint", "project_id", "test_fingerprint"),
         Index("ix_mtc_project_last_executed", "project_id", "last_executed_at"),
         Index("ix_mtc_author", "author_id"),
@@ -3528,6 +3530,8 @@ class ManagedTestCase(Base):
         ForeignKey("generation_batches.id", ondelete="SET NULL", use_alter=True), nullable=True,
     )
     # Only PR drafts carry this marker. It outlives snapshot and audit expiry.
+    hidden_from_agents: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pr_delivery_started: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     pr_draft_decision: Mapped[Optional[str]] = mapped_column(String(12))
     pr_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     pr_rejection_reason: Mapped[Optional[str]] = mapped_column(String(30))

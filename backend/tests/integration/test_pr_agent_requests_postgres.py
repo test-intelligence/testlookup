@@ -98,7 +98,13 @@ async def test_agent_request_reuses_project_generation_and_metering(registered):
     listing = await w.client.get(w.base, headers=w.reader)
     assert listing.status_code == 200 and "Private failure" not in listing.text
     status = await w.client.get(w.path + "/status", headers=w.reader)
-    assert status.json() == w.form | {"state": "failed", "attempt": 1, "draft_count": 0}
+    assert status.json() == w.form | {
+        "state": "failed",
+        "attempt": 1,
+        "draft_count": 0,
+        "hidden_passed": 0,
+        "hidden_failed": 0,
+    }
     assert (await w.client.get(w.path, headers=w.writer)).status_code == 403
     other = w.path.replace(str(w.pid), str(w.other))
     assert (await w.client.get(other + "/status", headers=w.writer)).status_code == 403
@@ -195,6 +201,109 @@ async def test_refusals_precede_target_lookup_and_survive_403(registered):
         ["accept_batch", "accept", "reject", "approve", "activate"] * 2
     )
     assert all(set(e.after_value) == {"operation"} for e in events)
+
+
+async def test_hidden_project_restricts_even_unclassified_routes_and_mcp_reads(
+    registered,
+):
+    from app.services import hidden_pr_cases, rag_review_service
+    from app.routers import auth
+    from fastapi import Depends, HTTPException
+    from app.models.postgres import TestCaseExportJob
+    from app.services import test_case_export_job_service as exports
+
+    w = registered
+    w.app.include_router(auth.router)
+
+    # Route that might serve a previously cached report with no ORM case reads.
+    @w.app.get("/mixed-content")
+    async def mixed(user=Depends(deps.get_current_user_or_api_key)):
+        return {"report": "cached"}
+
+    @w.app.get("/alt-auth")
+    async def alt(ctx=Depends(deps.get_api_key_context)):
+        return {"report": "cached"}
+
+    assert (await w.client.get("/mixed-content", headers=w.reader)).status_code == 200
+    assert (
+        await w.client.post(w.path + "/generate", json=w.form, headers=w.writer)
+    ).status_code == 202
+    await age(w)
+    assert await jobs.run_one(w.worker) == "drafted"
+    async with w.sessions.begin() as db:
+        case = await db.scalar(
+            select(ManagedTestCase).filter_by(
+                project_id=w.pid, pr_draft_decision="pending"
+            )
+        )
+        await rag_review_service.accept_case(
+            db, case.generation_batch_id, case.id, None, w.lead
+        )
+        old = TestCaseExportJob(
+            requested_by_id=w.agent_id,
+            project_id=w.pid,
+            kind="cases",
+            format="csv",
+            status="succeeded",
+        )
+        db.add(old)
+        await hidden_pr_cases.set_visibility(
+            db,
+            w.pid,
+            case.id,
+            w.lead,
+            hidden_pr_cases.Visibility(
+                case_version=case.version, previous=False, hidden=True
+            ),
+        )
+    async with w.sessions() as db:
+        agent = await db.get(User, w.agent_id)
+        with pytest.raises(HTTPException) as ticket:
+            await exports.load_job_for(db, old.id, agent)
+        assert ticket.value.status_code == 404
+        for kind in ("cases", "history"):
+            with pytest.raises(HTTPException) as denied:
+                await exports.filtered_statement(
+                    db, agent, kind=kind, project_id=w.pid, filters={}
+                )
+            assert denied.value.status_code == 403
+    root = "/api/v1/test-management"
+    for route in [
+        "/mixed-content",
+        "/alt-auth",
+        f"{root}/cases?project_id={w.pid}",
+        f"{root}/cases/{case.id}",
+        w.path,
+    ]:
+        refused = await w.client.get(route, headers=w.reader)
+        assert refused.status_code == 403 and "cached" not in refused.text
+        assert case.title not in refused.text
+    assert (await w.client.get("/api/v1/auth/me", headers=w.reader)).status_code == 200
+    assert (await w.client.get(w.base, headers=w.reader)).status_code == 200
+    status = (await w.client.get(w.path + "/status", headers=w.reader)).json()
+    assert status["hidden_passed"] == status["hidden_failed"] == 0
+    updated = {key: status[key] for key in ("snapshot_id", "revision")}
+    args = {"project_id": str(w.pid), "change_request_id": str(w.pr_id), **updated}
+    response = await w.client.post(
+        "/api/v1/mcp/write-approvals",
+        json={"action": "pr_drafts.request", "arguments": args},
+        headers=w.writer,
+    )
+    assert response.status_code == 200 and case.title not in response.text
+    assert (
+        await w.client.post(w.path + "/generate", json=updated, headers=w.writer)
+    ).status_code == 202
+    async with w.sessions.begin() as db:
+        await hidden_pr_cases.set_visibility(
+            db,
+            w.pid,
+            case.id,
+            w.lead,
+            hidden_pr_cases.Visibility(
+                case_version=case.version, previous=True, hidden=False
+            ),
+        )
+    assert (await w.client.get("/mixed-content", headers=w.reader)).status_code == 200
 
 
 async def test_strict_ai_policy_stays_in_force_for_agent_keys(registered, monkeypatch):

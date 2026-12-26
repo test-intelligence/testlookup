@@ -129,6 +129,7 @@ async def _project_material(
                 M.project_id == project_id,
                 L.project_id == project_id,
                 M.status.notin_(RETIRED_STATES),
+                M.hidden_from_agents.is_(False),
                 L.requirement_key_norm.in_(normalized),
             )
             .order_by(L.requirement_key_norm, L.id)
@@ -185,6 +186,7 @@ async def _project_material(
             M.project_id == project_id,
             M.status.notin_(RETIRED_STATES),
             M.pr_draft_decision.is_distinct_from("pending"),
+            M.hidden_from_agents.is_(False),
             or_(M.id.in_(linked), *matches(M.feature_area), *matches(M.title)),
         )
         .order_by(M.id.in_(linked).desc(), M.id)

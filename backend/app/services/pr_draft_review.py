@@ -24,7 +24,7 @@ from app.models.postgres import (
     TestCaseAuditLog as Audit,
     User,
 )
-from app.services import rag_review_service as reviews
+from app.services import hidden_pr_cases, rag_review_service as reviews
 from app.services import pr_draft_decisions as decisions
 from app.services.pr_draft_persistence import OBSERVATION, branch_digest, manifest_digest
 from app.services.test_case_lifecycle_service import PR_EVIDENCE_CHANGED
@@ -72,6 +72,8 @@ class ReviewedDraft(BaseModel):
     ] = "pending"
     observation: bool = False
     cited_lines_changed: bool = False
+    hidden_from_agents: bool = False
+    pr_delivery_started: bool = False
     bulk_eligible: bool = False
     pr_rejection_reason: str | None = None
     pr_decided_at: datetime | None = None
@@ -92,6 +94,7 @@ class PullRequestPreview(BaseModel):
     provider: str
     batch_id: UUID
     can_decide: bool
+    can_manage_visibility: bool
     rejection_reasons: tuple[str, ...] = decisions.REASONS
     project_id: UUID
     number: int
@@ -334,6 +337,7 @@ async def preview(
     return PullRequestPreview(
         batch_id=batch_id,
         can_decide=await decisions.can_decide(db, user, project_id),
+        can_manage_visibility=await hidden_pr_cases.can_manage(db, user, project_id),
         project_id=project_id,
         provider=pr.provider,
         repository=pr.repository,

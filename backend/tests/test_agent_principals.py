@@ -41,6 +41,7 @@ from app.db.postgres import Base, get_db  # noqa: E402
 from app.models.postgres import (  # noqa: E402
     AccessAuditLog,
     AgentPermissionGrant,
+    ManagedTestCase,
     ApiKey,
     AppSetting,
     FederatedIdentity,
@@ -56,7 +57,7 @@ from app.models.postgres import (  # noqa: E402
 
 _TABLES = [m.__table__ for m in (User, Project, ProjectMember, ApiKey, AppSetting, IdentityEvent, AgentPermissionGrant,
                                  RefreshTokenRecord, SettingsAuditLog, AccessAuditLog, ProjectActivityEvent,
-                                 FederatedIdentity)]
+                                 FederatedIdentity, ManagedTestCase)]
 BASE = "/api/v1/agent-principals"
 
 

@@ -9,6 +9,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- QA leads can hide accepted PR cases from registered agents. Hidden tests stay in the sandbox. Agent keys in that project retain access to PR draft requests, progress and aggregate results.
 - Registered project agents can request PR test drafts with a dedicated grant. The MCP write requires browser approval. Progress is available without draft text, and refused agent decisions go to the access audit.
 - Added advisory authorship labels to pull requests and merge requests, with project account lists, reviewer corrections, filtering and counts in review measures.
 - Added opt-in project storage for pull requests and commit snapshots. QA leads can configure draft limits, exclusions and webhook signing in GitHub settings. Drafting and comments default to off.

@@ -6,7 +6,7 @@ import PullRequestsTab from './PullRequestsTab'
 import { reviewUrl } from './prReviewUrl'
 
 const preview = vi.hoisted(() => vi.fn())
-const actions = vi.hoisted(() => ({ acceptDraft: vi.fn(), rejectDraft: vi.fn(), acceptDrafts: vi.fn() }))
+const actions = vi.hoisted(() => ({ setHidden: vi.fn(), acceptDraft: vi.fn(), rejectDraft: vi.fn(), acceptDrafts: vi.fn() }))
 const edit = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useUserManagement', () => ({ useProjectMembers: () => ({ data: [] }) }))
 vi.mock('@/services/testCaseEditingService', async (original) => ({
@@ -54,6 +54,21 @@ describe('Saved PR review', () => {
   })
 
   const allowed = { ...data, can_decide: true, rejection_reasons: ['too vague', 'other'] }
+
+  it('explains the project impact and re-reads the saved visibility decision', async () => {
+    const item = { ...draft, disposition: 'accepted', hidden_from_agents: false }
+    const lead = { ...allowed, can_manage_visibility: true }
+    preview.mockResolvedValueOnce({ ...lead, cases: [item] })
+      .mockResolvedValue({ ...lead, cases: [{ ...item, hidden_from_agents: true }] })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide from coding agents' }))
+    expect(screen.getByText(/Agent keys across this project/)).toBeVisible()
+    expect(actions.setHidden).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide case' }))
+    expect(await screen.findByText(/Sandbox only/)).toBeVisible()
+    expect(actions.setHidden).toHaveBeenCalledWith('one', item, true)
+    expect(screen.getByRole('button', { name: 'Show to coding agents' })).toBeVisible()
+  })
 
   it('keeps the older commit label on retained drafts and flags only changed accepted citations', async () => {
     preview.mockResolvedValue({

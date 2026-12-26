@@ -27,7 +27,7 @@ def tools():
 def test_list_and_status_drop_all_text_and_extra_keys(monkeypatch):
     t = tools()
     card = dict(id=CHANGE, number=3, provider="github", state="open", snapshot_state="failed", draft_count=2)
-    progress = dict(snapshot_id=SNAPSHOT, revision=7, attempt=2, state="failed", draft_count=2)
+    progress = dict(snapshot_id=SNAPSHOT, revision=7, attempt=2, state="failed", draft_count=2, hidden_passed=1, hidden_failed=0)
     extra = dict(title="private", cases=["private"], reason="private", notes="private")
     get = AsyncMock(side_effect=[{"items": [card | extra], "total": 1}, progress | extra])
     monkeypatch.setattr(pr_drafts.api, "get", get)

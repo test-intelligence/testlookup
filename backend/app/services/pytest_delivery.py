@@ -67,6 +67,14 @@ async def download(
         raise HTTPException(
             403, "Downloading code requires QA engineer access to this project."
         )
+    locked = await db.scalar(
+        select(Case)
+        .filter_by(project_id=case.project_id, id=case.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not locked or locked.hidden_from_agents:
+        raise HTTPException(409, "Private tests stay in the isolated runner.")
     row = await db.scalar(
         select(File)
         .filter_by(

@@ -25,6 +25,14 @@ async function show(row = file, writable = true) {
   expect(screen.queryByText('other.py')).toBeNull()
 }
 
+it('keeps the sandbox review and removes both delivery paths for a hidden case', async () => {
+  http.getData.mockResolvedValueOnce([{ ...file, state: 'accepted', can_review: false }])
+  render(<GeneratedTestFiles caseId="abc" title="Total" writable hidden />)
+  click('Show generated tests')
+  expect(await screen.findByText(file.path)).toBeVisible()
+  expect(screen.queryByRole('button', { name: /Download patch|Review draft PR delivery/ })).toBeNull()
+})
+
 it('renders literal code and all checks then accepts the current revision only', async () => {
   await show()
   expect(screen.queryByRole('img')).toBeNull()

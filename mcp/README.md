@@ -367,12 +367,14 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 
 ### Pull request drafts
 
+When a project has [hidden cases](../user-guide/pull-request-drafts.md#hide-a-case-from-coding-agents), registered agent keys are limited to identity, the three PR tools below and the approval steps for requesting drafts. Two zero counts mean there is no current hidden result to report.
+
 Use a registered project agent with `testcase.request_drafts` and a project key scoped to `project:read` and `project:write`. The [project must already allow drafting](../user-guide/pull-request-drafts.md#request-drafts-as-a-project-agent). The write uses the browser approval flow above.
 
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `list_pull_requests` | `project_id`, `offset?`, `limit?` | List tracked change IDs, providers, numbers, states and counts. |
-| `get_pr_draft_status` | `project_id`, `change_request_id` | Get the current snapshot ID, revision, attempt, state and pending count. |
+| `get_pr_draft_status` | `project_id`, `change_request_id` | Get the current snapshot ID, revision, attempt, state, pending count and hidden sandbox pass and failure counts. |
 | `request_pr_drafts` | `project_id`, `change_request_id`, `snapshot_id`, `revision`, `approval_id?` | Request another draft attempt for the exact snapshot. May spend project budget. |
 
 ### Decision trail

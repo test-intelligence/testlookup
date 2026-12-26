@@ -17176,6 +17176,14 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Draft Count",
       "type": "integer"
     },
+    "hidden_failed": {
+      "title": "Hidden Failed",
+      "type": "integer"
+    },
+    "hidden_passed": {
+      "title": "Hidden Passed",
+      "type": "integer"
+    },
     "revision": {
       "title": "Revision",
       "type": "integer"
@@ -17206,7 +17214,9 @@ These are the full generated JSON Schema definitions, including required fields,
     "revision",
     "attempt",
     "state",
-    "draft_count"
+    "draft_count",
+    "hidden_passed",
+    "hidden_failed"
   ],
   "title": "DraftStatus",
   "type": "object"
@@ -39294,6 +39304,10 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Can Decide",
       "type": "boolean"
     },
+    "can_manage_visibility": {
+      "title": "Can Manage Visibility",
+      "type": "boolean"
+    },
     "cases": {
       "items": {
         "$ref": "#/components/schemas/ReviewedDraft"
@@ -39435,6 +39449,7 @@ These are the full generated JSON Schema definitions, including required fields,
     "provider",
     "batch_id",
     "can_decide",
+    "can_manage_visibility",
     "project_id",
     "number",
     "repository",
@@ -44741,6 +44756,11 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Feature Area"
     },
+    "hidden_from_agents": {
+      "default": false,
+      "title": "Hidden From Agents",
+      "type": "boolean"
+    },
     "id": {
       "format": "uuid",
       "title": "Id",
@@ -44773,6 +44793,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Pr Decided At"
+    },
+    "pr_delivery_started": {
+      "default": false,
+      "title": "Pr Delivery Started",
+      "type": "boolean"
     },
     "pr_rejection_reason": {
       "anyOf": [
@@ -63072,6 +63097,36 @@ These are the full generated JSON Schema definitions, including required fields,
     }
   },
   "title": "ValueMetricAssumptionsWrite",
+  "type": "object"
+}
+```
+
+## Visibility
+
+```json
+{
+  "additionalProperties": false,
+  "properties": {
+    "case_version": {
+      "minimum": 1.0,
+      "title": "Case Version",
+      "type": "integer"
+    },
+    "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+    },
+    "previous": {
+      "title": "Previous",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "case_version",
+    "previous",
+    "hidden"
+  ],
+  "title": "Visibility",
   "type": "object"
 }
 ```

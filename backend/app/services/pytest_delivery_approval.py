@@ -160,6 +160,7 @@ async def collect(
                 Case.project_id == project,
                 Case.author_id == agent.id,
                 Case.pr_draft_decision == "accepted",
+                Case.hidden_from_agents.is_(False),
                 Case.status.not_in(RETIRED_STATES),
                 File.project_id == project,
                 File.state == "accepted",
@@ -274,4 +275,16 @@ async def approved(db: AsyncSession, project: UUID, identity: UUID) -> Bundle:
     bundle = await collect(db, case, user, event.source_id, event.context["revision"])
     if event.context.get("digest") != bundle.digest():
         raise HTTPException(409, FALLBACK)
+    # Commit the disclosure boundary before returning any bytes to the operator.
+    # A concurrent hide must either win the row lock or be refused.
+    ids = {file.case for file in bundle.files}
+    cases = (await db.scalars(
+        select(Case).where(Case.id.in_(ids), Case.project_id == project)
+        .order_by(Case.id).with_for_update().execution_options(populate_existing=True)
+    )).all()
+    if len(cases) != len(ids) or any(c.hidden_from_agents for c in cases):
+        raise HTTPException(409, FALLBACK)
+    for item in cases:
+        item.pr_delivery_started = True
+    await db.flush()
     return bundle

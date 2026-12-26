@@ -300,6 +300,37 @@ test('Review a saved PR possible bug against its intent and dismiss it without f
   assertHermetic(api, errors)
 })
 
+test('Review a saved PR and hide an accepted case from agent keys', async ({ page }) => {
+  const tc = REVIEW.cases[1]
+  const writes: unknown[] = []
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({ ...REVIEW, can_manage_visibility: true, cases: [{ ...tc, hidden_from_agents: writes.length === 1 }] })],
+      [`/api/v1/projects/${PROJECT_ID}/pr-draft-cases/${tc.id}/visibility`, ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return {}
+      }, 'PUT'],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('region', { name: 'Pull request review' }),
+  })
+  await page.getByRole('button', { name: 'Hide from coding agents' }).click()
+  await expect(page.getByText(/Agent keys across this project/)).toBeVisible()
+  expect(writes).toEqual([])
+  await page.getByRole('button', { name: 'Hide case' }).click()
+  await expect(page.getByText(/Sandbox only/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Show to coding agents' }).click()
+  await page.getByRole('button', { name: 'Make visible' }).click()
+  await expect(page.getByRole('button', { name: 'Hide from coding agents' })).toBeVisible()
+  expect(writes).toEqual([
+    { case_version: tc.version, previous: false, hidden: true },
+    { case_version: tc.version, previous: true, hidden: false },
+  ])
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 test('Review a saved PR delivery approval for the listed files only', async ({ page }) => {
   const tc = REVIEW.cases[1]
   const path = `/api/v1/test-management/cases/${tc.id}/generated-tests`

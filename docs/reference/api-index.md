@@ -413,6 +413,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | GET | `/api/v1/projects/{project_id}/ownership/team-channels` | List Team Channels | [Service Ownership](api/service-ownership.md) |
 | DELETE | `/api/v1/projects/{project_id}/ownership/team-channels/{team_name}` | Delete Team Channel | [Service Ownership](api/service-ownership.md) |
 | PUT | `/api/v1/projects/{project_id}/ownership/team-channels/{team_name}` | Upsert Team Channel | [Service Ownership](api/service-ownership.md) |
+| PUT | `/api/v1/projects/{project_id}/pr-draft-cases/{case_id}/visibility` | Change Case Visibility | [Pull requests](api/pull-requests.md) |
 | GET | `/api/v1/projects/{project_id}/quarantine/manifest` | Get Quarantine Manifest | [Flaky Quarantine](api/flaky-quarantine.md) |
 | GET | `/api/v1/projects/{project_id}/quarantine/policy` | Get Quarantine Lifecycle Policy | [Flaky Quarantine](api/flaky-quarantine.md) |
 | PUT | `/api/v1/projects/{project_id}/quarantine/policy` | Update Quarantine Lifecycle Policy | [Flaky Quarantine](api/flaky-quarantine.md) |
@@ -845,4 +846,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **836 HTTP operations**, **712 paths**, **96 domain pages**.
+Total: **837 HTTP operations**, **713 paths**, **96 domain pages**.

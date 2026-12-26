@@ -16053,6 +16053,14 @@
             "title": "Draft Count",
             "type": "integer"
           },
+          "hidden_failed": {
+            "title": "Hidden Failed",
+            "type": "integer"
+          },
+          "hidden_passed": {
+            "title": "Hidden Passed",
+            "type": "integer"
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -16083,7 +16091,9 @@
           "revision",
           "attempt",
           "state",
-          "draft_count"
+          "draft_count",
+          "hidden_passed",
+          "hidden_failed"
         ],
         "title": "DraftStatus",
         "type": "object"
@@ -36591,6 +36601,10 @@
             "title": "Can Decide",
             "type": "boolean"
           },
+          "can_manage_visibility": {
+            "title": "Can Manage Visibility",
+            "type": "boolean"
+          },
           "cases": {
             "items": {
               "$ref": "#/components/schemas/ReviewedDraft"
@@ -36732,6 +36746,7 @@
           "provider",
           "batch_id",
           "can_decide",
+          "can_manage_visibility",
           "project_id",
           "number",
           "repository",
@@ -41653,6 +41668,11 @@
             ],
             "title": "Feature Area"
           },
+          "hidden_from_agents": {
+            "default": false,
+            "title": "Hidden From Agents",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -41685,6 +41705,11 @@
               }
             ],
             "title": "Pr Decided At"
+          },
+          "pr_delivery_started": {
+            "default": false,
+            "title": "Pr Delivery Started",
+            "type": "boolean"
           },
           "pr_rejection_reason": {
             "anyOf": [
@@ -58734,6 +58759,31 @@
           }
         },
         "title": "ValueMetricAssumptionsWrite",
+        "type": "object"
+      },
+      "Visibility": {
+        "additionalProperties": false,
+        "properties": {
+          "case_version": {
+            "minimum": 1.0,
+            "title": "Case Version",
+            "type": "integer"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "previous": {
+            "title": "Previous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_version",
+          "previous",
+          "hidden"
+        ],
+        "title": "Visibility",
         "type": "object"
       },
       "WebVitalReport": {
@@ -91850,6 +91900,84 @@
         "summary": "Upsert Team Channel",
         "tags": [
           "Service Ownership"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/pr-draft-cases/{case_id}/visibility": {
+      "put": {
+        "description": "Set whether an accepted pull request case is hidden from project agents.",
+        "operationId": "change_case_visibility_api_v1_projects__project_id__pr_draft_cases__case_id__visibility_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Visibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Change Case Visibility",
+        "tags": [
+          "Pull requests"
         ]
       }
     },

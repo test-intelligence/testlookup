@@ -318,6 +318,83 @@ async def test_one_correction_then_recheck_before_review(proposal, monkeypatch, 
         assert not rows
 
 
+async def test_hidden_case_visibility_and_isolated_outcomes(proposal, monkeypatch):
+    from app.routers.change_requests import router as changes
+    from app.services import hidden_pr_cases, pr_draft_comment as comment
+    from tests.integration.test_pr_draft_review_postgres import read
+    from types import SimpleNamespace
+
+    w = proposal
+    w.app.include_router(changes)
+    async with w.sessions() as db:
+        snap = await db.get(ChangeSnapshot, w.snapshot)
+        pr = snap.change_request_id
+        case = await db.get(Case, w.cid)
+        change = {"case_version": case.version, "previous": False, "hidden": True}
+    url = f"/api/v1/projects/{w.pid}/pr-draft-cases/{w.cid}/visibility"
+    status = f"/api/v1/projects/{w.pid}/change-requests/{pr}/status"
+    w.actor = w.tester
+    assert not (await read(w))["can_manage_visibility"]
+    assert (await w.client.put(url, json=change)).status_code == 403
+    w.actor = w.limited
+    assert (await w.client.put(url, json=change)).status_code == 403
+    w.actor = w.lead
+    assert (await read(w))["can_manage_visibility"]
+    assert (
+        await w.client.put(url.replace(str(w.cid), str(w.second)), json=change)
+    ).status_code == 409
+    with monkeypatch.context() as patch:
+        patch.setattr(hidden_pr_cases, "api_key_grant", lambda user: object())
+        assert (await w.client.put(url, json=change)).status_code == 403
+    assert (await w.client.put(url, json=change)).status_code == 204
+    assert (await w.client.put(url, json=change)).status_code == 409
+    assert next(row for row in (await read(w))["cases"] if row["id"] == str(w.cid))[
+        "hidden_from_agents"
+    ]
+    pending = (await w.client.get(status)).json()
+    assert pending["hidden_passed"] == pending["hidden_failed"] == 0
+    await check(w)
+    assert (await w.client.get(status)).json()["hidden_passed"] == 1
+    assert (
+        await w.client.post(w.action, json={"action": "accept", "revision": 2})
+    ).status_code == 200
+    result = (await w.client.get(status)).json()
+    assert result["hidden_passed"] == 1 and result["hidden_failed"] == 0
+    file = w.api + "/" + str(w.file_id)
+    patch_result = await w.client.get(file + "/patch", params={"revision": 3})
+    assert patch_result.status_code == 409 and SRC not in patch_result.text
+    work = SimpleNamespace(project=w.pid, request=pr, number=11)
+    async with w.sessions.begin() as db:
+        summary = await comment._summary(db, work, "drafted")
+        assert summary.accepted == 0
+        rendered = comment.render(work, summary, "https://qa.example.org")
+        assert (
+            "Hidden tests · 1 passed · 0 failed" in rendered
+            and case.title not in rendered
+        )
+        assert SRC not in rendered and PATH not in rendered
+        assert await hidden_pr_cases.outcomes(db, w.other, w.snapshot) == (0, 0)
+        live = await db.get(Case, w.cid)
+        assert not live.test_fingerprint and not await automation_fingerprint(db, live)
+        latest = live.version
+        live.version += 1
+        await db.flush()
+        assert await hidden_pr_cases.outcomes(db, w.pid, w.snapshot) == (0, 0)
+    show = {"previous": True, "hidden": False, "case_version": latest + 1}
+    assert (await w.client.put(url, json=show)).status_code == 204
+    async with w.sessions() as db:
+        rows = (
+            await db.scalars(
+                select(ProjectActivityEvent).filter_by(
+                    project_id=w.pid, event_type="test_case.agent_visibility_changed"
+                )
+            )
+        ).all()
+        assert len(rows) == 2 and all(
+            case.title not in str(row.context) for row in rows
+        )
+
+
 async def test_only_accepted_revision_downloads_even_after_expiry(proposal):
     w = proposal
     url = w.api + "/" + str(w.file_id) + "/patch"
@@ -395,6 +472,19 @@ async def test_delivery_authority_binds_material_and_expires(proposal, monkeypat
     async with w.sessions.begin() as db:
         bundle = await approval.approved(db, w.pid, identity)
         assert bundle.files[0].content == SRC and bundle.head == w.args["head_sha"]
+        from app.services import hidden_pr_cases
+
+        case = await db.get(Case, w.cid)
+        with pytest.raises(HTTPException, match="delivery has started"):
+            await hidden_pr_cases.set_visibility(
+                db,
+                w.pid,
+                case.id,
+                w.lead,
+                hidden_pr_cases.Visibility(
+                    case_version=case.version, previous=False, hidden=True
+                ),
+            )
         with pytest.raises(HTTPException):
             await approval.approved(db, w.other, identity)
 

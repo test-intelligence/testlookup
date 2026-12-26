@@ -8,7 +8,7 @@ from uuid import UUID
 import client as api
 import write_approval
 
-_PROGRESS = ("snapshot_id", "revision", "attempt", "state", "draft_count")
+_PROGRESS = ("snapshot_id", "revision", "attempt", "state", "draft_count", "hidden_passed", "hidden_failed")
 _LIST = ("id", "provider", "number", "state", "snapshot_state", "draft_count")
 
 

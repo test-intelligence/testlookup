@@ -312,7 +312,7 @@ async def record_checks(
     class_name: str = "",
 ) -> None:
     """Worker only. Bind the actual discovered test identity and verdict to one revision."""
-    _, row = await locked_file(
+    case, row = await locked_file(
         db, project_id, case_id, file_id, revision, visible=False
     )
     if row.state != "pending" or row.digest != digest:
@@ -333,6 +333,18 @@ async def record_checks(
     row.review_visible = row.review_visible or passed or bool(results.bug)
     row.revision += 1
     await db.flush()
+    await _refresh_hidden_counts(db, case, row.snapshot_id)
+
+
+async def _refresh_hidden_counts(
+    db: AsyncSession, case: Case, snapshot_id: UUID | None
+) -> None:
+    if case.hidden_from_agents and snapshot_id:
+        from app.services import pr_draft_comment_queue
+
+        snap = await db.get(ChangeSnapshot, snapshot_id)
+        if snap:
+            await pr_draft_comment_queue.schedule(db, snap, case.project_id)
 
 
 def require_reader(user: User) -> None:
@@ -379,6 +391,12 @@ async def _accept(db: AsyncSession, case: Case, row: File, user: User) -> None:
         or not (await _read(db, row, True)).checks.passed()
     ):
         raise HTTPException(409, NOT_READY)
+    # A sandbox-only file must never bind an unrelated product CI result.
+    if case.hidden_from_agents:
+        row.case_version = case.version
+        row.snapshot_id = None
+        row.state = "accepted"
+        return
     current = await case_automation_identity.automation_fingerprint(db, case)
     if (
         (not current and (case.is_automated or case.automation_status == "automated"))
@@ -480,4 +498,6 @@ async def review(
         source_id=row.id,
         strict=True,
     )
+    if payload.action in {"edit", "reject"}:
+        await _refresh_hidden_counts(db, case, row.snapshot_id)
     return await _read(db, row, True)

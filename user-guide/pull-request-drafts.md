@@ -48,6 +48,24 @@ Register a project agent with **Request PR test drafts** (`testcase.request_draf
 
 For direct API clients, use `GET /api/v1/projects/{project_id}/change-requests/{change_request_id}/status` and send its `snapshot_id` and `revision` to `POST` on the sibling `/generate` endpoint. A direct request requires a valid grant and key scopes. Browser approval applies to the MCP write. With `API_KEY_AI_SCOPE_REQUIRED=true` the server refuses project agent generation because the agent key policy excludes the general `ai` scope. Reviewers can still request drafts through the application.
 
+## Hide a case from coding agents
+
+Open an accepted PR case in **Pull requests**. A signed-in project QA lead or administrator can select **Hide from coding agents** and confirm. **Show to coding agents** reverses the decision. Project activity records who changed visibility. Refresh the case if someone else has changed it.
+
+While any case is hidden, the following restrictions apply to **every registered agent key in that project**. Existing project permissions, budgets and approval requirements still apply. Other projects keep their own policy.
+
+| Surface | What an agent can access |
+| --- | --- |
+| Account and PRs | Its own identity at `GET /api/v1/auth/me`, the tracked change list, the status endpoint and the generate request above. |
+| MCP | `list_pull_requests`, `get_pr_draft_status` and `request_pr_drafts`, including their proposal, status, consumption and execution receipts under `/api/v1/mcp/write-approvals`. Only a person can approve. |
+| Case library | Case details, versions, source files, quotes, search, links, suites, plans and review actions are blocked. Hidden cases are excluded from PR context and coverage lookups. |
+| Shared content | Reports, exports, old download tickets, indexed knowledge, cached answers, chat, run details, failures, alerts, logs, streams and other API and MCP operations are blocked. Older copies can still exist on these surfaces for human readers. |
+| Repository | Optional PR comments show hidden sandbox pass and failure counts only. TestLookup blocks patches and repository delivery for hidden cases. Once repository delivery starts, hiding is unavailable even if the host response is lost. |
+
+Use the isolated pytest worker for hidden checks. Keep them out of product CI. Accepting a file while hidden creates no CI link. Status counts the latest checked file per hidden case for the current version, head and attempt. A repeatable assertion failure with verified intent counts as a failure. Two zero counts provide no evidence of a pass. An edit invalidates the previous result.
+
+Hide cases before distributing copies. TestLookup cannot recall an earlier download, a forwarded report or information already read by an agent. A person or a shared human key can still disclose content. Give each agent its own registered key.
+
 ## Decide on drafts
 
 Check the commit and compare the expected result with the evidence beside the case. Switch between citations to check the exact lines before and after the change. A case labelled **Describes current behaviour** relies on implementation evidence. Check it against the intended requirement before accepting. Review omitted files and similar cases before deciding.
@@ -64,7 +82,7 @@ On an accepted PR case or its saved case details, select **Show generated tests*
 
 In a single project, QA engineers and above can edit the source and **Save edit**. Saving clears all results. **Not checked** means a result is unavailable. Use **Refresh test files** to see any new results. Only the exact revision that passed all four checks can be accepted. **Reject file** asks for confirmation.
 
-**Accept file** links the discovered test identity to the case for matching future runs. It does not publish code or mark the case as automated. Accepted files stay with the case after the original snapshot expires, subject to erasure. Other proposals expire with the snapshot.
+For a visible case, **Accept file** links the discovered test identity to the case for matching future runs. It does not publish code or mark the case as automated. Accepted files stay with the case after the original snapshot expires, subject to erasure. Other proposals expire with the snapshot.
 
 ### Request a draft or a recheck
 

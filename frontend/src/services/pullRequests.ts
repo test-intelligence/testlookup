@@ -1,4 +1,4 @@
-import { getData, postData } from './http'
+import { getData, postData, putData } from './http'
 import type { ManagedTestCaseUpdateBody } from '@/types/test-management'
 
 export type Authorship = 'agent' | 'person' | 'unknown'
@@ -90,6 +90,8 @@ export interface ReviewedDraft {
   disposition: 'pending' | 'accepted' | 'rejected' | 'retired' | 'in_lifecycle'
   cited_lines_changed: boolean
   observation: boolean
+  hidden_from_agents?: boolean
+  pr_delivery_started?: boolean
   bulk_eligible: boolean
   pr_rejection_reason: string | null
   pr_decided_at: string | null
@@ -104,6 +106,7 @@ export interface PullRequestPreview {
   provider?: string
   batch_id: string
   can_decide: boolean
+  can_manage_visibility?: boolean
   rejection_reasons: string[]
   project_id: string
   number: number
@@ -151,6 +154,10 @@ const batchPath = (id: string) => `/api/v1/test-management/batches/${encodeURICo
 const draftPath = (id: string, draft: ReviewedDraft) => `${batchPath(id)}/cases/${encodeURIComponent(draft.id)}`
 
 export const pullRequests = {
+  setHidden: (projectId: string, draft: ReviewedDraft, hidden: boolean) =>
+    putData<void>(`/api/v1/projects/${projectId}/pr-draft-cases/${encodeURIComponent(draft.id)}/visibility`, {
+      case_version: draft.version, previous: !!draft.hidden_from_agents, hidden,
+    }, { suppressToast: true }),
   measures: (projectId: string, days: number) =>
     getData<DraftMeasures>(`${path(projectId)}/measures`, { params: { days }, suppressToast: true }),
   acceptDraft: (batchId: string, draft: ReviewedDraft, edit?: ManagedTestCaseUpdateBody) =>

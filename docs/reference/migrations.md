@@ -308,3 +308,4 @@ Alembic revisions extracted without executing migrations. An inventory is not ev
 | [backend/migrations/versions/0298_generated_test_files.py](../../backend/migrations/versions/0298_generated_test_files.py) | `'0298'` | `'0297'` | Link reviewable pytest proposals and their check results to authored cases. |
 | [backend/migrations/versions/0299_generated_test_jobs.py](../../backend/migrations/versions/0299_generated_test_jobs.py) | `'0299'` | `'0298'` | Queue human-initiated pytest generation and rechecks. |
 | [backend/migrations/versions/0300_change_authorship.py](../../backend/migrations/versions/0300_change_authorship.py) | `'0300'` | `'0299'` | Explainable authorship hints for tracked pull requests. |
+| [backend/migrations/versions/0301_agent_hidden_cases.py](../../backend/migrations/versions/0301_agent_hidden_cases.py) | `'0301'` | `'0300'` | Keep selected accepted PR tests private from coding agents. |

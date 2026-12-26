@@ -10,7 +10,7 @@ List Pull Requests
 
 Filter this project's tracked requests by number, title, author, repository or state.
 
-Source: [backend/app/routers/change_requests.py:191](../../../backend/app/routers/change_requests.py#L191).
+Source: [backend/app/routers/change_requests.py:192](../../../backend/app/routers/change_requests.py#L192).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -202,7 +202,7 @@ Pull Request Measures
 
 Summarize decisions, pending PRs and metered cost for a rolling number of days.
 
-Source: [backend/app/routers/change_requests.py:173](../../../backend/app/routers/change_requests.py#L173).
+Source: [backend/app/routers/change_requests.py:174](../../../backend/app/routers/change_requests.py#L174).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -519,7 +519,7 @@ Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:418](../../../backend/app/routers/change_requests.py#L418).
+Source: [backend/app/routers/change_requests.py:437](../../../backend/app/routers/change_requests.py#L437).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -653,7 +653,7 @@ Correct Authorship
 
 Correct an advisory label for this PR, including subsequent revisions.
 
-Source: [backend/app/routers/change_requests.py:356](../../../backend/app/routers/change_requests.py#L356).
+Source: [backend/app/routers/change_requests.py:375](../../../backend/app/routers/change_requests.py#L375).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -747,7 +747,7 @@ Generate Again
 
 Queue exactly the attempt reviewed by this project member.
 
-Source: [backend/app/routers/change_requests.py:370](../../../backend/app/routers/change_requests.py#L370).
+Source: [backend/app/routers/change_requests.py:389](../../../backend/app/routers/change_requests.py#L389).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -873,7 +873,7 @@ Draft Status
 
 Read drafting progress for the current head, including undecided draft counts.
 
-Source: [backend/app/routers/change_requests.py:250](../../../backend/app/routers/change_requests.py#L250).
+Source: [backend/app/routers/change_requests.py:253](../../../backend/app/routers/change_requests.py#L253).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -943,6 +943,100 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
           }
         }
       },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## PUT `/api/v1/projects/{project_id}/pr-draft-cases/{case_id}/visibility`
+
+Change Case Visibility
+
+Set whether an accepted pull request case is hidden from project agents.
+
+Source: [backend/app/routers/change_requests.py:361](../../../backend/app/routers/change_requests.py#L361).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, case_id: UUID, payload: hidden_pr_cases.Visibility, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD)), _: User=Depends(require_project_access())
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "change_case_visibility_api_v1_projects__project_id__pr_draft_cases__case_id__visibility_put",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/Visibility"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "204": {
       "description": "Successful Response"
     },
     "422": {
