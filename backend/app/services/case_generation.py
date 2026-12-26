@@ -14,11 +14,12 @@ INVALID = (
     "The model returned an unreadable answer. Try again with a clearer description."
 )
 UNAVAILABLE = "The model is unavailable. Check the AI settings and try again."
+UNPRICED = "Generation stopped. Configure a verified price for this model or choose a local model."
 TIMEOUT = "The model took too long. Shorten the description and try again."
 LONG = "This text is too long for the model. Shorten the description or answers."
 EMPTY = "The model returned no draft cases. Add more detail and try again."
 SAVE = "Could not save the draft cases. Check your project and try again."
-SAFE_ERRORS = {INVALID, UNAVAILABLE, TIMEOUT, LONG, EMPTY, SAVE}
+SAFE_ERRORS = {INVALID, UNAVAILABLE, UNPRICED, TIMEOUT, LONG, EMPTY, SAVE}
 
 
 class AICasesNotBuilt(RuntimeError):

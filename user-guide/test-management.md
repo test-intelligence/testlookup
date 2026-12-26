@@ -41,6 +41,8 @@ The lifecycle is controlled by the **`test_case_lifecycle_v2`** feature flag, wh
 
 ## Generating drafts from a description
 
+For paid generation, choose a model with its own listed price or have an administrator configure verified positive input and output rates in `LLM_PRICE_OVERRIDES`. Use an anchored pattern for the exact model ID, such as `^vendor/model-1$`, before any broader rules. A family estimate or fallback rate cannot authorize a call. This applies to requirements, quick generation and drafts from documents. Local models remain available without a price.
+
 In **Test Management → Cases → AI Generate → From a description**, describe the action and expected outcome. **Generate & Save** creates drafts directly. To check the model’s interpretation first, choose **Find requirements**. This step previews requirements without saving cases. Both actions require at least the Tester role. The two-step flow uses two requests from the hourly allowance.
 
 Edit or remove requirements and check their source quotes. **Not found in your text** means the quote could not be verified against the redacted description. Resolve each question marked **Needs an answer**, or explicitly choose to continue without answering. Select **Generate test cases** and keep the form open to follow progress.
