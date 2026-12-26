@@ -1,0 +1,220 @@
+import { Fragment, useState } from 'react'
+import { Link } from 'react-router-dom'
+import useSWR from 'swr'
+import Pagination from '@/components/ui/Pagination'
+import { Table, Th, Td, Tr } from '@/components/ui/Table'
+import { usePermissions } from '@/hooks/usePermissions'
+import { pageSize, pullRequests, type PullRequest } from '@/services/pullRequests'
+import { formatCompactDateTime, shortAgo } from '@/utils/formatters'
+
+const statusNames: Record<string, string> = {
+  received: 'Received', fetching: 'Reading files', ready: 'Ready', generating: 'Generating',
+  drafted: 'Drafted', no_tests: 'No tests', failed: 'Failed', skipped: 'Skipped', superseded: 'Superseded',
+}
+
+const reasonNames: Record<string, string> = {
+  draft: 'Waiting for the author to mark this PR ready.', closed: 'This PR is closed.',
+  merged: 'This PR has merged.', 'Excluded bot': 'The author is excluded by this project’s bot settings.',
+}
+
+function Status({ state, reason }: { state: string; reason: string | null }) {
+  return <>
+    <span className="font-medium">{statusNames[state] ?? state}</span>
+    {reason && <p className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{reasonNames[reason] ?? reason}</p>}
+  </>
+}
+
+function Pager({ name, offset, more, move }: {
+  name: string; offset: number; more: boolean; move: (offset: number) => void
+}) {
+  if (!more && !offset) return null
+  return (
+    <div className="mt-2 flex gap-1">
+      <button className="btn-ghost" type="button" disabled={!offset}
+        onClick={() => move(offset - pageSize)}>Previous {name}</button>
+      <button className="btn-ghost" type="button" disabled={!more}
+        onClick={() => move(offset + pageSize)}>Next {name}</button>
+    </div>
+  )
+}
+
+function Detail({ projectId, item }: { projectId: string; item: PullRequest }) {
+  const [snapshotOffset, setSnapshotOffset] = useState(0)
+  const [runOffset, setRunOffset] = useState(0)
+  const { data, error, mutate } = useSWR(
+    ['project-pr-detail', projectId, item.id, snapshotOffset, runOffset],
+    () => pullRequests.detail(projectId, item.id, snapshotOffset, runOffset),
+  )
+  if (error) return <p role="alert">Could not load pull request details. <button type="button" className="btn-ghost" onClick={() => void mutate()}>Retry</button></p>
+  if (!data) return <p role="status">Loading pull request details…</p>
+  return (
+    <section aria-label={`Details for pull request #${data.number}`} className="space-y-3 text-sm [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center gap-3">
+        <a className="text-[var(--color-primary)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
+          Open #{data.number} on GitHub
+        </a>
+        <span>Base branch <code>{data.base_branch}</code></span>
+        <span>Head <code>{data.head_sha.slice(0, 12)}</code></span>
+        {['failed', 'skipped'].includes(data.snapshot_state) && (
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn-secondary btn-sm" disabled>Generate again</button>
+            <span className="text-xs">Draft generation is unavailable.</span>
+          </div>
+        )}
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <h4 className="font-semibold">Commit history</h4>
+          <ul className="mt-1 space-y-2">
+            {data.snapshots.map((s) => (
+              <li key={s.id}>
+                <code>{s.head_sha.slice(0, 12)}</code> · <Status state={s.state} reason={s.reason} />
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Attempt {s.attempt} · {formatCompactDateTime(s.created_at)}{s.is_fork && ' · Fork'}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <Pager name="commits" offset={snapshotOffset} more={data.more_snapshots} move={setSnapshotOffset} />
+        </div>
+        <div>
+          <h4 className="font-semibold">Test runs</h4>
+          {!data.runs.length && <p>No matching runs on this page.</p>}
+          <ul className="mt-1 space-y-2">
+            {data.runs.map((run) => (
+              <li key={run.id}>
+                <Link className="underline" to={`/runs/${run.id}`}>Build {run.build_number}</Link>
+                {' · '}{run.status}{run.commit_hash && <> · <code>{run.commit_hash.slice(0, 12)}</code></>}
+              </li>
+            ))}
+          </ul>
+          <Pager name="runs" offset={runOffset} more={data.more_runs} move={setRunOffset} />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export default function PullRequestsTab({ projectId }: { projectId: string | null }) {
+  if (!projectId) return <p className="card p-4 text-sm">Choose a project to view its pull requests.</p>
+  return <ProjectRequests key={projectId} projectId={projectId} />
+}
+
+function ProjectRequests({ projectId }: { projectId: string }) {
+  const { canViewSettings } = usePermissions()
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const [state, setState] = useState('')
+  const [status, setStatus] = useState('')
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
+  const { data, error, mutate, isValidating } = useSWR(
+    ['project-pull-requests', projectId, query, state, status, page],
+    () => pullRequests.list(projectId, query, state, status, page),
+    { keepPreviousData: false },
+  )
+
+  function goTo(next: number) {
+    setExpanded(null)
+    setPage(next)
+  }
+  function clearFilters() {
+    goTo(1)
+    setSearch('')
+    setQuery('')
+    setState('')
+    setStatus('')
+  }
+  return (
+    <section aria-label="Pull requests" className="space-y-3 text-sm">
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
+        e.preventDefault()
+        goTo(1)
+        setQuery(search.trim())
+      }}>
+        <label className="min-w-0 flex-1 text-xs">Find a pull request
+          <input type="search" className="input mt-1 w-full" maxLength={150} placeholder="Number, title, author or repository"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        <button type="submit" className="btn-secondary">Search</button>
+        <label className="text-xs">PR state
+          <select className="input mt-1 block" value={state} onChange={(e) => { goTo(1); setState(e.target.value) }}>
+            <option value="">All states</option>
+            <option value="open">Open</option>
+            <option value="draft">Draft</option>
+            <option value="merged">Merged</option>
+            <option value="closed">Closed</option>
+          </select>
+        </label>
+        <label className="text-xs">Drafting status
+          <select className="input mt-1 block" value={status} onChange={(e) => { goTo(1); setStatus(e.target.value) }}>
+            <option value="">All statuses</option>
+            {Object.entries(statusNames).filter(([value]) => value !== 'superseded').map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {(search || query || state || status) && <button type="button" className="btn-ghost" onClick={clearFilters}>Clear filters</button>}
+        <button type="button" className="btn-ghost" disabled={isValidating}
+          onClick={() => { setExpanded(null); void mutate() }}>Refresh</button>
+      </form>
+      {error ? (
+        <p role="alert">Could not load pull requests. <button className="btn-ghost" type="button" onClick={() => void mutate()}>Retry</button></p>
+      ) : !data ? (
+        <p role="status">Loading pull requests…</p>
+      ) : !data.items.length ? (
+        <div className="card space-y-2 p-4">
+          {page > 1 ? (
+            <button type="button" className="btn-ghost" onClick={() => goTo(1)}>Return to the first page</button>
+          ) : query || state || status ? (
+            <p>No pull requests match these filters.</p>
+          ) : (
+            <>
+              <h3 className="font-semibold">No pull requests yet</h3>
+              <p>Connect a repository in Settings → GitHub and enable PR drafting for this project.
+                A QA lead or administrator can set it up. Pull requests appear after a successful poll or webhook refresh.</p>
+              {canViewSettings && <Link to="/settings/github" className="underline">Open GitHub settings</Link>}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="card overflow-x-auto">
+          <Table density="dense" aria-label="Project pull requests">
+            <thead>
+              <Tr><Th>Pull request</Th><Th>Author</Th><Th>PR state</Th><Th>Drafting</Th><Th numeric>Drafts</Th><Th>First seen</Th></Tr>
+            </thead>
+            <tbody>
+              {data.items.map((pr) => {
+                const open = expanded === pr.id
+                return (
+                  <Fragment key={pr.id}>
+                    <Tr selected={open}>
+                      <Td className="max-w-sm whitespace-normal [overflow-wrap:anywhere]">
+                        <button className="text-left font-medium underline" type="button" aria-expanded={open}
+                          onClick={() => setExpanded(open ? null : pr.id)}>#{pr.number} {pr.title}</button>
+                        <p className="text-xs text-[var(--color-text-muted)]">{pr.repository}</p>
+                      </Td>
+                      <Td className="max-w-40 whitespace-normal [overflow-wrap:anywhere]">{pr.author_login ?? '—'}</Td>
+                      <Td className="capitalize">{pr.state}</Td>
+                      <Td className="max-w-56 whitespace-normal"><Status state={pr.snapshot_state} reason={pr.reason} /></Td>
+                      <Td numeric>{pr.draft_count}</Td>
+                      <Td><time dateTime={pr.created_at} title={formatCompactDateTime(pr.created_at)}>{shortAgo(pr.created_at)}</time></Td>
+                    </Tr>
+                    {open && (
+                      <Tr>
+                        <Td colSpan={6} className="whitespace-normal">
+                          <Detail projectId={projectId} item={pr} />
+                        </Td>
+                      </Tr>
+                    )}
+                  </Fragment>
+                )
+              })}
+            </tbody>
+          </Table>
+          <Pagination page={page} pages={Math.ceil(data.total / pageSize)} total={data.total} onChange={goTo} />
+        </div>
+      )}
+    </section>
+  )
+}

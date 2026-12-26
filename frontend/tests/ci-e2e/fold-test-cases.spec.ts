@@ -1,7 +1,7 @@
 /**
  * UX redesign P4 item 7 (`03-implementation-plan.md`; `02-design-spec.md` §5
  * "Test cases"), hermetic: /test-management has five tabs — Cases · Suites ·
- * Plans · Approvals · More ▾ (Strategy, Duplicates, Audit log, Knowledge) —
+ * Plans · Approvals · More ▾ (Strategy, Duplicates, Audit log, Knowledge, Pull requests) —
  * and on Cases, at 1440 x 900, the cases table (`[data-primary]`) starts at
  * most 300 px below the top of `#main-content`. The former right rail is the
  * "Insights" drawer; "Generate test cases" is the AI Generate modal's
@@ -17,6 +17,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { opened } from '../lib/inPage'
 import { MAIN, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
+import { PROJECT_ID } from '../visual/production/fixtures'
 import { TEST_CASES, TEST_CASES_SUITE_IDS as SUITE_IDS } from '../visual/production/fixtures-pages'
 
 /** The fold budget of the page template (§2): primary content top, px below the scroller's top. */
@@ -180,11 +181,50 @@ test('Approvals: ?tab=reviews is an alias, and the tab is named Approvals', asyn
   expect(errors).toEqual([])
 })
 
-test('More ▾ is a menu that selects Strategy, Duplicates, Audit log or Knowledge', async ({ page }, testInfo) => {
+test('Pull requests opens current project history and matching test runs inside the page', async ({ page }) => {
+  const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
+  const item = {
+    id: 'pr-7', provider: 'github', number: 7, repository: 'acme/demo', title: 'Receipt totals',
+    author_login: 'octo', url: 'https://github.com/acme/demo/pull/7',
+    state: 'open', base_branch: 'main', head_sha: 'a'.repeat(40),
+    snapshot_state: 'failed', reason: 'GitHub rate limit reached.', draft_count: 0,
+    created_at: '2026-01-01T09:00:00Z', closed_at: null,
+  }
+  const { api, errors } = await openRollout(page, '/test-management', {
+    handlers: [
+      [path, () => ({ items: [item], total: 1 })],
+      [`${path}/pr-7`, () => ({
+        ...item,
+        snapshots: [{ id: 's1', head_sha: item.head_sha, state: 'failed', attempt: 1, created_at: item.created_at }],
+        runs: [{ id: 'demo-run', build_number: '44', status: 'passed', commit_hash: item.head_sha }],
+        more_runs: false, more_snapshots: false,
+      })],
+      ...TEST_CASES,
+    ], ready,
+  })
+  await tabBar(page).getByRole('tab', { name: /^More/ }).click()
+  await page.getByRole('menuitem', { name: 'Pull requests' }).click()
+  await expect(page).toHaveURL(/[?&]tab=pull-requests\b/)
+  const table = page.getByRole('table', { name: 'Project pull requests' })
+  await expect(table).toContainText('GitHub rate limit reached.')
+  await expect(table).toContainText('octo')
+  const open = table.getByRole('button', { name: '#7 Receipt totals' })
+  await open.click()
+  await expect(table.getByRole('link', { name: 'Build 44' })).toHaveAttribute('href', '/runs/demo-run')
+  await expect(table.getByRole('button', { name: 'Generate again' })).toBeDisabled()
+  await expect(table.getByRole('link', { name: 'Open #7 on GitHub' })).toHaveAttribute('href', item.url)
+  await open.click()
+  await expect(table.getByRole('link', { name: 'Build 44' })).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(api.unhandled).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('More ▾ lists the five secondary sections and selects Strategy', async ({ page }, testInfo) => {
   const { api, errors } = await openRollout(page, '/test-management', { handlers: TEST_CASES, ready })
   await tabBar(page).getByRole('tab', { name: /^More/ }).click()
   const menu = page.getByRole('menu', { name: 'More sections' })
-  await expect(menu.getByRole('menuitem')).toHaveText(['Strategy', 'Duplicates', 'Audit log', 'Knowledge'])
+  await expect(menu.getByRole('menuitem')).toHaveText(['Strategy', 'Duplicates', 'Audit log', 'Knowledge', 'Pull requests'])
   if (process.env.FOLD_SHOT) await page.screenshot({ path: testInfo.outputPath('test-cases-more.png') })
   await menu.getByRole('menuitem', { name: 'Strategy' }).click()
   await expect(page).toHaveURL(/[?&]tab=strategy\b/)

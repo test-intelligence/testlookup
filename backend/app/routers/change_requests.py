@@ -1,0 +1,207 @@
+"""Read-only project views over authoritative pull requests and their snapshots."""
+
+from datetime import datetime
+from typing import Literal, cast
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import BigInteger, and_, func, literal, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
+
+from app.core.deps import get_current_active_user, get_db, require_project_access
+from app.models.postgres import ChangeRequest, ChangeSnapshot, Project, TestRun, User
+
+router = APIRouter(prefix="/api/v1/projects", tags=["Pull requests"])
+_PATH = "/{project_id}/change-requests"
+PrState = Literal["open", "draft", "merged", "closed"]
+SnapshotState = Literal[
+    "received", "fetching", "ready", "generating", "drafted", "no_tests", "skipped", "failed", "superseded"
+]
+
+
+class PullRequestRead(BaseModel):
+    id: UUID
+    provider: str
+    repository: str
+    number: int
+    title: str
+    author_login: str | None
+    url: str
+    state: PrState
+    head_sha: str
+    base_branch: str
+    created_at: datetime
+    closed_at: datetime | None
+    snapshot_state: SnapshotState
+    reason: str | None
+    draft_count: int
+
+
+class PullRequestPage(BaseModel):
+    items: list[PullRequestRead]
+    total: int
+
+
+class SnapshotRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    head_sha: str
+    base_sha: str
+    state: SnapshotState
+    reason: str | None
+    attempt: int
+    is_fork: bool
+    created_at: datetime
+
+
+class LinkedRun(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    build_number: str
+    commit_hash: str | None
+    status: str
+    created_at: datetime
+
+
+class PullRequestDetail(PullRequestRead):
+    snapshots: list[SnapshotRead]
+    runs: list[LinkedRun]
+    more_snapshots: bool
+    more_runs: bool
+
+
+def _requests(project_id: UUID):
+    return (
+        select(ChangeRequest, ChangeSnapshot.state, ChangeSnapshot.reason)
+        .join(Project, Project.id == ChangeRequest.project_id)
+        .join(
+            ChangeSnapshot,
+            and_(
+                ChangeSnapshot.change_request_id == ChangeRequest.id,
+                ChangeSnapshot.head_sha == ChangeRequest.head_sha,
+            ),
+        )
+        .where(ChangeRequest.project_id == project_id, Project.is_active)
+    )
+
+
+def _summary(pr: ChangeRequest, state: SnapshotState, reason: str | None) -> PullRequestRead:
+    # No case can be attached to a PR until generation and provenance land together.
+    return PullRequestRead(
+        id=pr.id,
+        provider=pr.provider,
+        repository=pr.repository,
+        number=pr.number,
+        title=pr.title,
+        author_login=None if pr.login_erased else pr.author_login,
+        url=pr.url,
+        state=cast(PrState, pr.state),
+        head_sha=pr.head_sha,
+        base_branch=pr.base_branch,
+        created_at=pr.created_at,
+        closed_at=pr.closed_at,
+        snapshot_state=state,
+        reason=reason,
+        draft_count=0,
+    )
+
+
+@router.get(_PATH)
+async def list_pull_requests(
+    project_id: UUID,
+    state: PrState | None = None,
+    snapshot_state: SnapshotState | None = None,
+    q: str = Query("", max_length=150),
+    offset: int = Query(0, ge=0, le=1_000_000),
+    limit: int = Query(25, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    _: User = Depends(require_project_access()),
+) -> PullRequestPage:
+    """Filter this project's tracked requests by number, title, author, repository or state."""
+    stmt = _requests(project_id)
+    if state:
+        stmt = stmt.where(ChangeRequest.state == state)
+    if snapshot_state:
+        stmt = stmt.where(ChangeSnapshot.state == snapshot_state)
+    search = q.strip()
+    if "\x00" in search:
+        raise HTTPException(422, "Invalid search text.")
+    if search:
+        fields = [
+            ChangeRequest.title.icontains(search, autoescape=True),
+            ChangeRequest.repository.icontains(search, autoescape=True),
+            and_(~ChangeRequest.login_erased, ChangeRequest.author_login.icontains(search, autoescape=True)),
+        ]
+        number = search.removeprefix("#")
+        if number.isdecimal() and 0 < int(number) < 2**63:
+            fields.append(ChangeRequest.number == int(number))
+        stmt = stmt.where(or_(*fields))
+    total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
+    result = await db.execute(
+        stmt.order_by(ChangeRequest.updated_at.desc(), ChangeRequest.id).offset(offset).limit(limit)
+    )
+    return PullRequestPage(items=[_summary(*item) for item in result], total=total or 0)
+
+
+@router.get(_PATH + "/{change_request_id}")
+async def pull_request_detail(
+    project_id: UUID,
+    change_request_id: UUID,
+    snapshot_offset: int = Query(0, ge=0, le=1_000_000),
+    run_offset: int = Query(0, ge=0, le=1_000_000),
+    limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    _: User = Depends(require_project_access()),
+) -> PullRequestDetail:
+    """Read snapshot history and runs that specify this repository and PR number."""
+    item = (
+        await db.execute(_requests(project_id).where(ChangeRequest.id == change_request_id))
+    ).one_or_none()
+    if item is None:
+        raise HTTPException(404, "Pull request not found.")
+    pr = item[0]
+    snapshots = (
+        await db.scalars(
+            select(ChangeSnapshot)
+            .options(
+                load_only(
+                    ChangeSnapshot.id,
+                    ChangeSnapshot.head_sha,
+                    ChangeSnapshot.base_sha,
+                    ChangeSnapshot.state,
+                    ChangeSnapshot.reason,
+                    ChangeSnapshot.attempt,
+                    ChangeSnapshot.is_fork,
+                    ChangeSnapshot.created_at,
+                )
+            )
+            .where(ChangeSnapshot.change_request_id == pr.id)
+            .order_by(ChangeSnapshot.updated_at.desc(), ChangeSnapshot.id)
+            .offset(snapshot_offset)
+            .limit(limit + 1)
+        )
+    ).all()
+    runs = (
+        await db.execute(
+            select(TestRun.id, TestRun.build_number, TestRun.commit_hash, TestRun.status, TestRun.created_at)
+            .where(
+                TestRun.project_id == project_id,
+                TestRun.pr_number == literal(pr.number, type_=BigInteger),
+                func.lower(TestRun.ci_repo) == pr.repository.lower(),
+            )
+            .order_by(TestRun.created_at.desc(), TestRun.id)
+            .offset(run_offset)
+            .limit(limit + 1)
+        )
+    ).all()
+    return PullRequestDetail(
+        **_summary(*item).model_dump(),
+        snapshots=[SnapshotRead.model_validate(s) for s in snapshots[:limit]],
+        more_snapshots=len(snapshots) > limit,
+        runs=[LinkedRun.model_validate(r) for r in runs[:limit]],
+        more_runs=len(runs) > limit,
+    )

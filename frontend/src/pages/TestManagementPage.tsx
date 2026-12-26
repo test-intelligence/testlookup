@@ -63,6 +63,7 @@ import AIGenerateModal from '@/pages/test-management/AIGenerateModal'
 import { followAiTask, useAiTasks, type FollowAiTask } from '@/pages/test-management/aiTasks'
 import ApprovalsTab from '@/pages/test-management/ApprovalsTab'
 import AuditTab from '@/pages/test-management/AuditTab'
+import PullRequestsTab from '@/pages/test-management/PullRequestsTab'
 import DuplicatesTab from '@/pages/test-management/DuplicatesTab'
 import InsightsPanel, {
   AutomationCoverageCard,
@@ -4061,6 +4062,7 @@ export default function TestManagementPage() {
         {activeTab === 'duplicates' && <DuplicatesTab projectId={tabProjectId} />}
         {activeTab === 'audit'      && <AuditTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'knowledge'  && <KnowledgeGenerationTab />}
+        {activeTab === 'pull-requests' && <PullRequestsTab key={projectKey} projectId={tabProjectId} />}
       </div>
     </div>
   )

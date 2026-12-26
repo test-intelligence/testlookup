@@ -56,6 +56,8 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # "no scoped param at all".
     "case_id",
     "canonical_id",
+    # PRs are reached through a project guard and loaded with both IDs.
+    "change_request_id",
     "session_id",
     "link_id",
     "release_id",

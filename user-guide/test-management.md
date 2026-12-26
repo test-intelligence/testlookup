@@ -39,6 +39,20 @@ The API reports the actions available to the signed-in user (`allowed_actions` o
 
 The lifecycle is controlled by the **`test_case_lifecycle_v2`** feature flag, which is **on** by default. With it off for a project, the direct transition API is not exposed (it answers `404`, and so does a bulk `transition`), the **Lifecycle** tab and the status moves disappear, and the older request-review / review-action / **Delete** paths remain (Delete deprecates the case). Those older paths enforce the same row-locked policy with review required.
 
+## Tracking pull requests
+
+Choose a project and open **Test Management → More → Pull requests**. A QA lead or
+administrator can connect GitHub and enable PR drafting in **Settings → GitHub**.
+After the first successful refresh, search by PR number, title, author or
+repository. Filter by PR state or drafting status. **First seen** measures time
+since TestLookup first recorded the PR. An unavailable author appears as a dash.
+
+Select a title to see the head commit, previous snapshots and test runs in the
+same project that reported both the repository and PR number. Runs that omit
+either field are excluded. The list explains skipped and failed snapshots.
+The draft count remains zero and **Generate again** stays disabled while the
+PR generation service is unavailable.
+
 ## Generating drafts from a description
 
 For paid generation, choose a model with its own listed price or have an administrator configure verified positive input and output rates in `LLM_PRICE_OVERRIDES`. Use an anchored pattern for the exact model ID, such as `^vendor/model-1$`, before any broader rules. A family estimate or fallback rate cannot authorize a call. This applies to requirements, quick generation and drafts from documents. Local models remain available without a price.
