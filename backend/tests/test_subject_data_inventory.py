@@ -490,7 +490,7 @@ def test_7_pinned_counts():
     )
     erase = collections.Counter(location.erase for location in locations)
     assert (erase["delete"], erase["pseudonymise"] + erase["reference"], erase["keep_audit"], erase["keep_record"],
-            erase["no_personal_data"], erase["out_of_scope"]) == (27, 119, 24, 16, 13, 6), erase
+            erase["no_personal_data"], erase["out_of_scope"]) == (27, 120, 24, 16, 13, 6), erase
     assert (erase["pseudonymise"], erase["reference"]) == (13, 107), erase
     exported = sum(1 for location in locations if location.export_as != "none")
     assert (exported, len(locations) - exported) == (137, 69)

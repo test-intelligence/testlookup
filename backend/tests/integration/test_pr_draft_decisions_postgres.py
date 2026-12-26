@@ -13,7 +13,9 @@ from app.models.postgres import (
     GenerationChangeEvidence as Evidence,
     ManagedTestCase as Case,
     ProjectActivityEvent as Activity,
+    TestCaseRequirementLink as RequirementLink,
     TestCaseReview as Review,
+    TestCaseVersion as Version,
 )
 from app.services import rag_review_service as decisions
 from app.models.schemas import ManagedTestCaseUpdate
@@ -128,6 +130,15 @@ async def test_versioned_edit_and_accept_validate_owner_content_and_evidence(rev
         assert (await db.get(Batch, w.saved.batch_id)).cases_accepted == 0
         row = await db.scalar(select(Evidence).filter_by(case_id=second, scope="case"))
         row.excerpt = "changed after generation"
+        db.add(
+            RequirementLink(
+                project_id=w.pid,
+                test_case_id=first,
+                requirement_key="QA-12",
+                requirement_key_norm="qa-12",
+                created_by_id=w.lead.id,
+            )
+        )
     assert (await post(w, second, "accept")).status_code == 409
     body = dict(
         expected_version=1,
@@ -151,6 +162,21 @@ async def test_versioned_edit_and_accept_validate_owner_content_and_evidence(rev
             and row.suite_name == "Smoke"
         )
         assert row.version == 2 and row.status == "draft" and row.steps == body["steps"]
+        versions = (
+            await db.scalars(
+                select(Version).filter_by(test_case_id=first).order_by(Version.version)
+            )
+        ).all()
+        assert [v.source for v in versions] == ["ai", "person"]
+        assert versions[0].requirement_links == []
+        assert versions[1].requirement_links == [
+            {
+                "requirement_key": "QA-12",
+                "requirement_key_norm": "qa-12",
+                "requirement_title": None,
+                "link_type": "verifies",
+            }
+        ]
         assert (
             row.pr_decided_at >= row.created_at and row.pr_draft_decision == "accepted"
         )
