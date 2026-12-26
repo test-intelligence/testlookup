@@ -232,6 +232,38 @@ jobs:
           fi
           bash scripts/release/offline-bundle.sh "${args[@]}"
 
+      # The importer also supports custom raw-only bundles. Its success alone
+      # did not detect the missing render in the 0.1.0 and 0.1.1 archives.
+      - name: Require the rendered Kubernetes manifest
+        shell: python
+        run: |
+          import hashlib, json, os, tarfile
+          root = "testlookup-offline-" + os.environ["BUNDLE_VERSION"]
+          manifest = "k8s/testlookup-airgap.yaml"
+          required = {"MANIFEST.json", "checksums.sha256", manifest}
+          files = {}
+          with tarfile.open(f"dist/{root}.tar.gz", "r|gz") as archive:
+              for item in archive:
+                  path = item.name.removeprefix(root + "/")
+                  if item.name.startswith(root + "/") and path in required:
+                      if path in files or not item.isfile():
+                          raise SystemExit(f"Duplicate or non-regular archive member: {path}")
+                      files[path] = archive.extractfile(item).read()
+          if required - files.keys():
+              raise SystemExit(f"Missing bundle members: {sorted(required - files.keys())}")
+          meta = json.loads(files["MANIFEST.json"]).get("k8s_manifests", {})
+          if meta.get("status") != "present" or meta.get("file") != manifest:
+              raise SystemExit("MANIFEST.json does not declare the rendered Kubernetes manifest")
+          data = files[manifest]
+          expected = f"{hashlib.sha256(data).hexdigest()}  {manifest}"
+          if expected not in files["checksums.sha256"].decode().splitlines():
+              raise SystemExit("Missing or incorrect Kubernetes manifest checksum")
+          lines = {line.strip().removeprefix("- ") for line in data.decode().splitlines()}
+          for app in ("backend", "frontend", "mcp"):
+              image = f"ARTIFACTORY_REGISTRY_PLACEHOLDER/testlookup/{app}:APP_TAG_PLACEHOLDER"
+              if f"image: {image}" not in lines:
+                  raise SystemExit(f"Missing {app} image in {manifest}")
+
       # The bundle must carry the pulled digests, not a local build:
       # MANIFEST.json records each app image's registry digest.
       - name: Check the bundle carries the release's images
@@ -478,6 +510,20 @@ jobs:
                              --storage-class ci-storage \
                              --apps-domain apps.ci.invalid
 
+      - name: Verify the imported Kubernetes manifest
+        shell: python
+        run: |
+          import os, pathlib
+          version = os.environ["BUNDLE_VERSION"]
+          root = pathlib.Path(f"testlookup-offline-{version}.generated")
+          rendered = (root / "k8s/testlookup-airgap.rendered.yaml").read_text(encoding="utf-8")
+          if "_PLACEHOLDER" in rendered:
+              raise SystemExit("Unresolved placeholders in the imported Kubernetes manifest")
+          lines = {line.strip().removeprefix("- ") for line in rendered.splitlines()}
+          for app in ("backend", "frontend", "mcp"):
+              if f"image: ci.invalid/testlookup/{app}:{version}" not in lines:
+                  raise SystemExit(f"Missing imported {app} image for {version}")
+
       - name: Backend image starts with the network switched off
         run: |
           set -euo pipefail
@@ -595,6 +641,7 @@ jobs:
             echo ""
             echo "- transfer checksum + all in-bundle checksums (checked inside \`--network none\`)"
             echo "- \`docker load\` of every image straight from the tarball"
+            echo "- rendered Kubernetes manifest in the archive and after import"
             echo "- retag/render via \`import-bundle.sh\` with no registry contact"
             echo "- backend + MCP images run offline with \`--pull=never\`"
             echo "- \`MANIFEST.json\` consistency, incl. honest per-image SBOM status"

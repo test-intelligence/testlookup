@@ -454,6 +454,22 @@ def _write_official_import_fixture(tmp_path: Path) -> tuple[Path, Path]:
         "      host: ROUTE_HOST_FRONTEND_PLACEHOLDER\n",
         encoding="utf-8",
     )
+    # Kustomize applies the overlay's registry to the two CronJob images.
+    # Only the Deployment uses the dedicated Mongo source placeholder.
+    with rendered_source.open("a", encoding="utf-8") as handle:
+        for job in ("backup", "restore"):
+            handle.write(
+                "---\n"
+                "apiVersion: batch/v1\n"
+                "kind: CronJob\n"
+                f"metadata:\n  name: testlookup-{job}\n"
+                "spec:\n  jobTemplate:\n    spec:\n      template:\n        spec:\n"
+                "          initContainers:\n"
+                "            - name: mongo\n"
+                "              image: ARTIFACTORY_REGISTRY_PLACEHOLDER/mongo:7\n"
+                "            - name: postgres\n"
+                "              image: ARTIFACTORY_REGISTRY_PLACEHOLDER/postgres:16-alpine\n"
+            )
     base = bundle / "k8s" / "base"
     base.mkdir()
     (base / "kustomization.yaml").write_text("resources:\n  - app.yaml\n", encoding="utf-8")
@@ -551,7 +567,11 @@ def test_official_import_rerender_preserves_checksummed_bundle(tmp_path: Path):
     first_render = rendered.read_text(encoding="utf-8")
     assert "fast-one" in first_render and "testlookup.apps-one.example.test" in first_render
     mongo_destination = f"registry.internal/mongo@sha256:{'d' * 64}"
-    assert mongo_destination in first_render
+    assert first_render.count(f"image: {mongo_destination}\n") == 3
+    for job in ("backup", "restore"):
+        cron = _rendered_document(first_render, kind="CronJob", name=f"testlookup-{job}")
+        assert f"image: {mongo_destination}\n" in cron
+        assert "image: registry.internal/postgres:16-alpine" in cron
     assert f"TESTLOOKUP_MONGO_IMAGE={mongo_destination}" in first.stdout
     generated_kustomization = (generated / "overlay" / "kustomization.yaml").read_text(
         encoding="utf-8"
@@ -573,6 +593,7 @@ def test_official_import_rerender_preserves_checksummed_bundle(tmp_path: Path):
     assert second.returncode == 0, second.stderr
     assert _file_snapshot(bundle) == bundle_before
     second_render = rendered.read_text(encoding="utf-8")
+    assert second_render.count(f"image: {mongo_destination}\n") == 3
     assert "slow-two" in second_render and "testlookup.apps-two.example.test" in second_render
     assert "fast-one" not in second_render and "apps-one.example.test" not in second_render
     second_raw_render = generated_mongo.read_text(encoding="utf-8")

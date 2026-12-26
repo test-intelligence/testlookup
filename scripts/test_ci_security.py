@@ -15,6 +15,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -1663,6 +1664,67 @@ def test_the_bundle_builder_does_not_recommend_checksum_only_transfer() -> None:
     assert "Transfer both files to the air-gapped site" not in builder
     assert "Quick start (after publisher authentication)" in builder
     assert "before running checksum, tar, or import commands" in builder
+
+
+@pytest.mark.parametrize("case", ["valid", "raw-only", "missing", "empty", "wrong-path", "unlisted", "tampered"])
+def test_official_bundle_requires_a_checksummed_kubernetes_render(tmp_path: Path, case: str) -> None:
+    steps = _workflow(OFFLINE_BUNDLE)["jobs"]["build-bundle"]["steps"]
+    gate = next(step for step in steps if step.get("name") == "Require the rendered Kubernetes manifest")
+    build = next(step for step in steps if step.get("name") == "Build the offline bundle")
+    attest = next(step for step in steps if step.get("id") == "attest")
+    assert steps.index(build) < steps.index(gate) < steps.index(attest)
+    assert gate["shell"] == "python" and "if" not in gate and not gate.get("continue-on-error")
+
+    root = tmp_path / "testlookup-offline-1.2.3"
+    rel = "k8s/testlookup-airgap.yaml"
+    (root / "k8s").mkdir(parents=True)
+    metadata = {"status": "present", "file": rel}
+    if case == "raw-only":
+        metadata = {"status": "unavailable", "reason": "no working renderer"}
+    if case == "wrong-path":
+        metadata["file"] = "k8s/other.yaml"
+    (root / "MANIFEST.json").write_text(json.dumps({"k8s_manifests": metadata}), encoding="utf-8")
+    data = "".join(f"image: ARTIFACTORY_REGISTRY_PLACEHOLDER/testlookup/{app}:APP_TAG_PLACEHOLDER\n"
+                   for app in ("backend", "frontend", "mcp")).encode()
+    if case == "empty":
+        data = b""
+    if case != "missing":
+        (root / rel).write_bytes(data + (b"# changed" if case == "tampered" else b""))
+    row = f"{hashlib.sha256(data).hexdigest()}  {rel}\n"
+    (root / "checksums.sha256").write_text("" if case == "unlisted" else row, encoding="utf-8")
+    (tmp_path / "dist").mkdir()
+    with tarfile.open(tmp_path / "dist" / f"{root.name}.tar.gz", "w:gz") as archive:
+        archive.add(root, arcname=root.name)
+    result = subprocess.run(
+        [sys.executable, "-c", gate["run"]], cwd=tmp_path, env={**os.environ, "BUNDLE_VERSION": "1.2.3"},
+        capture_output=True, text=True, timeout=30,
+    )
+    assert (result.returncode == 0) == (case == "valid"), result.stderr
+
+
+@pytest.mark.parametrize("case", ["valid", "missing", "placeholder", "wrong-tag", "comment"])
+def test_official_import_checks_the_generated_manifest(tmp_path: Path, case: str) -> None:
+    steps = _workflow(OFFLINE_BUNDLE)["jobs"]["verify-offline"]["steps"]
+    gate = next(step for step in steps if step.get("name") == "Verify the imported Kubernetes manifest")
+    importer = next(step for step in steps if "./import-bundle.sh --registry" in step.get("run", ""))
+    assert steps.index(importer) < steps.index(gate)
+    assert gate["shell"] == "python" and "if" not in gate and not gate.get("continue-on-error")
+    target = tmp_path / "testlookup-offline-1.2.3.generated/k8s/testlookup-airgap.rendered.yaml"
+    target.parent.mkdir(parents=True)
+    if case != "missing":
+        data = "".join(f"image: ci.invalid/testlookup/{app}:1.2.3\n" for app in ("backend", "frontend", "mcp"))
+        if case == "placeholder":
+            data += "storageClassName: STORAGE_CLASS_PLACEHOLDER\n"
+        if case == "wrong-tag":
+            data = data.replace("mcp:1.2.3", "mcp:1.2.30")
+        if case == "comment":
+            data = data.replace("image: ci.invalid/testlookup/mcp", "# image: ci.invalid/testlookup/mcp")
+        target.write_text(data, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-c", gate["run"]], cwd=tmp_path, env={**os.environ, "BUNDLE_VERSION": "1.2.3"},
+        capture_output=True, text=True, timeout=30,
+    )
+    assert (result.returncode == 0) == (case == "valid"), result.stderr
 
 
 def test_a_release_bundle_run_attaches_signed_provenance() -> None:

@@ -11,6 +11,17 @@ connected host, authenticate it after the last untrusted transfer hop, and only
 then extract and import it on the other side. Nothing in the air-gapped install
 path touches the internet.
 
+> **Kubernetes and OpenShift operators using 0.1.0 or 0.1.1**
+>
+> Both published archives omit the pre-rendered `k8s/testlookup-airgap.yaml`.
+> The [0.1.0 import log](https://github.com/test-intelligence/testlookup/actions/runs/43773399475/job/132994576501)
+> and [0.1.1 import log](https://github.com/test-intelligence/testlookup/actions/runs/50176648315/job/154739823593)
+> confirm this even though both jobs passed. A successful image import gives
+> no assurance that a cluster can apply the bundled sources. Leave published
+> archives intact. For a cluster installation, use a separately qualified
+> bundle with a verified render. Stop if authentication fails or required
+> provenance is missing. Compose does not use this Kubernetes file.
+
 One dependency is deliberately **not** in the bundle: **MongoDB** (licensed
 SSPL-1.0). It is an external prerequisite that you mirror into your registry
 yourself — see [§2a](#2a-not-in-the-bundle-mongodb).
