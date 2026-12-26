@@ -55,7 +55,7 @@ const enc = encodeURIComponent
 
 /**
  * Where an entry leads: a per-run result → `/runs/<run>/tests/<result>`, a run
- * → `/runs/<run>`, a plan → the Plans tab, a defect → `/defects?defect=<id>`.
+ * → `/runs/<run>`, a plan → the Plans tab (its run, when the result is in one), a defect → `/defects?defect=<id>`.
  * Null when the link names no id it needs.
  */
 export function entryLink(entry: Pick<TimelineEntry, 'link'>): EntryLink | null {
@@ -69,6 +69,7 @@ export function entryLink(entry: Pick<TimelineEntry, 'link'>): EntryLink | null 
     case 'run':
       return link.run_id ? { to: `/runs/${enc(link.run_id)}`, label: 'Open the run' } : null
     case 'plan':
+      if (link.plan_run_id) return { to: `/test-management?tab=plans&planRun=${enc(link.plan_run_id)}`, label: 'Open the run' }
       return { to: '/test-management?tab=plans', label: 'Open the plans' }
     case 'defect':
       return link.defect_id ? { to: `/defects?defect=${enc(link.defect_id)}`, label: 'Open the defect' } : null

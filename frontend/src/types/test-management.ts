@@ -192,6 +192,9 @@ export interface TestCaseVersionExecution {
   item_id: string
   execution_status: string
   executed_at?: string | null
+  /** TM-5: the test plan run it was recorded in (with test plan runs on). */
+  plan_run_id?: string | null
+  plan_run_name?: string | null
 }
 
 /** A requirement the case was linked to when a version was saved (TM-3 V5). */
@@ -810,4 +813,134 @@ export interface TestCaseVersionDiff {
   to_version: number
   to_label?: string | null
   changes: TestCaseFieldDiff[]
+}
+
+// ── Test plan runs (TM-5) ───────────────────────────────────────────────────
+// Mirrors backend ``app.models.schemas`` TestPlanRun* models.
+
+export type PlanRunState = 'open' | 'closed'
+export type PlanRunResultStatus = 'passed' | 'failed' | 'blocked' | 'skipped'
+export type PlanRunItemStatus = 'not_run' | PlanRunResultStatus
+
+export interface TestPlanRunCounts {
+  total: number
+  not_run: number
+  passed: number
+  failed: number
+  blocked: number
+  skipped: number
+}
+
+export interface TestPlanRun {
+  id: string
+  project_id: string
+  plan_id: string
+  plan_name: string
+  /** 1, 2, 3 … within the plan. */
+  number: number
+  name: string
+  state: PlanRunState
+  /** `person` | `result` (a plan's first result opened it) | `import` (results from before runs existed). */
+  source: string
+  /** The plan's newest run: the one the plan's own results and counts show. */
+  current: boolean
+  plan_version?: number | null
+  release_id?: string | null
+  release_name?: string | null
+  build?: string | null
+  counts: TestPlanRunCounts
+  created_by_name?: string | null
+  created_at: string
+  closed_by_name?: string | null
+  closed_at?: string | null
+}
+
+export interface TestPlanRunList extends PaginatedResponse<TestPlanRun> {
+  /** The plan has results from before runs existed that no run holds yet. */
+  older_results: boolean
+}
+
+export interface TestPlanRunDetail extends TestPlanRun {
+  /** Test cases the plan gained since the run was started. */
+  new_cases: number
+  /** Results recorded in the run, repeats included. */
+  result_count: number
+}
+
+/** A run's name (none: "Run 3", from its number), release and build. On an edit, null clears the release or the build. */
+export interface TestPlanRunFields {
+  name?: string
+  release_id?: string | null
+  build?: string | null
+}
+
+export interface TestPlanRunItem {
+  id: string
+  run_id: string
+  /** Null: the test case was taken out of the plan since. */
+  plan_item_id?: string | null
+  test_case_id: string
+  case_title: string
+  suite_name?: string | null
+  /** The version the run was started with. */
+  case_version: number
+  /** The case's version today; null: it is no longer in the project. */
+  current_version?: number | null
+  status: PlanRunItemStatus
+  result_count: number
+  executed_by_name?: string | null
+  executed_at?: string | null
+  notes?: string | null
+  duration_minutes?: number | null
+  ran_version?: number | null
+  failed_steps: number
+}
+
+export interface TestPlanRunStep {
+  step_number: number
+  action: string
+  expected_result?: string | null
+}
+
+export interface TestPlanRunStepOutcome {
+  step_number: number
+  status: PlanRunResultStatus
+  note?: string | null
+}
+
+export interface TestPlanRunResult {
+  id: string
+  number: number
+  status: PlanRunResultStatus
+  notes?: string | null
+  duration_minutes?: number | null
+  case_version?: number | null
+  recorded_by_name?: string | null
+  recorded_at: string
+  /** `person` | `import` (recorded before runs existed). */
+  source: string
+  steps: TestPlanRunStepOutcome[]
+}
+
+export interface TestPlanRunItemDetail extends TestPlanRunItem {
+  run_state: PlanRunState
+  /** False: the text of this version was never saved, so its steps are not known. */
+  recorded: boolean
+  objective?: string | null
+  preconditions?: string | null
+  test_data?: string | null
+  expected_result?: string | null
+  steps: TestPlanRunStep[]
+  /** Newest first, at most 100. */
+  results: TestPlanRunResult[]
+  /** The next test case of the run without a result; null: every one has a result. */
+  next_not_run_id?: string | null
+}
+
+/** No `status`: the result follows from the steps. */
+export interface TestPlanRunResultInput {
+  status?: PlanRunResultStatus
+  notes?: string
+  duration_minutes?: number
+  steps?: TestPlanRunStepOutcome[]
 }

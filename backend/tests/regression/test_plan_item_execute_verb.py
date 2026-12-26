@@ -61,6 +61,7 @@ def execute_client(monkeypatch):
     from app.routers import test_management
     from app.routers.test_management_shared import require_plan_access
     from app.services import test_management_service as service
+    from app.services import test_plan_run_service as runs
 
     plan = SimpleNamespace(id=uuid.uuid4(), project_id=uuid.uuid4())
     item = SimpleNamespace(
@@ -84,6 +85,9 @@ def execute_client(monkeypatch):
     monkeypatch.setattr(service, "get_plan_item_or_404", AsyncMock(return_value=item))
     monkeypatch.setattr(service, "recompute_plan_counts", AsyncMock())
     monkeypatch.setattr(service, "audit_event", AsyncMock())
+    # TM-5: the result also goes into the plan's current run; tests/integration/test_test_plan_runs_postgres.py.
+    monkeypatch.setattr(runs, "run_for_a_plan_result", AsyncMock(return_value=(SimpleNamespace(id=uuid.uuid4()), False)))
+    monkeypatch.setattr(runs, "add_plan_result", AsyncMock())
 
     # W28 TCM-05: the execution reads the case's current version through
     # db.execute(...).scalar_one_or_none() and records it on the item.

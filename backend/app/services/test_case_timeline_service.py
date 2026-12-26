@@ -48,11 +48,15 @@ from app.models.postgres import (
     TestCaseVersion,
     TestPlan,
     TestPlanItem,
+    TestPlanRun,
+    TestPlanRunItem,
+    TestPlanRunResult,
     TestRun,
     User,
 )
 from app.services.case_automation_identity import automation_fingerprint
 from app.services.subject_rights_vocab import ERASED_DISPLAY
+from app.services.test_plan_run_import_service import not_in_a_run
 
 AUTOMATION_KINDS = frozenset({"automated_execution", "defect"})
 REQUIREMENT_EVENTS = ("test_case.requirement_linked", "test_case.requirement_unlinked")
@@ -226,7 +230,41 @@ def _same_instant(recorded: Any, executed_at: Optional[datetime]) -> bool:
         return False
 
 
-async def _plan_executions(db: AsyncSession, case: ManagedTestCase, cursor: Any, n: int) -> list[dict]:
+async def _run_results(db: AsyncSession, case: ManagedTestCase, cursor: Any, n: int) -> list[dict]:
+    """TM-5: the results recorded for the case in the runs of its project's plans."""
+    r_, item, run = TestPlanRunResult, TestPlanRunItem, TestPlanRun
+    stmt = (
+        select(r_.id, r_.recorded_at, r_.recorded_by_id, r_.notes, r_.status, r_.case_version,
+               run.id.label("run_id"), run.name.label("run_name"), run.plan_id, TestPlan.name.label("plan_name"),
+               User.full_name, User.username)
+        .join(item, and_(item.id == r_.run_item_id, item.test_case_id == case.id))
+        .join(run, and_(run.id == item.run_id, run.project_id == case.project_id))
+        .join(TestPlan, TestPlan.id == run.plan_id)
+        .outerjoin(User, User.id == r_.recorded_by_id)
+        .where(*_after("plan_execution", r_.recorded_at, r_.id, cursor))
+        .order_by(r_.recorded_at.desc(), r_.id.desc())
+        .limit(n)
+    )
+    return [
+        _entry("plan_execution", str(r.id), r.recorded_at,
+               title=timeline_title("plan_execution", plan_name=r.plan_name, run_name=r.run_name, status=r.status,
+                                    version=r.case_version),
+               actor_id=r.recorded_by_id, actor_name=_name(r.full_name, r.username), detail=r.notes, status=r.status,
+               version=r.case_version, link={"type": "plan", "plan_id": r.plan_id, "plan_run_id": r.run_id})
+        for r in (await db.execute(stmt)).all()
+    ]
+
+
+async def _run_and_older_results(db: AsyncSession, case: ManagedTestCase, cursor: Any, n: int) -> list[dict]:
+    """With test plan runs on: the runs' results, and from the audit trail those no run holds yet."""
+    return [
+        *await _run_results(db, case, cursor, n), *await _plan_executions(db, case, cursor, n, only=(not_in_a_run(),)),
+    ]
+
+
+async def _plan_executions(
+    db: AsyncSession, case: ManagedTestCase, cursor: Any, n: int, *, only: Sequence[Any] = (),
+) -> list[dict]:
     a = TestCaseAuditLog
     stmt = (
         select(a.id, a.created_at, a.actor_id, a.actor_name, a.new_values, TestPlan.id.label("plan_id"),
@@ -235,7 +273,7 @@ async def _plan_executions(db: AsyncSession, case: ManagedTestCase, cursor: Any,
         .join(TestPlanItem, and_(TestPlanItem.id == a.entity_id, TestPlanItem.test_case_id == case.id))
         .join(TestPlan, and_(TestPlan.id == TestPlanItem.plan_id, TestPlan.project_id == case.project_id))
         .outerjoin(User, User.id == a.actor_id)
-        .where(a.entity_type == "test_plan_item", a.action == "executed", a.project_id == case.project_id,
+        .where(a.entity_type == "test_plan_item", a.action == "executed", a.project_id == case.project_id, *only,
                *_after("plan_execution", a.created_at, a.id, cursor))
         .order_by(a.created_at.desc(), a.id.desc())
         .limit(n)
@@ -336,8 +374,12 @@ _AUTOMATION_SOURCES = {"automated_execution": _automated_runs, "defect": _defect
 
 
 async def case_timeline(db: AsyncSession, case: ManagedTestCase, *, kinds: Sequence[str], cursor: Optional[str],
-                        limit: int) -> dict:
-    """A ``TestCaseTimelineResponse`` body: one bounded statement per requested kind, merged in Python."""
+                        limit: int, runs: bool = False) -> dict:
+    """A ``TestCaseTimelineResponse`` body: one bounded statement per requested kind, merged in Python.
+
+    ``runs`` (the flag ``test_plan_runs``): plan executions are read from the runs, each naming its run.
+    """
+    sources = {**_CASE_SOURCES, "plan_execution": _run_and_older_results} if runs else _CASE_SOURCES
     wanted = [k for k in TIMELINE_KINDS if k in set(kinds)] if kinds else list(TIMELINE_KINDS)
     after = decode_cursor(cursor, case.id) if cursor else None
     n = limit + 1
@@ -346,8 +388,8 @@ async def case_timeline(db: AsyncSession, case: ManagedTestCase, *, kinds: Seque
         fingerprint = await automation_fingerprint(db, case)
     entries: list[dict] = []
     for kind in wanted:
-        if kind in _CASE_SOURCES:
-            entries += await _CASE_SOURCES[kind](db, case, after, n)
+        if kind in sources:
+            entries += await sources[kind](db, case, after, n)
         elif fingerprint is not None:
             entries += await _AUTOMATION_SOURCES[kind](db, case, fingerprint, after, n)
     kept, more = merge_entries(entries, limit)

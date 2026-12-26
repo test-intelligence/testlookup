@@ -10107,6 +10107,46 @@ def backfill_test_strategy_baselines(max_strategies: int = 50_000) -> dict:
     return result
 
 
+# ── TM-5 / TM-9 B1, M4: older plan results into runs, and the nightly comparison ──
+
+
+@celery_app.task(name="app.worker.tasks.backfill_test_plan_runs", queue="default", max_retries=0, time_limit=900)
+def backfill_test_plan_runs(seconds: int = 600) -> dict:
+    """Put the plan results recorded before test plan runs into a run named "Imported results", per plan.
+
+    One plan is one transaction, with the cursor (``data_backfills``) in the same commit: safe to run again and
+    safe to stop. After ``seconds`` it queues itself again and goes on where it stopped. Started by an
+    administrator (``POST /admin/maintenance/backfill-test-plan-runs``); a plan the task has not reached yet gets
+    the same import just before its next result, so nothing waits on it."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.test_plan_run_runner import run_import_backfill
+
+        return await run_import_backfill(AsyncSessionLocal, seconds=seconds)
+
+    result = cast(dict, _run_async(_run()))
+    if not result["finished"]:
+        backfill_test_plan_runs.apply_async(kwargs={"seconds": seconds})
+    logger.info("backfill_test_plan_runs: %s", result)
+    return result
+
+
+@celery_app.task(name="app.worker.tasks.check_test_plan_run_parity", queue="default", max_retries=0, time_limit=600)
+def check_test_plan_run_parity() -> dict:
+    """Compare what every test plan shows with its current run (nightly at 04:40), and keep the answer.
+
+    Reads the plans and their runs; writes only its own ``data_backfills`` row (``test_plan_run_parity``). Drift is
+    a result that is in one place and not the other: the old columns are not dropped while there is any."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.test_plan_run_runner import run_parity_check
+
+        with _beat_span("check_test_plan_run_parity"):
+            return await run_parity_check(AsyncSessionLocal)
+
+    return cast(dict, _run_async(_run()))
+
+
 @celery_app.task(name="app.worker.tasks.sweep_subject_rights_jobs", queue="default", max_retries=0)
 def sweep_subject_rights_jobs() -> dict:
     """The subject-rights janitor (hourly at :50): expire exports past 72 hours (the ONLY expiry path), remove

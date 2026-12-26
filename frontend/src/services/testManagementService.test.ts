@@ -134,7 +134,7 @@ describe('testManagementService request contracts', () => {
     expect(patchData).toHaveBeenNthCalledWith(2, '/api/v1/test-management/plans/plan-1/items/item-1/execute', {
       execution_status: 'passed',
       actual_duration_minutes: 4,
-    })
+    }, { suppressToast: true })
     expect(postData).not.toHaveBeenCalledWith(
       '/api/v1/test-management/plans/plan-1/items/item-1/execute',
       expect.anything(),

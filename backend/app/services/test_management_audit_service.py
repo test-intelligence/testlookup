@@ -29,8 +29,8 @@ async def audit_event(
     policy_snapshot: Optional[dict] = None,
     transition_from: Optional[str] = None,
     transition_to: Optional[str] = None,
-) -> None:
-    """Stage one immutable test-management audit row (and its activity row)."""
+) -> uuid.UUID:
+    """Stage one immutable test-management audit row (and its activity row); answers the row's id."""
     row_id = uuid.uuid4()
     db.add(
         TestCaseAuditLog(
@@ -54,6 +54,7 @@ async def audit_event(
         db, entity_type, entity_id, project_id, action, actor, row_id,
         new_values=new_values, transition_from=transition_from, transition_to=transition_to,
     )
+    return row_id
 
 
 _SUMMARISED: contextvars.ContextVar[bool] = contextvars.ContextVar("tm_activity_summarised", default=False)

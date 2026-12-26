@@ -250,3 +250,53 @@ export function useCaseVersionDiff(caseId: string, from: number, to: number) {
     { revalidateOnFocus: false, revalidateIfStale: false, shouldRetryOnError: false },
   )
 }
+
+// ── Test plan runs (TM-5) ───────────────────────────────────────────────────
+
+/** Every read a run or a result changes: the plans and their counts, a plan's items and runs, one run and its cases. */
+export function refreshPlanRuns() {
+  return appMutate((key) => Array.isArray(key) && typeof key[0] === 'string' && key[0].startsWith('tm-plan'))
+}
+
+/** After a refused write: the run's header only, so what was typed for a test case stays on the screen. */
+export function refreshPlanRunHeader(runId: string) {
+  return appMutate((key) => Array.isArray(key) && key[0] === 'tm-plan-run' && key[1] === runId)
+}
+
+/** After a delete: everything but the run that is gone, so nothing asks for it. */
+export function refreshAfterPlanRunDelete(runId: string) {
+  return appMutate((key) => Array.isArray(key) && typeof key[0] === 'string' && key[0].startsWith('tm-plan') && key[1] !== runId)
+}
+
+export function usePlanRuns(planId: string | null, page = 1, size = 20) {
+  return useSWR(
+    planId ? ['tm-plan-runs', planId, page, size] : null,
+    () => testManagementService.listPlanRuns(planId as string, { page, size }),
+    { keepPreviousData: true, shouldRetryOnError: false },
+  )
+}
+
+/** One run. Several people record results in it at once, so it is read again while it is open on the screen. */
+export function usePlanRun(runId: string | null) {
+  return useSWR(
+    runId ? ['tm-plan-run', runId] : null,
+    () => testManagementService.getPlanRun(runId as string),
+    { refreshInterval: REFRESH_INTERVALS.POLLING, shouldRetryOnError: false },
+  )
+}
+
+export function usePlanRunItems(runId: string, params: { page: number; size: number; status?: string; search?: string }) {
+  return useSWR(
+    ['tm-plan-run-items', runId, params],
+    () => testManagementService.listPlanRunItems(runId, params),
+    { refreshInterval: REFRESH_INTERVALS.POLLING, keepPreviousData: true, shouldRetryOnError: false },
+  )
+}
+
+export function usePlanRunItem(runId: string, itemId: string) {
+  return useSWR(
+    ['tm-plan-run-item', runId, itemId],
+    () => testManagementService.getPlanRunItem(runId, itemId),
+    { shouldRetryOnError: false },
+  )
+}

@@ -10,7 +10,8 @@
  *  - `itemChangeLines`: "Added 3 test cases" with the cases it names;
  *  - `restorePreview` / `restoreSentences`: what restoring a version would do
  *    to the plan as it is now, said before it is done. A removed item's
- *    recorded result is deleted with it, so the sentence says how many have one.
+ *    recorded result is deleted with it (with test plan runs on it stays in its
+ *    run), so the sentence says how many have one.
  */
 import type {
   TestPlanItem,
@@ -202,7 +203,9 @@ export function restorePreview(detail: TestPlanVersionDetail, current: readonly 
 const NAMED_MAX = 5
 
 /** The confirmation, sentence by sentence; said BEFORE the restore is sent. */
-export function restoreSentences(preview: RestorePreview, version: number, status: string | null | undefined): string[] {
+export function restoreSentences(
+  preview: RestorePreview, version: number, status: string | null | undefined, runsOn = false,
+): string[] {
   const sentences = [
     `Restore v${version} as a new version? The plan's name, description, objective, planned dates, owner and tags `
     + `go back to v${version}; its status stays ${planStatusLabel(status)}.`,
@@ -225,7 +228,7 @@ export function restoreSentences(preview: RestorePreview, version: number, statu
   if (withResult > 0) {
     sentences.push(
       `${withResult === 1 ? 'One removed test case has' : `${withResult} removed test cases have`} a recorded result, `
-      + `which is deleted with ${withResult === 1 ? 'it' : 'them'}.`,
+      + (runsOn ? 'which stays in its run.' : `which is deleted with ${withResult === 1 ? 'it' : 'them'}.`),
     )
   }
   if (preview.gone > 0) {

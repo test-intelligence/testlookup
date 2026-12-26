@@ -4734,6 +4734,8 @@ class TestCaseVersionExecution(BaseModel):
     item_id: uuid.UUID
     execution_status: str
     executed_at: Optional[datetime] = None
+    plan_run_id: Optional[uuid.UUID] = None     # TM-5: the run it was recorded in; None: test plan runs are off
+    plan_run_name: Optional[str] = None
 
 
 class TestCaseVersionRequirementLink(BaseModel):
@@ -5037,6 +5039,200 @@ class TestPlanItemResponse(BaseModel):
     test_case_title: Optional[str] = None         # D-62: the case's title (the list route's join); None on a create / execute answer, or a deleted case
     # TM-3 V4 (migration 0284): the case version this item was planned with; None = the item follows the live case
     pinned_case_version: Optional[int] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ── TM-5: test plan runs ──────────────────────────────────────────────────────
+# The limits are test_plan_run_vocab's: NAME_MAX, BUILD_MAX, NOTES_MAX, STEP_NOTE_MAX, STEPS_MAX, REASON_MIN / _MAX.
+
+PlanRunResultStatus = Literal["passed", "failed", "blocked", "skipped"]
+
+
+def _trimmed(value: Optional[str]) -> Optional[str]:
+    return (value or "").strip() or None
+
+
+class TestPlanRunCreate(BaseModel):
+    name: Optional[str] = Field(None, max_length=200)   # None: "Run 3", from its number
+    release_id: Optional[uuid.UUID] = None
+    build: Optional[str] = Field(None, max_length=200)
+
+    _trim = field_validator("name", "build")(_trimmed)
+
+
+class TestPlanRunUpdate(BaseModel):
+    """Only the fields that are sent change; null clears the release or the build."""
+    name: Optional[str] = Field(None, max_length=200)
+    release_id: Optional[uuid.UUID] = None
+    build: Optional[str] = Field(None, max_length=200)
+
+    _trim = field_validator("name", "build")(_trimmed)
+
+    @model_validator(mode="after")
+    def _named(self) -> "TestPlanRunUpdate":
+        if "name" in self.model_fields_set and not self.name:
+            raise ValueError("Give the run a name.")
+        return self
+
+
+class TestPlanRunReopen(BaseModel):
+    reason: str = Field(..., max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reasoned(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Say why the run is reopened (at least 3 characters).")
+        return value
+
+
+class TestPlanRunStepOutcome(BaseModel):
+    step_number: int = Field(..., ge=1)                 # 1-based place in the version's steps
+    status: PlanRunResultStatus
+    note: Optional[str] = Field(None, max_length=5_000)
+
+    _trim = field_validator("note")(_trimmed)
+
+
+class TestPlanRunResultCreate(BaseModel):
+    status: Optional[PlanRunResultStatus] = None        # None: it follows from the steps
+    notes: Optional[str] = Field(None, max_length=20_000)
+    duration_minutes: Optional[int] = Field(None, ge=0, le=100_000)
+    steps: List[TestPlanRunStepOutcome] = Field(default_factory=list, max_length=500)
+
+    _trim = field_validator("notes")(_trimmed)
+
+
+class TestPlanRunCounts(BaseModel):
+    total: int
+    not_run: int
+    passed: int
+    failed: int
+    blocked: int
+    skipped: int
+
+
+class TestPlanRunResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    plan_id: uuid.UUID
+    plan_name: str
+    number: int                                         # 1, 2, 3 … within the plan
+    name: str
+    state: str                                          # open | closed
+    source: str                                         # person | result (the first result opened it) | import
+    current: bool                                       # the plan's newest run: the one the plan shows
+    plan_version: Optional[int] = None                  # the plan's version when the run was started
+    release_id: Optional[uuid.UUID] = None              # None: no release, or it was deleted since
+    release_name: Optional[str] = None
+    build: Optional[str] = None
+    counts: TestPlanRunCounts
+    created_by_id: Optional[uuid.UUID] = None
+    created_by_name: Optional[str] = None
+    created_at: datetime
+    closed_by_id: Optional[uuid.UUID] = None
+    closed_by_name: Optional[str] = None
+    closed_at: Optional[datetime] = None
+
+
+class TestPlanRunListResponse(BaseModel):
+    items: List[TestPlanRunResponse]
+    total: int
+    page: int
+    size: int
+    pages: int
+    older_results: bool                                 # the plan has results that no run holds yet
+
+
+class TestPlanRunDetailResponse(TestPlanRunResponse):
+    new_cases: int                                      # cases the plan gained since the run was started
+    result_count: int                                   # results recorded in the run, repeats included
+
+
+class TestPlanRunItemResponse(BaseModel):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    plan_item_id: Optional[uuid.UUID] = None            # None: the case was taken out of the plan since
+    test_case_id: uuid.UUID
+    case_title: str                                     # as the version the run uses reads
+    suite_name: Optional[str] = None
+    case_version: int                                   # the version the run was started with
+    current_version: Optional[int] = None               # the live case today; None: it is no longer in the project
+    status: str                                         # not_run | passed | failed | blocked | skipped
+    result_count: int
+    # of the newest result:
+    executed_by_id: Optional[uuid.UUID] = None
+    executed_by_name: Optional[str] = None
+    executed_at: Optional[datetime] = None
+    notes: Optional[str] = None
+    duration_minutes: Optional[int] = None
+    ran_version: Optional[int] = None                   # the version it ran against; None: not recorded
+    failed_steps: int = 0
+
+
+class TestPlanRunItemListResponse(BaseModel):
+    items: List[TestPlanRunItemResponse]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class TestPlanRunStep(BaseModel):
+    step_number: int
+    action: str
+    expected_result: Optional[str] = None
+
+
+class TestPlanRunStepResultResponse(BaseModel):
+    step_number: int
+    status: str
+    note: Optional[str] = None
+
+
+class TestPlanRunResultResponse(BaseModel):
+    id: uuid.UUID
+    number: int
+    status: str
+    notes: Optional[str] = None
+    duration_minutes: Optional[int] = None
+    case_version: Optional[int] = None
+    recorded_by_id: Optional[uuid.UUID] = None
+    recorded_by_name: Optional[str] = None
+    recorded_at: datetime
+    source: str                                         # person | import (recorded before runs existed)
+    steps: List[TestPlanRunStepResultResponse] = Field(default_factory=list)
+
+
+class TestPlanRunItemDetailResponse(TestPlanRunItemResponse):
+    run_state: str                                      # open | closed
+    recorded: bool                                      # False: the text of this version was never saved
+    objective: Optional[str] = None
+    preconditions: Optional[str] = None
+    test_data: Optional[str] = None
+    expected_result: Optional[str] = None
+    steps: List[TestPlanRunStep] = Field(default_factory=list)
+    results: List[TestPlanRunResultResponse] = Field(default_factory=list)   # newest first, at most 100
+    next_not_run_id: Optional[uuid.UUID] = None         # the next case of the run without a result
+
+
+class TestPlanRunCasesAdded(BaseModel):
+    added: int
+
+
+class DataBackfillResponse(BaseModel):
+    """One run of a data backfill or parity check (TM-9 M2, M4)."""
+    id: uuid.UUID
+    name: str
+    state: str                                          # running | finished | failed
+    cursor: Optional[str] = None
+    report: Dict[str, Any] = Field(default_factory=dict)
+    error: Optional[str] = None
+    started_at: datetime
+    updated_at: datetime
+    finished_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -5827,6 +6023,7 @@ class TimelineLink(BaseModel):
     run_id: Optional[uuid.UUID] = None
     test_case_id: Optional[uuid.UUID] = None   # a per-run RESULT id (run_result)
     plan_id: Optional[uuid.UUID] = None
+    plan_run_id: Optional[uuid.UUID] = None    # TM-5: the run of the plan the result is in (link type "plan")
     defect_id: Optional[uuid.UUID] = None
     jira_key: Optional[str] = None
 

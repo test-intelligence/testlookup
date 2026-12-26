@@ -26,6 +26,7 @@ from app.services.test_management_service import (
     require_assignable,
 )
 from app.services.test_plan_history_service import record_plan_version, refuse_stale
+from app.services.test_plan_run_service import keep_results_of, show_the_current_run
 
 
 def _unique(ids: list[uuid.UUID]) -> list[uuid.UUID]:
@@ -90,6 +91,7 @@ async def add_test_plan_items(
                 },
             )
         await record_plan_version(db, plan, actor, vocab.ITEMS_ADDED)
+        await show_the_current_run(db, plan, actor)
     return {
         "added": len(added), "already_in_plan": already, "not_found": not_found,
         "plan_version": plan.version,
@@ -153,7 +155,8 @@ async def restore_plan_version(
     Restores the plan's own fields (not its status or actual dates, which say
     how far the plan has got) and its item list: which cases, each one's
     pinned version, place and priority. An item the old version did not have
-    is removed with its recorded result; a case the old version had and the
+    is removed with its recorded result (a run keeps the results recorded in
+    it, and an item put back shows its current run's again); a case the old version had and the
     project no longer has is skipped and counted. An owner who can no longer
     be assigned the plan (left the project, or was deactivated) is not put
     back: the plan keeps the owner it has, and the answer says so. Nothing
@@ -210,6 +213,7 @@ async def restore_plan_version(
     ).scalars().all()) if wanted else set()
 
     removed = [gone for case_id, gone in existing.items() if case_id not in wanted]
+    await keep_results_of(db, plan, removed)
     for gone in removed:
         await db.delete(gone)
     added: list[TestPlanItem] = []
@@ -243,6 +247,8 @@ async def restore_plan_version(
     }
     if row is None:
         return result
+    if added:
+        await show_the_current_run(db, plan, actor)
     for item in removed:
         await audit_event(
             db, "test_plan_item", item.id, plan.project_id, "removed", actor,
