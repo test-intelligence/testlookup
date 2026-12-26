@@ -27,6 +27,7 @@ from app.models.postgres import (
     ProjectMember,
     TestCaseComment,
     TestCaseReview,
+    TestCaseVersion,
     TestPlan,
     TestPlanItem,
     TestCaseLifecycleState,
@@ -54,6 +55,8 @@ from app.services.test_case_lifecycle_service import (
     LifecycleAction,
     auto_claim_and_decide,
     requirement_links_of,
+    pr_review_reason,
+    pr_review_satisfied,
     stage_test_case_snapshot,
     transition,
     version_source,
@@ -1000,7 +1003,7 @@ async def update_managed_test_case(
         old["status"] in RUNNABLE_STATES
         and definition_changed
         and getattr(test_case, "edited_since_approval_version", None) is None
-        and await project_requires_case_review(db, test_case.project_id)
+        and (pr_review_reason(test_case) or await project_requires_case_review(db, test_case.project_id))
     ):
         test_case.edited_since_approval_version = test_case.version
     stage_test_case_snapshot(
@@ -1371,6 +1374,38 @@ async def remove_test_plan_item(
     await record_plan_version(db, plan, current_user, plan_history_vocab.ITEMS_REMOVED)
 
 
+async def _require_reviewed_pr_version(db: AsyncSession, item: TestPlanItem) -> None:
+    """Allow planning before review, but never a result for an unapproved version."""
+    eligible = await db.scalar(
+        select(pr_review_satisfied()).where(
+            ManagedTestCase.id == item.test_case_id,
+            ManagedTestCase.pr_draft_decision.is_not(None),
+        ).with_for_update(read=True)
+    )
+    if eligible is None:  # Not from a pull request.
+        return
+    refused = "Review this pull request case and pin an approved version before recording results."
+    if not eligible:
+        raise HTTPException(409, refused)
+    pinned = item.pinned_case_version
+    if pinned is None:
+        return
+
+    # An edit can leave the status Approved. Check the pinned definition
+    # against what was actually approved at or before that version. A later
+    # re-approval must not retroactively authorize a pin made between reviews.
+    history = select(TestCaseVersion).where(TestCaseVersion.test_case_id == item.test_case_id)
+    version = await db.scalar(history.where(TestCaseVersion.version == pinned))
+    approval = await db.scalar(
+        history.where(TestCaseVersion.version <= pinned, TestCaseVersion.change_type == "approve")
+        .order_by(TestCaseVersion.version.desc()).limit(1)
+    )
+    if version is None or version.status not in RUNNABLE_STATES or approval is None:
+        raise HTTPException(409, refused)
+    if any(getattr(version, key) != getattr(approval, key) for key in DEFINITION_FIELDS):
+        raise HTTPException(409, refused)
+
+
 async def record_test_plan_execution(
     db: AsyncSession,
     plan_id: uuid.UUID,
@@ -1382,6 +1417,7 @@ async def record_test_plan_execution(
 ) -> TestPlanItem:
     plan = await get_plan_or_404(db, plan_id, for_update=True)
     item = await get_plan_item_or_404(db, plan_id, item_id)
+    await _require_reviewed_pr_version(db, item)
     old_values = {
         "execution_status": item.execution_status,
         "execution_notes": item.execution_notes,

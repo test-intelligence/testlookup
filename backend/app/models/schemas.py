@@ -4690,7 +4690,8 @@ class ManagedTestCaseResponse(BaseModel):
     # W28 (TCM-01 / TCM-02). Automation rows (dicts) get the defaults.
     # ``parameters`` above: a masked row (masked true, or mode masked|hidden)
     # reads value = None (services/test_case_parameters.mask_parameters).
-    review_required: bool = False                       # the project's require_case_review
+    review_required: bool = False                       # effective policy for this case
+    pr_review_reason: Optional[str] = None
     reason_required_actions: List[str] = Field(default_factory=list)   # the subset of allowed_actions that needs a reason FOR THIS ACTOR
     edited_since_approval_version: Optional[int] = None # the raw marker (migration 0222)
     edited_after_approval: bool = False                 # review_required and status in (approved, active) and the marker is set

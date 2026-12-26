@@ -1063,7 +1063,7 @@ List Test Cases
 
 
 
-Source: [backend/app/routers/test_management_cases.py:235](../../../backend/app/routers/test_management_cases.py#L235).
+Source: [backend/app/routers/test_management_cases.py:237](../../../backend/app/routers/test_management_cases.py#L237).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1368,7 +1368,7 @@ Create Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:406](../../../backend/app/routers/test_management_cases.py#L406).
+Source: [backend/app/routers/test_management_cases.py:408](../../../backend/app/routers/test_management_cases.py#L408).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1939,7 +1939,7 @@ Get Test Case Evidence Gaps
 
 
 
-Source: [backend/app/routers/test_management_cases.py:419](../../../backend/app/routers/test_management_cases.py#L419).
+Source: [backend/app/routers/test_management_cases.py:421](../../../backend/app/routers/test_management_cases.py#L421).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -2883,7 +2883,7 @@ Deprecate Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:479](../../../backend/app/routers/test_management_cases.py#L479).
+Source: [backend/app/routers/test_management_cases.py:481](../../../backend/app/routers/test_management_cases.py#L481).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -2974,7 +2974,7 @@ Get Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:451](../../../backend/app/routers/test_management_cases.py#L451).
+Source: [backend/app/routers/test_management_cases.py:453](../../../backend/app/routers/test_management_cases.py#L453).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -3055,7 +3055,7 @@ Update Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:464](../../../backend/app/routers/test_management_cases.py#L464).
+Source: [backend/app/routers/test_management_cases.py:466](../../../backend/app/routers/test_management_cases.py#L466).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -3227,7 +3227,7 @@ Get Allowed Transitions
 
 
 
-Source: [backend/app/routers/test_management_cases.py:551](../../../backend/app/routers/test_management_cases.py#L551).
+Source: [backend/app/routers/test_management_cases.py:553](../../../backend/app/routers/test_management_cases.py#L553).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -3312,7 +3312,7 @@ List Comments
 
 
 
-Source: [backend/app/routers/test_management_cases.py:596](../../../backend/app/routers/test_management_cases.py#L596).
+Source: [backend/app/routers/test_management_cases.py:598](../../../backend/app/routers/test_management_cases.py#L598).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -3397,7 +3397,7 @@ Add Comment
 
 
 
-Source: [backend/app/routers/test_management_cases.py:607](../../../backend/app/routers/test_management_cases.py#L607).
+Source: [backend/app/routers/test_management_cases.py:609](../../../backend/app/routers/test_management_cases.py#L609).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -3494,7 +3494,7 @@ Get Test Case History
 
 
 
-Source: [backend/app/routers/test_management_cases.py:494](../../../backend/app/routers/test_management_cases.py#L494).
+Source: [backend/app/routers/test_management_cases.py:496](../../../backend/app/routers/test_management_cases.py#L496).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -3679,7 +3679,7 @@ Request Review
 
 
 
-Source: [backend/app/routers/test_management_cases.py:509](../../../backend/app/routers/test_management_cases.py#L509).
+Source: [backend/app/routers/test_management_cases.py:511](../../../backend/app/routers/test_management_cases.py#L511).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access_for_review_target`, `require_role.<locals>._check`.
 
@@ -4110,7 +4110,7 @@ Review Action
 
 
 
-Source: [backend/app/routers/test_management_cases.py:570](../../../backend/app/routers/test_management_cases.py#L570).
+Source: [backend/app/routers/test_management_cases.py:572](../../../backend/app/routers/test_management_cases.py#L572).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -4201,7 +4201,7 @@ Get Reviews
 
 
 
-Source: [backend/app/routers/test_management_cases.py:585](../../../backend/app/routers/test_management_cases.py#L585).
+Source: [backend/app/routers/test_management_cases.py:587](../../../backend/app/routers/test_management_cases.py#L587).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4421,7 +4421,7 @@ Transition Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:523](../../../backend/app/routers/test_management_cases.py#L523).
+Source: [backend/app/routers/test_management_cases.py:525](../../../backend/app/routers/test_management_cases.py#L525).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 

@@ -30830,6 +30830,17 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Parameters"
     },
+    "pr_review_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Review Reason"
+    },
     "preconditions": {
       "anyOf": [
         {

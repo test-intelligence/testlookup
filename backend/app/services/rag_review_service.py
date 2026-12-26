@@ -354,6 +354,8 @@ async def reject_case(
             raise HTTPException(422, "Use at most 500 characters for the comment.")
     elif normalized_reason:
         case.description = f"[Rejected: {normalized_reason}]\n\n{case.description or ''}"
+        # The lifecycle lock refreshes the row even in a non-autoflush session.
+        await db.flush()
     # The RAG endpoint is QA_ENGINEER-gated. Model its rejection as an atomic
     # human review sequence so this workflow cannot bypass the lifecycle owner.
     await transition(
@@ -362,6 +364,7 @@ async def reject_case(
         LifecycleAction.REQUEST_REVIEW,
         user,
         changed_fields=["description"] if normalized_reason and not is_pr else None,
+        _rejecting_pr_draft=is_pr,
     )
     await transition(db, case.id, LifecycleAction.CLAIM_REVIEW, user)
     await transition(

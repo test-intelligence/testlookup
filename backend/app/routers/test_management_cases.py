@@ -60,6 +60,7 @@ from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
     lifecycle_actions_for,
     load_acting_role,
+    pr_review_reason,
     reason_required_actions_for,
     require_lifecycle_v2_enabled,
     transition,
@@ -205,7 +206,8 @@ async def case_response(
     response = _validate_case(test_case)
     if review_required is None:
         review_required = await project_requires_case_review(db, test_case.project_id)
-    review_required = review_required is True
+    response.pr_review_reason = pr_review_reason(test_case)
+    review_required = review_required is True or response.pr_review_reason is not None
     response.allowed_actions = await lifecycle_actions_for(
         db, test_case, current_user, review_required=review_required
     )

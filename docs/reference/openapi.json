@@ -28727,6 +28727,17 @@
             ],
             "title": "Parameters"
           },
+          "pr_review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Review Reason"
+          },
           "preconditions": {
             "anyOf": [
               {

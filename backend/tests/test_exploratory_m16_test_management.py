@@ -183,6 +183,8 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
     )
 
     audit.reset_mock()
+    db.scalar.return_value = None  # no PR review restriction on this case
+    db.execute.return_value = SimpleNamespace(scalar_one_or_none=lambda: 3)
     await service.record_test_plan_execution(
         db,
         plan.id,
@@ -218,6 +220,7 @@ async def test_plan_membership_and_execution_write_audit_rows(monkeypatch) -> No
         call(db, plan.id, for_update=True),
         call(db, plan.id, for_update=True),
     ]
+    assert item.executed_case_version == 3
     # Recording a result changes what happened, not what the plan is: no version, no baseline.
     version.assert_not_awaited()
     baseline.assert_not_awaited()
