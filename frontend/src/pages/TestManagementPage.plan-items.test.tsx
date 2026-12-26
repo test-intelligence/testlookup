@@ -114,16 +114,19 @@ describe('an open plan: recording an execution', () => {
     expect(toast.success).toHaveBeenCalledWith('Execution recorded')
   })
 
-  it('a refused execution says so, keeps the status, and only its own buttons waited', async () => {
+  it.each([
+    ['the server sentence', refusal(409), 'no'],
+    ['a sentence of its own without one', new Error('network'), 'Failed to record execution'],
+  ])('a refused execution says %s, once, keeps the status, and only its own buttons waited', async (_name, refused, said) => {
     let refuse: (reason: unknown) => void = () => undefined
     service.executeItem.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
     await openPlan()
     fireEvent.click(within(itemRow('Pay by card')).getByRole('button', { name: 'failed' }))
     for (const button of within(itemRow('Pay by card')).getAllByRole('button')) expect(button).toBeDisabled()
     for (const button of within(itemRow('Pay by voucher')).getAllByRole('button')) expect(button).toBeEnabled()
-    await act(async () => { refuse(refusal(500)) })
+    await act(async () => { refuse(refused) })
 
-    expect(toast.error).toHaveBeenCalledWith('Failed to record execution')
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[said]])
     expect(toast.success).not.toHaveBeenCalled()
     expect(statusOf('Pay by card')).toHaveTextContent('Not run')
     expect(within(itemRow('Pay by card')).getByRole('button', { name: 'failed' })).toBeEnabled()

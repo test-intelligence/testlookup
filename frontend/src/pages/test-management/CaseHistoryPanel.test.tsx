@@ -124,6 +124,20 @@ describe('CaseHistoryPanel', () => {
     expect(card(3).querySelector('[data-history-executions]')).toBeNull()
   })
 
+  it('two results of one plan item, each in its run, are both listed and name the run', () => {
+    const ran = (runId: string, runName: string, execution_status: string) => ({
+      plan_id: 'pl-1', plan_name: 'Release 4.2', item_id: 'it-1', execution_status, executed_at: '2026-10-11T09:00:00Z',
+      plan_run_id: runId, plan_run_name: runName,
+    })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    renderPanel({ versions: [{ ...V1, executions: [ran('r-2', 'Run 2', 'passed'), ran('r-1', 'Run 1', 'failed')] }] })
+    const listed = [...card(1).querySelectorAll('[data-history-executions] li')].map((li) => li.textContent)
+    expect(listed[0]).toMatch(/^Ran in Release 4\.2, Run 2 · passed · /)
+    expect(listed[1]).toMatch(/^Ran in Release 4\.2, Run 1 · failed · /)
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+
   it('Compare with current toggles a block under the card; the current version has none', () => {
     renderPanel()
     expect(within(card(3)).queryByRole('button', { name: 'Compare with current' })).toBeNull()

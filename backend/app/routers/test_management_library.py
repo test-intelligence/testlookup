@@ -94,7 +94,10 @@ async def get_test_case_timeline(
     requested = list(dict.fromkeys(k.strip() for k in (kinds or []) if k and k.strip()))
     if any(k not in TIMELINE_KINDS for k in requested):
         raise HTTPException(status_code=422, detail=TIMELINE_KIND_INVALID)
-    return await case_timeline(db, case, kinds=requested, cursor=cursor, limit=limit)
+    from app.services.test_plan_run_service import runs_enabled  # noqa: PLC0415
+
+    runs = await runs_enabled(db, project_id=case.project_id, user=current_user)
+    return await case_timeline(db, case, kinds=requested, cursor=cursor, limit=limit, runs=runs)
 
 
 # ── TCL-04: import from CSV / Excel ──────────────────────────────────────────

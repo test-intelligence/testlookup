@@ -470,6 +470,12 @@ celery_app.conf.update(
             "task": "app.worker.tasks.flag_orphan_test_suites",
             "schedule": crontab(hour=5, minute=0),
         },
+        # TM-5 / TM-9 M4: does every test plan show what its current run holds?
+        # Reads the plans and their runs; writes only its own data_backfills row.
+        "nightly-test-plan-run-parity": {
+            "task": "app.worker.tasks.check_test_plan_run_parity",
+            "schedule": crontab(hour=4, minute=40),
+        },
         # Phase I follow-up: project-wide canonical-deletion reconcile.
         # finalize_run already calls the same service per-run; this beat
         # is the safety net for (a) ingest-time isolated-session failures

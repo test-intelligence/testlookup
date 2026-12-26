@@ -114,7 +114,8 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
 #: Tables whose rows must not share a parent (a partial unique per parent: one open review per case, one version
 #: number per case, plan or strategy, one active investigation per run, one decision per run, one pending override
 #: request per run).
-_FRESH_PARENTS = {"test_case_reviews", "test_case_versions", "test_plan_versions", "test_strategy_versions",
+_FRESH_PARENTS = {"test_case_reviews", "test_case_versions", "test_plan_versions", "test_plan_runs", "test_plan_run_items",
+                  "test_plan_run_results", "test_strategy_versions",
                   "agent_investigations", "release_decisions", "run_cadences", "release_override_requests"}
 
 

@@ -39,6 +39,7 @@ describe('caseTimelineModel', () => {
     expect(entryLink({ link: { type: 'run_result', run_id: 'r1' } })).toEqual({ to: '/runs/r1', label: 'Open the run' })
     expect(entryLink({ link: { type: 'run', run_id: 'r1' } })).toEqual({ to: '/runs/r1', label: 'Open the run' })
     expect(entryLink({ link: { type: 'plan', plan_id: 'p1' } })).toEqual({ to: '/test-management?tab=plans', label: 'Open the plans' })
+    expect(entryLink({ link: { type: 'plan', plan_id: 'p1', plan_run_id: 'r&1' } })).toEqual({ to: '/test-management?tab=plans&planRun=r%261', label: 'Open the run' })
     expect(entryLink({ link: { type: 'defect', defect_id: 'd&1', jira_key: 'javascript:alert(1)' } })).toEqual({ to: '/defects?defect=d%261', label: 'Open the defect' })
     expect(entryLink({ link: { type: 'defect' } })).toBeNull()
     expect(entryLink({ link: { type: 'elsewhere', run_id: 'r1' } })).toBeNull()

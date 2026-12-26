@@ -45,6 +45,8 @@ interface PlanHistoryPanelProps {
   plan: TestPlan
   /** TESTER and above. */
   canRestore: boolean
+  /** TM-5: with test plan runs on, a removed test case's result stays in its run. */
+  runsOn?: boolean
   /** After a restore, and on Reload after a stale one: the host re-reads the plan and its items. */
   onChanged: () => void
 }
@@ -118,7 +120,7 @@ function VersionItems({ loaded, version }: { loaded: Loaded; version: number }) 
   )
 }
 
-export default function PlanHistoryPanel({ plan, canRestore, onChanged }: PlanHistoryPanelProps) {
+export default function PlanHistoryPanel({ plan, canRestore, runsOn = false, onChanged }: PlanHistoryPanelProps) {
   const { data, error, isLoading, mutate } = usePlanHistory(plan.id)
   const [items, setItems] = useState<ReadonlyMap<number, Loaded>>(() => new Map())
   const [openItems, setOpenItems] = useState<ReadonlySet<number>>(() => new Set())
@@ -178,7 +180,7 @@ export default function PlanHistoryPanel({ plan, canRestore, onChanged }: PlanHi
         setNotice({ version: n, text: `v${n} could not be read, so it cannot be restored now.`, stale: false })
         return
       }
-      setConfirming({ version: n, sentences: restoreSentences(restorePreview(detail, now), n, plan.status) })
+      setConfirming({ version: n, sentences: restoreSentences(restorePreview(detail, now), n, plan.status, runsOn) })
     } catch {
       setNotice({ version: n, text: "The plan's test cases could not be read, so nothing was restored.", stale: false })
     } finally {

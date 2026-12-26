@@ -2659,6 +2659,103 @@ _Constraints:_ UniqueConstraint(`baseline_id`, `test_case_id`); CheckConstraint(
 
 One case of a baseline at the version that was frozen, with the title, status and suite that version had. Its whole text is the `test_case_versions` row of that number. `test_case_id` has no foreign key on purpose: a frozen set does not lose a member when a case row goes.
 
+#### `test_plan_runs`  <sub>(model `TestPlanRun`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK | NN | → `projects.id` |
+| `plan_id` | `UUID` | FK | NN | → `test_plans.id` |
+| `number` | `Integer` |  | NN |  |
+| `name` | `String(200)` |  | NN |  |
+| `state` | `String(16)` |  | NN def |  |
+| `source` | `String(16)` |  | NN |  |
+| `plan_version` | `Integer` |  |  |  |
+| `release_id` | `UUID` | FK |  | → `releases.id` |
+| `release_name` | `String(255)` |  |  |  |
+| `build` | `String(200)` |  |  |  |
+| `created_by_id` | `UUID` | FK |  | → `users.id` |
+| `created_at` | `DateTime` |  | NN def |  |
+| `closed_by_id` | `UUID` | FK |  | → `users.id` |
+| `closed_at` | `DateTime` |  |  |  |
+
+_Constraints:_ UniqueConstraint(`plan_id`, `number`); Index(`ix_test_plan_runs_project_created`, `project_id`, `created_at`); CheckConstraint(`ck_test_plan_runs_state`); CheckConstraint(`ck_test_plan_runs_source`); CheckConstraint(`ck_test_plan_runs_closed_at`); CheckConstraint(`ck_test_plan_runs_number`)
+
+One run of a test plan (migration 0287, TM-5). The run with the highest `number` is the plan's current run: its results are the ones `test_plan_items` and the plan's counters show. `state` is `open` or `closed`; a closed run takes no result until it is reopened. `source` is `person` (someone started it), `result` (the first result of a plan without a run opened it) or `import` (it holds results recorded before runs existed). `release_name` stays when the release is deleted.
+
+#### `test_plan_run_items`  <sub>(model `TestPlanRunItem`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `run_id` | `UUID` | FK | NN | → `test_plan_runs.id` |
+| `plan_item_id` | `UUID` | FK |  | → `test_plan_items.id` |
+| `test_case_id` | `UUID` |  | NN |  |
+| `case_version` | `Integer` |  | NN |  |
+| `case_title` | `String(500)` |  | NN |  |
+| `suite_name` | `String(500)` |  |  |  |
+| `order_index` | `Integer` |  | NN def |  |
+| `status` | `String(16)` |  | NN def |  |
+| `executed_by_id` | `UUID` | FK |  | → `users.id` |
+| `executed_at` | `DateTime` |  |  |  |
+| `result_count` | `Integer` |  | NN def |  |
+
+_Constraints:_ UniqueConstraint(`run_id`, `test_case_id`); Index(`ix_test_plan_run_items_plan_item`, `plan_item_id`); Index(`ix_test_plan_run_items_case`, `test_case_id`); CheckConstraint(`ck_test_plan_run_items_version`); CheckConstraint(`ck_test_plan_run_items_status`); CheckConstraint(`ck_test_plan_run_items_results`)
+
+One test case of a run at the version the run was started with, with the title and suite that version had. `status`, `executed_by_id` and `executed_at` repeat the newest result; `result_count` is that result's number. `plan_item_id` is empty when the test case was taken out of the plan. `test_case_id` has no foreign key on purpose: a run does not lose a member when a case row goes.
+
+#### `test_plan_run_results`  <sub>(model `TestPlanRunResult`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `run_item_id` | `UUID` | FK | NN | → `test_plan_run_items.id` |
+| `number` | `Integer` |  | NN |  |
+| `status` | `String(16)` |  | NN |  |
+| `notes` | `Text` |  |  |  |
+| `duration_minutes` | `Integer` |  |  |  |
+| `case_version` | `Integer` |  |  |  |
+| `recorded_by_id` | `UUID` | FK |  | → `users.id` |
+| `recorded_at` | `DateTime` |  | NN |  |
+| `source` | `String(16)` |  | NN |  |
+| `audit_log_id` | `UUID` |  |  |  |
+
+_Constraints:_ UniqueConstraint(`run_item_id`, `number`); UniqueConstraint(`audit_log_id`); CheckConstraint(`ck_test_plan_run_results_status`); CheckConstraint(`ck_test_plan_run_results_source`)
+
+One recorded result. Rows are added, never updated. `case_version` is the version it ran against, empty for an imported result whose version was not recorded. `audit_log_id` names the audit row the result came from or was written with, so a result is imported at most once; it has no foreign key because audit rows are purged on their own schedule.
+
+#### `test_plan_run_step_results`  <sub>(model `TestPlanRunStepResult`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `result_id` | `UUID` | FK | NN | → `test_plan_run_results.id` |
+| `step_number` | `Integer` |  | NN |  |
+| `status` | `String(16)` |  | NN |  |
+| `note` | `Text` |  |  |  |
+
+_Constraints:_ UniqueConstraint(`result_id`, `step_number`); CheckConstraint(`ck_test_plan_run_step_results_number`); CheckConstraint(`ck_test_plan_run_step_results_status`)
+
+The result of one step, by its place (from 1) in the steps of the version the result ran against.
+
+#### `data_backfills`  <sub>(model `DataBackfill`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `name` | `String(80)` |  | NN |  |
+| `state` | `String(16)` |  | NN |  |
+| `cursor` | `String(64)` |  |  |  |
+| `report` | `JSONB` |  | NN def |  |
+| `error` | `Text` |  |  |  |
+| `started_at` | `DateTime` |  | NN def |  |
+| `updated_at` | `DateTime` |  | NN def |  |
+| `finished_at` | `DateTime` |  |  |  |
+
+_Constraints:_ Index(`ix_data_backfills_name_started`, `name`, `started_at`); CheckConstraint(`ck_data_backfills_state`)
+
+One run of a background data task: a backfill (`test_plan_runs`) or a nightly comparison (`test_plan_run_parity`). `cursor` is where the next batch starts, so a stopped task goes on from there; `report` is what it did, for `GET /api/v1/admin/maintenance/data-backfills`.
+
 #### `test_case_audit_logs`  <sub>(model `TestCaseAuditLog`)</sub>
 
 | Column | Type | Key | Flags | References |

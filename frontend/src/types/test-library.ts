@@ -186,6 +186,8 @@ export interface TimelineLink {
   /** A per-run RESULT id (run_result). */
   test_case_id?: string | null
   plan_id?: string | null
+  /** TM-5: the test plan run the result is in (`plan`, with test plan runs on). */
+  plan_run_id?: string | null
   defect_id?: string | null
   jira_key?: string | null
 }

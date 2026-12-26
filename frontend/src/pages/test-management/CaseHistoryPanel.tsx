@@ -180,8 +180,8 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
             {executions.length > 0 && (
               <ul className="m-0 pl-0 list-none space-y-0.5 text-xs text-[var(--color-text-secondary)]" data-history-executions="">
                 {executions.map((run) => (
-                  <li key={run.item_id} className="[overflow-wrap:anywhere]">
-                    Ran in {run.plan_name} · {run.execution_status.replace(/_/g, ' ')}
+                  <li key={`${run.plan_run_id ?? ''}:${run.item_id}`} className="[overflow-wrap:anywhere]">
+                    Ran in {run.plan_name}{run.plan_run_name ? `, ${run.plan_run_name}` : ''} · {run.execution_status.replace(/_/g, ' ')}
                     {run.executed_at ? ` · ${fmtDateTime(run.executed_at)}` : ''}
                   </li>
                 ))}

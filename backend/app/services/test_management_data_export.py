@@ -42,6 +42,10 @@ from app.models.postgres import (
     TestCaseVersion,
     TestPlan,
     TestPlanItem,
+    TestPlanRun,
+    TestPlanRunItem,
+    TestPlanRunResult,
+    TestPlanRunStepResult,
     User,
 )
 from app.services.csv_safe import CSV_BOM, csv_line, filename_segment
@@ -76,6 +80,11 @@ PLAN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("pinned_version", "Pinned Version"), ("version_run", "Version Run"), ("result", "Result"), ("tester", "Tester"),
     ("executed_at", "Executed At"), ("notes", "Notes"), ("duration_minutes", "Duration (min)"),
     ("priority", "Priority"),
+)
+#: With test plan runs on (TM-5): one row per result, and which run it is in. The columns above keep their place.
+PLAN_RUN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
+    *PLAN_RESULT_COLUMNS, ("run", "Run"), ("run_number", "Run Number"), ("run_state", "Run State"),
+    ("release", "Release"), ("build", "Build"), ("result_number", "Result Number"), ("step_results", "Step Results"),
 )
 TRACEABILITY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("requirement_key", "Requirement"), ("requirement_title", "Requirement Title"), ("state", "State"),
@@ -258,10 +267,87 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
         }
         for number, row in enumerate(found, start=1)
     ]
+    return _plan_table(plan, PLAN_RESULT_COLUMNS, rows)
+
+
+def _plan_table(plan: TestPlan, columns: tuple[tuple[str, str], ...], rows: list[dict]) -> Table:
     stem = "test-plan-results-" + filename_segment(plan.name, fallback=str(plan.id)[:8], max_length=40)
     meta = {"project_id": _id(plan.project_id), "plan_id": str(plan.id), "plan_name": plan.name,
             "plan_status": plan.status, "plan_version": plan.version}
-    return Table("testlookup.test_plan_results", PLAN_RESULT_COLUMNS, rows, stem, "Results", meta)
+    return Table("testlookup.test_plan_results", columns, rows, stem, "Results", meta)
+
+
+async def _step_results(db: AsyncSession, plan: TestPlan) -> dict[uuid.UUID, str]:
+    """Per result of the plan's runs, what was recorded for its steps: ``1 passed; 2 failed: No card is offered``."""
+    step, result, item, run = TestPlanRunStepResult, TestPlanRunResult, TestPlanRunItem, TestPlanRun
+    rows = (
+        await db.execute(
+            select(step.result_id, step.step_number, step.status, step.note)
+            .join(result, result.id == step.result_id)
+            .join(item, item.id == result.run_item_id)
+            .join(run, run.id == item.run_id)
+            .where(run.plan_id == plan.id)
+            .order_by(step.result_id, step.step_number)
+        )
+    ).all()
+    told: dict[uuid.UUID, list[str]] = {}
+    for row in rows:
+        told.setdefault(row.result_id, []).append(
+            f"{row.step_number} {row.status}" + (f": {row.note}" if row.note else "")
+        )
+    return {result_id: "; ".join(steps) for result_id, steps in told.items()}
+
+
+async def plan_run_results_table(db: AsyncSession, plan: TestPlan) -> Table:
+    """One row per result of every run of ``plan``, and one for a case that has not run: runs in the order
+    they were started, cases in plan order, results oldest first."""
+    run, item, result = TestPlanRun, TestPlanRunItem, TestPlanRunResult
+    statement = (
+        select(
+            run.name.label("run"), run.number.label("run_number"), run.state, run.release_name, run.build,
+            item.test_case_id, item.case_title, item.case_version, item.order_index,
+            result.id.label("result_id"), result.number.label("result_number"), result.status, result.recorded_at, result.notes,
+            result.duration_minutes, result.case_version.label("version_run"),
+            ManagedTestCase.version.label("current_version"), ManagedTestCase.priority,
+            TestPlanItem.priority_override, User.full_name, User.username,
+        )
+        .select_from(run)
+        .join(item, item.run_id == run.id)
+        .outerjoin(result, result.run_item_id == item.id)
+        .outerjoin(ManagedTestCase, ManagedTestCase.id == item.test_case_id)
+        .outerjoin(TestPlanItem, TestPlanItem.id == item.plan_item_id)
+        .outerjoin(User, User.id == result.recorded_by_id)
+        .where(run.plan_id == plan.id)
+        .order_by(run.number, item.order_index, item.case_title, item.id, result.number)
+        .limit(DATA_EXPORT_MAX_ROWS + 1)
+    )
+    found = (await db.execute(statement)).all()
+    refuse_too_many(len(found))
+    steps = await _step_results(db, plan)
+    return _plan_table(plan, PLAN_RUN_RESULT_COLUMNS, [
+        {
+            "order": row.order_index + 1,
+            "case_id": _id(row.test_case_id),
+            "title": row.case_title,
+            "current_version": row.current_version,
+            "pinned_version": row.case_version,
+            "version_run": row.version_run,
+            "result": row.status or "not_run",
+            "tester": _name(row.full_name, row.username),
+            "executed_at": _stamp(row.recorded_at),
+            "notes": row.notes,
+            "duration_minutes": row.duration_minutes,
+            "priority": row.priority_override or row.priority,
+            "run": row.run,
+            "run_number": row.run_number,
+            "run_state": row.state,
+            "release": row.release_name,
+            "build": row.build,
+            "result_number": row.result_number,
+            "step_results": steps.get(row.result_id),
+        }
+        for row in found
+    ])
 
 
 # ── requirement links (E5) ───────────────────────────────────────────────────

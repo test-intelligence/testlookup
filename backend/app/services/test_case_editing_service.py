@@ -28,7 +28,7 @@ from typing import Any, Optional
 import structlog
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import and_, exists, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +37,9 @@ from app.models.postgres import (
     TestCaseVersion,
     TestPlan,
     TestPlanItem,
+    TestPlanRun,
+    TestPlanRunItem,
+    TestPlanRunResult,
     User,
 )
 from app.models.schemas import (
@@ -475,10 +478,43 @@ async def restore_case_version(
 # ── History (TCM-04, TCM-05) ─────────────────────────────────────────────────
 
 
+async def _run_executions(
+    db: AsyncSession, test_case: ManagedTestCase,
+) -> list[tuple[Any, TestCaseVersionExecution]]:
+    """TM-5: per run the case is in, its newest result there and the version that ran."""
+    result, item, run = TestPlanRunResult, TestPlanRunItem, TestPlanRun
+    rows = (
+        await db.execute(
+            select(result.case_version, result.status, result.recorded_at, item.id, item.plan_item_id,
+                   run.id.label("run_id"), run.name.label("run_name"), TestPlan.id.label("plan_id"),
+                   TestPlan.name.label("plan_name"))
+            .join(item, and_(item.id == result.run_item_id, item.result_count == result.number))
+            .join(run, run.id == item.run_id)
+            .join(TestPlan, TestPlan.id == run.plan_id)
+            .where(item.test_case_id == test_case.id, run.project_id == test_case.project_id,
+                   result.case_version.is_not(None))
+            .order_by(result.recorded_at.desc(), result.id)
+            .limit(EXECUTIONS_LIMIT)
+        )
+    ).all()
+    return [
+        (row.case_version, TestCaseVersionExecution(
+            plan_id=row.plan_id, plan_name=row.plan_name, item_id=row.plan_item_id or row.id,
+            execution_status=row.status, executed_at=row.recorded_at,
+            plan_run_id=row.run_id, plan_run_name=row.run_name,
+        ))
+        for row in rows
+    ]
+
+
 async def case_history(
-    db: AsyncSession, test_case: ManagedTestCase
+    db: AsyncSession, test_case: ManagedTestCase, *, runs: bool = False,
 ) -> list[TestCaseVersionResponse]:
-    """Newest first, at most :data:`HISTORY_LIMIT` versions; two statements at most."""
+    """Newest first, at most :data:`HISTORY_LIMIT` versions; two statements at most.
+
+    ``runs`` (the flag ``test_plan_runs``): the executions come from the plans' runs, one per run, and
+    only those of a plan without a run from its items (a third statement).
+    """
     rows = (
         await db.execute(
             select(TestCaseVersion, User.full_name, User.username)
@@ -506,12 +542,15 @@ async def case_history(
                 TestPlanItem.test_case_id == test_case.id,
                 TestPlanItem.executed_case_version.is_not(None),
                 TestPlan.project_id == test_case.project_id,
+                *([~exists().where(TestPlanRun.plan_id == TestPlan.id)] if runs else []),
             )
             .order_by(TestPlanItem.executed_at.desc(), TestPlanItem.id)
             .limit(EXECUTIONS_LIMIT)
         )
     ).all()
     by_version: dict[int, list[TestCaseVersionExecution]] = {}
+    for ran_version, execution in await _run_executions(db, test_case) if runs else []:
+        by_version.setdefault(ran_version, []).append(execution)
     for ran_version, item_id, execution_status, executed_at, plan_id, plan_name in executions:
         if not isinstance(ran_version, int):
             continue
