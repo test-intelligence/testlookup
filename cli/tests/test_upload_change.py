@@ -4,10 +4,9 @@ import subprocess
 from uuid import uuid4
 
 import pytest
-from typer.testing import CliRunner
-
 from testlookup_cli import build_change, client
 from testlookup_cli.app import app
+from typer.testing import CliRunner
 
 
 @pytest.fixture
@@ -112,6 +111,49 @@ def test_report_only_sends_limited_committed_blobs(checkout, monkeypatch):
     }
     assert "not for the server" not in str(body)
     assert "also excluded" not in str(body)
+
+
+def test_bitbucket_report_ignores_other_runners_metadata(checkout, monkeypatch):
+    root, base, head = checkout
+    # Running this fixture in a GitHub PR job leaves GITHUB_BASE_REF set.
+    monkeypatch.setenv("GITHUB_BASE_REF", "main")
+    monkeypatch.setenv("CI_MERGE_REQUEST_SOURCE_BRANCH_SHA", base)
+    monkeypatch.setenv("CI_MERGE_REQUEST_TITLE", "Unrelated merge request")
+    monkeypatch.setenv("CHANGE_TARGET", "other-branch")
+    report = build_change.collect(
+        root,
+        repository=None,
+        number=None,
+        base=None,
+        head=None,
+        title=None,
+        excludes=(),
+    )
+    assert report["base_branch"] == "trunk"
+    assert report["base_sha"] == base
+    assert report["head_sha"] == head
+    assert report["title"] == "Pull request #17"
+
+
+def test_provider_override_selects_its_own_base_revision(checkout, monkeypatch):
+    root, base, head = checkout
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    monkeypatch.setenv("GITHUB_BASE_REF", "missing-github-branch")
+    monkeypatch.setenv("TESTLOOKUP_CI_PROVIDER", "bitbucket_pipelines")
+    report = build_change.collect(
+        root,
+        repository="org/demo",
+        number=17,
+        base=None,
+        head=None,
+        title=None,
+        excludes=(),
+    )
+    assert report["base_sha"] == base
+    assert report["head_sha"] == head
+    assert report["base_branch"] == "trunk"
 
 
 @pytest.mark.parametrize("missing", [True, False])
