@@ -189,7 +189,7 @@ export default function RunReport({ runId, onOpenCase, onOpenRun, onOpenPerson }
   return (
     <div className="flex flex-col gap-4" data-plan-run-report={runId}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="m-0 text-xs text-[var(--color-text-muted)]">Read {fmtDateTime(report.generated_at)}</p>
+        <p className="m-0 text-xs text-[var(--color-text-muted)]">As of {fmtDateTime(report.generated_at)}</p>
         <DataExportMenu
           name="plan-run-results" label={RUN_RESULTS_LABEL} menuLabel={RUN_RESULTS_MENU_LABEL} note={RUN_RESULTS_NOTE}
           options={runResultsExportOptions(report.run.plan_id, runId)} failedText={PLAN_RESULTS_FAILED}

@@ -58,13 +58,13 @@ function EnvironmentForm({ environment, onSave, onCancel }: EnvironmentFormProps
         <div className="min-w-0 flex-1">
           <label htmlFor={`${id}-name`} className={LABEL}>Name</label>
           <input
-            id={`${id}-name`} className="input w-full" maxLength={100} value={name} placeholder="e.g. Staging, Chrome on Windows"
+            id={`${id}-name`} className="input h-9 w-full" maxLength={100} value={name} placeholder="e.g. Staging, Chrome on Windows"
             autoFocus={environment !== undefined} onChange={(e) => { setName(e.target.value); setRefusal(null) }}
           />
         </div>
         <div className="w-44">
           <label htmlFor={`${id}-type`} className={LABEL}>Type</label>
-          <select id={`${id}-type`} className="input w-full" value={type} onChange={(e) => setType(e.target.value as TestEnvironmentType)}>
+          <select id={`${id}-type`} className="input h-9 w-full" value={type} onChange={(e) => setType(e.target.value as TestEnvironmentType)}>
             {ENVIRONMENT_TYPES.map((one) => <option key={one.id} value={one.id}>{one.label}</option>)}
           </select>
         </div>

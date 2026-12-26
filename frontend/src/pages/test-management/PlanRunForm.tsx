@@ -30,9 +30,9 @@ function EnvironmentChoices({ environments, chosen, onChange }: { environments: 
         {environments.map((one) => {
           const on = chosen.includes(one.id)
           return (
-            <label key={one.id} className="flex min-w-0 items-baseline gap-2 text-sm text-[var(--color-text)]">
+            <label key={one.id} className="flex min-w-0 items-start gap-2 text-sm text-[var(--color-text)]">
               <input
-                type="checkbox" checked={on} disabled={!on && full}
+                type="checkbox" className="mt-[3.5px] shrink-0" checked={on} disabled={!on && full}
                 onChange={() => onChange(on ? chosen.filter((id) => id !== one.id) : [...chosen, one.id])}
               />
               <span className="min-w-0 [overflow-wrap:anywhere]">
