@@ -11,6 +11,9 @@ APP_SETTINGS = {
     "LLM_PROVIDER": "ollama",
     "LLM_MODEL": "release-fixture",
     "OLLAMA_BASE_URL": "http://release-fixture:8080",
+    # Five Jira stories contribute ten chunks (headers and descriptions).
+    # Budget the JSON envelope and the output reserve on the disposable model.
+    "OLLAMA_NUM_CTX": "16384",
     "AI_MAX_RETRIES": "0",
     "JIRA_ENABLED": "true",
     "JIRA_DOMAIN": "release-fixture:8443",

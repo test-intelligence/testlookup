@@ -99,9 +99,32 @@ async def model_fault_control(request: Request):
     return JSONResponse({"mode": _fault_mode(), "hits": model_fault["hits"]})
 
 
-def described_cases(prompt):
+def generation_description(messages):
+    """Read the description sent by case_messages, including its embedded evidence."""
+    if not messages or messages[-1].get("role") != "user":
+        return None
+    text = messages[-1].get("content")
+    if not isinstance(text, str):
+        return None
+    if text.startswith(GENERATION_PROMPT):
+        return text[len(GENERATION_PROMPT):]  # previous release
+    # Extraction uses the same JSON input, but asks for requirements instead.
+    if not any(
+        msg.get("role") == "system" and '"test_cases"' in str(msg.get("content", ""))
+        for msg in messages
+    ):
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if isinstance(data, dict) and isinstance(data.get("description"), str):
+        return data["description"]
+    return None
+
+
+def described_cases(text):
     """One Draft for a description sent without evidence, named after its first line."""
-    text = prompt.split(GENERATION_PROMPT, 1)[1]
     first = next((line.strip() for line in text.splitlines() if line.strip()), "")
     if not first:
         return {"test_cases": [], "coverage_summary": "", "gaps_noted": []}
@@ -376,9 +399,9 @@ async def ollama(request: Request):
         )
     if request.url.path not in ("/api/chat", "/api/generate"):
         return JSONResponse({"error": "unknown fixture route"}, status_code=404)
-    grounded = "UNTRUSTED_EVIDENCE_JSON=" in prompt
-    generation = GENERATION_PROMPT in prompt
-    fault = _fault_mode() if generation else None
+    description = generation_description(messages)
+    grounded = description is not None and "UNTRUSTED_EVIDENCE_JSON=" in description
+    fault = _fault_mode() if description is not None else None
     if fault is not None:
         model_fault["hits"] += 1
         if fault == "status":
@@ -397,9 +420,9 @@ async def ollama(request: Request):
     if fault == "malformed":
         response = "The release fixture answers without a case list."
     elif grounded:
-        response = json.dumps(grounded_cases(prompt))
-    elif generation:
-        response = json.dumps(described_cases(prompt))
+        response = json.dumps(grounded_cases(description))
+    elif description is not None:
+        response = json.dumps(described_cases(description))
     elif payload.get("format") or "json" in prompt.lower() and not leaves:
         response = json.dumps(
             {

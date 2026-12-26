@@ -282,6 +282,19 @@ into the service log. A request therefore says which lines to read: all of
 them, only that echo (lines that name the `sqlalchemy.engine` logger), or
 every other line.
 
+The fixture decodes the JSON description sent with the registered case
+generation prompt before reading individual evidence records. The extraction
+prompt shares the description format and stays outside the generation
+controls. The older plain-text generation format is still accepted.
+
+For J09, `results.json` records up to 64 `generation_events` per journey.
+Each event carries an operation, HTTP status, fixed outcome category and,
+when available, the request UUID and counts for chunks, proposals, created
+IDs and citations. Use the UUID to find the service in `log_evidence`.
+Prompt text, response bodies, task IDs and project IDs stay out of these
+events. A returned count alone does not prove persistence. The journeys
+read the stored records separately.
+
 **TL-TCM-003** uses both controls on the disposable stack. It files one
 synthetic requirement on the private Jira fixture, makes the fixture's model
 route the embedder (the stack has no model file for the built-in one, and the
@@ -292,7 +305,10 @@ still held, releases it, and reads the saved Draft, batch, coverage and review
 lifecycle with a second actor. **TL-TCM-002** covers refusal and the manual
 case.
 
-**TL-TCM-004** uses the index control without the hold. It files five
+**TL-TCM-004** uses the index control without the hold. The disposable
+model uses a 16,384-token context so the input budget includes five Jira
+headers, their five descriptions and JSON framing after reserving output.
+The application still enforces its normal input limit. The journey files five
 synthetic requirements, one knowledge source each, and generates one cited
 Draft per requirement. It then follows what people do with generated Drafts.
 The author accepts one with a correction, a second person rejects one with a
@@ -347,7 +363,8 @@ one attempt, and an archive marks the Drafts that cite the source.
 **TL-TCM-007** covers a description a tester typed or pasted, with generation
 from documents off for the project. Without `persist` the proposed case is
 not saved. With it the tester gets one Draft at version 1 with no citation,
-and the queued route used by the dialog saves one more and reports the count.
+and the queued route used by the dialog saves one more. The worker's batch
+receipt must name the same new Draft the project owner reads back.
 A viewer, a person outside the project and a description of two characters
 are refused on both routes. It does not cover what the dialog shows or a
 model that fails on this path.
