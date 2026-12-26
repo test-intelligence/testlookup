@@ -441,11 +441,21 @@ export async function mountEverySection(page: Page, api: MockedApi, { rounds = 1
   await expect(page.locator('[data-lazy-section]'), 'a lazy section never mounted').toHaveCount(0)
 }
 
-/** Scroll a lazy section near: its placeholder if it is still one, then the section itself. */
+/**
+ * Scroll a lazy section near: its placeholder if it is still one, then the section itself.
+ *
+ * Mounting REPLACES the placeholder, and that can happen at any moment: also
+ * between seeing it and scrolling to it. The scroll then throws ("not attached
+ * to the DOM"), or waits for a placeholder that never comes back. So a step
+ * that loses its element looks at the page again; a section that never arrives
+ * still fails, with the last step's error.
+ */
 export async function bringNear(page: Page, id: string) {
   const placeholder = page.locator(`[data-lazy-section="${id}"]`)
-  if ((await placeholder.count()) > 0) await placeholder.first().scrollIntoViewIfNeeded()
-  await section(page, id).first().scrollIntoViewIfNeeded()
+  await expect(async () => {
+    if ((await placeholder.count()) > 0) await placeholder.first().scrollIntoViewIfNeeded({ timeout: 1_000 })
+    await section(page, id).first().scrollIntoViewIfNeeded({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** The frame inside a Wave 3 section, drawn (scrolled near first). */
