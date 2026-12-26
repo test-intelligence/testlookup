@@ -1697,6 +1697,21 @@ export function gitlabInPageWorld() {
       return state.config
     }, 'PUT'],
     [PATH, () => state.config],
+    [`/api/v1/projects/${PROJECT_ID}/change-request-settings`, ({ url }) => {
+      if (url.searchParams.get('git_provider') !== 'gitlab') {
+        return respond(400, { detail: 'Expected GitLab draft settings.' })
+      }
+      return {
+        git_provider: 'gitlab', enabled: false, comment_enabled: false,
+        max_cases: 8, acceptance_limit: 50, excluded_paths: [], excluded_bots: [], agent_accounts: [],
+        provider: 'ollama', model: 'test-model', model_warning: true, can_edit: true,
+        webhook_path: `/api/v1/webhooks/gitlab/projects/${PROJECT_ID}`,
+        webhook_configured: false, legacy_webhook: false, active_elsewhere: false,
+        repository: `${new URL(state.config.base_url).host}/${state.config.project_path}`,
+        auth_kind: 'pat', target: 'b'.repeat(64),
+        blockers: state.config.has_token ? [] : ['Connect GitLab.'],
+      }
+    }, 'GET'],
     ...LAYOUT,
   ]
   return { handlers, writes }
