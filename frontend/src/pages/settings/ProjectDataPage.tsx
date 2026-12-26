@@ -98,7 +98,7 @@ const MODE_SPECS: ModeSpec[] = [
       'generation_batches (pull requests only), generation_change_evidence (including accepted cases)',
       'releases, release_gate_policies, perf_baselines',
       'flaky_quarantine_requests',
-      'managed_test_cases, test_plans, test_strategies',
+      'managed_test_cases, test_plans, test_strategies, test_baselines',
       'knowledge_sources (cascades to chunks + batches)',
     ],
     keeps: [

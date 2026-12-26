@@ -17,8 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_active_user, require_role, resolve_project_scope
 from app.db.postgres import get_db
-from app.models.postgres import ManagedTestCase, TestCaseVersion, TestPlan, User, UserRole
-from app.routers.test_management_shared import require_case_access, require_plan_access
+from app.models.postgres import ManagedTestCase, TestBaseline, TestCaseVersion, TestPlan, User, UserRole
+from app.routers.test_management_shared import require_baseline_access, require_case_access, require_plan_access
 from app.services import download_audit
 from app.services import test_management_data_export as data_export
 
@@ -195,3 +195,26 @@ async def export_traceability(
     table = await data_export.traceability_table(db, project_id=project_id)
     return await _send(db, table, fmt, action=download_audit.TRACEABILITY_DOWNLOADED,
                        project_id=project_id, actor=current_user)
+
+
+# ── a baseline (TM-3 V3) ─────────────────────────────────────────────────────
+
+
+@router.get("/baselines/{baseline_id}/export")
+async def export_test_baseline(
+    baseline_id: uuid.UUID,
+    format: str = Query("csv"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    baseline: TestBaseline = Depends(require_baseline_access),
+):
+    """A baseline's cases: one row each with the frozen version, how it read and what became of it since.
+
+    ``format`` is ``csv``, ``xlsx`` or ``json``; the JSON document also carries
+    the baseline's name, release, source and content digest.
+    """
+    fmt = data_export.export_format(format)
+    _excel_ready(fmt)
+    table = await data_export.baseline_table(db, baseline)
+    return await _send(db, table, fmt, action=download_audit.TEST_BASELINE_DOWNLOADED,
+                       project_id=baseline.project_id, actor=current_user, subject=f"baseline:{baseline.id}")

@@ -207,13 +207,14 @@ async def test_hidden_project_restricts_even_unclassified_routes_and_mcp_reads(
     registered,
 ):
     from app.services import hidden_pr_cases, rag_review_service
-    from app.routers import auth
+    from app.routers import auth, test_management_baselines
     from fastapi import Depends, HTTPException
     from app.models.postgres import TestCaseExportJob
     from app.services import test_case_export_job_service as exports
 
     w = registered
     w.app.include_router(auth.router)
+    w.app.include_router(test_management_baselines.router, prefix="/api/v1/test-management")
 
     # Route that might serve a previously cached report with no ORM case reads.
     @w.app.get("/mixed-content")
@@ -271,6 +272,7 @@ async def test_hidden_project_restricts_even_unclassified_routes_and_mcp_reads(
     for route in [
         "/mixed-content",
         "/alt-auth",
+        f"{root}/baselines?project_id={w.pid}",
         f"{root}/cases?project_id={w.pid}",
         f"{root}/cases/{case.id}",
         w.path,

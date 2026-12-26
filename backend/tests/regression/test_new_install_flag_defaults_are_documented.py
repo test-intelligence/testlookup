@@ -49,6 +49,7 @@ FRESH_INSTALL_ON: dict[str, tuple[str, ...]] = {
     "0224": ("outbound_webhooks",),
     "0229": ("test_case_requirement_traceability",),
     "0234": ("github_checks", "gitlab"),
+    "0286": ("test_baselines",),
 }
 
 

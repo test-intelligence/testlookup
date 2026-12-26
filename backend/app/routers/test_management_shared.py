@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_active_user, resolve_project_scope
 from app.db.postgres import get_db
-from app.models.postgres import ManagedTestCase, TestCase, TestPlan, TestRun, User
+from app.models.postgres import ManagedTestCase, TestBaseline, TestCase, TestPlan, TestRun, User
 
 logger = structlog.get_logger(__name__)
 
@@ -83,6 +83,21 @@ async def require_plan_access(
     plan = await get_or_404(db, TestPlan, plan_id, "Test plan not found")
     await resolve_project_scope(db, current_user, str(plan.project_id))
     return cast(TestPlan, plan)
+
+
+async def require_baseline_access(
+    baseline_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+) -> TestBaseline:
+    """Dependency: load a TestBaseline, enforce project access, then the project's ``test_baselines`` flag."""
+    from app.services.test_baseline_service import require_baselines  # noqa: PLC0415
+    from app.services.test_baseline_vocab import NOT_FOUND  # noqa: PLC0415
+
+    baseline = await get_or_404(db, TestBaseline, baseline_id, NOT_FOUND)
+    await resolve_project_scope(db, current_user, str(baseline.project_id))
+    await require_baselines(db, baseline.project_id, current_user)
+    return cast(TestBaseline, baseline)
 
 
 async def paginate_scalars(db: AsyncSession, query, page: int, size: int):

@@ -69,6 +69,7 @@ from app.models.postgres import (
     SettingsAuditLog,
     SuiteMembership,
     SuiteMembershipEvent,
+    TestBaseline,
     TestPlan,
     TestRun,
     TestStrategy,
@@ -122,6 +123,8 @@ _FULL_RESET_TABLES = [
     ("release_gate_policies", ReleaseGatePolicy),
     ("perf_baselines", PerfBaseline),
     ("flaky_quarantine_requests", FlakyQuarantineRequest),
+    # TM-3 V3: a baseline's items go with it (CASCADE); they hold no foreign key to the cases.
+    ("test_baselines", TestBaseline),
     ("managed_test_cases", ManagedTestCase),  # includes accepted PR evidence by cascade
     ("generation_batches", GenerationBatch),  # PR batches only, see the scope below
     ("test_plans", TestPlan),

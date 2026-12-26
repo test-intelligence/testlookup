@@ -3652,6 +3652,8 @@ _ROLE_FREE_WRITE_ROUTES: dict[tuple[str, str], str] = {
     # Callbacks and machine endpoints that carry their own credential.
     ("feedback.py", "jira_resolution_webhook"): "Jira webhook, authenticated by its shared secret",
     ("github_deliveries.py", "github_project_delivery"): "GitHub HMAC for exactly one project and repository",
+    ("bitbucket_deliveries.py", "bitbucket_dc"): "Data Center HMAC bound to an enabled project and repository before queuing a read",
+    ("bitbucket_deliveries.py", "bitbucket_cloud"): "Bitbucket Cloud HMAC bound to an enabled project and repository before queuing a read",
     ("gitlab_deliveries.py", "gitlab_project_delivery"): "GitLab signature or explicitly selected legacy token bound to one project and repository",
     ("github_deliveries.py", "github_app_delivery"): "GitHub App HMAC and installation, host and repository binding",
     ("github_app.py", "github_app_setup_callback"): "GitHub App setup redirect, checked by its state token",

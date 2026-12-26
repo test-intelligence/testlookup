@@ -88,3 +88,13 @@ export const TRACEABILITY_EXPORT_FAILED = 'The requirement export failed. Try ag
 export function traceabilityExportOptions(projectId: string): DataExportOption[] {
   return options(['csv', 'xlsx', 'json'], 'requirement-traceability', (format) => testManagementService.exportTraceabilityUrl(projectId, format))
 }
+
+export const BASELINE_EXPORT_LABEL = 'Export'
+export const BASELINE_EXPORT_MENU_LABEL = 'Export this baseline'
+export const BASELINE_EXPORT_NOTE = 'One row per test case: the frozen version, its status then, and what became of it since.'
+export const BASELINE_EXPORT_FAILED = 'The baseline export failed. Try again.'
+
+/** One baseline's test cases. */
+export function baselineExportOptions(baselineId: string): DataExportOption[] {
+  return options(['csv', 'xlsx', 'json'], 'baseline', (format) => testManagementService.exportBaselineUrl(baselineId, format))
+}

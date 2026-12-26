@@ -519,7 +519,7 @@ Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:437](../../../backend/app/routers/change_requests.py#L437).
+Source: [backend/app/routers/change_requests.py:449](../../../backend/app/routers/change_requests.py#L449).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -653,7 +653,7 @@ Correct Authorship
 
 Correct an advisory label for this PR, including subsequent revisions.
 
-Source: [backend/app/routers/change_requests.py:375](../../../backend/app/routers/change_requests.py#L375).
+Source: [backend/app/routers/change_requests.py:387](../../../backend/app/routers/change_requests.py#L387).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -747,7 +747,7 @@ Generate Again
 
 Queue exactly the attempt reviewed by this project member.
 
-Source: [backend/app/routers/change_requests.py:389](../../../backend/app/routers/change_requests.py#L389).
+Source: [backend/app/routers/change_requests.py:401](../../../backend/app/routers/change_requests.py#L401).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -970,7 +970,7 @@ Change Case Visibility
 
 Set whether an accepted pull request case is hidden from project agents.
 
-Source: [backend/app/routers/change_requests.py:361](../../../backend/app/routers/change_requests.py#L361).
+Source: [backend/app/routers/change_requests.py:373](../../../backend/app/routers/change_requests.py#L373).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

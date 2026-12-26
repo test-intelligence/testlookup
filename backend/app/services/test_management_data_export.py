@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.postgres import (
     ManagedTestCase,
+    TestBaseline,
     TestCaseRequirementLink,
     TestCaseVersion,
     TestPlan,
@@ -81,6 +82,12 @@ TRACEABILITY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("sources", "Known From"), ("case_id", "Case ID"), ("case_title", "Case Title"),
     ("case_status", "Case Status"), ("link_type", "Link Type"), ("linked_by", "Linked By"),
     ("linked_at", "Linked At"),
+)
+#: TM-3 V3: a baseline's cases, each with the frozen version and what became of it since.
+BASELINE_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("test_case_id", "Case ID"), ("case_title", "Title"), ("case_version", "Frozen Version"),
+    ("case_status", "Status When Frozen"), ("suite_name", "Suite"), ("current_version", "Current Version"),
+    ("current_status", "Current Status"), ("state", "Since Then"),
 )
 #: A requirement's state in the export: the gap reasons, or ``verified``.
 REQUIREMENT_STATES: tuple[str, ...] = ("verified", "partly_verified", "related_only", "no_link")
@@ -325,6 +332,29 @@ async def traceability_table(db: AsyncSession, *, project_id: uuid.UUID) -> Tabl
             "truncated": truncated}
     return Table("testlookup.requirement_traceability", TRACEABILITY_COLUMNS, rows, "requirement-traceability",
                  "Traceability", meta)
+
+
+# ── a baseline (TM-3 V3) ─────────────────────────────────────────────────────
+
+
+async def baseline_table(db: AsyncSession, baseline: TestBaseline) -> Table:
+    """One row per frozen case, by title; the JSON document also carries the baseline's own facts."""
+    from app.services.test_baseline_service import all_items, baseline_head  # noqa: PLC0415
+
+    rows = [{**item, "test_case_id": _id(item["test_case_id"])} for item in await all_items(db, baseline)]
+    head = await baseline_head(db, baseline.id)
+    meta = {
+        "project_id": str(baseline.project_id),
+        "baseline": {
+            "id": str(baseline.id), "name": baseline.name, "description": baseline.description,
+            "release": baseline.release_name, "source": baseline.source_kind, "source_label": baseline.source_label,
+            "plan_version": baseline.source_plan_version, "content_digest": baseline.content_digest,
+            "created_by": head["created_by_name"], "created_at": _stamp(baseline.created_at),
+            "supersedes": head["supersedes_name"], "superseded_by": head["superseded_by_name"],
+        },
+    }
+    stem = f"baseline-{filename_segment(baseline.name, fallback='cases')}"
+    return Table("testlookup.test_baseline", BASELINE_COLUMNS, rows, stem, "Baseline", meta)
 
 
 # ── rendering ────────────────────────────────────────────────────────────────

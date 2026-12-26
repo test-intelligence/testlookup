@@ -517,6 +517,842 @@ Response(content=body, media_type=export.MEDIA_TYPES[fmt], headers={'Content-Dis
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## GET `/api/v1/test-management/baselines`
+
+List Test Baselines
+
+The project's baselines, newest first; ``release_id`` keeps those of one release.
+
+Source: [backend/app/routers/test_management_baselines.py:56](../../../backend/app/routers/test_management_baselines.py#L56).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: Optional[uuid.UUID]=None, release_id: Optional[uuid.UUID]=None, page: int=Query(1, ge=1), size: int=Query(20, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=422, detail=vocab.NEEDS_PROJECT)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_test_baselines_api_v1_test_management_baselines_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "project_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Project Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "release_id",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Release Id"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+        "default": 20,
+        "maximum": 200,
+        "minimum": 1,
+        "title": "Size",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestBaselineListResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/baselines`
+
+Create Test Baseline
+
+Freeze the cases the source selects, each at one version: a pinned plan item at its pinned
+version, any other case at its current one.
+
+422 when nothing matches or more than 20,000 cases do; 409 when the name is
+taken or ``supersedes_id`` names a baseline that was already replaced.
+
+Source: [backend/app/routers/test_management_baselines.py:88](../../../backend/app/routers/test_management_baselines.py#L88).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: TestBaselineCreate, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "create_test_baseline_api_v1_test_management_baselines_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestBaselineCreate"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "201": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestBaselineDetailResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/baselines/compare`
+
+Compare Test Baselines
+
+What differs from one baseline to another: cases added, removed and at another version.
+
+``change`` keeps one kind (``added``, ``removed``, ``changed`` or
+``unchanged``); without it the page lists every difference. For a changed
+case, ``GET /cases/{id}/diff?from=&to=`` says what changed in it.
+
+Source: [backend/app/routers/test_management_baselines.py:115](../../../backend/app/routers/test_management_baselines.py#L115).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+from_id: uuid.UUID=Query(..., alias='from'), to_id: uuid.UUID=Query(..., alias='to'), change: Optional[str]=None, page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "compare_test_baselines_api_v1_test_management_baselines_compare_get",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "from",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "From",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "to",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "To",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "change",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Change"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+        "default": 50,
+        "maximum": 200,
+        "minimum": 1,
+        "title": "Size",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestBaselineCompareResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/baselines/preview`
+
+Preview Test Baseline
+
+How many cases a baseline taken now would hold, by status. Saves nothing.
+
+Source: [backend/app/routers/test_management_baselines.py:75](../../../backend/app/routers/test_management_baselines.py#L75).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: TestBaselinePreviewRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "preview_test_baseline_api_v1_test_management_baselines_preview_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestBaselinePreviewRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestBaselinePreviewResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## DELETE `/api/v1/test-management/baselines/{baseline_id}`
+
+Delete Test Baseline
+
+Delete a baseline, with a reason. The audit trail keeps its name, size, digest and the reason.
+
+Source: [backend/app/routers/test_management_baselines.py:164](../../../backend/app/routers/test_management_baselines.py#L164).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+baseline_id: uuid.UUID, payload: TestBaselineDelete, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD)), baseline: TestBaseline=Depends(require_baseline_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "delete_test_baseline_api_v1_test_management_baselines__baseline_id__delete",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "baseline_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Baseline Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/TestBaselineDelete"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "204": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/baselines/{baseline_id}`
+
+Get Test Baseline
+
+One baseline, how many of its cases changed since, and whether its content still matches its digest.
+
+Source: [backend/app/routers/test_management_baselines.py:136](../../../backend/app/routers/test_management_baselines.py#L136).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+baseline_id: uuid.UUID, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), baseline: TestBaseline=Depends(require_baseline_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "get_test_baseline_api_v1_test_management_baselines__baseline_id__get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "baseline_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Baseline Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestBaselineDetailResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/baselines/{baseline_id}/export`
+
+Export Test Baseline
+
+A baseline's cases: one row each with the frozen version, how it read and what became of it since.
+
+``format`` is ``csv``, ``xlsx`` or ``json``; the JSON document also carries
+the baseline's name, release, source and content digest.
+
+Source: [backend/app/routers/test_management_data_exports.py:203](../../../backend/app/routers/test_management_data_exports.py#L203).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+baseline_id: uuid.UUID, format: str=Query('csv'), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), baseline: TestBaseline=Depends(require_baseline_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "export_test_baseline_api_v1_test_management_baselines__baseline_id__export_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "baseline_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Baseline Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+        "default": "csv",
+        "title": "Format",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+await _send(db, table, fmt, action=download_audit.TEST_BASELINE_DOWNLOADED, project_id=baseline.project_id, actor=current_user, subject=f'baseline:{baseline.id}')
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
+## GET `/api/v1/test-management/baselines/{baseline_id}/items`
+
+List Test Baseline Items
+
+The frozen cases by title, each with its frozen version and the live case's version and status.
+
+Source: [backend/app/routers/test_management_baselines.py:147](../../../backend/app/routers/test_management_baselines.py#L147).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_baseline_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+baseline_id: uuid.UUID, search: Optional[str]=Query(None, max_length=200), state: Optional[str]=None, page: int=Query(1, ge=1), size: int=Query(50, ge=1, le=vocab.PAGE_SIZE_MAX), db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), baseline: TestBaseline=Depends(require_baseline_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "list_test_baseline_items_api_v1_test_management_baselines__baseline_id__items_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "baseline_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Baseline Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "search",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Search"
+      }
+    },
+    {
+      "in": "query",
+      "name": "state",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "State"
+      }
+    },
+    {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+        "default": 1,
+        "minimum": 1,
+        "title": "Page",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+        "default": 50,
+        "maximum": 200,
+        "minimum": 1,
+        "title": "Size",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/TestBaselineItemListResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/case-exports`
 
 List Case Exports
