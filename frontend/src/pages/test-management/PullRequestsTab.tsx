@@ -127,7 +127,7 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
               (key[0] === 'pr-measures' || (key[0] === 'project-pr-detail' && key[2] === item.id)))
           }} />
         {reported ? <span>Reported by the build. The Git host has not verified this change.</span> :
-        <a className="text-[var(--color-primary)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
+        <a className="text-[var(--color-accent-ink)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
           Open {lab ? '!' : '#'}{data.number} on {providerLabel(data.provider || 'github')}
         </a>}
         <span>Base branch <code>{data.base_branch}</code></span>

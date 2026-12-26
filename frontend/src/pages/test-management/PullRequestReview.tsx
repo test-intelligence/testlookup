@@ -33,7 +33,7 @@ function EvidencePanel({ rows, lab, host }: { host: string; rows: ChangeEvidence
       <div className="flex flex-wrap gap-1.5">
         {rows.map((e, idx) => (
           <button key={e.id} type="button" aria-pressed={selected.id === e.id}
-            className="rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs aria-pressed:border-[var(--color-primary)] aria-pressed:bg-[var(--color-bg-secondary)] aria-pressed:font-semibold"
+            className="rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs aria-pressed:border-[var(--color-accent)] aria-pressed:bg-[var(--color-bg-secondary)] aria-pressed:font-semibold"
             onClick={() => setActiveId(e.id)}>
             {idx + 1} · {lab ? (kinds[e.kind] ?? e.kind).replace('PR ', 'MR ') : kinds[e.kind] ?? e.kind}
           </button>

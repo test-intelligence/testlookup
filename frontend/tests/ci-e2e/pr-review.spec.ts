@@ -72,6 +72,9 @@ test('Review a saved PR from its history, inspect pinned lines and revisit decis
     ready: p => p.getByRole('table', { name: 'Project pull requests' }),
   })
   await page.getByRole('button', { name: /#7 Apply discounts/ }).click()
+  await expect(page.getByRole('link', { name: 'Open #7 on GitHub' })).toHaveAttribute(
+    'href', 'https://github.com/acme/checkout/pull/7',
+  )
   await page.getByRole('link', { name: 'Review attempt 2' }).click()
   await expect(page).toHaveURL(url => url.pathname + url.search === REVIEW_PATH)
   const panel = page.getByRole('region', { name: 'Pull request review' })
