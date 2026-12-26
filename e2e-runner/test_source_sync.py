@@ -330,6 +330,10 @@ def test_generation_evidence_correlates_http_without_exposing_private_fields(tmp
     identifier = "efafe6e3-6fa1-424b-ad36-8ffb6374aaa3"
     private = "sensitive-canary"
     for path, code, data in (
+        (CASES + "rag-generate", 503, {
+            "detail": "Knowledge RAG feature is not enabled. Enable it from Settings > AI Configuration.",
+        }),
+        (CASES + "rag-generate", 503, {"detail": "Knowledge RAG feature is not enabled. " + private}),
         (CASES + "rag-generate", 503, {"detail": "provider returned no test cases"}),
         (CASES + "rag-generate", 200, {"test_cases": [private], "citations": [private], "created_ids": []}),
         (CASES + "ai-task/" + private, 200, {"status": "pending"}),
@@ -352,6 +356,8 @@ def test_generation_evidence_correlates_http_without_exposing_private_fields(tmp
     row = client_results(xml, {JOURNEY: "TL-TCM-004"})["TL-TCM-004"]
     assert row["status"] == "FAILED" and private not in json.dumps(row)
     assert row["generation_events"] == [
+        {"op": "grounded", "http": 503, "state": "paused", "request_id": identifier},
+        {"op": "grounded", "http": 503, "state": "other", "request_id": identifier},
         {"op": "grounded", "http": 503, "state": "empty", "request_id": identifier},
         {"op": "grounded", "http": 200, "state": "other", "request_id": identifier,
          "test_cases": 1, "citations": 1, "created_ids": 0},
