@@ -33,6 +33,8 @@ from app.models.postgres import (
     FederatedIdentity,
     IdentityEvent,
     MfaRecoveryCode,
+    OAuthAuthorizationCode,
+    OAuthGrant,
     Project,
     ProjectMember,
     RefreshTokenRecord,
@@ -48,6 +50,8 @@ from tests.session_factory_fakes import use_sessions
 CORE = (
     User, Project, ProjectMember, ApiKey, AppSetting, IdentityEvent, RefreshTokenRecord, SettingsAuditLog,
     AccessAuditLog, MfaRecoveryCode, SecretRef, FederatedIdentity, SSOConfiguration, ProjectActivityEvent,
+    # Whatever ends a session ends the assistants connected with it.
+    OAuthAuthorizationCode, OAuthGrant,
 )
 
 

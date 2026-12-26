@@ -33,6 +33,9 @@ def _stub_session_revocation(monkeypatch):
     connect timeout, which added ~4s per reset call to this file. These
     tests are about the password value; the revocation behaviour is guarded
     in ``tests/regression/test_password_change_ends_sessions.py``.
+
+    Ending the assistants connected with the account is recorded instead, as
+    ``(user id, reason)``: it reads rows, and the stand-in session has none.
     """
     import app.services.default_qa_lead_service as svc
 
@@ -44,6 +47,15 @@ def _stub_session_revocation(monkeypatch):
 
     monkeypatch.setattr(svc, "revoke_all_user_tokens", _noop_access)
     monkeypatch.setattr(svc, "_revoke_refresh_family", _noop_refresh)
+
+    ended: list[tuple[uuid.UUID, str]] = []
+
+    async def _record_ended(db, user_id, *, reason, **_kwargs):
+        ended.append((user_id, reason))
+        return 0
+
+    monkeypatch.setattr(svc.oauth_connections, "end_connections_of_person", _record_ended)
+    return ended
 
 
 def _scalar(value):
@@ -132,7 +144,7 @@ async def test_ensure_default_qa_lead_is_idempotent_when_already_set():
 
 
 @pytest.mark.asyncio
-async def test_reset_default_qa_lead_password_returns_a_fresh_secret_when_blank():
+async def test_reset_default_qa_lead_password_returns_a_fresh_secret_when_blank(_stub_session_revocation):
     """A blank reset still returns a usable value, but never a shared one.
 
     This used to assert the returned password equalled a module constant --
@@ -165,6 +177,8 @@ async def test_reset_default_qa_lead_password_returns_a_fresh_secret_when_blank(
     # ...but a different secret each time, so no value is shared across
     # accounts or deployments.
     assert password != second
+    # Each reset also ends the assistants connected with the old password.
+    assert _stub_session_revocation == [(existing_user_id, "password_changed")] * 2
     assert user is existing_user
     assert user.hashed_password != "legacy-hash"
     assert user.must_change_password is False
