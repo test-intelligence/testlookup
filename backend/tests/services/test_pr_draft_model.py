@@ -64,6 +64,31 @@ async def test_paid_admission_precedes_client_creation(configured, changes):
     model.llm_factory.get_llm.assert_not_awaited()
 
 
+async def test_factory_and_invocation_charge_the_same_project(configured):
+    client = wrap(configured)
+    seen = []
+    project = uuid4()
+
+    async def factory(**kwargs):
+        seen.append(model.budget.current_cost_scope())
+        return client
+
+    async def invoke(messages):
+        seen.append(model.budget.current_cost_scope())
+        return SimpleNamespace(
+            content="ok", usage_metadata={"input_tokens": 4, "output_tokens": 1}
+        )
+
+    model.llm_factory.get_llm.side_effect = factory
+    client.ainvoke.side_effect = invoke
+    with model.budget.cost_budget_scope("outer"):
+        draft = await model.DraftModel.for_project(project)
+        assert model.budget.current_cost_scope() == "outer"
+        assert await draft("system", "data") == "ok"
+        assert model.budget.current_cost_scope() == "outer"
+    assert seen == [str(project), str(project)]
+
+
 async def test_verified_rate_required_on_every_attempt(configured, monkeypatch):
     configured["model"] = "test-version"
     rate = dict(input_per_mtok=1, output_per_mtok=2)
