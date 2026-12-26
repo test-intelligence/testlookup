@@ -2,11 +2,17 @@
 
 TestLookup can propose manual test cases for a change. A human decides which drafts to keep and reviews them before activation. Drafting does not block a merge. Start with comments off and use a repository approved for your chosen model.
 
+## Private Git reads in offline mode
+
+An administrator can allow a private GitHub Enterprise or GitLab server while keeping `AI_OFFLINE_MODE=true`. Review the existing `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB` and `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB` settings before enabling drafting. An empty list blocks offline reads. The same exact origin must be listed separately for each provider using it. Enter comma-separated HTTPS origins such as `https://git.corp.example:8443`, without paths or wildcards. Apply the configuration to the API and workers.
+
+Use a project token, a permitted local model and the project opt-in below. GitHub App token exchanges, comments, commit statuses, checks, Jira ticket reads and hosted model calls stay blocked. Polling and authenticated webhook refreshes can read the change. All DNS answers must be private IPv4 or unique local IPv6 addresses, including at connection time. Redirects, public Git services, loopback and link-local addresses are refused. Check polling in **Integration health**. The ordinary outbound integration probe can remain offline.
+
 ## Set up a GitHub project
 
 For isolated installations, [report a snapshot from the build](build-reported-changes.md) without a GitHub connection.
 
-1. Ask an administrator to enable `pr_test_drafts` for your project in **Feature Flags**. GitHub requires outbound access and `AI_OFFLINE_MODE=false`. Configure a permitted model, credentials where needed and a project budget. A paid model requires verified prices for its input and output. Make sure the scheduler and workers for the default and AI analysis queues are running.
+1. Ask an administrator to enable `pr_test_drafts` for your project in **Feature Flags**. Public GitHub requires outbound access and `AI_OFFLINE_MODE=false`. Configure a permitted model, credentials where needed and a project budget. A paid model requires verified prices for its input and output. Make sure the scheduler and workers for the default and AI analysis queues are running.
 2. Select the project. As its QA lead or an administrator, open **Settings → GitHub** (`/settings/github`). Connect the repository with the installed GitHub App or a project token, enable the integration, save and test access. Allow reading pull requests and file contents in that repository. For an enterprise host, check the configured API base and the installation's outbound policy.
 3. In the draft settings check the repository, provider, model and any blockers. Confirm the provider is authorized to receive this project's source excerpts. Set a limit of one to eight drafts per attempt. Add repository-relative exclusion patterns, one per line, such as `private/*`, and any bot logins to ignore. Exclude sensitive material at the source, even when using redaction.
 4. Enable drafts and choose **Save draft settings**. The person enabling the project sponsors its dedicated draft author. If their access changes, ask an active QA lead to check the settings. A change of GitHub connection can require a fresh opt-in.

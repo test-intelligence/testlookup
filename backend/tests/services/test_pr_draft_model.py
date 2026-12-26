@@ -93,6 +93,21 @@ async def test_verified_rate_required_on_every_attempt(configured, monkeypatch):
     client.ainvoke.assert_awaited_once()
 
 
+async def test_environment_ceiling_blocks_paid_endpoint_even_with_private_git(
+    monkeypatch, configured
+):
+    monkeypatch.setattr(model.settings, "AI_OFFLINE_MODE", True)
+    monkeypatch.setattr(
+        model.settings,
+        "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB",
+        "https://git.corp.example",
+    )
+    configured["offline_mode"] = False
+    with pytest.raises(model.ModelRefused):
+        await model.DraftModel.for_project(uuid4())
+    model.llm_factory.get_llm.assert_not_called()
+
+
 async def test_local_context_capacity_and_offline_pin(configured, monkeypatch):
     configured.update(provider="ollama", model="local")
     client = wrap(configured)

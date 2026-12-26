@@ -39,7 +39,7 @@ from app.services.change_source import (
     ignored_source_path,
 )
 from app.services.redaction_service import redact_text
-from app.services.url_safety import IntegrationScope, egress_block_reason
+from app.services.url_safety import IntegrationScope, egress_block_reason, offline_git_origin
 
 _MAX_PAGE = 8 * 1024 * 1024
 _MAX_TRANSFER = 32 * 1024 * 1024
@@ -51,8 +51,8 @@ _UNAVAILABLE = "GitHub could not be reached. Try again later."
 _TOO_LARGE = "GitHub response exceeded the download limit."
 
 
-def _check_online() -> None:
-    if settings.AI_OFFLINE_MODE:
+def _check_online(url: str) -> None:
+    if settings.AI_OFFLINE_MODE and not offline_git_origin(url, IntegrationScope.GITHUB):
         raise ChangeUnavailable(_OFFLINE)
 
 
@@ -75,7 +75,7 @@ class _Download:
     remaining: int
 
     async def get(self, url: str, *, blob: bool = False) -> bytes | None:
-        _check_online()
+        _check_online(url)
         headers = {"Accept": "application/vnd.github.raw+json" if blob else "application/vnd.github+json"}
         async with self.client.stream("GET", url, headers=headers) as response:
             status = response.status_code
@@ -234,7 +234,7 @@ class GitHubChangeSource:
     excluded_bots: tuple[str, ...] = ()
 
     async def _root(self, repository: str) -> tuple[str, str, str]:
-        _check_online()
+        _check_online(self.target.api_base)
         repo = github_repository(repository)
         if repo != github_repository(self.target.repo):
             raise ChangeUnavailable(_NO_ACCESS)
@@ -250,7 +250,7 @@ class GitHubChangeSource:
         ):
             raise ChangeUnavailable(_NO_ACCESS)
         root = f"{base}/repos/{repo}"
-        if await egress_block_reason(root, scope=IntegrationScope.GITHUB):
+        if await egress_block_reason(root, scope=IntegrationScope.GITHUB, **change_hosts.read_options()):
             raise ChangeUnavailable("The configured GitHub host is blocked by outbound policy.")
         host = "github.com" if parts.hostname == "api.github.com" else parts.netloc
         return repo, root, host
@@ -269,7 +269,7 @@ class GitHubChangeSource:
         state = "open" if since is None else "all"
         url = f"{root}/pulls?state={state}&sort=updated&direction=desc&per_page={_PER_PAGE}&page={page}"
         try:
-            async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0) as client:
+            async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0, **change_hosts.read_options()) as client:
                 client.headers["Authorization"] = f"Bearer {self.target.pat}"
                 raw = await _Download(client, _MAX_PAGE).json(url)
             if not isinstance(raw, list) or len(raw) > _PER_PAGE:
@@ -291,7 +291,7 @@ class GitHubChangeSource:
         url = f"{root}/pulls/{number}"
         link = f"https://{host}/{repo}/pull/{number}"
         try:
-            async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0) as client:
+            async with create_integration_http_client(scope=IntegrationScope.GITHUB, timeout=15.0, **change_hosts.read_options()) as client:
                 client.headers["Authorization"] = f"Bearer {self.target.pat}"
                 download = _Download(client, _MAX_TRANSFER)
                 for _ in range(3):

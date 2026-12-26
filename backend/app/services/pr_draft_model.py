@@ -47,9 +47,8 @@ async def configured_endpoint() -> ResolvedEndpoint:
     provider = str(config.get("provider") or "").strip().lower()
     model = str(config.get("model") or "").strip()
     if (
-        settings.AI_OFFLINE_MODE
-        or (
-            config.get("offline_mode")
+        (
+            (settings.AI_OFFLINE_MODE or config.get("offline_mode"))
             and provider not in llm_pricing.SELF_HOSTED_PROVIDERS
         )
         or not model
@@ -76,6 +75,7 @@ class DraftModel:
     project_id: UUID
     endpoint: ResolvedEndpoint = field(repr=False)
     client: llm_factory.BudgetedLLM = field(repr=False)
+    offline: bool = field(default_factory=lambda: settings.AI_OFFLINE_MODE, kw_only=True)
     tokens: int = 0
     cost_usd: float = 0.0
     estimated: bool = False
@@ -84,11 +84,12 @@ class DraftModel:
 
     @classmethod
     async def for_project(cls, project_id: UUID) -> DraftModel:
+        offline = settings.AI_OFFLINE_MODE
         endpoint = await configured_endpoint()
         client = await llm_factory.get_llm(endpoint=endpoint)
         if not isinstance(client, llm_factory.BudgetedLLM):
             raise ModelRefused(UNAVAILABLE)
-        instance = cls(project_id, endpoint, client)
+        instance = cls(project_id, endpoint, client, offline=offline)
         instance._check()
         return instance
 
@@ -96,7 +97,11 @@ class DraftModel:
         if (
             self.client._provider != self.endpoint.provider
             or self.client._model != self.endpoint.model
-            or settings.AI_OFFLINE_MODE
+            or self.offline != settings.AI_OFFLINE_MODE
+            or (
+                self.offline
+                and self.endpoint.provider not in llm_pricing.SELF_HOSTED_PROVIDERS
+            )
         ):
             raise ModelRefused(UNAVAILABLE)
         _admit(self.endpoint.provider, self.endpoint.model)

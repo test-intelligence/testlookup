@@ -10,11 +10,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import and_, exists, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from app.core import metrics
+from app.core.config import settings
+from app.services.url_safety import offline_git_origins
 from app.models.postgres import (
     ChangeRequest as Request,
     ChangeRequestSettings as Policy,
@@ -45,7 +47,7 @@ class Work:
     paths: tuple[str, ...]
     bots: tuple[str, ...]
     deadline: datetime
-    provider: str = 'github'
+    provider: str = "github"
 
     def matches(self, policy: Policy) -> bool:
         return (
@@ -89,6 +91,22 @@ async def claim(sessions: Sessions) -> Work | None:
     now = datetime.now(timezone.utc)
     async with sessions.begin() as db:
         due = _due(now)
+        if settings.AI_OFFLINE_MODE:
+            # Avoid claiming work for a public host when another project's
+            # server is listed. Fresh authority and peer checks still apply.
+            due = due.where(
+                or_(
+                    false(),
+                    *(
+                        and_(
+                            Request.provider == host,
+                            Request.url.istartswith(origin + "/", autoescape=True),
+                        )
+                        for host in ("github", "gitlab")
+                        for origin in offline_git_origins(host)
+                    ),
+                )
+            )
         policy = await db.scalar(due.with_for_update(of=Policy, skip_locked=True))
         if not policy:
             return None

@@ -32,7 +32,11 @@ from app.services.change_source import (
     ignored_source_path,
 )
 from app.services.redaction_service import redact_text
-from app.services.url_safety import IntegrationScope, egress_block_reason
+from app.services.url_safety import (
+    IntegrationScope,
+    egress_block_reason,
+    offline_git_origin,
+)
 
 _INVALID = "GitLab returned invalid or incomplete merge request data."
 _DENIED = "Check GitLab project access and read permissions."
@@ -58,7 +62,9 @@ class _Download:
     remaining: int = 32 * 1024 * 1024
 
     async def get(self, url: str, *, blob: bool = False) -> bytes | None:
-        if settings.AI_OFFLINE_MODE:
+        if settings.AI_OFFLINE_MODE and not offline_git_origin(
+            url, IntegrationScope.GITLAB
+        ):
             raise ChangeUnavailable("Offline mode blocks GitLab.")
         async with self.client.stream("GET", url) as response:
             if response.status_code == 429:
@@ -226,12 +232,18 @@ class GitLabChangeSource:
     excluded_bots: tuple[str, ...] = ()
 
     async def _root(self, repository: str) -> str:
-        if settings.AI_OFFLINE_MODE or repository != self.target.project_path:
+        if settings.AI_OFFLINE_MODE and not offline_git_origin(
+            self.target.base_url, IntegrationScope.GITLAB
+        ):
+            raise ChangeUnavailable("Offline mode blocks GitLab.")
+        if repository != self.target.project_path:
             raise ChangeUnavailable(_DENIED)
         project = change_hosts.gitlab_repository(repository)
         base = change_hosts.https_base(self.target.base_url)
         root = f"{base}/api/v4/projects/{quote(project, safe='')}"
-        if await egress_block_reason(root, scope=IntegrationScope.GITLAB):
+        if await egress_block_reason(
+            root, scope=IntegrationScope.GITLAB, **change_hosts.read_options()
+        ):
             raise ChangeUnavailable(
                 "The configured GitLab host is blocked by outbound policy."
             )
@@ -256,7 +268,9 @@ class GitLabChangeSource:
             if since:
                 query["updated_after"] = since.isoformat()
             async with create_integration_http_client(
-                scope=IntegrationScope.GITLAB, timeout=15.0
+                scope=IntegrationScope.GITLAB,
+                timeout=15.0,
+                **change_hosts.read_options(),
             ) as client:
                 client.headers["PRIVATE-TOKEN"] = self.target.pat
                 rows = await _Download(client).json(
@@ -298,8 +312,6 @@ class GitLabChangeSource:
             raise ChangeUnavailable(_INVALID) from None
 
     async def read(self, repository: str, number: int) -> FetchedChange:
-        if settings.AI_OFFLINE_MODE:
-            raise ChangeUnavailable("Offline mode blocks GitLab.")
         if (
             repository != self.target.project_path
             or type(number) is not int
@@ -312,7 +324,9 @@ class GitLabChangeSource:
             base = change_hosts.https_base(self.target.base_url)
             url = f"{root}/merge_requests/{number}"
             async with create_integration_http_client(
-                scope=IntegrationScope.GITLAB, timeout=15.0
+                scope=IntegrationScope.GITLAB,
+                timeout=15.0,
+                **change_hosts.read_options(),
             ) as client:
                 client.headers["PRIVATE-TOKEN"] = self.target.pat
                 download = _Download(client)

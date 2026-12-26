@@ -148,6 +148,7 @@ function DraftForm({ projectId, initial }: { projectId: string; initial: DraftSe
           <p className="text-xs text-[var(--color-text-muted)]">
             The {lab ? 'note' : 'comment'} shows counts and a TestLookup link. Set PUBLIC_BASE_URL and allow the {host}
             {' '}integration to write {lab ? 'merge request notes' : 'PR comments'}. Drafting continues if {host} refuses the update.
+            {' '}Offline mode always blocks these updates.
           </p>
         )}
         {invalidCount && <p role="alert">Choose a whole number from 1 to 8.</p>}

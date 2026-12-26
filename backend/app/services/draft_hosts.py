@@ -19,6 +19,7 @@ from app.services import (
     gitlab_webhook_auth,
 )
 from app.services.change_source import github_repository
+from app.services.url_safety import offline_git_origin
 
 Provider = Literal["github", "gitlab"]
 Integration = GitHubIntegration | GitLabIntegration
@@ -68,6 +69,15 @@ def repository(row: Integration) -> str:
     if isinstance(row, GitLabIntegration):
         return change_hosts.gitlab_repository(row.project_path)
     return github_repository(f"{row.repo_owner}/{row.repo_name}")
+
+
+def offline_read_allowed(row: Integration) -> bool:
+    if isinstance(row, GitHubIntegration) and row.auth_kind != "pat":
+        return False
+    try:
+        return offline_git_origin(change_hosts.https_base(base(row)), provider(row))
+    except ValueError:
+        return False
 
 
 def matches(row: Integration, host: str, repo: str, number: int, url: str) -> bool:

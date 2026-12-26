@@ -169,6 +169,51 @@ async def test_both_auth_modes_and_retiring_a_binding(enabled):
     w.read.assert_not_called()
 
 
+async def test_offline_private_poll_local_model_and_no_note(enabled, monkeypatch):
+    w = enabled
+    monkeypatch.setattr(settings, "AI_OFFLINE_MODE", True)
+    monkeypatch.setattr(
+        settings,
+        "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB",
+        "https://git.example.invalid",
+    )
+    monkeypatch.setattr(
+        settings, "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB", "https://github.com"
+    )
+    w.reader.updates.return_value = (
+        [
+            UpdatedPull(
+                11, datetime.now(timezone.utc), w.source.change.head_sha, "opened"
+            )
+        ],
+        False,
+    )
+    assert (await github_poll.sweep(w.worker))["queued"] == 1
+    assert await github_refresh._one(w.worker) == "processed"
+    async with w.sessions() as db:
+        request = (
+            await db.scalars(
+                select(ChangeRequest).filter_by(project_id=w.pid, provider="gitlab")
+            )
+        ).one()
+        w.snapshot = (
+            await db.scalar(
+                select(ChangeSnapshot).filter_by(change_request_id=request.id)
+            )
+        ).id
+    await age(w)
+    w.config.update(provider="ollama", model="offline-local", offline_mode=True)
+    w.llm._provider, w.llm._model = "ollama", "offline-local"
+    w.inner.num_ctx, w.inner.num_predict = 32768, 4096
+    assert await jobs.run_one(w.worker) == "drafted"
+    w.call.assert_awaited_once()
+    async with w.sessions() as db:
+        assert await db.get(DraftCommentDelivery, request.id) is None
+    assert await sender.run_one(w.worker) == "offline"
+    assert await jobs.run_one(w.worker) == "idle"
+    jobs.github_change_source.for_project.assert_not_called()
+
+
 async def test_reject_foreign_host_response_before_a_snapshot_is_saved(enabled):
     w = enabled
     change = w.source.change.model_copy(

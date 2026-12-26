@@ -21,6 +21,8 @@ it('uses GitLab consent and defaults to signed deliveries, with explicit legacy 
   service.update.mockResolvedValue({ ...gitlab, enabled: true })
   render(<PrDraftSettings projectId="p1" host="gitlab" />)
   await screen.findByText('GitLab webhook')
+  fireEvent.click(screen.getByLabelText('Update one merge request note for this project'))
+  expect(screen.getByText(/Offline mode always blocks these updates/)).toBeInTheDocument()
   expect(service.get).toHaveBeenCalledWith('p1', 'gitlab')
   fireEvent.click(screen.getByLabelText('Enable drafts for acme/checkout'))
   fireEvent.click(button('Save draft settings'))

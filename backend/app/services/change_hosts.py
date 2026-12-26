@@ -6,7 +6,7 @@ fall back to a different provider, a deployment token or a build-supplied URL.
 
 import re
 from dataclasses import dataclass, field
-from typing import Literal, overload
+from typing import Literal, TypedDict, overload
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import settings
 from app.services import feature_flags, github_target, gitlab_integration_service
 from app.services.change_source import ChangeUnavailable, github_repository
+from app.services.url_safety import offline_git_origins
 
 Sessions = async_sessionmaker[AsyncSession]
 
@@ -65,6 +66,54 @@ def https_base(value: str) -> str:
     return value.rstrip("/")
 
 
+async def _private_target(
+    sessions: Sessions, project_id: UUID, provider: str, repository: str
+) -> github_target.GitHubTarget | GitLabTarget:
+    """Only PAT reads. An App exchange would require a separate outbound POST."""
+    from app.services import draft_hosts, github_auth, secret_service
+
+    denied = "Offline mode blocks this Git host or credential."
+    if provider not in {"github", "gitlab"} or not offline_git_origins(provider):
+        raise ChangeUnavailable(denied)
+    async with sessions() as db:
+        row = await draft_hosts.get(db, project_id, provider)
+        if (
+            not row
+            or not row.enabled
+            or not row.has_pat
+            or row.project_id != project_id
+            or not draft_hosts.offline_read_allowed(row)
+            or draft_hosts.repository(row) != repository
+        ):
+            raise ChangeUnavailable(denied)
+        base = https_base(draft_hosts.base(row))
+        if provider == "github":
+            token = await secret_service.read_secret(
+                db, github_auth.PAT_SCOPE, github_auth.pat_key(project_id)
+            )
+            if token:
+                return github_target.GitHubTarget(base, repository, token)
+        elif await feature_flags.is_enabled(
+            "gitlab", db=db, project_id=project_id, fresh=True
+        ):
+            token = await secret_service.read_secret(
+                db,
+                gitlab_integration_service.SECRET_SCOPE,
+                gitlab_integration_service._secret_key(project_id),
+            )
+            if token:
+                return GitLabTarget(base, repository, token)
+    raise ChangeUnavailable(denied)
+
+
+class ReadOptions(TypedDict, total=False):
+    private_git_read: bool
+
+
+def read_options() -> ReadOptions:
+    return {"private_git_read": True} if settings.AI_OFFLINE_MODE else {}
+
+
 @overload
 async def resolve(
     sessions: Sessions,
@@ -91,7 +140,10 @@ async def resolve(
 ) -> github_target.GitHubTarget | GitLabTarget:
     """Leave the credential session before the caller makes any HTTP request."""
     if settings.AI_OFFLINE_MODE:
-        raise ChangeUnavailable("Offline mode blocks access to Git hosts.")
+        try:
+            return await _private_target(sessions, project_id, provider, repository)
+        except ValueError:
+            raise ChangeUnavailable("Offline mode blocks this Git host.") from None
     if provider == "github":
         async with sessions() as db:
             result = await github_target.resolve_github_target(

@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.postgres import (
     ChangeRequest as Request,
     ChangeRequestSettings as Policy,
@@ -40,6 +41,8 @@ async def _optional_write(db: AsyncSession) -> AsyncIterator[None]:
 
 async def schedule(db: AsyncSession, snapshot: Snapshot, project_id: UUID) -> None:
     """Only an opted-in generation queues a comment. Do not steal a live lease."""
+    if settings.AI_OFFLINE_MODE:
+        return
     target = await db.scalar(
         select(Policy.target_hash).where(
             Policy.project_id == project_id,
@@ -75,7 +78,7 @@ async def schedule(db: AsyncSession, snapshot: Snapshot, project_id: UUID) -> No
 
 async def reviewed(db: AsyncSession, batch: GenerationBatch) -> None:
     """Coalesce bulk decisions. Never lock the PR after locking its batch."""
-    if not batch.change_snapshot_id:
+    if settings.AI_OFFLINE_MODE or not batch.change_snapshot_id:
         return
     request = (
         select(Snapshot.change_request_id)

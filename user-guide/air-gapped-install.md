@@ -695,9 +695,20 @@ docker run --rm -v ollama_models:/root/.ollama -v "$PWD":/out busybox:1.36 \
 # air-gapped host: restore that tarball into the ollama_models volume / PVC
 ```
 
-Without models, TestLookup degrades exactly as designed: `ANALYSIS_MODE=auto`
-falls back to the ML classifier and then the rules engine. `AI_OFFLINE_MODE`
-defaults to `true`, so no outbound integration is attempted regardless.
+Without models, `ANALYSIS_MODE=auto` falls back to the ML classifier and
+then the rules engine. Keep `AI_OFFLINE_MODE=true` for an isolated installation.
+
+### Optional private Git reads
+
+For CI without Git host access, leave the Git origin lists empty and
+[upload a build snapshot](build-reported-changes.md). To draft from an
+internal GitHub Enterprise or GitLab server with a local model, follow
+[private Git reads in offline mode](pull-request-drafts.md#private-git-reads-in-offline-mode).
+Review any existing private-origin settings before enabling the project.
+The API and workers need the same origin list, internal CA trust and DNS.
+Permit only the necessary internal HTTPS destination in the network policy.
+Confirm a successful poll, then check that the draft is visible in TestLookup
+and that no comment or status was sent to the host.
 
 ---
 

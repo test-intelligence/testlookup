@@ -27,6 +27,7 @@ from app.services.change_source import ChangeUnavailable, FetchedChange
 from app.services.llm_cost_reservation import CostCapExceeded
 from app.services.llm_factory import PipelineBudgetExceeded
 from app.services.pr_draft_queue import Sessions, Work
+from app.services.url_safety import offline_git_origins
 
 BUDGET = "Budget reached"
 STALE = "The pull request or its settings changed. Refresh before retrying."
@@ -158,7 +159,7 @@ def _failure(exc: Exception, provider: str = "github") -> tuple[str, str]:
 
 async def run_one(sessions: Sessions) -> str:
     await queue.recover(sessions)
-    if settings.AI_OFFLINE_MODE:
+    if settings.AI_OFFLINE_MODE and not (offline_git_origins('github') or offline_git_origins('gitlab')):
         return "offline"
     work = await queue.claim(sessions)
     if not work:

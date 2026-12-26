@@ -211,7 +211,7 @@ async def active_for(
                 "gitlab", db=db, project_id=row.project_id, fresh=True
             )
         )
-        and not settings.AI_OFFLINE_MODE
+        and (not settings.AI_OFFLINE_MODE or draft_hosts.offline_read_allowed(integration))
         and await feature_flags.is_enabled(
             FLAG, db=db, project_id=row.project_id, fresh=True
         )
@@ -261,8 +261,8 @@ async def describe(
         )
     if elsewhere:
         blockers.append("Disable drafting on the other Git host before switching.")
-    if settings.AI_OFFLINE_MODE:
-        blockers.append(f"Offline mode blocks {label} access.")
+    if settings.AI_OFFLINE_MODE and (not integration or not draft_hosts.offline_read_allowed(integration)):
+        blockers.append(f"Offline mode blocks {label} access. Private reads require a listed HTTPS origin and a project token.")
     if git_provider == "gitlab" and not await feature_flags.is_enabled(
         "gitlab", db=db, project_id=project_id, fresh=True
     ):
@@ -294,7 +294,7 @@ async def describe(
         config = {}
     blockers.extend(model_blockers(config))
     if (
-        config.get("offline_mode")
+        (settings.AI_OFFLINE_MODE or config.get("offline_mode"))
         and config.get("provider") in llm_policy_service.REMOTE_PROVIDERS
     ):
         blockers.append("AI offline mode blocks the selected hosted model.")
