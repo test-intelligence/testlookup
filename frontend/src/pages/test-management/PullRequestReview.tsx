@@ -1,0 +1,160 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, ExternalLink, GitPullRequest } from 'lucide-react'
+import useSWR from 'swr'
+import GeneratedCaseContent from '@/components/rag/GeneratedCaseContent'
+import { pullRequests, type ChangeEvidence, type PullRequestPreview, type ReviewedDraft } from '@/services/pullRequests'
+import { formatCompactDateTime } from '@/utils/formatters'
+import { listUrl, reviewUrl } from './prReviewUrl'
+
+const omittedPageSize = 25
+const textMuted = 'text-xs text-[var(--color-text-muted)]'
+const link = 'inline-flex items-center gap-1 text-[var(--color-accent-ink)] hover:underline'
+const dispositions = {
+  pending: 'Awaiting decision', accepted: 'Accepted', rejected: 'Rejected',
+  retired: 'Retired', in_lifecycle: 'In case review',
+}
+const kinds: Record<string, string> = {
+  title: 'PR title', description: 'PR description', ticket: 'Ticket', requirement: 'Requirement',
+  knowledge: 'Document', added: 'Added lines', removed: 'Removed lines', function: 'Function',
+  test: 'Test', case: 'Existing case',
+}
+
+function EvidencePanel({ rows }: { rows: ChangeEvidence[] }) {
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const selected = rows.find(e => e.id === activeId) ?? rows[0]
+  return <section aria-label="Change evidence" className="min-w-0 space-y-3">
+    <h4 className="font-semibold">Change evidence <span className={textMuted}>({rows.length})</span></h4>
+    {!selected ? <p>No verified excerpts remain for this draft.</p> : <>
+      <div className="flex flex-wrap gap-1.5">
+        {rows.map((e, idx) => (
+          <button key={e.id} type="button" aria-pressed={selected.id === e.id}
+            className="rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs aria-pressed:border-[var(--color-primary)] aria-pressed:bg-[var(--color-bg-secondary)] aria-pressed:font-semibold"
+            onClick={() => setActiveId(e.id)}>
+            {idx + 1} · {kinds[e.kind] ?? e.kind}
+          </button>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-lg border border-[var(--color-border)]">
+        <div className="space-y-1 border-b border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-3 py-2">
+          <p className="text-xs font-medium">{selected.source}</p>
+          <p className={textMuted}>
+            {selected.scope === 'case' ? 'Case' : 'Behaviour'} · {selected.side === 'base' ? 'Before' : selected.side === 'head' ? 'After' : 'Source text'}
+            {' · '}{selected.first_line === selected.last_line ? `Line ${selected.first_line}` : `Lines ${selected.first_line}–${selected.last_line}`}
+          </p>
+        </div>
+        <div className="max-h-80 overflow-y-auto py-2 font-mono text-xs leading-5">
+          {selected.excerpt.split('\n').map((line, i) => (
+            <div key={i} className="flex items-start gap-3 px-3">
+              <span aria-hidden="true" className="select-none tabular-nums text-[var(--color-text-muted)]">{i + selected.first_line}</span>
+              <code className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line}</code>
+            </div>
+          ))}
+        </div>
+      </div>
+      {selected.url && <a href={selected.url} target="_blank" rel="noopener noreferrer" className={link}>
+        View {selected.commit_sha.slice(0, 12)} on GitHub <ExternalLink size={13} />
+      </a>}
+    </>}
+  </section>
+}
+
+function Draft({ draft }: { draft: ReviewedDraft }) {
+  return <div className="grid gap-5 md:grid-cols-2">
+    <article className="min-w-0 space-y-3" aria-label="Generated case">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <strong>{dispositions[draft.disposition]}</strong>
+        {draft.change_type && <span>· {draft.change_type}</span>}
+        {draft.observation && <span className="rounded bg-[var(--color-bg-secondary)] px-2 py-1 font-medium">Describes current behaviour</span>}
+      </div>
+      {draft.similar_id && <p className="text-xs">Similar case exists · <Link className="underline"
+        to={`/test-management?tab=cases&case=${encodeURIComponent(draft.similar_id)}`}>{draft.similar_title}</Link></p>}
+      <GeneratedCaseContent tc={draft} />
+      <div className={textMuted}>
+        {draft.severity} severity{draft.feature_area && ` · ${draft.feature_area}`}{!!draft.tags?.length && ` · ${draft.tags.join(', ')}`}
+      </div>
+      {draft.confidence_note && <p className="border-l-2 border-[var(--color-border)] pl-3 text-xs">
+        <strong>Review note</strong> · {draft.confidence_note}
+      </p>}
+      <Link className={link} to={`/test-management?tab=cases&case=${encodeURIComponent(draft.id)}`}>Open case <ArrowRight size={14} /></Link>
+    </article>
+    <EvidencePanel rows={draft.evidence} />
+  </div>
+}
+
+function Omissions({ data, offset, move, busy }: {
+  data: PullRequestPreview; offset: number; move: (next: number) => void; busy: boolean
+}) {
+  if (!data.manifest_available) return <p>The file list for this attempt is no longer available.</p>
+  if (!data.omission_total) return <p className={textMuted}>No file omissions recorded.</p>
+  return <details className="space-y-2">
+    <summary className="cursor-pointer font-medium">Files and excerpts left out ({data.omission_total})</summary>
+    <ul className="max-h-64 overflow-y-auto text-xs leading-6">
+      {data.omissions.map((item, idx) => (
+        <li key={idx}><code>{item.path ?? `${item.count} unlisted files`}</code> · {item.reason.replace(/_/g, ' ')}</li>
+      ))}
+    </ul>
+    {data.omission_total > omittedPageSize && <div className="flex flex-wrap items-center gap-2">
+      <button className="btn-ghost" type="button" disabled={busy || !offset}
+        onClick={() => move(offset - omittedPageSize)}>Previous omissions</button>
+      <span className={textMuted}>{offset + 1}–{offset + data.omissions.length} of {data.omission_total}</span>
+      <button className="btn-ghost" type="button" disabled={busy || offset + data.omissions.length >= data.omission_total}
+        onClick={() => move(offset + omittedPageSize)}>Next omissions</button>
+    </div>}
+  </details>
+}
+
+export default function PullRequestReview({ projectId, batchId }: { projectId: string; batchId: string }) {
+  const [currentId, select] = useState<string | null>(null)
+  const [offset, move] = useState(0)
+  const valid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(batchId)
+  const { data, error, mutate, isValidating, isLoading } = useSWR(
+    valid ? ['pr-preview', projectId, batchId, offset] : null,
+    () => pullRequests.preview(projectId, batchId, offset),
+    { keepPreviousData: true },
+  )
+  const active = data?.cases.find(c => c.id === currentId) ?? data?.cases[0]
+  const mismatch = data && (data.project_id !== projectId || data.batch_id !== batchId)
+  return <section aria-label="Pull request review" className="space-y-3 text-sm [overflow-wrap:anywhere]">
+    <Link to={listUrl} className={link}><ArrowLeft size={15} /> Pull requests</Link>
+    {error || mismatch || !valid ? (
+      <p role="alert">Could not load this attempt for the selected project.
+        {valid && <button type="button" className="btn-ghost" onClick={() => void mutate()}>Retry</button>}
+      </p>
+    ) : !data ? <p role="status">Loading pull request review…</p> : <>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <p className={textMuted}>{data.repository} · {data.state} · <code>{data.head_sha.slice(0, 12)}</code></p>
+          <h3 className="text-lg font-semibold">
+            <GitPullRequest size={17} className="mr-1.5 inline" />#{data.number} {data.title}
+          </h3>
+          <p className={textMuted}>Attempt {data.attempt} · {formatCompactDateTime(data.generated_at)}
+            {data.older_commit && <strong> · Based on an older commit</strong>}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {data.previous_batch_id && <Link className={link} to={reviewUrl(data.previous_batch_id)}><ArrowLeft size={13} /> Earlier attempt</Link>}
+          {data.next_batch_id && <Link className={link} to={reviewUrl(data.next_batch_id)}>Later attempt <ArrowRight size={13} /></Link>}
+          {data.url && <a className={link} href={data.url} target="_blank" rel="noopener noreferrer">Open PR <ExternalLink size={13} /></a>}
+        </div>
+      </header>
+      <div className="card space-y-4 p-4">
+        {!active ? <p>{data.reason || 'No cases are available for this attempt.'}</p> : <>
+          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] pb-3">
+            <label htmlFor="review-draft" className="text-xs font-semibold">Drafts ({data.cases.length})</label>
+            <select id="review-draft" className="input min-w-0 max-w-full flex-1 text-sm"
+              value={active.id} onChange={e => select(e.target.value)}>
+              {data.cases.map((tc, idx) => <option key={tc.id} value={tc.id}>
+                {idx + 1}. {tc.title} · {dispositions[tc.disposition]}
+              </option>)}
+            </select>
+          </div>
+          <Draft key={active.id} draft={active} />
+        </>}
+      </div>
+      {!!data.duplicate_count && <p>{data.duplicate_count} duplicate{data.duplicate_count === 1 ? '' : 's'} left out</p>}
+      {isLoading && <span role="status">Loading omissions…</span>}
+      <Omissions data={data} offset={offset} move={move} busy={isValidating} />
+    </>}
+  </section>
+}

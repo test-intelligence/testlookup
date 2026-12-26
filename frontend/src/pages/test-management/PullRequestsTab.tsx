@@ -1,5 +1,7 @@
 import { Fragment, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import PullRequestReview from './PullRequestReview'
+import { reviewUrl } from './prReviewUrl'
 import useSWR from 'swr'
 import Pagination from '@/components/ui/Pagination'
 import { Table, Th, Td, Tr } from '@/components/ui/Table'
@@ -99,6 +101,11 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
                 <p className="text-xs text-[var(--color-text-muted)]">
                   Attempt {s.attempt} · {formatCompactDateTime(s.created_at)}{s.is_fork && ' · Fork'}
                 </p>
+                {s.latest_batch_id && (
+                  <Link className="text-[var(--color-accent-ink)] underline" to={reviewUrl(s.latest_batch_id)}>
+                    Review attempt {s.latest_batch_attempt}
+                  </Link>
+                )}
                 {!!s.duplicate_count && (
                   <div className="mt-1">
                     <p>{s.duplicate_count} {s.duplicate_count === 1 ? 'duplicate' : 'duplicates'} left out</p>
@@ -138,7 +145,10 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
 }
 
 export default function PullRequestsTab({ projectId }: { projectId: string | null }) {
+  const [params] = useSearchParams()
+  const batch = params.get('prBatch')
   if (!projectId) return <p className="card p-4 text-sm">Choose a project to view its pull requests.</p>
+  if (batch) return <PullRequestReview key={projectId + batch} projectId={projectId} batchId={batch} />
   return <ProjectRequests key={projectId} projectId={projectId} />
 }
 

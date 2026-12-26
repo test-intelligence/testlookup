@@ -70,6 +70,8 @@ class SnapshotRead(BaseModel):
     state: SnapshotState
     reason: str | None
     attempt: int
+    latest_batch_id: UUID | None = None
+    latest_batch_attempt: int | None = None
     is_fork: bool
     created_at: datetime
     duplicate_count: int = 0
@@ -201,13 +203,17 @@ async def _add_matches(db: AsyncSession, project_id: UUID, snapshots: list[Snaps
             GenerationBatch.project_id == project_id,
             GenerationBatch.generation_mode == "pull_request",
             GenerationBatch.change_snapshot_id.in_(page),
-            GenerationBatch.change_attempt == ChangeSnapshot.attempt,
+            GenerationBatch.status == "complete",
         )
+        .distinct(GenerationBatch.change_snapshot_id)
+        .order_by(GenerationBatch.change_snapshot_id, GenerationBatch.change_attempt.desc())
     )
     pending = []
     targets: set[UUID] = set()
     for batch_id, snapshot_id, attempt, config in batches:
         row = page[snapshot_id]
+        row.latest_batch_id = batch_id
+        row.latest_batch_attempt = attempt
         if not config or row.attempt != attempt:
             continue
         omitted = [UUID(value) for value in config.get("duplicates", [])]

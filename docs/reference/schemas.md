@@ -10858,6 +10858,84 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## CitationRead
+
+```json
+{
+  "properties": {
+    "commit_sha": {
+      "title": "Commit Sha",
+      "type": "string"
+    },
+    "excerpt": {
+      "title": "Excerpt",
+      "type": "string"
+    },
+    "first_line": {
+      "title": "First Line",
+      "type": "integer"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "title": "Kind",
+      "type": "string"
+    },
+    "last_line": {
+      "title": "Last Line",
+      "type": "integer"
+    },
+    "scope": {
+      "title": "Scope",
+      "type": "string"
+    },
+    "side": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Side"
+    },
+    "source": {
+      "title": "Source",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    }
+  },
+  "required": [
+    "id",
+    "scope",
+    "kind",
+    "source",
+    "first_line",
+    "last_line",
+    "side",
+    "commit_sha",
+    "excerpt",
+    "url"
+  ],
+  "title": "CitationRead",
+  "type": "object"
+}
+```
+
 ## CitationSchema
 
 ```json
@@ -32985,6 +33063,41 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## OmittedFile
+
+```json
+{
+  "properties": {
+    "count": {
+      "default": 1,
+      "title": "Count",
+      "type": "integer"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Path"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "reason"
+  ],
+  "title": "OmittedFile",
+  "type": "object"
+}
+```
+
 ## OutboxRequeueRequest
 
 ```json
@@ -38241,6 +38354,153 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## PullRequestPreview
+
+```json
+{
+  "properties": {
+    "attempt": {
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "batch_id": {
+      "format": "uuid",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "cases": {
+      "items": {
+        "$ref": "#/components/schemas/ReviewedDraft"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "duplicate_count": {
+      "title": "Duplicate Count",
+      "type": "integer"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "head_sha": {
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "manifest_available": {
+      "title": "Manifest Available",
+      "type": "boolean"
+    },
+    "next_batch_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Next Batch Id"
+    },
+    "number": {
+      "title": "Number",
+      "type": "integer"
+    },
+    "older_commit": {
+      "title": "Older Commit",
+      "type": "boolean"
+    },
+    "omission_total": {
+      "title": "Omission Total",
+      "type": "integer"
+    },
+    "omissions": {
+      "items": {
+        "$ref": "#/components/schemas/OmittedFile"
+      },
+      "title": "Omissions",
+      "type": "array"
+    },
+    "previous_batch_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Previous Batch Id"
+    },
+    "project_id": {
+      "format": "uuid",
+      "title": "Project Id",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "state": {
+      "title": "State",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Url"
+    }
+  },
+  "required": [
+    "batch_id",
+    "project_id",
+    "number",
+    "repository",
+    "title",
+    "state",
+    "url",
+    "head_sha",
+    "older_commit",
+    "attempt",
+    "generated_at",
+    "previous_batch_id",
+    "next_batch_id",
+    "cases",
+    "reason",
+    "duplicate_count",
+    "omissions",
+    "omission_total",
+    "manifest_available"
+  ],
+  "title": "PullRequestPreview",
+  "type": "object"
+}
+```
+
 ## PullRequestRead
 
 ```json
@@ -43248,6 +43508,227 @@ These are the full generated JSON Schema definitions, including required fields,
     "ai_disclaimer_version"
   ],
   "title": "ReviewResponse",
+  "type": "object"
+}
+```
+
+## ReviewedDraft
+
+```json
+{
+  "properties": {
+    "change_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Type"
+    },
+    "confidence_note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Confidence Note"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "disposition": {
+      "default": "pending",
+      "enum": [
+        "pending",
+        "accepted",
+        "rejected",
+        "retired",
+        "in_lifecycle"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/components/schemas/CitationRead"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "feature_area": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Feature Area"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "observation": {
+      "default": false,
+      "title": "Observation",
+      "type": "boolean"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "title": "Priority",
+      "type": "string"
+    },
+    "severity": {
+      "title": "Severity",
+      "type": "string"
+    },
+    "similar_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Similar Id"
+    },
+    "similar_title": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Similar Title"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/StepRead"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_data": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Data"
+    },
+    "test_type": {
+      "title": "Test Type",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "description",
+    "objective",
+    "preconditions",
+    "steps",
+    "expected_result",
+    "test_data",
+    "feature_area",
+    "test_type",
+    "priority",
+    "severity",
+    "tags",
+    "version",
+    "status"
+  ],
+  "title": "ReviewedDraft",
   "type": "object"
 }
 ```
@@ -49923,6 +50404,29 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Is Fork",
       "type": "boolean"
     },
+    "latest_batch_attempt": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Latest Batch Attempt"
+    },
+    "latest_batch_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Latest Batch Id"
+    },
     "reason": {
       "anyOf": [
         {
@@ -50317,6 +50821,35 @@ These are the full generated JSON Schema definitions, including required fields,
     "step_key"
   ],
   "title": "StepAction",
+  "type": "object"
+}
+```
+
+## StepRead
+
+```json
+{
+  "properties": {
+    "action": {
+      "title": "Action",
+      "type": "string"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    }
+  },
+  "required": [
+    "action"
+  ],
+  "title": "StepRead",
   "type": "object"
 }
 ```

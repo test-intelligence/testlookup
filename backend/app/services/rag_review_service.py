@@ -125,16 +125,30 @@ async def get_batch_preview(
     db: AsyncSession,
     batch_id: uuid.UUID,
     user: User,
+    *,
+    change_project_id: uuid.UUID | None = None,
 ) -> dict:
-    """Return batch + all pending generated cases with their citations."""
+    """Read persisted cases. Check PR scope before loading any generated text."""
     batch = await _get_batch_or_404(db, batch_id, user)
+    if change_project_id is not None and (
+        batch.project_id != change_project_id
+        or batch.generation_mode != "pull_request"
+        or batch.status != "complete"
+        or not batch.change_snapshot_id
+        or not batch.change_attempt
+    ):
+        raise HTTPException(404, "Pull request batch not found.")
 
     cases_result = await db.execute(
         select(ManagedTestCase).where(
             ManagedTestCase.generation_batch_id == batch_id,
-        ).order_by(ManagedTestCase.created_at)
+            ManagedTestCase.project_id == batch.project_id,
+        ).order_by(ManagedTestCase.created_at, ManagedTestCase.id)
     )
     cases = cases_result.scalars().all()
+    if change_project_id is not None:
+        # PR evidence is selected separately, including retained accepted excerpts.
+        return {"batch": batch, "cases": cases, "citations": []}
 
     citations_result = await db.execute(
         select(GenerationCaseSource).where(

@@ -10,7 +10,7 @@ List Pull Requests
 
 Filter this project's tracked requests by number, title, author, repository or state.
 
-Source: [backend/app/routers/change_requests.py:153](../../../backend/app/routers/change_requests.py#L153).
+Source: [backend/app/routers/change_requests.py:155](../../../backend/app/routers/change_requests.py#L155).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -181,7 +181,7 @@ Pull Request Detail
 
 Read snapshot history and runs that specify this repository and PR number.
 
-Source: [backend/app/routers/change_requests.py:304](../../../backend/app/routers/change_requests.py#L304).
+Source: [backend/app/routers/change_requests.py:312](../../../backend/app/routers/change_requests.py#L312).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`.
 
@@ -314,7 +314,7 @@ Generate Again
 
 Queue exactly the attempt reviewed by this project member.
 
-Source: [backend/app/routers/change_requests.py:268](../../../backend/app/routers/change_requests.py#L268).
+Source: [backend/app/routers/change_requests.py:274](../../../backend/app/routers/change_requests.py#L274).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_project_access.<locals>._check`, `require_role.<locals>._check`.
 

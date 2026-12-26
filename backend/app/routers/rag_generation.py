@@ -14,6 +14,7 @@ from app.core.deps import (
 from app.core.deps import AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
+from app.services.pr_draft_review import PullRequestPreview
 from app.services.rag_retrieval_service import RagRetrievalUnavailable, RagSourceSelectionUnavailable
 from app.models.schemas import (
     AcceptCaseRequest,
@@ -212,6 +213,20 @@ async def get_batch(
     from app.services.rag_review_service import get_batch_preview
     preview = await get_batch_preview(db, batch_id, current_user)
     return preview["batch"]
+
+
+@router.get("/batches/{batch_id}/preview", summary="Review a saved pull request attempt")
+async def preview_pull_request_batch(
+    batch_id: uuid.UUID,
+    project_id: uuid.UUID,
+    omitted_offset: int = Query(0, ge=0, le=100_000),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    _: User = Depends(require_generation_batch_access()),
+) -> PullRequestPreview:
+    """Return saved case decisions, verified excerpts and up to 25 omissions."""
+    from app.services.pr_draft_review import preview
+    return await preview(db, project_id, batch_id, current_user, omitted_offset)
 
 
 @router.get("/cases/needs-review")

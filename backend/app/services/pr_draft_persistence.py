@@ -23,6 +23,7 @@ from app.services import rag_faithfulness_service as faithfulness
 from app.services.pr_draft_context import DraftContext, INTENT
 from app.services.pr_draft_duplicates import find_matches
 from app.services.prompt_registry import get_prompt
+from app.services.untrusted_input import neutralise, scrub
 
 OBSERVATION = "Describes current behaviour"
 
@@ -31,6 +32,32 @@ OBSERVATION = "Describes current behaviour"
 class SavedDrafts:
     batch_id: UUID
     case_ids: tuple[UUID, ...]
+
+
+def manifest_digest(snapshot: ChangeSnapshot) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            [snapshot.base_sha, snapshot.files, snapshot.omitted_files], sort_keys=True
+        ).encode()
+    ).hexdigest()
+
+
+def file_gaps(snapshot: ChangeSnapshot, context: DraftContext) -> list[tuple[int, str]]:
+    """Keep only positions and fixed reasons. Paths expire with the snapshot."""
+    paths = {neutralise(scrub(f["path"])): i for i, f in enumerate(snapshot.files)}
+    return [
+        (paths[gap.source], gap.reason)
+        for gap in context.omitted
+        if gap.source in paths
+        and gap.reason
+        in {
+            "context limit",
+            "change limit",
+            "function limit",
+            "no numbered changes",
+            "empty or redacted",
+        }
+    ]
 
 
 def _citation(
@@ -172,6 +199,8 @@ async def save_drafts(
             "prompt": generation.PROMPT,
             "version": get_prompt(generation.PROMPT).version_tag,
             "context_hash": context.digest,
+            "manifest": manifest_digest(snapshot),
+            "file_gaps": file_gaps(snapshot, context),
             "cases": details,
             "reason": reason,
             "duplicates": omitted,

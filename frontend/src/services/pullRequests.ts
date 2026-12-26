@@ -32,6 +32,8 @@ export interface PullRequestDetail extends PullRequest {
     state: string
     reason: string | null
     attempt: number
+    latest_batch_id?: string | null
+    latest_batch_attempt?: number | null
     is_fork: boolean
     duplicate_count?: number
     duplicates?: PullRequestCaseLink[]
@@ -49,11 +51,75 @@ export interface PullRequestDetail extends PullRequest {
   more_runs: boolean
 }
 
+export interface ChangeEvidence {
+  id: string
+  scope: 'case' | 'behaviour'
+  kind: string
+  source: string
+  first_line: number
+  last_line: number
+  side: 'base' | 'head' | null
+  commit_sha: string
+  excerpt: string
+  url: string | null
+}
+
+export interface ReviewedDraft {
+  id: string
+  title: string
+  description: string | null
+  objective: string | null
+  preconditions: string | null
+  test_data: string | null
+  steps: { action: string; expected_result: string | null }[] | null
+  expected_result: string | null
+  feature_area: string | null
+  test_type: string
+  priority: string
+  severity: string
+  tags: string[] | null
+  version: number
+  status: string
+  disposition: 'pending' | 'accepted' | 'rejected' | 'retired' | 'in_lifecycle'
+  observation: boolean
+  confidence_note: string | null
+  change_type: string | null
+  similar_id: string | null
+  similar_title: string | null
+  evidence: ChangeEvidence[]
+}
+
+export interface PullRequestPreview {
+  batch_id: string
+  project_id: string
+  number: number
+  repository: string
+  title: string
+  state: string
+  url: string | null
+  head_sha: string
+  older_commit: boolean
+  attempt: number
+  generated_at: string
+  previous_batch_id: string | null
+  next_batch_id: string | null
+  cases: ReviewedDraft[]
+  reason: string | null
+  duplicate_count: number
+  omissions: { path: string | null; reason: string; count: number }[]
+  omission_total: number
+  manifest_available: boolean
+}
+
 const path = (projectId: string) => `/api/v1/projects/${projectId}/change-requests`
 
 export const pageSize = 20
 
 export const pullRequests = {
+  preview: (projectId: string, batchId: string, offset: number) =>
+    getData<PullRequestPreview>(`/api/v1/test-management/batches/${encodeURIComponent(batchId)}/preview`, {
+      params: { project_id: projectId, omitted_offset: offset },
+    }),
   generate: (projectId: string, id: string, retry: NonNullable<PullRequestDetail['retry']>) =>
     postData<{ attempt: number }>(`${path(projectId)}/${id}/generate`, retry),
   list: (projectId: string, q: string, state: string, snapshotState: string, page: number) =>

@@ -1,0 +1,334 @@
+"""Saved PR batch review. Only case-owned excerpts, never a source patch."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections import defaultdict
+from datetime import datetime
+from typing import Literal
+from urllib.parse import quote, urlsplit
+from uuid import UUID
+
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import or_, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.postgres import (
+    ChangeRequest,
+    ChangeSnapshot,
+    GenerationBatch,
+    GenerationChangeEvidence as Evidence,
+    ManagedTestCase,
+    Project,
+    TestCaseAuditLog as Audit,
+    User,
+)
+from app.services import rag_review_service as reviews
+from app.services.pr_draft_persistence import OBSERVATION, manifest_digest
+
+PAGE = 25
+
+
+class CitationRead(BaseModel):
+    id: UUID
+    scope: str
+    kind: str
+    source: str
+    first_line: int
+    last_line: int
+    side: str | None
+    commit_sha: str
+    excerpt: str
+    url: str | None
+
+
+class StepRead(BaseModel):
+    action: str
+    expected_result: str | None = None
+
+
+class ReviewedDraft(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    title: str
+    description: str | None
+    objective: str | None
+    preconditions: str | None
+    steps: list[StepRead] | None
+    expected_result: str | None
+    test_data: str | None
+    feature_area: str | None
+    test_type: str
+    priority: str
+    severity: str
+    tags: list[str] | None
+    version: int
+    status: str
+    disposition: Literal[
+        "pending", "accepted", "rejected", "retired", "in_lifecycle"
+    ] = "pending"
+    observation: bool = False
+    confidence_note: str | None = None
+    change_type: str | None = None
+    similar_id: UUID | None = None
+    similar_title: str | None = None
+    evidence: list[CitationRead] = []
+
+
+class OmittedFile(BaseModel):
+    path: str | None
+    reason: str
+    count: int = 1
+
+
+class PullRequestPreview(BaseModel):
+    batch_id: UUID
+    project_id: UUID
+    number: int
+    repository: str
+    title: str
+    state: str
+    url: str | None
+    head_sha: str
+    older_commit: bool
+    attempt: int
+    generated_at: datetime
+    previous_batch_id: UUID | None
+    next_batch_id: UUID | None
+    cases: list[ReviewedDraft]
+    reason: str | None
+    duplicate_count: int
+    omissions: list[OmittedFile]
+    omission_total: int
+    manifest_available: bool
+
+
+def _root(pr: ChangeRequest) -> str | None:
+    """Use only the validated GitHub host and repository of this request."""
+    try:
+        link = urlsplit(pr.url)
+        if (
+            pr.provider != "github"
+            or link.scheme != "https"
+            or not link.hostname
+            or link.username is not None
+            or link.query
+            or link.fragment
+            or "\\" in pr.url
+            or not pr.url.isprintable()
+            or link.path.lower() != f"/{pr.repository}/pull/{pr.number}"
+        ):
+            return None
+        return f"https://{link.netloc}/{pr.repository}"
+    except ValueError:
+        return None
+
+
+def _citation_url(root: str | None, row: Evidence) -> str | None:
+    if not root or not re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})", row.commit_sha):
+        return None
+    if row.side in {"head", "base"} and row.kind in {"added", "removed", "function"}:
+        parts = row.source.split("/")
+        if (
+            not any(part in {"", ".", ".."} for part in parts)
+            and "\\" not in row.source
+        ):
+            path = quote(row.source, safe="/")
+            return f"{root}/blob/{row.commit_sha}/{path}#L{row.first_line}-L{row.last_line}"
+    return f"{root}/commit/{row.commit_sha}"
+
+
+def _omissions(
+    snapshot: ChangeSnapshot, config: dict, offset: int
+) -> tuple[list[OmittedFile], int, bool]:
+    # On a same-head rebase, never attribute the replacement manifest to an old attempt.
+    if config.get("manifest") and config["manifest"] != manifest_digest(snapshot):
+        return [], 0, False
+    files = list(snapshot.omitted_files)
+    for index, reason in config.get("file_gaps", []):
+        if 0 <= index < len(snapshot.files):
+            files.append({"path": snapshot.files[index]["path"], "omitted": reason})
+    return (
+        [
+            OmittedFile(
+                path=f.get("path"), reason=f["omitted"], count=f.get("count", 1)
+            )
+            for f in files[offset : offset + PAGE]
+        ],
+        len(files),
+        True,
+    )
+
+
+async def _neighbour(
+    db: AsyncSession, pr: ChangeRequest, batch: GenerationBatch, *, previous: bool
+) -> UUID | None:
+    key = tuple_(GenerationBatch.created_at, GenerationBatch.id)
+    current = (batch.created_at, batch.id)
+    cols = (GenerationBatch.created_at, GenerationBatch.id)
+    return await db.scalar(
+        select(GenerationBatch.id)
+        .join(ChangeSnapshot, GenerationBatch.change_snapshot_id == ChangeSnapshot.id)
+        .where(
+            ChangeSnapshot.change_request_id == pr.id,
+            GenerationBatch.project_id == pr.project_id,
+            GenerationBatch.status == "complete",
+            GenerationBatch.generation_mode == "pull_request",
+            key < current if previous else key > current,
+        )
+        .order_by(*(c.desc() if previous else c.asc() for c in cols))
+        .limit(1)
+    )
+
+
+async def _drafts(
+    db: AsyncSession,
+    batch: GenerationBatch,
+    cases: list[ManagedTestCase],
+    root: str | None,
+) -> list[ReviewedDraft]:
+    if not cases:
+        return []
+    config = batch.generation_config or {}
+    similar = {UUID(k): UUID(v) for k, v in config.get("similar", {}).items()}
+    linked: dict[UUID, str] = {}
+    if similar:
+        matches = await db.execute(
+            select(ManagedTestCase.id, ManagedTestCase.title).where(
+                ManagedTestCase.project_id == batch.project_id,
+                ManagedTestCase.id.in_(set(similar.values())),
+            )
+        )
+        linked = {key: title for key, title in matches}
+    ids = [case.id for case in cases]
+    rows = await db.scalars(
+        select(Evidence)
+        .where(
+            Evidence.case_id.in_(ids),
+            or_(
+                Evidence.snapshot_id == batch.change_snapshot_id,
+                Evidence.snapshot_id.is_(None),
+            ),
+        )
+        .order_by(
+            Evidence.scope.desc(),
+            Evidence.evidence_id,
+            Evidence.first_line,
+            Evidence.id,
+        )
+    )
+    grouped = defaultdict(list)
+    detached = set()
+    for row in rows:
+        if row.snapshot_id is None:
+            detached.add(row.case_id)
+        # A missing hash is the erasure marker. A changed excerpt is not evidence.
+        if (
+            not row.excerpt_hash
+            or hashlib.sha256(row.excerpt.encode()).hexdigest() != row.excerpt_hash
+        ):
+            continue
+        grouped[row.case_id].append(
+            CitationRead(
+                id=row.id,
+                scope=row.scope,
+                kind=row.kind,
+                source=row.source,
+                first_line=row.first_line,
+                last_line=row.last_line,
+                side=row.side,
+                commit_sha=row.commit_sha,
+                excerpt=row.excerpt,
+                url=_citation_url(root, row),
+            )
+        )
+    actions = await db.execute(
+        select(Audit.entity_id, Audit.action).where(
+            Audit.project_id == batch.project_id,
+            Audit.entity_type == "test_case",
+            Audit.entity_id.in_(ids),
+            Audit.action.in_(
+                (reviews.GENERATION_ACCEPTED_ACTION, reviews.GENERATION_REJECTED_ACTION)
+            ),
+        )
+    )
+    decisions = {cid: action for cid, action in actions}
+    drafts = []
+    for case in cases:
+        draft = ReviewedDraft.model_validate(case)
+        if (
+            decisions.get(case.id) == reviews.GENERATION_ACCEPTED_ACTION
+            or case.id in detached
+        ):
+            draft.disposition = "accepted"
+        elif decisions.get(case.id) == reviews.GENERATION_REJECTED_ACTION:
+            draft.disposition = "rejected"
+        elif case.status == "deprecated":
+            draft.disposition = "retired"
+        elif case.status != "draft" or case.lifecycle_state_changed_at:
+            draft.disposition = "in_lifecycle"
+        meta = config.get("cases", {}).get(str(case.id), {})
+        draft.observation = meta.get("label") == OBSERVATION
+        draft.confidence_note = meta.get("confidence_note")
+        draft.change_type = meta.get("change_type")
+        draft.evidence = grouped[case.id]
+        target = similar.get(case.id)
+        if target and target in linked:
+            draft.similar_id, draft.similar_title = target, linked[target]
+        drafts.append(draft)
+    return drafts
+
+
+async def preview(
+    db: AsyncSession,
+    project_id: UUID,
+    batch_id: UUID,
+    user: User,
+    offset: int,
+) -> PullRequestPreview:
+    data = await reviews.get_batch_preview(
+        db, batch_id, user, change_project_id=project_id
+    )
+    batch: GenerationBatch = data["batch"]
+    assert batch.change_attempt is not None
+    pair = (
+        await db.execute(
+            select(ChangeRequest, ChangeSnapshot)
+            .join(ChangeSnapshot, ChangeSnapshot.change_request_id == ChangeRequest.id)
+            .join(Project, Project.id == ChangeRequest.project_id)
+            .where(
+                ChangeRequest.project_id == project_id,
+                Project.is_active,
+                ChangeSnapshot.id == batch.change_snapshot_id,
+            )
+        )
+    ).one_or_none()
+    if not pair:
+        raise HTTPException(404, "Pull request batch not found.")
+    pr, snapshot = pair
+    config = batch.generation_config or {}
+    gaps, total, available = _omissions(snapshot, config, offset)
+    root = _root(pr)
+    return PullRequestPreview(
+        batch_id=batch_id,
+        project_id=project_id,
+        repository=pr.repository,
+        title=pr.title,
+        number=pr.number,
+        url=pr.url if root else None,
+        state=pr.state,
+        head_sha=snapshot.head_sha,
+        older_commit=snapshot.head_sha != pr.head_sha,
+        attempt=batch.change_attempt,
+        generated_at=batch.created_at,
+        previous_batch_id=await _neighbour(db, pr, batch, previous=True),
+        next_batch_id=await _neighbour(db, pr, batch, previous=False),
+        cases=await _drafts(db, batch, data["cases"], root),
+        reason=config.get("reason"),
+        duplicate_count=len(config.get("duplicates", [])),
+        omissions=gaps,
+        omission_total=total,
+        manifest_available=available,
+    )

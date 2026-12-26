@@ -696,6 +696,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/test-management/batches/{batch_id}/cases/{case_id}/reject` | Reject one generated case | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}/coverage` | List the requirement coverage of one generation batch | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/batches/{batch_id}/eval` | Batch Eval | [RAG Generation](api/rag-generation.md) |
+| GET | `/api/v1/test-management/batches/{batch_id}/preview` | Review a saved pull request attempt | [RAG Generation](api/rag-generation.md) |
 | GET | `/api/v1/test-management/case-exports` | List Case Exports | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/case-exports/cases` | Start Case Export | [Test Management](api/test-management.md) |
 | POST | `/api/v1/test-management/case-exports/history` | Start Case History Export | [Test Management](api/test-management.md) |
@@ -827,4 +828,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **818 HTTP operations**, **696 paths**, **96 domain pages**.
+Total: **819 HTTP operations**, **697 paths**, **96 domain pages**.
