@@ -127,6 +127,14 @@ For the separate browser feasibility study, see [the sample cart, Chromium check
 
 Configure `PUBLIC_BASE_URL` with the browser-facing TestLookup URL. Give the integration permission to write issue comments on pull requests and confirm the installation approved the permission. Enable **Update one PR comment for this project**. Each enabled project has a separate comment even on a shared repository. The comment includes counts, fixed status text and a project-specific link. Test run summaries have a separate comment. Readers still need access to the TestLookup project.
 
+## Review PR tests for a release
+
+In **Releases**, open the release gate and evaluate it. **PR tests** shows the decisions, approvals, passes, failures, missing results and unresolved possible bugs for each matching PR and head at evaluation time. A QA lead can re-evaluate after a review or a new run. The compliance pack keeps the original counts and the decision history in `release_gate_decision.json`. Older evaluations without PR evidence say so.
+
+The release uses its primary runs. Supply the repository path, full head or recorded merge commit and, where available, the PR number. A missing, ambiguous or conflicting match leaves a gap. A newer head cannot borrow an earlier head's results. A visible case needs a matching test identity on a release run. Hidden cases need an accepted sandbox file for the current case version. Approval can advance that version. Run a fresh check for the approved version before evaluating. Reviewers must resolve repeatable failures even if a later version is approved.
+
+PR evidence is advisory by default. To enforce it, an administrator adds **PR test review (release only)** to a project policy and publishes it. Pending decisions, unapproved cases, failures and unresolved possible bugs block the release gate. Incomplete inputs, absent results and PRs without a reviewed passing test leave the signal unevaluated. Other blockers still apply. The rule applies only to release evaluations. Run simulations and phase gates keep their existing behavior.
+
 ## Check the results
 
 As a project QA lead or administrator select **Review measures**. The initial period is 30 days. Choose 7, 30, 90 or 365 days.

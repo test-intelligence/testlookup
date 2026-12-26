@@ -18,6 +18,7 @@
  */
 import { expect, test, type Page } from '@playwright/test'
 import { assertHermetic, networkQuiet, openRollout } from '../lib/rollout'
+import type { ApiHandlers } from '../lib/production-pages'
 import { OVERVIEW_ON } from '../visual/production/fixtures'
 import { QA_ENGINEER, RELEASE, releasesHandlers, VIEWER } from '../visual/production/fixtures-releases'
 
@@ -102,6 +103,30 @@ test('a No-Go blocker opens /releases/{id}#gate: the panel in view with every re
   await expect(chips.nth(1)).toHaveAttribute('title', 'test_pay (checkout-e2e) is FAILED')
   await expect(chips.nth(2)).toHaveAttribute('data-verdict', 'NOT_EVALUATED')
   await expect(chips.nth(2)).toHaveAttribute('title', 'Live preview — nothing is recorded')
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
+test('a stored release verdict shows PR reviews, unresolved bugs and missing evidence', async ({ page }) => {
+  const { handlers: defaults } = releasesHandlers()
+  const handlers: ApiHandlers = [[/^\/api\/v1\/releases\/[^/]+\/gate$/, () => ({
+    release_id: RELEASE.active, verdict: 'NO_GO', blocking_reasons: ['PR tests need review or have failures.'],
+    decided_at: '2026-10-14T09:30:00Z', from_snapshot: true,
+    scorecard: { denominator: 20, evidence_count: 20, pass_rate: 100, status_counts: { PASSED: 20 },
+      run_count: 2, measured: true, evidence_floor: 5 },
+    pr_drafts: {
+      required: true, policy_version: 5, verdict: 'NO_GO', incomplete: true, unmatched_runs: 1,
+      changes: [{ change_id: 'order', number: 42, head: 'b'.repeat(40), accepted: 2, pending: 1, rejected: 0,
+        unapproved: 0, passed: 0, failed: 1, missing: 1, possible_bugs: 1 }],
+    },
+  })], ...defaults]
+  const { api, errors } = await openRollout(page, '/releases', { handlers, ready })
+  await card(page, '2026.11').getByRole('link', { name: /Open gate/ }).first().click()
+  const section = page.locator('#gate [data-pr-evidence]')
+  await expect(section).toContainText('Required by project policy v5')
+  await expect(section).toContainText('PR #42')
+  await expect(section).toContainText('Awaiting decision 1')
+  await expect(section).toContainText('Failed 1 · Missing results 1 · Unresolved possible bugs 1')
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })

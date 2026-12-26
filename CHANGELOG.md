@@ -9,6 +9,7 @@ contain breaking changes; [UPGRADING.md](UPGRADING.md) lists them).
 
 ### Added
 
+- Release gates record PR decisions, missing results, failures and unresolved possible bugs alongside each evaluation. A project policy can require reviewed and passing PR tests.
 - QA leads can hide accepted PR cases from registered agents. Hidden tests stay in the sandbox. Agent keys in that project retain access to PR draft requests, progress and aggregate results.
 - Registered project agents can request PR test drafts with a dedicated grant. The MCP write requires browser approval. Progress is available without draft text, and refused agent decisions go to the access audit.
 - Added advisory authorship labels to pull requests and merge requests, with project account lists, reviewer corrections, filtering and counts in review measures.

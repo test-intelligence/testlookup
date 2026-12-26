@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.postgres import Release, TestRun
 from app.services import release_defect_service as defect_svc
 from app.services import release_gate_decision_service as decisions
-from app.services import release_gate_reasons
+from app.services import release_gate_reasons, pr_release_evidence
 from app.services import release_rollup_service as rollup_svc
 from app.services.notification import gate_notifications
 
@@ -93,12 +93,21 @@ async def evaluate_release(
     # the wrong thing. Unrated defects are reported rather than dropped, so
     # the gate cannot be passed by leaving a field blank.
     defects = None
+    drafts = None
     if release is not None:
         defects = await defect_svc.defects_for_release(
             db, release_id, release.project_id
         )
         verdict = _worse_of(verdict, defects["verdict"])
         blocking = list(blocking) + list(defects["reasons"])
+        drafts = await pr_release_evidence.collect(db, release.project_id, rollup)
+        if drafts["required"] and drafts["verdict"] != "GO":
+            verdict = _worse_of(verdict, drafts["verdict"])
+            blocking.append(
+                "PR tests need review or have failures."
+                if drafts["verdict"] == "NO_GO"
+                else "PR test evidence is incomplete."
+            )
 
     decision = None
     if record:
@@ -118,6 +127,8 @@ async def evaluate_release(
             attribution_mix=rollup.attribution_mix,
             ingestion_complete=not bool(rollup.incomplete_runs),
             incomplete_runs=rollup.incomplete_runs,
+            policy_id=drafts["policy_id"] if drafts and drafts["required"] else None,
+            policy_snapshot={"pr_drafts": drafts} if drafts else None,
             baseline_release_id=baseline_id,
             blocking_reasons=blocking,
             created_by_id=created_by_id,
@@ -136,6 +147,7 @@ async def evaluate_release(
         # Attached whole, not reduced to its verdict: a reader deciding whether
         # to override needs to see WHICH defects, and how many were unrated.
         "defects": defects,
+        "pr_drafts": drafts,
         "decision_id": str(decision.id) if decision is not None else None,
         "recorded": record,
     }
@@ -270,6 +282,7 @@ async def current_gate(
         "policy_id": str(decision.policy_id) if getattr(decision, "policy_id", None) else None,
         "release_id": str(release_id),
         "verdict": decision.verdict,
+        "pr_drafts": (getattr(decision, "policy_snapshot", None) or {}).get("pr_drafts"),
         "blocking_reasons": blocking_reasons,
         # W05 REL-01 (additive): the full count, so a reader of a truncated
         # display list knows how many there are.
