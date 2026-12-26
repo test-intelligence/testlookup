@@ -924,6 +924,11 @@ async def update_managed_test_case(
     if is_draft_author(current_user):
         raise HTTPException(403, "The draft author cannot edit existing cases.")
     test_case = await get_test_case_or_404(db, case_id, for_update=True)
+    if getattr(test_case, "pr_draft_decision", None) is not None:
+        from app.services.change_request_settings import human_sponsor
+
+        if not human_sponsor(current_user):
+            raise HTTPException(403, "Only people can edit pull request cases.")
     if test_case.status in RETIRED_STATES:
         raise HTTPException(status_code=409, detail=f"Cannot edit a {test_case.status} test case")
     if test_case.version != payload.expected_version:

@@ -171,6 +171,7 @@ async def lock_untouched(
             project_id=project_id,
             author_id=author.id,
             ai_generated=True,
+            pr_draft_decision="pending",
             status="draft",
             version=1,
             assignee_id=None,

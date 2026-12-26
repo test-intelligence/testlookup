@@ -6,7 +6,13 @@ import PullRequestsTab from './PullRequestsTab'
 import { reviewUrl } from './prReviewUrl'
 
 const preview = vi.hoisted(() => vi.fn())
-vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { preview } }))
+const actions = vi.hoisted(() => ({ acceptDraft: vi.fn(), rejectDraft: vi.fn(), acceptDrafts: vi.fn() }))
+const edit = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/useUserManagement', () => ({ useProjectMembers: () => ({ data: [] }) }))
+vi.mock('@/services/testCaseEditingService', async (original) => ({
+  ...await original<typeof import('@/services/testCaseEditingService')>(), testCaseEditingService: { getCaseFresh: edit },
+}))
+vi.mock('@/services/pullRequests', () => ({ pageSize: 20, pullRequests: { preview, ...actions } }))
 
 const batch = 'b4f157d1-5a48-4692-9de0-32d80a399ac7'
 const head = 'f'.repeat(40)
@@ -16,6 +22,7 @@ const excerpt = {
   url: 'https://github.com/acme/demo/blob/abc/cart.ts#L8-L9',
 }
 const draft = {
+  version: 1, status: 'draft', bulk_eligible: false,
   id: 'case1', title: '<img> Check cart', steps: [{ action: 'Click', expected_result: 'Shown' }],
   expected_result: 'Ready', priority: 'high', test_type: 'unit', severity: 'major',
   disposition: 'pending', observation: true, similar_id: 'tc1', similar_title: 'Cart total',
@@ -41,7 +48,75 @@ function mount(id = batch) {
 }
 
 describe('Saved PR review', () => {
-  beforeEach(() => { preview.mockReset().mockResolvedValue(data) })
+  beforeEach(() => {
+    vi.resetAllMocks()
+    preview.mockResolvedValue(data)
+  })
+
+  const allowed = { ...data, can_decide: true, rejection_reasons: ['too vague', 'other'] }
+
+  it('hides all write actions if the server only allows reading', async () => {
+    mount()
+    await screen.findByText('Awaiting decision')
+    expect(screen.queryByRole('button', { name: /accept|reject|select drafts/i })).toBeNull()
+  })
+
+  it('requires a set reason, keeps the optional comment separate, then renders the saved disposition', async () => {
+    preview.mockResolvedValueOnce(allowed).mockResolvedValue({
+      ...allowed, cases: [{ ...draft, disposition: 'rejected', pr_rejection_reason: 'too vague' }],
+    })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
+    const confirm = screen.getByRole('button', { name: 'Confirm rejection' })
+    fireEvent.change(screen.getByLabelText(/Comment/), { target: { value: 'Missing details' } })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/Rejection reason/), { target: { value: 'too vague' } })
+    fireEvent.click(confirm)
+    expect(await screen.findByText('Rejected')).toBeVisible()
+    expect(actions.rejectDraft).toHaveBeenCalledWith(batch, draft, 'too vague', 'Missing details')
+    expect(screen.getByText('· too vague')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+  })
+
+  it('offers only pending intent drafts with evidence, and does not preselect them', async () => {
+    const eligible = { ...draft, id: 'case3', title: 'Tax amount', observation: false, bulk_eligible: true }
+    preview.mockResolvedValue({ ...allowed, cases: [...data.cases, eligible, { ...eligible, id: 'case4', evidence: [] }] })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Select drafts' }))
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /Accept selected/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tax amount' }))
+    fireEvent.click(screen.getByText('Accept selected (1)'))
+    await waitFor(() => expect(actions.acceptDrafts).toHaveBeenCalledWith(batch, [eligible]))
+  })
+
+  it('edits the fresh version with the full case editor and submits one atomic decision', async () => {
+    preview.mockResolvedValueOnce(allowed).mockResolvedValue({ ...allowed, cases: [{ ...draft, disposition: 'accepted' }] })
+    edit.mockResolvedValue({ ...draft, project_id: 'one', automation_status: 'not_automated', is_automated: false })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit and accept' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Title' }), { target: { value: 'Reviewed title' } })
+    fireEvent.change(screen.getByLabelText('Step 1 expected result'), { target: { value: 'Tax shown' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and accept' }))
+    expect(await screen.findByText('Accepted')).toBeVisible()
+    expect(actions.acceptDraft).toHaveBeenCalledWith(batch, draft, expect.objectContaining({
+      title: 'Reviewed title', expected_version: 1,
+      steps: [{ action: 'Click', expected_result: 'Tax shown', step_number: 1 }],
+    }))
+  })
+
+  it('shows a single conflict, refreshes and never retries a decision', async () => {
+    preview.mockResolvedValueOnce(allowed).mockResolvedValue({ ...allowed, cases: [{ ...draft, disposition: 'rejected' }] })
+    actions.acceptDraft.mockRejectedValue({ response: { status: 409, data: { detail: {
+      disposition: 'rejected', message: 'A reviewer already rejected this draft. Your decision was not saved.',
+    } } } })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already rejected')
+    expect(await screen.findByText('Rejected')).toBeVisible()
+    expect(actions.acceptDraft).toHaveBeenCalledTimes(1)
+    expect(preview).toHaveBeenCalledTimes(2)
+  })
 
   it('renders PR content as text and never shows an excerpt for another draft', async () => {
     mount()

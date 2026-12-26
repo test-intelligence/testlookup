@@ -3391,6 +3391,16 @@ class ManagedTestCase(Base):
         Index("ix_mtc_assignee", "assignee_id", postgresql_where=text("assignee_id IS NOT NULL")),
         Index("ix_mtc_fingerprint", "test_fingerprint"),
         Index("ix_mtc_dup_fingerprint", "dup_fingerprint"),
+        CheckConstraint("""
+            (pr_draft_decision IS NULL AND pr_decided_at IS NULL AND pr_rejection_reason IS NULL)
+            OR (pr_draft_decision IS NOT NULL AND (
+                (pr_draft_decision = 'pending' AND pr_decided_at IS NULL AND pr_rejection_reason IS NULL)
+             OR (pr_draft_decision = 'accepted' AND pr_rejection_reason IS NULL)
+             OR (pr_draft_decision = 'rejected' AND pr_decided_at IS NOT NULL AND
+                 pr_rejection_reason IS NOT NULL AND pr_rejection_reason IN ('not relevant', 'wrong expected result', 'already covered',
+                                         'too vague', 'not testable', 'other', 'uncategorized'))
+            ))
+        """, name="ck_mtc_pr_decision"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -3489,6 +3499,10 @@ class ManagedTestCase(Base):
     generation_batch_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         ForeignKey("generation_batches.id", ondelete="SET NULL", use_alter=True), nullable=True,
     )
+    # Only PR drafts carry this marker. It outlives snapshot and audit expiry.
+    pr_draft_decision: Mapped[Optional[str]] = mapped_column(String(12))
+    pr_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    pr_rejection_reason: Mapped[Optional[str]] = mapped_column(String(30))
     is_stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     stale_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 

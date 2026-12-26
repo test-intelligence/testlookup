@@ -145,6 +145,7 @@ async def stage_generated_case(db, batch, user, fields):
         version=1,
         ai_generated=True,
         generation_batch_id=batch.id,
+        pr_draft_decision="pending" if is_draft_author(user) else None,
         ai_generation_prompt=batch.prompt_text,
     )
     db.add(case)

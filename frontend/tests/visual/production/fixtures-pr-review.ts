@@ -9,6 +9,8 @@ export const REVIEW_PATH = `/test-management?tab=pull-requests&prBatch=${BATCH}`
 export const PREVIEW_API = `/api/v1/test-management/batches/${BATCH}/preview`
 const HEAD = 'd891c25b471e2a8b117359287612aa03afa0f75c'
 const preview: PullRequestPreview = {
+  can_decide: true,
+  rejection_reasons: ['not relevant', 'wrong expected result', 'already covered', 'too vague', 'not testable', 'other'],
   batch_id: BATCH, project_id: PROJECT_ID, head_sha: HEAD, state: 'open', number: 7,
   title: 'Apply discounts before calculating delivery fees', repository: 'acme/checkout',
   url: 'https://github.com/acme/checkout/pull/7', older_commit: false,
@@ -16,6 +18,7 @@ const preview: PullRequestPreview = {
   reason: null, duplicate_count: 0, omissions: [{ path: 'web/package-lock.json', reason: 'lockfile', count: 1 }],
   omission_total: 1, manifest_available: true,
   cases: [{
+    bulk_eligible: false, pr_rejection_reason: null, pr_decided_at: null,
     id: '9dbbae30-29a4-41ff-813c-69f13fc2aabd', title: 'Check delivery below the free shipping threshold',
     description: 'Delivery depends on the discounted basket value.',
     objective: 'Confirm that a coupon can change delivery eligibility.',

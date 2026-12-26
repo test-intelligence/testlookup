@@ -708,6 +708,11 @@ async def transition(
         raise HTTPException(status_code=422, detail=f"reason is required for {action.value}")
 
     test_case = await _lock_case(db, case_id)
+    if getattr(test_case, "pr_draft_decision", None) is not None:
+        from app.services.change_request_settings import human_sponsor
+
+        if not human_sponsor(actor):
+            raise HTTPException(403, "Only people can review pull request cases.")
     if expected_version is not None and test_case.version != expected_version:
         raise _conflict(
             {
@@ -846,7 +851,7 @@ async def retire_untouched_pr_draft(
     await _stage_change(
         db, draft, author, LifecycleAction.DEPRECATE, TestCaseLifecycleState.DEPRECATED.value,
         UserRole.AGENT.value, datetime.now(timezone.utc), reason,
-        source="ai", policy={"rule": "own_untouched_pr_draft"},
+        source="ai", policy={"rule": "own_untouched_pr_draft", "replaced": not closed},
     )
     return True
 

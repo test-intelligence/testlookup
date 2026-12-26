@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 from collections import defaultdict
 from datetime import datetime
@@ -26,6 +25,7 @@ from app.models.postgres import (
     User,
 )
 from app.services import rag_review_service as reviews
+from app.services import pr_draft_decisions as decisions
 from app.services.pr_draft_persistence import OBSERVATION, manifest_digest
 
 PAGE = 25
@@ -70,6 +70,9 @@ class ReviewedDraft(BaseModel):
         "pending", "accepted", "rejected", "retired", "in_lifecycle"
     ] = "pending"
     observation: bool = False
+    bulk_eligible: bool = False
+    pr_rejection_reason: str | None = None
+    pr_decided_at: datetime | None = None
     confidence_note: str | None = None
     change_type: str | None = None
     similar_id: UUID | None = None
@@ -85,6 +88,8 @@ class OmittedFile(BaseModel):
 
 class PullRequestPreview(BaseModel):
     batch_id: UUID
+    can_decide: bool
+    rejection_reasons: tuple[str, ...] = decisions.REASONS
     project_id: UUID
     number: int
     repository: str
@@ -225,10 +230,7 @@ async def _drafts(
         if row.snapshot_id is None:
             detached.add(row.case_id)
         # A missing hash is the erasure marker. A changed excerpt is not evidence.
-        if (
-            not row.excerpt_hash
-            or hashlib.sha256(row.excerpt.encode()).hexdigest() != row.excerpt_hash
-        ):
+        if not decisions.verified(row):
             continue
         grouped[row.case_id].append(
             CitationRead(
@@ -254,16 +256,17 @@ async def _drafts(
             ),
         )
     )
-    decisions = {cid: action for cid, action in actions}
+    history = {cid: action for cid, action in actions}
     drafts = []
     for case in cases:
         draft = ReviewedDraft.model_validate(case)
         if (
-            decisions.get(case.id) == reviews.GENERATION_ACCEPTED_ACTION
+            case.pr_draft_decision == "accepted"
+            or history.get(case.id) == reviews.GENERATION_ACCEPTED_ACTION
             or case.id in detached
         ):
             draft.disposition = "accepted"
-        elif decisions.get(case.id) == reviews.GENERATION_REJECTED_ACTION:
+        elif case.pr_draft_decision == "rejected" or history.get(case.id) == reviews.GENERATION_REJECTED_ACTION:
             draft.disposition = "rejected"
         elif case.status == "deprecated":
             draft.disposition = "retired"
@@ -271,6 +274,7 @@ async def _drafts(
             draft.disposition = "in_lifecycle"
         meta = config.get("cases", {}).get(str(case.id), {})
         draft.observation = meta.get("label") == OBSERVATION
+        draft.bulk_eligible = draft.disposition == "pending" and decisions.bulk_eligible(batch, case.id)
         draft.confidence_note = meta.get("confidence_note")
         draft.change_type = meta.get("change_type")
         draft.evidence = grouped[case.id]
@@ -313,6 +317,7 @@ async def preview(
     root = _root(pr)
     return PullRequestPreview(
         batch_id=batch_id,
+        can_decide=await decisions.can_decide(db, user, project_id),
         project_id=project_id,
         repository=pr.repository,
         title=pr.title,

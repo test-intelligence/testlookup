@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable, Optional, TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.models.postgres import TestCaseAuditLog, User
 
 
@@ -53,6 +54,7 @@ async def audit_event(
     await _mirror_to_activity(
         db, entity_type, entity_id, project_id, action, actor, row_id,
         new_values=new_values, transition_from=transition_from, transition_to=transition_to,
+        replaced=bool(policy_snapshot and policy_snapshot.get("replaced")),
     )
 
 
@@ -85,9 +87,9 @@ _CASE_CREATED = frozenset({"created", "imported", "ai_generated"})
 #: deleted), so it reads as the delete.
 _CASE_NAMED = {
     "approve": "test_case.approved",
-    "generation_accepted": "test_case.approved",
+    "generation_accepted": "test_case.draft_accepted",
     "reject": "test_case.rejected",
-    "generation_rejected": "test_case.rejected",
+    # A generation rejection already has the lifecycle reject event.
     "ai_reviewed": "test_case.reviewed",
     "request_changes": "test_case.reviewed",
     "deprecate": "test_case.deleted",
@@ -124,6 +126,7 @@ async def _mirror_to_activity(
     actor: User,
     source_id: uuid.UUID,
     *,
+    replaced: bool = False,
     new_values: Optional[dict],
     transition_from: Optional[str],
     transition_to: Optional[str],
@@ -135,6 +138,8 @@ async def _mirror_to_activity(
     the audit row, so the feed and the case history never disagree.
     """
     event_type = _activity_event(entity_type, action, transition_from, transition_to)
+    if event_type == "test_case.deleted" and is_draft_author(actor):
+        event_type = "test_case.draft_replaced" if replaced else "test_case.draft_retired"
     if event_type is None or project_id is None or _SUMMARISED.get():
         return
     from app.models.postgres import ManagedTestCase, TestPlan  # noqa: PLC0415

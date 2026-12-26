@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { respond } from '../lib/production-pages'
 import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/rollout'
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { BATCH, PREVIEW_API, PR_REVIEW_HANDLERS, REVIEW, REVIEW_PATH } from '../visual/production/fixtures-pr-review'
@@ -45,6 +46,53 @@ test('Review a saved PR from its history, inspect pinned lines and revisit decis
   await panel.getByLabel(/Drafts \(2\)/).selectOption({ index: 1 })
   await expect(panel.getByText('Accepted', { exact: true })).toBeVisible()
   await expect(panel.getByText('No verified excerpts remain for this draft.')).toBeVisible()
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
+test('Review a saved PR, accept selected intent drafts and reject an observation with a reason', async ({ page }) => {
+  const root = PREVIEW_API.replace(/\/preview$/, '')
+  const [observed, second] = REVIEW.cases
+  const intent = { ...second, disposition: 'pending', evidence: observed.evidence, bulk_eligible: true }
+  const writes: unknown[] = []
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({ ...REVIEW, cases: [
+        writes.length > 1 ? { ...observed, disposition: 'rejected', pr_rejection_reason: 'already covered' } : observed,
+        writes.length ? second : intent,
+      ] })],
+      [`${root}/accept`, ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return [{ id: intent.id }]
+      }, 'POST'],
+      [`${root}/cases/${observed.id}/reject`, ({ route }) => {
+        writes.push(route.request().postDataJSON())
+        return respond(204)
+      }, 'POST'],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('button', { name: 'Select drafts' }),
+  })
+  const review = page.getByRole('region', { name: 'Pull request review' })
+  await review.getByRole('button', { name: 'Select drafts' }).click()
+  await expect(review.getByRole('checkbox')).toHaveCount(1)
+  await review.getByRole('checkbox', { name: intent.title }).check()
+  await review.getByRole('button', { name: 'Accept selected (1)' }).click()
+  await expect(review.getByRole('option', { name: /· Accepted$/ })).toHaveCount(1)
+  await review.getByRole('button', { name: 'Reject' }).click()
+  await expect(review.getByRole('button', { name: 'Confirm rejection' })).toBeDisabled()
+  await review.getByLabel('Rejection reason').selectOption('already covered')
+  await review.getByLabel('Comment (optional)').fill('See the checkout suite.')
+  await review.getByRole('button', { name: 'Confirm rejection' }).click()
+  await expect(review.getByText('· already covered')).toBeVisible()
+  const saved = page.waitForResponse(response => new URL(response.url()).pathname === PREVIEW_API && response.ok())
+  await page.reload()
+  await saved
+  await expect(review.getByText('· already covered')).toBeVisible()
+  expect(writes).toEqual([
+    { case_ids: [intent.id], expected_versions: { [intent.id]: 1 } },
+    { expected_version: 1, reason: 'already covered', comment: 'See the checkout suite.' },
+  ])
   await networkQuiet(page, api)
   assertHermetic(api, errors)
 })

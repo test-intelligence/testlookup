@@ -1,4 +1,5 @@
 import { getData, postData } from './http'
+import type { ManagedTestCaseUpdateBody } from '@/types/test-management'
 
 export interface PullRequest {
   id: string
@@ -82,6 +83,9 @@ export interface ReviewedDraft {
   status: string
   disposition: 'pending' | 'accepted' | 'rejected' | 'retired' | 'in_lifecycle'
   observation: boolean
+  bulk_eligible: boolean
+  pr_rejection_reason: string | null
+  pr_decided_at: string | null
   confidence_note: string | null
   change_type: string | null
   similar_id: string | null
@@ -91,6 +95,8 @@ export interface ReviewedDraft {
 
 export interface PullRequestPreview {
   batch_id: string
+  can_decide: boolean
+  rejection_reasons: string[]
   project_id: string
   number: number
   repository: string
@@ -115,10 +121,26 @@ const path = (projectId: string) => `/api/v1/projects/${projectId}/change-reques
 
 export const pageSize = 20
 
+const batchPath = (id: string) => `/api/v1/test-management/batches/${encodeURIComponent(id)}`
+const draftPath = (id: string, draft: ReviewedDraft) => `${batchPath(id)}/cases/${encodeURIComponent(draft.id)}`
+
 export const pullRequests = {
+  acceptDraft: (batchId: string, draft: ReviewedDraft, edit?: ManagedTestCaseUpdateBody) =>
+    postData(`${draftPath(batchId, draft)}/accept`, {
+      expected_version: draft.version, case_edit: edit,
+    }, { suppressToast: true }),
+  rejectDraft: (batchId: string, draft: ReviewedDraft, reason: string, comment: string) =>
+    postData(`${draftPath(batchId, draft)}/reject`, {
+      expected_version: draft.version, reason, comment: comment.trim() || undefined,
+    }, { suppressToast: true }),
+  acceptDrafts: (batchId: string, drafts: ReviewedDraft[]) =>
+    postData<{ id: string }[]>(`${batchPath(batchId)}/accept`, {
+      case_ids: drafts.map(c => c.id), expected_versions: Object.fromEntries(drafts.map(c => [c.id, c.version])),
+    }, { suppressToast: true }),
   preview: (projectId: string, batchId: string, offset: number) =>
-    getData<PullRequestPreview>(`/api/v1/test-management/batches/${encodeURIComponent(batchId)}/preview`, {
+    getData<PullRequestPreview>(`${batchPath(batchId)}/preview`, {
       params: { project_id: projectId, omitted_offset: offset },
+      suppressToast: true,
     }),
   generate: (projectId: string, id: string, retry: NonNullable<PullRequestDetail['retry']>) =>
     postData<{ attempt: number }>(`${path(projectId)}/${id}/generate`, retry),

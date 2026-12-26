@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, ExternalLink, GitPullRequest } from 'lucide-react'
 import useSWR from 'swr'
@@ -6,6 +6,7 @@ import GeneratedCaseContent from '@/components/rag/GeneratedCaseContent'
 import { pullRequests, type ChangeEvidence, type PullRequestPreview, type ReviewedDraft } from '@/services/pullRequests'
 import { formatCompactDateTime } from '@/utils/formatters'
 import { listUrl, reviewUrl } from './prReviewUrl'
+import PullRequestDecisions from './PullRequestDecisions'
 
 const omittedPageSize = 25
 const textMuted = 'text-xs text-[var(--color-text-muted)]'
@@ -59,11 +60,13 @@ function EvidencePanel({ rows }: { rows: ChangeEvidence[] }) {
   </section>
 }
 
-function Draft({ draft }: { draft: ReviewedDraft }) {
+function Draft({ draft, children }: { draft: ReviewedDraft; children: ReactNode }) {
   return <div className="grid gap-5 md:grid-cols-2">
     <article className="min-w-0 space-y-3" aria-label="Generated case">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <strong>{dispositions[draft.disposition]}</strong>
+        {draft.pr_rejection_reason && <span>· {draft.pr_rejection_reason}</span>}
+        {draft.pr_decided_at && <span>· {formatCompactDateTime(draft.pr_decided_at)}</span>}
         {draft.change_type && <span>· {draft.change_type}</span>}
         {draft.observation && <span className="rounded bg-[var(--color-bg-secondary)] px-2 py-1 font-medium">Describes current behaviour</span>}
       </div>
@@ -77,6 +80,7 @@ function Draft({ draft }: { draft: ReviewedDraft }) {
         <strong>Review note</strong> · {draft.confidence_note}
       </p>}
       <Link className={link} to={`/test-management?tab=cases&case=${encodeURIComponent(draft.id)}`}>Open case <ArrowRight size={14} /></Link>
+      {children}
     </article>
     <EvidencePanel rows={draft.evidence} />
   </div>
@@ -106,6 +110,8 @@ function Omissions({ data, offset, move, busy }: {
 
 export default function PullRequestReview({ projectId, batchId }: { projectId: string; batchId: string }) {
   const [currentId, select] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, notify] = useState('')
   const [offset, move] = useState(0)
   const valid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(batchId)
   const { data, error, mutate, isValidating, isLoading } = useSWR(
@@ -143,18 +149,22 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
           <div className="flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] pb-3">
             <label htmlFor="review-draft" className="text-xs font-semibold">Drafts ({data.cases.length})</label>
             <select id="review-draft" className="input min-w-0 max-w-full flex-1 text-sm"
-              value={active.id} onChange={e => select(e.target.value)}>
+              disabled={busy} value={active.id} onChange={e => { notify(''); select(e.target.value) }}>
               {data.cases.map((tc, idx) => <option key={tc.id} value={tc.id}>
                 {idx + 1}. {tc.title} · {dispositions[tc.disposition]}
               </option>)}
             </select>
           </div>
-          <Draft key={active.id} draft={active} />
+          {notice && <p role="alert">{notice}</p>}
+          <Draft key={active.id} draft={active}>
+            <PullRequestDecisions key={active.version} data={data} draft={active} busy={busy} setBusy={setBusy}
+              refresh={() => mutate()} notify={notify} />
+          </Draft>
         </>}
       </div>
       {!!data.duplicate_count && <p>{data.duplicate_count} duplicate{data.duplicate_count === 1 ? '' : 's'} left out</p>}
       {isLoading && <span role="status">Loading omissions…</span>}
-      <Omissions data={data} offset={offset} move={move} busy={isValidating} />
+      <Omissions data={data} offset={offset} move={move} busy={isValidating || busy} />
     </>}
   </section>
 }

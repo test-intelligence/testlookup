@@ -10144,14 +10144,25 @@ class RagCaseAcceptEdits(BaseModel):
 class BatchAcceptRequest(BaseModel):
     case_ids: List[uuid.UUID]
     edits: Optional[Dict[uuid.UUID, RagCaseAcceptEdits]] = None
+    expected_versions: Optional[Dict[uuid.UUID, int]] = None
 
 
 class RejectCaseRequest(BaseModel):
     reason: Optional[str] = Field(None, max_length=500)
+    comment: Optional[str] = Field(None, max_length=500)
+    expected_version: Optional[int] = Field(None, ge=1)
+
+
+class DraftCaseEdit(ManagedTestCaseUpdate):
+    """A full, version-checked edit submitted with a PR decision."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class AcceptCaseRequest(BaseModel):
     edits: Optional[RagCaseAcceptEdits] = None
+    case_edit: Optional[DraftCaseEdit] = None
+    expected_version: Optional[int] = Field(None, ge=1)
 
 
 # ── RAG Staleness (RAG-12) ────────────────────────────────────────────────────

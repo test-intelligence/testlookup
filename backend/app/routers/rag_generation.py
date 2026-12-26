@@ -296,6 +296,7 @@ async def batch_accept(
         payload.case_ids,
         current_user,
         edits_by_case=payload.edits,
+        expected_versions=payload.expected_versions,
     )
     return [{"id": str(c.id), "title": c.title, "status": c.status} for c in cases]
 
@@ -319,7 +320,8 @@ async def accept_case(
     edits. The case stays in Draft; activation goes through the case
     lifecycle. 409 if the case already has a disposition."""
     from app.services.rag_review_service import accept_case as _accept
-    case = await _accept(db, batch_id, case_id, payload.edits, current_user)
+    case = await _accept(db, batch_id, case_id, payload.edits, current_user,
+                         expected_version=payload.expected_version, case_edit=payload.case_edit)
     return {"id": str(case.id), "title": case.title, "status": case.status}
 
 
@@ -342,7 +344,8 @@ async def reject_case(
     """Reject this generated case: it moves to ``rejected``. 409 if the case
     already has a disposition."""
     from app.services.rag_review_service import reject_case as _reject
-    await _reject(db, batch_id, case_id, payload.reason, current_user)
+    await _reject(db, batch_id, case_id, payload.reason, current_user,
+                  comment=payload.comment, expected_version=payload.expected_version)
 
 
 # ── RAG-11: Citations / Traceability ─────────────────────────────────────────

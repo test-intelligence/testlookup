@@ -3476,6 +3476,16 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "case_edit": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/DraftCaseEdit"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "edits": {
       "anyOf": [
         {
@@ -3485,6 +3495,18 @@ These are the full generated JSON Schema definitions, including required fields,
           "type": "null"
         }
       ]
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
     }
   },
   "title": "AcceptCaseRequest",
@@ -8184,6 +8206,23 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Edits"
+    },
+    "expected_versions": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "format": "uuid"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Versions"
     }
   },
   "required": [
@@ -16437,6 +16476,256 @@ These are the full generated JSON Schema definitions, including required fields,
     "contribution"
   ],
   "title": "DimensionScore",
+  "type": "object"
+}
+```
+
+## DraftCaseEdit
+
+```json
+{
+  "additionalProperties": false,
+  "description": "A full, version-checked edit submitted with a PR decision.",
+  "properties": {
+    "assignee_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Assignee Id"
+    },
+    "automation_status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Automation Status"
+    },
+    "change_summary": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Change Summary"
+    },
+    "description": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Description"
+    },
+    "estimated_duration_minutes": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Estimated Duration Minutes"
+    },
+    "expected_result": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Result"
+    },
+    "expected_version": {
+      "minimum": 1.0,
+      "title": "Expected Version",
+      "type": "integer"
+    },
+    "feature_area": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Feature Area"
+    },
+    "is_automated": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Is Automated"
+    },
+    "objective": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Objective"
+    },
+    "parameters": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseParameterSchema"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Parameters"
+    },
+    "preconditions": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Preconditions"
+    },
+    "priority": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Priority"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Severity"
+    },
+    "steps": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/components/schemas/TestCaseStepSchema"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Steps"
+    },
+    "suite_name": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Suite Name"
+    },
+    "tags": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tags"
+    },
+    "test_data": {
+      "anyOf": [
+        {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Data"
+    },
+    "test_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Test Type"
+    },
+    "title": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "minLength": 3,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Title"
+    }
+  },
+  "required": [
+    "expected_version"
+  ],
+  "title": "DraftCaseEdit",
   "type": "object"
 }
 ```
@@ -38368,6 +38657,10 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Batch Id",
       "type": "string"
     },
+    "can_decide": {
+      "title": "Can Decide",
+      "type": "boolean"
+    },
     "cases": {
       "items": {
         "$ref": "#/components/schemas/ReviewedDraft"
@@ -38451,6 +38744,21 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Reason"
     },
+    "rejection_reasons": {
+      "default": [
+        "not relevant",
+        "wrong expected result",
+        "already covered",
+        "too vague",
+        "not testable",
+        "other"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "title": "Rejection Reasons",
+      "type": "array"
+    },
     "repository": {
       "title": "Repository",
       "type": "string"
@@ -38477,6 +38785,7 @@ These are the full generated JSON Schema definitions, including required fields,
   },
   "required": [
     "batch_id",
+    "can_decide",
     "project_id",
     "number",
     "repository",
@@ -39767,6 +40076,30 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "comment": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Comment"
+    },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
+    },
     "reason": {
       "anyOf": [
         {
@@ -43517,6 +43850,11 @@ These are the full generated JSON Schema definitions, including required fields,
 ```json
 {
   "properties": {
+    "bulk_eligible": {
+      "default": false,
+      "title": "Bulk Eligible",
+      "type": "boolean"
+    },
     "change_type": {
       "anyOf": [
         {
@@ -43612,6 +43950,29 @@ These are the full generated JSON Schema definitions, including required fields,
       "default": false,
       "title": "Observation",
       "type": "boolean"
+    },
+    "pr_decided_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Decided At"
+    },
+    "pr_rejection_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Pr Rejection Reason"
     },
     "preconditions": {
       "anyOf": [
