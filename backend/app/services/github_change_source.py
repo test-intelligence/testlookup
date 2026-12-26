@@ -158,7 +158,10 @@ async def _details(download: _Download, url: str, repo: str, number: int, link: 
         raise ChangeUnavailable(_BAD_DATA)
     state: ChangeState = "open"
     if raw["state"] == "closed":
-        state = "merged" if raw.get("merged") else "closed"
+        # Retirement needs affirmative evidence the PR was not merged.
+        if type(raw.get("merged")) is not bool:
+            raise ChangeUnavailable(_BAD_DATA)
+        state = "merged" if raw["merged"] else "closed"
     elif raw.get("draft"):
         state = "draft"
     change = Change(
@@ -173,6 +176,8 @@ async def _details(download: _Download, url: str, repo: str, number: int, link: 
         base_sha=base["sha"],
         base_branch=base["ref"],
         head_sha=head["sha"],
+        # An open pull may report a temporary test merge, never expose that as a merge.
+        merge_sha=raw.get("merge_commit_sha") if state == "merged" else None,
         is_fork=not head_repo or github_repository(head_repo) != repo,
     )
     return _Details(

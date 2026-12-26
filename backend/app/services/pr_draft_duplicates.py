@@ -47,7 +47,7 @@ def _record(
 
 
 async def find_matches(
-    db: AsyncSession, project_id: UUID, drafts: list[Case]
+    db: AsyncSession, project_id: UUID, drafts: list[Case], *, replacing: tuple[UUID, ...] = ()
 ) -> dict[UUID, Match]:
     """Use fresh content even when an edit invalidated a cached fingerprint.
 
@@ -60,6 +60,7 @@ async def find_matches(
     eligible = (
         Case.project_id == project_id,
         Case.status.notin_((*RETIRED_STATES, "rejected")),
+        Case.id.notin_(replacing),
     )
     wanted = {_title(item.title) for item in drafts}
     same = set()

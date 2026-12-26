@@ -105,17 +105,18 @@ class PullRequestDetail(PullRequestRead):
 def _requests(project_id: UUID):
     pending = (
         select(func.count(ManagedTestCase.id.distinct()))
-        .select_from(GenerationBatch)
+        .select_from(ChangeSnapshot)
+        .join(GenerationBatch, GenerationBatch.change_snapshot_id == ChangeSnapshot.id)
         .join(ManagedTestCase, ManagedTestCase.generation_batch_id == GenerationBatch.id)
         .join(GenerationChangeEvidence, GenerationChangeEvidence.case_id == ManagedTestCase.id)
         .where(
-            GenerationBatch.change_snapshot_id == ChangeSnapshot.id,
+            ChangeSnapshot.change_request_id == ChangeRequest.id,
             GenerationBatch.project_id == project_id,
             ManagedTestCase.project_id == project_id,
             ManagedTestCase.status == "draft",
             GenerationChangeEvidence.snapshot_id == ChangeSnapshot.id,
         )
-        .correlate(ChangeSnapshot)
+        .correlate(ChangeRequest)
         .scalar_subquery()
     )
     return (

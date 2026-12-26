@@ -54,6 +54,7 @@ class Change(BaseModel):
     repository: str = Field(min_length=1, max_length=512)
     number: int = Field(gt=0, lt=2**63, strict=True)
     head_sha: Commit
+    merge_sha: Commit | None = None
     base_sha: Commit
     base_branch: str = Field(min_length=1, max_length=255)
     title: str = Field(max_length=512)
@@ -93,6 +94,8 @@ class Change(BaseModel):
 
     @model_validator(mode="after")
     def consistent_closure(self):
+        if self.merge_sha and self.state != "merged":
+            raise ValueError("Only a merged request can record a merge commit")
         if (self.state in {"closed", "merged"}) != (self.closed_at is not None):
             raise ValueError("Closed and merged requests require a closure time")
         return self

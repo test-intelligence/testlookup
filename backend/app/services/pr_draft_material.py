@@ -178,12 +178,15 @@ async def _project_material(
                     )
                 )
 
+    # Pending PR work is not established coverage. In particular a model
+    # should not suppress its own replacement based on an earlier draft.
     cases = await db.scalars(
         select(M)
         .options(load_only(M.id, M.title, M.objective, M.expected_result, M.steps))
         .where(
             M.project_id == project_id,
             M.status.notin_(RETIRED_STATES),
+            M.pr_draft_decision.is_distinct_from("pending"),
             or_(M.id.in_(linked), *matches(M.feature_area), *matches(M.title)),
         )
         .order_by(M.id.in_(linked).desc(), M.id)

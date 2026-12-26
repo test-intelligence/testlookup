@@ -12,12 +12,14 @@ from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.postgres import (
+    ChangeRequest,
     ChangeSnapshot,
     GenerationBatch,
     GenerationChangeEvidence,
     ManagedTestCase,
 )
-from app.services import case_generation, change_snapshots, pr_draft_author
+from app.services import case_generation, change_snapshots, pr_draft_author, pr_draft_replacement
+from app.services.change_source import FetchedChange
 from app.services import pr_draft_generation as generation
 from app.services import rag_faithfulness_service as faithfulness
 from app.services.pr_draft_context import DraftContext, INTENT
@@ -40,6 +42,10 @@ def manifest_digest(snapshot: ChangeSnapshot) -> str:
             [snapshot.base_sha, snapshot.files, snapshot.omitted_files], sort_keys=True
         ).encode()
     ).hexdigest()
+
+
+def branch_digest(request: ChangeRequest) -> str:
+    return hashlib.sha256(request.base_branch.encode()).hexdigest()
 
 
 def file_gaps(snapshot: ChangeSnapshot, context: DraftContext) -> list[tuple[int, str]]:
@@ -95,6 +101,7 @@ async def save_drafts(
     *,
     model: str,
     call: generation.CallModel,
+    fetched: FetchedChange | None = None,
     on_saved: Callable[[AsyncSession, ChangeSnapshot], Awaitable[None]] | None = None,
 ) -> SavedDrafts:
     """The job supplies its priced provider for optional change-evidence scoring.
@@ -141,7 +148,13 @@ async def save_drafts(
             ManagedTestCase(id=uuid4(), project_id=project_id, status="draft", **data)
             for data in fields
         ]
-        matches = await find_matches(db, project_id, proposed)
+        request = await db.get(ChangeRequest, snapshot.change_request_id)
+        if request is None:
+            raise change_snapshots.StaleSnapshot
+        replacing = await pr_draft_replacement.reconcile(
+            db, snapshot, author, context, fetched, replacing=True
+        )
+        matches = await find_matches(db, project_id, proposed, replacing=replacing)
         count = len(fields) - sum(match.exact for match in matches.values())
         reason = answer.reason
         if proposed and not count:
@@ -200,6 +213,7 @@ async def save_drafts(
             "version": get_prompt(generation.PROMPT).version_tag,
             "context_hash": context.digest,
             "manifest": manifest_digest(snapshot),
+            "base_branch_hash": branch_digest(request),
             "file_gaps": file_gaps(snapshot, context),
             "cases": details,
             "reason": reason,
@@ -214,6 +228,7 @@ async def save_drafts(
             "drafted" if created else "no_tests",
             reason=reason,
         )
+        await pr_draft_replacement.retire(db, project_id, replacing, closed=False)
         if on_saved:
             await on_saved(db, snapshot)
         return SavedDrafts(batch.id, tuple(created.values()))

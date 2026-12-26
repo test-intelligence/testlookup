@@ -36,6 +36,7 @@ DATA = dict(
         {"closed_at": "2026-01-01T00:00:00Z"},
         {"state": "merged", "closed_at": "2026-01-01T00:00:00"},
         {"head_sha": "latest"},
+        {"merge_sha": "b" * 40},
         {"base_sha": "abcdef"},
         {"unexpected": True},
     ],

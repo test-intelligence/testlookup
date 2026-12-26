@@ -133,6 +133,11 @@ async def _finish(
             await change_snapshots.advance(
                 db, claim.project_id, snapshot.id, snapshot.revision, "ready", fetched=result
             )
+            # Evidence checks must still run if the next generation is blocked
+            # by an unavailable model or unknown pricing.
+            from app.services.pr_draft_replacement import check_refreshed_lines
+
+            await check_refreshed_lines(db, claim.project_id, snapshot, result)
     job.finished_at, job.reason = now, None
     return "processed"
 

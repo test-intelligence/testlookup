@@ -295,14 +295,24 @@ async def test_report_unlistable_files_without_fabricating_names(route, monkeypa
     "state,overrides",
     [
         ("draft", {"draft": True}),
-        ("closed", {"state": "closed", "closed_at": "2026-01-01T00:00:00Z"}),
+        ("closed", {"state": "closed", "closed_at": "2026-01-01T00:00:00Z", "merged": False}),
         ("merged", {"state": "closed", "closed_at": "2026-01-01T00:00:00Z", "merged": True}),
     ],
 )
 async def test_no_file_access_for_ineligible_change(route, state, overrides):
-    calls = route(lambda r: httpx.Response(200, json=details(**overrides)))
+    calls = route(lambda r: httpx.Response(200, json=details(merge_commit_sha=SHA, **overrides)))
     result = await source().read(REPO, 7)
     assert result.change.state == state and not result.files and len(calls) == 1
+    assert result.change.merge_sha == (SHA if state == "merged" else None)
+
+
+@pytest.mark.parametrize("extras", [{}, {"merged": "false"}, {"merged": None}])
+async def test_ambiguous_closure_cannot_retire_drafts(route, extras):
+    route(lambda r: httpx.Response(200, json=details(
+        state="closed", closed_at="2026-01-01T00:00:00Z", **extras
+    )))
+    with pytest.raises(ChangeUnavailable):
+        await source().read(REPO, 7)
 
 
 @pytest.mark.parametrize(

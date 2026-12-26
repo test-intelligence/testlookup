@@ -17,6 +17,7 @@ from app.services import (
     pr_draft_material,
     pr_draft_model,
     pr_draft_persistence,
+    pr_draft_replacement,
     pr_draft_queue as queue,
 )
 from app.services.case_generation import UNAVAILABLE, UNPRICED
@@ -87,8 +88,12 @@ async def _generate(
         byte_budget=model.context_budget(),
     )
     async with sessions.begin() as db:
+        author = await pr_draft_author.resolve_author(db, work.project)
         row = await snapshots.advance(
             db, work.project, work.snapshot, revision, "generating"
+        )
+        await pr_draft_replacement.reconcile(
+            db, row, author, context, fetched, replacing=False
         )
         args = work.project, work.snapshot, row.revision, context
 
@@ -113,6 +118,7 @@ async def _generate(
         answer,
         model=model.endpoint.model,
         call=invoke,
+        fetched=fetched,
         on_saved=finish,
     )
     return "drafted" if result.case_ids else "no_tests"

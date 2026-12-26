@@ -38696,6 +38696,17 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Manifest Available",
       "type": "boolean"
     },
+    "merge_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Merge Url"
+    },
     "next_batch_id": {
       "anyOf": [
         {
@@ -43876,6 +43887,11 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Change Type"
+    },
+    "cited_lines_changed": {
+      "default": false,
+      "title": "Cited Lines Changed",
+      "type": "boolean"
     },
     "confidence_note": {
       "anyOf": [

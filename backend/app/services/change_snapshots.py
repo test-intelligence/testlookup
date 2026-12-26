@@ -108,6 +108,7 @@ async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeS
         if old is not None:
             _move(old, "superseded")
     request.head_sha = change.head_sha
+    request.merge_sha = change.merge_sha if change.state == "merged" else None
     request.base_branch = branch
     request.title = title[:512]
     request.url = change.url
@@ -139,10 +140,14 @@ async def observe(db: AsyncSession, project_id: UUID, change: Change) -> ChangeS
         _restart(snapshot)
         snapshot.base_sha = change.base_sha
         snapshot.is_fork = change.is_fork
-    if change.state != "open" and snapshot.state not in {"drafted", "no_tests"}:
+    if change.state == "closed" or (change.state != "open" and snapshot.state not in {"drafted", "no_tests"}):
         if snapshot.state != "skipped" or snapshot.reason != change.state:
             _move(snapshot, "skipped", change.state)
     await db.flush()
+    if change.state == "closed":
+        from app.services.pr_draft_replacement import retire_closed
+
+        await retire_closed(db, request)
     return snapshot
 
 
@@ -206,18 +211,24 @@ async def check_context(
 ) -> ChangeSnapshot:
     """Validate the fetched input against the project and pinned file manifest."""
     request, snapshot = await lock_current(db, project_id, snapshot_id, revision)
+    if snapshot.state != "ready":
+        raise StaleSnapshot
+    verify_material(request, snapshot, fetched)
+    return snapshot
+
+
+def verify_material(request: ChangeRequest, snapshot: ChangeSnapshot, fetched: FetchedChange) -> None:
+    """Validate the same pinned file bytes for generation and later comparison."""
     for item in fetched.files:
         if not item.omitted and (
             not item.patch or (item.digest and item.digest != file_digest(item.patch, item.content))
         ):
             raise StaleSnapshot
     if (
-        snapshot.state != "ready"
-        or request.title != redact_text(fetched.change.title)[:512]
+        request.title != redact_text(fetched.change.title)[:512]
         or (snapshot.files, snapshot.omitted_files) != _metadata(request, snapshot, fetched)
     ):
         raise StaleSnapshot
-    return snapshot
 
 
 def refresh_pending():

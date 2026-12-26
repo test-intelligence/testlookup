@@ -55,6 +55,24 @@ describe('Saved PR review', () => {
 
   const allowed = { ...data, can_decide: true, rejection_reasons: ['too vague', 'other'] }
 
+  it('keeps the older commit label on retained drafts and flags only changed accepted citations', async () => {
+    preview.mockResolvedValue({
+      ...data, older_commit: true, cases: [draft,
+        { ...draft, id: 'unchanged', disposition: 'accepted' },
+        { ...draft, id: 'changed', disposition: 'accepted', cited_lines_changed: true, status: 'needs_update' },
+      ],
+    })
+    mount()
+    expect(await screen.findByText('Based on an older commit')).toBeVisible()
+    const picker = screen.getByLabelText('Drafts (3)')
+    fireEvent.change(picker, { target: { value: 'unchanged' } })
+    expect(screen.queryByText('Based on an older commit')).toBeNull()
+    expect(screen.queryByText(/Cited lines changed/)).toBeNull()
+    fireEvent.change(picker, { target: { value: 'changed' } })
+    expect(screen.getByText('Needs update')).toBeVisible()
+    expect(screen.getByText(/Cited lines changed/)).toBeVisible()
+  })
+
   it('hides all write actions if the server only allows reading', async () => {
     mount()
     await screen.findByText('Awaiting decision')

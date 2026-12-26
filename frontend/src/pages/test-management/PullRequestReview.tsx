@@ -60,16 +60,23 @@ function EvidencePanel({ rows }: { rows: ChangeEvidence[] }) {
   </section>
 }
 
-function Draft({ draft, children }: { draft: ReviewedDraft; children: ReactNode }) {
+function Draft({ draft, older, children }: { draft: ReviewedDraft; older: boolean; children: ReactNode }) {
   return <div className="grid gap-5 md:grid-cols-2">
     <article className="min-w-0 space-y-3" aria-label="Generated case">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <strong>{dispositions[draft.disposition]}</strong>
+        {older && draft.disposition === 'pending' && <strong>Based on an older commit</strong>}
         {draft.pr_rejection_reason && <span>· {draft.pr_rejection_reason}</span>}
         {draft.pr_decided_at && <span>· {formatCompactDateTime(draft.pr_decided_at)}</span>}
         {draft.change_type && <span>· {draft.change_type}</span>}
         {draft.observation && <span className="rounded bg-[var(--color-bg-secondary)] px-2 py-1 font-medium">Describes current behaviour</span>}
       </div>
+      {draft.cited_lines_changed && draft.disposition === 'accepted' && (
+        <p className="rounded bg-[var(--color-bg-secondary)] p-3 text-sm">
+          <strong>{draft.status === 'needs_update' ? 'Needs update' : 'Review the case'}</strong>
+          {' · '}Cited lines changed. Check the case against the latest commit.
+        </p>
+      )}
       {draft.similar_id && <p className="text-xs">Similar case exists · <Link className="underline"
         to={`/test-management?tab=cases&case=${encodeURIComponent(draft.similar_id)}`}>{draft.similar_title}</Link></p>}
       <GeneratedCaseContent tc={draft} />
@@ -135,12 +142,14 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
             <GitPullRequest size={17} className="mr-1.5 inline" />#{data.number} {data.title}
           </h3>
           <p className={textMuted}>Attempt {data.attempt} · {formatCompactDateTime(data.generated_at)}
-            {data.older_commit && <strong> · Based on an older commit</strong>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-xs">
           {data.previous_batch_id && <Link className={link} to={reviewUrl(data.previous_batch_id)}><ArrowLeft size={13} /> Earlier attempt</Link>}
           {data.next_batch_id && <Link className={link} to={reviewUrl(data.next_batch_id)}>Later attempt <ArrowRight size={13} /></Link>}
+          {data.merge_url && data.state === 'merged' && (
+            <a className={link} href={data.merge_url} target="_blank" rel="noopener noreferrer">Merge commit <ExternalLink size={13} /></a>
+          )}
           {data.url && <a className={link} href={data.url} target="_blank" rel="noopener noreferrer">Open PR <ExternalLink size={13} /></a>}
         </div>
       </header>
@@ -156,7 +165,7 @@ export default function PullRequestReview({ projectId, batchId }: { projectId: s
             </select>
           </div>
           {notice && <p role="alert">{notice}</p>}
-          <Draft key={active.id} draft={active}>
+          <Draft key={active.id} draft={active} older={data.older_commit}>
             <PullRequestDecisions key={active.version} data={data} draft={active} busy={busy} setBusy={setBusy}
               refresh={() => mutate()} notify={notify} />
           </Draft>

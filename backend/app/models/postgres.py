@@ -524,6 +524,7 @@ class ChangeRequest(Base):
     state: Mapped[str] = mapped_column(String(16))
     base_branch: Mapped[str] = mapped_column(String(255))
     head_sha: Mapped[str] = mapped_column(String(64))
+    merge_sha: Mapped[Optional[str]] = mapped_column(String(64))
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -4183,6 +4184,7 @@ class GenerationChangeEvidence(Base):
     commit_sha: Mapped[str] = mapped_column(String(64))
     excerpt: Mapped[str] = mapped_column(String(1000))
     excerpt_hash: Mapped[Optional[str]] = mapped_column(String(64))
+    last_observed_hash: Mapped[Optional[str]] = mapped_column(String(64))
 
 
 class GenerationCaseSource(Base):

@@ -273,6 +273,7 @@ async def test_accepted_first_version_survives_expiry_then_erasure_and_deletion_
         evidence = (await db.scalars(select(Evidence).filter_by(case_id=kept))).all()
         assert len(evidence) == 2 and all(row.snapshot_id is None for row in evidence)
         evidence[0].excerpt = f"Ask @{w.tester.username.upper()}."
+        evidence[0].last_observed_hash = "c" * 64
         evidence[1].source = f"@{w.tester.username}2"
     async with w.sessions.begin() as db:
         counts = await erasure._rewrite_values(
@@ -283,6 +284,7 @@ async def test_accepted_first_version_survives_expiry_then_erasure_and_deletion_
         assert (
             erased.excerpt == erased.source == "[erased]"
             and erased.excerpt_hash is None
+            and erased.last_observed_hash is None
         )
         assert (await db.get(Evidence, evidence[1].id)).excerpt == "Fix QA-7 total"
         await db.execute(delete(Case).filter_by(id=kept))

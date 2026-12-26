@@ -50,6 +50,31 @@ test('Review a saved PR from its history, inspect pinned lines and revisit decis
   assertHermetic(api, errors)
 })
 
+test('Review a saved PR after merge with retained work and changed citations', async ({ page }) => {
+  const merge = 'https://github.com/acme/checkout/commit/' + 'c'.repeat(40)
+  const [pending, accepted] = REVIEW.cases
+  const { api, errors } = await openRollout(page, REVIEW_PATH, {
+    handlers: [
+      [PREVIEW_API, () => ({
+        ...REVIEW, older_commit: true, state: 'merged', merge_url: merge,
+        cases: [pending, { ...accepted, cited_lines_changed: true, status: 'needs_update' }],
+      })],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('link', { name: 'Merge commit' }),
+  })
+  const panel = page.getByRole('region', { name: 'Pull request review' })
+  await expect(panel.getByRole('link', { name: 'Merge commit' })).toHaveAttribute('href', merge)
+  await expect(panel.getByText('Based on an older commit')).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Accept', exact: true })).toBeVisible()
+  await panel.getByLabel('Drafts (2)').selectOption({ index: 1 })
+  await expect(panel.getByText('Based on an older commit')).toHaveCount(0)
+  await expect(panel.getByText('Needs update')).toBeVisible()
+  await expect(panel.getByText(/Cited lines changed/)).toBeVisible()
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 test('Review a saved PR, accept selected intent drafts and reject an observation with a reason', async ({ page }) => {
   const root = PREVIEW_API.replace(/\/preview$/, '')
   const [observed, second] = REVIEW.cases

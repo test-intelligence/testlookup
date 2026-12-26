@@ -630,7 +630,7 @@ async def _rewrite_values(db: AsyncSession, person: Identity, pseudonym: str) ->
         db, by_key["change_requests.author_login"], person, author_login=None, login_erased=True)
     counts["generation_change_evidence.excerpt"] = await _update_where(
         db, by_key["generation_change_evidence.excerpt"], person,
-        source="[erased]", excerpt="[erased]", excerpt_hash=None)
+        source="[erased]", excerpt="[erased]", excerpt_hash=None, last_observed_hash=None)
     counts["project_insights.dismissed_by_name"] = await _update_where(
         db, by_key["project_insights.dismissed_by_name"], person, dismissed_by_name=ERASED_DISPLAY)
     counts["report_share_links.created_by_name"] = await _update_where(

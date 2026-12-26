@@ -37,6 +37,7 @@ from app.core.permissions import LADDER, rank_index
 from app.models.postgres import (
     ManagedTestCase,
     ProjectMember,
+    TestCaseComment,
     TestCaseLifecycleState,
     TestCaseRequirementLink,
     TestCaseReview,
@@ -908,6 +909,30 @@ async def retire_untouched_pr_draft(
     return True
 
 
+PR_EVIDENCE_CHANGED = "Cited pull request lines changed. Check the case against the latest commit."
+
+
+async def flag_changed_pr_evidence(db: AsyncSession, case: ManagedTestCase, author: User) -> None:
+    """Only the drafting job, after comparing locked, accepted case evidence."""
+    if (not is_draft_author(author) or author.pr_draft_project_id != case.project_id
+            or not case.ai_generated or case.pr_draft_decision != "accepted"):
+        raise ValueError("Expected an accepted pull request case in the author's project.")
+    if case.status in RUNNABLE_STATES:
+        await _stage_change(
+            db, case, author, LifecycleAction.FLAG_STALE, TestCaseLifecycleState.NEEDS_UPDATE.value,
+            UserRole.AGENT.value, datetime.now(timezone.utc), PR_EVIDENCE_CHANGED,
+            source="ai", policy={"rule": "pr_cited_lines_changed"},
+        )
+    elif (case.status in {"draft", "review_requested", "under_review"}
+          and case.needs_update_reason != PR_EVIDENCE_CHANGED):
+        case.needs_update_reason = PR_EVIDENCE_CHANGED
+        db.add(TestCaseComment(test_case_id=case.id, author_id=author.id,
+                               content=PR_EVIDENCE_CHANGED, comment_type="review"))
+        await audit_event(db, "test_case", case.id, case.project_id, "commented", author,
+                          reason=PR_EVIDENCE_CHANGED, policy_snapshot={"rule": "pr_cited_lines_changed"})
+        await db.flush()
+
+
 async def _stage_change(
     db: AsyncSession, test_case: ManagedTestCase, actor: User, action: LifecycleAction,
     new_status: str, role: str, now: datetime, normalized_reason: Optional[str],
@@ -929,6 +954,8 @@ async def _stage_change(
     if action == LifecycleAction.APPROVE:
         test_case.approved_at = now
         test_case.approved_by_id = actor.id
+        if getattr(test_case, "needs_update_reason", None) == PR_EVIDENCE_CHANGED:
+            test_case.needs_update_reason = None
     if action == LifecycleAction.FLAG_STALE:
         test_case.needs_update_reason = normalized_reason
     elif action in {LifecycleAction.REVISE, LifecycleAction.REINSTATE}:

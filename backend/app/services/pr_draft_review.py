@@ -26,7 +26,8 @@ from app.models.postgres import (
 )
 from app.services import rag_review_service as reviews
 from app.services import pr_draft_decisions as decisions
-from app.services.pr_draft_persistence import OBSERVATION, manifest_digest
+from app.services.pr_draft_persistence import OBSERVATION, branch_digest, manifest_digest
+from app.services.test_case_lifecycle_service import PR_EVIDENCE_CHANGED
 
 PAGE = 25
 
@@ -70,6 +71,7 @@ class ReviewedDraft(BaseModel):
         "pending", "accepted", "rejected", "retired", "in_lifecycle"
     ] = "pending"
     observation: bool = False
+    cited_lines_changed: bool = False
     bulk_eligible: bool = False
     pr_rejection_reason: str | None = None
     pr_decided_at: datetime | None = None
@@ -97,6 +99,7 @@ class PullRequestPreview(BaseModel):
     state: str
     url: str | None
     head_sha: str
+    merge_url: str | None = None
     older_commit: bool
     attempt: int
     generated_at: datetime
@@ -260,6 +263,7 @@ async def _drafts(
     drafts = []
     for case in cases:
         draft = ReviewedDraft.model_validate(case)
+        draft.cited_lines_changed = case.needs_update_reason == PR_EVIDENCE_CHANGED
         if (
             case.pr_draft_decision == "accepted"
             or history.get(case.id) == reviews.GENERATION_ACCEPTED_ACTION
@@ -325,7 +329,17 @@ async def preview(
         url=pr.url if root else None,
         state=pr.state,
         head_sha=snapshot.head_sha,
-        older_commit=snapshot.head_sha != pr.head_sha,
+        merge_url=(
+            f"{root}/commit/{pr.merge_sha}"
+            if root and pr.state == "merged" and pr.merge_sha
+            and re.fullmatch("(?:[a-f0-9]{40}|[a-f0-9]{64})", pr.merge_sha)
+            else None
+        ),
+        older_commit=(
+            snapshot.head_sha != pr.head_sha
+            or not available
+            or config.get("base_branch_hash", branch_digest(pr)) != branch_digest(pr)
+        ),
         attempt=batch.change_attempt,
         generated_at=batch.created_at,
         previous_batch_id=await _neighbour(db, pr, batch, previous=True),

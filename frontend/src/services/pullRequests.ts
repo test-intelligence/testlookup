@@ -82,6 +82,7 @@ export interface ReviewedDraft {
   version: number
   status: string
   disposition: 'pending' | 'accepted' | 'rejected' | 'retired' | 'in_lifecycle'
+  cited_lines_changed: boolean
   observation: boolean
   bulk_eligible: boolean
   pr_rejection_reason: string | null
@@ -105,6 +106,7 @@ export interface PullRequestPreview {
   url: string | null
   head_sha: string
   older_commit: boolean
+  merge_url: string | null
   attempt: number
   generated_at: string
   previous_batch_id: string | null

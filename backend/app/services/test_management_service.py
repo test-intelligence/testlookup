@@ -85,6 +85,7 @@ async def get_test_case_or_404(
                 select(ManagedTestCase)
                 .where(ManagedTestCase.id == case_id)
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if test_case is None:
@@ -1106,7 +1107,9 @@ async def add_test_case_comment(
 ) -> TestCaseComment:
     if is_draft_author(current_user):
         raise HTTPException(403, "The draft author cannot comment on cases.")
-    await get_test_case_or_404(db, case_id)
+    case = await get_test_case_or_404(db, case_id, for_update=True)
+    if getattr(case, "pr_draft_decision", None) == "pending" and case.status in RETIRED_STATES:
+        raise HTTPException(409, "This pull request draft was retired. Refresh to see its replacement.")
     comment = TestCaseComment(
         test_case_id=case_id,
         author_id=current_user.id,
