@@ -2721,6 +2721,8 @@ _AI_WORD_ALLOWED: dict[tuple[str, str], str] = {
         'source chip of a case a language model generated',
     ('frontend/src/pages/test-management/PlanHistoryPanel.tsx', 'AI'):
         'source chip of a plan version written by AI Create Plan, which runs only on a language model',
+    ('frontend/src/pages/test-management/StrategyHistoryPanel.tsx', 'AI'):
+        'source chip of a strategy version written by Generate Strategy, which runs only on a language model',
     ('frontend/src/pages/test-management/KnowledgeGenerationTab.tsx', 'Settings &gt; AI Configuration'):
         'names the AI settings page',
     ('frontend/src/pages/test-management/StrategyTab.tsx', 'Generate Test Strategy with AI'):

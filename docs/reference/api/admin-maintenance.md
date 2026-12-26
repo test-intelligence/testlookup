@@ -17,7 +17,7 @@ the signal to purge that collection could not be seen. Instance admins
 only: the counts span tenants. A cache that cannot be read is a 503, never
 a page of zeros.
 
-Source: [backend/app/routers/admin_maintenance.py:340](../../../backend/app/routers/admin_maintenance.py#L340).
+Source: [backend/app/routers/admin_maintenance.py:399](../../../backend/app/routers/admin_maintenance.py#L399).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -300,6 +300,110 @@ Handler return expressions (source excerpts, not an inferred wire schema):
 
 Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
 
+## POST `/api/v1/admin/maintenance/backfill-test-strategy-baselines`
+
+Trigger Test Strategy Baseline Backfill
+
+Give every test strategy from before strategy history its first version (TM-3 V2).
+
+A strategy created before migration 0285 has no history row. The task
+writes one per strategy, from the strategy as it stands (``change_type``
+``baseline``), in batches of 500. With ``dry_run`` (the default) nothing is
+queued and nothing is written: the answer says how many strategies have no
+history yet.
+
+Idempotent and safe to stop: a strategy with a version is never selected
+again, and one the task has not reached gets the same row just before its
+next change.
+
+Source: [backend/app/routers/admin_maintenance.py:245](../../../backend/app/routers/admin_maintenance.py#L245).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+dry_run: bool=True, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(status_code=503, detail='The task queue is unavailable, so the task was not queued. Check that the worker and Redis are running.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "trigger_test_strategy_baseline_backfill_api_v1_admin_maintenance_backfill_test_strategy_baselines_post",
+  "parameters": [
+    {
+      "in": "query",
+      "name": "dry_run",
+      "required": false,
+      "schema": {
+        "default": true,
+        "title": "Dry Run",
+        "type": "boolean"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {}
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+Handler return expressions (source excerpts, not an inferred wire schema):
+
+```python
+{'queued': False, 'dry_run': True, **counts}
+{'queued': True, 'dry_run': False, 'task_id': result.id, 'task_name': 'backfill_test_strategy_baselines', 'actor_user_id': str(current_user.id), **counts}
+```
+
+Contract limit: at least one response has an unstructured schema. Read the linked handler/serializer for emitted fields; the empty schema is not a promise of an empty JSON object.
+
 ## POST `/api/v1/admin/maintenance/backfill-unassigned-failures`
 
 Trigger Unassigned Failures Backfill
@@ -415,7 +519,7 @@ failed, but never what. Instance admins only -- the entries are
 cross-tenant (run and project ids, error text, sanitized event payloads).
 A store that cannot be read is a 503, never an empty list.
 
-Source: [backend/app/routers/admin_maintenance.py:286](../../../backend/app/routers/admin_maintenance.py#L286).
+Source: [backend/app/routers/admin_maintenance.py:345](../../../backend/app/routers/admin_maintenance.py#L345).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -514,7 +618,7 @@ Normally runs every 30s. Useful when an operator wants to confirm
 the drain is functional after a deploy without waiting for the
 next tick.
 
-Source: [backend/app/routers/admin_maintenance.py:245](../../../backend/app/routers/admin_maintenance.py#L245).
+Source: [backend/app/routers/admin_maintenance.py:304](../../../backend/app/routers/admin_maintenance.py#L304).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -610,7 +714,7 @@ Requeue a stranded N27 intent only after its pipeline is marked failed: a
 pipeline left ``running`` refuses the retry until the stale-pipeline reaper
 (every 10 minutes, after 30) has failed it.
 
-Source: [backend/app/routers/admin_maintenance.py:433](../../../backend/app/routers/admin_maintenance.py#L433).
+Source: [backend/app/routers/admin_maintenance.py:492](../../../backend/app/routers/admin_maintenance.py#L492).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -714,7 +818,7 @@ source changes) — best effort, a Redis error is logged by TYPE and never
 fails the POST. The body is ignored. Reversible until F-W25-2: turning the
 flag back ON at /settings/feature-flags resumes legacy reads and writes.
 
-Source: [backend/app/routers/admin_maintenance.py:708](../../../backend/app/routers/admin_maintenance.py#L708).
+Source: [backend/app/routers/admin_maintenance.py:767](../../../backend/app/routers/admin_maintenance.py#L767).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -803,7 +907,7 @@ ENDS at ``cutover.cut_over_at`` (the 14 UTC days ending on that date, runs
 started before it), so the evidence stays readable and the dates after the
 cutover never read as missed days. Before it the answer is today's.
 
-Source: [backend/app/routers/admin_maintenance.py:569](../../../backend/app/routers/admin_maintenance.py#L569).
+Source: [backend/app/routers/admin_maintenance.py:628](../../../backend/app/routers/admin_maintenance.py#L628).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -880,7 +984,7 @@ than ``RUN_STALE_MINUTES`` ago is still running (read before enqueueing;
 the runner's unique claim is the real guard). 503 when the broker refuses
 the task — its exception TYPE is logged, never echoed.
 
-Source: [backend/app/routers/admin_maintenance.py:666](../../../backend/app/routers/admin_maintenance.py#L666).
+Source: [backend/app/routers/admin_maintenance.py:725](../../../backend/app/routers/admin_maintenance.py#L725).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -963,7 +1067,7 @@ One comparison: its counts per reason, the projects with differences and the sam
 
 Project names are resolved at read time (None for a project deleted since).
 
-Source: [backend/app/routers/admin_maintenance.py:607](../../../backend/app/routers/admin_maintenance.py#L607).
+Source: [backend/app/routers/admin_maintenance.py:666](../../../backend/app/routers/admin_maintenance.py#L666).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 

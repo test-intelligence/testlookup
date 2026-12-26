@@ -15,7 +15,7 @@ import type {
   TestCaseRestoreRequest,
   TestCaseVersion,
 } from '@/types/test-management'
-import { getData, patchData, postData } from './http'
+import { getData, patchData, postData, putData } from './http'
 
 export const testCaseEditingService = {
   /** The in-page edit form's Save: expected_version + only the changed fields. */
@@ -31,6 +31,12 @@ export const testCaseEditingService = {
 
   bulkUpdate: (body: TestCaseBulkRequest): Promise<TestCaseBulkResponse> =>
     postData<TestCaseBulkResponse, TestCaseBulkRequest>('/api/v1/test-management/cases/bulk', body, { suppressToast: true }),
+
+  /** TM-3 V6: name a saved version. Set once: another label is a 409 in words. */
+  labelVersion: (id: string, version: number, label: string): Promise<{ test_case_id: string; version: number; label: string }> =>
+    putData<{ test_case_id: string; version: number; label: string }, { label: string }>(
+      `/api/v1/test-management/cases/${id}/history/${version}/label`, { label }, { suppressToast: true },
+    ),
 
   restoreVersion: (id: string, body: TestCaseRestoreRequest): Promise<ManagedTestCase> =>
     postData<ManagedTestCase, TestCaseRestoreRequest>(`/api/v1/test-management/cases/${id}/restore`, body, { suppressToast: true }),

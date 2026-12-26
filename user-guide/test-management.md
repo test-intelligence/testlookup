@@ -103,7 +103,7 @@ Each row answers an outcome: `update` (dry run) or `updated`, with `changed_fiel
 
 Three more reads write what the page shows as data. Each takes `format=` and writes a CSV file (UTF-8 with a byte-order mark; a cell that starts like a formula is written inert), a workbook or one JSON document (`kind`, `schema_version: 1`, `exported_at`, `count`, `rows`); an unknown format is `422` with the list.
 
-- **Version history.** `GET /api/v1/test-management/cases/{id}/history/export?format=csv|xlsx|json` (any member of the case's project) writes every saved version of one case, oldest first: version, when it was saved, the change type, the fields that changed, who changed it, where the change came from (`person`, `api`, `ai`, `import`) and its summary. The page's **History** tab lists the newest 100 versions; the file has them all. `GET /api/v1/test-management/cases/history/export?project_id=&format=` (`QA_LEAD` or higher; a project is required) writes the same rows for every case the list's filters select (`status`, `test_type`, `priority`, `search`, `owner`, `automation`, `requirement`). A selection of more than 50,000 versions is refused (`422 export_too_large`, with the count): export it in the background (below) or narrow the filters.
+- **Version history.** `GET /api/v1/test-management/cases/{id}/history/export?format=csv|xlsx|json` (any member of the case's project) writes every saved version of one case, oldest first: version, when it was saved, the change type, the fields that changed, who changed it, where the change came from (`person`, `api`, `ai`, `import`), its summary, its status, its label and the requirements the case was linked to (empty when the version was saved before links were recorded). The page's **History** tab lists the newest 100 versions; the file has them all. `GET /api/v1/test-management/cases/history/export?project_id=&format=` (`QA_LEAD` or higher; a project is required) writes the same rows for every case the list's filters select (`status`, `test_type`, `priority`, `search`, `owner`, `automation`, `requirement`). A selection of more than 50,000 versions is refused (`422 export_too_large`, with the count): export it in the background (below) or narrow the filters.
 - **Plan results.** `GET /api/v1/test-management/plans/{id}/export/xlsx` and `…/export/csv` (any member of the plan's project) write one row per plan item in plan order: the case's id and title, its current version, the version the item is pinned to (empty for an item that follows the case) and the version the result was recorded against, the result, the tester, the date, the notes, the duration in minutes and the priority. The Word and PDF exports are the plan as a document; these are the plan as data.
 - **Requirement links.** With the traceability flag on, `GET /api/v1/test-management/traceability/export?project_id=&format=csv|xlsx|json` (any member of the project) writes one row per link: the requirement's key and title, its state (`verified`, `partly_verified`, `related_only`, `no_link`), where the key is known from, the linked case with its status, the link type, and who linked it and when. A known requirement that no case links has one row with no case. The JSON document also carries the count of requirements in each state. While the flag is off the route answers `404`.
 
@@ -143,12 +143,14 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | --- | --- | --- |
 | A requirement linked to or removed from a case | `test_case` | `requirement_linked`, `requirement_unlinked` |
 | A generated case's stale mark cleared | `test_case` | `dismiss_stale` |
+| A saved version given its label | `test_case` | `version_labelled` (with the version and the label) |
 | A suite created, edited, deleted or made the default | `test_suite` | `created`, `updated`, `deleted`, `set_default` |
 | Automated tests moved to another suite | `suite_membership` | `moved` |
 | A suite's owner assigned or cleared | `suite_owner` | `assigned`, `cleared` |
 | A person's review verdict on a suite's run | `suite_review` | `reviewed` (with the state before and after, and the note) |
 | A duplicate pair merged or dismissed | `duplicate_candidate` | `merged`, `dismissed` |
 | A plan or strategy built by AI in the background | `test_plan`, `test_strategy` | `ai_generated` |
+| A strategy approved; its status or text changed; an older version restored | `test_strategy` | `approve` (with the version approved), `updated`, `restored` |
 
 A request that changes nothing records nothing: an identical suite edit, a suite that is already the default, an owner that is already set, a case that carries no stale mark. Two writes are deliberately not in the trail: a comment (discussion about a case, append-only, recorded in the activity feed) and a duplicate detection run (it fills the review queue and changes no case). A regression test reads the application's route table and fails when a new catalogue write route reaches no audit row and states no reason (`backend/tests/regression/test_test_management_writes_are_audited.py`); the same file fails when the product writes an entity type or action the **Audit log** tab's filters do not offer.
 
@@ -159,6 +161,14 @@ A request that changes nothing records nothing: an identical suite edit, a suite
 `GET /api/v1/test-management/audit/export?project_id=&format=csv|json` (`QA_LEAD` or higher; a project is required) writes the entries those filters select as one file. It carries a manifest: `row_count`, `sha256` (SHA-256 over each entry's canonical JSON, sorted keys and no spaces, followed by a newline, in file order) and `seal`, the newest signed checkpoint of the audit table at export time (`null` before the first checkpoint; an entry newer than `sealed_through` is not yet covered by one). The JSON format holds `manifest` and `entries`; either format repeats the count, the digest and the checkpoint in the `X-Audit-Export-Rows`, `X-Audit-Export-SHA256`, `X-Audit-Export-Seal-Seq` and `X-Audit-Export-Seal-Hash` response headers. The CSV writes a cell that starts like a formula inert, so check a digest against the JSON format. More than 50,000 matching entries is refused (`422`, with the count): narrow the dates and export each part. Each download adds a `test_audit_export_downloaded` entry to the settings audit log with the project, the format, the row count and the digest.
 
 On the page, **Audit log** (under **More**) has these filters as **Entity type**, **Action** (several), **Actor** (a member of the selected project) and **From** / **To**. Both days are whole days in your time zone, and the **To** day is included. A QA lead or an administrator with one project selected also gets **Export** as **CSV** or **JSON**; after the download the tab shows the entry count, the digest and the newest signed checkpoint, read from the response headers. Those four headers are exposed to a browser on another origin (`expose_headers`), so a deployment that serves the UI and the API from different hosts shows them too.
+
+## Test case versions: requirement links, labels and comparing two of them
+
+Every save of a case writes an immutable version. Since migration `0285` a version also holds the requirement links the case had at that moment (`requirement_links`: key, title and link type). Linking or unlinking a requirement does not write a version; the next save records the links as they are then, and the **History** tab shows what changed: `Requirement PAY-12 linked: verifies`. A version saved before that migration answers `null`, which means "not recorded", and is not compared; `[]` means that the case had no links.
+
+**Labels.** A version can have one short name (at most 60 characters), for example `release 2.4`. **Add label** on a version of the **History** tab, or `PUT /api/v1/test-management/cases/{id}/history/{version}/label` with `{"label": "release 2.4"}` (`TESTER` or above). A label is set once: the same label again answers the same, another one is `409`, and an unknown version is `404`. The audit trail records it as `version_labelled` and the activity feed as `test_case.version_labelled`.
+
+**Comparing.** **Compare two versions** on the **History** tab compares any two of the versions listed. `GET /api/v1/test-management/cases/{id}/diff?from=2&to=5` (any member of the case's project) answers the same comparison: `changes` holds one entry per field, with the steps by position (`added`, `removed`, or `changed` with the part that changed), the parameters by name and the requirement links by key. `from` may be the newer one. A change that touches a masked parameter reads `masked` and carries no value.
 
 ## Test plans: history and pinned versions
 
@@ -224,6 +234,20 @@ It records `test_plan.restored` in the activity log and a `restored` entry in th
 ### Adding several cases at once
 
 `POST /api/v1/test-management/plans/{id}/items/bulk` (`TESTER` or above) with `{"test_case_ids": [...]}` (1 to 500) adds them in the order given, after the plan's last case, as one version. It answers `{added, already_in_plan, not_found, plan_version}`. An id that is not a case of the plan's project is counted in `not_found` and never named. **Link Suite** uses this route.
+
+## Test strategies: versions and approval
+
+A strategy has a version number that goes up by one with each change, and a **label** (`version_label`), a free-text display name.
+
+Each change writes one immutable version holding the whole document, the label and the status: `created` (generated by AI), `updated`, `status_changed`, `approved`, `restored`, and `baseline` for a strategy from before the upgrade as it stood when its history began. An edit that changes nothing writes none.
+
+**Approval.** Setting the status to `approved` needs a QA lead of the project and records who approved, when, and which version (`approved_version`, `approved_by_id`, `approved_at`; the read adds `approved_by_name`). The record stays when the strategy is edited later or its status moves on. `changed_since_approval` then reads `true` if the text differs from the approved version's; a new label or status alone does not count. The header on the **Strategy** tab and the Word and PDF exports print the approval and say when the text has changed since. Approvals given before the upgrade were not recorded, and the page and the exports say so.
+
+- `GET /api/v1/test-management/strategies/{id}/history?limit=` (any member of the strategy's project; `limit` 1-100, default 100): the newest versions, newest first.
+- `POST /api/v1/test-management/strategies/{id}/restore` (`TESTER` or above) with `{"version": 2, "expected_version": 6}`: the text of that version as a new version (`restored`). The status, the label and the approval record stay. A strategy that already reads as that version answers `restored: false` and writes nothing; an unknown version is `404`.
+- `PUT /api/v1/test-management/strategies/{id}` takes an optional `expected_version`. When it is sent and the strategy has changed since, the answer is `409` with the current version and nothing is written, so an approval is never given to a text the approver has not seen. The page sends it with a status change.
+
+The activity feed shows `test_strategy.versioned` for each version. To write the first version of every existing strategy at once, see the backfill in [UPGRADING.md](../UPGRADING.md).
 
 ## The case timeline
 

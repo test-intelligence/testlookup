@@ -33,6 +33,9 @@ from app.models.schemas import (
     EvidenceGapListResponse,
     TestCaseParameterSchema,
     TestCaseTransitionRequest,
+    TestCaseVersionDiffResponse,
+    TestCaseVersionLabelRequest,
+    TestCaseVersionLabelResponse,
     TestCaseVersionResponse,
 )
 from app.routers.test_management_shared import (
@@ -67,6 +70,7 @@ from app.services.test_case_review_policy import (
     project_requires_case_review,
     review_required_by_project,
 )
+from app.services.test_case_version_service import label_version, version_diff
 from app.services.test_management_metrics_service import emit_staged_test_management_metrics
 from app.services.test_suite_service import list_test_case_evidence_gaps
 
@@ -495,6 +499,37 @@ async def get_test_case_history(
     from app.services.test_case_editing_service import case_history  # noqa: PLC0415
 
     return await case_history(db, _case)
+
+
+@router.get("/cases/{case_id}/diff", response_model=TestCaseVersionDiffResponse)
+async def get_test_case_version_diff(
+    case_id: uuid.UUID,
+    from_version: int = Query(..., alias="from", ge=1),
+    to_version: int = Query(..., alias="to", ge=1),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    _case=Depends(require_case_access),
+):
+    """What changed from one saved version to another: fields, steps, parameters and requirement links (TM-3 V6).
+
+    ``from`` may be the newer one. A masked parameter's value is never sent.
+    """
+    return await version_diff(db, _case, from_version, to_version)
+
+
+@router.put("/cases/{case_id}/history/{version}/label", response_model=TestCaseVersionLabelResponse)
+async def label_test_case_version(
+    case_id: uuid.UUID,
+    version: int,
+    payload: TestCaseVersionLabelRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.TESTER)),
+    _case=Depends(require_case_access),
+):
+    """Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once: a different label is a 409."""
+    labelled = await label_version(db, _case, version, payload.label, current_user)
+    await db.commit()
+    return TestCaseVersionLabelResponse(test_case_id=_case.id, version=labelled.version, label=payload.label)
 
 
 @router.post("/cases/{case_id}/request-review", response_model=TestCaseReviewResponse)

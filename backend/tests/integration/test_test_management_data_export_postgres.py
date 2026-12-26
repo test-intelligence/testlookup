@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.deps import get_current_active_user, get_db
@@ -214,6 +214,36 @@ async def test_a_viewer_exports_one_cases_history_oldest_version_first(world):
     assert document["rows"][1]["changed_fields"] == ["steps", "title"]
     assert document["rows"][1]["title"] == "=HYPERLINK(1) login", "JSON carries the text as stored"
     assert document["rows"][0]["saved_at"] == (T0 + timedelta(hours=1)).isoformat()
+
+
+async def test_the_history_file_names_each_versions_label_and_its_requirements(world):
+    """TM-3 V5/V6: links as they were at the save; an empty JSON value is "not recorded", an empty list "none"."""
+    async with world.factory() as s:
+        for number, label, links in (
+            (1, None, None),
+            (2, "release 2.4", [
+                {"requirement_key": "REQ-1", "requirement_key_norm": "REQ-1", "link_type": "verifies"},
+                {"requirement_key": "REQ-9", "requirement_key_norm": "REQ-9", "link_type": "related"},
+            ]),
+        ):
+            await s.execute(update(TestCaseVersion).where(
+                TestCaseVersion.test_case_id == world.login.id, TestCaseVersion.version == number,
+            ).values(label=label, requirement_links=links))
+        await s.execute(update(TestCaseVersion).where(TestCaseVersion.test_case_id == world.made.id)
+                        .values(requirement_links=[]))
+        await s.commit()
+    async with _client(world, world.vic) as client:
+        url = f"{BASE}/cases/{world.login.id}/history/export"
+        rows = _rows(await client.get(url))
+        document = (await client.get(url, params={"format": "json"})).json()
+        unlinked = (await client.get(f"{BASE}/cases/{world.made.id}/history/export", params={"format": "json"})).json()
+    assert [(r["Label"], r["Requirements"]) for r in rows] == [
+        ("", ""), ("release 2.4", "REQ-1 (verifies), REQ-9 (related)"),
+    ]
+    assert [(r["label"], r["requirements"]) for r in document["rows"]] == [
+        (None, None), ("release 2.4", ["REQ-1 (verifies)", "REQ-9 (related)"]),
+    ]
+    assert [r["requirements"] for r in unlinked["rows"]] == [[]]
 
 
 async def test_a_version_with_no_recorded_writer_reads_ai_only_for_a_generated_cases_first_version(world):

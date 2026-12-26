@@ -24,6 +24,7 @@ from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
 from app.services.test_case_lifecycle_service import (
     LifecycleAction,
+    requirement_links_of,
     stage_test_case_snapshot,
     transition,
     version_source,
@@ -228,6 +229,7 @@ async def accept_case(
             change_summary="Edited while accepting generated case",
             changed_fields=sorted(changed_fields),
             source=version_source(user),
+            requirement_links=await requirement_links_of(db, case.id),
         )
     await audit_event(
         db, "test_case", case.id, case.project_id, GENERATION_ACCEPTED_ACTION, user

@@ -1,22 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
-import { BarChart2, CheckCircle2, ChevronRight, ChevronUp, Clock, Download, FileText, Sparkles } from 'lucide-react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { BarChart2, CheckCircle2, ChevronRight, ChevronUp, Clock, Download, FileText, History, Sparkles } from 'lucide-react'
 import toast from 'react-hot-toast'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useStrategies } from '@/hooks/useTestManagement'
+import { errorSentence } from '@/services/testCaseEditingService'
 import { testManagementService } from '@/services/testManagementService'
 import type { TestStrategy } from '@/types/test-management'
 import type { AiTaskEnd, FollowAiTask } from './aiTasks'
 import { PRIORITY_COLORS, fmtDate } from './format'
+import { approvalLine } from './strategyHistoryModel'
 import { ModalWrap, StatusPill } from './tmUi'
+
+// Read only when History is opened (TM-3 V2).
+const StrategyHistoryPanel = lazy(() => import('./StrategyHistoryPanel'))
 
 // ─── Tab: Strategy (under More ▾ since UX redesign P4) ───────────────────────
 //
 // Generate Strategy opens in the page (W27b PAN-05), under the tab's header
 // row, through `ModalWrap`'s in-page section.
 
+export const STRATEGY_STALE = 'This strategy changed since you opened it. It has been reloaded: check it, then set the status again.'
 const GENERATION_FAILED = 'Strategy generation failed'
 const GENERATION_UNKNOWN = 'No answer about the new strategy yet. Check this tab again later.'
 
@@ -130,9 +136,131 @@ function AccordionSection({
   )
 }
 
+/** The strategy's own text, one section per part that has any. */
+function StrategySections({ strategy, expandedSection, setExpandedSection }: {
+  strategy: TestStrategy
+  expandedSection: string | null
+  setExpandedSection: (v: string | null) => void
+}) {
+  return (
+    <>
+      {strategy.objective && (
+        <AccordionSection id="objective" title="Objective" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.objective}</p>
+        </AccordionSection>
+      )}
+      {(strategy.scope || strategy.out_of_scope) && (
+        <AccordionSection id="scope" title="Scope" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          {strategy.scope && (
+            <div className="mb-3">
+              <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">In Scope</p>
+              <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.scope}</p>
+            </div>
+          )}
+          {strategy.out_of_scope && (
+            <div>
+              <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Out of Scope</p>
+              <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.out_of_scope}</p>
+            </div>
+          )}
+        </AccordionSection>
+      )}
+      {strategy.test_types && strategy.test_types.length > 0 && (
+        <AccordionSection id="test_types" title="Test Types" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr>
+                  <th className="th text-left">Type</th>
+                  <th className="th text-left">Priority</th>
+                  <th className="th text-left">Tools</th>
+                  <th className="th text-right">Coverage Target</th>
+                </tr>
+              </thead>
+              <tbody>
+                {strategy.test_types.map((tt, i) => (
+                  <tr key={i} className="table-row">
+                    <td className="td font-medium text-[var(--color-text)] capitalize">{tt.type}</td>
+                    <td className="td"><StatusPill status={tt.priority} map={PRIORITY_COLORS} /></td>
+                    <td className="td text-[var(--color-text-muted)]">{tt.tools.join(', ')}</td>
+                    <td className="td text-right tabular-nums text-[var(--color-text)]">{tt.coverage_target_pct}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </AccordionSection>
+      )}
+      {strategy.risk_assessment && strategy.risk_assessment.length > 0 && (
+        <AccordionSection id="risks" title="Risk Assessment" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          <div className="space-y-2">
+            {strategy.risk_assessment.map((r, i) => (
+              <div key={i} className="bg-[var(--color-bg-secondary)] rounded-lg p-3 grid grid-cols-2 gap-3 text-sm">
+                <div className="col-span-2 font-medium text-[var(--color-text)]">{r.risk}</div>
+                <div><span className="text-xs text-[var(--color-text-muted)]">Likelihood: </span><span className="text-[var(--color-text-secondary)] capitalize">{r.likelihood}</span></div>
+                <div><span className="text-xs text-[var(--color-text-muted)]">Impact: </span><span className="text-[var(--color-text-secondary)] capitalize">{r.impact}</span></div>
+                <div className="col-span-2 text-xs text-[var(--color-text-muted)]"><span className="text-[var(--color-text-muted)]">Mitigation: </span>{r.mitigation}</div>
+              </div>
+            ))}
+          </div>
+        </AccordionSection>
+      )}
+      {Boolean(strategy.entry_criteria?.length || strategy.exit_criteria?.length) && (
+        <AccordionSection id="criteria" title="Entry / Exit Criteria" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          <div className="grid grid-cols-2 gap-4">
+            {strategy.entry_criteria && strategy.entry_criteria.length > 0 && (
+              <div>
+                <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Entry Criteria</p>
+                <ul className="space-y-1">
+                  {strategy.entry_criteria.map((c, i) => (
+                    <li key={i} className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)] flex-shrink-0" />{c}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {strategy.exit_criteria && strategy.exit_criteria.length > 0 && (
+              <div>
+                <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Exit Criteria</p>
+                <ul className="space-y-1">
+                  {strategy.exit_criteria.map((c, i) => (
+                    <li key={i} className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-text-secondary)] flex-shrink-0" />{c}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </AccordionSection>
+      )}
+      {strategy.environments && strategy.environments.length > 0 && (
+        <AccordionSection id="envs" title="Test Environments" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          <div className="grid grid-cols-3 gap-3">
+            {strategy.environments.map((env, i) => (
+              <div key={i} className="bg-[var(--color-bg-secondary)] rounded-lg p-3">
+                <p className="text-sm font-medium text-[var(--color-text)]">{env.name}</p>
+                <p className="text-xs text-[var(--color-text-muted)] capitalize mt-0.5">{env.type}</p>
+                <p className="text-xs text-[var(--color-text-muted)] mt-1">{env.purpose}</p>
+              </div>
+            ))}
+          </div>
+        </AccordionSection>
+      )}
+      {strategy.automation_approach && (
+        <AccordionSection id="automation" title="Automation Approach" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
+          <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.automation_approach}</p>
+        </AccordionSection>
+      )}
+    </>
+  )
+}
+
 export default function StrategyTab({ projectId, followAiTask }: StrategyTabProps) {
   const [showGenerate, setShowGenerate] = useState(false)
   const [expandedSection, setExpandedSection] = useState<string | null>('objective')
+  const [showHistory, setShowHistory] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [downloadingFormat, setDownloadingFormat] = useState<'word' | 'pdf' | null>(null)
   const { data: strategies, error, isLoading, mutate } = useStrategies()
@@ -143,6 +271,7 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
   const canGenerate = Boolean(projectId) && hasRole('QA_ENGINEER')
 
   const strategy = strategies?.[0] as TestStrategy | undefined
+  const approval = strategy ? approvalLine(strategy) : null
 
   /** The new strategy is read, or the page says why there is none. */
   const generationEnded = (end: AiTaskEnd) => {
@@ -155,11 +284,18 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
     if (!strategy) return
     setUpdatingStatus(true)
     try {
-      await testManagementService.updateStrategy(strategy.id, { status: newStatus })
+      // TM-3 V2: the version on the page, so an approval is never given to a text nobody here has read.
+      await testManagementService.updateStrategy(strategy.id, {
+        status: newStatus,
+        ...(strategy.version ? { expected_version: strategy.version } : {}),
+      })
       mutate()
       toast.success('Strategy status updated')
-    } catch {
-      toast.error('Failed to update status')
+    } catch (err) {
+      if ((err as { response?: { status?: number } } | null)?.response?.status === 409) {
+        toast.error(STRATEGY_STALE, { duration: 7000 })
+        mutate()
+      } else toast.error(errorSentence(err, 'Failed to update status'))
     } finally {
       setUpdatingStatus(false)
     }
@@ -244,7 +380,12 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
                         {strategy.status.charAt(0).toUpperCase() + strategy.status.slice(1)}
                       </span>
                     )}
-                    <span className="text-xs text-[var(--color-text-muted)]">v{strategy.version_label}</span>
+                    {strategy.version ? (
+                      <span className="text-xs font-medium text-[var(--color-text-secondary)]" data-testid="strategy-version">Version {strategy.version}</span>
+                    ) : null}
+                    {strategy.version_label && (
+                      <span className="text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]" data-testid="strategy-label">Label {strategy.version_label}</span>
+                    )}
                     {strategy.ai_generated && (
                       <span className="text-xs text-[var(--color-purple)] flex items-center gap-1">
                         <Sparkles className="h-3 w-3" /> AI Generated
@@ -252,8 +393,24 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
                     )}
                     <span className="text-xs text-[var(--color-text-muted)]">Created {fmtDate(strategy.created_at)}</span>
                   </div>
+                  {approval && (
+                    <p className="m-0 mt-2 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]" data-testid="strategy-approval">
+                      {approval.text}
+                      {approval.changedSince && (
+                        <span className="font-medium text-[var(--ui-warning-ink)]"> · {approval.changedSince}</span>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    onClick={() => setShowHistory(!showHistory)}
+                    aria-pressed={showHistory}
+                    className="btn-secondary flex items-center gap-1.5 text-xs whitespace-nowrap"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    {showHistory ? 'Back to strategy' : 'History'}
+                  </button>
                   <button
                     onClick={() => handleStrategyDownload('word')}
                     disabled={downloadingFormat !== null}
@@ -276,115 +433,13 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
               </div>
             </div>
 
-            {/* Accordion sections */}
-            {strategy.objective && (
-              <AccordionSection id="objective" title="Objective" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.objective}</p>
-              </AccordionSection>
-            )}
-            {(strategy.scope || strategy.out_of_scope) && (
-              <AccordionSection id="scope" title="Scope" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                {strategy.scope && (
-                  <div className="mb-3">
-                    <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">In Scope</p>
-                    <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.scope}</p>
-                  </div>
-                )}
-                {strategy.out_of_scope && (
-                  <div>
-                    <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Out of Scope</p>
-                    <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.out_of_scope}</p>
-                  </div>
-                )}
-              </AccordionSection>
-            )}
-            {strategy.test_types && strategy.test_types.length > 0 && (
-              <AccordionSection id="test_types" title="Test Types" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr>
-                        <th className="th text-left">Type</th>
-                        <th className="th text-left">Priority</th>
-                        <th className="th text-left">Tools</th>
-                        <th className="th text-right">Coverage Target</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {strategy.test_types.map((tt, i) => (
-                        <tr key={i} className="table-row">
-                          <td className="td font-medium text-[var(--color-text)] capitalize">{tt.type}</td>
-                          <td className="td"><StatusPill status={tt.priority} map={PRIORITY_COLORS} /></td>
-                          <td className="td text-[var(--color-text-muted)]">{tt.tools.join(', ')}</td>
-                          <td className="td text-right tabular-nums text-[var(--color-text)]">{tt.coverage_target_pct}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </AccordionSection>
-            )}
-            {strategy.risk_assessment && strategy.risk_assessment.length > 0 && (
-              <AccordionSection id="risks" title="Risk Assessment" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                <div className="space-y-2">
-                  {strategy.risk_assessment.map((r, i) => (
-                    <div key={i} className="bg-[var(--color-bg-secondary)] rounded-lg p-3 grid grid-cols-2 gap-3 text-sm">
-                      <div className="col-span-2 font-medium text-[var(--color-text)]">{r.risk}</div>
-                      <div><span className="text-xs text-[var(--color-text-muted)]">Likelihood: </span><span className="text-[var(--color-text-secondary)] capitalize">{r.likelihood}</span></div>
-                      <div><span className="text-xs text-[var(--color-text-muted)]">Impact: </span><span className="text-[var(--color-text-secondary)] capitalize">{r.impact}</span></div>
-                      <div className="col-span-2 text-xs text-[var(--color-text-muted)]"><span className="text-[var(--color-text-muted)]">Mitigation: </span>{r.mitigation}</div>
-                    </div>
-                  ))}
-                </div>
-              </AccordionSection>
-            )}
-            {Boolean(strategy.entry_criteria?.length || strategy.exit_criteria?.length) && (
-              <AccordionSection id="criteria" title="Entry / Exit Criteria" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                <div className="grid grid-cols-2 gap-4">
-                  {strategy.entry_criteria && strategy.entry_criteria.length > 0 && (
-                    <div>
-                      <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Entry Criteria</p>
-                      <ul className="space-y-1">
-                        {strategy.entry_criteria.map((c, i) => (
-                          <li key={i} className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-passed)] flex-shrink-0" />{c}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {strategy.exit_criteria && strategy.exit_criteria.length > 0 && (
-                    <div>
-                      <p className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-2">Exit Criteria</p>
-                      <ul className="space-y-1">
-                        {strategy.exit_criteria.map((c, i) => (
-                          <li key={i} className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-text-secondary)] flex-shrink-0" />{c}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              </AccordionSection>
-            )}
-            {strategy.environments && strategy.environments.length > 0 && (
-              <AccordionSection id="envs" title="Test Environments" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                <div className="grid grid-cols-3 gap-3">
-                  {strategy.environments.map((env, i) => (
-                    <div key={i} className="bg-[var(--color-bg-secondary)] rounded-lg p-3">
-                      <p className="text-sm font-medium text-[var(--color-text)]">{env.name}</p>
-                      <p className="text-xs text-[var(--color-text-muted)] capitalize mt-0.5">{env.type}</p>
-                      <p className="text-xs text-[var(--color-text-muted)] mt-1">{env.purpose}</p>
-                    </div>
-                  ))}
-                </div>
-              </AccordionSection>
-            )}
-            {strategy.automation_approach && (
-              <AccordionSection id="automation" title="Automation Approach" expandedSection={expandedSection} setExpandedSection={setExpandedSection}>
-                <p className="text-sm text-[var(--color-text-secondary)] whitespace-pre-wrap">{strategy.automation_approach}</p>
-              </AccordionSection>
+            {showHistory ? (
+              <Suspense fallback={<div className="flex justify-center py-8"><LoadingSpinner /></div>}>
+                {/* TESTER and above, the API's floor for a restore. */}
+                <StrategyHistoryPanel key={strategy.id} strategy={strategy} canRestore={hasRole('TESTER')} onChanged={() => { void mutate() }} />
+              </Suspense>
+            ) : (
+              <StrategySections strategy={strategy} expandedSection={expandedSection} setExpandedSection={setExpandedSection} />
             )}
           </div>
         )}

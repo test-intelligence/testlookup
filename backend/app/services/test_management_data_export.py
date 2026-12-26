@@ -68,6 +68,7 @@ HISTORY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("case_id", "Case ID"), ("title", "Title"), ("version", "Version"), ("saved_at", "Saved At"),
     ("change_type", "Change Type"), ("changed_fields", "Changed Fields"), ("changed_by", "Changed By"),
     ("changed_by_id", "Changed By ID"), ("source", "Source"), ("summary", "Summary"), ("status", "Status"),
+    ("label", "Label"), ("requirements", "Requirements"),
 )
 PLAN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("order", "Order"), ("case_id", "Case ID"), ("title", "Title"), ("current_version", "Current Version"),
@@ -142,7 +143,8 @@ def history_statement() -> Any:
             TestCaseVersion.test_case_id, TestCaseVersion.version, TestCaseVersion.title,
             TestCaseVersion.status, TestCaseVersion.change_type, TestCaseVersion.changed_fields,
             TestCaseVersion.change_summary, TestCaseVersion.source, TestCaseVersion.changed_by_id,
-            TestCaseVersion.created_at, User.full_name, User.username, ManagedTestCase.ai_generated,
+            TestCaseVersion.created_at, TestCaseVersion.label, TestCaseVersion.requirement_links,
+            User.full_name, User.username, ManagedTestCase.ai_generated,
         )
         .select_from(TestCaseVersion)
         .join(ManagedTestCase, ManagedTestCase.id == TestCaseVersion.test_case_id)
@@ -157,6 +159,8 @@ def history_row(row: Any) -> dict:
     # The history panel's rule: a version saved before the writer was recorded
     # reads "ai" only for the first version of an AI-generated case.
     source = row.source or ("ai" if row.version == 1 and row.ai_generated is True else None)
+    # TM-3 V5: None (an empty cell) is "not recorded", for a version saved before 0285.
+    links = row.requirement_links if isinstance(row.requirement_links, list) else None
     return {
         "case_id": _id(row.test_case_id),
         "title": row.title,
@@ -169,6 +173,10 @@ def history_row(row: Any) -> dict:
         "source": source,
         "summary": row.change_summary,
         "status": row.status.value if hasattr(row.status, "value") else row.status,
+        "label": row.label,
+        "requirements": None if links is None else [
+            f"{link.get('requirement_key')} ({link.get('link_type')})" for link in links if isinstance(link, dict)
+        ],
     }
 
 

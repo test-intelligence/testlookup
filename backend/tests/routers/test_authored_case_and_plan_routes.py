@@ -26,6 +26,7 @@ from app.models.postgres import (
     TestRun,
     TestStatus,
     TestStrategy,
+    TestStrategyVersion,
     TestSuite,
     UserRole,
 )
@@ -43,7 +44,7 @@ async def sessions():
     async with database(
         CanonicalTestCase, FeatureFlag, FlakyScore, ManagedTestCase, TestCase, TestCaseAuditLog, TestCaseComment,
         TestCaseRequirementLink, TestCaseReview, TestCaseVersion, TestPlan, TestPlanItem, TestPlanVersion, TestRun,
-        TestStrategy, TestSuite,
+        TestStrategy, TestStrategyVersion, TestSuite,
     ) as maker:
         yield maker
 

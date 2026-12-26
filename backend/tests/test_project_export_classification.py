@@ -547,7 +547,8 @@ def test_8_pinned_counts():
     # Single-use MCP approvals also stay with the source project.
     # TM-2 E4 (deliberate): + test_case_export_jobs under EXCLUDED, job_or_outbox like project_data_jobs (84 → 85)
     # TM-3 V1 (deliberate): + test_plan_versions under EXCLUDED, audit_or_activity like test_case_audit_logs (85 → 86)
-    assert counts == (58, 86, 31), (
+    # TM-3 V2 (deliberate): + test_strategy_versions under EXCLUDED, for the same reason (86 → 87)
+    assert counts == (58, 87, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

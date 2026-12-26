@@ -52,6 +52,7 @@ from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
     LifecycleAction,
     auto_claim_and_decide,
+    requirement_links_of,
     stage_test_case_snapshot,
     transition,
     version_source,
@@ -890,6 +891,7 @@ async def create_managed_test_case(
             "estimated_duration_minutes", "is_automated", "automation_status",
             "test_fingerprint", "status",
         ],
+        requirement_links=[],
     )
     await audit_event(
         db, "test_case", test_case.id, test_case.project_id, "created", current_user,
@@ -999,6 +1001,7 @@ async def update_managed_test_case(
         change_summary=payload.change_summary or f"Updated to v{test_case.version}",
         change_type=change_type,
         changed_fields=changed_fields,
+        requirement_links=await requirement_links_of(db, test_case.id),
     )
     await audit_event(
         db, "test_case", test_case.id, test_case.project_id, "updated", current_user,

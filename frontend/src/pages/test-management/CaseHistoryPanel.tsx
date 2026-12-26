@@ -23,14 +23,13 @@ import {
   diffVersions,
   hasMaskedParameter,
   type DiffOptions,
-  type FieldChange,
-  type ParameterChange,
-  type StepChange,
 } from './caseHistoryModel'
+import CaseChangeList from './CaseChangeList'
+import CaseVersionCompare from './CaseVersionCompare'
+import CaseVersionLabel from './CaseVersionLabel'
 import DataExportMenu from './DataExportMenu'
 import { caseHistoryExportOptions, HISTORY_EXPORT_FAILED, HISTORY_EXPORT_LABEL, HISTORY_EXPORT_NOTE } from './dataExportModel'
 import { fmtDateTime } from './format'
-import { DiffOneSide, DiffPair } from './historyDiff'
 
 interface CaseHistoryPanelProps {
   caseItem: ManagedTestCase
@@ -39,6 +38,10 @@ interface CaseHistoryPanelProps {
   /** TESTER+, authored, not retired, one project. */
   canRestore: boolean
   onRestored: (updated: ManagedTestCase) => void
+  /** TESTER+, authored, one project. A retired case's versions can still be named. */
+  canLabel?: boolean
+  /** A version got its label: the host re-reads the history. */
+  onLabelled?: () => void
   /** A 409 on restore: the host re-reads the case (getCaseFresh) and the history. */
   onStale: () => void
 }
@@ -47,48 +50,13 @@ const SOURCE_CHIPS: Record<string, string> = { ai: 'AI', api: 'API' }
 
 const LINK_BUTTON = 'text-xs text-[var(--color-accent)] hover:underline disabled:opacity-50 disabled:no-underline'
 
-function stepLine(change: StepChange) {
-  const key = `step-${change.position}-${change.kind}-${change.part ?? ''}`
-  if (change.kind === 'added') return <DiffOneSide key={key} label={`Step ${change.position} added`} value={change.after} />
-  if (change.kind === 'removed') return <DiffOneSide key={key} label={`Step ${change.position} removed`} />
-  return (
-    <DiffPair
-      key={key}
-      label={`Step ${change.position} ${change.part === 'expected' ? 'expected' : 'action'}`}
-      before={change.before}
-      after={change.after}
-      long={(change.before?.length ?? 0) > 60 || (change.after?.length ?? 0) > 60}
-    />
-  )
-}
-
-function parameterLine(change: ParameterChange) {
-  const key = `param-${change.name}-${change.kind}`
-  if (change.kind === 'masked') return <DiffOneSide key={key} label={`Parameter ${change.name}: masked value changed`} />
-  if (change.kind === 'added') return <DiffOneSide key={key} label={`Parameter ${change.name} added`} value={change.after} />
-  if (change.kind === 'removed') return <DiffOneSide key={key} label={`Parameter ${change.name} removed`} />
-  return <DiffPair key={key} label={`Parameter ${change.name}`} before={change.before} after={change.after} />
-}
-
-function ChangeList({ changes, testId }: { changes: FieldChange[]; testId: string }) {
-  return (
-    <ul className="m-0 space-y-1 pl-0 list-none text-xs text-[var(--color-text)]" data-testid={testId}>
-      {changes.map((change) => {
-        if (change.steps) return change.steps.map(stepLine)
-        if (change.parameters) return change.parameters.map(parameterLine)
-        return <DiffPair key={change.key} label={change.label} before={change.before} after={change.after} long={change.long} />
-      })}
-    </ul>
-  )
-}
-
 interface Notice {
   version: number
   text: string
   stale: boolean
 }
 
-export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRestore, onRestored, onStale }: CaseHistoryPanelProps) {
+export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRestore, canLabel = false, onRestored, onLabelled, onStale }: CaseHistoryPanelProps) {
   const [comparing, setComparing] = useState<ReadonlySet<number>>(() => new Set())
   const [confirming, setConfirming] = useState<number | null>(null)
   const [restoring, setRestoring] = useState(false)
@@ -162,6 +130,8 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
           failedText={HISTORY_EXPORT_FAILED}
         />
       </div>
+      {/* TM-3 V6: with two versions the newer card already shows the comparison. */}
+      {ordered.length > 2 && <CaseVersionCompare versions={ordered} options={diffOptions} />}
       {ordered.map((v, index) => {
         const previous = ordered[index + 1]
         const changes = previous ? diffVersions(previous, v, diffOptions) : []
@@ -187,6 +157,7 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
                 </span>
               )}
               {isCurrent && <span className="text-2xs text-[var(--color-text-faint)]">current</span>}
+              <CaseVersionLabel caseId={caseItem.id} version={v} canLabel={canLabel} onLabelled={() => onLabelled?.()} />
             </div>
 
             {v.change_summary && (
@@ -197,7 +168,7 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
               changes.length > 0 && (
                 <div data-history-changes="">
                   <p className="m-0 mb-1 eyebrow uppercase text-[var(--color-text-muted)]">What changed</p>
-                  <ChangeList changes={changes} testId={`history-changes-v${v.version}`} />
+                  <CaseChangeList changes={changes} testId={`history-changes-v${v.version}`} />
                 </div>
               )
             ) : (
@@ -246,7 +217,7 @@ export default function CaseHistoryPanel({ caseItem, versions, isLoading, canRes
                   v{v.version} → current (v{caseItem.version})
                 </p>
                 {compareChanges.length > 0 ? (
-                  <ChangeList changes={compareChanges} testId={`history-compare-v${v.version}`} />
+                  <CaseChangeList changes={compareChanges} testId={`history-compare-v${v.version}`} />
                 ) : (
                   <p className="m-0 text-xs text-[var(--color-text-secondary)]">
                     {hasMaskedParameter(v) || hasMaskedParameter(caseItem)

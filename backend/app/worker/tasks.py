@@ -4617,6 +4617,11 @@ def generate_ai_strategy_task(
                     new_values={"name": strategy.name},
                     details="AI-generated strategy (background task)",
                 )
+            # TM-3 V2: the strategy's first version, written with the strategy.
+            from app.services import test_strategy_history_vocab as strategy_vocab
+            from app.services.test_strategy_history_service import record_strategy_version
+
+            await record_strategy_version(db, strategy, author, strategy_vocab.CREATED, source="ai")
             await db.commit()
             return {"strategy_id": str(strategy.id)}
 
@@ -10075,6 +10080,30 @@ def backfill_test_plan_baselines(max_plans: int = 50_000) -> dict:
 
     result = cast(dict, _run_async(_run()))
     logger.info("backfill_test_plan_baselines done: %s", result)
+    return result
+
+
+# ── TM-3 V2 / TM-9 B3: the first history version of strategies from before strategy history ──
+
+
+@celery_app.task(
+    name="app.worker.tasks.backfill_test_strategy_baselines", queue="default", max_retries=0, time_limit=900,
+)
+def backfill_test_strategy_baselines(max_strategies: int = 50_000) -> dict:
+    """Write the first history version of every test strategy that has none (``change_type`` ``baseline``).
+
+    As ``backfill_test_plan_baselines`` does for plans: batches of 500, one short transaction each, safe to run
+    again and safe to stop. Started by an administrator
+    (``POST /admin/maintenance/backfill-test-strategy-baselines``); a strategy the task has not reached yet gets
+    the same row just before its next change."""
+    async def _run() -> dict:
+        from app.db.postgres import AsyncSessionLocal
+        from app.worker.test_strategy_backfill_runner import run_baseline_backfill
+
+        return await run_baseline_backfill(AsyncSessionLocal, max_strategies=max_strategies)
+
+    result = cast(dict, _run_async(_run()))
+    logger.info("backfill_test_strategy_baselines done: %s", result)
     return result
 
 

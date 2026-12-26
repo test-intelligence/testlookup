@@ -204,7 +204,12 @@ _TEST_PLAN_ITEMS = EntitySpec(
     schema3_columns=("executed_by_id", "executed_at", "execution_notes", "actual_duration_minutes",
                      "executed_case_version", "test_case_result_id", "execution_status"),
 )
-_TEST_STRATEGIES = EntitySpec("test_strategies", user_refs=("created_by_id", "approved_by_id"))
+_TEST_STRATEGIES = EntitySpec(
+    "test_strategies", user_refs=("created_by_id",),
+    # TM-3 V2: test_strategy_versions does not travel, so ``version`` starts again at 1 and an approval of a
+    # version the copy does not hold is not carried over (who and when included).
+    drop=("version", "approved_version", "approved_by_id", "approved_at"),
+)
 _RELEASES = EntitySpec(
     # is_active kept — the import restores the one-active-release invariant itself (I-7)
     "releases", self_fks=("baseline_release_id",), user_refs=("created_by_id",), cleared=("owner_user_id",),
@@ -522,6 +527,8 @@ EXCLUDED: Mapping[str, str] = {
     # which the import does not remap. A copied plan starts its history afresh (its first change, or the
     # backfill task, writes its first version from the plan as imported).
     "test_plan_versions": "audit_or_activity",
+    # TM-3 V2: the same for a strategy's versions: they record the changes and approvals made HERE.
+    "test_strategy_versions": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",

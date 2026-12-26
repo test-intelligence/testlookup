@@ -176,6 +176,7 @@ def world(monkeypatch):
     monkeypatch.setattr(strategies, "resolve_project_scope", AsyncMock(return_value=(P, None)))
     monkeypatch.setattr(strategies, "get_strategy_or_404", AsyncMock(side_effect=lambda *a, **k: state.strategy))
     monkeypatch.setattr(strategies, "update_strategy_model", reached["update_strategy"])
+    monkeypatch.setattr(strategies, "strategies_read", AsyncMock(return_value={}))
     monkeypatch.setattr(strategies, "generate_ai_strategy", reached["generate_ai_strategy"])
     monkeypatch.setattr(
         strategies, "enqueue_ai_strategy_generation", reached["enqueue_ai_strategy_generation"]

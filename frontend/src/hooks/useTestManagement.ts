@@ -130,6 +130,15 @@ export function useStrategies() {
   )
 }
 
+/** TM-3 V2: a strategy's versions, newest first; read only when its History is open. */
+export function useStrategyHistory(strategyId?: string) {
+  return useSWR(
+    strategyId ? ['tm-strategy-history', strategyId] : null,
+    () => testManagementService.getStrategyHistory(strategyId as string),
+    { refreshInterval: 0 }
+  )
+}
+
 export function useStrategy(id?: string) {
   return useSWR(
     id ? ['tm-strategy', id] : null,

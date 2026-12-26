@@ -25,6 +25,12 @@ from app.services import test_case_lifecycle_service as lifecycle
 from app.services import test_management_metrics_service as lifecycle_metrics
 
 
+@pytest.fixture(autouse=True)
+def _no_requirement_links(monkeypatch):
+    """The links a saved version keeps (TM-3 V5) are read from the database; these cases have none."""
+    monkeypatch.setattr(lifecycle, "requirement_links_of", AsyncMock(return_value=[]))
+
+
 EXPECTED_TRANSITIONS = {
     "request_review": {"draft": "review_requested", "rejected": "review_requested"},
     "claim_review": {"review_requested": "under_review"},
@@ -219,9 +225,11 @@ def test_stage_snapshot_captures_every_authored_field():
         change_type="updated",
         change_summary="priority changed",
         changed_fields=["priority"],
+        requirement_links=[{"requirement_key": "PAY-1", "link_type": "covers"}],
     )
 
     assert added == [snapshot]
+    assert snapshot.requirement_links == [{"requirement_key": "PAY-1", "link_type": "covers"}]
     for field, expected in values.items():
         if field in {"id", "project_id"}:
             continue

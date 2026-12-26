@@ -17,6 +17,7 @@ from app.models.postgres import (
     RequirementCoverage,
     TestCaseAuditLog,
     TestCaseReview,
+    TestCaseRequirementLink,
     TestCaseVersion,
     UserRole,
 )
@@ -31,7 +32,7 @@ NOW = datetime(2026, 11, 3, 9, tzinfo=timezone.utc)
 async def sessions():
     async with database(
             FeatureFlag, GenerationBatch, GenerationCaseSource, KnowledgeChunk, KnowledgeSource, ManagedTestCase,
-            RequirementCoverage, TestCaseAuditLog, TestCaseReview, TestCaseVersion) as maker:
+            RequirementCoverage, TestCaseAuditLog, TestCaseRequirementLink, TestCaseReview, TestCaseVersion) as maker:
         yield maker
 
 

@@ -1,0 +1,440 @@
+{
+ "about": "What changed between two saved versions of a test case. Read by caseHistoryModel.test.ts and backend/tests/test_test_case_version_diff.py, so the History tab and GET /cases/{id}/diff answer the same. `before` and `after` override `base`. A step is [kind, position, part, before, after]; a parameter and a requirement link are [kind, name, before, after].",
+ "base": {
+  "title": "Refund a payment",
+  "status": "draft",
+  "source": "person",
+  "assignee_id": null,
+  "description": null,
+  "objective": null,
+  "preconditions": null,
+  "steps": [
+   {
+    "step_number": 1,
+    "action": "Open checkout",
+    "expected_result": "The cart shows"
+   }
+  ],
+  "expected_result": "Paid",
+  "parameters": null,
+  "test_data": null,
+  "requirement_links": [],
+  "test_type": "functional",
+  "priority": "medium",
+  "severity": "major",
+  "feature_area": null,
+  "suite_name": null,
+  "tags": [
+   "smoke"
+  ],
+  "estimated_duration_minutes": null,
+  "is_automated": false,
+  "automation_status": "not_automated"
+ },
+ "cases": [
+  {
+   "name": "nothing differs",
+   "before": {},
+   "after": {},
+   "changes": []
+  },
+  {
+   "name": "an empty text and a missing one are the same",
+   "before": {
+    "description": ""
+   },
+   "after": {
+    "description": null
+   },
+   "changes": []
+  },
+  {
+   "name": "plain fields, in reading order",
+   "before": {
+    "priority": "low",
+    "title": "Refund"
+   },
+   "after": {
+    "priority": "high",
+    "title": "Refund a card"
+   },
+   "changes": [
+    {
+     "field": "title"
+    },
+    {
+     "field": "priority"
+    }
+   ]
+  },
+  {
+   "name": "the status and the owner",
+   "before": {
+    "status": "draft"
+   },
+   "after": {
+    "status": "approved",
+    "assignee_id": "11111111-1111-4111-8111-111111111111"
+   },
+   "changes": [
+    {
+     "field": "status"
+    },
+    {
+     "field": "assignee_id"
+    }
+   ]
+  },
+  {
+   "name": "an owner that one version did not record is not compared",
+   "before": {
+    "source": null
+   },
+   "after": {
+    "assignee_id": "11111111-1111-4111-8111-111111111111"
+   },
+   "changes": []
+  },
+  {
+   "name": "steps are compared by position",
+   "before": {
+    "steps": [
+     {
+      "step_number": 1,
+      "action": "Open checkout",
+      "expected_result": "The cart shows"
+     },
+     {
+      "step_number": 1,
+      "action": "Pay",
+      "expected_result": "Paid"
+     },
+     {
+      "step_number": 1,
+      "action": "Leave",
+      "expected_result": ""
+     }
+    ]
+   },
+   "after": {
+    "steps": [
+     {
+      "step_number": 1,
+      "action": "Open the checkout",
+      "expected_result": "The cart shows"
+     },
+     {
+      "step_number": 1,
+      "action": "Pay",
+      "expected_result": "Paid and receipted"
+     }
+    ]
+   },
+   "changes": [
+    {
+     "field": "steps",
+     "steps": [
+      [
+       "changed",
+       1,
+       "action",
+       "Open checkout",
+       "Open the checkout"
+      ],
+      [
+       "changed",
+       2,
+       "expected_result",
+       "Paid",
+       "Paid and receipted"
+      ],
+      [
+       "removed",
+       3,
+       null,
+       "Leave",
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a step added at the end",
+   "before": {},
+   "after": {
+    "steps": [
+     {
+      "step_number": 1,
+      "action": "Open checkout",
+      "expected_result": "The cart shows"
+     },
+     {
+      "step_number": 1,
+      "action": "Pay",
+      "expected_result": "Paid"
+     }
+    ]
+   },
+   "changes": [
+    {
+     "field": "steps",
+     "steps": [
+      [
+       "added",
+       2,
+       null,
+       null,
+       "Pay"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "parameters are compared by name",
+   "before": {
+    "parameters": [
+     {
+      "name": "env",
+      "value": "qa"
+     },
+     {
+      "name": "old",
+      "value": "1"
+     }
+    ]
+   },
+   "after": {
+    "parameters": [
+     {
+      "name": "new",
+      "value": "2"
+     },
+     {
+      "name": "env",
+      "value": "prod"
+     }
+    ]
+   },
+   "changes": [
+    {
+     "field": "parameters",
+     "parameters": [
+      [
+       "changed",
+       "env",
+       "qa",
+       "prod"
+      ],
+      [
+       "removed",
+       "old",
+       null,
+       null
+      ],
+      [
+       "added",
+       "new",
+       null,
+       "2"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a value that became masked is named, never shown",
+   "before": {
+    "parameters": [
+     {
+      "name": "token",
+      "value": "abc"
+     }
+    ]
+   },
+   "after": {
+    "parameters": [
+     {
+      "name": "token",
+      "value": null,
+      "masked": true
+     }
+    ]
+   },
+   "changes": [
+    {
+     "field": "parameters",
+     "parameters": [
+      [
+       "masked",
+       "token",
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a masked parameter that was added",
+   "before": {
+    "parameters": []
+   },
+   "after": {
+    "parameters": [
+     {
+      "name": "token",
+      "value": null,
+      "mode": "hidden"
+     }
+    ]
+   },
+   "changes": [
+    {
+     "field": "parameters",
+     "parameters": [
+      [
+       "masked",
+       "token",
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "requirement links are compared by key",
+   "before": {
+    "requirement_links": [
+     {
+      "requirement_key": "PAY-1",
+      "requirement_key_norm": "pay-1",
+      "requirement_title": null,
+      "link_type": "verifies"
+     },
+     {
+      "requirement_key": "PAY-2",
+      "requirement_key_norm": "pay-2",
+      "requirement_title": null,
+      "link_type": "related"
+     },
+     {
+      "requirement_key": "PAY-3",
+      "requirement_key_norm": "pay-3",
+      "requirement_title": null,
+      "link_type": "related"
+     }
+    ]
+   },
+   "after": {
+    "requirement_links": [
+     {
+      "requirement_key": "PAY-0",
+      "requirement_key_norm": "pay-0",
+      "requirement_title": null,
+      "link_type": "verifies"
+     },
+     {
+      "requirement_key": "PAY-1",
+      "requirement_key_norm": "pay-1",
+      "requirement_title": null,
+      "link_type": "partially_verifies"
+     },
+     {
+      "requirement_key": "PAY-3",
+      "requirement_key_norm": "pay-3",
+      "requirement_title": null,
+      "link_type": "related"
+     }
+    ]
+   },
+   "changes": [
+    {
+     "field": "requirement_links",
+     "requirement_links": [
+      [
+       "changed",
+       "PAY-1",
+       "verifies",
+       "partially_verifies"
+      ],
+      [
+       "removed",
+       "PAY-2",
+       "related",
+       null
+      ],
+      [
+       "added",
+       "PAY-0",
+       null,
+       "verifies"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "links that one version did not record are not compared",
+   "before": {
+    "requirement_links": null
+   },
+   "after": {
+    "requirement_links": [
+     {
+      "requirement_key": "PAY-1",
+      "requirement_key_norm": "pay-1",
+      "requirement_title": null,
+      "link_type": "verifies"
+     }
+    ]
+   },
+   "changes": []
+  },
+  {
+   "name": "tags, automation and the estimate",
+   "before": {},
+   "after": {
+    "tags": [
+     "smoke",
+     "pay"
+    ],
+    "is_automated": true,
+    "estimated_duration_minutes": 0
+   },
+   "changes": [
+    {
+     "field": "tags"
+    },
+    {
+     "field": "estimated_duration_minutes"
+    },
+    {
+     "field": "is_automated"
+    }
+   ]
+  },
+  {
+   "name": "tags in another order are a change",
+   "before": {
+    "tags": [
+     "a",
+     "b"
+    ]
+   },
+   "after": {
+    "tags": [
+     "b",
+     "a"
+    ]
+   },
+   "changes": [
+    {
+     "field": "tags"
+    }
+   ]
+  }
+ ]
+}
