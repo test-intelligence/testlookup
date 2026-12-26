@@ -9,7 +9,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -352,14 +352,23 @@ async def fetch(
 
 
 async def expire_closed(db: AsyncSession, *, now: datetime, limit: int = 500) -> int:
-    """Drop closed request metadata and its snapshots, never the project's cases."""
+    """Expire closed requests and idle build reports, never the project's cases."""
     # Lock parents in the same order as observations. A concurrent reopen either
     # wins before the age check or creates a new active row after expiry.
     expired = (
         select(ChangeRequest.id)
         .where(
-            ChangeRequest.closed_at <= now - RETENTION,
-            ChangeRequest.state.in_(("closed", "merged")),
+            or_(
+                and_(
+                    ChangeRequest.closed_at <= now - RETENTION,
+                    ChangeRequest.state.in_(("closed", "merged")),
+                ),
+                # Isolated builds cannot provide an authoritative closure.
+                and_(
+                    ChangeRequest.provider == "ci",
+                    ChangeRequest.updated_at <= now - RETENTION,
+                ),
+            ),
             project_not_held(ChangeRequest.project_id, now=now),
         )
         .order_by(ChangeRequest.closed_at, ChangeRequest.id)

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from fnmatch import fnmatchcase
 from typing import Annotated, Literal, Protocol
 from urllib.parse import urlsplit
 
@@ -17,9 +18,25 @@ from pydantic import (
     model_validator,
 )
 
+MAX_FILES = 40
+MAX_PATCH = 64 * 1024
+MAX_CONTENT = 128 * 1024
+MAX_TOTAL = 1024 * 1024
+LIST_LIMIT = 3000
+
 Commit = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
 ChangeState = Literal["open", "draft", "closed", "merged"]
 OmittedReason = Literal["excluded", "binary", "limit", "unavailable", "generated", "lockfile"]
+
+
+def excluded_path(path: str, patterns: tuple[str, ...]) -> bool:
+    name = path.rsplit("/", 1)[-1].lower()
+    return (
+        name.startswith(".env")
+        or name.endswith((".pem", ".key", ".p12", ".pfx"))
+        or name in {"id_rsa", "id_ed25519", ".npmrc", ".netrc"}
+        or any(fnmatchcase(path, pattern) for pattern in patterns)
+    )
 
 
 def ignored_source_path(path: str) -> OmittedReason | None:
@@ -47,7 +64,7 @@ def github_repository(value: str) -> str:
 
 
 class Change(BaseModel):
-    """Authoritative host state, never a webhook's assertion about current state."""
+    """Current host state or a build report isolated under the ci provider."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     provider: Literal["github", "gitlab", "bitbucket_dc", "bitbucket_cloud", "ci"]
@@ -78,7 +95,11 @@ class Change(BaseModel):
 
     @field_validator("url")
     @classmethod
-    def public_link(cls, value: str) -> str:
+    def public_link(cls, value: str, info: ValidationInfo) -> str:
+        if info.data.get("provider") == "ci":
+            if value:
+                raise ValueError("A build cannot supply a trusted link")
+            return ""
         parsed = urlsplit(value)
         if (
             parsed.scheme != "https"
@@ -119,7 +140,7 @@ class FetchedChange(BaseModel):
     change: Change
     description: str = Field(default="", exclude=True, repr=False)
     head_branch: str = Field(default="", max_length=1024, exclude=True, repr=False)
-    files: tuple[ChangedFile, ...] = Field(default=(), max_length=3000)
+    files: tuple[ChangedFile, ...] = Field(default=(), max_length=LIST_LIMIT)
     unlisted_files: int = Field(default=0, ge=0)
 
 

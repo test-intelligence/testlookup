@@ -22,6 +22,7 @@ Installing the stack is covered elsewhere: start with [GETTING_STARTED.md](../GE
 | [Issue trackers and defect automation](defects.md) | Jira one-click issues, recurrence de-duplication and status sync, the outbound-webhook fallback, and automatic defect promotion |
 | [Test catalog governance and ownership](test-management.md) | The authored test-case lifecycle and its flag, ownership rules, the auto-assignment chain, and the default QA lead |
 | [Draft tests from GitHub](pull-request-drafts.md) | Project opt-in, delivery, evidence review, acceptance measures and troubleshooting |
+| [Report changes from CI](build-reported-changes.md) | Offline snapshot uploads from Jenkins, GitLab CI and Bitbucket Pipelines |
 | [Knowledge base & test generation](knowledge-base.md) | Registering knowledge sources and generating grounded, cited test cases |
 | [Fixer](fixer.md) | The agent that proposes validated fixes for flaky tests as draft pull requests |
 | [Compliance & governance](compliance.md) | Compliance packs and the SOC 2 / GDPR / HIPAA control-family mapping, with its limits |

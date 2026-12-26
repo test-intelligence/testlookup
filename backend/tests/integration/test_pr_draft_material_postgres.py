@@ -92,6 +92,35 @@ async def collect(w):
     )
 
 
+async def test_build_report_cannot_borrow_github_consent_for_the_same_head(ready):
+    from app.services import build_change
+
+    w = ready
+    change = w.source.change
+    report = build_change.BuildReport.model_validate(
+        {
+            "repository": change.repository,
+            "number": change.number,
+            "base_sha": change.base_sha,
+            "head_sha": change.head_sha,
+            "base_branch": change.base_branch,
+            "title": change.title,
+            "files": [
+                {"path": "app.py", "patch": "@@ -1 +1 @@\n-a\n+b", "content": "b"}
+            ],
+        }
+    )
+    async with w.sessions.begin() as db:
+        row = await build_change.report(db, w.pid, report)
+        assert row.id != w.snapshot
+        w.snapshot, w.revision = row.id, row.revision
+    w.source = report.prepare(())
+    with pytest.raises(snapshots.StaleSnapshot):
+        await collect(w)
+    async with w.sessions() as db:
+        assert (await db.get(ChangeSnapshot, w.snapshot)).context_hash is None
+
+
 async def test_reads_permitted_tickets_and_project_material_in_one_repeatable_context(
     ready, monkeypatch
 ):

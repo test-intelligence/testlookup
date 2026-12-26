@@ -275,6 +275,225 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/projects/{project_id}/change-requests/upload`
+
+Upload Change
+
+Report a CI snapshot using this project's write key, without contacting a host.
+
+Source: [backend/app/routers/build_changes.py:72](../../../backend/app/routers/build_changes.py#L72).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_api_key_context`, `get_current_user_or_api_key`, `get_db`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+project_id: UUID, request: Request, auth: tuple[User, UUID | None]=Depends(get_api_key_context), db: AsyncSession=Depends(get_db)
+```
+
+Direct handler error branches (dependency/service errors can add others):
+
+```python
+HTTPException(403, 'A key bound to this project is required.')
+HTTPException(403, 'Pull request drafts are disabled for this project.')
+HTTPException(403, INGEST_PROJECT_ROLE_DETAIL)
+HTTPException(404, 'Active project not found.')
+HTTPException(409, 'This build conflicts with a previously reported snapshot.')
+HTTPException(422, 'Invalid build change report.')
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "upload_change_api_v1_projects__project_id__change_requests_upload_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "project_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Project Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "base_branch": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Base Branch",
+              "type": "string"
+            },
+            "base_sha": {
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+              "title": "Base Sha",
+              "type": "string"
+            },
+            "files": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "content": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Content"
+                  },
+                  "omitted": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "excluded",
+                          "binary",
+                          "limit",
+                          "unavailable",
+                          "generated",
+                          "lockfile"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Omitted"
+                  },
+                  "patch": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Patch"
+                  },
+                  "path": {
+                    "maxLength": 1024,
+                    "minLength": 1,
+                    "title": "Path",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "title": "BuildFile",
+                "type": "object"
+              },
+              "maxItems": 3000,
+              "title": "Files",
+              "type": "array"
+            },
+            "head_sha": {
+              "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+              "title": "Head Sha",
+              "type": "string"
+            },
+            "number": {
+              "exclusiveMaximum": 9223372036854775808,
+              "exclusiveMinimum": 0,
+              "title": "Number",
+              "type": "integer"
+            },
+            "repository": {
+              "maxLength": 300,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$",
+              "title": "Repository",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 512,
+              "minLength": 1,
+              "title": "Title",
+              "type": "string"
+            },
+            "unlisted_files": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Unlisted Files",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "repository",
+            "number",
+            "base_sha",
+            "head_sha",
+            "base_branch",
+            "title",
+            "files"
+          ],
+          "title": "BuildReport",
+          "type": "object"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/projects/{project_id}/change-requests/{change_request_id}`
 
 Pull Request Detail

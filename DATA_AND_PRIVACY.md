@@ -121,6 +121,11 @@ environment can.
   hashes, timestamps, retry counts and a short outcome. The webhook body is discarded.
   Receipts expire seven days after completion, subject to project holds. They stay
   out of project exports and a full reset clears them, including queued work.
+- **CI change reports** carry committed patches and file content to TestLookup
+  for filtering, redaction and hashing. Use build exclusions before sending
+  sensitive material. The report stores unverified PR metadata without an
+  author or external link. A build has no authority to close a host PR. CI
+  reports expire after 60 days without a change, subject to project holds.
 - **Pull request snapshots** keep file names, hashes and omission reasons. Patches
   and source files stay in memory. Project exports exclude the integration settings,
   requests and snapshots. A full reset removes all three. The hourly sweep removes

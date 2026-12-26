@@ -4,6 +4,8 @@ TestLookup can propose manual test cases for a change. A human decides which dra
 
 ## Set up one project
 
+For isolated installations, [report a snapshot from the build](build-reported-changes.md) without a GitHub connection.
+
 1. Ask an administrator to enable `pr_test_drafts` for your project in **Feature Flags**. GitHub requires outbound access and `AI_OFFLINE_MODE=false`. Configure a permitted model, credentials where needed and a project budget. A paid model requires verified prices for its input and output. Make sure the scheduler and workers for the default and AI analysis queues are running.
 2. Select the project. As its QA lead or an administrator, open **Settings → GitHub** (`/settings/github`). Connect the repository with the installed GitHub App or a project token, enable the integration, save and test access. Allow reading pull requests and file contents in that repository. For an enterprise host, check the configured API base and the installation's outbound policy.
 3. In the draft settings check the repository, provider, model and any blockers. Confirm the provider is authorized to receive this project's source excerpts. Set a limit of one to eight drafts per attempt. Add repository-relative exclusion patterns, one per line, such as `private/*`, and any bot logins to ignore. Exclude sensitive material at the source, even when using redaction.

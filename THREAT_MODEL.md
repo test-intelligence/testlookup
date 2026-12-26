@@ -201,6 +201,8 @@ Secrets (PATs, SMTP credentials, LLM API keys) are stored via `secret_service` u
 
 ## Pull request inputs
 
+CI change uploads require an active project, its feature flag and a write-capable project key with ingest access. The server caps the streamed JSON body, validates paths and recomputes the manifest after exclusions and redaction. Build-supplied reports are isolated under the CI provider. They cannot supply a trusted review link, assert a host identity, close a host request, start model work or post a comment. A compromised build could misreport its own changes. Use a trusted pipeline with a scoped secret, keep untrusted code away from it and check the report against the source repository before relying on it.
+
 The [pull request draft design](architecture/PR_TEST_DRAFTS.md) treats every title, path, patch, ticket and model output as untrusted. The storage layer keeps identifiers and file metadata separate from source content. A parent lock and a revision check protect against stale results. Project reset and expiry must remove source metadata without deleting independent case history.
 
 Before enabling intake, verify the signature against the original request body, bind the current repository to each authorized project, and re-read host state before acting on a delivery. Prevent redirects to unapproved hosts and treat delivery IDs as untrusted. Render text without executing markup. Never give repository credentials or tools to the model. Redact inputs and validate references against the bounded source before saving evidence. Comments may expose counts and a review link only.

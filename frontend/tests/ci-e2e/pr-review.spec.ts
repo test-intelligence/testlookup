@@ -4,6 +4,35 @@ import { assertHermetic, networkQuiet, openRollout, requestsTo } from '../lib/ro
 import { PROJECT_ID } from '../visual/production/fixtures'
 import { BATCH, PREVIEW_API, PR_REVIEW_HANDLERS, REVIEW, REVIEW_PATH } from '../visual/production/fixtures-pr-review'
 
+test('Review a build report without treating it as a verified host change', async ({ page }) => {
+  const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
+  const item = {
+    id: 'build7', provider: 'ci', number: 7, repository: REVIEW.repository, title: 'Check totals',
+    author_login: null, url: '', state: 'open', base_branch: 'main', head_sha: REVIEW.head_sha,
+    snapshot_state: 'ready', reason: null, draft_count: 0, created_at: REVIEW.generated_at, closed_at: null,
+  }
+  const { api, errors } = await openRollout(page, '/test-management?tab=pull-requests', {
+    handlers: [
+      [path, () => ({ items: [item], total: 1 })],
+      [`${path}/build7`, () => ({
+        ...item, retry: null, runs: [], more_runs: false, more_snapshots: false,
+        snapshots: [{ id: 's1', state: 'ready', head_sha: item.head_sha, attempt: 1, created_at: item.created_at,
+          is_fork: true }],
+      })],
+      ...PR_REVIEW_HANDLERS,
+    ],
+    ready: p => p.getByRole('table', { name: 'Project pull requests' }),
+  })
+  await expect(page.getByText('Build report · Unverified')).toBeVisible()
+  await page.getByRole('button', { name: /#7 Check totals/ }).click()
+  const panel = page.getByRole('region', { name: 'Details for pull request #7' })
+  await expect(panel.getByText(/Reported by the build/)).toBeVisible()
+  await expect(panel.getByRole('link')).toHaveCount(0)
+  await expect(panel.getByText(/Fork/)).toHaveCount(0)
+  await networkQuiet(page, api)
+  assertHermetic(api, errors)
+})
+
 test('Review a saved PR from its history, inspect pinned lines and revisit decisions', async ({ page }) => {
   const path = `/api/v1/projects/${PROJECT_ID}/change-requests`
   const item = {

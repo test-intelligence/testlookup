@@ -40052,6 +40052,41 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## Receipt
+
+```json
+{
+  "properties": {
+    "included": {
+      "title": "Included",
+      "type": "integer"
+    },
+    "omitted": {
+      "title": "Omitted",
+      "type": "integer"
+    },
+    "provenance": {
+      "const": "build_reported",
+      "default": "build_reported",
+      "title": "Provenance",
+      "type": "string"
+    },
+    "snapshot_id": {
+      "format": "uuid",
+      "title": "Snapshot Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "snapshot_id",
+    "included",
+    "omitted"
+  ],
+  "title": "Receipt",
+  "type": "object"
+}
+```
+
 ## RecentSearchRead
 
 ```json

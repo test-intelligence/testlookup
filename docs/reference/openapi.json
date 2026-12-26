@@ -37312,6 +37312,36 @@
         "title": "RagStatusResponse",
         "type": "object"
       },
+      "Receipt": {
+        "properties": {
+          "included": {
+            "title": "Included",
+            "type": "integer"
+          },
+          "omitted": {
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "provenance": {
+            "const": "build_reported",
+            "default": "build_reported",
+            "title": "Provenance",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "included",
+          "omitted"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
       "RecentSearchRead": {
         "properties": {
           "counts_exact": {
@@ -85711,6 +85741,198 @@
           }
         ],
         "summary": "Pull Request Measures",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/upload": {
+      "post": {
+        "description": "Report a CI snapshot using this project's write key, without contacting a host.",
+        "operationId": "upload_change_api_v1_projects__project_id__change_requests_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "base_branch": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "title": "Base Branch",
+                    "type": "string"
+                  },
+                  "base_sha": {
+                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+                    "title": "Base Sha",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Content"
+                        },
+                        "omitted": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "excluded",
+                                "binary",
+                                "limit",
+                                "unavailable",
+                                "generated",
+                                "lockfile"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Omitted"
+                        },
+                        "patch": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Patch"
+                        },
+                        "path": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "title": "Path",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "title": "BuildFile",
+                      "type": "object"
+                    },
+                    "maxItems": 3000,
+                    "title": "Files",
+                    "type": "array"
+                  },
+                  "head_sha": {
+                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+                    "title": "Head Sha",
+                    "type": "string"
+                  },
+                  "number": {
+                    "exclusiveMaximum": 9223372036854775808,
+                    "exclusiveMinimum": 0,
+                    "title": "Number",
+                    "type": "integer"
+                  },
+                  "repository": {
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$",
+                    "title": "Repository",
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "title": "Title",
+                    "type": "string"
+                  },
+                  "unlisted_files": {
+                    "default": 0,
+                    "maximum": 2147483647,
+                    "minimum": 0,
+                    "title": "Unlisted Files",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "repository",
+                  "number",
+                  "base_sha",
+                  "head_sha",
+                  "base_branch",
+                  "title",
+                  "files"
+                ],
+                "title": "BuildReport",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Upload Change",
         "tags": [
           "Pull requests"
         ]

@@ -36,10 +36,10 @@ from app.services import (
 )
 from app.services.change_source import (
     FetchedChange,
+    excluded_path,
     github_repository,
     ignored_source_path,
 )
-from app.services.github_change_source import excluded_path
 from app.services.connectors.base import ConnectorFetchError
 from app.services.connectors.jira_connector import JiraKnowledgeConnector
 from app.services.rag_redaction_service import redact_chunk_text
@@ -286,17 +286,17 @@ async def _check_binding(
     integration = await db.scalar(
         select(GitHubIntegration).filter_by(project_id=project_id)
     )
-    if not settings_row or not integration:
+    # A CI manifest is only a build report. Even a matching repository,
+    # number and commit cannot inherit a GitHub project's generation consent.
+    if not settings_row or not integration or fetched.change.provider != "github":
         raise change_snapshots.StaleSnapshot
-    if fetched.change.provider == "github":
-        repo = github_repository(f"{integration.repo_owner}/{integration.repo_name}")
-        root = github_webhook_auth.web_origin(integration.api_base_url)
-        if (
-            repo != fetched.change.repository
-            or fetched.change.url.lower()
-            != f"{root}/{repo}/pull/{fetched.change.number}"
-        ):
-            raise change_snapshots.StaleSnapshot
+    repo = github_repository(f"{integration.repo_owner}/{integration.repo_name}")
+    root = github_webhook_auth.web_origin(integration.api_base_url)
+    if (
+        repo != fetched.change.repository
+        or fetched.change.url.lower() != f"{root}/{repo}/pull/{fetched.change.number}"
+    ):
+        raise change_snapshots.StaleSnapshot
     if (fetched.change.author_login or "").lower() in settings_row.excluded_bots:
         raise change_snapshots.StaleSnapshot
     patterns = tuple(settings_row.excluded_paths)

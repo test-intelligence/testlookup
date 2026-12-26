@@ -345,6 +345,7 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/api/v1/projects/{project_id}/change-request-settings/webhook-secret` | Rotate Draft Webhook Secret | [GitHub Integration](api/github-integration.md) |
 | GET | `/api/v1/projects/{project_id}/change-requests` | List Pull Requests | [Pull requests](api/pull-requests.md) |
 | GET | `/api/v1/projects/{project_id}/change-requests/measures` | Pull Request Measures | [Pull requests](api/pull-requests.md) |
+| POST | `/api/v1/projects/{project_id}/change-requests/upload` | Upload Change | [Pull requests](api/pull-requests.md) |
 | GET | `/api/v1/projects/{project_id}/change-requests/{change_request_id}` | Pull Request Detail | [Pull requests](api/pull-requests.md) |
 | POST | `/api/v1/projects/{project_id}/change-requests/{change_request_id}/generate` | Generate Again | [Pull requests](api/pull-requests.md) |
 | GET | `/api/v1/projects/{project_id}/classification-hints` | List Classification Hints | [Classification hints](api/classification-hints.md) |
@@ -834,4 +835,4 @@ This indexes every OpenAPI HTTP operation. Exact parameters, body schemas and de
 | POST | `/webhooks/minio` | Minio Webhook | [Webhooks](api/webhooks.md) |
 | POST | `/ws/events/{run_id}` | Ingest Live Event | [Live Reporting](api/live-reporting.md) |
 
-Total: **825 HTTP operations**, **703 paths**, **96 domain pages**.
+Total: **826 HTTP operations**, **704 paths**, **96 domain pages**.

@@ -48,6 +48,18 @@ describe('Pull requests', () => {
     access.canViewSettings = false
   })
 
+  it('identifies unverified builds without linking to a host or offering generation', async () => {
+    const item = { ...pr, provider: 'ci', state: 'open', snapshot_state: 'ready', reason: null }
+    list.mockResolvedValue({ items: [item], total: 1 })
+    detail.mockResolvedValue({ ...full, ...item, retry: { snapshot_id: 'old', revision: 1 } })
+    mount()
+    expect(await screen.findByText('Build report · Unverified')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /#4 Totals/ }))
+    expect(await screen.findByText(/Reported by the build/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /GitHub/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate again' })).not.toBeInTheDocument()
+  })
+
   it('waits for the project in a GitHub link before looking up the PR number', async () => {
     const switchTo = mount('first', '/test-management?tab=pull-requests&project=second&prNumber=4')
     expect(store.setActiveProject).toHaveBeenCalledWith({ id: 'second' })

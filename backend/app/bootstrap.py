@@ -57,6 +57,7 @@ from app.routers import (
     flaky_quarantine,
     github_integration,
     change_request_settings,
+    build_changes,
     change_requests,
     github_deliveries,
     github_app,
@@ -299,6 +300,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     compliance_packs.router,           # Tier 1 item 4: release compliance export pack
     github_integration.router,         # Tier 1 item 5: GitHub Checks integration
     change_request_settings.router,   # Project opt-in for pull request drafts
+    build_changes.router,
     change_requests.router,           # Project PR list, snapshots and linked runs
     github_app.settings_router,        # W19 INT-06: the deployment's GitHub App (ADMIN)
     github_app.router,                 # W19 INT-06: install URL + setup callback

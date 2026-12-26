@@ -58,7 +58,8 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
   )
   if (error) return <p role="alert">Could not load pull request details. <button type="button" className="btn-ghost" onClick={() => void mutate()}>Retry</button></p>
   if (!data) return <p role="status">Loading pull request details…</p>
-  const retry = data.state === 'open' ? data.retry : null
+  const reported = data.provider === 'ci'
+  const retry = !reported && data.state === 'open' ? data.retry : null
   async function generate() {
     if (!retry || sending) return
     setSending(true)
@@ -78,9 +79,10 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
   return (
     <section aria-label={`Details for pull request #${data.number}`} className="space-y-3 text-sm [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-3">
+        {reported ? <span>Reported by the build. The Git host has not verified this change.</span> :
         <a className="text-[var(--color-primary)] underline" href={data.url} target="_blank" rel="noopener noreferrer">
           Open #{data.number} on GitHub
-        </a>
+        </a>}
         <span>Base branch <code>{data.base_branch}</code></span>
         <span>Head <code>{data.head_sha.slice(0, 12)}</code></span>
         {(retry || ['failed', 'skipped'].includes(data.snapshot_state)) && (
@@ -101,7 +103,7 @@ function Detail({ projectId, item, refresh }: { projectId: string; item: PullReq
               <li key={s.id}>
                 <code>{s.head_sha.slice(0, 12)}</code> · <Status state={s.state} reason={s.reason} />
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  Attempt {s.attempt} · {formatCompactDateTime(s.created_at)}{s.is_fork && ' · Fork'}
+                  Attempt {s.attempt} · {formatCompactDateTime(s.created_at)}{!reported && s.is_fork && ' · Fork'}
                 </p>
                 {s.latest_batch_id && (
                   <Link className="text-[var(--color-accent-ink)] underline" to={reviewUrl(s.latest_batch_id)}>
@@ -254,6 +256,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
               <p>Connect a repository in Settings → GitHub and enable PR drafting for this project.
                 A QA lead or administrator can set it up. Pull requests appear after a successful poll or webhook refresh.</p>
               {canViewSettings && <Link to="/settings/github" className="underline">Open GitHub settings</Link>}
+              <p>For isolated installations, report a snapshot from CI with <code>testlookup upload change</code>.</p>
             </>
           )}
         </div>
@@ -273,6 +276,7 @@ function ProjectRequests({ projectId, initialQuery }: { projectId: string; initi
                         <button className="text-left font-medium underline" type="button" aria-expanded={open}
                           onClick={() => setExpanded(open ? null : pr.id)}>#{pr.number} {pr.title}</button>
                         <p className="text-xs text-[var(--color-text-muted)]">{pr.repository}</p>
+                        {pr.provider === 'ci' && <span className="text-xs">Build report · Unverified</span>}
                       </Td>
                       <Td className="max-w-40 whitespace-normal [overflow-wrap:anywhere]">{pr.author_login ?? '—'}</Td>
                       <Td className="capitalize">{pr.state}</Td>

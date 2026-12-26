@@ -11,7 +11,6 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from fnmatch import fnmatchcase
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -23,11 +22,17 @@ from app.core.config import settings
 from app.core.http_client import create_integration_http_client
 from app.services import github_target
 from app.services.change_source import (
+    MAX_FILES as _MAX_FILES,
+    MAX_PATCH as _MAX_PATCH,
+    MAX_CONTENT as _MAX_CONTENT,
+    MAX_TOTAL as _MAX_TOTAL,
+    LIST_LIMIT as _LIST_LIMIT,
     Change,
     ChangeState,
     ChangedFile,
     ChangeUnavailable,
     FetchedChange,
+    excluded_path,
     file_digest,
     github_repository,
     ignored_source_path,
@@ -35,14 +40,9 @@ from app.services.change_source import (
 from app.services.redaction_service import redact_text
 from app.services.url_safety import IntegrationScope, egress_block_reason
 
-_MAX_FILES = 40
-_MAX_PATCH = 64 * 1024
-_MAX_CONTENT = 128 * 1024
-_MAX_TOTAL = 1024 * 1024
 _MAX_PAGE = 8 * 1024 * 1024
 _MAX_TRANSFER = 32 * 1024 * 1024
 _PER_PAGE = 100
-_LIST_LIMIT = 3000
 _BAD_DATA = "GitHub returned incomplete or invalid pull request data."
 _NO_ACCESS = "GitHub access denied. Check the repository and integration permissions."
 _OFFLINE = "Offline mode blocks access to GitHub."
@@ -121,16 +121,6 @@ class _Download:
 
     async def json(self, url: str) -> Any:
         return json.loads(await self.get(url) or b"")
-
-
-def excluded_path(path: str, patterns: tuple[str, ...]) -> bool:
-    name = path.rsplit("/", 1)[-1].lower()
-    return (
-        name.startswith(".env")
-        or name.endswith((".pem", ".key", ".p12", ".pfx"))
-        or name in {"id_rsa", "id_ed25519", ".npmrc", ".netrc"}
-        or any(fnmatchcase(path, pattern) for pattern in patterns)
-    )
 
 
 @dataclass(frozen=True, repr=False)
