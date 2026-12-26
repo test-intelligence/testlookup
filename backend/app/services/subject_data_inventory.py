@@ -155,7 +155,7 @@ _A: tuple[Location, ...] = (
          where="lower(email) = lower(:email) AND accepted_user_id IS NULL (pending / expired)"),
 )
 
-# ── B. Values that name the person outside audit rows — PSEUDONYMISE in place (9) ───────────────────────────
+# ── B. Values that name the person outside audit rows — PSEUDONYMISE in place ───────────────────────────
 _B: tuple[Location, ...] = (
     Location(key="users.*", store="postgres", table="users", column=None, match="self", export_as="full",
              category=PROFILE_CATEGORY, erase="pseudonymise", label="Name, username and e-mail", reason="",
@@ -166,6 +166,9 @@ _B: tuple[Location, ...] = (
     _row("change_requests", "author_login", match="value", export_as="none", category=None,
          erase="pseudonymise", label="Pull requests matching their login",
          where="Exact match to the former username or email ignoring case, clear and suppress on refresh"),
+    _row("generation_change_evidence", "excerpt", match="value", export_as="none", category=None,
+         erase="pseudonymise", label="Pull request evidence mentioning them",
+         where="Remove the excerpt, source and digest for an email or @mention, including accepted cases"),
     _row("project_insights", "dismissed_by_name", match="value", export_as="none", category=None,
          erase="pseudonymise", label="Insights they dismissed (name shown)", where="dismissed_by_id = :uid → \"Erased user\""),
     _row("report_share_links", "created_by_name", match="value", export_as="none", category=None,

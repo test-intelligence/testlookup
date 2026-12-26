@@ -8,6 +8,7 @@ import pytest
 from app.services.change_source import Change, ChangedFile, FetchedChange
 from app.services.inline_input_vocab import UNTRUSTED_OPEN, UNTRUSTED_CLOSE
 from app.services.pr_draft_context import Piece, build_context, issue_keys
+from app.services.untrusted_input import neutralise
 
 
 def example(**changes):
@@ -92,7 +93,8 @@ def test_malicious_titles_paths_and_text_cannot_supply_an_extra_block():
         data = json.loads(
             line.removeprefix(UNTRUSTED_OPEN).removesuffix(UNTRUSTED_CLOSE)
         )
-        assert data["id"] == key and data["source"] == piece.source
+        assert data["id"] == key and data["source"] == neutralise(piece.source)
+    assert path in {piece.source for piece in ctx.items.values()}
     assert ctx.items["E2"].last == 3
 
 

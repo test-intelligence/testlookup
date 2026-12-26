@@ -581,6 +581,7 @@ EXCLUDED: Mapping[str, str] = {
     "ai_eval_item_outputs": "ai_history",
     "generation_batches": "ai_history",
     "generation_case_sources": "ai_history",
+    "generation_change_evidence": "ai_history",
     "requirement_coverage": "ai_history",
     "review_requests": "ai_history",
     "fix_attempts": "ai_history",

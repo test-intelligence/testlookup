@@ -56,6 +56,7 @@ from app.models.postgres import (
     CanonicalTestCase,
     ChangeRequest,
     ChangeRequestSettings,
+    GenerationBatch,
     ChangeDelivery,
     FlakyQuarantineRequest,
     KnowledgeSource,
@@ -119,7 +120,8 @@ _FULL_RESET_TABLES = [
     ("release_gate_policies", ReleaseGatePolicy),
     ("perf_baselines", PerfBaseline),
     ("flaky_quarantine_requests", FlakyQuarantineRequest),
-    ("managed_test_cases", ManagedTestCase),
+    ("managed_test_cases", ManagedTestCase),  # includes accepted PR evidence by cascade
+    ("generation_batches", GenerationBatch),  # PR batches only, see the scope below
     ("test_plans", TestPlan),
     ("test_strategies", TestStrategy),
     ("knowledge_sources", KnowledgeSource),
@@ -277,15 +279,19 @@ async def reset_project(
 
     if mode == "full":
         for table_name, model in _FULL_RESET_TABLES:
+            scope = model.project_id == project_id
+            if model is GenerationBatch:
+                # Clear PR provenance even when its source snapshot has expired.
+                scope = scope & (GenerationBatch.generation_mode == "pull_request")
             n = (
                 await db.execute(
-                    select(func.count()).select_from(model).where(model.project_id == project_id)
+                    select(func.count()).select_from(model).where(scope)
                 )
             ).scalar_one()
             counts[table_name] = int(n or 0)
             if n:
                 await db.execute(
-                    delete(model).where(model.project_id == project_id)
+                    delete(model).where(scope)
                 )
 
     # Audit log — committed with the deletes so the trail is consistent

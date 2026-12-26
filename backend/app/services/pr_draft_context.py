@@ -94,7 +94,7 @@ def _encode(key: str, piece: Piece) -> str:
         dict(
             id=key,
             type=piece.kind,
-            source=piece.source,
+            source=neutralise(piece.source),
             first=piece.first,
             last=piece.last,
             side=piece.side,
@@ -220,7 +220,7 @@ def build_context(
         if len(parts) >= _MAX_ITEMS or remaining < 32:
             gaps.append(Omission(raw.source, "context limit"))
             continue
-        source = _safe(raw.source)
+        source = scrub(raw.source)
         # Keep scrubbed source punctuation for human evidence, including
         # decorators. Only the model sees the marker-neutralised spelling.
         text = scrub(raw.text)

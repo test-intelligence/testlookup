@@ -20,7 +20,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 
 @pytest.fixture
-async def generating(ready, monkeypatch):
+async def generating(ready, monkeypatch, request):
     w = ready
     monkeypatch.setattr(
         material.defect_jira_service,
@@ -28,7 +28,9 @@ async def generating(ready, monkeypatch):
         AsyncMock(return_value={"enabled": False}),
     )
     async with w.sessions.begin() as db:
-        (await db.get(ChangeRequestSettings, w.pid)).max_cases = 1
+        (await db.get(ChangeRequestSettings, w.pid)).max_cases = getattr(
+            request, "param", 1
+        )
     w.context = await collect(w)
     async with w.sessions.begin() as db:
         row = await snapshots.advance(db, w.pid, w.snapshot, w.revision, "generating")

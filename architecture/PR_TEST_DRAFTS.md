@@ -34,6 +34,14 @@ Reserve space for instructions, message framing and the response before giving t
 
 Use Python syntax trees and a conservative block scanner for common braced function declarations. Unrecognized syntax falls back to numbered changes. Repository data is never executed. Keep context text in memory and store its digest on the snapshot. Neutralize model delimiters after redaction and preserve scrubbed source punctuation for human review.
 
+### Evidence and retention
+
+The `pr_test_drafts` prompt accepts one JSON object of at most 65,536 UTF-8 bytes. Validate the whole answer before writing. Each case and behaviour cites one to eight numbered items. The server selects the exact lines, up to 1,000 characters per excerpt. A code-only case carries the label “Describes current behaviour” even when the behaviour cites intent. Only a case's own citations go to the optional faithfulness judge. This check measures support in the supplied material. It cannot prove that a requirement is correct.
+
+The snapshot digest binds the scrubbed excerpts and model input to the project, job account, sponsor, repository configuration, exclusions and case limit. Recheck them and the current head before retries, scoring calls and the final transaction. Record the batch, cases, versions, audit entries, evidence and snapshot outcome atomically. A reasoned empty result records a completed batch with zero cases.
+
+The snapshot owns unaccepted citations until expiry. Acceptance releases the expiry link in the decision transaction, keeping the case link and commit SHA. Case deletion removes its evidence. Subject erasure removes the source, excerpt and hash when a stored citation identifies the account by email or mention. A full project reset clears PR batches and evidence. Project transfer excludes both as AI history.
+
 ### Draft decisions
 
 PR text and Jira supply intent. A diff alone can show existing behavior but cannot establish a correct expected outcome. The server checks evidence IDs and excerpts, removes exact duplicates and labels close matches. A sponsored service account creates up to eight drafts per attempt. Calculate actual project cost and enforce the budget before a paid call. Refuse unknown rates. Keep the minimum quality recommendation separate from price admission.

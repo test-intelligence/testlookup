@@ -11,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.core.deps import get_current_active_user, get_db, require_project_access
-from app.models.postgres import ChangeRequest, ChangeSnapshot, Project, TestRun, User
+from app.models.postgres import (
+    ChangeRequest, ChangeSnapshot, GenerationBatch, GenerationChangeEvidence,
+    ManagedTestCase, Project, TestRun, User,
+)
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Pull requests"])
 _PATH = "/{project_id}/change-requests"
@@ -73,8 +76,23 @@ class PullRequestDetail(PullRequestRead):
 
 
 def _requests(project_id: UUID):
+    pending = (
+        select(func.count(ManagedTestCase.id.distinct()))
+        .select_from(GenerationBatch)
+        .join(ManagedTestCase, ManagedTestCase.generation_batch_id == GenerationBatch.id)
+        .join(GenerationChangeEvidence, GenerationChangeEvidence.case_id == ManagedTestCase.id)
+        .where(
+            GenerationBatch.change_snapshot_id == ChangeSnapshot.id,
+            GenerationBatch.project_id == project_id,
+            ManagedTestCase.project_id == project_id,
+            ManagedTestCase.status == "draft",
+            GenerationChangeEvidence.snapshot_id == ChangeSnapshot.id,
+        )
+        .correlate(ChangeSnapshot)
+        .scalar_subquery()
+    )
     return (
-        select(ChangeRequest, ChangeSnapshot.state, ChangeSnapshot.reason)
+        select(ChangeRequest, ChangeSnapshot.state, ChangeSnapshot.reason, pending)
         .join(Project, Project.id == ChangeRequest.project_id)
         .join(
             ChangeSnapshot,
@@ -87,8 +105,7 @@ def _requests(project_id: UUID):
     )
 
 
-def _summary(pr: ChangeRequest, state: SnapshotState, reason: str | None) -> PullRequestRead:
-    # No case can be attached to a PR until generation and provenance land together.
+def _summary(pr: ChangeRequest, state: SnapshotState, reason: str | None, pending: int) -> PullRequestRead:
     return PullRequestRead(
         id=pr.id,
         provider=pr.provider,
@@ -104,7 +121,7 @@ def _summary(pr: ChangeRequest, state: SnapshotState, reason: str | None) -> Pul
         closed_at=pr.closed_at,
         snapshot_state=state,
         reason=reason,
-        draft_count=0,
+        draft_count=pending,
     )
 
 

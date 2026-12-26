@@ -549,7 +549,9 @@ def test_8_pinned_counts():
     # TM-3 V1 (deliberate): + test_plan_versions under EXCLUDED, audit_or_activity like test_case_audit_logs (85 → 86)
     # TM-3 V2 (deliberate): + test_strategy_versions under EXCLUDED, for the same reason (86 → 87)
     # Integration settings, delivery receipts, requests and snapshots stay at their source project.
-    assert counts == (58, 91, 31), (
+    # Stored PR citations are excluded AI history even after snapshot expiry.
+    assert e.EXCLUDED["generation_change_evidence"] == "ai_history"
+    assert counts == (58, 92, 31), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

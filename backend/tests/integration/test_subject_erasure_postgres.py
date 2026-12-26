@@ -259,6 +259,9 @@ def _b_rows(ids: SimpleNamespace, S: SimpleNamespace, B: SimpleNamespace) -> lis
     return [
         ("change_requests.author_login", "change_requests",
          {"author_login": S.username, "number": 42, "state": "open", "login_erased": False}),
+        ("generation_change_evidence.excerpt", "generation_change_evidence",
+         {"scope": "case", "excerpt": f"Check with @{S.username}.", "source": "title",
+          "first_line": 1, "last_line": 1, "excerpt_hash": "b" * 64}),
         ("project_insights.dismissed_by_name", "project_insights",
          {"dismissed_by_id": ids.subject, "dismissed_by_name": S.full_name}),
         ("report_share_links.created_by_name", "report_share_links",

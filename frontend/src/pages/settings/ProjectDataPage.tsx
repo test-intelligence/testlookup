@@ -95,6 +95,7 @@ const MODE_SPECS: ModeSpec[] = [
       'test_suites, canonical_test_cases',
       'suite_memberships, suite_membership_events',
       'change_request_settings, change_deliveries, change_requests, change_snapshots (CASCADE)',
+      'generation_batches (pull requests only), generation_change_evidence (including accepted cases)',
       'releases, release_gate_policies, perf_baselines',
       'flaky_quarantine_requests',
       'managed_test_cases, test_plans, test_strategies',

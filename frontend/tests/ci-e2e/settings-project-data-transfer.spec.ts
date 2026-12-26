@@ -123,6 +123,17 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 1440, height: 900
   test.describe(`${viewport.width} × ${viewport.height}`, () => {
     test.use({ viewport })
 
+    test('ADMIN sees the accepted pull request evidence warning before any full reset', async ({ page }) => {
+      const world = projectDataWorld()
+      const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: world.handlers, ready: exportCard, user: ADMIN })
+      await page.getByRole('button', { name: 'Wipe project data' }).click()
+      await expect(page.getByText('generation_batches (pull requests only), generation_change_evidence (including accepted cases)')).toBeVisible()
+      await expect(page.getByLabel(/type .* to confirm/i)).toBeEmpty()
+      await networkQuiet(page, api)
+      expect(world.writes).toEqual([])
+      assertHermetic(api, errors)
+    })
+
     test('ADMIN: Export → one POST → "Exporting… 12 of 30 tables" → Download (2.1 MB) → one GET and a saved file', async ({ page }) => {
       const world = projectDataWorld()
       const { api, errors } = await openRollout(page, '/settings/project-data', { handlers: world.handlers, ready: exportCard, user: ADMIN })

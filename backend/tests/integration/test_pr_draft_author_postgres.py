@@ -159,14 +159,16 @@ async def test_draft_only_including_direct_calls_and_human_actions(enabled):
         ) == {"ai_generated", "deprecate"}
 
 
-async def test_acceptance_without_edits_protects_even_a_first_version_draft(enabled):
+async def test_a_batch_without_live_evidence_cannot_be_accepted(enabled):
     w = enabled
     async with w.sessions.begin() as db:
         _, batch, case = await generate(db, w.pid)
-        await accept_case(db, batch.id, case.id, None, w.admin)
+        with pytest.raises(HTTPException) as error:
+            async with db.begin_nested():
+                await accept_case(db, batch.id, case.id, None, w.admin)
+        assert error.value.status_code == 409
+        await db.refresh(case)
         assert case.version == 1 and case.status == "draft"
-        assert not await retire_untouched_pr_draft(db, w.pid, case.id, closed=False)
-        assert case.status == "draft"
 
 
 async def test_human_work_and_other_batches_cannot_be_retired(enabled):

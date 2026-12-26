@@ -14,6 +14,7 @@ from app.core.deps import get_accessible_project_ids
 from app.models.postgres import (
     GenerationBatch,
     GenerationCaseSource,
+    GenerationChangeEvidence,
     ManagedTestCase,
     TestCaseAuditLog,
     TestCaseLifecycleState,
@@ -177,6 +178,17 @@ async def accept_case(
         case,
         requested_action="accept",
     )
+    evidence = []
+    if getattr(batch, "generation_mode", None) == "pull_request":
+        evidence = list(await db.scalars(
+            select(GenerationChangeEvidence)
+            .where(GenerationChangeEvidence.case_id == case.id,
+                   GenerationChangeEvidence.snapshot_id == batch.change_snapshot_id,
+                   GenerationChangeEvidence.snapshot_id.is_not(None))
+            .with_for_update().execution_options(populate_existing=True)
+        ))
+        if not any(row.scope == "case" and row.excerpt_hash for row in evidence):
+            raise HTTPException(409, "The pull request evidence has expired or was erased.")
 
     # Faithfulness gate (Tier 2 item 9). Checked BEFORE edits are applied and
     # before the status flips, so a blocked case is left exactly as it was with
@@ -237,6 +249,10 @@ async def accept_case(
     await audit_event(
         db, "test_case", case.id, case.project_id, GENERATION_ACCEPTED_ACTION, user
     )
+    # Retain accepted evidence through snapshot expiry. Keep the case FK,
+    # so erasure and case deletion continue to apply.
+    for row in evidence:
+        row.snapshot_id = None
     batch.cases_accepted = (batch.cases_accepted or 0) + 1
     await db.flush()
 

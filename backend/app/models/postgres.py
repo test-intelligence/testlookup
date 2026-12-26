@@ -4107,6 +4107,11 @@ class GenerationBatch(Base):
     __table_args__ = (
         Index("ix_gb_project_created", "project_id", "created_at"),
         Index("ix_gb_author", "created_by_id"),
+        UniqueConstraint("change_snapshot_id", "change_attempt", name="uq_gb_change_attempt"),
+        CheckConstraint(
+            "change_snapshot_id IS NULL OR (generation_mode = 'pull_request' AND "
+            "change_attempt IS NOT NULL AND change_attempt > 0)", name="ck_gb_change_attempt",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -4116,6 +4121,10 @@ class GenerationBatch(Base):
     prompt_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source_ids: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     generation_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="raw")
+    change_snapshot_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("change_snapshots.id", ondelete="SET NULL")
+    )
+    change_attempt: Mapped[Optional[int]] = mapped_column(Integer)
     generation_config: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     cases_generated: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -4130,6 +4139,33 @@ class GenerationBatch(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GenerationChangeEvidence(Base):
+    """Only server-selected lines. Acceptance releases the snapshot expiry link."""
+    __tablename__ = "generation_change_evidence"
+    __table_args__ = (
+        Index("ix_gce_snapshot", "snapshot_id"),
+        UniqueConstraint("case_id", "scope", "evidence_id", "first_line", "last_line",
+                         name="uq_gce_citation"),
+        CheckConstraint("first_line > 0 AND last_line >= first_line", name="ck_gce_range"),
+        CheckConstraint("scope IN ('case', 'behaviour')", name="ck_gce_scope"),
+        CheckConstraint("side IN ('head', 'base')", name="ck_gce_side"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    case_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("managed_test_cases.id", ondelete="CASCADE"))
+    snapshot_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("change_snapshots.id", ondelete="CASCADE"))
+    scope: Mapped[str] = mapped_column(String(12))
+    evidence_id: Mapped[str] = mapped_column(String(4))
+    kind: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(Text)
+    first_line: Mapped[int] = mapped_column(Integer)
+    last_line: Mapped[int] = mapped_column(Integer)
+    side: Mapped[Optional[str]] = mapped_column(String(4))
+    commit_sha: Mapped[str] = mapped_column(String(64))
+    excerpt: Mapped[str] = mapped_column(String(1000))
+    excerpt_hash: Mapped[Optional[str]] = mapped_column(String(64))
 
 
 class GenerationCaseSource(Base):
