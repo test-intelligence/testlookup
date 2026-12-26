@@ -4,7 +4,8 @@
 session refresh and per reset link. Nothing removed a row once it had expired:
 the tables grew for the life of the install, and each row ties a person to a
 moment they signed in or asked for a reset (the reset row also keeps a hash of
-the requesting address).
+the requesting address). The tokens, codes and connections of OAuth sign-in
+(``oauth_*``) have the same life: deleting a connection deletes its tokens.
 
 A row is deleted once it has been expired for :data:`KEEP_EXPIRED_DAYS`. An
 expired token cannot be used whether or not its row exists (the signed token's
@@ -18,7 +19,13 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.postgres import PasswordResetToken, RefreshTokenRecord
+from app.models.postgres import (
+    OAuthAuthorizationCode,
+    OAuthGrant,
+    OAuthToken,
+    PasswordResetToken,
+    RefreshTokenRecord,
+)
 
 #: Days an expired row is kept before it is deleted.
 KEEP_EXPIRED_DAYS = 30
@@ -27,7 +34,7 @@ _BATCH = 5000
 
 
 async def purge_expired_credentials(db: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
-    """Delete refresh-token and reset-token rows expired for more than the kept days.
+    """Delete refresh-token, reset-token and OAuth rows expired for more than the kept days.
 
     Bounded per run. Stages only: the caller owns the session and the commit.
     """
@@ -36,6 +43,9 @@ async def purge_expired_credentials(db: AsyncSession, *, now: datetime | None = 
     for name, model in (
         ("refresh_token_records", RefreshTokenRecord),
         ("password_reset_tokens", PasswordResetToken),
+        ("oauth_tokens", OAuthToken),
+        ("oauth_authorization_codes", OAuthAuthorizationCode),
+        ("oauth_grants", OAuthGrant),
     ):
         expired = select(model.id).where(model.expires_at < cutoff).limit(_BATCH)
         result = await db.execute(

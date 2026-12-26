@@ -224,7 +224,7 @@ _CREDENTIAL_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # report share link. Each needs its prefix at a word start and a long unbroken tail, so an
     # ordinary identifier ("scim_group_members_user_id_fkey", "sk-learn") is left alone. The product's own
     # tokens are 43 characters after the prefix.
-    (re.compile(r"(?<![A-Za-z0-9_])(?:qai_|scim_)[A-Za-z0-9_-]{40,}"), "[REDACTED]"),
+    (re.compile(r"(?<![A-Za-z0-9_])(?:qai_|scim_|tl[ar]t_|tlac_)[A-Za-z0-9_-]{40,}"), "[REDACTED]"),
     (re.compile(r"(?<![A-Za-z0-9_])(?:gh[pousr]_)[A-Za-z0-9]{30,}"), "[REDACTED]"),
     (re.compile(r"(?<![A-Za-z0-9_])(?:github_pat_)[A-Za-z0-9_]{30,}"), "[REDACTED]"),
     (re.compile(r"(?<![A-Za-z0-9_])(?:glpat-)[A-Za-z0-9_-]{20,}"), "[REDACTED]"),

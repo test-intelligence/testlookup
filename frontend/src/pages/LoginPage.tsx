@@ -25,6 +25,7 @@ import {
 } from '@/types/mfa';
 import { describeMfaError } from '@/utils/mfaErrors';
 import { returnPathFrom } from '@/utils/returnPath';
+import { pathAcrossSingleSignOn } from '@/utils/oauthRequest';
 
 // Only an account that must set up two-factor authentication ever sees this
 // panel, and it carries the QR-code library: loaded when enrolment starts, it
@@ -510,7 +511,7 @@ export default function LoginPage() {
                     onClick={async () => {
                       try {
                         // `next`: where to land after the identity provider (the SAML RelayState, or kept with the OIDC state).
-                        const { data } = await api.get('/api/v1/sso/login-url', { params: { next: from }, withCredentials: true });
+                        const { data } = await api.get('/api/v1/sso/login-url', { params: { next: pathAcrossSingleSignOn(from) }, withCredentials: true });
                         if (!isSafeExternalUrl(data?.redirect_url)) {
                           toast.error('SSO login URL rejected');
                           return;

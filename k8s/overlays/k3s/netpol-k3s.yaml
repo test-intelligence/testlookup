@@ -51,6 +51,6 @@ spec:
         # 8080 (it runs unprivileged).
         - protocol: TCP
           port: 8080
-        # backend (uvicorn): /api/, /ws/, /webhooks/, /api-docs, health
+        # backend (uvicorn): /api/, /ws/, /webhooks/, /api-docs, health, the OAuth metadata
         - protocol: TCP
           port: 8000

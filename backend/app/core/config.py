@@ -824,6 +824,44 @@ class Settings(BaseSettings):
     # without MFA; blank keeps demo sign-in unavailable even with DEMO_MODE on.
     DEMO_USERNAME: str = ""
 
+    # ── OAuth sign-in for assistants (MCP server) ─────────────
+    # Lets ChatGPT, Claude and other MCP clients connect as a person who
+    # approved them in the browser, instead of with a pasted API key. Off:
+    # every OAuth route answers 404 and every OAuth token is refused. On, with
+    # any setting below missing or unusable, the API refuses to start.
+    # See docs/architecture/mcp-oauth-design.md.
+    MCP_OAUTH_ENABLED: bool = False
+    # The MCP servers a token may be issued for: comma-separated public
+    # addresses of their /mcp endpoint (https://mcp.example.com/mcp). A token
+    # works only at the one it was issued for.
+    MCP_OAUTH_RESOURCES: str = ""
+    # Shared with the MCP server (TESTLOOKUP_MCP_RESOURCE_SECRET): the API
+    # accepts an OAuth token only with a proof made with it. At least 32
+    # characters, and not the value of any other secret.
+    MCP_OAUTH_RESOURCE_SECRET: str = ""
+    # The value before a rotation; proofs made with it stay good while it is set.
+    MCP_OAUTH_RESOURCE_SECRET_PREVIOUS: str = ""
+    # Hosts whose client metadata documents are accepted (comma-separated,
+    # exact host names: chatgpt.com, claude.ai). Listing a host also lets the
+    # API fetch from it while AI_OFFLINE_MODE is on. Empty: only clients an
+    # administrator registered can connect, and nothing is fetched.
+    MCP_OAUTH_CLIENT_ID_HOSTS: str = ""
+    # Redirect addresses that may receive a sign-in (comma-separated, compared
+    # as exact strings). Empty: none.
+    MCP_OAUTH_REDIRECT_URIS: str = ""
+    # Also accept a redirect to the person's own machine (http://localhost,
+    # any port), which command-line clients use. Any program on that machine
+    # can then start a sign-in.
+    MCP_OAUTH_ALLOW_LOOPBACK_REDIRECTS: bool = False
+    # What a connection may be given: project:read, and optionally
+    # project:write and ai. project:admin is never offered.
+    MCP_OAUTH_SCOPES: str = "project:read"
+    MCP_OAUTH_ACCESS_TOKEN_MINUTES: int = 30
+    # Counted from the last use: a refresh token is replaced on every use.
+    MCP_OAUTH_REFRESH_TOKEN_DAYS: int = 30
+    # A connection ends this long after it was approved, however much it is used.
+    MCP_OAUTH_GRANT_MAX_DAYS: int = 90
+
     # ── Multi-factor authentication (TOTP) ────────────────────
     # Label shown in the authenticator app next to the account name.
     MFA_ISSUER_NAME: str = "TestLookup"
@@ -1489,6 +1527,10 @@ class Settings(BaseSettings):
                 + ") — passwords, session tokens and API keys cross the network unencrypted; "
                 "serve it over HTTPS and set PUBLIC_BASE_URL and CORS_ORIGINS to https://"
             )
+        # In every environment: a half-configured sign-in must not run.
+        from app.core.oauth_settings import startup_refusals
+
+        warnings.extend("CRITICAL: " + refusal for refusal in startup_refusals(self, _is_placeholder_secret))
         return warnings
 
     def critical_security_failures(self) -> list[str]:

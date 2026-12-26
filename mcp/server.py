@@ -67,6 +67,7 @@ import logging
 import sys
 import os
 from importlib.metadata import version as package_version
+from urllib.parse import urlsplit
 
 # Ensure mcp/ directory is on the path when run directly
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -76,7 +77,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
 import client as api
-from config import disabled_tools, settings
+from config import disabled_tools, resource_url, settings
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
@@ -108,6 +109,8 @@ HTTP_PATH = "/mcp"
 #: The older SSE transport's two paths, still served by ``--transport http`` for the clients that use them.
 SSE_PATH = "/sse"
 SSE_MESSAGE_PATH = "/messages/"
+#: Where a client that signs in through OAuth finds out how (RFC 9728): this path plus the server's own path.
+RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource"
 TRANSPORT_SECURITY = TransportSecuritySettings(
     enable_dns_rebinding_protection=True,
     allowed_hosts=[
@@ -316,6 +319,10 @@ def http_app():
     async def by_path(scope, receive, send):  # noqa: ANN001, ANN202
         # Only the Streamable HTTP app has a lifespan (its session manager); the SSE app has none to run.
         path = scope.get("path", "") if scope["type"] != "lifespan" else ""
+        if settings.mcp_oauth and path == RESOURCE_METADATA_PATH:
+            # Some clients ask at the root instead of the address the 401 names. Same document, same route.
+            full = RESOURCE_METADATA_PATH + urlsplit(resource_url(settings)).path
+            scope = {**scope, "path": full, "raw_path": full.encode("ascii")}
         is_sse = path == SSE_PATH or path.startswith(SSE_MESSAGE_PATH) or path == SSE_MESSAGE_PATH.rstrip("/")
         await (legacy if is_sse else streamable)(scope, receive, send)
 

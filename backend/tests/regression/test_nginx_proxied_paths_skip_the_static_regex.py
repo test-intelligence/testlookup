@@ -29,7 +29,13 @@ SERVER_CONFIGS = (
 PROXIED_PREFIXES = ("/api/", "/api/v1/project-data-downloads/", "/ws/", "/webhooks/")
 #: D-116 / D-35: the Compose front end also proxies the API reference and the
 #: health reads (the Kubernetes Ingress routes them itself).
-EXTRA_PREFIXES = {"frontend/nginx.conf.template": ("/api-docs", "/health/")}
+#: The OAuth metadata is at the root of the web host. On K3s the Ingress routes
+#: it; on Compose and on OpenShift this nginx is the only way to the backend.
+OAUTH_METADATA = "/.well-known/oauth-authorization-server"
+EXTRA_PREFIXES = {
+    "frontend/nginx.conf.template": ("/api-docs", "/health/", OAUTH_METADATA),
+    "k8s/overlays/openshift-artifactory/frontend-nginx-configmap.yaml:default.conf": (OAUTH_METADATA,),
+}
 
 
 def select(locations: dict[str, list], path: str) -> str:

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import credential_context
 from app.core.config import settings
+from app.core.oauth_settings import ACCESS_PREFIX as OAUTH_ACCESS_PREFIX
 from app.core.request_path import routed_path
 from app.core.security import ExpiredSignatureError, JWTError, decode_token, hash_token
 from app.db.postgres import get_db
@@ -1054,6 +1055,54 @@ async def _validate_api_key(db: AsyncSession, raw_key: str) -> ApiKeyContext:
     return ApiKeyContext(user=bound, project_id=api_key.project_id)
 
 
+#: Where an assistant's connection may not go, whatever its scopes: the routes
+#: that create, list and revoke API keys, and the ones that approve and list
+#: connections. Otherwise a connection could turn itself into a key that
+#: outlives it.
+_CLOSED_TO_OAUTH_CONNECTIONS = ("/api/v1/keys", "/api/v1/oauth")
+
+OAUTH_CONNECTION_REFUSED_DETAIL = "An assistant's connection cannot manage API keys or connections. Sign in to do that."
+
+
+async def _validate_oauth_token(db: AsyncSession, presented: str, request: Optional[Request]) -> User:
+    """Accept an access token of an assistant's connection, sent on by the MCP server.
+
+    The user is bound exactly as an API key binds it: one project, a scope
+    list that is never empty, and a credential kind that is not an interactive
+    session. So every rule written for an API key applies, and nothing here
+    has to repeat it. What the audit log records is the connection's id.
+    """
+    from app.services.oauth import connections, proof
+
+    headers = request.headers if request is not None else {}
+    try:
+        found = await connections.accept(
+            db, presented, resource=headers.get(proof.RESOURCE_HEADER), proof=headers.get(proof.PROOF_HEADER),
+        )
+    except connections.TokenRefused as exc:
+        _count_auth_failure(exc.reason)
+        logger.info("OAuth access token refused: %s", exc.why)
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+        ) from None
+    path = routed_path(request) if request is not None else ""
+    if any(path == closed or path.startswith(closed + "/") for closed in _CLOSED_TO_OAUTH_CONNECTIONS):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=OAUTH_CONNECTION_REFUSED_DETAIL)
+    grant = found.grant
+    credential_context.bind(
+        credential_context.KIND_OAUTH_GRANT,
+        grant.id,
+        user_id=found.user.id,
+        scope_identity=f"oauth-grant:{grant.id}:{grant.project_id}:" + ",".join(sorted(found.scopes)),
+    )
+    bound = _bind_credential_kind(_bind_api_key_project(found.user, grant.project_id), CREDENTIAL_KIND_API_KEY)
+    return _bind_api_key_grant(
+        bound, ApiKeyGrant(key_id=grant.id, scopes=found.scopes, expires_at=found.expires_at)
+    )
+
+
 async def _bearer_user_or_fall_through(
     db: AsyncSession, bearer_token: str
 ) -> Optional[User]:
@@ -1098,8 +1147,14 @@ async def get_current_user_or_api_key(
     db: AsyncSession = Depends(get_db),
     bearer_token: Optional[str] = Depends(oauth2_scheme_optional),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; None in a direct call
 ) -> User:
     """Authenticate via JWT Bearer token OR X-API-Key header.
+
+    An OAuth access token (``tlat_…``) is a bearer value of its own kind and is
+    checked here and nowhere else, so every route that authenticates another
+    way refuses it. While ``MCP_OAUTH_ENABLED`` is off it is what it was
+    before: a bearer value that is not a session token.
 
     Tries JWT first (if Authorization header present), falls back to API key
     when — and only when — the bearer token fails with a 401. Raises 401 if
@@ -1108,6 +1163,9 @@ async def get_current_user_or_api_key(
     you need the bound project_id, or ``credential_kind(user)`` when you need
     to know which credential authenticated the request.
     """
+    if bearer_token and settings.MCP_OAUTH_ENABLED and bearer_token.startswith(OAUTH_ACCESS_PREFIX):
+        return await _validate_oauth_token(db, bearer_token, request)
+
     # Try JWT first
     if bearer_token:
         user = await _bearer_user_or_fall_through(db, bearer_token)
@@ -2694,13 +2752,16 @@ async def identity_plane_by_a_person(request: Request) -> None:
     Decided on the header, before authentication: the routers it guards also
     carry public routes, and a browser session never sends ``X-API-Key``. A
     request with both a session token and a key is refused too, because the
-    key is what authenticates it when the token has expired.
+    key is what authenticates it when the token has expired. An assistant's
+    OAuth token is not a signed-in person either; it arrives as a bearer
+    value, so it is recognised by its prefix.
     """
     if not settings.IDENTITY_PLANE_REQUIRES_INTERACTIVE_SESSION:
         return
     if request.method.upper() in _SAFE_METHODS:
         return
-    if request.headers.get("x-api-key"):
+    bearer = request.headers.get("authorization", "").partition(" ")[2].strip()
+    if request.headers.get("x-api-key") or bearer.startswith(OAUTH_ACCESS_PREFIX):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=IDENTITY_PLANE_NEEDS_A_PERSON_DETAIL)
 
 

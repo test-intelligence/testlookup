@@ -545,7 +545,9 @@ def test_8_pinned_counts():
     # NOT_PROJECT_SCOPED (28 → 31)
     # Email report selections and role policies stay with the source project.
     # Single-use MCP approvals also stay with the source project.
-    assert counts == (58, 84, 31), (
+    # MCP OAuth (deliberate): + oauth_grants, oauth_tokens, oauth_authorization_codes under EXCLUDED, access_grant
+    # like api_keys (84 → 87), and oauth_clients under NOT_PROJECT_SCOPED (31 → 32)
+    assert counts == (58, 87, 32), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

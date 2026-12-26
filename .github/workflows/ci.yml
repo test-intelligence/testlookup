@@ -660,12 +660,14 @@ jobs:
 
       # The hashed lock the backend image installs (make lock-python), so the
       # suite runs on exactly the packages that ship. requirements-cli-test.txt
-      # adds what the CLI needs on top (platformdirs), at the lock's versions;
-      # the CLI itself goes in with --no-deps and `pip check` fails the job if
-      # cli/pyproject.toml gains a dependency the two locks do not hold.
+      # adds what the CLI needs on top (platformdirs), and
+      # requirements-mcp-test.txt what the MCP server needs (the sign-in test
+      # starts the real one), both at the lock's versions; the CLI itself goes
+      # in with --no-deps and `pip check` fails the job if cli/pyproject.toml
+      # gains a dependency the locks do not hold.
       - name: Install dependencies
         run: |
-          pip install --require-hashes -r requirements-lock.txt -r requirements-cli-test.txt
+          pip install --require-hashes -r requirements-lock.txt -r requirements-cli-test.txt -r requirements-mcp-test.txt
           pip install --no-deps -e ../cli
           pip check
 

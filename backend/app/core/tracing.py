@@ -242,7 +242,7 @@ _TEXT_SECRET = re.compile(
 )
 _TEXT_CREDENTIAL = re.compile(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 _TEXT_OPAQUE_TOKEN = re.compile(
-    r"\b(?:eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|(?:tl|qai|scim)_[A-Za-z0-9_-]{16,})\b"
+    r"\b(?:eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|(?:tl|tl[ar]t|tlac|qai|scim)_[A-Za-z0-9_-]{16,})\b"
 )
 # Raw payloads are not an operational trace contract, even if their content
 # does not happen to resemble a known credential pattern.

@@ -349,9 +349,10 @@ function _sanitizeMessage(msg: string): string {
         /api[_-]?key\s*[:=]\s*['"]?[A-Za-z0-9\-_]{8,}['"]?/gi,
         "api_key=[REDACTED]",
       )
-      // Known TestLookup API key prefixes (tl_, qai_, scim_) — catches keys
-      // that appear bare in a message without the "api_key=" antecedent.
-      .replace(/\b(?:tl|qai|scim)_[A-Za-z0-9\-_]{16,}/g, "[REDACTED_KEY]")
+      // Known TestLookup key prefixes (tl_, qai_, scim_) and the OAuth tokens
+      // and codes (tlat_, tlrt_, tlac_) — catches credentials that appear bare
+      // in a message without the "api_key=" antecedent.
+      .replace(/\b(?:tl|tl[ar]t|tlac|qai|scim)_[A-Za-z0-9\-_]{16,}/g, "[REDACTED_KEY]")
       // JWT tokens (three base64url-ish sections separated by dots)
       .replace(
         /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,

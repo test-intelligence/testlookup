@@ -529,6 +529,9 @@ EXCLUDED: Mapping[str, str] = {
     # an archive never grants access
     "project_members": "access_grant",
     "api_keys": "access_grant",
+    "oauth_grants": "access_grant",                 # an assistant's connection to the source instance
+    "oauth_authorization_codes": "access_grant",    # an approval waiting sixty seconds to become one
+    "oauth_tokens": "access_grant",                 # the hashes of a connection's tokens
     "agent_permission_grants": "access_grant",      # E01: an agent's grants; agents are instance users, never copied
     "scim_group_mappings": "access_grant",
     "test_suite_owners": "access_grant",            # an owner must be a QA lead member; memberships are not copied
@@ -585,6 +588,7 @@ NOT_PROJECT_SCOPED: Mapping[str, str] = {
     "password_reset_tokens": _IDENTITY,
     "refresh_token_records": _IDENTITY,
     "mfa_recovery_codes": _IDENTITY,
+    "oauth_clients": _IDENTITY,
     "federated_identities": _IDENTITY,
     "identity_events": _IDENTITY,
     "sso_configurations": "instance SSO configuration",
