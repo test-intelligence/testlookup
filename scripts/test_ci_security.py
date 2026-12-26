@@ -76,6 +76,19 @@ def test_every_trivy_scan_blocks_at_high_and_critical_with_the_acceptance_file()
         assert _flag(argv, "--exit-code") == "1", argv
         assert _flag(argv, "--ignorefile") == ".trivyignore.yaml", argv
         assert _flag(argv, "--scanners") in (None, "vuln"), argv
+        if argv[1] == "image":
+            assert "--show-suppressed" in argv, argv
+
+
+def test_only_the_compose_updater_uses_the_anonymous_jaeger_registry() -> None:
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
+    image = json.loads((ROOT / "infra/monitoring/jaeger-image-lock.json").read_text(encoding="utf-8"))["image"]
+    assert config["registries"]["jaeger-public"] == {
+        "type": "docker-registry", "url": "https://" + image.split("/", 1)[0],
+    }
+    [job] = [update for update in config["updates"]
+             if "jaeger-public" in update.get("registries", []) or update.get("registries") == "*"]
+    assert job["package-ecosystem"] == "docker-compose" and "/" in job["directories"]
 
 
 def test_the_dependency_scan_covers_the_whole_tree_except_the_samples() -> None:
@@ -133,10 +146,38 @@ def test_cli_coverage_has_an_independent_measured_floor() -> None:
     assert "--cov=client" not in script
 
 
+def _warn_expiring_findings(due: dict[dt.date, list[str]], today: dt.date) -> None:
+    import warnings
+
+    # CI can skip rebuilding an unchanged image. Surface the approaching
+    # expiry even then, without changing what Trivy accepts or rejects.
+    for expires, ids in sorted(due.items()):
+        if expires <= today + dt.timedelta(days=14):
+            warnings.warn(
+                f".trivyignore.yaml expiry {expires}: re-scan the affected image or lockfile "
+                f"without suppressions and re-triage {', '.join(sorted(ids))}",
+                stacklevel=2,
+            )
+
+
+def test_acceptance_warning_lists_only_findings_due_within_two_weeks() -> None:
+    today = dt.date(2026, 12, 24)
+    with pytest.warns(UserWarning) as seen:
+        _warn_expiring_findings({
+            today: ["expired"],
+            today + dt.timedelta(days=14): ["first", "second"],
+            today + dt.timedelta(days=15): ["later"],
+        }, today)
+    assert len(seen) == 2
+    assert "expired" in str(seen[0].message)
+    assert "2027-01-07" in str(seen[1].message) and "first, second" in str(seen[1].message)
+
+
 def test_every_accepted_finding_says_why_and_expires() -> None:
     doc = yaml.safe_load(IGNORE.read_text(encoding="utf-8"))
     assert set(doc) == {"vulnerabilities"}
     today = dt.datetime.now(dt.timezone.utc).date()
+    due: dict[dt.date, list[str]] = {}
     for entry in doc["vulnerabilities"] or []:
         assert re.fullmatch(r"(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})", entry["id"]), entry
         assert len(str(entry.get("statement", "")).strip()) >= 20, f"{entry['id']}: say WHY"
@@ -145,6 +186,8 @@ def test_every_accepted_finding_says_why_and_expires() -> None:
         assert expires <= today + dt.timedelta(days=MAX_ACCEPTANCE_DAYS), (
             f"{entry['id']}: acceptance longer than {MAX_ACCEPTANCE_DAYS} days"
         )
+        due.setdefault(expires, []).append(entry["id"])
+    _warn_expiring_findings(due, today)
 
 
 # ── remediation of the first PR scans (PR #26) ───────────────────────────────
@@ -157,12 +200,11 @@ ACCEPTED: set[str] = set()
 # seven util-linux CVEs (Alpine 3.24 ships util-linux 2.42.3-r1; the nginx stage runs apk upgrade).
 
 # Findings accepted inside the Cypress binary of the e2e-runner image, each scoped to that binary's
-# directory and never accepted repo-wide. Of the 48 accepted for the 16.5.0 binary, the image scan still
-# reported these seven inside the 16.6.0 binary on 2026-12-23 (PR #816): @graphql-tools/utils,
-# @opentelemetry/propagator-jaeger, domutils (two), plist, webpack-dev-middleware and ws as bundled by
-# Cypress. The other 41 were deleted with the move.
+# directory and never accepted repo-wide. The suppressed table in job 160751283730
+# on 2026-12-26 still listed these six IDs for Cypress 16.6.0. The plist acceptance
+# is no longer needed. A finding for it must once again fail the image scan.
 CYPRESS_BUNDLE = {
-    "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165", "CVE-2026-124078",
+    "CVE-2026-104852", "CVE-2026-59892", "CVE-2026-145164", "CVE-2026-145165",
     "CVE-2026-76844", "CVE-2026-140009",
 }
 CYPRESS_LOCK = ROOT / "e2e-runner" / "reporters" / "js" / "package-lock.json"

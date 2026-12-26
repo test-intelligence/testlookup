@@ -2252,7 +2252,7 @@ jobs:
       - name: Scan the image (fails on HIGH/CRITICAL with a fix)
         if: steps.scope.outputs.run == 'true'
         run: >-
-          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --show-suppressed
           --exit-code 1 --ignorefile .trivyignore.yaml --timeout 10m
           testlookup-scan/${{ matrix.name }}:${{ github.sha }}
 
