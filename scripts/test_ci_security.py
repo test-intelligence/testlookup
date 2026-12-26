@@ -80,15 +80,14 @@ def test_every_trivy_scan_blocks_at_high_and_critical_with_the_acceptance_file()
             assert "--show-suppressed" in argv, argv
 
 
-def test_only_the_compose_updater_uses_the_anonymous_jaeger_registry() -> None:
+def test_no_dependabot_registry_is_declared_without_credentials() -> None:
+    """GitHub rejects the whole file for a registry with a type and a URL only (#855)."""
     config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
-    image = json.loads((ROOT / "infra/monitoring/jaeger-image-lock.json").read_text(encoding="utf-8"))["image"]
-    assert config["registries"]["jaeger-public"] == {
-        "type": "docker-registry", "url": "https://" + image.split("/", 1)[0],
-    }
-    [job] = [update for update in config["updates"]
-             if "jaeger-public" in update.get("registries", []) or update.get("registries") == "*"]
-    assert job["package-ecosystem"] == "docker-compose" and "/" in job["directories"]
+    declared = config.get("registries", {})
+    bare = [name for name, entry in declared.items() if not set(entry) - {"type", "url", "replaces-base"}]
+    assert not bare, f"no credentials: {bare}"
+    used = {name for update in config["updates"] for name in update.get("registries", []) if update["registries"] != "*"}
+    assert used <= set(declared), f"used and not declared: {sorted(used - set(declared))}"
 
 
 def test_the_dependency_scan_covers_the_whole_tree_except_the_samples() -> None:
