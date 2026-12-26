@@ -190,6 +190,17 @@ async def test_moving_target_does_not_loop_forever(route):
     assert len(calls) == 6
 
 
+async def test_preserve_branch_only_in_memory_and_skip_generated_and_locked_blobs(route):
+    files = [entry("assets/main.min.js"), entry("web/package-lock.json")]
+    body = details(count=len(files))
+    body["head"]["ref"] = "fix/QA-123"
+    calls = route(lambda r: httpx.Response(200, json=files if r.url.path.endswith("/files") else body))
+    fetched = await source().read(REPO, 7)
+    assert fetched.head_branch == "fix/QA-123" and "QA-123" not in fetched.model_dump_json()
+    assert [item.omitted for item in fetched.files] == ["generated", "lockfile"]
+    assert len(calls) == 3
+
+
 async def test_rename_cannot_reintroduce_an_excluded_file(route):
     file = entry("public.txt", status="renamed", previous_filename="private/a.env")
     calls = route(lambda r: httpx.Response(200, json=[file] if r.url.path.endswith("/files") else details()))

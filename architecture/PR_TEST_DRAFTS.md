@@ -24,6 +24,18 @@ List up to 3,000 paths in pages of 100. Count any additional paths as unlisted. 
 
 ## Generation and review
 
+### Input selection
+
+Use the project’s explicit Jira key to limit ticket reads. An unbound project sends no Jira request. Take up to four distinct, in-scope keys from the title, source branch and description. Release database connections before calling the connector. A missing ticket leaves an omission. Verify the sponsor, repository, exclusions, Jira scope, revision and file manifest before saving the context hash.
+
+Use project traceability links and active, synced knowledge previews only where the corresponding feature is enabled. Limit previews to public and internal sources. Exclude archived and restricted sources and old Jira mirrors. Retrieve nearby case titles and test names, deduplicating cases by their content fingerprint.
+
+Reserve space for instructions, message framing and the response before giving the collector a UTF-8 byte allowance. The collector counts the final encoded values and separators. It includes up to 100 complete items of at most 16 KiB each. Intent comes first, then numbered changes and finally surrounding functions and nearby tests. Removed lines use base coordinates. Added lines and functions use head coordinates. All ranges are inclusive and start at one.
+
+Use Python syntax trees and a conservative block scanner for common braced function declarations. Unrecognized syntax falls back to numbered changes. Repository data is never executed. Keep context text in memory and store its digest on the snapshot. Neutralize model delimiters after redaction and preserve scrubbed source punctuation for human review.
+
+### Draft decisions
+
 PR text and Jira supply intent. A diff alone can show existing behavior but cannot establish a correct expected outcome. The server checks evidence IDs and excerpts, removes exact duplicates and labels close matches. A sponsored service account creates up to eight drafts per attempt. Calculate actual project cost and enforce the budget before a paid call. Refuse unknown rates. Keep the minimum quality recommendation separate from price admission.
 
 Human QA engineers or leads decide drafts, with reasons on rejection. Acceptance leaves the case in Draft. PR-generated cases always require human lifecycle review before activation. The proposed project routes are `change-requests`, `change-requests/{id}`, `change-requests/{id}/generate` and `change-request-settings`. Signed intake uses separate `webhooks/github/app` and `webhooks/github/projects/{project_id}` paths. Draft decisions reuse generation batches. Do not count unreviewed drafts as coverage.

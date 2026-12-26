@@ -6,7 +6,6 @@ for forks. The file list supplies immutable blob IDs for the observed head.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import time
@@ -29,7 +28,9 @@ from app.services.change_source import (
     ChangedFile,
     ChangeUnavailable,
     FetchedChange,
+    file_digest,
     github_repository,
+    ignored_source_path,
 )
 from app.services.redaction_service import redact_text
 from app.services.url_safety import IntegrationScope, egress_block_reason
@@ -122,7 +123,7 @@ class _Download:
         return json.loads(await self.get(url) or b"")
 
 
-def _excluded(path: str, patterns: tuple[str, ...]) -> bool:
+def excluded_path(path: str, patterns: tuple[str, ...]) -> bool:
     name = path.rsplit("/", 1)[-1].lower()
     return (
         name.startswith(".env")
@@ -137,6 +138,7 @@ class _Details:
     change: Change
     description: str
     count: int
+    head_branch: str
 
 
 async def _details(download: _Download, url: str, repo: str, number: int, link: str) -> _Details:
@@ -173,7 +175,10 @@ async def _details(download: _Download, url: str, repo: str, number: int, link: 
         head_sha=head["sha"],
         is_fork=not head_repo or github_repository(head_repo) != repo,
     )
-    return _Details(change, redact_text((raw.get("body") or "")[:16384]), raw["changed_files"])
+    return _Details(
+        change, redact_text((raw.get("body") or "")[:16384]),
+        raw["changed_files"], redact_text(head.get("ref") or "")[:1024],
+    )
 
 
 @dataclass
@@ -187,8 +192,11 @@ class _Files:
         if not path or path.startswith("/") or ".." in path.split("/") or "\x00" in path:
             raise ChangeUnavailable(_BAD_DATA)
         previous = raw.get("previous_filename")
-        if _excluded(path, self.patterns) or (previous and _excluded(previous, self.patterns)):
+        if excluded_path(path, self.patterns) or (previous and excluded_path(previous, self.patterns)):
             return ChangedFile(path=path, omitted="excluded")
+        ignored = ignored_source_path(path) or (ignored_source_path(previous) if previous else None)
+        if ignored:
+            return ChangedFile(path=path, omitted=ignored)
         patch = raw.get("patch")
         if not patch:
             return ChangedFile(path=path, omitted="unavailable")
@@ -215,7 +223,7 @@ class _Files:
                 return ChangedFile(path=path, omitted="binary")
         self.remaining -= size
         patch = redact_text(patch)
-        digest = hashlib.sha256(json.dumps([patch, content], ensure_ascii=False).encode()).hexdigest()
+        digest = file_digest(patch, content)
         return ChangedFile(path=path, digest=digest, patch=patch, content=content)
 
 
@@ -339,6 +347,7 @@ class GitHubChangeSource:
                     return FetchedChange(
                         change=after.change,
                         description=after.description,
+                        head_branch=after.head_branch,
                         files=tuple(files),
                         unlisted_files=after.count - len(files),
                     )

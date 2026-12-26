@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.postgres import ChangeRequest, ChangeSnapshot
 from app.services import commit_author_pseudonym
-from app.services.change_source import Change, ChangeSource, ChangeUnavailable, FetchedChange
+from app.services.change_source import Change, ChangeSource, ChangeUnavailable, FetchedChange, file_digest
 from app.services.redaction_service import redact_credential_shapes, redact_text
 from app.services.retention_hold_service import project_not_held
 
@@ -170,6 +170,54 @@ async def _locked(
     return request, snapshot
 
 
+def _metadata(
+    request: ChangeRequest, snapshot: ChangeSnapshot, fetched: FetchedChange,
+) -> tuple[list[dict], list[dict]]:
+    info = fetched.change
+    if (
+        info.repository != request.repository
+        or info.provider != request.provider
+        or info.number != request.number
+        or info.state != request.state
+        or info.head_sha != snapshot.head_sha
+        or info.base_sha != snapshot.base_sha
+        or redact_credential_shapes(info.base_branch)[:255] != request.base_branch
+        or info.is_fork != snapshot.is_fork
+    ):
+        raise StaleSnapshot
+    included: list[dict] = []
+    omitted: list[dict] = []
+    for item in fetched.files:
+        path = redact_credential_shapes(item.path)
+        digest = item.digest
+        if digest is None and item.patch and not item.omitted:
+            digest = file_digest(item.patch, item.content)
+        metadata = {"path": path[:1024], "digest": digest, "omitted": item.omitted}
+        (omitted if item.omitted else included).append(metadata)
+    if fetched.unlisted_files:
+        omitted.append({"omitted": "provider_limit", "count": fetched.unlisted_files})
+    return included, omitted
+
+
+async def check_context(
+    db: AsyncSession, project_id: UUID, snapshot_id: UUID, revision: int, fetched: FetchedChange
+) -> ChangeSnapshot:
+    """Validate the fetched input against the project and pinned file manifest."""
+    request, snapshot = await _locked(db, project_id, snapshot_id, revision)
+    for item in fetched.files:
+        if not item.omitted and (
+            not item.patch or (item.digest and item.digest != file_digest(item.patch, item.content))
+        ):
+            raise StaleSnapshot
+    if (
+        snapshot.state != "ready"
+        or request.title != redact_text(fetched.change.title)[:512]
+        or (snapshot.files, snapshot.omitted_files) != _metadata(request, snapshot, fetched)
+    ):
+        raise StaleSnapshot
+    return snapshot
+
+
 async def advance(
     db: AsyncSession,
     project_id: UUID,
@@ -187,27 +235,7 @@ async def advance(
     if (target == "ready" and not manual) != (fetched is not None):
         raise ValueError("Only completion of a fetch requires file metadata")
     if fetched is not None:
-        info = fetched.change
-        if (
-            info.repository != request.repository
-            or info.provider != request.provider
-            or info.number != request.number
-            or info.state != request.state
-            or info.head_sha != snapshot.head_sha
-            or info.base_sha != snapshot.base_sha
-            or redact_credential_shapes(info.base_branch)[:255] != request.base_branch
-            or info.is_fork != snapshot.is_fork
-        ):
-            raise StaleSnapshot
-        included: list[dict] = []
-        omitted: list[dict] = []
-        for item in fetched.files:
-            path = redact_credential_shapes(item.path)
-            metadata = {"path": path[:1024], "digest": item.digest, "omitted": item.omitted}
-            (omitted if item.omitted else included).append(metadata)
-        if fetched.unlisted_files:
-            omitted.append({"omitted": "provider_limit", "count": fetched.unlisted_files})
-        snapshot.files, snapshot.omitted_files = included, omitted
+        snapshot.files, snapshot.omitted_files = _metadata(request, snapshot, fetched)
     if target in {"skipped", "failed", "no_tests"}:
         if not reason or not reason.strip():
             raise ValueError("A reason is required")

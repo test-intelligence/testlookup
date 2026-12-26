@@ -1,5 +1,7 @@
 """Provider boundary. A fetch runs after releasing the settings transaction."""
 
+import hashlib
+import json
 import re
 from typing import Annotated, Literal, Protocol
 from urllib.parse import urlsplit
@@ -17,6 +19,25 @@ from pydantic import (
 
 Commit = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
 ChangeState = Literal["open", "draft", "closed", "merged"]
+OmittedReason = Literal["excluded", "binary", "limit", "unavailable", "generated", "lockfile"]
+
+
+def ignored_source_path(path: str) -> OmittedReason | None:
+    """Skip known dependency locks and generated output before reading blobs."""
+    parts = path.casefold().split("/")
+    name = parts[-1]
+    if name.endswith((".lock", ".lockb", ".lock.json")) or name in {
+        "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "go.sum",
+        "requirements-lock.txt", "requirements-ragas-lock.txt", "gradle.lockfile",
+    }:
+        return "lockfile"
+    if (
+        set(parts[:-1]).intersection({"node_modules", "dist", "generated", "__generated__", "vendor"})
+        or name.endswith((".map", ".min.js", ".min.css", ".g.dart", ".pb.go", "_pb2.py"))
+        or ".generated." in name
+    ):
+        return "generated"
+    return None
 
 
 def github_repository(value: str) -> str:
@@ -77,11 +98,15 @@ class Change(BaseModel):
         return self
 
 
+def file_digest(patch: str, content: str | None) -> str:
+    return hashlib.sha256(json.dumps([patch, content], ensure_ascii=False).encode()).hexdigest()
+
+
 class ChangedFile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     path: str = Field(min_length=1, max_length=1024)
     digest: Commit | None = None
-    omitted: Literal["excluded", "binary", "limit", "unavailable"] | None = None
+    omitted: OmittedReason | None = None
     patch: str | None = Field(default=None, exclude=True, repr=False)
     content: str | None = Field(default=None, exclude=True, repr=False)
 
@@ -90,6 +115,7 @@ class FetchedChange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     change: Change
     description: str = Field(default="", exclude=True, repr=False)
+    head_branch: str = Field(default="", max_length=1024, exclude=True, repr=False)
     files: tuple[ChangedFile, ...] = Field(default=(), max_length=3000)
     unlisted_files: int = Field(default=0, ge=0)
 
