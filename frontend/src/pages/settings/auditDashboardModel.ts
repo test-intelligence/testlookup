@@ -67,7 +67,26 @@ export function wsSessionLine(detail: Record<string, unknown> | null | undefined
   return `${clauses.join('; ')}.`
 }
 
-/** The muted note beside an audit row: only an ACCESS row whose action is `ws_session` has one. */
-export function auditRowNote(row: { source: string; action: string; detail: Record<string, unknown> | null }): string | null {
-  return row.source === 'access' && row.action === 'ws_session' ? wsSessionLine(row.detail) : null
+/** Fixed labels only. Never interpolate a grant ID, client, subject or backend message. */
+export function auditRowNote(row: {
+  source: string
+  action: string
+  credential_kind?: string | null
+  detail: Record<string, unknown> | null
+}): string | null {
+  if (row.source !== 'access') return null
+  if (row.action === 'ws_session') return wsSessionLine(row.detail)
+  if (row.credential_kind === 'oauth_grant') {
+    if (row.action === 'assistant.granted') return 'Assistant OAuth grant created'
+    if (row.action === 'assistant.revoked') return 'Assistant OAuth grant revoked'
+  }
+  if (row.credential_kind !== 'assistant_delegated') return null
+  if (row.action !== 'assistant.search' && row.action !== 'assistant.fetch') return null
+  switch (row.detail?.outcome) {
+    case 'authorized': return 'Delegated assistant read authorized'
+    case 'denied': return 'Delegated assistant read denied'
+    case 'cancelled': return 'Delegated assistant read cancelled'
+    case 'unavailable': return 'Delegated assistant read unavailable'
+    default: return 'Delegated assistant read'
+  }
 }

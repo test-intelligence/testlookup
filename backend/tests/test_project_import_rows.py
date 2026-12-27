@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from app.models.postgres import Base
 from app.services import project_import_rows as rows
+from app.services.project_export_entities import EXPORTED
 from app.services.project_import_rows import column_names, python_type_for, row_model_for, row_values
 
 
@@ -47,19 +48,18 @@ def _cadence(**overrides):
     return payload
 
 
-def test_every_table_of_the_metadata_has_a_row_mapping():
-    # No column type of today's schema is unmapped (Enum / naive DateTime /
-    # LargeBinary would raise UnmappedColumnType at build time).
-    for table in Base.metadata.tables:
-        assert issubclass(row_model_for(_Spec(table)), rows.BaseModel)
+def test_every_exported_table_has_a_row_mapping():
+    # Only archive entities need a mapping; credential and instance tables never travel.
+    for spec in EXPORTED:
+        assert issubclass(row_model_for(spec), rows.BaseModel), spec.table
 
 
 def test_every_exported_entity_builds_with_its_drops():
     from app.services.project_export_entities import plan  # G-A (A0)
 
     # W30: the 27 history entities too (their lease columns, event_archive, idempotency_key dropped)
-    specs = plan(include_history=True)
-    assert len(specs) == 56
+    specs = plan(include_history=True, include_reviews=True)
+    assert len(specs) == 58
     for spec in specs:
         model = row_model_for(spec)
         assert not (set(spec.drop) & column_names(model)), spec.table
@@ -199,9 +199,10 @@ def test_a_not_null_column_without_a_default_is_required():
 def test_columns_that_shadow_basemodel_names_are_plain_columns():
     # Every field is aliased by its column name, so no column can shadow a
     # BaseModel attribute or the protected ``model_`` namespace.
-    for table in Base.metadata.tables.values():
-        model = row_model_for(_Spec(table.name))
-        assert column_names(model) == set(table.columns.keys())
+    for spec in EXPORTED:
+        table = Base.metadata.tables[spec.table]
+        model = row_model_for(spec)
+        assert column_names(model) == set(table.columns.keys()) - set(spec.drop), spec.table
 
 
 @pytest.mark.parametrize(

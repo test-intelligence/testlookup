@@ -18,7 +18,8 @@ Then the REAL runner (``run_export_job``) on the reference K3s install worker's 
    comment is absent from ``comments/``;
 4. migration 0253: upgrade → downgrade → upgrade on a THROWAWAY database (created and dropped by this module);
 5. (LAST) every row this module seeded — and every row its writers and the export created (jobs before users) —
-   is deleted by id, and every touched table is back to its pre-test count (CI shares ONE Postgres database).
+   is deleted by id, and every mutable table is back to its pre-test count. Append-only assistant history
+   must retain exactly the seeded keys; the module's disposable database is dropped at teardown.
 
 Fixture rules: ``dispose_engine_for_loop()`` before the engines are built and after they are disposed; Mongo is
 never touched; Redis is never bound (the activity live tail is stubbed — the activity ROW is still written by the
@@ -47,6 +48,14 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from tests.integration._subject_assistant_fixtures import (
+    HISTORY_KEYS,
+    assert_preserved_history,
+    assistant_values,
+    disposable_privacy_database,
+    history_keys,
+)
 
 pytest.importorskip("asyncpg")
 
@@ -174,6 +183,7 @@ class _Seeder:
         self.defaults = _table_defaults(now)
         self.inserted: list[tuple[str, dict[str, Any]]] = []
         self.bystander_rows: set[tuple[str, str]] = set()     # (table, primary key) of the bystander's rows
+        self.assistant_links: dict[uuid.UUID, dict[str, Any]] = {}
 
     def _typed(self, table: str, column: _Column, marker: str) -> Any:
         literal = self.catalog.checks.get(table, {}).get(column.name)
@@ -221,7 +231,16 @@ class _Seeder:
 
         assert depth < 8, f"FK chain too deep at {table}"
         orm = Base.metadata.tables[table]
-        given = {**{k: v for k, v in self.defaults.get(table, {}).items() if k in orm.c}, **(values or {})}
+        given = {**{k: v for k, v in self.defaults.get(table, {}).items() if k in orm.c},
+                 **assistant_values(table, self.now), **(values or {})}
+        if table.startswith("assistant_") and "user_id" in orm.c:
+            user_id = given.setdefault("user_id", self.users[owner])
+            if table == "assistant_identity_link" and user_id in self.assistant_links:
+                return self.assistant_links[user_id]
+            if table in {"assistant_consent", "assistant_oauth_grant"}:
+                link = await self.row(db, "assistant_identity_link", owner=owner, marker=marker,
+                                      values={"user_id": user_id}, depth=depth + 1)
+                given["link_id"] = link["id"]
         for name, value in list(given.items()):
             if isinstance(value, _Parent):
                 parent = await self.row(db, value.table, owner="owner", marker=PARENT_ROW, depth=depth + 1)
@@ -252,7 +271,10 @@ class _Seeder:
             raise AssertionError(f"seeding {table} failed: {type(exc).__name__}: {str(exc).splitlines()[0]}") from exc
         pk = dict(returned)
         self.inserted.append((table, pk))
-        return {**row, **pk}
+        result = {**row, **pk}
+        if table == "assistant_identity_link":
+            self.assistant_links[result["user_id"]] = result
+        return result
 
     async def cleanup(self, db: Any) -> None:
         from sqlalchemy import and_
@@ -308,13 +330,14 @@ async def env() -> Any:
     from app.db import postgres as app_postgres
 
     await app_postgres.dispose_engine_for_loop()
-    engine = create_async_engine(_dsn(), pool_size=5, max_overflow=2)
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    try:
-        yield sessions
-    finally:
-        await engine.dispose()
-        await app_postgres.dispose_engine_for_loop()
+    async with disposable_privacy_database(_dsn()) as dsn:
+        engine = create_async_engine(dsn, pool_size=5, max_overflow=2)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            yield sessions
+        finally:
+            await engine.dispose()
+            await app_postgres.dispose_engine_for_loop()
 
 
 async def _users(db: Any, now: datetime) -> SimpleNamespace:
@@ -521,6 +544,7 @@ async def world(env: Any, tmp_path_factory: pytest.TempPathFactory) -> Any:
                 "subject": people.subject.id, "bystander": people.bystander.id, "owner": people.owner.id})
             state.written = await _through_the_writers(db, people, state.seeder)
             state.restore = await _generic_rows(db, state.seeder, people, now)
+            state.assistant_history = await history_keys(db)
         yield state
     finally:
         patch.undo()
@@ -707,8 +731,9 @@ async def test_zz_every_seeded_row_is_removed_and_every_count_is_back(env: Any, 
     await _cleanup(env, world)
     async with env() as db:
         after = {table: await _count(db, table) for table in Base.metadata.tables}
+        await assert_preserved_history(db, world.assistant_history)
     moved = {table: (world.before_counts[table], after[table]) for table in after
-             if after[table] != world.before_counts.get(table)}
+             if table not in HISTORY_KEYS and after[table] != world.before_counts.get(table)}
     assert moved == {}, f"tables not back to their pre-test counts: {moved}"
     await world.store.delete_object(exported.row.storage_key, bucket="compliance-packs")
     from app.db import mongo as mongo_module

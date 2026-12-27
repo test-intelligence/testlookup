@@ -32,6 +32,12 @@ Current SQLAlchemy metadata, without a database connection. All columns, server/
 | [ai_feedback](#ai_feedback) | AIFeedback | 12 |
 | [api_keys](#api_keys) | ApiKey | 12 |
 | [app_settings](#app_settings) | AppSetting | 6 |
+| [assistant_consent](#assistant_consent) | metadata table | 12 |
+| [assistant_consent_replay](#assistant_consent_replay) | metadata table | 1 |
+| [assistant_disconnect](#assistant_disconnect) | metadata table | 5 |
+| [assistant_identity_link](#assistant_identity_link) | metadata table | 10 |
+| [assistant_oauth_grant](#assistant_oauth_grant) | metadata table | 15 |
+| [assistant_protocol_receipt](#assistant_protocol_receipt) | metadata table | 7 |
 | [audit_checkpoints](#audit_checkpoints) | AuditCheckpoint | 12 |
 | [audit_prunings](#audit_prunings) | AuditPruning | 8 |
 | [audit_stream_cursors](#audit_stream_cursors) | AuditStreamCursor | 4 |
@@ -1215,6 +1221,169 @@ Constraints and indexes:
 - `ForeignKeyConstraint` `unnamed`: `secret_ref_id`
 - `ForeignKeyConstraint` `unnamed`: `updated_by`
 - `PrimaryKeyConstraint` `unnamed`: `key`
+
+## assistant_consent
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `handle_digest` | `BLOB` | False | True | `—` |  |
+| `session_digest` | `BLOB` | False | False | `—` |  |
+| `transaction_digest` | `BLOB` | False | False | `—` | assistant_consent_replay.transaction_digest / unspecified |
+| `link_id` | `CHAR(32)` | False | False | `—` | assistant_identity_link.id / CASCADE |
+| `user_id` | `CHAR(32)` | False | False | `—` | assistant_identity_link.user_id / CASCADE |
+| `project_id` | `CHAR(32)` | False | False | `—` | projects.id / CASCADE |
+| `client_id` | `VARCHAR(512)` | False | False | `—` |  |
+| `resource` | `VARCHAR(512)` | False | False | `—` |  |
+| `scope` | `TEXT` | False | False | `—` |  |
+| `policy_version` | `INTEGER` | False | False | `—` |  |
+| `created_at` | `DATETIME` | False | False | `server=statement_timestamp()` |  |
+| `expires_at` | `DATETIME` | False | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `unnamed`: `btrim(client_id) <> ''`
+- `CheckConstraint` `unnamed`: `expires_at <= created_at + interval '5 minutes'`
+- `CheckConstraint` `unnamed`: `expires_at > created_at`
+- `CheckConstraint` `unnamed`: `octet_length(handle_digest)=32`
+- `CheckConstraint` `unnamed`: `octet_length(session_digest)=32`
+- `CheckConstraint` `unnamed`: `octet_length(transaction_digest)=32`
+- `CheckConstraint` `unnamed`: `policy_version > 0`
+- `CheckConstraint` `unnamed`: `resource LIKE 'https://_%'`
+- `CheckConstraint` `unnamed`: `scope = 'testlookup.project.read'`
+- `ForeignKeyConstraint` `unnamed`: `link_id, user_id`
+- `ForeignKeyConstraint` `unnamed`: `project_id`
+- `ForeignKeyConstraint` `unnamed`: `transaction_digest`
+- `PrimaryKeyConstraint` `unnamed`: `handle_digest`
+- `UniqueConstraint` `unnamed`: `transaction_digest`
+- Index `ix_assistant_consent_expires_at` (unique=False): `assistant_consent.expires_at`; options `{}`
+- Index `ix_assistant_consent_link_id` (unique=False): `assistant_consent.link_id`; options `{}`
+- Index `ix_assistant_consent_project_id` (unique=False): `assistant_consent.project_id`; options `{}`
+- Index `ix_assistant_consent_user_id` (unique=False): `assistant_consent.user_id`; options `{}`
+
+## assistant_consent_replay
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `transaction_digest` | `BLOB` | False | True | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `unnamed`: `octet_length(transaction_digest)=32`
+- `PrimaryKeyConstraint` `unnamed`: `transaction_digest`
+
+## assistant_disconnect
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `provider_binding` | `CHAR(32)` | False | True | `—` |  |
+| `queued_at` | `DATETIME` | True | False | `—` |  |
+| `lease_id` | `CHAR(32)` | True | False | `—` |  |
+| `lease_until` | `DATETIME` | True | False | `—` |  |
+| `confirmed_at` | `DATETIME` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `unnamed`: `(lease_id IS NULL)=(lease_until IS NULL)`
+- `CheckConstraint` `unnamed`: `confirmed_at IS NULL OR (queued_at IS NOT NULL AND confirmed_at>=queued_at AND lease_id IS NULL)`
+- `CheckConstraint` `unnamed`: `lease_until IS NULL OR (queued_at IS NOT NULL AND lease_until>queued_at)`
+- `PrimaryKeyConstraint` `unnamed`: `provider_binding`
+- Index `ix_assistant_disconnect_due` (unique=False): `assistant_disconnect.queued_at, assistant_disconnect.provider_binding`; options `{"postgresql_where": "queued_at IS NOT NULL AND confirmed_at IS NULL", "sqlite_where": "queued_at IS NOT NULL AND confirmed_at IS NULL"}`
+
+## assistant_identity_link
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `CHAR(32)` | False | True | `—` |  |
+| `user_id` | `CHAR(32)` | False | False | `—` | users.id / CASCADE |
+| `issuer` | `VARCHAR(512)` | False | False | `—` |  |
+| `subject` | `VARCHAR(255)` | False | False | `—` |  |
+| `evidence_id` | `CHAR(32)` | False | False | `—` |  |
+| `sso_config_id` | `CHAR(32)` | True | False | `—` |  |
+| `federated_id` | `CHAR(32)` | True | False | `—` |  |
+| `login_client` | `VARCHAR(255)` | True | False | `—` |  |
+| `linked_at` | `DATETIME` | False | False | `server=statement_timestamp()` |  |
+| `revoked_at` | `DATETIME` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `unnamed`: `(sso_config_id IS NULL AND federated_id IS NULL AND login_client IS NULL)<br>        OR (sso_config_id IS NOT NULL AND federated_id IS NOT NULL AND login_client IS NOT NULL AND length(login_client)>0)`
+- `CheckConstraint` `unnamed`: `btrim(subject) <> ''`
+- `CheckConstraint` `unnamed`: `issuer LIKE 'https://_%'`
+- `ForeignKeyConstraint` `unnamed`: `user_id`
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- `UniqueConstraint` `unnamed`: `evidence_id`
+- `UniqueConstraint` `unnamed`: `id, user_id`
+- Index `ix_assistant_link_user` (unique=False): `assistant_identity_link.user_id`; options `{}`
+- Index `ix_assistant_live_federated_id` (unique=False): `assistant_identity_link.federated_id`; options `{"postgresql_where": "revoked_at IS NULL AND federated_id IS NOT NULL"}`
+- Index `ix_assistant_live_sso_config_id` (unique=False): `assistant_identity_link.sso_config_id`; options `{"postgresql_where": "revoked_at IS NULL AND sso_config_id IS NOT NULL"}`
+- Index `uq_assistant_live_subject` (unique=True): `assistant_identity_link.issuer, assistant_identity_link.subject`; options `{"postgresql_where": "revoked_at IS NULL", "sqlite_where": "revoked_at IS NULL"}`
+
+## assistant_oauth_grant
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `id` | `CHAR(32)` | False | True | `—` |  |
+| `link_id` | `CHAR(32)` | False | False | `—` | assistant_identity_link.id / CASCADE |
+| `user_id` | `CHAR(32)` | False | False | `—` | assistant_identity_link.user_id / CASCADE |
+| `project_id` | `CHAR(32)` | False | False | `—` | projects.id / CASCADE |
+| `client_id` | `VARCHAR(512)` | False | False | `—` |  |
+| `resource` | `VARCHAR(512)` | False | False | `—` |  |
+| `scope` | `TEXT` | False | False | `—` |  |
+| `policy_version` | `INTEGER` | False | False | `—` |  |
+| `created_at` | `DATETIME` | False | False | `server=statement_timestamp()` |  |
+| `expires_at` | `DATETIME` | False | False | `—` |  |
+| `version` | `INTEGER` | False | False | `—` |  |
+| `provider_binding` | `CHAR(32)` | False | False | `—` |  |
+| `assurance_id` | `CHAR(32)` | False | False | `—` |  |
+| `revoked_at` | `DATETIME` | True | False | `—` |  |
+| `revoke_reason` | `TEXT` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `unnamed`: `(revoked_at IS NULL) = (revoke_reason IS NULL)`
+- `CheckConstraint` `unnamed`: `btrim(client_id) <> ''`
+- `CheckConstraint` `unnamed`: `expires_at <= created_at + interval '720 hours'`
+- `CheckConstraint` `unnamed`: `expires_at > created_at`
+- `CheckConstraint` `unnamed`: `policy_version > 0`
+- `CheckConstraint` `unnamed`: `resource LIKE 'https://_%'`
+- `CheckConstraint` `unnamed`: `revoke_reason IN ('withdrawn','replaced','authority','restore','audit_fault','replay','consumer')`
+- `CheckConstraint` `unnamed`: `scope = 'testlookup.project.read'`
+- `CheckConstraint` `unnamed`: `version=1`
+- `ForeignKeyConstraint` `unnamed`: `link_id, user_id`
+- `ForeignKeyConstraint` `unnamed`: `project_id`
+- `PrimaryKeyConstraint` `unnamed`: `id`
+- `UniqueConstraint` `unnamed`: `provider_binding`
+- Index `ix_assistant_oauth_grant_expires_at` (unique=False): `assistant_oauth_grant.expires_at`; options `{}`
+- Index `ix_assistant_oauth_grant_link_id` (unique=False): `assistant_oauth_grant.link_id`; options `{}`
+- Index `ix_assistant_oauth_grant_project_id` (unique=False): `assistant_oauth_grant.project_id`; options `{}`
+- Index `ix_assistant_oauth_grant_user_id` (unique=False): `assistant_oauth_grant.user_id`; options `{}`
+- Index `uq_assistant_grant_active` (unique=True): `assistant_oauth_grant.user_id, assistant_oauth_grant.client_id, assistant_oauth_grant.resource`; options `{"postgresql_where": "revoked_at IS NULL", "sqlite_where": "revoked_at IS NULL"}`
+
+## assistant_protocol_receipt
+
+| Column | SQL type | Nullable | PK | Default | Foreign key / on delete |
+|---|---|---|---|---|---|
+| `digest` | `BLOB` | False | True | `—` |  |
+| `context_digest` | `BLOB` | False | False | `—` |  |
+| `kind` | `TEXT` | False | False | `—` |  |
+| `grant_id` | `CHAR(32)` | True | False | `—` | assistant_oauth_grant.id / CASCADE |
+| `created_at` | `DATETIME` | False | False | `server=statement_timestamp()` |  |
+| `expires_at` | `DATETIME` | False | False | `—` |  |
+| `spent_at` | `DATETIME` | True | False | `—` |  |
+
+Constraints and indexes:
+
+- `CheckConstraint` `unnamed`: `(kind='pending')=(grant_id IS NULL)`
+- `CheckConstraint` `unnamed`: `expires_at>created_at AND expires_at<=created_at + CASE kind<br>        WHEN 'code' THEN interval '90 seconds' WHEN 'refresh' THEN interval '24 hours'<br>        ELSE interval '5 minutes' END`
+- `CheckConstraint` `unnamed`: `kind IN ('pending','code','access','refresh')`
+- `CheckConstraint` `unnamed`: `octet_length(context_digest)=32`
+- `CheckConstraint` `unnamed`: `octet_length(digest)=32`
+- `CheckConstraint` `unnamed`: `spent_at IS NULL OR spent_at>=created_at`
+- `ForeignKeyConstraint` `unnamed`: `grant_id`
+- `PrimaryKeyConstraint` `unnamed`: `digest`
+- Index `ix_assistant_receipt_expiry` (unique=False): `assistant_protocol_receipt.expires_at`; options `{}`
+- Index `ix_assistant_receipt_grant` (unique=False): `assistant_protocol_receipt.grant_id`; options `{}`
+- Index `uq_assistant_live_receipt` (unique=True): `assistant_protocol_receipt.grant_id, assistant_protocol_receipt.kind`; options `{"postgresql_where": "spent_at IS NULL AND grant_id IS NOT NULL", "sqlite_where": "spent_at IS NULL AND grant_id IS NOT NULL"}`
 
 ## audit_checkpoints
 
