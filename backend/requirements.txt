@@ -75,7 +75,7 @@ slowapi==0.1.10
 pyotp==2.12.5
 
 # ── Notifications ─────────────────────────────────────────────
-aiosmtplib==5.1.3
+aiosmtplib==5.1.5
 
 # ── LangChain & AI ───────────────────────────────────────────
 # langchain 1.x (W43, OR-12). The app's only uses of the `langchain` package were
