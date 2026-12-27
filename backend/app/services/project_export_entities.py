@@ -486,6 +486,12 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
 #: Project-scoped tables that do NOT travel → one EXCLUSION_REASONS key each. (W30: the former
 #: ``run_history`` rows are EXPORTED as history or excluded below with a specific reason — X-1 … X-19.)
 EXCLUDED: Mapping[str, str] = {
+    # Imported projects must opt in against their own repository and sponsor.
+    "change_request_settings": "access_grant",
+    "bitbucket_integrations": "access_grant",
+    "change_deliveries": "external_tracker",
+    "change_requests": "external_tracker",
+    "change_snapshots": "external_tracker",
     # queues a sweep would pick up — an import must never hand one a copied row (§0.10)
     "run_downstream_outbox": "ingest_machinery",            # X-1: relay / recover_waiting_run_finalizations → finalize_run
     "agent_child_dispatch_outbox": "ingest_machinery",      # X-2: child-investigation dispatch queue
@@ -541,6 +547,8 @@ EXCLUDED: Mapping[str, str] = {
     "test_plan_run_items": "audit_or_activity",
     "test_plan_run_results": "audit_or_activity",
     "test_plan_run_step_results": "audit_or_activity",
+    # TM-5 X6: the environments those runs name; only the runs use them, so they stay with the runs.
+    "test_environments": "audit_or_activity",
     "product_usage_events": "audit_or_activity",
     "search_query_events": "audit_or_activity",
     "notification_logs": "audit_or_activity",
@@ -548,6 +556,7 @@ EXCLUDED: Mapping[str, str] = {
     "agent_action_ledger": "audit_or_activity",
     # jobs, leases, outboxes
     "agent_action_dispatch_outbox": "job_or_outbox",
+    "draft_comment_deliveries": "job_or_outbox",
     "deletion_jobs": "job_or_outbox",
     "report_exports": "job_or_outbox",
     "semantic_reindex_jobs": "job_or_outbox",
@@ -559,6 +568,9 @@ EXCLUDED: Mapping[str, str] = {
     "assistant_consent": "access_grant",
     "assistant_oauth_grant": "access_grant",
     "assistant_protocol_receipt": "access_grant",
+    "oauth_grants": "access_grant",                 # an assistant's connection to the source instance
+    "oauth_authorization_codes": "access_grant",    # an approval waiting sixty seconds to become one
+    "oauth_tokens": "access_grant",                 # the hashes of a connection's tokens
     "agent_permission_grants": "access_grant",      # E01: an agent's grants; agents are instance users, never copied
     "scim_group_mappings": "access_grant",
     "test_suite_owners": "access_grant",            # an owner must be a QA lead member; memberships are not copied
@@ -590,6 +602,9 @@ EXCLUDED: Mapping[str, str] = {
     "ai_eval_item_outputs": "ai_history",
     "generation_batches": "ai_history",
     "generation_case_sources": "ai_history",
+    "generation_change_evidence": "ai_history",
+    "generated_test_files": "ai_history",
+    "generated_test_jobs": "ai_history",
     "requirement_coverage": "ai_history",
     "review_requests": "ai_history",
     "fix_attempts": "ai_history",
@@ -618,6 +633,7 @@ NOT_PROJECT_SCOPED: Mapping[str, str] = {
     "password_reset_tokens": _IDENTITY,
     "refresh_token_records": _IDENTITY,
     "mfa_recovery_codes": _IDENTITY,
+    "oauth_clients": _IDENTITY,
     "federated_identities": _IDENTITY,
     "identity_events": _IDENTITY,
     "sso_configurations": "instance SSO configuration",

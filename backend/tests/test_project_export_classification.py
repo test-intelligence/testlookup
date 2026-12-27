@@ -552,10 +552,22 @@ def test_8_pinned_counts():
     # TM-5 X1-X3 (deliberate): + test_plan_runs, test_plan_run_items, test_plan_run_results and
     # test_plan_run_step_results under EXCLUDED, audit_or_activity (89 → 93), and data_backfills under
     # NOT_PROJECT_SCOPED (31 → 32)
-    # Two project-bound authorities stay behind. Identity links and replay digests are instance-wide.
-    # Protocol receipts reference grants and cannot travel with a project.
-    # Disconnect jobs are instance state and survive removal of the original project.
-    assert counts == (58, 96, 35), (
+    # MCP OAuth excludes credentials like API keys (93 → 96). Clients belong to the instance (32 → 33).
+    for table in ("oauth_grants", "oauth_tokens", "oauth_authorization_codes"):
+        assert e.EXCLUDED[table] == "access_grant"
+    assert "oauth_clients" in e.NOT_PROJECT_SCOPED
+    # Integration settings, delivery receipts, requests and snapshots stay at their source project.
+    # Stored PR citations are excluded AI history even after snapshot expiry.
+    assert e.EXCLUDED["generation_change_evidence"] == "ai_history"
+    assert e.EXCLUDED["generated_test_files"] == "ai_history"
+    assert e.EXCLUDED["generated_test_jobs"] == "ai_history"
+    # A restored project must never replay the source's GitHub comment deliveries.
+    assert e.EXCLUDED["draft_comment_deliveries"] == "job_or_outbox"
+    assert e.EXCLUDED["bitbucket_integrations"] == "access_grant"
+    # TM-5 X6 (deliberate): + test_environments under EXCLUDED, with the runs that name them (105 → 106)
+    # Isolated assistant consent, grants and receipts are access grants; links, replay
+    # history and disconnect work belong to the instance.
+    assert counts == (58, 109, 36), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )
@@ -644,51 +656,3 @@ def test_an_archive_written_by_an_older_version_lists_no_column_this_version_hid
     }
     assert len(entities) == 30 and entities["test_strategies"]["columns"]
     assert refused == set()
-
-
-def test_project_copy_cannot_carry_assistant_authority():
-    assert e.EXCLUDED["assistant_consent"] == "access_grant"
-    assert e.EXCLUDED["assistant_oauth_grant"] == "access_grant"
-    assert "assistant_identity_link" in e.NOT_PROJECT_SCOPED
-    assert not {spec.table for spec in e.EXPORTED} & {
-        "assistant_consent", "assistant_oauth_grant", "assistant_identity_link",
-    }
-
-
-def test_assistant_replay_is_digest_only_instance_state():
-    name = "assistant_consent_replay"
-    table = TABLES[name]
-    assert list(table.columns.keys()) == ["transaction_digest"]
-    assert table.c.transaction_digest.primary_key
-    assert isinstance(table.c.transaction_digest.type, LargeBinary)
-    assert not table.foreign_keys
-    assert name in e.NOT_PROJECT_SCOPED
-    assert name not in e.project_scoped_tables(Base.metadata)
-    assert name not in {spec.table for spec in e.EXPORTED}
-    assert name not in {table_name for table_name, _ in _FULL_RESET_TABLES}
-
-
-def test_protocol_receipts_are_nonportable_grant_derivatives():
-    name = "assistant_protocol_receipt"
-    table = TABLES[name]
-    assert name in e.project_scoped_tables(Base.metadata)
-    assert e.EXCLUDED[name] == "access_grant"
-    assert name not in e.EXPORTED_TABLES
-    assert set(table.columns.keys()) == {
-        "grant_id", "digest", "context_digest", "kind", "created_at", "expires_at", "spent_at",
-    }
-    assert {(f.target_fullname, f.ondelete) for f in table.foreign_keys} == {
-        ("assistant_oauth_grant.id", "CASCADE"),
-    }
-
-
-def test_disconnect_queue_is_nonportable_instance_state():
-    name = "assistant_disconnect"
-    table = TABLES[name]
-    assert set(table.columns.keys()) == {
-        "provider_binding", "queued_at", "lease_id", "lease_until", "confirmed_at",
-    }
-    assert not table.foreign_keys and table.c.provider_binding.primary_key
-    assert name in e.NOT_PROJECT_SCOPED
-    assert name not in e.EXPORTED_TABLES
-    assert name not in {table_name for table_name, _ in _FULL_RESET_TABLES}

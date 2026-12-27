@@ -28,6 +28,7 @@ from app.models.postgres import (
     UserRole,
 )
 from app.services import notification_webhook_secret as webhook_secret
+from app.services import pr_draft_notifications
 from app.services.webhook_diagnostics import paused_notification_body
 from app.services.notification import email_service, report_content, slack_service, teams_service
 from app.services.notification.egress import safe_outbound_failure
@@ -568,6 +569,9 @@ async def _stage_scoped_preference_deliveries(
     delivery_scope: str,
 ) -> None:
     """Load and stage default-channel deliveries without committing."""
+    filters = []
+    if pr_draft_notifications.EVENT in events:
+        filters.append(pr_draft_notifications.reviewer_filter(project_id))
     prefs_result = await db.execute(
         select(NotificationPreference, User.email)
         .join(User, NotificationPreference.user_id == User.id)
@@ -578,6 +582,7 @@ async def _stage_scoped_preference_deliveries(
                 NotificationPreference.project_id.is_(None),
             ),
             recipient_may_see_project(project_id),
+            *filters,
         )
     )
     plans = _build_notification_plans(
@@ -1137,6 +1142,7 @@ async def relay_pending_notification_deliveries(
                     if row.preference_id in preferences and row.project_id is not None
                 ],
             )
+            allowed_rows = allowed_rows.difference(await pr_draft_notifications.disallowed(db, rows))
             preferences_by_row = {
                 row.id: preferences[row.preference_id]
                 for row in rows
@@ -1419,6 +1425,12 @@ async def relay_pending_notification_deliveries(
     async with AsyncSessionLocal() as db:
         for row, (status, error_detail) in zip(rows, results):
             attempts = int(row.delivery_attempts or 0)
+            # A dropped PR subscription or loss of review access ends this
+            # delivery. Re-subscribing later must not revive a stale alert.
+            final_attempt = attempts >= _MAX_DURABLE_DELIVERY_ATTEMPTS or (
+                row.event_type == pr_draft_notifications.EVENT.value
+                and row.id not in preferences_by_row
+            )
             team_route = team_routes.get(row.id)
             is_team_route = isinstance(team_route, dict)
             explicit_route = explicit_routes.get(row.id)
@@ -1442,7 +1454,7 @@ async def relay_pending_notification_deliveries(
                     "body": sent_body,
                     "delivery_metadata": sent_metadata,
                 }
-            elif attempts >= _MAX_DURABLE_DELIVERY_ATTEMPTS:
+            elif final_attempt:
                 values = {
                     "status": "failed",
                     "error_detail": error_detail or "delivery_attempts_exhausted",
@@ -1506,7 +1518,7 @@ async def relay_pending_notification_deliveries(
                                 last_delivered_at=now_done,
                             )
                         )
-            elif attempts >= _MAX_DURABLE_DELIVERY_ATTEMPTS:
+            elif final_attempt:
                 failed += 1
                 if isinstance(team_route, dict):
                     await _stage_team_fallback(db, row, team_route)

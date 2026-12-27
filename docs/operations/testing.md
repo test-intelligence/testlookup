@@ -23,6 +23,8 @@ The repository combines behavior tests, architecture/contract guards, browser te
 
 Backend pytest sets `TESTING=true`, disables OTel and supplies a non-routable placeholder DB URL when unset. This allows imports; it does not create a real database or prove every test is service-free. Integration/live markers are assigned by config/hooks. Inspect fixtures before running large suites against any external infrastructure. Separate SDK/MCP/CLI test runs can avoid Python import-path collisions.
 
+The backend CI job measures PR drafting on a fresh PostgreSQL database, then appends coverage from the full backend suite on the same checkout. Both runs must pass, the PostgreSQL subset must run without skips, and combined coverage must reach 94%. The protected PostgreSQL suite and migration rollback checks run independently.
+
 ## High-value regression scenarios
 
 Ingestion should test duplicate/concurrent delivery, malformed and empty reports, expanded archive limits, cross-project denial, source identity collision, partially rejected rows and parameter-boundary batch sizes. Live flows should test missing completion, multiple API processes, auth revocation, ordered fan-out, materialization recovery and producer retry.
@@ -144,7 +146,9 @@ The CI workflow starts for every pull request to `main`. Its first job, **CI —
 
 The Docs, secret scan and DCO workflows are separate and run as before. A renamed file counts under both its old and its new path. The list is read from the base branch, so a pull request cannot widen the rule that judges it. A classifier that fails skips nothing: the jobs run and the policy result fails.
 
-The last job, **CI — Policy result**, passes when the classifier succeeded and each job the `main` ruleset requires from this workflow ended as the scope allows: `success` for `full`, `success` or `skipped` for the other scopes. A failed, cancelled or missing job fails it. Both jobs are `scripts/ci_policy.py`, and `scripts/test_ci_policy.py` runs the trigger matrix against the workflow file.
+**CI — Policy result** checks the classifier, the individual jobs listed in `REQUIRED_JOBS` and the combined Linux visual regression result. The visual shards keep their own check names. A failed or cancelled shard blocks the policy result. Full runs require success for every policy check. Documentation and QA changes may skip the checks after a successful classification. A missing result always fails the policy. Other jobs, such as the JS SDK build, report separately. Check the full workflow before approving a release.
+
+The classifier and verdict live in `scripts/ci_policy.py`. Run `python -m pytest scripts/test_ci_policy.py` to exercise the trigger matrix against the workflow file.
 
 A skipped job satisfies a required check, which is what lets a documentation-only pull request merge. It also means a run cancelled during classification leaves the required jobs skipped although nothing was decided. Requiring **CI — Policy result** closes that case, and it is a repository setting that only an owner can change: in Settings, Rules, Rulesets, open the `main` ruleset and add `CI — Policy result` to the required status checks with GitHub Actions as its source. Keep the existing checks. Add it after the check has reported on a pull request, because a required check that nothing reports blocks every merge. An open pull request whose last CI run is older than this job shows the check as expected until it gets a new run.
 

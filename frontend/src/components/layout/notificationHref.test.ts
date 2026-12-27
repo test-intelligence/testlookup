@@ -1,5 +1,5 @@
 /**
- * NTF-01: the bell follows only the server's two allow-listed path shapes,
+ * NTF-01: the bell follows only the server's allow-listed path shapes,
  * re-checked here, and `/releases/<id>` (a QA engineer and above reads releases, D-118).
  * Equality on the whole value, never a substring. W38: the two
  * exact strings `/users?tab=erasure-requests` (management only) and
@@ -22,6 +22,17 @@ describe('notificationHref', () => {
   it('W21d: a mention links to its test case for every role', () => {
     expect(notificationHref({ link: `/test-management?case=${ID}` }, LEAD)).toBe(`/test-management?case=${ID}`)
     expect(notificationHref({ link: `/test-management?case=${ID}` }, VIEWER)).toBe(`/test-management?case=${ID}`)
+  })
+
+  it('TM-5: an assignment links to its test plan run for every role, and only in that exact form', () => {
+    const run = `/test-management?tab=plans&planRun=${ID}`
+    expect(notificationHref({ link: run }, LEAD)).toBe(run)
+    expect(notificationHref({ link: run }, VIEWER)).toBe(run)
+    for (const near of [
+      `/test-management?planRun=${ID}`, `/test-management?planRun=${ID}&tab=plans`, `/test-management?tab=cases&planRun=${ID}`,
+      `${run}&view=report`, `${run}#x`, `${run}/`, `/test-management?tab=plans&planRun=1`, `https://evil.example${run}`, `/${run}`,
+      `/test-management?tab=plans&case=${ID}`,
+    ]) expect(notificationHref({ link: near }, LEAD), near).toBeNull()
   })
 
   it('a release links for a QA engineer and above; for a viewer or tester it stays text (D-118)', () => {

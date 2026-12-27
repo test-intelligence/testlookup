@@ -39,7 +39,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.postgres import Release, TestRun
 from app.services import release_defect_service as defect_svc
 from app.services import release_gate_decision_service as decisions
-from app.services import release_gate_reasons
+from app.services import pr_release_evidence, release_gate_reasons
+from app.services import release_manual_run_service as manual_svc
 from app.services import release_rollup_service as rollup_svc
 from app.services.notification import gate_notifications
 
@@ -58,6 +59,27 @@ _VERDICT_RANK = {"NO_GO": 2, "NOT_EVALUATED": 1, "GO": 0}
 
 def _worse_of(a: str, b: str) -> str:
     return a if _VERDICT_RANK.get(a, 0) >= _VERDICT_RANK.get(b, 0) else b
+
+
+def _deciding_policy_id(drafts: dict[str, Any] | None, manual: dict[str, Any] | None) -> str | None:
+    """The gate policy that changed what counts; None: the verdict was decided without one.
+
+    Pull request drafts are asked for by the project's own policy only, and that policy is then the
+    effective one, which test plan runs go by. So the two never name different policies.
+    """
+    if drafts and drafts["required"]:
+        return str(drafts["policy_id"])
+    return str(manual["policy_id"]) if manual and manual["blocking"] else None
+
+
+def _policy_snapshot(drafts: dict[str, Any] | None, manual: dict[str, Any] | None) -> dict[str, Any] | None:
+    """What the decision keeps of its policy: the draft evidence, and that test plan runs blocked."""
+    kept: dict[str, Any] = {}
+    if drafts:
+        kept["pr_drafts"] = drafts
+    if manual and manual["blocking"]:
+        kept["manual_runs"] = {"blocking": True}
+    return kept or None
 
 
 async def evaluate_release(
@@ -93,12 +115,28 @@ async def evaluate_release(
     # the wrong thing. Unrated defects are reported rather than dropped, so
     # the gate cannot be passed by leaving a field blank.
     defects = None
+    drafts = None
     if release is not None:
         defects = await defect_svc.defects_for_release(
             db, release_id, release.project_id
         )
         verdict = _worse_of(verdict, defects["verdict"])
         blocking = list(blocking) + list(defects["reasons"])
+        drafts = await pr_release_evidence.collect(db, release.project_id, rollup)
+        if drafts["required"] and drafts["verdict"] != "GO":
+            verdict = _worse_of(verdict, drafts["verdict"])
+            blocking.append(
+                "PR tests need review or have failures."
+                if drafts["verdict"] == "NO_GO"
+                else "PR test evidence is incomplete."
+            )
+
+    # TM-5 X8: the release's test plan runs. They change nothing here unless
+    # the gate policy makes them block (``release_manual_run_service``).
+    manual = await manual_svc.manual_run_evidence(db, release_id, release.project_id) if release is not None else None
+    manual_verdict, manual_reasons = manual_svc.judge(manual)
+    verdict = _worse_of(verdict, manual_verdict)
+    blocking = list(blocking) + manual_reasons
 
     decision = None
     if record:
@@ -118,6 +156,8 @@ async def evaluate_release(
             attribution_mix=rollup.attribution_mix,
             ingestion_complete=not bool(rollup.incomplete_runs),
             incomplete_runs=rollup.incomplete_runs,
+            policy_id=_deciding_policy_id(drafts, manual),
+            policy_snapshot=_policy_snapshot(drafts, manual),
             baseline_release_id=baseline_id,
             blocking_reasons=blocking,
             created_by_id=created_by_id,
@@ -136,6 +176,9 @@ async def evaluate_release(
         # Attached whole, not reduced to its verdict: a reader deciding whether
         # to override needs to see WHICH defects, and how many were unrated.
         "defects": defects,
+        "pr_drafts": drafts,
+        # The release's test plan runs and whether they counted; None with the feature off.
+        "manual_runs": manual,
         "decision_id": str(decision.id) if decision is not None else None,
         "recorded": record,
     }
@@ -270,6 +313,7 @@ async def current_gate(
         "policy_id": str(decision.policy_id) if getattr(decision, "policy_id", None) else None,
         "release_id": str(release_id),
         "verdict": decision.verdict,
+        "pr_drafts": (getattr(decision, "policy_snapshot", None) or {}).get("pr_drafts"),
         "blocking_reasons": blocking_reasons,
         # W05 REL-01 (additive): the full count, so a reader of a truncated
         # display list knows how many there are.

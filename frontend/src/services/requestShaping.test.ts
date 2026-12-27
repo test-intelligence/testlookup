@@ -141,6 +141,12 @@ describe('releasesService', () => {
     expect(savedAs).toBe(name)
   })
 
+  it("reads a release's test plan runs at their own address", async () => {
+    get.mockResolvedValue({ data: { enabled: false, blocking: false, truncated: false, runs: [] } })
+    expect(await releasesService.getManualRuns('r1')).toEqual({ enabled: false, blocking: false, truncated: false, runs: [] })
+    expect(sent()).toBe('/api/v1/releases/r1/manual-runs')
+  })
+
   it('a phase draft sends the file OR the text, as multipart', async () => {
     const file = new File(['# PRD'], 'prd.md')
     await releasesService.draftPhases('r1', { file, text: 'ignored' })

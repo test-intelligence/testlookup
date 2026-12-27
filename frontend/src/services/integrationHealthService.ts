@@ -11,6 +11,10 @@ export interface IntegrationStatus {
   response_ms: number | null;
   consecutive_failures: number;
   last_success_at: string | null;
+  /** Identifies an opted-in Git host even before its first poll. */
+  pr_poll_enabled?: boolean;
+  last_pr_poll_at?: string | null;
+  pr_poll_error?: string | null;
   // W10 INT-04: every field below is optional so an older server, and every
   // fixture written before W10, still reads as a deployment-wide row.
   /** '' = deployment-wide; the project id (github / gitlab rows); the subscription id (webhook rows). */

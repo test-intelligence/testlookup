@@ -23,7 +23,7 @@ import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import { useProjectMembers } from '@/hooks/useUserManagement'
 import { conflictOf, errorSentence, testCaseEditingService } from '@/services/testCaseEditingService'
-import type { ManagedTestCase } from '@/types/test-management'
+import type { ManagedTestCase, ManagedTestCaseUpdateBody } from '@/types/test-management'
 import {
   addParameter,
   addStep,
@@ -50,16 +50,17 @@ import {
   type CaseForm,
 } from './caseEditModel'
 
-export interface CaseEditFormProps {
+export type CaseEditFormProps = {
   caseItem: ManagedTestCase
   /** The page's suite names (the Suite field's suggestions). */
   suiteOptions: string[]
   /** The case pane's slot: typed input asks before the pane closes, steps or switches. */
   slot?: InlineSlot
   onCancel: () => void
-  /** A saved version: the host closes the form, shows it and refreshes the lists. */
-  onSaved: (updated: ManagedTestCase) => void
-}
+} & (
+  | { onSaved: (updated: ManagedTestCase) => void; onAccept?: never }
+  | { onSaved?: never; onAccept: (changes: ManagedTestCaseUpdateBody) => Promise<void> }
+)
 
 interface Conflict {
   baseVersion: number
@@ -83,7 +84,7 @@ function capitalised(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, onSaved }: CaseEditFormProps) {
+export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, onSaved, onAccept }: CaseEditFormProps) {
   const id = useId()
   const fid = (name: string) => `${id}-${name}`
   const [base, setBase] = useState<ManagedTestCase>(caseItem)
@@ -147,11 +148,14 @@ export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, o
     setConflictUnreadable(false)
     setSaving(true)
     try {
-      const updated = await testCaseEditingService.updateCase(base.id, {
+      const body = {
         expected_version: base.version,
         ...changes,
         ...(summary ? { change_summary: summary } : {}),
-      })
+      }
+      // A PR review applies the edit and decision under the same lock.
+      if (onAccept) return await onAccept(body)
+      const updated = await testCaseEditingService.updateCase(base.id, body)
       toast.success('Test case saved (v' + updated.version + ')')
       onSaved(updated)
     } catch (saveError) {
@@ -230,7 +234,7 @@ export default function CaseEditForm({ caseItem, suiteOptions, slot, onCancel, o
           {!conflictUnreadable && (
             <button type="button" className="btn-primary flex items-center gap-2" onClick={() => void save()} disabled={saving}>
               {saving && <LoadingSpinner size="sm" />}
-              {saving ? 'Saving…' : 'Save changes'}
+              {saving ? 'Saving…' : onAccept ? 'Save and accept' : 'Save changes'}
             </button>
           )}
         </>

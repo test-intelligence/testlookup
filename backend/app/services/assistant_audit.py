@@ -20,7 +20,7 @@ async def decision(db: AsyncConnection, *, scope, request_id: UUID, outcome: str
     if outcome == "authorized" and (scope is None or not 0 < size <= 32768):
         raise ValueError("invalid read completion")
     payload = {"request_id": str(request_id), "outcome": outcome}
-    values = {}
+    values: dict[str, UUID | str] = {}
     action = "request"
     if scope is not None:
         if scope.action not in ("search", "fetch"):

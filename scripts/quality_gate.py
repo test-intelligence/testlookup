@@ -1147,7 +1147,7 @@ def _audit_row_names(nodes: list[ast.AST]) -> set[str]:
 #: instead, which is where they belong: those tables have no project column
 #: because the events genuinely have no project.
 _ACTIVITY_UNSCOPED_ROUTERS = frozenset({
-    "auth.py", "sso.py", "scim.py", "mfa.py", "users.py", "health.py",
+    "auth.py", "oauth.py", "sso.py", "scim.py", "mfa.py", "users.py", "health.py",
     "app_settings.py", "feature_flags.py", "seed.py", "debug.py",
     "identity_events.py", "audit_dashboard.py", "observability.py",
     "performance.py", "metrics.py", "sdk.py",
@@ -3620,6 +3620,13 @@ _ROLE_FREE_WRITE_ROUTES: dict[tuple[str, str], str] = {
     ("chat.py", "*"): "the caller's own chat sessions",
     ("digests.py", "*"): "the caller's own digest subscriptions",
     ("saved_views.py", "*"): "the caller's own saved views",
+    # Signing an assistant in, and what it was given.
+    ("oauth.py", "issue_tokens"): "an authorization code or a refresh token is exchanged: sign-in, no session exists",
+    ("oauth.py", "revoke_token"): "whoever holds a token may end it",
+    ("oauth.py", "introspect_token"): "reads one token for the MCP server, which proves itself with a shared key",
+    ("oauth.py", "review_authorization"): "what the consent page shows the caller about their own sign-in",
+    ("oauth.py", "decide_authorization"): "the caller's own consent; the connection never does more than they may",
+    ("oauth.py", "end_connection"): "the caller's own connection; the handler lets only an administrator end another's",
     # The caller's own things.
     ("notifications.py", "upsert_preference"): "the caller's own notification preferences",
     ("notifications.py", "update_preference"): "the caller's own notification preferences",
@@ -3651,6 +3658,11 @@ _ROLE_FREE_WRITE_ROUTES: dict[tuple[str, str], str] = {
     ("reports.py", "revoke_share_link_endpoint"): "require_link_access: the link's creator, a project member or an admin",
     # Callbacks and machine endpoints that carry their own credential.
     ("feedback.py", "jira_resolution_webhook"): "Jira webhook, authenticated by its shared secret",
+    ("github_deliveries.py", "github_project_delivery"): "GitHub HMAC for exactly one project and repository",
+    ("bitbucket_deliveries.py", "bitbucket_dc"): "Data Center HMAC bound to an enabled project and repository before queuing a read",
+    ("bitbucket_deliveries.py", "bitbucket_cloud"): "Bitbucket Cloud HMAC bound to an enabled project and repository before queuing a read",
+    ("gitlab_deliveries.py", "gitlab_project_delivery"): "GitLab signature or explicitly selected legacy token bound to one project and repository",
+    ("github_deliveries.py", "github_app_delivery"): "GitHub App HMAC and installation, host and repository binding",
     ("github_app.py", "github_app_setup_callback"): "GitHub App setup redirect, checked by its state token",
     ("live.py", "ingest_live_event"): "live runner events, authenticated by an API key or webhook secret",
     ("observability.py", "receive_frontend_telemetry"): "browser telemetry; stores no user choice",
@@ -3708,6 +3720,8 @@ def _role_free_write_routes(routers: Path) -> list[tuple[Path, int, str, str, st
                 signature = dec_src + chr(10) + args_src
                 if (
                     owner in role_routers
+                    # The upload dependency checks both instance and project ingest roles.
+                    or "Depends(require_project_ingest_key)" in signature
                     or any(marker in signature for marker in _ROLE_MARKERS)
                     or any(f"Depends({alias})" in signature for alias in role_aliases)
                     or any(marker in body_src for marker in _ROLE_BODY_MARKERS)

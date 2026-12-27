@@ -65,6 +65,11 @@ def is_agent(user: Any) -> bool:
     return getattr(user, "principal_type", None) == PRINCIPAL_AGENT
 
 
+def is_draft_author(user: Any) -> bool:
+    """Internal, keyless PR job identity. Never grant API access to it."""
+    return is_agent(user) and isinstance(getattr(user, "pr_draft_project_id", None), uuid.UUID)
+
+
 @dataclass(frozen=True)
 class AgentScope:
     """What one agent may do in the project its key is bound to, for this request."""
@@ -175,7 +180,7 @@ async def load_agent_scope(db: AsyncSession, agent: Any, project_id: uuid.UUID |
     """Compute what ``agent`` may do in ``project_id`` right now (empty when anything is missing)."""
     from app.models.postgres import ProjectMember, User
 
-    if project_id is None or not is_agent(agent) or agent.sponsor_user_id is None:
+    if project_id is None or not is_agent(agent) or is_draft_author(agent) or agent.sponsor_user_id is None:
         return _EMPTY
     member = (
         await db.execute(

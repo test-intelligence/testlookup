@@ -19,6 +19,7 @@ from sqlalchemy.schema import CreateTable
 
 from app.core.config import settings
 from app.models.postgres import NotificationLog, ProductUsageEvent, UserInvitation, WebhookDelivery
+from app.models.postgres import ChangeRequest, RetentionHold
 from app.services import operational_retention
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
@@ -40,7 +41,7 @@ async def db():
         "sqlite+aiosqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False},
     )
     async with engine.begin() as conn:
-        for model in MODELS:  # the tables alone; SQLite does not enforce their keys to other tables
+        for model in (*MODELS, ChangeRequest, RetentionHold):
             await conn.execute(CreateTable(model.__table__))
     async with async_sessionmaker(engine, expire_on_commit=False)() as session:
         yield session

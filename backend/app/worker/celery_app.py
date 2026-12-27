@@ -113,7 +113,11 @@ celery_app.conf.update(
         "app.worker.tasks.run_agent_child_investigation":   {"queue": AGENT_CHILDREN_QUEUE},
         "app.worker.tasks.generate_run_compare_report":     {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.precompute_suite_comparisons_for_run": {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.check_missing_cases_task": {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.extract_case_requirements_task": {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.refresh_github_pull_requests":    {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.generate_pr_drafts":              {"queue": AI_ANALYSIS_QUEUE},
+        "app.worker.tasks.update_pr_draft_comment":         {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_ai_test_cases_task":     {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.create_ai_test_plan_task":         {"queue": AI_ANALYSIS_QUEUE},
         "app.worker.tasks.generate_ai_strategy_task":        {"queue": AI_ANALYSIS_QUEUE},
@@ -140,6 +144,26 @@ celery_app.conf.update(
     # recovery path for cluster investigations.
     broker_transport_options={"visibility_timeout": 3600},
     beat_schedule={
+        "github-pr-poll": {
+            "task": "app.worker.tasks.poll_github_pull_requests",
+            "schedule": 30.0,
+            "options": {"queue": "default", "expires": 30},
+        },
+        "github-pr-refresh": {
+            "task": "app.worker.tasks.refresh_github_pull_requests",
+            "schedule": 10.0,
+            "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
+        },
+        "generate-pr-drafts": {
+            "task": "app.worker.tasks.generate_pr_drafts",
+            "schedule": 10.0,
+            "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
+        },
+        "update-pr-draft-comment": {
+            "task": "app.worker.tasks.update_pr_draft_comment",
+            "schedule": 10.0,
+            "options": {"queue": AI_ANALYSIS_QUEUE, "expires": 10},
+        },
         "daily-coverage-snapshot": {
             "task": "app.worker.tasks.take_coverage_snapshot",
             "schedule": crontab(hour=0, minute=5),

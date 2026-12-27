@@ -9,7 +9,7 @@ The sidebar is grouped into sections. What you see depends on your role: a viewe
 | Item | Opens | Tabs on the page | Who sees it |
 |---|---|---|---|
 | **Home** | `/overview` | | Everyone |
-| **Inbox** | `/my-failures` | Assigned to me, Approvals, Activity, Insights | Everyone |
+| **Inbox** | `/my-failures` | Assigned to me, My executions, Approvals, Activity, Insights | Everyone |
 | **Runs** | `/runs` | History, Live, Compare | Everyone |
 | **Failures** | `/failures` | Failures, Defects, Root cause | Everyone |
 | **Flaky tests** | `/flaky` | Detected, Proposed, Quarantined, History | Everyone |

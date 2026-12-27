@@ -118,6 +118,7 @@ def test_workload(pki, case):
         return
     if case == "anonymous":
         client = ssl.create_default_context(cafile=root / "ca")
+        client.minimum_version = ssl.TLSVersion.TLSv1_3
         client.set_alpn_protocols(["http/1.1"])
     else:
         client = context(
@@ -146,7 +147,7 @@ def test_workload(pki, case):
                     return "allowed"
             except Denied:
                 return "policy"
-            except ssl.SSLError:
+            except (ssl.SSLError, ConnectionResetError):
                 return "tls"
 
     received = False

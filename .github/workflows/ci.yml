@@ -134,12 +134,9 @@ jobs:
           python3 scripts/ci_policy.py classify --event "$EVENT_NAME" \
             --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
 
-  # The one check that says what the run as a whole decided. It always runs,
-  # also after a failure or a cancellation, and passes only when the
-  # classifier succeeded and every job the ``main`` ruleset requires from this
-  # workflow ended the way the classification allows: ``success`` when the
-  # change needs the jobs, ``success`` or ``skipped`` when it is documentation
-  # or QA records only. A failed, cancelled or missing job fails it.
+  # Reconcile the ruleset jobs and the combined visual regression result,
+  # even after a failure or cancellation. Full changes need success. Only
+  # docs and QA records can skip these jobs. Missing results always fail.
   #
   # Why it exists next to the per-job checks: a job that never started
   # because the run was cancelled during ``changes`` is reported as skipped,
@@ -147,7 +144,7 @@ jobs:
   # jobs one by one cannot tell the two apart. This job can. Once
   # "CI — Policy result" is a required check in the ``main`` ruleset
   # (docs/operations/testing.md), that gap is closed. Keep ``needs`` in
-  # step with REQUIRED_JOBS in scripts/ci_policy.py; scripts/test_ci_policy.py
+  # step with POLICY_CHECKS in scripts/ci_policy.py; scripts/test_ci_policy.py
   # fails if they differ.
   ci-result:
     name: CI — Policy result
@@ -160,6 +157,7 @@ jobs:
         backend-test,
         postgres-integration,
         frontend-test,
+        visual-regression,
         security-deps,
       ]
     if: ${{ always() }}
@@ -660,12 +658,14 @@ jobs:
 
       # The hashed lock the backend image installs (make lock-python), so the
       # suite runs on exactly the packages that ship. requirements-cli-test.txt
-      # adds what the CLI needs on top (platformdirs), at the lock's versions;
-      # the CLI itself goes in with --no-deps and `pip check` fails the job if
-      # cli/pyproject.toml gains a dependency the two locks do not hold.
+      # adds what the CLI needs on top (platformdirs), and
+      # requirements-mcp-test.txt what the MCP server needs (the sign-in test
+      # starts the real one), both at the lock's versions; the CLI itself goes
+      # in with --no-deps and `pip check` fails the job if cli/pyproject.toml
+      # gains a dependency the locks do not hold.
       - name: Install dependencies
         run: |
-          pip install --require-hashes -r requirements-lock.txt -r requirements-cli-test.txt
+          pip install --require-hashes -r requirements-lock.txt -r requirements-cli-test.txt -r requirements-mcp-test.txt
           pip install --no-deps -e ../cli
           pip check
 
@@ -829,8 +829,56 @@ jobs:
           python scripts/check_reference_docs.py
           python -m pytest scripts/test_reference_docs.py -q -p no:cacheprovider
 
+      # These paths depend on PostgreSQL row locks, constraints and transaction
+      # boundaries. Count their real coverage without setting a DSN for every
+      # test or reusing the database of the protected integration job.
+      - name: Measure PR draft flows on PostgreSQL
+        env:
+          DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/pr_draft_coverage
+          COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
+          APP_SECRET_KEY: test-secret-key-for-ci
+          JWT_SECRET_KEY: test-jwt-key-for-ci
+          AI_OFFLINE_MODE: "true"
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          python - <<'PY'
+          import asyncio
+          import os
+          import asyncpg
+
+          async def create_database():
+              dsn = os.environ["DATABASE_URL"].replace("+asyncpg", "")
+              conn = await asyncpg.connect(dsn, database="postgres")
+              try:
+                  await conn.execute("CREATE DATABASE pr_draft_coverage")
+              finally:
+                  await conn.close()
+
+          asyncio.run(create_database())
+          PY
+          alembic upgrade head
+          TESTLOOKUP_POSTGRES_TEST_DSN="$DATABASE_URL" pytest -q -m integration \
+            --cov=app --cov-report= --junit-xml=pr-draft-results.xml \
+            tests/integration/test_github_deliveries_postgres.py \
+            tests/integration/test_github_poll_postgres.py \
+            tests/integration/test_gitlab_drafts_postgres.py \
+            tests/integration/test_bitbucket_drafts_postgres.py \
+            tests/integration/test_build_changes_postgres.py \
+            tests/integration/test_change_requests_api_postgres.py \
+            tests/integration/test_pr_draft_review_postgres.py \
+            tests/integration/test_pr_draft_policy_postgres.py \
+            tests/integration/test_generated_test_files_postgres.py
+          test -s "$COVERAGE_FILE"
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("pr-draft-results.xml").findall(".//testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("The PR draft PostgreSQL coverage suite must run without skips.")
+          PY
+
       - name: Run tests
         env:
+          COVERAGE_FILE: ${{ runner.temp }}/backend.coverage
           DATABASE_URL: postgresql+asyncpg://testlookup_user:test_password@localhost:5432/testlookup_test
           MONGO_URI: mongodb://localhost:27017
           REDIS_URL: redis://localhost:6379/0
@@ -845,15 +893,11 @@ jobs:
           APP_SECRET_KEY: test-secret-key-for-ci
           JWT_SECRET_KEY: test-jwt-key-for-ci
         run: |
-          # --cov-fail-under (re-audit M24): about 95.9% line coverage of app/
-          # on 2026-12-24 (128762 of 134196 statements): the lines this job
-          # ran on 2026-12-23 (87.96%) plus those that a full local run of the
-          # tests added since then covers. The floor sits below that to absorb
-          # platform skip differences; raise it as coverage grows, never lower
-          # it to make a PR pass.
+          # Combine both runs on this checkout before enforcing the M24 floor.
+          # The protected Postgres and rollback suite still runs independently.
           pytest tests/ -v \
             --tb=short \
-            --cov=app \
+            --cov=app --cov-append --cov-precision=4 \
             --cov-report=xml \
             --cov-report=term-missing \
             --cov-fail-under=94 \
@@ -878,7 +922,7 @@ jobs:
         run: pytest tests/regression/test_celery_visibility_redelivery.py -v
 
       - name: Upload coverage report
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: always()
         with:
           files: ./backend/coverage.xml
@@ -889,7 +933,9 @@ jobs:
         if: always()
         with:
           name: backend-test-results
-          path: backend/test-results.xml
+          path: |
+            backend/test-results.xml
+            backend/pr-draft-results.xml
 
   # ─────────────────────────────────────────────────────────────
   # JOB 1a: Protected PostgreSQL/Mongo race, rollback, and publication coverage
@@ -1305,6 +1351,35 @@ jobs:
           tests/integration/test_quarantine_policy_postgres.py
           tests/integration/test_migration_0222_postgres.py
           tests/integration/test_test_case_lifecycle_review_postgres.py
+          tests/integration/test_change_snapshots_postgres.py
+          tests/integration/test_change_request_settings_postgres.py
+          tests/integration/test_github_deliveries_postgres.py
+          tests/integration/test_github_poll_postgres.py
+          tests/integration/test_change_requests_api_postgres.py
+          tests/integration/test_build_changes_postgres.py
+          tests/integration/test_change_hosts_postgres.py
+          tests/integration/test_gitlab_drafts_postgres.py
+          tests/integration/test_bitbucket_drafts_postgres.py
+          tests/integration/test_generated_test_files_postgres.py
+          tests/integration/test_pytest_author_postgres.py
+          tests/integration/test_pytest_dispatch_postgres.py
+          tests/integration/test_pytest_bug_reports_postgres.py
+          tests/integration/test_pr_draft_author_postgres.py
+          tests/integration/test_pr_draft_comment_postgres.py
+          tests/integration/test_pr_draft_decisions_postgres.py
+          tests/integration/test_pr_draft_duplicates_postgres.py
+          tests/integration/test_pr_draft_evaluation_postgres.py
+          tests/integration/test_pr_draft_generation_postgres.py
+          tests/integration/test_pr_agent_requests_postgres.py
+          tests/integration/test_pr_draft_jobs_postgres.py
+          tests/integration/test_pr_draft_material_postgres.py
+          tests/integration/test_pr_draft_measures_postgres.py
+          tests/integration/test_pr_draft_persistence_postgres.py
+          tests/integration/test_pr_draft_policy_postgres.py
+          tests/integration/test_pr_draft_replacement_postgres.py
+          tests/integration/test_pr_draft_review_postgres.py
+          tests/integration/test_pr_draft_trust_postgres.py
+          tests/integration/test_pr_release_evidence_postgres.py
           tests/integration/test_review_decisions_need_the_project_role_postgres.py
           tests/integration/test_test_case_editing_postgres.py
           tests/integration/test_plan_counts_follow_the_change_postgres.py
@@ -1345,7 +1420,10 @@ jobs:
           tests/integration/test_migration_0286_postgres.py
           tests/integration/test_test_plan_runs_postgres.py
           tests/integration/test_test_plan_run_import_postgres.py
+          tests/integration/test_test_plan_run_assignment_postgres.py
+          tests/integration/test_test_plan_run_report_postgres.py
           tests/integration/test_migration_0287_postgres.py
+          tests/integration/test_migration_0306_postgres.py
           tests/integration/test_migration_0230_postgres.py
           tests/integration/test_workflow_default_service_postgres.py
           tests/integration/test_pipeline_compare_postgres.py
@@ -1425,6 +1503,7 @@ jobs:
           tests/integration/test_perf_same_build_concurrent_ingest_postgres.py
           tests/integration/test_model_claims_fall_back_to_facts_postgres.py
           tests/integration/test_pilot_route_authorization_record_postgres.py
+          tests/integration/test_oauth_connection_races_postgres.py
 
       - name: Validate Compose queue delivery evidence
         if: steps.compose-queue-scope.outputs.run == 'true'
@@ -2254,7 +2333,7 @@ jobs:
       - name: Scan the image (fails on HIGH/CRITICAL with a fix)
         if: steps.scope.outputs.run == 'true'
         run: >-
-          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed
+          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --show-suppressed
           --exit-code 1 --ignorefile .trivyignore.yaml --timeout 10m
           testlookup-scan/${{ matrix.name }}:${{ github.sha }}
 

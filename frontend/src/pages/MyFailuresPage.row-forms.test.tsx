@@ -24,6 +24,7 @@ vi.mock('@/services/myFailuresService', () => ({
   myFailuresService: { list: vi.fn(), count: vi.fn(), getReassignOptions: vi.fn(), reassign: vi.fn(), updateTriageStatus: vi.fn() },
 }))
 // The Approvals tab and its count have their own tests and their own reads.
+vi.mock('@/hooks/useMyExecutions', () => ({ useMyExecutions: () => ({ data: undefined }) }))
 vi.mock('./inbox/ApprovalsTab', () => ({ default: () => null, ApprovalsCountBadge: () => null }))
 const service = vi.mocked(myFailuresService)
 

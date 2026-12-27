@@ -11,6 +11,17 @@ connected host, authenticate it after the last untrusted transfer hop, and only
 then extract and import it on the other side. Nothing in the air-gapped install
 path touches the internet.
 
+> **Kubernetes and OpenShift operators using 0.1.0 or 0.1.1**
+>
+> Both published archives omit the pre-rendered `k8s/testlookup-airgap.yaml`.
+> The [0.1.0 import log](https://github.com/test-intelligence/testlookup/actions/runs/43773399475/job/132994576501)
+> and [0.1.1 import log](https://github.com/test-intelligence/testlookup/actions/runs/50176648315/job/154739823593)
+> confirm this even though both jobs passed. A successful image import gives
+> no assurance that a cluster can apply the bundled sources. Leave published
+> archives intact. For a cluster installation, use a separately qualified
+> bundle with a verified render. Stop if authentication fails or required
+> provenance is missing. Compose does not use this Kubernetes file.
+
 One dependency is deliberately **not** in the bundle: **MongoDB** (licensed
 SSPL-1.0). It is an external prerequisite that you mirror into your registry
 yourself — see [§2a](#2a-not-in-the-bundle-mongodb).
@@ -695,9 +706,22 @@ docker run --rm -v ollama_models:/root/.ollama -v "$PWD":/out busybox:1.36 \
 # air-gapped host: restore that tarball into the ollama_models volume / PVC
 ```
 
-Without models, TestLookup degrades exactly as designed: `ANALYSIS_MODE=auto`
-falls back to the ML classifier and then the rules engine. `AI_OFFLINE_MODE`
-defaults to `true`, so no outbound integration is attempted regardless.
+Without models, `ANALYSIS_MODE=auto` falls back to the ML classifier and
+then the rules engine. Keep `AI_OFFLINE_MODE=true` for an isolated installation.
+
+### Optional private Git reads
+
+For CI without Git host access, leave the Git origin lists empty and
+[upload a build snapshot](build-reported-changes.md). To draft from an
+internal GitHub Enterprise, GitLab or Bitbucket Data Center server with a local model, follow
+[private Git reads in offline mode](pull-request-drafts.md#private-git-reads-in-offline-mode).
+Review any existing private-origin settings before enabling the project.
+For Bitbucket Data Center, set `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET`.
+Bitbucket Cloud and comment writes remain blocked.
+The API and workers need the same origin list, internal CA trust and DNS.
+Permit only the necessary internal HTTPS destination in the network policy.
+Confirm a successful poll, then check that the draft is visible in TestLookup
+and that no comment or status was sent to the host.
 
 ---
 

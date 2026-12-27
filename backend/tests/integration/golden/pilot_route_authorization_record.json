@@ -269,7 +269,8 @@
   },
   "flags": {
     "asked_and_answered_off": [
-      "test_case_lifecycle_v2"
+      "test_case_lifecycle_v2",
+      "test_plan_runs"
     ],
     "on": [
       "agent_principals",

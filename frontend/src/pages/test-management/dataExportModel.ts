@@ -81,6 +81,15 @@ export function planResultsExportOptions(planId: string): DataExportOption[] {
   return options(['xlsx', 'csv'], 'test-plan-results', (format) => testManagementService.exportPlanResultsUrl(planId, format as 'xlsx' | 'csv'))
 }
 
+export const RUN_RESULTS_LABEL = 'Export results'
+export const RUN_RESULTS_MENU_LABEL = 'Export this run'
+export const RUN_RESULTS_NOTE = 'One row per result of this run, and one per test case without a result: who it is assigned to, the result, the tester, the date and the notes.'
+
+/** One test plan run as data (TM-5 X8). */
+export function runResultsExportOptions(planId: string, runId: string): DataExportOption[] {
+  return options(['xlsx', 'csv'], 'test-plan-results', (format) => testManagementService.exportPlanResultsUrl(planId, format as 'xlsx' | 'csv', runId))
+}
+
 export const TRACEABILITY_EXPORT_LABEL = 'Export links'
 export const TRACEABILITY_EXPORT_MENU_LABEL = 'Export requirement links'
 export const TRACEABILITY_EXPORT_NOTE = 'One row per link, with each requirement’s state. A requirement nothing links has a row with no case.'

@@ -107,13 +107,13 @@ def main():
             module = tmp / "test_sdk_lab.py"
             module.write_bytes(Path(__file__).with_name("sdk_lab.py").read_bytes())
         data = tmp / "pg"
-        pw = tmp / "pw"
         secret = secrets.token_hex(28)
-        pw.write_text(secret + "\n")
 
-        def run(cmd, timeout=60):
-            subprocess.run(cmd, cwd=tmp, env=env, check=True, timeout=timeout)
+        def run(cmd, timeout=60, *, input=None):
+            subprocess.run(cmd, cwd=tmp, env=env, check=True, timeout=timeout, input=input)
 
+        # This Linux-only lab gives initdb an anonymous pipe, never a clear-text
+        # password file. The password is absent from argv and startup logs.
         run(
             [
                 bin / "initdb",
@@ -127,10 +127,10 @@ def main():
                 "-A",
                 "scram-sha-256",
                 "--pwfile",
-                pw,
-            ]
+                "/dev/stdin",
+            ],
+            input=(secret + "\n").encode("ascii"),
         )
-        pw.unlink()
         ctl = [bin / "pg_ctl", "-D", data, "-w"]
         try:
             run([*ctl, "-l", tmp / "pg.log", "-o", f"-h 127.0.0.1 -p {port} -k ''", "start"])

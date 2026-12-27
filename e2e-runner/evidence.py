@@ -13,7 +13,7 @@ def attach_logs(directory, invoke):
     requests = {
         r["request_id"]: r
         for c in report["cases"]
-        for r in c.get("requests", [])
+        for r in [*c.get("requests", []), *c.get("generation_events", [])]
         if isinstance(r.get("request_id"), str)
         and REQUEST_ID.fullmatch(r["request_id"])
     }
@@ -37,13 +37,16 @@ def attach_logs(directory, invoke):
             if not sep:
                 continue
             for identifier in set(REQUEST_ID.findall(body)) & requests.keys():
-                if identifier in excerpts:
+                # A trace can precede the access line that carries the status.
+                if identifier in excerpts and excerpts[identifier]["logged_status"] is not None:
                     continue
                 # Only project the record's service, ID and numeric HTTP status.
                 # Raw access lines and arbitrary message text stay in the stack.
                 match = re.search(
                     r'\bstatus(?:_code)?["\s]*[:=]\s*"?([1-5]\d\d)\b', body
                 )
+                if not match and identifier in excerpts:
+                    continue
                 excerpts[identifier] = {
                     "service": service.strip(),
                     "request_id": identifier,

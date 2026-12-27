@@ -67,6 +67,7 @@ import logging
 import sys
 import os
 from importlib.metadata import version as package_version
+from urllib.parse import urlsplit
 
 # Ensure mcp/ directory is on the path when run directly
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -76,10 +77,11 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.responses import JSONResponse
 
 import client as api
-from config import disabled_tools, settings
+from config import disabled_tools, resource_url, settings
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
+from result_size import limiter as result_limiter
 from tool_annotations import registration as tool_registration
 from tool_telemetry import ToolTelemetry
 
@@ -95,6 +97,7 @@ from tools import reviews
 from tools import agent_actions
 from tools import agents
 from tools import activity
+from tools import pr_drafts
 from tools import test_management
 from resources import registry
 from prompts import templates
@@ -108,6 +111,8 @@ HTTP_PATH = "/mcp"
 #: The older SSE transport's two paths, still served by ``--transport http`` for the clients that use them.
 SSE_PATH = "/sse"
 SSE_MESSAGE_PATH = "/messages/"
+#: Where a client that signs in through OAuth finds out how (RFC 9728): this path plus the server's own path.
+RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource"
 TRANSPORT_SECURITY = TransportSecuritySettings(
     enable_dns_rebinding_protection=True,
     allowed_hosts=[
@@ -139,6 +144,9 @@ mcp = MCPServer(
         "`trigger_deep_analysis` for multi-agent investigation, and `global_search` "
         "to find anything in the system.\n\n"
         f"{UNTRUSTED_CONTENT_INSTRUCTIONS}\n\n"
+        "Large results: a result over this server's size limit is cut and says so (\"Cut to fit\" in text, "
+        "`cut_to_fit` in JSON), with what is missing and how to ask for less. Never present a cut result as "
+        "complete, and use the totals it states, not a count of the rows it shows.\n\n"
         "Enterprise-QA surface (Tier 2 item 7): "
         "`get_decision_trail` explains *why* the AI made every pipeline decision for a run. "
         "`list_compliance_packs` and `generate_compliance_pack` manage audit ZIPs for "
@@ -193,6 +201,8 @@ mcp = MCPServer(
         "the other analytics tools it takes `release_id` and `suite_name`, so use it "
         "for any release- or suite-scoped number; for a long window group by `week` or "
         "pass `top_n`.\n\n"
+        "Use list_pull_requests and get_pr_draft_status for progress. request_pr_drafts requires browser "
+        "approval and may consume project budget. Only a person can review and activate tests. "
         "Test management (W34, read-only): `list_managed_test_cases` lists a project's "
         "authored test cases (status, type, priority, suite, owner, automation and "
         "requirement filters; paged) and `get_managed_test_case` returns one with its "
@@ -222,6 +232,8 @@ marked_tools = MarkedTools(mcp, disabled=disabled_tools())
 # Every tool is listed with a title and read-only / destructive hints from one table (tool_annotations.py):
 # assistant clients sort tools into reads and writes by them, and a tool with no row fails here, at start-up.
 marked_tools.describe_with(tool_registration)
+# Every result is kept within TESTLOOKUP_MCP_MAX_RESULT_CHARS, and says so when that left something out.
+marked_tools.limit_with(result_limiter)
 auth.register(marked_tools)
 projects.register(marked_tools)
 runs.register(marked_tools)
@@ -251,6 +263,7 @@ reviews.register(marked_tools)          # E8.4 review queue (read-only)
 agent_actions.register(marked_tools)    # W15 agent-action queue (read-only)
 agents.register(marked_tools)           # E1.5 agent catalog + single-agent invocations
 activity.register(marked_tools)         # W18 DEV-04 project activity ledger (read-only)
+pr_drafts.register(marked_tools)
 test_management.register(marked_tools)  # W34 STRAT-11 authored test cases (read-only)
 
 # A name in TESTLOOKUP_MCP_DISABLED_TOOLS that matches no tool switches nothing off:
@@ -316,6 +329,10 @@ def http_app():
     async def by_path(scope, receive, send):  # noqa: ANN001, ANN202
         # Only the Streamable HTTP app has a lifespan (its session manager); the SSE app has none to run.
         path = scope.get("path", "") if scope["type"] != "lifespan" else ""
+        if settings.mcp_oauth and path == RESOURCE_METADATA_PATH:
+            # Some clients ask at the root instead of the address the 401 names. Same document, same route.
+            full = RESOURCE_METADATA_PATH + urlsplit(resource_url(settings)).path
+            scope = {**scope, "path": full, "raw_path": full.encode("ascii")}
         is_sse = path == SSE_PATH or path.startswith(SSE_MESSAGE_PATH) or path == SSE_MESSAGE_PATH.rstrip("/")
         await (legacy if is_sse else streamable)(scope, receive, send)
 

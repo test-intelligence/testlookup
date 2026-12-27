@@ -5,12 +5,15 @@ import os
 import pytest
 from app.core.assistant_link import PATH
 from playwright.async_api import async_playwright, expect
-from test_assistant_grants_postgres import browser_fixture, lab, query  # noqa: F401
+from test_assistant_grants_postgres import browser_fixture, query
+
+# Register the shared lab fixture explicitly; removing its import alone loses it.
+pytest_plugins = ("test_assistant_grants_postgres",)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("width,approve", [(360, True), (1200, False)])
-async def test_chromium_consent(lab, width, approve):  # noqa: F811
+async def test_chromium_consent(lab, width, approve):
     client, _ = await browser_fixture(lab, "browser")
     url = "https://app.invalid" + PATH
     requests, blocked = [], []
@@ -70,7 +73,7 @@ async def test_chromium_consent(lab, width, approve):  # noqa: F811
 
 
 @pytest.mark.asyncio
-async def test_chromium_disconnect(lab):  # noqa: F811
+async def test_chromium_disconnect(lab):
     from secrets import token_urlsafe
 
     import httpx
@@ -144,7 +147,7 @@ async def test_chromium_disconnect(lab):  # noqa: F811
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("decision", ["approve", "decline"])
-async def test_chromium_exchange(lab, decision):  # noqa: F811
+async def test_chromium_exchange(lab, decision):
     from base64 import b64encode
     from dataclasses import replace
     from hashlib import sha256
@@ -250,7 +253,9 @@ async def test_chromium_exchange(lab, decision):  # noqa: F811
                 await expect(page.get_by_text("Lab callback")).to_be_visible()
                 assert len(callbacks) == 1 and not blocked and statuses == [200, 200, 200]
                 args = callbacks.pop()
-                assert args.pop("iss") == [reg.issuer] and args.pop("state") == [proof.state]
+                issuer = args.pop("iss")
+                callback_state = args.pop("state")
+                assert issuer == [reg.issuer] and callback_state == [proof.state]
                 if decision == "decline":
                     assert args == {"error": ["access_denied"]}
                 else:

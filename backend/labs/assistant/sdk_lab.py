@@ -16,9 +16,11 @@ from app.services.assistant_grants import Denied
 from mcp.server.auth.middleware.auth_context import get_access_token
 from sqlalchemy import text
 from test_assistant_bridge_postgres import setup
-from test_assistant_grants_postgres import TABLES, approve, lab  # noqa: F401
+from test_assistant_grants_postgres import TABLES, approve
 from test_assistant_wire_postgres import wire
-from tests.test_assistant_mtls import pki  # noqa: F401
+
+# The SDK profile is copied outside the checkout; register both shared fixtures.
+pytest_plugins = ("test_assistant_grants_postgres", "tests.test_assistant_mtls")
 
 
 @pytest.mark.asyncio
@@ -44,12 +46,12 @@ from tests.test_assistant_mtls import pki  # noqa: F401
         "membership",
     ],
 )
-async def test_sdk_through_bridge(lab, pki, case):  # noqa: F811
+async def test_sdk_through_bridge(lab, pki, case):
     server, verifier, pair, creds, state, workload, _, _ = await setup(lab, pki)
     await exercise(lab, pki, case, server, verifier, pair, creds, state, workload)
 
 
-async def exercise(lab, pki, case, server, verifier, pair, creds, state, workload, revoke=None):  # noqa: F811
+async def exercise(lab, pki, case, server, verifier, pair, creds, state, workload, revoke=None):
     engine = lab[0]
     run = uuid4()
     cfg = profile.Config(

@@ -488,7 +488,10 @@ test('M1 Add Member: Cancel sends nothing; a user and a role → the POST, the t
   await page.getByRole('button', { name: 'Add Member' }).click()
   form = opened(page, 'Add Member to Checkout')
   await expect(form.getByRole('button', { name: 'Add Member' }), 'no user: disabled').toBeDisabled()
-  await form.getByRole('combobox').first().selectOption(UM_USERS.omar.id)
+  // The user select is there once the users have answered ("Loading users…" until then), so it is found by the user it
+  // offers: by position it would be the Project Role select.
+  const userSelect = form.getByRole('combobox').filter({ has: page.locator(`option[value="${UM_USERS.omar.id}"]`) })
+  await userSelect.selectOption(UM_USERS.omar.id)
   await form.getByLabel('Project Role').selectOption('QA_ENGINEER')
   await form.getByRole('button', { name: 'Add Member' }).click()
   await expect(form).toHaveCount(0)

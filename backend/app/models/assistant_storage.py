@@ -1,4 +1,4 @@
-"""Core table metadata. Only migration 0288 installs the required PostgreSQL guards."""
+"""Core table metadata. Only migration 0307 installs the required PostgreSQL guards."""
 
 import sqlalchemy as sa
 from app.db.postgres import Base

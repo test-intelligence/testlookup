@@ -1,13 +1,13 @@
 """Bind assistant consent to one user, verified link, client and project.
 
-Revision ID: 0288
-Revises: 0287
+Revision ID: 0307
+Revises: 0306
 """
 
 from alembic import op
 
-revision = "0288"
-down_revision = "0287"
+revision = "0307"
+down_revision = "0306"
 branch_labels = None
 depends_on = None
 

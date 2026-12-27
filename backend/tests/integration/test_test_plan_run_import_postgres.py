@@ -328,7 +328,7 @@ async def test_the_next_result_brings_the_older_ones_in_first(world, enabled):
 async def test_starting_a_run_keeps_the_older_results_in_a_run_of_their_own(world):
     plan_id, _items = await _old_plan(world, "Sprint 41", {"Pay by card": [("failed", "first", 0)]})
     async with world.factory() as session:
-        run = await runs.start_run(session, plan_id, world.tess)
+        [run] = await runs.start_runs(session, plan_id, world.tess)
         await session.commit()
     assert (run.number, run.name) == (2, "Run 2")
     assert (await _results(world, plan_id))["Pay by card"] == [(vocab.IMPORTED_NAME, 1, "failed", "first", "import")]

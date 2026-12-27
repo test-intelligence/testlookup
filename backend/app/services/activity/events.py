@@ -466,6 +466,9 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     _spec("test_case.status_changed", "test_management", "test", "Test case {entity_label} moved to {status}"),
     _spec("test_case.reviewed", "test_management", "test", "Test case {entity_label} was reviewed"),
     _spec("test_case.approved", "test_management", "test", "Test case {entity_label} was approved"),
+    _spec("test_case.draft_accepted", "test_management", "test", "Generated draft {entity_label} was accepted"),
+    _spec("test_case.draft_retired", "test_management", "test", "Pull request draft {entity_label} was retired"),
+    _spec("test_case.draft_replaced", "test_management", "test", "Pull request draft {entity_label} was replaced"),
     _spec("test_case.rejected", "test_management", "test", "Test case {entity_label} was rejected"),
     _spec("test_case.deleted", "test_management", "test", "Test case {entity_label} was deleted"),
     _spec("test_plan.created", "test_management", "test", "Test plan {entity_label} was created"),
@@ -488,6 +491,7 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # result, reason). "test_plan_run", not "test_run": a test run is an automated run. An audit row of a run
     # is not mirrored, so these are its feed rows.
     _spec("test_plan_run.created", "test_management", "test", "{entity_label} of plan {plan} started"),
+    _spec("test_plan_run.assigned", "test_management", "test", "{cases} of {entity_label} assigned to {assignee}"),
     _spec("test_plan_run.closed", "test_management", "test", "{entity_label} of plan {plan} was closed"),
     _spec("test_plan_run.reopened", "test_management", "test", "{entity_label} of plan {plan} was reopened: {reason}"),
     _spec("test_plan_run.result_recorded", "test_management", "test", "{entity_label}: {result} in {run} of plan {plan}"),
@@ -502,6 +506,22 @@ _SPECS: tuple[ActivityEventSpec, ...] = (
     # TM-3 V6: staged by services/test_case_version_service.py label_version (context: version, label).
     _spec("test_case.version_labelled", "test_management", "test_case",
           "Test case {entity_label}: v{version} labelled {label}"),
+    _spec("test_case.pytest_delivery_authorized", "test_management", "test_case",
+          "Authorized draft delivery of {count} test files for case {entity_label}"),
+    _spec("test_case.generated_test_requested", "test_management", "test_case",
+          "Requested pytest work for case {entity_label} ({action})"),
+    _spec("test_case.agent_visibility_changed", "test_management", "test_case",
+          "Changed case visibility for coding agents to {visibility}"),
+    _spec("test_case.pytest_faults_checked", "test_management", "test_case",
+          "Checked {tested} injected faults for case {entity_label}"),
+    _spec("test_case.generated_file_reviewed", "test_management", "test_case",
+          "Test file for case {entity_label} {decision}"),
+    _spec("test_library.pr_build_reported", "test_management", "test_library",
+          "Build reported a change for {entity_label}"),
+    _spec("test_library.pr_authorship_changed", "test_management", "test_library",
+          "Changed authorship of {entity_label} from {previous} to {label}"),
+    _spec("test_library.pr_generation_requested", "test_management", "test_library",
+          "Draft generation requested for {entity_label}"),
     # W21d ACT-02: recorded by routers/test_management_cases.py add_comment on
     # the request session, one row per comment (outcome: it commits with the
     # comment or not at all). context: comment_id, mentions (user IDS, never

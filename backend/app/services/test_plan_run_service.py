@@ -1,4 +1,4 @@
-"""Test plan runs: start, edit, close, reopen, record results (TM-5 X1 to X3).
+"""Test plan runs: start, edit, close, reopen, record results (TM-5 X1 to X3, X6).
 
 A run holds the plan's cases, each at the version it was started with, and
 every result recorded for them. The plan itself shows its newest run
@@ -6,6 +6,8 @@ every result recorded for them. The plan itself shows its newest run
 
 * Starting a run copies the plan's items as they stand. Cases added to the
   plan later are offered to an open run (:func:`add_new_cases`).
+* A plan started on several environments gets one run for each. They share a
+  ``matrix_id``; the plan shows the last of them, its newest run.
 * A result is appended, never changed. A failed step makes the result failed,
   unless the tester says in the notes why it is not.
 * A closed run takes no results and no edits. Reopening it needs a reason.
@@ -37,11 +39,19 @@ from app.models.postgres import (
     TestPlanRunResult,
     User,
 )
+from app.services import test_environment_vocab as environment_vocab
 from app.services import test_plan_run_vocab as vocab
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_baseline_service import project_release, save_first_versions
+from app.services.test_environment_service import project_environments
 from app.services.test_management_audit_service import audit_event
-from app.services.test_management_service import execution_values, get_plan_or_404, recompute_plan_counts
+from app.services.test_management_service import (
+    _require_reviewed_pr_version,
+    execution_values,
+    get_plan_or_404,
+    recompute_plan_counts,
+)
+from app.services.test_plan_run_assignee_service import require_may_record
 from app.services.test_plan_run_import_service import import_plan_results, plan_needs_import
 from app.services.test_plan_run_store import (
     NewResult,
@@ -108,32 +118,45 @@ async def _import_older_results(db: AsyncSession, plan: TestPlan) -> None:
         await import_plan_results(db, plan)
 
 
-async def start_run(
+async def start_runs(
     db: AsyncSession, plan_id: uuid.UUID, actor: User, *, name: Optional[str] = None,
     release_id: Optional[uuid.UUID] = None, build: Optional[str] = None,
-) -> TestPlanRun:
-    """A new run of the plan, which the plan then shows. Results from before runs go into a run of their own first."""
+    environment_ids: Sequence[uuid.UUID] = (),
+) -> list[TestPlanRun]:
+    """A new run of the plan, or one for each environment. The plan then shows the last of them.
+
+    Results from before runs go into a run of their own first.
+    """
     plan = await get_plan_or_404(db, plan_id, for_update=True)
     release = await project_release(db, plan.project_id, release_id)
+    environments = await project_environments(db, plan.project_id, environment_ids)
     cases = await _items_to_run(db, plan, save_versions=True)
     if not cases:
         raise HTTPException(status_code=422, detail=vocab.PLAN_EMPTY)
+    if len(cases) * len(environments) > vocab.MAX_ITEMS:
+        raise HTTPException(status_code=422, detail=environment_vocab.TOO_MANY_RUNS.format(
+            count=f"{len(cases):,}", environments=len(environments),
+        ))
     await _import_older_results(db, plan)
     newest = await latest_run(db, plan.id)
-    number = newest.number + 1 if newest else 1
-    run = await insert_run(
-        db, plan, number=number, name=name or f"Run {number}", source=vocab.PERSON,
-        created_by_id=actor.id, release=release, build=build,
-    )
-    await insert_run_items(db, run, cases)
-    await mirror_plan(db, plan, run)
-    await audit_event(
-        db, "test_plan_run", run.id, plan.project_id, "created", actor,
-        new_values=_facts(plan, run, test_cases=len(cases)),
-        details=f"\"{run.name}\" of plan \"{plan.name}\" started with {_cases(len(cases))}",
-    )
-    await _feed(db, plan, run, "test_plan_run.created", actor, count=len(cases))
-    return run
+    first = newest.number + 1 if newest else 1
+    matrix_id = uuid.uuid4() if len(environments) > 1 else None
+    started: list[TestPlanRun] = []
+    for number, environment in enumerate(environments or [None], start=first):
+        run = await insert_run(
+            db, plan, number=number, name=name or f"Run {number}", source=vocab.PERSON,
+            created_by_id=actor.id, release=release, build=build, environment=environment, matrix_id=matrix_id,
+        )
+        await insert_run_items(db, run, cases)
+        await audit_event(
+            db, "test_plan_run", run.id, plan.project_id, "created", actor,
+            new_values=_facts(plan, run, test_cases=len(cases)),
+            details=f"\"{run.name}\" of plan \"{plan.name}\" started{_on(run)} with {_cases(len(cases))}",
+        )
+        await _feed(db, plan, run, "test_plan_run.created", actor, count=len(cases))
+        started.append(run)
+    await mirror_plan(db, plan, started[-1])
+    return started
 
 
 async def add_new_cases(db: AsyncSession, run: TestPlanRun, actor: User) -> int:
@@ -161,9 +184,14 @@ def _cases(number: int) -> str:
     return "1 test case" if number == 1 else f"{number} test cases"
 
 
+def _on(run: TestPlanRun) -> str:
+    return f" on {run.environment_name}" if run.environment_name else ""
+
+
 def _facts(plan: TestPlan, run: TestPlanRun, **more: Any) -> dict[str, Any]:
     """The run as its audit rows keep it."""
-    facts = {"plan": plan.name, "run": run.name, "number": run.number, "release": run.release_name, "build": run.build}
+    facts = {"plan": plan.name, "run": run.name, "number": run.number, "release": run.release_name,
+             "build": run.build, "environment": run.environment_name}
     return {key: value for key, value in {**facts, **more}.items() if value is not None}
 
 
@@ -176,12 +204,16 @@ async def _feed(
     )
 
 
+def _shown(run: TestPlanRun) -> dict[str, Optional[str]]:
+    return {"name": run.name, "release": run.release_name, "build": run.build, "environment": run.environment_name}
+
+
 async def update_run(db: AsyncSession, run: TestPlanRun, changes: dict[str, Any], actor: User) -> TestPlanRun:
-    """Change the name, the release or the build of an open run. Only the fields that were sent."""
+    """Change the name, release, build or environment of an open run. Only the fields that were sent."""
     plan, run = await lock_run(db, run)
     if run.state == vocab.CLOSED:
         raise _refuse(vocab.CLOSED_NO_EDIT.format(name=run.name))
-    before = {"name": run.name, "release": run.release_name, "build": run.build}
+    before = _shown(run)
     if changes.get("name"):
         run.name = changes["name"]
     if "build" in changes:
@@ -189,7 +221,13 @@ async def update_run(db: AsyncSession, run: TestPlanRun, changes: dict[str, Any]
     if "release_id" in changes:
         release = await project_release(db, plan.project_id, changes["release_id"])
         run.release_id, run.release_name = (release.id, release.name) if release else (None, None)
-    after = {"name": run.name, "release": run.release_name, "build": run.build}
+    if "environment_id" in changes:
+        chosen = [changes["environment_id"]] if changes["environment_id"] else []
+        environments = await project_environments(db, plan.project_id, chosen)
+        run.environment_id, run.environment_name = (
+            (environments[0].id, environments[0].name) if environments else (None, None)
+        )
+    after = _shown(run)
     changed = [key for key in after if after[key] != before[key]]
     if changed:
         await audit_event(
@@ -319,6 +357,10 @@ async def record_run_result(
     item = (await db.execute(statement)).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail=vocab.ITEM_NOT_FOUND)
+    await require_may_record(db, item, plan.project_id, actor)
+    # A later approval or a change to the plan pin cannot authorize the
+    # earlier case version at which this run was started.
+    await _require_reviewed_pr_version(db, item.test_case_id, item.case_version)
     checked = await _checked_steps(db, item, steps)
     outcome = status or vocab.status_from_steps(step_status for _number, step_status, _note in checked)
     if outcome is None:
@@ -377,7 +419,7 @@ async def _write_result(
 
 
 def _result_details(plan: TestPlan, run: TestPlanRun, item: TestPlanRunItem, status: str) -> str:
-    return f"\"{item.case_title[:200]}\" {status} in \"{run.name}\" of plan \"{plan.name[:200]}\""
+    return f"\"{item.case_title[:200]}\" {status} in \"{run.name}\"{_on(run)} of plan \"{plan.name[:200]}\""
 
 
 async def _feed_result(
@@ -423,9 +465,12 @@ async def add_plan_result(
 
     A case the plan gained since the run was started is added to the run
     first. The result names the version it ran against, which is the plan
-    item's, also where the run was started with an older one.
+    item's, also where the run was started with an older one. With the feature
+    off nobody can see or change an assignment, so none holds a result back.
     """
     ran = await _run_item_of(db, plan, run, item)
+    if enabled:
+        await require_may_record(db, ran, plan.project_id, actor)
     await append_result(db, ran, NewResult(
         status=item.execution_status, recorded_at=item.executed_at or datetime.now(timezone.utc),
         recorded_by_id=actor.id, notes=item.execution_notes, duration_minutes=item.actual_duration_minutes,

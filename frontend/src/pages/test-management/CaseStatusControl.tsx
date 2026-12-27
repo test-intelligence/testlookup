@@ -137,9 +137,9 @@ export default function CaseStatusControl({
         </div>
       )}
       <p className="m-0 text-xs text-[var(--color-text-muted)]" data-review-policy="">
-        {caseItem.review_required === true
+        {caseItem.pr_review_reason ?? (caseItem.review_required === true
           ? 'Review is required before Active in this project.'
-          : 'Review is optional in this project.'}
+          : 'Review is optional in this project.')}
       </p>
       {error && (
         <p role="alert" className="m-0 rounded-md border border-[var(--status-failed-bd)] bg-[var(--status-failed-bg)] p-2 text-sm text-[var(--status-failed)]">

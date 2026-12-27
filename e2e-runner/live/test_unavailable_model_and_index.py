@@ -8,7 +8,7 @@ import uuid
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_typed_description_draft import DESCRIBE
+from test_typed_description_draft import DESCRIBE, queued_draft
 from test_grounded_draft_inflight import CASES, call
 from test_integrated_journeys import receiver, until  # noqa: F401 - receiver is a fixture
 from test_uploaded_document_draft import GENERATE, RETRIEVE, SOURCES, add_requirement, documents_admitted, saved_counts
@@ -210,7 +210,7 @@ def test_generation_logs_hold_no_pasted_text_prompt_or_evidence(project, role_cl
         lambda: call(tester, "GET", f"{CASES}/ai-task/{queued['task_id']}"),
         lambda row: row["status"] != "pending", "the queued generation",
     )
-    assert (done["status"], done["result"]) == ("success", {"saved": 1})
+    reported = queued_draft(done, queued["task_id"], "REQ-72")
 
     try:
         with documents_admitted(admin, receiver, [project_id], "Admit generations for the log check",
@@ -239,6 +239,9 @@ def test_generation_logs_hold_no_pasted_text_prompt_or_evidence(project, role_cl
     listed = owner.get(CASES, params={"project_id": project_id})
     assert listed.status_code == 200, listed.status_code
     assert listed.json()["total"] == 3
+    assert {row["id"] for row in listed.json()["items"]} == {
+        made["created_ids"][0], reported, saved["created_ids"][0],
+    }
     last_request = listed.headers.get("x-request-id")
     assert last_request, "The last request carried no request id"
     request_id = refusal.headers.get("x-request-id")

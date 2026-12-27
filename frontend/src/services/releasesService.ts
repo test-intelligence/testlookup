@@ -8,6 +8,7 @@ import type {
   ReleaseDetail,
   ReleaseGateDetail,
   ReleaseGateEvaluation,
+  ReleaseManualRuns,
   ReleaseOutcome,
   ReleasePhase,
   ReleasePhaseGates,
@@ -168,6 +169,10 @@ export const releasesService = {
   /** Release-over-release deltas, or the server's reason they would mislead. */
   getGateBaseline: (id: string) =>
     getData<ReleaseBaselineComparison>(`/api/v1/releases/${id}/gate/baseline`),
+
+  /** The release's test plan runs, as its gate reads them (TM-5 X8). */
+  getManualRuns: (id: string) =>
+    getData<ReleaseManualRuns>(`/api/v1/releases/${id}/manual-runs`),
 
   /** Every phase's LIVE gate (nothing is recorded: `record=False` on the server). */
   getPhaseGates: (id: string) =>

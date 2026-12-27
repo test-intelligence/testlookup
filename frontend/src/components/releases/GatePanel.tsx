@@ -1,7 +1,7 @@
 /**
  * "Release gate" in a release's detail (REL-01): the CURRENT recorded
- * verdict, the scorecard it was decided on, every blocking reason, and the
- * comparison with the release's baseline.
+ * verdict, the scorecard it was decided on, every blocking reason, the
+ * release's test plan runs, and the comparison with the release's baseline.
  *
  * Nothing here is computed in the browser. The verdict is the stored snapshot
  * (`GET /releases/{id}/gate`, 404 = never evaluated, a different truth from a
@@ -21,6 +21,7 @@ import { formatCompactDateTime } from '@/utils/formatters'
 import GateBadge from './GateBadge'
 import { mapVerdict } from './mapping'
 import { percent, signed } from './gateCopy'
+import ManualRuns from './ManualRuns'
 
 export interface GatePanelProps {
   releaseId: string
@@ -69,6 +70,33 @@ function Scorecard({ gate }: { gate: ReleaseGateDetail }) {
       )}
       {!card.measured && card.insufficient_reason && (
         <p className="text-xs text-[var(--color-text-muted)]" data-gate-insufficient="">{card.insufficient_reason}</p>
+      )}
+    </div>
+  )
+}
+
+function PullRequestEvidence({ gate }: { gate: ReleaseGateDetail }) {
+  const signal = gate.pr_drafts
+  if (!signal) return <p className="text-xs text-[var(--color-text-muted)]">PR test evidence was not recorded for this evaluation.</p>
+  const label = signal.verdict === 'GO' ? 'Reviewed and passed' : signal.verdict === 'NO_GO' ? 'Needs attention' : 'Missing evidence'
+  return (
+    <div className="space-y-2 text-xs" data-pr-evidence="">
+      <h4 className="font-semibold">PR tests · {label}</h4>
+      <p className="text-[var(--color-text-muted)]">
+        {signal.required ? `Required by project policy v${signal.policy_version}` : 'Advisory'} · At evaluation time
+        {signal.unmatched_runs > 0 && ` · Unmatched runs ${signal.unmatched_runs}`}
+        {signal.incomplete && ' · Evidence incomplete'}
+      </p>
+      {!signal.changes.length ? <p>No matching PR evidence.</p> : (
+        <ul className="max-h-64 space-y-2 overflow-auto">
+          {signal.changes.map(change => (
+            <li key={change.change_id + change.head} className="space-y-1 rounded border border-[var(--color-border)] p-2">
+              <strong>PR #{change.number}</strong> <code>{change.head.slice(0, 10)}</code>
+              <p>Awaiting decision {change.pending} · Accepted {change.accepted} · Awaiting approval {change.unapproved} · Rejected {change.rejected}</p>
+              <p>Passed {change.passed} · Failed {change.failed} · Missing results {change.missing} · Unresolved possible bugs {change.possible_bugs}</p>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )
@@ -180,9 +208,12 @@ export default function GatePanel({ releaseId, onEvaluate, evaluating = false }:
       ) : (
         <div className="space-y-3">
           <Scorecard gate={gate} />
+          <PullRequestEvidence gate={gate} />
           <Blocking gate={gate} />
         </div>
       )}
+
+      <ManualRuns releaseId={releaseId} decidedAt={gate?.decided_at ?? null} />
 
       <Baseline baseline={baseline} baselineName={baselineName} failed={Boolean(baselineError)} />
     </section>

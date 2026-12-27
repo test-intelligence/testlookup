@@ -266,6 +266,7 @@ const PAUSED_WEBHOOK_ROW = {
 }
 
 export interface IntegrationHealthOptions {
+  lastPrPollAt?: string
   /** `ADMIN` reads every project (the default); `QA_LEAD` reads the rows of Checkout, the one project it is a member of. */
   viewer?: 'ADMIN' | 'QA_LEAD'
   /** Answer the paused webhook row with `scope=all` (default true; the project-rows baseline leaves it out). */
@@ -286,7 +287,10 @@ export function integrationHealthWorld(options: IntegrationHealthOptions = {}) {
   const visible = new Set(projects.map((p) => p.id))
   const probes: string[] = []
   const rows = [
-    projectRow({ provider: 'github', project: PAYMENT_SERVICE, target: PAYMENT_TARGET, status: 'healthy', probed: true, message: 'Repository acme/payments reachable', response_ms: 140, consecutive_failures: 0 }),
+    {
+      ...projectRow({ provider: 'github', project: PAYMENT_SERVICE, target: PAYMENT_TARGET, status: 'healthy', probed: true, message: 'Repository acme/payments reachable', response_ms: 140, consecutive_failures: 0 }),
+      last_pr_poll_at: options.lastPrPollAt,
+    },
     projectRow({ provider: 'github', project: PROJECTS[0], target: 'api.github.com', status: 'auth_error', probed: true, message: 'HTTP 401: the token was refused', response_ms: 95, consecutive_failures: 3 }),
     projectRow({ provider: 'gitlab', project: API_GATEWAY, target: 'gitlab.fake.test', status: 'unknown', probed: false, message: NOT_PROBED_MESSAGE, response_ms: null, consecutive_failures: 0 }),
   ].filter((row) => visible.has(row.project_id))
@@ -314,6 +318,16 @@ export function integrationHealthWorld(options: IntegrationHealthOptions = {}) {
     ['/api/v1/integration-health/trends', () => []],
     // A row's "Open GitHub / GitLab settings" lands on that project's settings page.
     [/^\/api\/v1\/projects\/[^/]+\/github-integration$/, ({ path }) => githubSettingsOf(path.split('/')[4])],
+    [/^\/api\/v1\/projects\/[^/]+\/change-request-settings$/, ({ path }) => {
+      const id = path.split('/')[4]
+      const github = githubSettingsOf(id)
+      return {
+        repository: github.repo_owner + '/' + github.repo_name, auth_kind: 'pat', target: 'b'.repeat(64),
+        enabled: id === PAYMENT_SERVICE.id, can_edit: true, excluded_bots: [], excluded_paths: [],
+        max_cases: 8, comment_enabled: false, provider: 'ollama', model: 'test', model_warning: true,
+        webhook_path: '/api/v1/webhooks/github/projects/' + id, webhook_configured: false, blockers: [],
+      }
+    }, 'GET'],
     // W19 INT-06: the administrator's GitHub App card (no App registered).
     ['/api/v1/settings/github-app', () => ({ app_id: null, slug: null, private_key_set: false, webhook_secret_set: false, configured: false })],
     [/^\/api\/v1\/projects\/[^/]+\/integrations\/gitlab$/, () => ({ ...GITLAB_CONFIG, base_url: 'https://gitlab.fake.test', project_path: 'group/api-gateway' })],

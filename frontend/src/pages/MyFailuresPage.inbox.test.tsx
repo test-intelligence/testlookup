@@ -35,7 +35,7 @@ const quarantine = vi.hoisted(() => ({ list: vi.fn(), stats: vi.fn(), approve: v
 vi.mock('@/services/flakyQuarantineService', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/services/flakyQuarantineService')>(), flakyQuarantineService: quarantine }))
 
-const cases = vi.hoisted(() => ({ listCases: vi.fn(), transitionCase: vi.fn(), reviewAction: vi.fn() }))
+const cases = vi.hoisted(() => ({ listCases: vi.fn(), transitionCase: vi.fn(), reviewAction: vi.fn(), listMyExecutions: vi.fn() }))
 vi.mock('@/services/testManagementService', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/services/testManagementService')>(), testManagementService: cases }))
 
@@ -92,6 +92,8 @@ vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() 
 
 import MyFailuresPage from './MyFailuresPage'
 import { makeMyActivityItem, makeMyActivityPage } from '@/test/activityLiveMocks'
+import { myExecution } from '@/test/planRunMocks'
+import type { MyExecution } from '@/types/test-management'
 
 const FAILURE = {
   id: 'cc1',
@@ -154,6 +156,11 @@ function testCase(id: string, status: string) {
   }
 }
 
+/** The reader's test cases to run (TM-5 X5); `on`: test plan runs are on. */
+const executions = (items: MyExecution[], on = true) => ({
+  items, total: items.length, page: 1, size: 25, pages: items.length ? 1 : 0, enabled: on, to_do: items.filter((row) => row.status === 'not_run').length,
+})
+
 /** The router's current URL, rendered so a test can read it. */
 function LocationProbe() {
   const loc = useLocation()
@@ -193,6 +200,7 @@ beforeEach(() => {
     }),
   )
   defects.listPendingDefects.mockResolvedValue({ items: [pendingDefect('pd1')], total: 1, page: 1, page_size: 100 })
+  cases.listMyExecutions.mockResolvedValue(executions([], false))
 })
 
 const tab = (name: RegExp) => screen.getByRole('tab', { name })
@@ -587,5 +595,36 @@ describe('Inbox — the Insights tab (FAIL-11)', () => {
     // The header's subtitle and the prompt say the same sentence.
     expect(screen.getAllByText('Insights belong to one project: pick it to see them.')).toHaveLength(2)
     expect(insights.calls.every(([projectId]) => projectId === null)).toBe(true)
+  })
+})
+
+// TM-5 X5: the test cases of open test plan runs that are assigned to the reader.
+describe('Inbox › My executions', () => {
+  const MINE = [myExecution(1, 'Pay by card'), myExecution(2, 'Refund an order', { status: 'failed' })]
+
+  it('is offered where test plan runs are on, with what is still to run as its count', async () => {
+    cases.listMyExecutions.mockResolvedValue(executions(MINE))
+    renderPage()
+    expect(await screen.findByRole('tab', { name: /My executions/ })).toHaveTextContent('My executions1')
+    expect(cases.listMyExecutions).toHaveBeenCalledWith({ project_id: 'p1', to_do: true, page: 1, size: 25 })
+    fireEvent.click(tab(/My executions/))
+    expect(await screen.findByRole('button', { name: 'Pay by card' })).toBeInTheDocument()
+    expect(currentUrl()).toBe('/my-failures?tab=executions')
+    expect(screen.getByText('Test cases of open test plan runs assigned to you across Checkout.')).toBeInTheDocument()
+  })
+
+  it('is not offered where they are off, and its address then shows the assigned failures', async () => {
+    renderPage('/my-failures?tab=executions')
+    expect(await screen.findByText('test_checkout_pays')).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /My executions/ })).toBeNull()
+    expect(tab(/Team failures/)).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('All Projects asks for every project of the reader', async () => {
+    state.projectId = '__ALL__'
+    cases.listMyExecutions.mockResolvedValue(executions(MINE))
+    renderPage('/my-failures?tab=executions')
+    expect(await screen.findByRole('button', { name: 'Pay by card' })).toBeInTheDocument()
+    expect(cases.listMyExecutions.mock.calls.every(([params]) => !('project_id' in params))).toBe(true)
   })
 })

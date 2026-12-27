@@ -15,14 +15,15 @@ import { formatNumber } from '@/utils/formatters'
 export const AUDIT_ENTITY_TYPES = [
   'test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case',
   'test_suite', 'suite_membership', 'suite_owner', 'suite_review', 'duplicate_candidate',
-  'test_baseline', 'test_plan_run', 'test_plan_run_item',
+  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment',
 ] as const
 
 export const AUDIT_ACTIONS = [
-  'created', 'updated', 'imported',
+  'created', 'updated', 'imported', 'commented',
   'request_review', 'claim_review', 'withdraw_review', 'unclaim', 'approve', 'reject', 'request_changes',
   'activate', 'flag_stale', 'revise', 'deprecate', 'reinstate', 'archive',
   'ai_generated', 'ai_reviewed', 'generation_accepted', 'generation_rejected', 'dismiss_stale',
+  'generated_test_requested', 'pytest_delivery_authorized',
   'added', 'removed', 'executed', 'repinned', 'restored', 'version_labelled',
   'requirement_linked', 'requirement_unlinked', 'superseded',
   'promote', 'confirm_retirement', 'unlink_managed_case', 'sync_deleted',

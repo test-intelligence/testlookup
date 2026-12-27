@@ -294,7 +294,7 @@ async def global_search(
         if adapter:
             try:
                 if require_complete_samples and entity_type == "test_case":
-                    results = await adapter(
+                    results = await _search_test_cases(
                         db, match_text, project_id, period_start, allowed_project_ids,
                         override_limit=adapter_override_limit, filters=filters, require_complete_samples=True,
                     )
@@ -482,7 +482,8 @@ async def _search_test_cases(
     # The caller supplies a repeatable-read snapshot. Legacy reads are unchanged.
     if require_complete_samples:
         for sample in (own_text, run_suite):
-            if await db.scalar(select(func.count()).select_from(sample)) >= limit:
+            sample_count = await db.scalar(select(func.count()).select_from(sample))
+            if sample_count is None or sample_count >= limit:
                 raise ValueError("incomplete test sample")
 
     hits = union(

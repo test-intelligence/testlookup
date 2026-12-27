@@ -176,6 +176,9 @@ TOOL_HINTS: dict[str, ToolHints] = {
     "get_transition_policy": _read("Get notification policy"),
     "set_transition_policy": _write("Replace notification policy", destructive=True, idempotent=True),
     # ── Test management ───────────────────────────────────────────────────────
+    "list_pull_requests": _read("List tracked pull requests"),
+    "get_pr_draft_status": _read("Get PR draft status"),
+    "request_pr_drafts": _write("Request PR drafts"),
     "list_managed_test_cases": _read("List authored test cases"),
     "get_managed_test_case": _read("Get authored test case"),
 }

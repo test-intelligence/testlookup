@@ -11,9 +11,10 @@ from app.core.deps import (
     require_role,
     resolve_project_scope,
 )
-from app.core.deps import AI_GENERATE, uses_ai
+from app.core.deps import human_case_decision, AI_GENERATE, uses_ai
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
+from app.services.pr_draft_review import PullRequestPreview
 from app.services.rag_retrieval_service import RagRetrievalUnavailable, RagSourceSelectionUnavailable
 from app.models.schemas import (
     AcceptCaseRequest,
@@ -214,6 +215,20 @@ async def get_batch(
     return preview["batch"]
 
 
+@router.get("/batches/{batch_id}/preview", summary="Review a saved pull request attempt")
+async def preview_pull_request_batch(
+    batch_id: uuid.UUID,
+    project_id: uuid.UUID,
+    omitted_offset: int = Query(0, ge=0, le=100_000),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    _: User = Depends(require_generation_batch_access()),
+) -> PullRequestPreview:
+    """Return saved case decisions, verified excerpts and up to 25 omissions."""
+    from app.services.pr_draft_review import preview
+    return await preview(db, project_id, batch_id, current_user, omitted_offset)
+
+
 @router.get("/cases/needs-review")
 async def cases_needing_review(
     project_id: str = Query(..., description="Project to list — never a fleet view"),
@@ -265,6 +280,7 @@ async def cases_needing_review(
         Depends(require_generation_batch_access()),
     ],
 )
+@human_case_decision("accept_batch")
 async def batch_accept(
     batch_id: uuid.UUID,
     payload: BatchAcceptRequest,
@@ -281,6 +297,7 @@ async def batch_accept(
         payload.case_ids,
         current_user,
         edits_by_case=payload.edits,
+        expected_versions=payload.expected_versions,
     )
     return [{"id": str(c.id), "title": c.title, "status": c.status} for c in cases]
 
@@ -293,6 +310,7 @@ async def batch_accept(
         Depends(require_generation_batch_access()),
     ],
 )
+@human_case_decision("accept")
 async def accept_case(
     batch_id: uuid.UUID,
     case_id: uuid.UUID,
@@ -304,7 +322,8 @@ async def accept_case(
     edits. The case stays in Draft; activation goes through the case
     lifecycle. 409 if the case already has a disposition."""
     from app.services.rag_review_service import accept_case as _accept
-    case = await _accept(db, batch_id, case_id, payload.edits, current_user)
+    case = await _accept(db, batch_id, case_id, payload.edits, current_user,
+                         expected_version=payload.expected_version, case_edit=payload.case_edit)
     return {"id": str(case.id), "title": case.title, "status": case.status}
 
 
@@ -317,6 +336,7 @@ async def accept_case(
         Depends(require_generation_batch_access()),
     ],
 )
+@human_case_decision("reject")
 async def reject_case(
     batch_id: uuid.UUID,
     case_id: uuid.UUID,
@@ -327,7 +347,8 @@ async def reject_case(
     """Reject this generated case: it moves to ``rejected``. 409 if the case
     already has a disposition."""
     from app.services.rag_review_service import reject_case as _reject
-    await _reject(db, batch_id, case_id, payload.reason, current_user)
+    await _reject(db, batch_id, case_id, payload.reason, current_user,
+                  comment=payload.comment, expected_version=payload.expected_version)
 
 
 # ── RAG-11: Citations / Traceability ─────────────────────────────────────────

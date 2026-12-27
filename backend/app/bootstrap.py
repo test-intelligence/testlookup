@@ -56,6 +56,13 @@ from app.routers import (
     fixer,
     flaky_quarantine,
     github_integration,
+    change_request_settings,
+    build_changes,
+    change_requests,
+    github_deliveries,
+    gitlab_deliveries,
+    bitbucket_deliveries,
+    bitbucket,
     github_app,
     scim_groups_admin,
     secret_providers,
@@ -73,6 +80,7 @@ from app.routers import (
     ml_training,
     my_failures,
     notifications,
+    oauth,
     onboarding,
     ownership,
     performance,
@@ -152,12 +160,19 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
     # credential (routers/feedback.py). Registered before PROTECTED_ROUTERS,
     # so the literal path also wins over /feedback/{analysis_id}.
     feedback.jira_webhook_router,
+    gitlab_deliveries.router,
+    bitbucket_deliveries.router,
+    github_deliveries.router,  # GitHub signs the raw body with the project or App secret.
     webhooks.router,
     stream.router,
     observability_router,
     health_router,
     sso.router,            # SSO/SAML — public endpoints (metadata, ACS, login-url, status)
     scim.router,           # SCIM 2.0 — bearer-token auth (not JWT)
+    # OAuth sign-in for assistants: metadata, token, revocation, introspection.
+    # The credential is the code, the token or the MCP server's proof. 404
+    # unless MCP_OAUTH_ENABLED. The consent and account routes are protected.
+    oauth.public_router,
     shared_reports.router,  # Public shared report views (token-based, ENT-03)
     sdk.router,             # Client SDK downloads (no auth required)
     # live.router has its own auth: the WebSocket authenticates via a
@@ -268,6 +283,7 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     users.projects_router,
     me_permissions.router,          # Enterprise roles E00-S04: GET /api/v1/me/permissions
     api_keys.router,
+    oauth.router,                   # Assistants connected through OAuth: consent, connections, clients
     value_metrics.router,
     value_metric_assumptions.router,  # PMF US-12.1: per-project hours-saved assumptions
     retention.router,                 # PMF US-11.4: per-project retention policies + purge
@@ -294,6 +310,10 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     flaky_quarantine.manifest_router,  # US-5.1: CI quarantine manifest (project-scoped)
     compliance_packs.router,           # Tier 1 item 4: release compliance export pack
     github_integration.router,         # Tier 1 item 5: GitHub Checks integration
+    bitbucket.router,
+    change_request_settings.router,   # Project opt-in for pull request drafts
+    build_changes.router,
+    change_requests.router,           # Project PR list, snapshots and linked runs
     github_app.settings_router,        # W19 INT-06: the deployment's GitHub App (ADMIN)
     github_app.router,                 # W19 INT-06: install URL + setup callback
     secret_providers.router,           # W20 ADM-10: Vault reference provider status (ADMIN)

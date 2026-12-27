@@ -499,15 +499,17 @@ def _actionable_status_values() -> tuple[str, ...]:
 async def release_work_of_removed_member(
     db: AsyncSession, project_id: uuid.UUID, user_id: uuid.UUID
 ) -> dict[str, int]:
-    """Take a person's open failures and suite ownership in a project off them.
+    """Take a person's open failures, suite ownership and cases to run in a project off them.
 
     Called when a member is removed. An assignment used to outlive the
     membership: the person kept the failures in their list, could still triage
     them, and as a suite's explicit owner kept receiving its new failures.
     Failures still waiting for review go back to unassigned; triaged ones keep
-    their record of who handled them. Stages only; the caller commits.
+    their record of who handled them. The cases of an open test plan run they
+    were still to run go back to nobody. Stages only; the caller commits.
     """
     from app.models.postgres import TriageStatus
+    from app.services.test_plan_run_assignee_service import unassign_removed_member
 
     project_runs = select(TestRun.id).where(TestRun.project_id == project_id)
     unassigned = await db.execute(
@@ -529,4 +531,5 @@ async def release_work_of_removed_member(
     return {
         "failures_unassigned": int(getattr(unassigned, "rowcount", 0) or 0),
         "suites_unowned": int(getattr(unowned, "rowcount", 0) or 0),
+        "run_cases_unassigned": await unassign_removed_member(db, project_id, user_id),
     }

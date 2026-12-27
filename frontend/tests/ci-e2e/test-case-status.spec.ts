@@ -122,6 +122,22 @@ test('a viewer: no toolbar; the Lifecycle tab lists every action disabled, each 
   assertHermetic(api, errors)
 })
 
+test('a pull request case explains mandatory human approval beside its available moves', async ({ page }) => {
+  const world = testCaseEditingWorld({ user: TESTER, lifecycleV2: true, reviewRequired: true })
+  const reason = 'Pull request cases require human approval before activation.'
+  Object.assign(world.cases[EDIT_CASE], { ai_generated: true, pr_review_reason: reason })
+  const { api, errors } = await openRollout(page, '/test-management', {
+    handlers: world.handlers, ready: tmReady, user: TESTER, flags: V2,
+  })
+  await openCase(page, EDIT_CASE)
+  await expect(moves(page)).toHaveText(['Request review'])
+  await expect(pane(page).getByText(reason, { exact: true })).toBeVisible()
+  await expect(move(page, 'Make active')).toHaveCount(0)
+  await networkQuiet(page, api)
+  expect(world.writes).toEqual([])
+  assertHermetic(api, errors)
+})
+
 test('review on as a tester: no Make active on a Draft; the Lifecycle tab says a review is required', async ({ page }) => {
   watchNativeDialogs(page)
   const { world, api, errors } = await open(page, { user: TESTER, reviewRequired: true })

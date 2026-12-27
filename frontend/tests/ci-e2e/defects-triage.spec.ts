@@ -118,6 +118,8 @@ test('Assign… → Priya Nair: the PATCH carries only assignee_user_id and the 
   const dialog = opened(page, 'Assign defect')
   const assignee = dialog.getByLabel('Assignee')
   await expect(assignee).toHaveValue('')
+  // The project's members are a read of their own: until it answers, "Unassigned" is the only option.
+  await expect(assignee.locator('option').filter({ hasText: 'Priya Nair' })).toHaveCount(1)
   const offered = await assignee.locator('option').allTextContents()
   expect(offered[0]).toBe('Unassigned')
   expect(offered).toEqual(expect.arrayContaining(['Priya Nair', 'Dana Whitfield', 'QA Lead']))

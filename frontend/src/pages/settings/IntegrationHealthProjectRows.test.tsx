@@ -52,6 +52,30 @@ describe('IntegrationHealthProjectRows', () => {
     })
   })
 
+  it('shows each Bitbucket poll and a project settings link without offering an unsupported probe', () => {
+    renderRows([{ ...GH, provider: 'bitbucket_dc', pr_poll_enabled: true, last_pr_poll_at: GH.last_checked_at },
+      { ...GL, provider: 'bitbucket_cloud', pr_poll_enabled: true, pr_poll_error: 'Read failed.' }])
+    expect(screen.getByRole('link', { name: /Open Bitbucket Data Center settings/ })).toHaveAttribute('href', '/settings/integrations#bitbucket_dc')
+    expect(screen.getByRole('link', { name: /Open Bitbucket Cloud settings/ })).toHaveAttribute('href', '/settings/integrations#bitbucket_cloud')
+    expect(screen.getByText(/Last successful PR poll/)).toBeInTheDocument()
+    expect(screen.getByText('Read failed.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Probe now' })).toBeNull()
+  })
+
+  it('keeps the last completed GitHub PR poll separate from probes and shows safe retry details', () => {
+    const completed = '2026-10-22T08:00:00Z'
+    renderRows([
+      { ...GH, last_pr_poll_at: completed, pr_poll_error: 'GitHub rate limit reached.' },
+      { ...GH_BAD, last_pr_poll_at: null },
+      { ...GL, last_pr_poll_at: completed },
+    ])
+    const label = screen.getByText(/Last successful PR poll/)
+    expect(label.querySelector('time')).toHaveAttribute('datetime', completed)
+    expect(screen.getByText('No successful PR poll yet.')).toBeVisible()
+    expect(screen.getByText('GitHub rate limit reached.')).toBeVisible()
+    expect(screen.getByText(/Last checked/)).toBeVisible()
+  })
+
   it('renders nothing without project or webhook rows', () => {
     const { container } = render(
       <MemoryRouter>

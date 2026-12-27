@@ -113,7 +113,7 @@ def test_every_place_that_accepts_a_credential_passes_the_account():
         for call in ast.walk(ast.parse((root / name).read_text(encoding="utf-8")))
         if isinstance(call, ast.Call) and ast.unparse(call.func) == "credential_context.bind"
     ]
-    assert len(calls) == 4
+    assert len(calls) == 5  # a session here and on a socket, an API key on two paths, an OAuth connection
     assert all(any(keyword.arg == "user_id" for keyword in call.keywords) for call in calls)
 
 

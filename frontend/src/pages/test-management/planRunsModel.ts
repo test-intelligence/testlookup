@@ -4,10 +4,13 @@
  * and the body a recorded result posts.
  */
 import { RESULT_STATUS_TOKEN, type StatusToken } from '@/components/ui/statusVocabulary'
+import { errorSentence } from '@/services/testCaseEditingService'
 import type {
   PlanRunItemStatus,
   PlanRunResultStatus,
+  TestEnvironmentType,
   TestPlanRun,
+  TestPlanRunAssigned,
   TestPlanRunCounts,
   TestPlanRunItem,
   TestPlanRunResultInput,
@@ -23,6 +26,8 @@ export const RUNS_OLDER_RESULTS =
   'Some results of this plan were recorded before test plan runs were turned on. They are added to a run when a run is started or a result is recorded.'
 export const RUNS_OFF_TITLE = 'Test plan runs are off for this project'
 export const RUNS_OFF_TEXT = 'An admin can turn them on in Settings › Feature flags.'
+/** The server's answer for a run of a project that has them off. */
+export const saysRunsAreOff = (error: unknown): boolean => errorSentence(error, '') === `${RUNS_OFF_TITLE}.`
 export const NEW_RUN_TEXT =
   'The run gets every test case of the plan at its pinned version. The plan then shows this run, so its counts start again. Earlier runs keep their results.'
 export const FAILED_STEP_NEEDS_NOTE = 'A step failed. Record the result as failed, or say in the notes why it is not.'
@@ -30,6 +35,17 @@ export const STEPS_NOT_SAVED = 'The steps of this version were not saved. Record
 export const NO_STEPS = 'This test case has no steps. Record a result for it as a whole.'
 export const ALL_RECORDED = 'Every test case in this run has a result.'
 export const REASON_MIN = 3
+/** The most environments one start takes: one run is started for each. */
+export const ENVIRONMENTS_PER_START = 10
+export const NO_SUITE = 'No suite'
+export const ENVIRONMENTS_TEXT =
+  'Where test plans are run: a test server, a browser, a device. A run is started on one environment, or on several at once.'
+export const NO_ENVIRONMENTS = 'No environments yet.'
+export const ENVIRONMENTS_READ_ONLY = 'A QA lead adds and edits environments.'
+/** The most test cases one assignment takes by hand. */
+export const ASSIGN_MAX = 1000
+export const TICK_TEXT =
+  'Tick test cases in the list to assign only those. The person gets a notification. Testers cannot record results on a test case assigned to someone else.'
 
 export const RESULT_STATUSES: readonly PlanRunResultStatus[] = ['passed', 'failed', 'blocked', 'skipped']
 export const ITEM_STATUSES: readonly PlanRunItemStatus[] = ['not_run', ...RESULT_STATUSES]
@@ -49,6 +65,31 @@ const TOKENS: Record<PlanRunItemStatus, StatusToken> = {
 export const statusToken = (status: string): StatusToken => TOKENS[status as PlanRunItemStatus] ?? TOKENS.not_run
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${formatNumber(n)} ${n === 1 ? one : many}`
+
+// ── environments ────────────────────────────────────────────────────────────
+
+export const ENVIRONMENT_TYPES: ReadonlyArray<{ id: TestEnvironmentType; label: string }> = [
+  { id: 'test', label: 'Test' },
+  { id: 'development', label: 'Development' },
+  { id: 'staging', label: 'Staging' },
+  { id: 'production', label: 'Production' },
+  { id: 'browser', label: 'Browser' },
+  { id: 'device', label: 'Device' },
+  { id: 'other', label: 'Other' },
+]
+/** Under the choice: what a start does with it. */
+export function environmentsChosenText(chosen: number): string {
+  if (chosen === 0) return 'Choose several to start one run for each.'
+  if (chosen === 1) return 'One run is started, on this environment.'
+  const text = `${chosen} runs are started, one for each environment. The plan shows the last one.`
+  return chosen >= ENVIRONMENTS_PER_START ? `${text} At most ${ENVIRONMENTS_PER_START} can be started at a time.` : text
+}
+
+/** After a start: the run's name, or how many there are. */
+export const startedText = (run: { name: string; started: string[] }): string =>
+  run.started.length > 1 ? `${formatNumber(run.started.length)} runs started` : `${run.name} started`
+
+export const environmentType = (type: string): string => ENVIRONMENT_TYPES.find((one) => one.id === type)?.label ?? type
 
 // ── a run ───────────────────────────────────────────────────────────────────
 
@@ -164,3 +205,35 @@ export function versionText(item: Pick<TestPlanRunItem, 'case_version' | 'curren
   if (!item.current_version) return `v${item.case_version}, no longer in the project`
   return item.current_version === item.case_version ? `v${item.case_version}` : `v${item.case_version}, case now v${item.current_version}`
 }
+
+// ── assignment ──────────────────────────────────────────────────────────────
+
+export const wholeRunText = (total: number): string =>
+  total === 1 ? 'The one test case of the run' : `All ${count(total, 'test case')} of the run`
+
+/** What an assignment did, for the toast. */
+export function assignedText(answer: Pick<TestPlanRunAssigned, 'assigned' | 'assignee_name'>): string {
+  const to = answer.assignee_name ?? 'nobody'
+  return answer.assigned === 0 ? `Already assigned to ${to}` : `${count(answer.assigned, 'test case')} assigned to ${to}`
+}
+
+// ── the report ──────────────────────────────────────────────────────────────
+
+export const BURNDOWN_TITLE = 'Burndown'
+export const NO_PROBLEMS = 'No test case failed or is blocked.'
+
+/** What the burndown shows, in one line: where it stands, not a promise. */
+export function burndownText(run: Pick<TestPlanRun, 'counts' | 'state'>): string {
+  const { not_run: left, total } = run.counts
+  if (left === 0) return `Every one of ${count(total, 'test case')} has a result.`
+  return `${formatNumber(left)} of ${count(total, 'test case')} ${left === 1 ? 'has' : 'have'} no result${run.state === 'closed' ? '' : ' yet'}.`
+}
+
+/** How many a list shows when it does not show all; null when it does. */
+export const shownOf = (shown: number, total: number, one: string): string | null =>
+  total > shown ? `The first ${formatNumber(shown)} of ${count(total, one)}. Export the run for all of them.` : null
+
+export const personName = (person: { name?: string | null }): string => person.name ?? 'Deleted account'
+
+export const unassignedText = (cases: number): string | null =>
+  cases === 0 ? null : `${count(cases, 'test case')} without a result ${cases === 1 ? 'is' : 'are'} assigned to nobody.`

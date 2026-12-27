@@ -21,6 +21,8 @@ Installing the stack is covered elsewhere: start with [GETTING_STARTED.md](../GE
 | [Gate policies and CI gating](release-gates.md) | Writing release-gate policies, overrides, release phase enforcement, and blocking a pipeline on the verdict |
 | [Issue trackers and defect automation](defects.md) | Jira one-click issues, recurrence de-duplication and status sync, the outbound-webhook fallback, and automatic defect promotion |
 | [Test catalog governance and ownership](test-management.md) | The authored test-case lifecycle and its flag, ownership rules, the auto-assignment chain, and the default QA lead |
+| [Draft tests from GitHub](pull-request-drafts.md) | Project opt-in, delivery, evidence review, acceptance measures and troubleshooting |
+| [Report changes from CI](build-reported-changes.md) | Offline snapshot uploads from Jenkins, GitLab CI and Bitbucket Pipelines |
 | [Knowledge base & test generation](knowledge-base.md) | Registering knowledge sources and generating grounded, cited test cases |
 | [Fixer](fixer.md) | The agent that proposes validated fixes for flaky tests as draft pull requests |
 | [Compliance & governance](compliance.md) | Compliance packs and the SOC 2 / GDPR / HIPAA control-family mapping, with its limits |
@@ -42,7 +44,8 @@ Several workflows are switched by feature flags (**Settings → System → Featu
 | `llm_cost_budget` | Enforcement of the per-project LLM cost budget (on for a new install) |
 | `release_phase_gate_enforcement` | Asking for a reason to complete a release phase without a GO verdict, or to skip one (on for a new install) |
 | `release_compliance_pack` | Compliance pack generation (on for a new install) |
-| `github_checks` | GitHub check runs and pull-request comments (on for a new install) |
+| `github_checks` | GitHub check runs and test-run summary comments (on for a new install) |
+| `pr_test_drafts` | GitHub pull request drafting (off by default). Each project also opts in. Draft comments are optional. |
 | `gitlab` | GitLab merge-request notes and commit statuses (on for a new install) |
 
 `manual_upload` (the **Upload** button on Runs) and `ask_ai_chat` (the Ask AI page) are **on** by default. The full list, with what each flag gates and how flags are evaluated, is the [feature-flag reference](../docs/operations/feature-flags.md).

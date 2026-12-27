@@ -4,12 +4,14 @@ from fastapi import APIRouter
 
 from app.routers import (
     test_case_export_jobs,
+    generated_test_files,
     test_management_ai,
     test_management_audit,
     test_management_baselines,
     test_management_cases,
     test_management_data_exports,
     test_management_editing,
+    test_management_environments,
     test_management_exports,
     test_management_library,
     test_management_plan_runs,
@@ -22,11 +24,13 @@ router = APIRouter(prefix="/api/v1/test-management", tags=["Test Management"])
 
 # Before the cases router: its static POST /cases/bulk must be matched first.
 router.include_router(test_management_editing.router)
+router.include_router(generated_test_files.router)
 router.include_router(test_management_cases.router)
 router.include_router(test_management_library.router)
 router.include_router(test_management_ai.router)
 router.include_router(test_management_plans.router)
 router.include_router(test_management_plan_runs.router)
+router.include_router(test_management_environments.router)
 router.include_router(test_management_strategies.router)
 router.include_router(test_management_baselines.router)
 router.include_router(test_management_audit.router)

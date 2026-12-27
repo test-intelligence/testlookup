@@ -9,7 +9,8 @@ Four tables grow for the life of an install and nothing removed a row:
 
 Each has its own period, off (0) by default because a deletion cannot be
 undone. A delivery that is still waiting or being sent is never deleted,
-whatever its age.
+whatever its age. Closed pull requests have a separate fixed 60-day window
+and are retained while the project is on hold.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.postgres import NotificationLog, ProductUsageEvent, UserInvitation, WebhookDelivery
+from app.services.change_snapshots import expire_closed
 
 #: Rows deleted per table per run; the hourly sweep continues where it stopped.
 _BATCH = 5000
@@ -58,7 +60,11 @@ async def purge(db: AsyncSession, *, now: datetime | None = None) -> dict[str, i
     Bounded per table per run. Stages only: the caller owns the session and the commit.
     """
     counts: dict[str, int] = {}
-    for table, model, days, old_and_finished in _rules(now or datetime.now(timezone.utc)):
+    moment = now or datetime.now(timezone.utc)
+    expired = await expire_closed(db, now=moment)
+    if expired:
+        counts["change_requests"] = expired
+    for table, model, days, old_and_finished in _rules(moment):
         if days <= 0:
             continue
         doomed = select(model.id).where(old_and_finished).limit(_BATCH)

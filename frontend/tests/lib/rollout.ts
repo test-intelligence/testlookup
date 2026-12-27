@@ -21,6 +21,7 @@ import {
   type Theme,
 } from './production-pages'
 import { textEscapes } from './chart-text-escapes'
+import { REFRESH_INTERVALS } from '../../src/config/refreshIntervals'
 import { validateAnyChartSeries, validateEnvelopeMeta } from '../../src/lib/viz/contracts'
 import { NOW, PROJECT_ID, USER } from '../visual/production/fixtures'
 
@@ -94,6 +95,35 @@ export async function networkQuiet(page: Page, api: MockedApi) {
       since = Date.now()
     }
   }
+}
+
+/** How long SWR drops a repeated read of one key after its answer (its default `dedupingInterval`; the app sets none). */
+const SWR_DEDUPE_MS = 2_000
+
+/**
+ * The requests `act` makes on the run page, and none of the page's own polls. The page re-reads its run every 5 s
+ * whatever tab is open (`useRun`), so a count over real time holds a poll whenever the load was slow. Here the page's
+ * timers are stopped and moved by hand, by less than one interval between the last poll and the end of the count:
+ *
+ *   1. one interval on, so the polls have just been answered and the next ones are a whole interval away;
+ *   2. past SWR's dedupe window, or a second read of the run made by `act` would be dropped instead of counted;
+ *   3. `act`, then a second for whatever it left on a timer.
+ *
+ * `act` runs with the timers stopped: it can wait for an answer to be drawn, not for a debounce.
+ */
+export async function askedOnRunPage(page: Page, api: MockedApi, act: () => Promise<void>): Promise<string[]> {
+  await networkQuiet(page, api)
+  await page.clock.pauseAt(NOW)
+  await page.clock.runFor(REFRESH_INTERVALS.REALTIME)
+  await networkQuiet(page, api)
+  await page.clock.runFor(SWR_DEDUPE_MS + 500)
+  const before = observed(api).length
+  await act()
+  await page.clock.runFor(1_000)
+  await networkQuiet(page, api)
+  const asked = observed(api).slice(before)
+  await page.clock.resume()
+  return asked
 }
 
 const P = PROJECT_ID
@@ -178,6 +208,25 @@ export async function expectDrawn(frame: Locator, what: string) {
   })
   await expect(frame.locator('[data-chart-body]')).toBeVisible()
 }
+
+/**
+ * The page template's KPI strip holds its DATA: `tiles` compact tiles, each with its value, and `sparklines` of them
+ * with a drawn sparkline. Await it before a one-shot `page.evaluate` of the strip: the tiles are on screen before
+ * their reads answer (a skeleton: no value, no aside, no change line), so a page heading, or the tile count alone,
+ * says nothing about them. The values and the sparklines come from separate reads (on the Overview `/metrics/summary`
+ * and `/metrics/trends`), and an aside whose series is still on its way holds a text hint ("no executions recorded"),
+ * so it is the sparkline that is awaited, not its `[data-metric-aside]` box.
+ */
+export async function expectKpiStripDrawn(page: Page, { tiles, sparklines }: { tiles: number; sparklines: number }) {
+  const cards = page.locator(`${MAIN} [data-kpi-strip] [data-metric-card="compact"]`)
+  const timeout = 20_000
+  await expect(cards, 'KPI tiles').toHaveCount(tiles, { timeout })
+  await expect(cards.locator('p.tabular-nums'), 'KPI tiles with their value').toHaveCount(tiles, { timeout })
+  await expect(cards.locator('[data-metric-aside] [data-testid="sparkline"]'), 'KPI sparklines drawn').toHaveCount(sparklines, { timeout })
+}
+
+/** The Overview's strip on the `OVERVIEW` / `OVERVIEW_ON` fixtures: a value in every tile, a sparkline in three. */
+export const OVERVIEW_STRIP = { tiles: 5, sparklines: 3 } as const
 
 /** Every chart frame on the page, and the state each is in (for a failure message). */
 export async function frameStates(page: Page): Promise<string[]> {
@@ -422,11 +471,21 @@ export async function mountEverySection(page: Page, api: MockedApi, { rounds = 1
   await expect(page.locator('[data-lazy-section]'), 'a lazy section never mounted').toHaveCount(0)
 }
 
-/** Scroll a lazy section near: its placeholder if it is still one, then the section itself. */
+/**
+ * Scroll a lazy section near: its placeholder if it is still one, then the section itself.
+ *
+ * Mounting REPLACES the placeholder, and that can happen at any moment: also
+ * between seeing it and scrolling to it. The scroll then throws ("not attached
+ * to the DOM"), or waits for a placeholder that never comes back. So a step
+ * that loses its element looks at the page again; a section that never arrives
+ * still fails, with the last step's error.
+ */
 export async function bringNear(page: Page, id: string) {
   const placeholder = page.locator(`[data-lazy-section="${id}"]`)
-  if ((await placeholder.count()) > 0) await placeholder.first().scrollIntoViewIfNeeded()
-  await section(page, id).first().scrollIntoViewIfNeeded()
+  await expect(async () => {
+    if ((await placeholder.count()) > 0) await placeholder.first().scrollIntoViewIfNeeded({ timeout: 1_000 })
+    await section(page, id).first().scrollIntoViewIfNeeded({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** The frame inside a Wave 3 section, drawn (scrolled near first). */

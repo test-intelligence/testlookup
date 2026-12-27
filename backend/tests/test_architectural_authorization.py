@@ -55,10 +55,16 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # name out makes every new lifecycle/promotion route pass vacuously as
     # "no scoped param at all".
     "case_id",
+    # Generated files are loaded by project, case and file under require_case_access.
+    "file_id",
     "canonical_id",
+    # PRs are reached through a project guard and loaded with both IDs.
+    "change_request_id",
     "baseline_id",
     "plan_run_id",
     "run_item_id",
+    # TM-5 X6: a project's test environment, reached by id alone.
+    "environment_id",
     "session_id",
     "link_id",
     "release_id",
@@ -234,6 +240,27 @@ def _route_is_protected(route: APIRoute) -> bool:
         return _route_role_floor(SimpleNamespace(scope={"route": route})) is UserRole.ADMIN
 
     # Outermost project scope covers everything nested under it.
+    # Change uploads accept only a bound project write key with an ingest role.
+    if (path == "/api/v1/projects/{project_id}/change-requests/upload"
+            and route.endpoint.__module__ == "app.routers.build_changes"
+            and route.methods == {"POST"}):
+        return any("require_project_ingest_key" in n for n in dep_names)
+    if (path in {"/api/v1/webhooks/bitbucket_dc/projects/{project_id}",
+                 "/api/v1/webhooks/bitbucket_cloud/projects/{project_id}"}
+            and route.endpoint.__module__ == "app.routers.bitbucket_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_bitbucket_delivery_auth" in n for n in dep_names)
+    # Only this signed or explicitly token-authenticated GitLab endpoint is public.
+    if (path == "/api/v1/webhooks/gitlab/projects/{project_id}"
+            and route.endpoint.__module__ == "app.routers.gitlab_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_gitlab_delivery_auth" in n for n in dep_names)
+    # A GitHub repository webhook has no user session. Only this POST accepts
+    # its project's signing secret, then checks the saved repo and host.
+    if (path == "/api/v1/webhooks/github/projects/{project_id}"
+            and route.endpoint.__module__ == "app.routers.github_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_project_webhook_signature" in n for n in dep_names)
     if "{project_id}" in path and any("require_project_access" in n for n in dep_names):
         return True
     # Run scope covers nested cluster/finding/test IDs under a run.
@@ -321,6 +348,9 @@ def _route_is_protected(route: APIRoute) -> bool:
     # TM-5 X1: plan run -> project, the same kind of guard. A run item is only ever read through its run.
     if "{plan_run_id}" in path:
         return any("require_plan_run_access" in n for n in dep_names)
+    # TM-5 X6: test environment -> project, the same kind of guard.
+    if "{environment_id}" in path:
+        return any("require_environment_access" in n for n in dep_names)
     # Canonical automation case -> project. Existing suite routes perform the
     # check inline through ``_enforce_project_access``; newer lifecycle routes
     # may use a dependency named ``require_canonical_case_access``. Inspect the
@@ -453,7 +483,7 @@ import inspect  # noqa: E402
 SCOPED_IDS: frozenset[str] = frozenset({
     "project_id", "run_id", "test_run_id", "release_id", "defect_id",
     "analysis_id", "cluster_id", "plan_id", "strategy_id", "case_id",
-    "canonical_id", "baseline_id", "plan_run_id", "run_item_id",
+    "canonical_id", "baseline_id", "plan_run_id", "run_item_id", "environment_id", "environment_ids",
     "session_id", "link_id", "key_id", "source_id", "batch_id", "rule_id",
     "report_id", "suite_name", "project_key",
     # Plurals and prefixed forms. Their absence is not hypothetical: it hid
@@ -530,7 +560,7 @@ _SCOPE_EVIDENCE: tuple[str, ...] = (
     "require_session_access", "require_live_session_access", "require_link_access",
     "require_api_key_owner", "require_knowledge_source_access",
     "require_generation_batch_access", "require_plan_access", "require_case_access",
-    "require_baseline_access", "require_plan_run_access",
+    "require_baseline_access", "require_plan_run_access", "require_environment_access",
     "require_canonical_case_access", "require_report_export_access",
     "require_attempt_access", "require_investigation_access",
     # local helpers defined in routers/services
@@ -1531,6 +1561,12 @@ GLOBAL_PATH_PARAMS: dict[str, str] = {
     "erasure_request_id": (
         "an instance-wide erasure request, read and decided only by require_role(ADMIN) in a signed-in session"
     ),
+    # MCP OAuth: DELETE /oauth/grants/{grant_id}. A connection is one person's approval of an assistant. It is
+    # owned by that person, like their sign-ins, and names a project only as the limit of what it may reach.
+    "grant_id": (
+        "a person's own connected assistant; oauth.end_connection answers 404 unless the caller approved it "
+        "or is an administrator, and takes a signed-in session only"
+    ),
 }
 
 #: Path ids in use when this scan was added that neither list classifies. Their
@@ -1552,6 +1588,7 @@ UNCLASSIFIED_PATH_PARAMS_BACKLOG: frozenset[str] = frozenset({
 #: dependency, and any id in a body or query string is scope-checked.
 STRICT_ROUTER_MODULES: frozenset[str] = frozenset({
     "app.routers.agent_invoke",
+    "app.routers.generated_test_files",
     "app.routers.reviews",
     "app.routers.workflows",
 })
@@ -1752,6 +1789,10 @@ PUBLIC_PREFIX_KNOWN_EXEMPT: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/api-docs"),
     ("GET", "/api-docs/redoc"),
     ("GET", "/api-docs/assets/{name}"),
+    # The OAuth server metadata (routers/oauth.py, RFC 8414), at the address the
+    # standard fixes. Only this server's own addresses and scope names, the same
+    # for every caller, and 404 while MCP_OAUTH_ENABLED is off.
+    ("GET", "/.well-known/oauth-authorization-server"),
 })
 
 #: Cap on the list above. The two scans in this file cap their backlogs at 3
@@ -1759,9 +1800,9 @@ PUBLIC_PREFIX_KNOWN_EXEMPT: frozenset[tuple[str, str]] = frozenset({
 #: The cap is today's count plus room for one, so the next addition is
 #: deliberate. (Raised from 6 in N26 for the two app-level routes above, and
 #: from 8 to 11 when the three API reference routes moved from FastAPI's own
-#: pages, which the scan could not see, to routers/api_docs.py: ten today
-#: plus room for one.)
-PUBLIC_PREFIX_EXEMPT_CAP = 11
+#: pages, which the scan could not see, to routers/api_docs.py: ten then,
+#: plus room for one. Raised to 12 when the OAuth metadata took that room.)
+PUBLIC_PREFIX_EXEMPT_CAP = 12
 
 #: Routes outside ``/api/v1`` that DO carry a tenant-owned id and do NOT check
 #: it. Deliberately separate from the exempt list above: these are open, they

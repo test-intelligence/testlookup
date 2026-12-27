@@ -1,5 +1,7 @@
 /** TM-5: one test plan run and its test cases, for the tests of the run screens. */
-import type { TestPlanRunDetail, TestPlanRunItem, TestPlanRunItemDetail } from '@/types/test-management'
+import type {
+  MyExecution, TestEnvironment, TestPlanRunDetail, TestPlanRunItem, TestPlanRunItemDetail, TestPlanRunReport,
+} from '@/types/test-management'
 
 export const RUN_ID = '9f500000-0000-4000-8000-000000000001'
 export const PLAN_ID = '9f500000-0000-4000-8000-0000000000aa'
@@ -12,7 +14,7 @@ export const planRun = (over: Partial<TestPlanRunDetail> = {}): TestPlanRunDetai
   id: RUN_ID, project_id: 'pr-1', plan_id: PLAN_ID, plan_name: 'Release regression', number: 2, name: 'Run 2', state: 'open',
   source: 'person', current: true, plan_version: 3, release_id: null, release_name: null, build: '2.4.0-rc1', counts: counts(),
   created_by_name: 'Tess Tester', created_at: '2026-12-20T09:00:00Z', closed_by_name: null, closed_at: null,
-  new_cases: 0, result_count: 2, ...over,
+  new_cases: 0, result_count: 2, environment_id: null, environment_name: null, ...over,
 })
 
 export const runItem = (n: number, title: string, over: Partial<TestPlanRunItem> = {}): TestPlanRunItem => ({
@@ -35,3 +37,29 @@ export const listOf = <T,>(items: T[], over: { page?: number; pages?: number; to
 
 export const refused = (status: number, text: string) =>
   Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, data: { detail: text } } })
+
+export const environment = (n: number, name: string, over: Partial<TestEnvironment> = {}): TestEnvironment => ({
+  id: `env-${n}`, project_id: 'pr-1', name, type: 'test', runs: 0, created_at: '2026-12-01T09:00:00Z', ...over,
+})
+
+export const reportPerson = (over: Partial<TestPlanRunReport['people'][number]> = {}): TestPlanRunReport['people'][number] => ({
+  user_id: 'u-1', name: 'Tess Tester', recorded: 2, passed: 1, failed: 1, blocked: 0, skipped: 0, assigned: 3, to_do: 1, ...over,
+})
+
+export const runReport = (over: Partial<TestPlanRunReport> = {}): TestPlanRunReport => ({
+  run: planRun(), generated_at: '2026-12-20T12:00:00Z',
+  suites: [{ suite_name: 'Checkout', counts: counts({ total: 3, not_run: 1 }) }, { suite_name: null, counts: counts({ total: 1, not_run: 1, passed: 0, failed: 0 }) }],
+  suites_total: 2, people: [reportPerson()], unassigned_to_do: 1,
+  environments: [{ run_id: RUN_ID, number: 2, name: 'Run 2', state: 'open', environment_name: null, counts: counts() }],
+  burndown: [
+    { at: '2026-12-20T09:00:00Z', remaining: 4 }, { at: '2026-12-20T10:00:00Z', remaining: 3 }, { at: '2026-12-20T12:00:00Z', remaining: 2 },
+  ],
+  problems: [runItem(2, 'Pay by voucher', { status: 'failed', result_count: 1, notes: 'Voucher refused', executed_by_name: 'Tess Tester', executed_at: '2026-12-20T10:30:00Z' })],
+  problems_total: 1, ...over,
+})
+
+export const myExecution = (n: number, title: string, over: Partial<MyExecution> = {}): MyExecution => ({
+  run_item_id: `9f500000-0000-4000-8000-00000000020${n}`, case_title: title, suite_name: 'Checkout', status: 'not_run', run_id: RUN_ID,
+  run_name: 'Run 2', plan_name: 'Release regression', project_id: 'pr-1', project_name: 'Shop', environment_name: 'Staging', release_name: '2.4 GA',
+  build: '2.4.0-rc1', assigned_at: '2026-12-20T09:15:00Z', assigned_by_name: 'Lea Lead', ...over,
+})

@@ -70,7 +70,10 @@ attachments, are kept unchanged in object storage until retention removes them.
   stack traces and analysis through it, and sends what it reads to the provider
   of its model. TestLookup does not start this and offline mode does not stop
   it: it happens only when you run the MCP server and give an assistant a
-  credential. See [Connecting AI assistants](user-guide/assistant-connectors.md).
+  credential, or approve its sign-in where the operator has turned OAuth
+  sign-in on. The approval page says what will be sent before a person agrees.
+  For that sign-in TestLookup also fetches the assistant's public description
+  from the hosts named in `MCP_OAUTH_CLIENT_ID_HOSTS` (none by default). See [Connecting AI assistants](user-guide/assistant-connectors.md).
 - **Integrations:** Jira, Confluence, GitHub, GitLab, Slack, Microsoft Teams,
   outbound webhooks, e-mail through your SMTP server, Splunk, OpenShift and
   Prometheus.
@@ -113,6 +116,34 @@ A setting saved in the UI cannot switch offline mode off; only the deployment's
 environment can.
 
 ## Your controls
+
+- **Pull request drafting** is off by default. Repository webhook secrets are
+  encrypted and shown once. Changing the GitHub target or removing the integration
+  clears the project secret and opt-in. GitHub App secrets are managed separately.
+- **GitHub delivery receipts** keep the project and PR number, target and delivery
+  hashes, timestamps, retry counts and a short outcome. The webhook body is discarded.
+  Receipts expire seven days after completion, subject to project holds. They stay
+  out of project exports and a full reset clears them, including queued work.
+- **CI change reports** carry committed patches and file content to TestLookup
+  for filtering, redaction and hashing. Use build exclusions before sending
+  sensitive material. The report stores unverified PR metadata without an
+  author or external link. A build has no authority to close a host PR. CI
+  reports expire after 60 days without a change, subject to project holds.
+- **Pull request snapshots** keep file names, hashes and omission reasons. Patches
+  and source files stay in memory. Project exports exclude the integration settings,
+  requests and snapshots. A full reset removes all three. The hourly sweep removes
+  requests and their snapshots 60 days after closure or merge, subject to project
+  holds. Accepted cases and their evidence have the lifetime of the case, subject
+  to erasure. Erasing a matching username or email clears the stored author login
+  and prevents refreshes from restoring it for that request.
+- **Pull request drafts** can send scrubbed excerpts, change descriptions, selected
+  ticket and document text and nearby case titles to the project's configured
+  model. Selected evidence is stored alongside cases. When erasure matches
+  evidence, it replaces its source and excerpt and clears comparison hashes.
+  A project can separately enable a GitHub comment with review counts and a
+  dashboard link. GitHub controls visibility and retention of that comment.
+  Reviewers can subscribe to notifications with a count and project link.
+  See [PR draft setup](user-guide/pull-request-drafts.md).
 
 - **Export:** anyone can download everything TestLookup holds about them from
   their profile, and an administrator can export it for any person (GDPR

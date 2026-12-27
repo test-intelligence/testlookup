@@ -196,6 +196,24 @@ def test_azure_devops_pr_id_fallback(ci):
     assert result["pr_number"] == 89
 
 
+def test_bitbucket_pull_request(ci):
+    env = {
+        "BITBUCKET_BUILD_NUMBER": "77",
+        "BITBUCKET_REPO_FULL_NAME": "acme/webapp",
+        "BITBUCKET_PR_ID": "33",
+        "BITBUCKET_STEP_TRIGGERER_UUID": "actor-id",
+    }
+    assert ci.detect_ci_context(env) == {
+        "ci_provider": "bitbucket_pipelines",
+        "ci_repo": "acme/webapp",
+        "pr_number": 33,
+        "ci_actor": "actor-id",
+        "ci_run_url": "https://bitbucket.org/acme/webapp/pipelines/results/77",
+    }
+    assert ci.detect_ci_context(env | {"CIRCLECI": "true"})["ci_provider"] == "circleci"
+    assert "pr_number" not in ci.detect_ci_context(env | {"BITBUCKET_PR_ID": "invalid"})
+
+
 def test_circleci_pull_request(ci):
     result = ci.detect_ci_context({
         "CIRCLECI": "true",
@@ -344,7 +362,7 @@ def _make_reporter(monkeypatch):
 
 def test_sdk_session_payload_carries_detected_ci_context(monkeypatch):
     tr = _make_reporter(monkeypatch)
-    for var in ("GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI"):
+    for var in ("GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BITBUCKET_BUILD_NUMBER"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", "acme/webapp")
@@ -392,7 +410,7 @@ def test_sdk_session_payload_carries_detected_ci_context(monkeypatch):
 
 def test_sdk_session_payload_omits_ci_fields_outside_ci(monkeypatch):
     tr = _make_reporter(monkeypatch)
-    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI",
+    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BITBUCKET_BUILD_NUMBER",
                 "TESTLOOKUP_CI_PROVIDER", "TESTLOOKUP_CI_REPO", "TESTLOOKUP_PR_NUMBER",
                 "TESTLOOKUP_CI_ACTOR", "TESTLOOKUP_CI_RUN_URL"):
         monkeypatch.delenv(var, raising=False)
@@ -431,7 +449,7 @@ def test_sdk_session_payload_omits_ci_fields_outside_ci(monkeypatch):
 
 def test_livestream_folds_ci_context_into_meta_metadata(monkeypatch):
     tr = _make_reporter(monkeypatch)
-    for var in ("GITHUB_ACTIONS", "JENKINS_URL", "TF_BUILD", "CIRCLECI",
+    for var in ("GITHUB_ACTIONS", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BITBUCKET_BUILD_NUMBER",
                 "TESTLOOKUP_CI_PROVIDER", "TESTLOOKUP_CI_REPO", "TESTLOOKUP_PR_NUMBER",
                 "TESTLOOKUP_CI_ACTOR", "TESTLOOKUP_CI_RUN_URL"):
         monkeypatch.delenv(var, raising=False)
@@ -453,7 +471,7 @@ def test_livestream_folds_ci_context_into_meta_metadata(monkeypatch):
 
 def test_livestream_outside_ci_leaves_meta_untouched(monkeypatch):
     tr = _make_reporter(monkeypatch)
-    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI",
+    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BITBUCKET_BUILD_NUMBER",
                 "TESTLOOKUP_CI_PROVIDER", "TESTLOOKUP_CI_REPO", "TESTLOOKUP_PR_NUMBER",
                 "TESTLOOKUP_CI_ACTOR", "TESTLOOKUP_CI_RUN_URL"):
         monkeypatch.delenv(var, raising=False)
@@ -480,7 +498,7 @@ def test_cli_form_data_includes_detected_ci_context(monkeypatch):
         "testlookup_cli.commands.upload", reason="CLI package deps not installed",
     )
 
-    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI",
+    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BITBUCKET_BUILD_NUMBER",
                 "TESTLOOKUP_CI_PROVIDER", "TESTLOOKUP_CI_REPO", "TESTLOOKUP_PR_NUMBER",
                 "TESTLOOKUP_CI_ACTOR", "TESTLOOKUP_CI_RUN_URL"):
         monkeypatch.delenv(var, raising=False)
@@ -502,7 +520,7 @@ def test_cli_form_data_outside_ci_has_no_ci_fields(monkeypatch):
         "testlookup_cli.commands.upload", reason="CLI package deps not installed",
     )
 
-    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI",
+    for var in ("GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "BITBUCKET_BUILD_NUMBER",
                 "TESTLOOKUP_CI_PROVIDER", "TESTLOOKUP_CI_REPO", "TESTLOOKUP_PR_NUMBER",
                 "TESTLOOKUP_CI_ACTOR", "TESTLOOKUP_CI_RUN_URL"):
         monkeypatch.delenv(var, raising=False)

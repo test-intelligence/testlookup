@@ -55,7 +55,7 @@ public final class HttpRedaction {
     public static final List<String> HEADER_DENYLIST = list(
         "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "api-key", "x-auth-token",
         "x-access-token", "x-csrf-token", "x-xsrf-token", "x-amz-security-token", "x-goog-api-key",
-        "x-session-token", "private-token", "x-gitlab-token", "x-hub-signature", "x-hub-signature-256",
+        "x-session-token", "private-token", "x-gitlab-token", "webhook-signature", "x-hub-signature", "x-hub-signature-256",
         "authentication");
     public static final List<String> HEADER_SECRET_SUFFIXES = list(
         "token", "secret", "password", "api-key", "apikey", "signature", "credential",

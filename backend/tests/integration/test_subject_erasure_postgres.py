@@ -15,10 +15,11 @@ objects; (4) Redis; (5) the subject's access token, refresh token and API key �
 except the mention token; (7) re-entrancy (above); (8) the two new access-audit rows carry no sentinel and no
 pseudonym; (9) every delete / rewrite location's job count equals the rows seeded there.
 
-Fixture rules: ``TESTLOOKUP_POSTGRES_TEST_DSN`` (= the app's ``DATABASE_URL``, migrated to head 0253);
+Fixture rules: a fresh database migrated to head, created from ``TESTLOOKUP_POSTGRES_TEST_DSN``;
 ``dispose_engine_for_loop()`` before and after; ``reset_mongo_client()`` before and after; the local storage
 provider in ``tmp_path``; every row / document / key / object this module seeded or caused is deleted by id
-and the touched tables are back to their pre-test counts.
+and mutable tables are back to their pre-test counts. Append-only assistant replay/disconnect
+keys must remain exactly as seeded; the disposable database is then dropped with its history.
 """
 from __future__ import annotations
 
@@ -39,6 +40,14 @@ from sqlalchemy import insert, select, text
 from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from tests.integration._subject_assistant_fixtures import (
+    HISTORY_KEYS,
+    assert_preserved_history,
+    assistant_values,
+    disposable_privacy_database,
+    history_keys,
+)
 
 pytest.importorskip("asyncpg")
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
@@ -65,13 +74,14 @@ async def sessions() -> Any:
     dsn = _dsn()
     await app_postgres.dispose_engine_for_loop()
     reset_mongo_client()
-    engine = create_async_engine(dsn, pool_size=3, max_overflow=0)
-    try:
-        yield async_sessionmaker(engine, expire_on_commit=False)
-    finally:
-        await engine.dispose()
-        reset_mongo_client()
-        await app_postgres.dispose_engine_for_loop()
+    async with disposable_privacy_database(dsn) as isolated_dsn:
+        engine = create_async_engine(isolated_dsn, pool_size=3, max_overflow=0)
+        try:
+            yield async_sessionmaker(engine, expire_on_commit=False)
+        finally:
+            await engine.dispose()
+            reset_mongo_client()
+            await app_postgres.dispose_engine_for_loop()
 
 
 # ── a generic row builder over Base.metadata ──────────────────────────────────
@@ -110,6 +120,9 @@ _TABLE_DEFAULTS: dict[str, dict[str, Any]] = {
     "decision_report_eval_cycles": {"corpus_sha256": _HEX64},
     "project_workflow_defaults": {"base": "offline", "workflow_id": "wf.filler"},
     "run_cadences": {"mode": "cron", "cron": "0 3 * * *"},
+    # the MCP server a connection was approved for: the operator's own address, never text about a person. It is
+    # named in the audit row that ending the connection writes, and that row is kept.
+    "oauth_grants": {"resource": "https://mcp.example.com/mcp"},
 }
 #: Tables whose rows must not share a parent (a partial unique per parent: one open review per case, one version
 #: number per case, plan or strategy, one active investigation per run, one decision per run, one pending override
@@ -130,6 +143,7 @@ class Seeder:
         self.created: list[tuple[str, dict[str, Any]]] = []
         self.restores: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
         self._parents: dict[str, dict[str, Any]] = {}
+        self.assistant_links: dict[uuid.UUID, dict[str, Any]] = {}
 
     def _filler(self, column: Any, text_value: str) -> Any:
         kind = column.type
@@ -171,7 +185,14 @@ class Seeder:
 
         table = Base.metadata.tables[table_name]
         literals = _check_literals(table)
-        data = {**_TABLE_DEFAULTS.get(table_name, {}), **(values or {})}
+        data = {**_TABLE_DEFAULTS.get(table_name, {}), **assistant_values(table_name, self.now), **(values or {})}
+        if table_name.startswith("assistant_") and "user_id" in table.c:
+            owner = data.setdefault("user_id", self.fallback_user)
+            if table_name == "assistant_identity_link" and owner in self.assistant_links:
+                return self.assistant_links[owner]
+            if table_name in {"assistant_consent", "assistant_oauth_grant"}:
+                link = await self.row("assistant_identity_link", {"user_id": owner}, text=text)
+                data["link_id"] = link["id"]
         for column in table.columns:
             if column.name in data:
                 continue
@@ -202,6 +223,8 @@ class Seeder:
             raise AssertionError(f"could not seed {table_name}: {type(exc).__name__}: {str(exc)[:400]}") from exc
         mapping = dict(inserted._mapping)
         self.created.append((table_name, {c.name: mapping[c.name] for c in table.primary_key.columns}))
+        if table_name == "assistant_identity_link":
+            self.assistant_links[mapping["user_id"]] = mapping
         return mapping
 
     async def patch_singleton(self, table_name: str, values: dict[str, Any]) -> dict:
@@ -258,6 +281,16 @@ def _people() -> SimpleNamespace:
 #: The B-list rows: (location key, the values that name the subject) — ``S`` is the subject, ``B`` the bystander.
 def _b_rows(ids: SimpleNamespace, S: SimpleNamespace, B: SimpleNamespace) -> list[tuple[str, str, dict]]:
     return [
+        ("change_requests.author_login", "change_requests",
+         {"author_login": S.username, "number": 42, "state": "open", "login_erased": False}),
+        ("generated_test_files.content", "generated_test_files",
+         {"case_version": 1, "revision": 1, "attempt": 1, "state": "accepted",
+          "content": f"# Test by @{S.username}", "path": "tests/test_example.py",
+          "digest": "a" * 64, "checked_digest": "a" * 64, "test_fingerprint": "b" * 16,
+          "snapshot_id": None, "language": "python", "framework": "pytest"}),
+        ("generation_change_evidence.excerpt", "generation_change_evidence",
+         {"scope": "case", "excerpt": f"Check with @{S.username}.", "source": "title",
+          "first_line": 1, "last_line": 1, "excerpt_hash": "b" * 64}),
         ("project_insights.dismissed_by_name", "project_insights",
          {"dismissed_by_id": ids.subject, "dismissed_by_name": S.full_name}),
         ("report_share_links.created_by_name", "report_share_links",
@@ -360,7 +393,18 @@ async def _seed_postgres(seeder: Seeder, ids: SimpleNamespace, P: SimpleNamespac
                 values.update(scope="user_totp", key_name=str(ids.subject), encrypted_value=S.full_name)
             if location.table == "user_invitations":
                 values["email"] = S.email.upper() if location.match == "value" else S.email
+            if location.key == "oauth_grants.user_id":
+                # The resource is the operator's. The browser belongs to the person.
+                values.update(client_agent=S.full_name, client_address="192.0.2.7", scopes=["project:read"],
+                              expires_at=seeder.now + timedelta(days=1))
             row = await seeder.row(location.table, values, text=S.full_name)
+            if location.key == "oauth_grants.user_id":
+                grant = row
+                for kind in ("access", "refresh"):
+                    await seeder.row("oauth_tokens", {
+                        "grant_id": grant["id"], "kind": kind, "scopes": grant["scopes"],
+                        "token_hash": uuid.uuid4().hex + uuid.uuid4().hex, "expires_at": grant["expires_at"],
+                    })
             if location.key == "chat_sessions.user_id":
                 await seeder.row("chat_messages", {"session_id": row["id"], "content": S.full_name}, text=S.full_name)
             expected[location.key] = expected.get(location.key, 0) + 1
@@ -384,10 +428,11 @@ async def _seed_postgres(seeder: Seeder, ids: SimpleNamespace, P: SimpleNamespac
     # the bystander's own rows beside the subject's (each must survive untouched)
     bystander_rows = [
         (table, await seeder.row(table, {"user_id": ids.bystander}, text=B.full_name))
-        for table in ("api_keys", "saved_views", "user_ui_dismissals", "notification_preferences", "chat_sessions")
+        for table in ("api_keys", "saved_views", "user_ui_dismissals", "notification_preferences", "chat_sessions",
+                      "assistant_consent", "assistant_oauth_grant", "assistant_identity_link")
     ]
     return SimpleNamespace(expected=expected, reference_rows=reference_rows, mention=mention, shared=shared,
-                           bystander_rows=bystander_rows)
+                           bystander_rows=bystander_rows, grant=grant)
 
 
 def _zip(members: dict[str, Any]) -> bytes:
@@ -617,6 +662,7 @@ async def test_nothing_of_the_person_remains_outside_the_kept_audit_rows(
             await db.commit()
             world.mongo = await _seed_mongo(ids, probe)
             world.redis = await _seed_redis(redis, ids, P)
+            world.assistant_history = seeded.assistant_history = await history_keys(db)
             expected = dict(seeded.expected)
             expected["refresh_token_records.user_id"] += 1     # the issued refresh token's record
             expected["api_keys.user_id"] += 1                   # the minted key
@@ -654,6 +700,14 @@ async def _prove(sessions: Any, storage: Any, redis: Any, P: SimpleNamespace, id
     assert response.status_code == 202, response.text
     job_id = uuid.UUID(response.json()["id"])
     assert dispatched == [str(job_id)] and response.json()["phase"] == "lockout"
+    async with sessions() as db:
+        pending = await db.scalar(text("SELECT count(*) FROM assistant_consent WHERE user_id = :u"),
+                                  {"u": ids.subject})
+        assert pending == 0, "the lockout must retire pending assistant consent before the worker"
+        await assert_preserved_history(db, seeded.assistant_history)
+    # The consent row was removed by the lockout trigger, not by the worker's
+    # Postgres phase; its replay receipt remains permanently allocated.
+    expected["assistant_consent.user_id"] = 0
     pseudonym = svc.pseudonym_for(ids.subject)
     assert preview.json()["pseudonym"] == pseudonym
     # The lock-out drops any legacy membership cache after its commit. Seed a residual value, as an older worker
@@ -671,6 +725,15 @@ async def _prove(sessions: Any, storage: Any, redis: Any, P: SimpleNamespace, id
     async with sessions() as db:
         views = (await db.execute(text("SELECT count(*) FROM saved_views WHERE user_id = :u AND NOT is_shared"),
                                   {"u": ids.subject})).scalar()
+        # The lockout is durable, but the worker's deletes, including cascades, rolled back.
+        grant = (await db.execute(text(
+            "SELECT revoked_reason, revoked_at, client_agent FROM oauth_grants WHERE id = :g"),
+            {"g": seeded.grant["id"]})).one()
+        assert grant.revoked_reason == "account_erased" and grant.revoked_at is not None
+        assert grant.client_agent == S.full_name
+        kinds = (await db.execute(text("SELECT kind FROM oauth_tokens WHERE grant_id = :g"),
+                                  {"g": seeded.grant["id"]})).scalars().all()
+        assert sorted(kinds) == ["access", "refresh"]
     assert views == 1, "the A deletes were rolled back with the rest"
     await _requeue(sessions, job_id)
 
@@ -743,6 +806,19 @@ async def _assert_postgres(sessions: Any, P: SimpleNamespace, ids: SimpleNamespa
             "SELECT count(*) FROM identity_events WHERE event_type = 'AGENT_SPONSOR_DEACTIVATED' "
             "AND detail->>'sponsor_user_id' = :u"), {"u": str(ids.subject)})).scalar()
         assert revoked == 1, revoked
+        # the assistant they connected through OAuth: ended by the lockout, which the kept trail says without naming them
+        ended = (await db.execute(text(
+            "SELECT detail FROM identity_events WHERE event_type = 'OAUTH_CONNECTION_ENDED' "
+            "AND user_id = :u"), {"u": ids.subject})).scalars().all()
+        grant = seeded.grant
+        assert ended == [{
+            "reason": "account_erased", "resource": "https://mcp.example.com/mcp", "scopes": ["project:read"],
+            "connection_id": str(grant["id"]), "client": str(grant["client_pk"]), "project_id": str(grant["project_id"]),
+        }]
+        assert not await _exists(db, "oauth_grants", grant)
+        tokens = (await db.execute(text("SELECT count(*) FROM oauth_tokens WHERE grant_id = :g"),
+                                   {"g": grant["id"]})).scalar_one()
+        assert tokens == 0
         # (6) the bystander: intact, except the mention token in their comment
         bystander = (await db.execute(text("SELECT username, email, full_name, is_active FROM users WHERE id = :u"),
                                       {"u": ids.bystander})).one()
@@ -831,7 +907,12 @@ async def _cleanup(db: Any, world: SimpleNamespace, P: SimpleNamespace, probe: s
         # E01: the lockout revokes the agent the subject sponsored and records it (the agent row is seeded)
         await db.execute(text("DELETE FROM identity_events WHERE event_type = 'AGENT_SPONSOR_DEACTIVATED' "
                               "AND detail->>'sponsor_user_id' = :s"), {"s": str(ids.subject)})
+        # ... and it ends the assistant the subject connected through OAuth, and records that
+        await db.execute(text("DELETE FROM identity_events WHERE event_type = 'OAUTH_CONNECTION_ENDED' "
+                              "AND user_id = :s"), {"s": ids.subject})
         await db.execute(text("DELETE FROM refresh_token_records WHERE user_id = ANY(:p)"), {"p": people})
+        await db.execute(text("DELETE FROM access_audit_logs WHERE action LIKE 'assistant.%' "
+                              "AND target_user_id = ANY(:p)"), {"p": people})
         await db.commit()
     failures = await world.seeder.cleanup()
     if world.mongo:
@@ -848,7 +929,9 @@ async def _cleanup(db: Any, world: SimpleNamespace, P: SimpleNamespace, probe: s
         else:
             await redis.set(keys.last, world.redis.previous_last, ex=600)
     after = await _counts(db)
-    moved = {name: (before[name], after[name]) for name in before if before[name] != after.get(name)}
+    moved = {name: (before[name], after[name]) for name in before
+             if name not in HISTORY_KEYS and before[name] != after.get(name)}
     if strict:
+        await assert_preserved_history(db, world.assistant_history)
         assert not failures, f"teardown could not delete: {failures}"
         assert not moved, f"tables not back to their pre-test counts: {moved}"

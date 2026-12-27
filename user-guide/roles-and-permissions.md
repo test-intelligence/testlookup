@@ -1,5 +1,11 @@
 # Roles and permissions
 
+## Pull request draft reviews
+
+Project members can inspect pull requests and evidence. Human QA engineers, QA leads and administrators can make decisions and subscribe to alerts. QA leads and administrators can sponsor drafting, change project limits and see review measures. The project role and instance role must both allow the action, with an instance administrator exempt from project membership. A draft author cannot accept or approve cases. See [Draft tests from GitHub](pull-request-drafts.md).
+
+## Role overview
+
 Who can do what in TestLookup: the ten roles, how a person's access is worked out, what each role can do today,
 the full permission reference, and how roles are given. Read it when you decide what role someone needs, or when
 someone asks why a button is missing for them.
@@ -107,6 +113,7 @@ a draft), **never** whatever its grants say.
 | `quarantine.propose` | Propose quarantining a flaky test |  |  |  | ✓ | ✓ |  |  |  | ◐ ¹ | if granted |
 | `quarantine.decide` | Approve, reject or release a quarantine |  |  |  | ✓ | ✓ |  |  |  |  | never |
 | **Tests and plans** | | | | | | | | | | | |
+| `testcase.request_drafts` | Request draft tests for tracked pull requests |  |  | ✓ | ✓ | ✓ |  |  |  |  | if granted (draft) |
 | `testcase.write` | Create and edit managed test cases and suites |  |  | ✓ | ✓ | ✓ |  |  |  | ✓ | if granted (draft) |
 | `testcase.review` | Review managed test cases |  |  | ✓ | ✓ | ✓ |  |  |  | ✓ | never |
 | `testcase.approve` | Approve managed test cases |  |  |  | ✓ | ✓ |  |  |  |  | never |
@@ -199,6 +206,11 @@ An agent's key works with the MCP server: as `TESTLOOKUP_API_KEY` on stdio, and 
 credential on the network once `TESTLOOKUP_MCP_API_KEY_AUTH=true` is set (see
 [Connecting AI assistants](assistant-connectors.md)). The full procedure is in
 [Agent identities](administration.md#agent-identities--an-ai-agent-as-an-accountable-principal-settingsai-agentstabidentities).
+
+An assistant that a **person** connects by [signing in](assistant-connectors.md#sign-in-with-oauth) is not an agent
+identity. It acts as that person, whatever their role, in the one project they chose and with the permissions they
+ticked (`project:read`, and `project:write` or `ai` where the operator offers them, never `project:admin`). Its writes
+are recorded under the person's name with the connection's id.
 
 The **Investigator** and **Fixer** are a different thing: built-in agents that work inside TestLookup under the
 policies on **Settings › AI agents › Policies**, not principals with a role.

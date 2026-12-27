@@ -5,11 +5,14 @@ import { clsx } from 'clsx'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import type { RagGenerateResponse } from '@/types/rag-generation'
+import GeneratedCaseContent from './GeneratedCaseContent'
 import CitationDrawer from './CitationDrawer'
 import { ragService } from '@/services/ragGenerationService'
 
 interface Props {
   result: RagGenerateResponse
+  /** Only saved IDs returned by a separate missing-case check have this provenance. */
+  reviewReasons?: ReadonlyMap<string, string>
   onCaseAccepted?: () => void
 }
 
@@ -18,7 +21,7 @@ interface Props {
  * PAGE (W27b PAN-05), right after that case's card (another case's Citations
  * moves them there); they come with the generate answer, so nothing is read.
  */
-export default function GenerationReviewPanel({ result, onCaseAccepted }: Props) {
+export default function GenerationReviewPanel({ result, reviewReasons, onCaseAccepted }: Props) {
   const [citationDrawerIdx, setCitationDrawerIdx] = useState<number | null>(null)
   const { isQaEngineer } = usePermissions()
   const [acceptedIndices, setAcceptedIndices] = useState<Set<number>>(new Set())
@@ -119,6 +122,7 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
           const isRejected = rejectedIndices.has(idx)
           const isProcessing = processing === idx
           const caseId = result.created_ids[idx]
+          const reviewReason = reviewReasons?.get(caseId)
           const hasCitations = result.citations.some(c => c.case_index === idx)
 
           return (
@@ -131,38 +135,10 @@ export default function GenerationReviewPanel({ result, onCaseAccepted }: Props)
                 !isAccepted && !isRejected && 'border-[var(--color-border)]',
               )}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <h4 className="text-sm font-medium text-[var(--color-text)]">{tc.title}</h4>
-                  {tc.description && (
-                    <p className="text-xs text-[var(--color-text-muted)] mt-1 line-clamp-2">{tc.description}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]">
-                    {tc.priority}
-                  </span>
-                  <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]">
-                    {tc.test_type}
-                  </span>
-                </div>
-              </div>
-
-              {result.confirmed && <p className="text-xs">{tc.requirement_refs?.join(', ') || 'Not linked to a requirement'}</p>}
-              {tc.expected_result && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{tc.expected_result}</p>}
-              {tc.steps?.length > 0 && (
-                <details className="text-xs text-[var(--color-text-secondary)]">
-                  <summary className="cursor-pointer">Steps and expected results</summary>
-                  <ol className="mt-2 list-decimal space-y-2 pl-5">
-                    {tc.steps.map((step, stepIndex) => (
-                      <li key={stepIndex} className="break-words">
-                        <p>{step.action}</p>
-                        <p><span className="font-medium">Expected:</span> {step.expected_result || 'Review and add an expected result.'}</p>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
+              {reviewReason && <p className="text-sm [overflow-wrap:anywhere]">
+                <strong>Added by review</strong> · {reviewReason}
+              </p>}
+              <GeneratedCaseContent tc={tc} confirmed={!!result.confirmed} />
 
               {/* Actions */}
               <div className="flex items-center gap-2 pt-1">

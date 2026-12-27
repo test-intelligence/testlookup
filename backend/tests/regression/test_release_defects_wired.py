@@ -293,7 +293,7 @@ async def test_the_gate_actually_consults_the_defect_service(monkeypatch):
 
             class _R:
                 def scalar_one_or_none(self_inner):
-                    return release
+                    return release if "FROM releases" in str(a[0]) else None
 
             return _R()
 

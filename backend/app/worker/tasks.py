@@ -4288,8 +4288,8 @@ def notify_release_decision_no_go(self, run_id: str, pipeline_run_id: str | None
 
 @celery_app.task(
     name="app.worker.tasks.generate_ai_test_cases_task",
-    bind=True,
-    max_retries=1,
+    resultrepr_maxsize=0,  # Omit private drafts from success logs, preserving the task response.
+    bind=True, max_retries=1,
     queue="ai_analysis",
     time_limit=300,
 )
@@ -4329,6 +4329,10 @@ def generate_ai_test_cases_task(
             result = await cases.save(
                 db, UUID(project_id), actor, requirements, drafts, config
             )
+            if config:
+                from app.services.case_gap_review import enabled
+
+                result["can_check_missing"] = await enabled(db, UUID(project_id), actor)
             await db.commit()
             await emit_staged_test_management_metrics(db)
             return result
@@ -4342,9 +4346,29 @@ def generate_ai_test_cases_task(
 
 
 @celery_app.task(
-    name="app.worker.tasks.extract_case_requirements_task",
+    name="app.worker.tasks.check_missing_cases_task",
+    resultrepr_maxsize=0,  # Keep follow-up drafts and review notes out of success logs.
     queue="ai_analysis",
     time_limit=300,
+)
+def check_missing_cases_task(batch_id: str, project_id: str, author_id: str) -> dict:
+    from uuid import UUID
+    from app.services import case_gap_review, case_generation as cases
+
+    try:
+        return cast(dict, _run_async(case_gap_review.run(
+            UUID(batch_id), UUID(project_id), UUID(author_id)
+        )))
+    except cases.AICasesNotBuilt:
+        raise
+    except Exception:
+        raise cases.AICasesNotBuilt(cases.SAVE) from None
+
+
+@celery_app.task(
+    name="app.worker.tasks.extract_case_requirements_task",
+    resultrepr_maxsize=0,  # Keep source excerpts out of success logs.
+    queue="ai_analysis", time_limit=300,
 )
 def extract_case_requirements_task(requirements: str, project_id: str) -> dict:
     from app.services import case_generation as cases
@@ -10308,6 +10332,82 @@ async def _drop_folder_watcher_sweep(*, owner: str, now: datetime | None = None)
         return summary
     finally:
         await _release_sweep_lock(dfw.LOCK_KEY, owner)
+
+
+@celery_app.task(
+    name="app.worker.tasks.poll_github_pull_requests",
+    queue="default",
+    soft_time_limit=75,
+    time_limit=85,
+)
+def poll_github_pull_requests() -> dict[str, int]:
+    """List one page per due GitHub project and durably request PR refreshes."""
+    from app.db.postgres import get_session_factory
+    from app.services.github_poll import sweep
+
+    async def _run() -> dict[str, int]:
+        with _beat_span("poll_github_pull_requests"):
+            return await sweep(get_session_factory())
+
+    counts: dict[str, int] = _run_async(_run())
+    return counts
+
+
+@celery_app.task(
+    name="app.worker.tasks.refresh_github_pull_requests",
+    queue="ai_analysis",
+    soft_time_limit=145,
+    time_limit=160,
+)
+def refresh_github_pull_requests() -> dict[str, int]:
+    """Consume committed GitHub refresh requests. Expired claims can be retried."""
+    from app.db.postgres import get_session_factory
+    from app.services.github_refresh import sweep
+
+    async def _run() -> dict[str, int]:
+        with _beat_span("refresh_github_pull_requests"):
+            return await sweep(get_session_factory())
+
+    counts: dict[str, int] = _run_async(_run())
+    return counts
+
+
+@celery_app.task(
+    name="app.worker.tasks.generate_pr_drafts",
+    queue="ai_analysis",
+    soft_time_limit=840,
+    time_limit=900,
+)
+def generate_pr_drafts() -> str:
+    """Claim one project in PostgreSQL. Redelivery never replays a paid call."""
+    from app.db.postgres import get_session_factory
+    from app.services.pr_draft_jobs import run_one
+
+    async def _run() -> str:
+        with _beat_span("generate_pr_drafts"):
+            return await run_one(get_session_factory())
+
+    result: str = _run_async(_run())
+    return result
+
+
+@celery_app.task(
+    name="app.worker.tasks.update_pr_draft_comment",
+    queue="ai_analysis",
+    soft_time_limit=100,
+    time_limit=115,
+)
+def update_pr_draft_comment() -> str:
+    """Deliver one opted-in GitHub comment independently of PR generation."""
+    from app.db.postgres import get_session_factory
+    from app.services.pr_draft_comment import run_one
+
+    async def _run() -> str:
+        with _beat_span("update_pr_draft_comment"):
+            return await run_one(get_session_factory())
+
+    result: str = _run_async(_run())
+    return result
 
 
 @celery_app.task(

@@ -1,4 +1,5 @@
 import type { HoldRef } from './retentionHolds'
+import type { TestPlanRunCounts } from './test-management'
 
 export interface ReleasePhase {
   id: string
@@ -80,6 +81,26 @@ export interface Release {
 
 /** `GET /api/v1/releases/{id}/gate` (404 = never evaluated). */
 export interface ReleaseGateDetail {
+  pr_drafts?: {
+    required: boolean
+    policy_version: number | null
+    verdict: 'GO' | 'NO_GO' | 'NOT_EVALUATED'
+    unmatched_runs: number
+    incomplete: boolean
+    changes: {
+      change_id: string
+      number: number
+      head: string
+      pending: number
+      accepted: number
+      rejected: number
+      unapproved: number
+      passed: number
+      failed: number
+      missing: number
+      possible_bugs: number
+    }[]
+  } | null
   release_id: string
   verdict: string
   decided_at: string | null
@@ -123,6 +144,29 @@ export interface PhaseGateResult {
   release_blockers?: { id: string; title: string | null; severity: string | null }[]
   /** S-B-2: always false today; exit criteria are stored, not checked. */
   exit_criteria_evaluated?: boolean
+}
+
+/** TM-5 X8: a test plan run of the release, the newest of its plan and environment. */
+export interface ReleaseManualRun {
+  run_id: string
+  name: string
+  number: number
+  state: 'open' | 'closed'
+  plan_id: string
+  plan_name: string
+  environment_name: string | null
+  closed_at: string | null
+  counts: TestPlanRunCounts
+}
+
+export interface ReleaseManualRuns {
+  /** Test plan runs are on in the release's project. */
+  enabled: boolean
+  /** The gate policy makes them count; else they change no verdict. */
+  blocking: boolean
+  /** The release has more plans and environments with a run than are listed. */
+  truncated: boolean
+  runs: ReleaseManualRun[]
 }
 
 export interface ReleasePhaseGates {

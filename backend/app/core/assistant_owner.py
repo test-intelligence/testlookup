@@ -43,7 +43,7 @@ def _page(items, csrf):
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         "<title>Assistant connections</title><main><h1>Assistant connections</h1>",
         "<p>Each connection allows read-only access to one project. Disconnecting stops local access. "
-        "It does not delete data the client already received.</p>",
+        + "It does not delete data the client already received.</p>",
     ]
     if not items:
         body.append("<p>No active connections.</p>")

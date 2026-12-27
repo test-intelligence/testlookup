@@ -12,8 +12,10 @@ import type { ReleaseBaselineComparison, ReleaseGateDetail } from '@/types/relea
 const gateState = vi.hoisted(() => ({
   gate: { data: undefined as ReleaseGateDetail | null | undefined, error: undefined as unknown, isLoading: false },
   baseline: { data: undefined as ReleaseBaselineComparison | undefined, error: undefined as unknown },
+  manualRuns: { enabled: false, blocking: false, truncated: false, runs: [] as unknown[] },
 }))
 const retry = vi.fn()
+vi.mock('@/hooks/useReleaseManualRuns', () => ({ useReleaseManualRuns: () => ({ data: gateState.manualRuns }) }))
 vi.mock('@/hooks/useReleaseGate', () => ({
   useReleaseGate: () => ({ ...gateState.gate, mutate: retry }),
   useReleaseBaseline: () => gateState.baseline,
@@ -24,6 +26,7 @@ vi.mock('@/hooks/useReleases', () => ({
 }))
 
 import GatePanel from './GatePanel'
+import { NO_MANUAL_RUNS } from './manualRunsModel'
 
 const NO_GO: ReleaseGateDetail = {
   release_id: 'rel-1',
@@ -42,6 +45,7 @@ const NO_GO: ReleaseGateDetail = {
 
 beforeEach(() => {
   retry.mockReset()
+  gateState.manualRuns = { enabled: false, blocking: false, truncated: false, runs: [] }
   gateState.gate = { data: NO_GO, error: undefined, isLoading: false }
   gateState.baseline = {
     data: { comparable: true, baseline_release_id: 'rel-base', pass_rate_delta: -1.25, denominator_delta: 3, evidence_delta: -2 },
@@ -52,6 +56,30 @@ beforeEach(() => {
 const panel = (container: HTMLElement) => container.querySelector('section#gate') as HTMLElement
 
 describe('GatePanel', () => {
+  it('shows unresolved PR reviews separately from the recorded gate verdict', () => {
+    gateState.gate.data = { ...NO_GO, pr_drafts: {
+      required: false, policy_version: null, verdict: 'NO_GO', unmatched_runs: 2, incomplete: false,
+      changes: [{ change_id: 'sample', number: 88, head: 'abcdef123456', pending: 2, accepted: 3,
+        rejected: 1, unapproved: 0, passed: 1, failed: 1, missing: 1, possible_bugs: 1 }],
+    } }
+    const { container } = render(<GatePanel releaseId="rel-1" />)
+    const evidence = container.querySelector('[data-pr-evidence]')
+    expect(evidence).toHaveTextContent('Advisory')
+    expect(evidence).toHaveTextContent('Unmatched runs 2')
+    expect(evidence).toHaveTextContent('PR #88')
+    expect(evidence).toHaveTextContent('Awaiting decision 2')
+    expect(evidence).toHaveTextContent('Failed 1 · Missing results 1 · Unresolved possible bugs 1')
+  })
+
+  it('distinguishes missing evidence on a required project policy from a pass', () => {
+    gateState.gate.data = { ...NO_GO, pr_drafts: {
+      required: true, policy_version: 3, verdict: 'NOT_EVALUATED', unmatched_runs: 1, incomplete: true, changes: [],
+    } }
+    const { container } = render(<GatePanel releaseId="rel-1" />)
+    expect(container.querySelector('[data-pr-evidence]')).toHaveTextContent('Missing evidence')
+    expect(container.querySelector('[data-pr-evidence]')).toHaveTextContent('Required by project policy v3')
+  })
+
   it('is the #gate section: verdict, when it was evaluated, and the scorecard', () => {
     const { container } = render(<GatePanel releaseId="rel-1" />)
     const section = panel(container)
@@ -121,6 +149,14 @@ describe('GatePanel', () => {
     expect(within(section).getByText('Not evaluated')).toBeInTheDocument()
     expect(section.querySelector('[data-gate-insufficient]')).toHaveTextContent('3 of 120 tests carry evidence; 5 required')
     expect(within(section.querySelector('[data-gate-scorecard]') as HTMLElement).getByText('Pass rate').nextElementSibling).toHaveTextContent(/^—$/)
+  })
+
+  it('lists the test plan runs of the release where the project has them, and nothing where they are off', () => {
+    const { container, rerender } = render(<GatePanel releaseId="rel-1" />)
+    expect(panel(container).querySelector('[data-gate-manual-runs]')).toBeNull()
+    gateState.manualRuns = { ...gateState.manualRuns, enabled: true }
+    rerender(<GatePanel releaseId="rel-1" />)
+    expect(panel(container).querySelector('[data-gate-manual-runs]')).toHaveTextContent(NO_MANUAL_RUNS)
   })
 
   it('offers Re-evaluate only to a QA lead (onEvaluate), busy while evaluating', () => {

@@ -35,13 +35,15 @@ Use an `https://` API address. Over plain `http` to a host other than this machi
 
 ## Authentication
 
-The MCP server calls the TestLookup API as the caller, with a JWT access token or a TestLookup API key. It holds no identity of its own for network callers.
+The MCP server calls the TestLookup API as the caller, with a JWT access token, a TestLookup API key or an OAuth token. It holds no identity of its own for network callers.
 
 **stdio.** Set `TESTLOOKUP_API_KEY`, or `TESTLOOKUP_USERNAME` and `TESTLOOKUP_PASSWORD`. With a key, every request carries it as `X-API-Key` and there is no login; the key wins when both are set. With a username and password, on the first tool call the server logs in (`POST /api/v1/auth/login`), keeps the access token in memory, and logs in again once if the API answers 401. Without credentials, requests go out unauthenticated and fail until the client calls the `login` tool, which logs in for the rest of the stdio session.
 
-**Streamable HTTP and SSE.** There is no server-wide identity. Every request (each `POST /mcp`, the `/sse` stream and each `/messages/` post) must carry `Authorization: Bearer <credential>`. The credential is a TestLookup JWT access token or, when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, a TestLookup API key. The server checks it against `GET /api/v1/auth/me` on every request, with no caching, so revocation and deactivation take effect at once. Streamable HTTP keeps no session between requests. On SSE the credential that opened a session owns it: a refreshed token has to reconnect. `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and `TESTLOOKUP_API_KEY` are never used as a network identity, and the `login` tool refuses to run on a network session.
+**Streamable HTTP and SSE.** There is no server-wide identity. Every request (each `POST /mcp`, the `/sse` stream and each `/messages/` post) must carry `Authorization: Bearer <credential>`. The credential is a TestLookup JWT access token; when `TESTLOOKUP_MCP_API_KEY_AUTH=true`, a TestLookup API key; or, when `TESTLOOKUP_MCP_OAUTH=true`, an OAuth token. The server checks it with the API on every request (`GET /api/v1/auth/me`, or `POST /api/v1/oauth/introspect` for an OAuth token), with no caching, so revocation and deactivation take effect at once. Streamable HTTP keeps no session between requests. On SSE the credential that opened a session owns it: a refreshed token has to reconnect. `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD` and `TESTLOOKUP_API_KEY` are never used as a network identity, and the `login` tool refuses to run on a network session.
 
 **API keys.** A key (`qai_...`) is the credential for a client that stores one long-lived value. The server passes it to the API in `X-API-Key`, and the API enforces the key's scopes, project and expiry on every call. Give an assistant a key with the `project:read` scope, bound to one project, with an expiry; add `project:write` or `ai` only for what it should do. A key with no scopes has its owner's full access. API-key sign-in over the network is off until you set `TESTLOOKUP_MCP_API_KEY_AUTH=true`, because a key is a long-lived single-factor credential. With the setting off, a key is refused like any invalid token.
+
+**OAuth sign-in.** A client that knows only the `/mcp` address (ChatGPT, a Claude connector) can find TestLookup's sign-in, send its user there to approve the connection, and get a token for one project and the permissions the person chose. It is off until you set `TESTLOOKUP_MCP_OAUTH=true` here and `MCP_OAUTH_ENABLED=true` on the API; the other two credentials keep working beside it. With it on, the server also needs its own public address, the web address that issues the tokens and a secret it shares with the API, and does not start without them. It then answers a request without a valid credential with a `401` that names `/.well-known/oauth-protected-resource/mcp`, and serves that document. An OAuth token works only at the MCP server it was issued for: the server proves to the API that a request comes through it, and the API refuses the token without that proof. The steps are in [Sign in with OAuth](../user-guide/assistant-connectors.md#sign-in-with-oauth), the reasoning in [the design](../docs/architecture/mcp-oauth-design.md). It was tested with the MCP SDK's OAuth client, not with ChatGPT or Claude themselves.
 
 To get an access token for a network client, log in as the user the agent should act as (access tokens last 30 minutes unless the server's `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` says otherwise):
 
@@ -125,10 +127,31 @@ All settings use the `TESTLOOKUP_` prefix (`mcp/config.py`).
 | `TESTLOOKUP_AUTH_TIMEOUT` | `5.0` | Timeout for checking a network caller's credential and for the readiness check, in seconds |
 | `TESTLOOKUP_AUTH_MAX_CONNECTIONS` | `50` | Connection pool size for credential checks |
 | `TESTLOOKUP_MCP_API_KEY_AUTH` | `false` | `true` lets a network caller present a TestLookup API key as its bearer credential |
+| `TESTLOOKUP_MCP_OAUTH` | `false` | `true` accepts OAuth tokens and publishes the metadata a client needs to find the sign-in. The API needs `MCP_OAUTH_ENABLED=true` |
+| `TESTLOOKUP_MCP_RESOURCE_URL` | (empty) | With OAuth on: this server's public address, such as `https://mcp.example.com/mcp`, exactly as `MCP_OAUTH_RESOURCES` on the API lists it and as people type it into the assistant |
+| `TESTLOOKUP_MCP_OAUTH_ISSUER` | (empty) | With OAuth on: the TestLookup web address, the API's `PUBLIC_BASE_URL` |
+| `TESTLOOKUP_MCP_RESOURCE_SECRET` | (empty) | With OAuth on: the API's `MCP_OAUTH_RESOURCE_SECRET`, at least 32 characters |
 | `TESTLOOKUP_MCP_ALLOWED_HOSTS` | `127.0.0.1:*,localhost:*,[::1]:*` | Comma-separated `Host` allowlist for the network transports; `:*` allows any port |
 | `TESTLOOKUP_MCP_ALLOWED_ORIGINS` | (empty) | Comma-separated browser `Origin` allowlist for the network transports |
+| `TESTLOOKUP_MCP_MAX_RESULT_CHARS` | `50000` | The most characters one tool result or resource holds. A longer one is cut and says so: see [Result size](#result-size). `0` switches the limit off; any other value must be at least `10000` |
 | `TESTLOOKUP_MCP_READ_ONLY` | `false` | `true` refuses every request that would change something in TestLookup before it is sent, whichever tool makes it. Reads, sign-in and compliance-pack verification still work. A refused tool answers `code: read_only` |
 | `TESTLOOKUP_MCP_DISABLED_TOOLS` | (empty) | Comma-separated tool names that are not registered, so a client never sees them (for example `invoke_agent,create_share_link`). A name that matches no tool is reported on stderr at start |
+
+## Result size
+
+Every tool result and every resource is kept within `TESTLOOKUP_MCP_MAX_RESULT_CHARS` characters. Assistant clients have limits of their own, and past them the client decides what the model sees. The default is the smallest limit a client documents: Claude Code moves text over 50,000 characters to a file. claude.ai accepts about 150,000. Raise the setting if every client you connect takes more.
+
+A result that is cut always says so, with its full size and how to ask for less:
+
+| Result | What goes | Where it says so |
+|---|---|---|
+| Text | Lines from the middle. The start (heading, totals, first rows) and the end (review state, notices) stay | A line that begins `Cut to fit` |
+| JSON | Whole fields, largest first. A list is never returned in part, because half a time series reads like a different trend | `cut_to_fit`, the first key |
+| Resource | The indentation; then long texts are shortened; then the last rows of the longest list | `cut_to_fit`, the first key, with the tool that reads the rest |
+
+The limit counts the text the model reads. For text results the MCP SDK sends the same text a second time as structured content, so the message itself is about twice that.
+
+A tool that can change data is never suggested again: its statement tells the assistant not to repeat the call. The typed release decisions of `check_release_readiness` are always complete; only its text is cut.
 
 ## Demo prompts
 
@@ -364,6 +387,18 @@ workbook is a file, so `testlookup cases export` writes it (see the [CLI](../cli
 |------|-----------|-------------|
 | `list_managed_test_cases` | `project_id`, `status?`, `test_type?`, `priority?`, `suite_name?`, `search?`, `owner?`, `automation?`, `requirement?`, `include_archived?`, `page?`, `size?` | A project's authored cases, newest first (`project_id` may be the project name; `status`, `test_type` and `priority` are lists; without `status`, deprecated and archived cases are left out). Returns `summary` (a markdown table with the `TC-` short id and the full id), `items`, `total`, `pages` and `more` (call again with the next `page`) |
 | `get_managed_test_case` | `case_id`, `include_history?` | One authored case with its steps, preconditions and expected result; `include_history=true` adds its saved versions, newest first (at most 100). `case_id` is the full id; a `TC-` short id is refused with a pointer to `list_managed_test_cases(search=...)` |
+
+### Pull request drafts
+
+When a project has [hidden cases](../user-guide/pull-request-drafts.md#hide-a-case-from-coding-agents), registered agent keys are limited to identity, the three PR tools below and the approval steps for requesting drafts. Two zero counts mean there is no current hidden result to report.
+
+Use a registered project agent with `testcase.request_drafts` and a project key scoped to `project:read` and `project:write`. The [project must already allow drafting](../user-guide/pull-request-drafts.md#request-drafts-as-a-project-agent). The write uses the browser approval flow above.
+
+| Tool | Parameters | Description |
+|------|-----------|-------------|
+| `list_pull_requests` | `project_id`, `offset?`, `limit?` | List tracked change IDs, providers, numbers, states and counts. |
+| `get_pr_draft_status` | `project_id`, `change_request_id` | Get the current snapshot ID, revision, attempt, state, pending count and hidden sandbox pass and failure counts. |
+| `request_pr_drafts` | `project_id`, `change_request_id`, `snapshot_id`, `revision`, `approval_id?` | Request another draft attempt for the exact snapshot. May spend project budget. |
 
 ### Decision trail
 

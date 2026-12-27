@@ -77,6 +77,7 @@ const POLICY_KEY = 'release-gate-policy';
 const ADMIN_REQUIRED = 'Admin role required';
 
 const RULE_TYPES = [
+  { type: 'pr_draft_review', label: 'PR test review (release only)', defaultParams: {} },
   { type: 'flaky_recurrence', label: 'Flaky Recurrence Limit', defaultParams: { max_flaky_tests: 10, action: 'BLOCK' } },
   { type: 'open_defect_limit', label: 'Open Defect Limit', defaultParams: { max_open_defects: 5, action: 'BLOCK' } },
   { type: 'dimension_ceiling', label: 'Dimension Ceiling', defaultParams: { dimension: 'regression_likely', max_score: 70, action: 'BLOCK' } },
@@ -793,7 +794,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                 <select aria-label="Add rule" onChange={e => { if (e.target.value) { addRule(e.target.value); e.target.value = ''; } }}
                   className="input w-auto px-3 py-1.5 text-xs" defaultValue="">
                   <option value="" disabled>+ Add Rule</option>
-                  {RULE_TYPES.map(t => <option key={t.type} value={t.type}>{t.label}</option>)}
+                  {RULE_TYPES.filter(t => projectId || t.type !== 'pr_draft_review').map(t => <option key={t.type} value={t.type}>{t.label}</option>)}
                 </select>
               )}
             </div>
@@ -815,6 +816,13 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                   )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
+                  {rule.type === 'pr_draft_review' && (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      Applies when this project evaluates a release. Unreviewed drafts, unapproved cases,
+                      failures and unresolved possible bugs block release. Missing evidence prevents a Go.
+                      Run simulations do not evaluate this rule.
+                    </p>
+                  )}
                   {rule.type === 'flaky_recurrence' && (
                     <>
                       <div>
@@ -1082,6 +1090,27 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                   })}
                 </div>
               )}
+            </div>
+          </Disclosure>
+
+          {/* TM-5 X8: a release's test plan runs, advisory unless this is on. */}
+          <Disclosure title="Test plan runs" summary={doc.manual_runs?.blocking ? 'Block the release' : 'For information'}>
+            <div className="space-y-3">
+              <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                <input
+                  type="checkbox"
+                  checked={doc.manual_runs?.blocking ?? false}
+                  onChange={e => setDoc(d => ({ ...d, manual_runs: { blocking: e.target.checked } }))}
+                  disabled={!editable}
+                />
+                Test plan runs block the release
+              </label>
+              <p className="text-2xs text-[var(--color-text-muted)]">
+                A release&apos;s gate lists its newest test plan run for each plan and environment. With this on, a failed or
+                blocked test case in a closed run makes the verdict No-Go, and a run that is still open or has test cases
+                without a result leaves the release not evaluated. A release without a test plan run is judged as before.
+                It applies in projects with test plan runs turned on.
+              </p>
             </div>
           </Disclosure>
 

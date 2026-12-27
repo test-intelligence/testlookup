@@ -32,7 +32,7 @@ NAMES = (
     "sso_configurations",
     "federated_identities",
 )
-PATH = Path(__file__).resolve().parents[2] / "migrations/versions/0288_assistant_project_grants.py"
+PATH = Path(__file__).resolve().parents[2] / "migrations/versions/0307_assistant_project_grants.py"
 spec = importlib.util.spec_from_file_location("assistant_migration", PATH)
 migration = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(migration)

@@ -202,4 +202,4 @@ freezegun==1.5.5
 # ── Code Quality ─────────────────────────────────────────────
 ruff==0.17.8
 mypy==2.5.0
-types-python-dateutil==2.9.0.20261122
+types-python-dateutil==2.9.0.20261223

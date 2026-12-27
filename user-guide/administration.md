@@ -310,6 +310,40 @@ Delivery problems land in the page's **Last error** banner and on Integration he
 
 The same integration is the only source of a run's **commits** on the run page's **Changes** tab and for the build-changes agent tool: the range between the baseline's commit and the run's, read from the stored commit range (the **Suspects** panel's), resolved lazily when the tab opens (at most once per run every 6 hours, never offline). The instance-wide `GITHUB_TOKEN` / `GITHUB_REPO` are no longer read for commits: they bypassed the egress check and offline mode. When no list can be shown the tab names the reason (`offline_mode`, `github_checks_off`, `no_integration`, `integration_disabled`, `repo_mismatch`, `no_token`, `no_commit_hash`, `no_baseline_commit`, `not_resolved`, `fetch_failed`, `no_commits`: `commit_range_status.reason` in `GET /api/v1/runs/{id}/regression-diff`).
 
+#### Draft tests from pull requests
+
+Follow the [GitHub setup and draft review guide](pull-request-drafts.md) to connect a project, configure alerts and troubleshoot delivery.
+
+In **Settings → GitHub**, save the repository before configuring drafts. A QA lead or administrator can opt in for that project. Drafting also requires the **pr_test_drafts** flag in **Settings → Feature Flags**. Both switches default to off. These controls are independent of check runs.
+
+- Check the repository and the model shown beside the switch. Selected source code and PR text are model inputs. The person who enables drafts becomes the sponsor. A different GitHub target requires a new opt-in.
+- The first draft job creates **TestLookup draft tests** for this project and sponsor. The case panel shows both names even after reassignment. The account cannot sign in, obtain a key, edit, accept, review, approve or activate cases. It can retire only its own untouched drafts. Acceptance protects a draft even if no fields changed.
+- If the sponsor loses QA lead access or leaves, another QA lead can switch drafting off and back on to sponsor future drafts. Earlier drafts keep their original author. Revoking the agent blocks generation under that sponsor.
+- Enter repository-relative patterns such as `vendor/*` and exact bot logins, one per line. The default exclusions are Dependabot and Renovate. Choose one to eight drafts per attempt. The optional draft comment is separate from the run summary and is off by default.
+- For a personal access token, create a project webhook secret. Copy it immediately to the GitHub repository webhook. Rotating it invalidates the old value. For a GitHub App, the administrator manages the App signing secret.
+- **Send test event** checks a signed event locally. Check actual network delivery separately in GitHub. The local check never submits source to a model or posts a comment.
+
+Configure a **Pull requests** webhook in GitHub using the displayed HTTPS URL,
+JSON payloads and the corresponding secret. Enable TLS verification. The App URL
+serves every matching installation and project. A repository webhook uses its
+own project URL and secret. Deliveries are limited to 2 MiB and 120 requests per
+minute per client address. An unavailable rate limiter returns HTTP 503.
+
+Run Celery beat and a worker on the default queue. Beat checks for committed
+notifications every ten seconds. The worker reads the current PR from GitHub,
+even after a redelivery, before changing PR state. Duplicate deliveries are
+acknowledged without scheduling another read. A 202 response acknowledges intake
+and does not guarantee a matching project, a successful GitHub read or generation.
+
+An enabled project can also work behind a firewall with outbound GitHub access.
+The default worker polls even when there is no inbound webhook. It lists open PRs
+on the first pass, then checks recent updates across all states, including merges
+and closures. Each page queues refresh requests before the poll advances.
+**Settings → Integration Health** shows the last completed poll separately from
+the connection probe. A completed poll means the list was processed. Individual
+PR reads may still be waiting. Allow about five to six minutes between polls,
+plus processing time for large repositories and any delay requested by GitHub.
+
 ### GitLab (`/settings/gitlab`)
 
 Per-project GitLab integration for self-managed instances and gitlab.com. One **base URL** (defaults to `https://gitlab.com`; the API root is `{base}/api/v4`), one **project path** (`group/project`, or a numeric project id), and one **PAT** (stored encrypted, never returned; needs `api` scope, or a project/group access token with the same). Gated by the `gitlab` feature flag (on for a new install; an upgraded install keeps it off until an administrator turns it on) and `AI_OFFLINE_MODE`. Two surfaces, both posted server-side after a run finalizes (no GitLab token in your CI):
@@ -389,7 +423,9 @@ in, the permissions it gets there, and when it stops working (default 90 days, a
 Agents are left out of the user directory, and the user and member routes refuse to change one; manage them
 here (API: `/api/v1/agent-principals`). The MCP server accepts an agent's key: as
 `TESTLOOKUP_API_KEY` on stdio, and as the client's bearer credential on the network once
-`TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. See [Connecting AI assistants](assistant-connectors.md).
+`TESTLOOKUP_MCP_API_KEY_AUTH=true` is set. See [Connecting AI assistants](assistant-connectors.md). People can also
+connect an assistant as themselves by signing in, once you [turn that on](assistant-connectors.md#sign-in-with-oauth);
+that page also says how to end someone's connections.
 
 ### The Fixer never merges
 

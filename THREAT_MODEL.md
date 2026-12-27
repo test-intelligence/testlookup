@@ -4,6 +4,24 @@ This document describes where data flows, what guarantees the offline mode provi
 
 ## Data flow summary
 
+### Pull request drafting
+
+Only opted-in projects with a current human sponsor can generate drafts. Signed
+deliveries trigger a fresh read from the configured GitHub repository. The reader
+applies the outbound policy and file exclusions. Source text, issue descriptions,
+related documents and model replies are untrusted. The model cannot supply a
+case ID, role or evidence excerpt. The server validates numbered references
+against the pinned input before saving. Review and approval stay with people.
+
+Draft comments use a project-specific marker separate from run summaries.
+The worker rechecks opt-in, target and revision before writing. The outbound
+message contains only counts, fixed status text and a dashboard link. For
+reviewer alerts the relay rechecks subscription and reviewer access at delivery.
+Project resets and exports do not transfer pending GitHub writes. See the
+[design record](architecture/PR_TEST_DRAFTS.md).
+
+### Run processing
+
 ```
 Test Runner --> Ingest API (REST) --> Backend
                                        |
@@ -37,7 +55,8 @@ Test Runner --> Ingest API (REST) --> Backend
 | **Backend to Webhook receivers** | Event payloads | HMAC-SHA256 signed, HTTPS recommended, gated by `AI_OFFLINE_MODE` + `outbound_webhooks` flag |
 | **Backend to Slack / Teams** | Notification title, body and failure metadata | Webhook URL held per deployment, per user or per team, gated by `AI_OFFLINE_MODE` (destination residency; `OFFLINE_NOTIFICATION_ALLOWED_HOSTS` names exceptions for the deployment's own webhooks only) |
 | **Backend to SMTP relay** | Notification, digest and report emails; the SMTP test email; the health probe's login | SMTP credentials, TLS/STARTTLS, gated by `AI_OFFLINE_MODE` (relay residency; `OFFLINE_NOTIFICATION_ALLOWED_HOSTS` names exceptions; recipients judged by `OFFLINE_EMAIL_ALLOWED_RECIPIENT_DOMAINS`) |
-| **MCP Server to Backend** | REST API calls | Stdio uses its configured login or API key; network MCP validates and forwards each caller's credential (an access token, or an API key where the operator allows it) without a shared service identity |
+| **MCP Server to Backend** | REST API calls | Stdio uses its configured login or API key; network MCP validates and forwards each caller's credential (an access token, or an API key or OAuth token where the operator allows it) without a shared service identity. An OAuth token goes with a proof keyed by a secret the MCP server shares with the API, and the API accepts the token only with it |
+| **An assistant's OAuth client to Backend** (ChatGPT, Claude) | Authorization codes, refresh tokens | Off unless `MCP_OAUTH_ENABLED`. Public clients with PKCE (S256), identified by a metadata document on a host the operator lists or registered by an administrator; redirect addresses on an operator list; each connection approved by a signed-in person and bound to that person, one project, a scope set without `project:admin` and one MCP server. Threats and controls: [OAuth sign-in](docs/architecture/mcp-oauth-design.md#threats-and-controls) |
 | **CLI to Backend** | REST API calls | Same JWT/API key auth |
 | **SAML identity provider to Backend** (SSO) | Sign-in responses and logout requests | Signatures verified against the configured IdP certificate (signxml over lxml with entity resolution and network access off; defusedxml for the other SAML parsing); a response must answer a request TestLookup issued (`InResponseTo`), and replayed or unsolicited messages are refused; the relay state is burned before use |
 | **SCIM client to Backend** (provisioning) | User and group create/update/deactivate | Bearer tokens issued by an ADMIN at `/api/v1/scim-tokens`, stored as hashes, checked on every `/scim` call |
@@ -56,10 +75,14 @@ Every other route needs a signed-in session or an API key. The routers below are
 | `routers/mfa.py` | Second-factor verification and forced enrolment | The short-lived interstitial MFA token issued after the password step; the remaining routes require a session themselves |
 | `routers/sso.py` | SAML and OIDC metadata, login redirects, assertion and callback handlers | The identity provider's signed response; state, nonce and PKCE for OIDC |
 | `routers/scim.py` | SCIM 2.0 provisioning | A SCIM bearer token issued by an administrator (hash stored) |
+| `routers/oauth.py` (`public_router`) | OAuth sign-in for assistants: the authorization server's metadata, the token and revocation endpoints, and token introspection | An authorization code with its PKCE verifier, a refresh token, or the token being revoked (rate-limited per address); introspection needs a token with the MCP server's proof. Every route answers 404 unless `MCP_OAUTH_ENABLED` is on |
 | `routers/stream.py` | Live result sessions from test runners | An API key (`X-API-Key`), then the session token it issues |
 | `routers/live.py` | The live view WebSocket and live events | An access token sent in the first WebSocket message (checked like any session, then against project membership), or a project-scoped API key for events |
 | `routers/webhooks.py` | The object-store upload notification (`POST /webhooks/minio`) | The shared webhook secret (`verify_webhook_secret`) |
 | `routers/feedback.py` (`jira_webhook_router`) | Jira's issue-resolution webhook | An HMAC signature over the body |
+| `routers/github_deliveries.py` | GitHub pull request notifications | HMAC-SHA256 over the raw body with a project or App secret. Match host, repository and App installation. The worker reads current state from GitHub. |
+| `routers/gitlab_deliveries.py` | GitLab merge request notifications | The project signing secret authenticates the delivery ID, timestamp and raw body with HMAC-SHA256. The timestamp must be within five minutes. Only projects explicitly configured for legacy tokens accept `X-Gitlab-Token`, and only without signing headers. Matching deliveries queue a fresh read from the configured GitLab project. |
+| `routers/bitbucket_deliveries.py` | Bitbucket Data Center and Cloud pull request notifications | The endpoint must match the configured edition. One `X-Hub-Signature` must authenticate the raw body with the project’s HMAC-SHA256 secret. Only a supported event for the configured destination repository queues a fresh read. |
 | `routers/shared_reports.py` | One shared run report | The share link's 64-character token (see the share-link row above) |
 | `routers/project_data_download.py` (`public_router`) | `GET /api/v1/project-data-downloads/{data_job_id}`: a browser download of a project export | A single-use ticket, valid for 60 seconds, bound to the job and the user who asked for it; that user's access is checked again before the first byte. Treat the URL as a bearer credential until it is used |
 | `routers/test_case_export_jobs.py` (`public_router`) | `GET /api/v1/test-management-downloads/{job_id}`: a browser download of a background test case export | A single-use ticket, valid for 60 seconds, bound to the job and the account that started it; that account's access to the project is checked again before the first byte. Treat the URL as a bearer credential until it is used |
@@ -85,6 +108,7 @@ When `AI_OFFLINE_MODE=true`:
 | **Slack / Teams notifications** | Delivered only to a destination that resolves to a loopback or private address — a self-hosted webhook on the LAN still works, a public one is refused. The deployment's own webhooks may also go to a host the operator names in `OFFLINE_NOTIFICATION_ALLOWED_HOSTS`; a webhook set per user or per team never uses that list. |
 | **Email (SMTP)** | Same rule: an internal relay is allowed, a public relay is refused unless the operator names it. Applies to every SMTP connection the application makes: notifications, digests, report emails, the settings page's test email and the health probe. The **recipients** are judged too: with `OFFLINE_EMAIL_ALLOWED_RECIPIENT_DOMAINS` set, every recipient must be in it; without it, an on-box relay may deliver and a named off-box relay is refused, because it would deliver to any mailbox. |
 | **Integration-health probes** | A probe never dials where its integration may not: Slack's API and the SMTP relay only when on-box; Jira, GitHub, Splunk and OpenShift not at all. It reports `skipped`, with the reason. |
+| **OAuth sign-in for assistants** | The description an assistant publishes about itself is fetched only from hosts the operator names in `MCP_OAUTH_CLIENT_ID_HOSTS`, also in offline mode: naming a host is the written exception. The list is empty by default and nothing is fetched. |
 | **Splunk log search, OpenShift pod lookups** | Silent no-op. The triage agent's Splunk search and the OpenShift pod lookups (ingestion and triage) return without a network call, whatever `SPLUNK_ENABLED` and `OCP_ENABLED` say. |
 | **Ingestion** | Fully functional. No network calls. |
 | **Analysis (rules/ML)** | Fully functional. No network calls. |
@@ -180,11 +204,19 @@ Secrets (PATs, SMTP credentials, LLM API keys) are stored via `secret_service` u
 - Never included in compliance pack exports
 - Rotatable via the Settings UI (ADMIN only, audited)
 
+## Pull request inputs
+
+CI change uploads require an active project, its feature flag and a write-capable project key with ingest access. The server caps the streamed JSON body, validates paths and recomputes the manifest after exclusions and redaction. Build-supplied reports are isolated under the CI provider. They cannot supply a trusted review link, assert a host identity, close a host request, start model work or post a comment. A compromised build could misreport its own changes. Use a trusted pipeline with a scoped secret, keep untrusted code away from it and check the report against the source repository before relying on it.
+
+The [pull request draft design](architecture/PR_TEST_DRAFTS.md) treats every title, path, patch, ticket and model output as untrusted. The storage layer keeps identifiers and file metadata separate from source content. A parent lock and a revision check protect against stale results. Project reset and expiry must remove source metadata without deleting independent case history.
+
+Before enabling intake, verify the signature against the original request body, bind the current repository to each authorized project, and re-read host state before acting on a delivery. Prevent redirects to unapproved hosts and treat delivery IDs as untrusted. Render text without executing markup. Never give repository credentials or tools to the model. Redact inputs and validate references against the bounded source before saving evidence. Comments may expose counts and a review link only.
+
 ## Known limitations
 
 1. **Ollama has no auth.** Anyone with network access to the Ollama port (default 11434) can send inference requests. Deploy behind a firewall or use Docker network isolation.
 2. **Valkey has password auth but no TLS by default.** Production deployments should enable Valkey TLS or keep it on a private network.
-3. **The MCP network transports (Streamable HTTP and SSE) expose privileged tools over the network.** Every request requires the caller's bearer credential; SSE binds the session to it and Streamable HTTP keeps no session. The stdio transport is implicitly local. The network transports still belong behind a TLS-terminating reverse proxy in production. With `TESTLOOKUP_MCP_API_KEY_AUTH=true` a long-lived API key is a valid network credential, so give assistants scoped, project-bound, expiring keys. Whatever a connected assistant reads is sent to the provider of its model; offline mode does not govern that.
+3. **The MCP network transports (Streamable HTTP and SSE) expose privileged tools over the network.** Every request requires the caller's bearer credential; SSE binds the session to it and Streamable HTTP keeps no session. The stdio transport is implicitly local. The network transports still belong behind a TLS-terminating reverse proxy in production. With `TESTLOOKUP_MCP_API_KEY_AUTH=true` a long-lived API key is a valid network credential, so give assistants scoped, project-bound, expiring keys. With OAuth sign-in on, the web address's metadata, token and revocation routes have to be reachable from the assistant's provider as well. Whatever a connected assistant reads is sent to the provider of its model; offline mode does not govern that.
 4. **A share link is a bearer credential.** Anyone who has the URL can read that report until the link expires or is revoked. Share only with people who may see the run.
 5. **PII redaction is heuristic-based.** It catches common patterns but cannot guarantee 100% coverage of arbitrary user data embedded in test output. Customers with strict PII requirements should pre-sanitise test results before ingestion.
 6. **`AI_OFFLINE_MODE` is a runtime flag, not a build-time flag.** A misconfigured deployment could toggle it off. For air-gapped environments, consider network-level egress controls as a defence-in-depth layer.

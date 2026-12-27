@@ -8,6 +8,15 @@
           "evidence_count": 5,
           "id": "5a15c0de-0000-4000-8000-000000000005",
           "ingestion_complete": true,
+          "pr_drafts": {
+            "changes": [],
+            "incomplete": false,
+            "policy_id": null,
+            "policy_version": null,
+            "required": false,
+            "unmatched_runs": 1,
+            "verdict": "NOT_EVALUATED"
+          },
           "verdict": "GO"
         },
         "expected": {
@@ -45,6 +54,15 @@
         "decision_id": "5a15c0de-0000-4000-8000-000000000005",
         "from_snapshot": true,
         "policy_id": null,
+        "pr_drafts": {
+          "changes": [],
+          "incomplete": false,
+          "policy_id": null,
+          "policy_version": null,
+          "required": false,
+          "unmatched_runs": 1,
+          "verdict": "NOT_EVALUATED"
+        },
         "release_id": "5a15c0de-0000-4000-8000-000000000002",
         "runs_added_since": 0,
         "runs_removed_since": 0,
@@ -82,6 +100,15 @@
         "decision_id": "5a15c0de-0000-4000-8000-000000000005",
         "from_snapshot": true,
         "policy_id": null,
+        "pr_drafts": {
+          "changes": [],
+          "incomplete": false,
+          "policy_id": null,
+          "policy_version": null,
+          "required": false,
+          "unmatched_runs": 1,
+          "verdict": "NOT_EVALUATED"
+        },
         "project_id": "5a15c0de-0000-4000-8000-000000000001",
         "release_id": "5a15c0de-0000-4000-8000-000000000002",
         "runs_added_since": 0,
@@ -166,6 +193,15 @@
           "evidence_count": 5,
           "id": "5a15c0de-0000-4000-8000-000000000008",
           "ingestion_complete": true,
+          "pr_drafts": {
+            "changes": [],
+            "incomplete": false,
+            "policy_id": null,
+            "policy_version": null,
+            "required": false,
+            "unmatched_runs": 2,
+            "verdict": "NOT_EVALUATED"
+          },
           "verdict": "NO_GO"
         },
         "expected": {
@@ -211,6 +247,15 @@
         "decision_id": "5a15c0de-0000-4000-8000-000000000008",
         "from_snapshot": true,
         "policy_id": null,
+        "pr_drafts": {
+          "changes": [],
+          "incomplete": false,
+          "policy_id": null,
+          "policy_version": null,
+          "required": false,
+          "unmatched_runs": 2,
+          "verdict": "NOT_EVALUATED"
+        },
         "release_id": "5a15c0de-0000-4000-8000-000000000002",
         "runs_added_since": 0,
         "runs_removed_since": 0,
@@ -253,6 +298,15 @@
         "decision_id": "5a15c0de-0000-4000-8000-000000000008",
         "from_snapshot": true,
         "policy_id": null,
+        "pr_drafts": {
+          "changes": [],
+          "incomplete": false,
+          "policy_id": null,
+          "policy_version": null,
+          "required": false,
+          "unmatched_runs": 2,
+          "verdict": "NOT_EVALUATED"
+        },
         "project_id": "5a15c0de-0000-4000-8000-000000000001",
         "release_id": "5a15c0de-0000-4000-8000-000000000002",
         "runs_added_since": 0,
@@ -295,6 +349,15 @@
           "evidence_count": 0,
           "id": "5a15c0de-0000-4000-8000-000000000004",
           "ingestion_complete": true,
+          "pr_drafts": {
+            "changes": [],
+            "incomplete": false,
+            "policy_id": null,
+            "policy_version": null,
+            "required": false,
+            "unmatched_runs": 0,
+            "verdict": "NOT_EVALUATED"
+          },
           "verdict": "NOT_EVALUATED"
         },
         "expected": {
@@ -337,6 +400,15 @@
         "decision_id": "5a15c0de-0000-4000-8000-000000000004",
         "from_snapshot": true,
         "policy_id": null,
+        "pr_drafts": {
+          "changes": [],
+          "incomplete": false,
+          "policy_id": null,
+          "policy_version": null,
+          "required": false,
+          "unmatched_runs": 0,
+          "verdict": "NOT_EVALUATED"
+        },
         "release_id": "5a15c0de-0000-4000-8000-000000000002",
         "runs_added_since": null,
         "runs_removed_since": null,
@@ -371,6 +443,15 @@
         "decision_id": "5a15c0de-0000-4000-8000-000000000004",
         "from_snapshot": true,
         "policy_id": null,
+        "pr_drafts": {
+          "changes": [],
+          "incomplete": false,
+          "policy_id": null,
+          "policy_version": null,
+          "required": false,
+          "unmatched_runs": 0,
+          "verdict": "NOT_EVALUATED"
+        },
         "project_id": "5a15c0de-0000-4000-8000-000000000001",
         "release_id": "5a15c0de-0000-4000-8000-000000000002",
         "runs_added_since": null,

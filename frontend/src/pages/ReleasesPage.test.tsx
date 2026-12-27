@@ -20,6 +20,7 @@ vi.mock('@/hooks/useCompliancePacks', () => ({
   useCompliancePacks: () => ({ packs: [], isLoading: false, isError: false, refresh: vi.fn() }),
 }))
 // W05: the detail's gate reads and the rail's packs and ledger rows (their own tests cover them).
+vi.mock('@/hooks/useReleaseManualRuns', () => ({ useReleaseManualRuns: () => ({ data: { enabled: false, blocking: false, truncated: false, runs: [] } }) }))
 vi.mock('@/hooks/useReleaseGate', () => ({
   useReleaseGate: vi.fn(() => ({ data: null, isLoading: false, mutate: vi.fn() })),
   useReleaseBaseline: vi.fn(() => ({ data: { comparable: false, reason: 'this release has no baseline' } })),

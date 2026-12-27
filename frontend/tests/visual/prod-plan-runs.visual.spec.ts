@@ -6,7 +6,12 @@
  *  - `tm-plan-run`: one run with a result of every kind, and test cases it does not have yet;
  *  - `tm-plan-run-result`: a test case of it with a step passed and one failed, the result that follows, and what was
  *    recorded before;
- *  - `tm-plan-run-reopen`: a closed run and the reason it is reopened for.
+ *  - `tm-plan-run-reopen`: a closed run and the reason it is reopened for;
+ *  - `tm-plan-run-assign`: the run's list while its test cases are assigned, two of them ticked;
+ *  - `tm-plan-run-report`: a run's report, with its chart and every section;
+ *  - `tm-environments`: the project's environments, one of them asked about before it is deleted;
+ *  - `inbox-my-executions`: the Inbox tab with the test cases assigned to the reader;
+ *  - `releases-gate-manual-runs`: a release's test plan runs in its gate, counted by the policy.
  *
  * Fixtures: `planRunsWorld()`. Baselines come from `visual-baselines.yml` on Linux, never from a local run.
  */
@@ -16,7 +21,9 @@ import { networkQuiet, openRollout } from '../lib/rollout'
 import { USER } from './production/fixtures'
 import { TM_PLAN_NAME, tmCaseTitle } from './production/fixtures-in-page-b'
 import { ACTIVE_CASE } from './production/fixtures-test-case-editing'
-import { planRunsWorld } from './production/fixtures-plan-runs'
+import { ITEM, planRunsWorld, RUN_1, RUN_2, TOM } from './production/fixtures-plan-runs'
+import { inboxHandlers } from './production/fixtures-pages'
+import { RELEASE, releasesHandlers } from './production/fixtures-releases'
 
 test.use(PINNED_TALL)
 
@@ -58,6 +65,65 @@ for (const theme of THEMES) {
     await page.getByRole('button', { name: 'Reopen', exact: true }).click()
     await expect(page.locator('[data-plan-run-item]')).toHaveCount(1)
     await shot('tm-plan-run-reopen', '[data-plan-run]')
+    assertHermetic(api, errors)
+  })
+
+  test(`assigning test cases, the report of a run and the environments — ${theme}`, async ({ page }) => {
+    const world = planRunsWorld({ mine: [ITEM.basket] })
+    const { api, errors } = await openRollout(page, `/test-management?tab=plans&planRun=${RUN_2}`, {
+      theme, handlers: world.handlers, ready: tmReady, user: USER, flags: ON,
+    })
+    const shot = async (name: string, selector: string) => {
+      await networkQuiet(page, api)
+      await blur(page)
+      await visualRegion(page, name, theme, page.locator(selector))
+    }
+    await page.getByRole('button', { name: 'Assign', exact: true }).click()
+    await page.getByLabel(`Tick ${tmCaseTitle(6)}`).check()
+    await page.getByLabel(`Tick ${tmCaseTitle(3)}`).check()
+    await page.locator('[data-plan-run-assign]').getByLabel('To').selectOption(TOM.name)
+    await shot('tm-plan-run-assign', '[data-plan-run]')
+
+    await page.locator('[data-plan-run-views]').getByRole('button', { name: 'Report' }).click()
+    await expect(page.locator('[data-plan-run-report] [data-chart-frame]')).toHaveAttribute('data-chart-state', 'ready')
+    await shot('tm-plan-run-report', '[data-plan-run-report]')
+
+    await page.getByRole('button', { name: 'All plans' }).click()
+    await page.getByRole('button', { name: 'Environments' }).click()
+    await page.locator('[data-test-environment]').filter({ hasText: 'Staging' }).getByRole('button', { name: 'Delete' }).click()
+    await shot('tm-environments', '[data-test-environments]')
+    assertHermetic(api, errors)
+  })
+
+  test(`my executions in the Inbox — ${theme}`, async ({ page }) => {
+    const world = planRunsWorld({ mine: [ITEM.second, ITEM.third] })
+    const { api, errors } = await openRollout(page, '/my-failures?tab=executions', {
+      theme, handlers: [...world.handlers, ...inboxHandlers()], ready: (p) => p.locator('[data-page-header] h1'), flags: ON,
+    })
+    await page.getByRole('radio', { name: 'All in open runs' }).click()
+    await expect(page.locator('[data-my-executions] tbody tr')).toHaveCount(2)
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'inbox-my-executions', theme, page.getByRole('region', { name: 'My executions' }))
+    assertHermetic(api, errors)
+  })
+
+  test(`a release's test plan runs in its gate — ${theme}`, async ({ page }) => {
+    const { handlers } = releasesHandlers()
+    const counts = { total: 24, not_run: 0, passed: 21, failed: 2, blocked: 1, skipped: 0 }
+    const row = { plan_id: 'plan-1', plan_name: TM_PLAN_NAME, closed_at: '2026-09-18T08:00:00Z', state: 'closed', counts }
+    const runs = [
+      { ...row, run_id: RUN_2, name: 'Run 2', number: 2, environment_name: 'Staging' },
+      { ...row, run_id: RUN_1, name: 'Run 1', number: 1, environment_name: 'Chrome on Windows', state: 'open', closed_at: null, counts: { ...counts, not_run: 6, passed: 18, failed: 0, blocked: 0 } },
+    ]
+    const { api, errors } = await openRollout(page, `/releases/${RELEASE.active}`, {
+      theme, handlers: [[/^\/api\/v1\/releases\/[^/]+\/manual-runs$/, () => ({ enabled: true, blocking: true, truncated: false, runs })], ...handlers],
+      ready: (p) => p.locator('[data-gate-panel]'),
+    })
+    await expect(page.locator('[data-gate-manual-runs] li')).toHaveCount(2)
+    await networkQuiet(page, api)
+    await blur(page)
+    await visualRegion(page, 'releases-gate-manual-runs', theme, page.locator('[data-gate-manual-runs]'))
     assertHermetic(api, errors)
   })
 }

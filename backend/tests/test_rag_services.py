@@ -992,7 +992,9 @@ class TestReviewServiceEdgeCases:
             second_id: SimpleNamespace(id=second_id),
         }
         accept = AsyncMock(side_effect=lambda _db, _batch, cid, **_kwargs: accepted[cid])
-        with patch.object(review, "accept_case", accept):
+        with patch.object(review, "accept_case", accept), patch.object(
+            review, "_get_batch_or_404", AsyncMock(return_value=SimpleNamespace(generation_mode="rag"))
+        ):
             result = await review.bulk_accept(
                 AsyncMock(),
                 uuid.uuid4(),

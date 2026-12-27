@@ -10,10 +10,12 @@ from sqlalchemy import select, text
 
 from app.models.postgres import (
     Defect,
+    FeatureFlag,
     ProjectActivityEvent,
     Release,
     ReleaseAttributionRule,
     ReleaseGateDecision,
+    ReleaseGatePolicy,
     ReleasePhase,
     ReleaseTestRunLink,
     RetentionHold,
@@ -33,7 +35,7 @@ DAY = datetime(2026, 6, 1, tzinfo=timezone.utc)
 async def sessions(monkeypatch):
     accept_str_uuids(monkeypatch)
     async with database(Release, ReleasePhase, ReleaseTestRunLink, ReleaseGateDecision, ReleaseAttributionRule,
-                        RetentionHold, TestRun, TestCase, Defect) as maker:
+                        ReleaseGatePolicy, RetentionHold, TestRun, TestCase, Defect, FeatureFlag) as maker:
         yield maker
 
 
@@ -155,6 +157,30 @@ async def test_a_gate_preview_records_nothing_and_an_evaluation_does(
     assert (await client.get(gate, headers=auth(engineer))).json()["verdict"] == "NOT_EVALUATED"
     mismatch = await client.get(gate, headers=auth(admin), params={"project_id": str(uuid.uuid4())})
     assert (mismatch.status_code, mismatch.json()["detail"]) == (409, "Release is outside the requested project")
+
+
+async def test_pr_review_requires_project_opt_in_and_records_missing_evidence(client, sessions, project, lead, release):
+    gate = f"{RELEASES}/{release.id}/gate/evaluate"
+
+    def policy(project_id):
+        return ReleaseGatePolicy(
+            project_id=project_id, version=1, name="Review PR tests", created_by=lead.id,
+            rules={"rules": [{"type": "pr_draft_review", "id": "pr", "name": "Review", "enabled": True}]},
+            is_active=True, is_draft=False,
+        )
+
+    await save(sessions, policy(None))
+    preview = await client.post(gate, headers=auth(lead), params={"record": "false"})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["pr_drafts"]["required"] is False
+    local = await save(sessions, policy(project.id))
+    result = await client.post(gate, headers=auth(lead))
+    assert result.status_code == 200, result.text
+    drafts = result.json()["pr_drafts"]
+    assert drafts["required"] is True and drafts["verdict"] == "NOT_EVALUATED"
+    assert "PR test evidence is incomplete." in result.json()["blocking_reasons"]
+    [record] = await _rows(sessions, ReleaseGateDecision)
+    assert record.policy_id == local.id and record.policy_snapshot["pr_drafts"] == drafts
 
 
 async def test_a_release_nobody_has_is_not_evaluated(client, sessions):

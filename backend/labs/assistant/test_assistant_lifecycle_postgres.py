@@ -219,13 +219,13 @@ async def test_full_migration_chain(upgrade, monkeypatch):
     await maintenance.execute(f"CREATE DATABASE {name}")
     try:
         if upgrade:
-            await migrate(target, "0287")
+            await migrate(target, "0306")
             async with engine.begin() as c:
                 await seed(c, *ids)
                 old = await legacy(c)
         await migrate(target, "head")
         async with engine.begin() as c:
-            assert await c.scalar(text("SELECT version_num FROM alembic_version")) == "0288"
+            assert await c.scalar(text("SELECT version_num FROM alembic_version")) == "0307"
             await grants.require_storage(c)
             if upgrade:
                 assert await legacy(c) == old

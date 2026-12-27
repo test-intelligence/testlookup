@@ -73,7 +73,7 @@ FIELD_NAME_RE = r"^[A-Za-z_$@][A-Za-z0-9_.$@:-]{0,119}$"
 HEADER_DENYLIST = (
     "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "api-key", "x-auth-token",
     "x-access-token", "x-csrf-token", "x-xsrf-token", "x-amz-security-token", "x-goog-api-key",
-    "x-session-token", "private-token", "x-gitlab-token", "x-hub-signature", "x-hub-signature-256",
+    "x-session-token", "private-token", "x-gitlab-token", "webhook-signature", "x-hub-signature", "x-hub-signature-256",
     "authentication",
 )
 HEADER_SECRET_SUFFIXES = (

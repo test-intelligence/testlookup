@@ -171,6 +171,32 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
 
     @unittest.skipUnless(SCANNER, "set GITLEAKS_TEST_BINARY to the pinned scanner")
+    def test_assistant_expression_exception_is_limited_to_its_line_and_path(self):
+        (self.repo / ".gitleaks.toml").write_bytes((ROOT / ".gitleaks.toml").read_bytes())
+        relative = Path("backend/labs/assistant/test_assistant_bridge_postgres.py")
+        fixture = self.repo / relative
+        fixture.parent.mkdir(parents=True)
+        expression = (
+            '    token, signing.private.public_key(), algorithms=["EdDSA"], '
+            'issuer=api.BRIDGE, audience=api.API\n'
+        )
+        fixture.write_text(expression, encoding="utf-8")
+        snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER)
+
+        # The same detector match outside the named file must still block.
+        control = self.repo / "other.py"
+        control.write_text(expression, encoding="utf-8")
+        with self.assertRaises(snapshot.SnapshotScanError):
+            snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER)
+        control.unlink()
+
+        # Nor may the exception hide a credential-shaped value in the lab.
+        canary = "qai_" + "SnapshotCanary7" * 4
+        fixture.write_text(expression + 'API_KEY="' + canary + '"\n', encoding="utf-8")
+        with self.assertRaises(snapshot.SnapshotScanError):
+            snapshot.scan_snapshot(self.repo, self.commit(), gitleaks=SCANNER)
+
+    @unittest.skipUnless(SCANNER, "set GITLEAKS_TEST_BINARY to the pinned scanner")
     def test_failed_A_then_unrelated_B_still_blocks_the_unchanged_canary(self):
         # A tracked path must remain covered even when .gitignore matches it.
         (self.repo / ".gitignore").write_text("credential.txt\n", encoding="utf-8")

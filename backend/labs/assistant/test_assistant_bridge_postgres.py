@@ -19,10 +19,11 @@ from app.core import assistant_bridge as bridge
 from app.core import assistant_mtls as tls
 from app.core import assistant_routes, credential_context
 from app.services.assistant_grants import Denied, READ
-from test_assistant_grants_postgres import exchange_fixture, lab, query  # noqa: F401
-from tests.test_assistant_mtls import URI, HOST, pki  # noqa: F401
+from test_assistant_grants_postgres import exchange_fixture, query
+from tests.test_assistant_mtls import URI, HOST
 
 pytestmark = pytest.mark.asyncio
+pytest_plugins = ("test_assistant_grants_postgres", "tests.test_assistant_mtls")
 
 
 def handshake(root, name):
@@ -52,7 +53,7 @@ def client(app, stream, host=HOST):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=bound), base_url="https://" + host)
 
 
-async def setup(lab, pki, *, admin=True):  # noqa: F811
+async def setup(lab, pki, *, admin=True):
     x, state, creds, good = await exchange_fixture(lab, "admin" if admin else "browser")
     pair = await x.redeem(**good)
     root, pins = pki
@@ -149,7 +150,7 @@ async def release(server, stream, ticket, case="valid"):
         "wrong_digest",
     ],
 )
-async def test_bridge_exchange(lab, pki, case):  # noqa: F811
+async def test_bridge_exchange(lab, pki, case):
     server, _, pair, creds, state, work, stream, other = await setup(lab, pki)
     if case == "wrong_digest":
         for value in (b"bad", sha256(pair.refresh.encode()).digest(), sha256(b"unused").digest()):
@@ -293,7 +294,7 @@ async def test_bridge_exchange(lab, pki, case):  # noqa: F811
         "cancel",
     ],
 )
-async def test_bridge_research(lab, pki, case):  # noqa: F811
+async def test_bridge_research(lab, pki, case):
     server, verifier, pair, creds, state, work, stream, other = await setup(lab, pki)
     source = await server.exchange.resolve(pair.access)
     ticket = await prepare(server, pair, work)

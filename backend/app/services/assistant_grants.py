@@ -265,7 +265,7 @@ async def purge_expired_consent(db: AsyncConnection, *, limit: int = 100) -> int
     if type(limit) is not int or not 1 <= limit <= 500:
         raise Denied
     await require_storage(db)
-    return await db.scalar(
+    removed_count = await db.scalar(
         text("""
         WITH expired AS (
           SELECT handle_digest FROM assistant_consent
@@ -278,6 +278,9 @@ async def purge_expired_consent(db: AsyncConnection, *, limit: int = 100) -> int
     """),
         {"n": limit},
     )
+    if type(removed_count) is not int or not 0 <= removed_count <= limit:
+        raise OSError("invalid consent cleanup count")
+    return removed_count
 
 
 async def decide(
@@ -369,10 +372,10 @@ async def require_grant(
         ),
         dict(b.params(), id=grant_id, version=version, provider_binding=provider_binding),
     )
-    if not project:
+    if project != b.project_id:
         raise Denied
     await require_audit_ready(db)
-    return project
+    return b.project_id
 
 
 async def withdraw(db: AsyncConnection, *, owner_id: UUID, grant_id: UUID) -> bool:

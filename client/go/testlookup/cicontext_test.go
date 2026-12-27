@@ -17,6 +17,7 @@ var allCIEnvVars = []string{
 	"TF_BUILD", "BUILD_REPOSITORY_NAME", "SYSTEM_PULLREQUEST_PULLREQUESTNUMBER",
 	"SYSTEM_PULLREQUEST_PULLREQUESTID", "BUILD_REQUESTEDFOR",
 	"SYSTEM_TEAMFOUNDATIONCOLLECTIONURI", "SYSTEM_TEAMPROJECT", "BUILD_BUILDID",
+	"BITBUCKET_BUILD_NUMBER", "BITBUCKET_REPO_FULL_NAME", "BITBUCKET_PR_ID", "BITBUCKET_STEP_TRIGGERER_UUID",
 	"CIRCLECI", "CIRCLE_PROJECT_USERNAME", "CIRCLE_PROJECT_REPONAME",
 	"CIRCLE_PULL_REQUEST", "CIRCLE_USERNAME", "CIRCLE_BUILD_URL",
 	"TESTLOOKUP_CI_PROVIDER", "TESTLOOKUP_CI_REPO", "TESTLOOKUP_PR_NUMBER",
@@ -191,6 +192,22 @@ func TestDetectCIContext(t *testing.T) {
 			},
 		},
 		{
+			name: "bitbucket pull request",
+			env: map[string]string{
+				"BITBUCKET_BUILD_NUMBER":        "77",
+				"BITBUCKET_REPO_FULL_NAME":      "acme/webapp",
+				"BITBUCKET_PR_ID":               "33",
+				"BITBUCKET_STEP_TRIGGERER_UUID": "actor-id",
+			},
+			want: CIContext{
+				Provider: "bitbucket_pipelines",
+				Repo:     "acme/webapp",
+				PRNumber: 33,
+				Actor:    "actor-id",
+				RunURL:   "https://bitbucket.org/acme/webapp/pipelines/results/77",
+			},
+		},
+		{
 			name: "circleci pull request",
 			env: map[string]string{
 				"CIRCLECI":                "true",
@@ -277,10 +294,10 @@ func TestDetectCIContextTruncatesToBackendCaps(t *testing.T) {
 func TestResolveCIContextPrecedence(t *testing.T) {
 	// detection < TESTLOOKUP_CI_* env < explicit
 	setEnv(t, map[string]string{
-		"GITHUB_ACTIONS":     "true",
-		"GITHUB_REPOSITORY":  "acme/webapp",
-		"GITHUB_ACTOR":       "octocat",
-		"TESTLOOKUP_CI_REPO": "acme/override-repo",
+		"GITHUB_ACTIONS":       "true",
+		"GITHUB_REPOSITORY":    "acme/webapp",
+		"GITHUB_ACTOR":         "octocat",
+		"TESTLOOKUP_CI_REPO":   "acme/override-repo",
 		"TESTLOOKUP_PR_NUMBER": "7",
 	})
 	got := resolveCIContext(os.Getenv, CIContext{Actor: "explicit-actor"})

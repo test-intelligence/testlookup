@@ -280,6 +280,41 @@ def _print_commit_range_outcome(data: dict, *, name: str | None = None, quiet_wh
         output.print_warning(text)
 
 
+@upload_app.command("change")
+def upload_change(
+    project: str = typer.Option(..., "--project", "-p", help="Project UUID"),
+    repo: str | None = typer.Option(None, "--repo", help="Repository path, for example org/repo"),
+    pr: int | None = typer.Option(None, "--pr", help="Pull or merge request number"),
+    base: str | None = typer.Option(None, "--base", help="Base revision available locally"),
+    head: str | None = typer.Option(None, "--head", help="PR head revision, before any test merge"),
+    title: str | None = typer.Option(None, "--title"),
+    exclude: list[str] | None = typer.Option(None, "--exclude", help="Repository-relative glob, repeatable"),
+    root: Path = typer.Option(Path("."), "--root", help="Path inside the local Git checkout"),
+    profile: str | None = typer.Option(None, "--profile"),
+):
+    """Report a PR snapshot from local Git. An unavailable report never blocks the build."""
+    from testlookup_cli.build_change import CannotCollect, collect
+
+    try:
+        pid = UUID(project)
+        if get_profile(profile).get("auth_type") != "api_key":
+            raise CannotCollect("Configure a project API key for this build.")
+        payload = collect(root, repository=repo, number=pr, base=base, head=head, title=title,
+                          excludes=tuple(exclude or ()))
+        result = asyncio.run(client.request(
+            "POST", f"/api/v1/projects/{pid}/change-requests/upload",
+            json_body=payload, profile_name=profile, timeout=20,
+        ))
+        typer.echo(f"Build-reported snapshot {UUID(result['snapshot_id'])} "
+                   f"({int(result['included'])} files included, {int(result['omitted'])} omitted).")
+    except CannotCollect as exc:
+        typer.echo(f"Change upload skipped. {exc}", err=True)
+    except Exception:
+        # Errors from Git, credentials and the HTTP stack can contain source or keys.
+        typer.echo("Change upload skipped. Check Git history, project access and TestLookup availability.", err=True)
+
+
+
 @upload_app.command("file")
 def upload_file(
     path: Path = typer.Argument(..., exists=True, readable=True, help="Path to test result file"),
