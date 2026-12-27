@@ -40,6 +40,7 @@ from app.models.postgres import (
     User,
 )
 from app.services import test_environment_vocab as environment_vocab
+from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_run_vocab as vocab
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_baseline_service import project_release, save_first_versions
@@ -254,6 +255,7 @@ async def close_run(db: AsyncSession, run: TestPlanRun, actor: User) -> TestPlan
                 f"{counts['total']} run, {counts['failed']} failed",
     )
     await _feed(db, plan, run, "test_plan_run.closed", actor)
+    await webhooks.plan_run_closed(db, plan, run, counts)
     return run
 
 

@@ -20,6 +20,8 @@ VERSIONED_FIELDS: tuple[str, ...] = (
     "planned_start_date", "planned_end_date", "actual_start_date", "actual_end_date",
     "assigned_to_id", "tags",
 )
+#: The plan status that raises ``test_plan.completed`` (one of ``TestPlanUpdate.PLAN_STATUSES``).
+STATUS_COMPLETED = "completed"
 #: The fields a restore brings back. Status and the actual dates say how far
 #: the plan has got, so a restore leaves them as they are (a case restore
 #: leaves the case's status alone for the same reason).

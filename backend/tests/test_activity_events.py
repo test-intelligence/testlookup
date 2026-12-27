@@ -79,7 +79,7 @@ def test_project_deleted_is_deliberately_absent() -> None:
 def test_names_shared_with_webhook_catalog_are_identical() -> None:
     """One vocabulary serves webhooks, notifications and the ledger.
 
-    These four names already existed in the outbound webhook catalog. If the
+    These names are in the outbound webhook catalog too. If the
     ledger spelled them differently, a user filtering the feed for the thing
     their webhook fired on would find nothing.
     """
@@ -90,6 +90,11 @@ def test_names_shared_with_webhook_catalog_are_identical() -> None:
         "defect.promoted",
         "defect.create_requested",
         "release.decided",
+        "test_case.approved",
+        "test_case.status_changed",
+        "test_case.imported",
+        "test_plan_run.closed",
+        "baseline.created",
     }
     for name in shared:
         assert name in SUPPORTED_EVENTS, f"{name} vanished from the webhook catalog"

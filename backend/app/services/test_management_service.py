@@ -62,6 +62,7 @@ from app.services.test_case_lifecycle_service import (
     version_source,
 )
 from app.services.test_case_parameters import mask_parameters, merge_masked_parameters
+from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_history_vocab as plan_history_vocab
 from app.services.test_plan_history_service import (
     ensure_plan_baseline,
@@ -1299,12 +1300,15 @@ async def update_test_plan(
     fields = {k: v for k, v in updates.items() if k != "status"}
     refuse_empty_values(TestPlan, fields)
     apply_model_updates(plan, fields)
+    was_completed = plan.status == plan_history_vocab.STATUS_COMPLETED
     if updates.get("status") is not None:
         plan.status = updates["status"]
     await audit_event(
         db, "test_plan", plan.id, plan.project_id, "updated", current_user, new_values=_audit_values(updates),
     )
     await record_plan_version(db, plan, current_user, plan_history_vocab.UPDATED, summary=change_summary)
+    if plan.status == plan_history_vocab.STATUS_COMPLETED and not was_completed:
+        await webhooks.plan_completed(db, plan)
     return plan
 
 

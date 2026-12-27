@@ -38,6 +38,7 @@ from app.models.postgres import (
     User,
 )
 from app.services import test_baseline_vocab as vocab
+from app.services import test_management_webhooks as webhooks
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_case_lifecycle_service import requirement_links_of, stage_test_case_snapshot
 from app.services.test_management_audit_service import audit_event
@@ -365,6 +366,7 @@ async def create_baseline(
             for item in cases[start:start + _CHUNK]
         ])
     await _record_created(db, baseline, older, actor)
+    await webhooks.baseline_created(db, baseline)
     return baseline
 
 

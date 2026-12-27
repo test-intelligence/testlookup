@@ -24,6 +24,10 @@ Supported event types (the authoritative list — keep in sync with the
                                   agent or overridden by a QA lead (emitted after
                                   commit by ``release_decision_webhook``; obeys
                                   the E8.4 review gate)
+* ``test_case.approved``, ``test_case.status_changed``, ``test_case.imported``,
+  ``test_plan.completed``, ``test_plan_run.closed``, ``baseline.created``
+                                — test management (``test_management_webhooks``;
+                                  saved with the change by ``webhook_outbox``)
 * ``flaky.quarantined``         — a QA Lead approved a quarantine request
 * ``quota.exceeded``            — the LLM cost budget hit its hard cap
 
@@ -105,6 +109,36 @@ SUPPORTED_EVENTS: dict[str, str] = {
         "draft_watermark when the project allows pending drafts, synthesized, "
         "overridden, requires_human_review, review {state, "
         "review_id, reviewed_at}, review_gate_enforced, created_at, updated_at."
+    ),
+    "test_case.approved": (
+        "Fired when a test case is approved, one by one or in bulk. data: case_id, "
+        "project_id, title, version, status, previous_status, action, deep_link, "
+        "changed_at, approved_at."
+    ),
+    "test_case.status_changed": (
+        "Fired each time a test case changes status, an approval included. data: "
+        "case_id, project_id, title, version, status, previous_status, action, "
+        "deep_link, changed_at."
+    ),
+    "test_case.imported": (
+        "Fired when a file import creates or updates test cases. data: import_id, "
+        "project_id, created, updated, duplicate and invalid (numbers of rows), "
+        "deep_link, imported_at."
+    ),
+    "test_plan.completed": (
+        "Fired when a test plan's status becomes Completed. data: plan_id, "
+        "project_id, name, version, status, deep_link, completed_at."
+    ),
+    "test_plan_run.closed": (
+        "Fired when a test plan run is closed and its results are final, and again "
+        "if it is reopened and closed. data: plan_run_id, project_id, plan_id, "
+        "plan_name, name, number, release_id, environment, counts {total, not_run "
+        "and one per result}, deep_link, closed_at."
+    ),
+    "baseline.created": (
+        "Fired when a baseline of test cases is created. data: baseline_id, "
+        "project_id, name, source, item_count, content_digest, release_id, "
+        "supersedes_id, deep_link, created_at."
     ),
     "flaky.quarantined": "Fired when a QA Lead approves a flaky-test quarantine.",
     "quota.exceeded": "Fired when the LLM cost budget hits its hard cap for a project.",

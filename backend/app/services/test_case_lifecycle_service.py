@@ -45,6 +45,7 @@ from app.models.postgres import (
     User,
     UserRole,
 )
+from app.services import test_management_webhooks as webhooks
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_metrics_service import (
     stage_test_management_counter,
@@ -1005,6 +1006,9 @@ async def _stage_change(
         (str(test_case.project_id), old_status, new_status, role),
     )
     await db.flush()
+    await webhooks.case_status_changed(
+        db, test_case, previous_status=old_status, action=action.value, changed_at=now,
+    )
 
 
 async def auto_claim_and_decide(
