@@ -765,17 +765,17 @@ async def test_the_ingest_grant_is_asked_when_a_key_is_made_and_again_on_every_s
     assert await ask(w, "stream_ingest", "agent_stream") == (422, "invalid run_id")
 
 
-async def test_the_streaming_route_asks_about_the_key_and_not_about_its_owner(world):
-    """Recorded as it is, and reported as a finding: the upload route asks both questions on every request."""
+async def test_the_streaming_route_asks_about_the_keys_owner_as_the_upload_route_does(world):
     w = world
-    for owner, upload_refusal in (
-        ("tester", "Requires at least QA_ENGINEER role to submit test results"),  # a TESTER in P
-        ("removed_member", "You do not have access to this project"),  # not a member of P
+    below = "Requires at least QA_ENGINEER role to submit test results"
+    for owner, upload_refusal, stream_refusal in (
+        ("tester", below, below),  # a TESTER in P
+        ("removed_member", "You do not have access to this project",  # not a member of P
+         "Requires at least QA_ENGINEER role in this project to submit test results"),
     ):
         key = await w.another_key(owner, ["stream:write"])  # bound to P
         assert await ask(w, "ingest_file", owner, key) == (403, upload_refusal), owner
-        # Past the streaming dependency and both admission gates; the service then refuses the tab in run_id.
-        assert await ask(w, "stream_ingest", owner, key) == (422, "invalid run_id"), owner
+        assert await ask(w, "stream_ingest", owner, key) == (403, stream_refusal), owner
 
 
 async def test_with_the_agent_flag_off_an_agent_key_is_401(world):

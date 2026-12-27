@@ -435,6 +435,53 @@ async def _find_session_token(redis, session_token: str) -> tuple[str, Any]:
     return key, stored
 
 
+def _new_session_token(opened_by=None) -> str:
+    """A session token that names the account that opened the session.
+
+    ``<secret>.<user id>``; the secret part never holds a dot. The token is
+    stored under the digest of the whole string, so changing the id gives a
+    token that is not found.
+    """
+    secret = secrets.token_urlsafe(32)
+    opener_id = getattr(opened_by, "id", None)
+    return f"{secret}.{opener_id.hex}" if isinstance(opener_id, uuid.UUID) else secret
+
+
+def _session_token_opener(session_token: str) -> Optional[uuid.UUID]:
+    """The account a token of :func:`_new_session_token` names, or ``None``."""
+    _, separator, opener = session_token.partition(".")
+    if not separator:
+        return None
+    try:
+        return uuid.UUID(hex=opener)
+    except ValueError:
+        return None
+
+
+async def _refuse_unless_the_opener_may_ingest(db: AsyncSession, session_token: str, session: LiveSession) -> None:
+    """Hold a live session to what its opener may do now, not when it was opened.
+
+    Opening a session needs the ingest role in the project; the token went on
+    working after that role was taken away, for up to 24 hours. Asked on each
+    batch, so it covers every way a role changes (Users, Members & access, SSO,
+    SCIM). A token from before this check names nobody and is accepted as it
+    was: such tokens are gone within the session age limit.
+    """
+    opener_id = _session_token_opener(session_token)
+    if opener_id is None:
+        return
+    from app.core.deps import ensure_ingest_role_in_project  # noqa: PLC0415
+    from app.models.postgres import User  # noqa: PLC0415
+
+    opener = await db.get(User, opener_id)
+    if opener is None or not opener.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The account that opened this live session is inactive",
+        )
+    await ensure_ingest_role_in_project(db, opener, session.project_id)
+
+
 async def _register_session_token(
     redis, session_token: str, session_id: str, *, project_id, opened_by=None,
 ) -> None:
@@ -726,7 +773,7 @@ async def create_session(
 
     session_id = str(uuid.uuid4())
     run_id = session_id
-    session_token = secrets.token_urlsafe(32)
+    session_token = _new_session_token(user)
 
     # Use the *resolved* project's real UUID for every downstream write. The
     # original payload.project_id may have been a name; project.id is always a
@@ -1545,6 +1592,8 @@ async def ingest_event_batch(batch, x_session_token: str) -> LiveEventBatchRespo
         raise HTTPException(status_code=422, detail="Invalid session_id format") from exc
     async with AsyncSessionLocal() as db:
         session = await db.get(LiveSession, session_uuid)
+        if session is not None:
+            await _refuse_unless_the_opener_may_ingest(db, x_session_token, session)
     if session is None:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.run_id != batch.run_id:

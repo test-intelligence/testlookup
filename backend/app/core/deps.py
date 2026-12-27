@@ -1341,7 +1341,7 @@ async def _authenticate_streaming_api_key(
 ) -> StreamingApiKeyContext:
     """Authenticate the streaming ingest endpoint using an API key only.
 
-    Enforces four rules beyond the standard ``_validate_api_key`` checks:
+    Enforces five rules beyond the standard ``_validate_api_key`` checks:
       1. JWT auth is **not** accepted — streaming is API-key only so the same
          key can be safely embedded in CI configuration.
       2. The API key must be project-scoped — the server derives ``project_id``
@@ -1350,6 +1350,9 @@ async def _authenticate_streaming_api_key(
          an empty/null scopes list are treated as full-access (backwards
          compatible with keys minted before scope enforcement landed).
       4. A project-scoped key is usable only while its project is active.
+      5. The key's owner must still hold the ingest role, on the instance and
+         in the key's project, as on every other ingest route. A key outlives
+         a change of its owner's role, so this is asked on each request.
     """
     if not x_api_key:
         raise HTTPException(
@@ -1412,6 +1415,8 @@ async def _authenticate_streaming_api_key(
         grants = agent_project_grants(user, api_key.project_id, is_write=True)
         if not granted(grants, Permission.RUN_INGEST):
             raise _permission_refusal(Permission.RUN_INGEST, in_project=True)
+    else:
+        await ensure_ingest_role_in_project(db, user, api_key.project_id)
 
     now = datetime.now(timezone.utc)
     if throttle_usage:
