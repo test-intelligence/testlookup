@@ -234,7 +234,7 @@ export default function ProjectDataPage() {
   // import = ADMIN. A role that could not be read leaves the answer to the server.
   const canSeePage = Boolean(isAdmin || canAccessManagement)
   const oneProject = Boolean(canSeePage && project && !isAllProjects)
-  const { permissions, error: permissionsError } = useMyPermissions(oneProject ? project?.id : null)
+  const { permissions, error: permissionsError } = useMyPermissions(project?.id, { enabled: oneProject && !isAdmin })
   const projectRole = permissions?.project_id === project?.id ? permissions?.project_role : undefined
   const leadsProject = Boolean(isAdmin || permissionsError || roleAtLeast(projectRole, 'QA_LEAD'))
   const canExport = oneProject && leadsProject

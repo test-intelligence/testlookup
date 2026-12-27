@@ -63,8 +63,9 @@ vi.mock('@/hooks/usePermissions', () => ({
 
 // The role in the active project, which the export needs beside the one on the instance.
 const mockInProject: { permissions?: { project_id: string; project_role: string | null }; error?: Error } = {}
+const mockUseMyPermissions = vi.fn((_projectId?: string | null, _options?: { enabled?: boolean }) => mockInProject)
 vi.mock('@/hooks/useMyPermissions', () => ({
-  useMyPermissions: () => mockInProject,
+  useMyPermissions: (projectId?: string | null, options?: { enabled?: boolean }) => mockUseMyPermissions(projectId, options),
 }))
 
 const mockProjectStore = {
@@ -405,6 +406,20 @@ describe('ProjectDataPage — export and import (W24 ADM-05)', () => {
     mockInProject.permissions = { project_id: 'proj-uuid-1', project_role: 'VIEWER' }
     renderPage()
     expect(exportCard()).not.toBeNull()
+  })
+
+  it('asks for the role in the project only for a QA lead with one project selected', () => {
+    const asked = () => {
+      mockUseMyPermissions.mockClear()
+      renderPage().unmount()
+      return mockUseMyPermissions.mock.calls.some(([, options]) => options?.enabled !== false)
+    }
+    expect(asked()).toBe(false) // an administrator
+    mockPermissions.isAdmin = false
+    expect(asked()).toBe(true)
+    expect(mockUseMyPermissions).toHaveBeenCalledWith('proj-uuid-1', { enabled: true })
+    mockProjectStore.activeProjectId = 'all'
+    expect(asked()).toBe(false)
   })
 
   it('All-Projects mode: no export read and no Export card; an ADMIN still has Import', () => {

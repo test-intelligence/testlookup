@@ -22,15 +22,15 @@ export function canWith(perms: MyPermissions | undefined, permission: Permission
  * Kept apart from `usePermissions()`, which many components call and which answers by rank only (a job role
  * reads as VIEWER there): this hook fetches, so only a surface that needs a permission answer pays for it, and
  * it lives outside the eager shell bundle. One request per project (SWR de-duplicates); "All projects" asks
- * for the global sets.
+ * for the global sets; `enabled: false` asks nothing.
  */
-export function useMyPermissions(projectId?: string | null) {
+export function useMyPermissions(projectId?: string | null, { enabled = true }: { enabled?: boolean } = {}) {
   const activeProjectId = useProjectStore((state) => state.activeProjectId)
   const signedIn = useAuthStore((state) => Boolean(state.user))
   const chosen = projectId === undefined ? activeProjectId : projectId
   const scoped = chosen && chosen !== ALL_PROJECTS_ID ? chosen : null
   const { data, error, isLoading } = useSWR<MyPermissions>(
-    signedIn ? ['me-permissions', scoped ?? 'global'] : null,
+    signedIn && enabled ? ['me-permissions', scoped ?? 'global'] : null,
     () => permissionsService.getMine(scoped),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   )
