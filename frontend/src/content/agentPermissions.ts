@@ -41,6 +41,7 @@ export const AGENT_PERMISSION_GROUPS: readonly { domain: string; options: readon
   {
     domain: 'Tests and plans',
     options: [
+      { permission: 'testcase.request_drafts', label: 'Request PR test drafts', note: 'drafts only' },
       { permission: 'testcase.write', label: 'Write managed test cases', note: 'drafts only' },
       { permission: 'testplan.write', label: 'Write test plans', note: 'drafts only' },
     ],

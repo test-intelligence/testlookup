@@ -75,6 +75,33 @@ function Scorecard({ gate }: { gate: ReleaseGateDetail }) {
   )
 }
 
+function PullRequestEvidence({ gate }: { gate: ReleaseGateDetail }) {
+  const signal = gate.pr_drafts
+  if (!signal) return <p className="text-xs text-[var(--color-text-muted)]">PR test evidence was not recorded for this evaluation.</p>
+  const label = signal.verdict === 'GO' ? 'Reviewed and passed' : signal.verdict === 'NO_GO' ? 'Needs attention' : 'Missing evidence'
+  return (
+    <div className="space-y-2 text-xs" data-pr-evidence="">
+      <h4 className="font-semibold">PR tests · {label}</h4>
+      <p className="text-[var(--color-text-muted)]">
+        {signal.required ? `Required by project policy v${signal.policy_version}` : 'Advisory'} · At evaluation time
+        {signal.unmatched_runs > 0 && ` · Unmatched runs ${signal.unmatched_runs}`}
+        {signal.incomplete && ' · Evidence incomplete'}
+      </p>
+      {!signal.changes.length ? <p>No matching PR evidence.</p> : (
+        <ul className="max-h-64 space-y-2 overflow-auto">
+          {signal.changes.map(change => (
+            <li key={change.change_id + change.head} className="space-y-1 rounded border border-[var(--color-border)] p-2">
+              <strong>PR #{change.number}</strong> <code>{change.head.slice(0, 10)}</code>
+              <p>Awaiting decision {change.pending} · Accepted {change.accepted} · Awaiting approval {change.unapproved} · Rejected {change.rejected}</p>
+              <p>Passed {change.passed} · Failed {change.failed} · Missing results {change.missing} · Unresolved possible bugs {change.possible_bugs}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function Blocking({ gate }: { gate: ReleaseGateDetail }) {
   const shown = gate.blocking_reasons_display?.length ? gate.blocking_reasons_display : gate.blocking_reasons
   if (!shown || shown.length === 0) return null
@@ -181,6 +208,7 @@ export default function GatePanel({ releaseId, onEvaluate, evaluating = false }:
       ) : (
         <div className="space-y-3">
           <Scorecard gate={gate} />
+          <PullRequestEvidence gate={gate} />
           <Blocking gate={gate} />
         </div>
       )}

@@ -14,6 +14,7 @@ package testlookup
 //  3. Jenkins        — JENKINS_URL set
 //  4. Azure DevOps   — TF_BUILD=True
 //  5. CircleCI       — CIRCLECI=true
+//  6. Bitbucket Pipelines — BITBUCKET_BUILD_NUMBER set
 //
 // Nothing matches → zero-value CIContext (never guess). Malformed integers
 // → the field stays unset (never panic). String values are defensively
@@ -120,6 +121,14 @@ func detectCIContext(getenv func(string) string) CIContext {
 		}
 		ctx.Actor = get("CIRCLE_USERNAME")
 		ctx.RunURL = get("CIRCLE_BUILD_URL")
+	case get("BITBUCKET_BUILD_NUMBER") != "":
+		ctx.Provider = "bitbucket_pipelines"
+		ctx.Repo = get("BITBUCKET_REPO_FULL_NAME")
+		ctx.PRNumber = toPRNumber(get("BITBUCKET_PR_ID"))
+		ctx.Actor = get("BITBUCKET_STEP_TRIGGERER_UUID")
+		if ctx.Repo != "" {
+			ctx.RunURL = "https://bitbucket.org/" + ctx.Repo + "/pipelines/results/" + get("BITBUCKET_BUILD_NUMBER")
+		}
 	default:
 		return CIContext{}
 	}

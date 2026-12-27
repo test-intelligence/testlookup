@@ -4673,6 +4673,7 @@ class ManagedTestCaseResponse(BaseModel):
     archived_at: Optional[datetime] = None
     archived_by_id: Optional[uuid.UUID] = None
     author_id: Optional[uuid.UUID] = None
+    draft_author: Optional[str] = None
     assignee_id: Optional[uuid.UUID] = None
     reviewer_id: Optional[uuid.UUID] = None
     is_automated: bool
@@ -4689,7 +4690,8 @@ class ManagedTestCaseResponse(BaseModel):
     # W28 (TCM-01 / TCM-02). Automation rows (dicts) get the defaults.
     # ``parameters`` above: a masked row (masked true, or mode masked|hidden)
     # reads value = None (services/test_case_parameters.mask_parameters).
-    review_required: bool = False                       # the project's require_case_review
+    review_required: bool = False                       # effective policy for this case
+    pr_review_reason: Optional[str] = None
     reason_required_actions: List[str] = Field(default_factory=list)   # the subset of allowed_actions that needs a reason FOR THIS ACTOR
     edited_since_approval_version: Optional[int] = None # the raw marker (migration 0222)
     edited_after_approval: bool = False                 # review_required and status in (approved, active) and the marker is set
@@ -6284,6 +6286,12 @@ class CanonicalTestCaseBulkLinkResponse(BaseModel):
     missing_ids: List[uuid.UUID]
 
 
+class CaseGapReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    project_id: uuid.UUID
+    batch_id: uuid.UUID
+
+
 class CaseDescription(BaseModel):
     project_id: uuid.UUID
     requirements: str = Field(min_length=3, max_length=16000)
@@ -7606,6 +7614,9 @@ class IntegrationHealthRow(BaseModel):
     consecutive_failures: int = 0
     last_success_at: Optional[str] = None
     breaker_threshold: Optional[int] = None         # webhook rows only
+    last_pr_poll_at: Optional[str] = None
+    pr_poll_error: Optional[str] = None
+    pr_poll_enabled: bool = False
 
 
 # ── Regression diff commit range (W10 FAIL-09) ───────────────
@@ -10701,14 +10712,25 @@ class RagCaseAcceptEdits(BaseModel):
 class BatchAcceptRequest(BaseModel):
     case_ids: List[uuid.UUID]
     edits: Optional[Dict[uuid.UUID, RagCaseAcceptEdits]] = None
+    expected_versions: Optional[Dict[uuid.UUID, int]] = None
 
 
 class RejectCaseRequest(BaseModel):
     reason: Optional[str] = Field(None, max_length=500)
+    comment: Optional[str] = Field(None, max_length=500)
+    expected_version: Optional[int] = Field(None, ge=1)
+
+
+class DraftCaseEdit(ManagedTestCaseUpdate):
+    """A full, version-checked edit submitted with a PR decision."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class AcceptCaseRequest(BaseModel):
     edits: Optional[RagCaseAcceptEdits] = None
+    case_edit: Optional[DraftCaseEdit] = None
+    expected_version: Optional[int] = Field(None, ge=1)
 
 
 # ── RAG Staleness (RAG-12) ────────────────────────────────────────────────────

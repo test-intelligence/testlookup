@@ -3288,6 +3288,16 @@
       },
       "AcceptCaseRequest": {
         "properties": {
+          "case_edit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftCaseEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "edits": {
             "anyOf": [
               {
@@ -3297,6 +3307,18 @@
                 "type": "null"
               }
             ]
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
           }
         },
         "title": "AcceptCaseRequest",
@@ -7087,6 +7109,27 @@
         "title": "ApiKeyResponse",
         "type": "object"
       },
+      "Approval": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "digest"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
       "AttributionPreviewResponse": {
         "properties": {
           "considered": {
@@ -7721,6 +7764,23 @@
               }
             ],
             "title": "Edits"
+          },
+          "expected_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Versions"
           }
         },
         "required": [
@@ -10085,6 +10145,46 @@
         "title": "CaseExportRequest",
         "type": "object"
       },
+      "CaseGapReviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id",
+          "batch_id"
+        ],
+        "title": "CaseGapReviewRequest",
+        "type": "object"
+      },
+      "CaseLink": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "CaseLink",
+        "type": "object"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -10301,6 +10401,164 @@
           "updated_at"
         ],
         "title": "ChatSessionResponse",
+        "type": "object"
+      },
+      "CheckResults": {
+        "additionalProperties": false,
+        "description": "Only bounded outcomes and opaque fault IDs, never tool output.",
+        "properties": {
+          "added_value": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Added Value",
+            "type": "string"
+          },
+          "additional": {
+            "items": {
+              "pattern": "^M[0-9]{1,6}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Additional",
+            "type": "array"
+          },
+          "bug": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caught": {
+            "items": {
+              "pattern": "^M[0-9]{1,6}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Caught",
+            "type": "array"
+          },
+          "discovery": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Discovery",
+            "type": "string"
+          },
+          "missed": {
+            "items": {
+              "pattern": "^M[0-9]{1,6}$",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Missed",
+            "type": "array"
+          },
+          "mutation": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Mutation",
+            "type": "string"
+          },
+          "stability": {
+            "default": "not_checked",
+            "enum": [
+              "not_checked",
+              "passed",
+              "failed"
+            ],
+            "title": "Stability",
+            "type": "string"
+          }
+        },
+        "title": "CheckResults",
+        "type": "object"
+      },
+      "CitationRead": {
+        "properties": {
+          "commit_sha": {
+            "title": "Commit Sha",
+            "type": "string"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "first_line": {
+            "title": "First Line",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_line": {
+            "title": "Last Line",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Side"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "kind",
+          "source",
+          "first_line",
+          "last_line",
+          "side",
+          "commit_sha",
+          "excerpt",
+          "url"
+        ],
+        "title": "CitationRead",
         "type": "object"
       },
       "CitationSchema": {
@@ -11952,6 +12210,95 @@
         "title": "ConfirmedRequirements",
         "type": "object"
       },
+      "Connect": {
+        "additionalProperties": false,
+        "properties": {
+          "api_base": {
+            "maxLength": 512,
+            "title": "Api Base",
+            "type": "string"
+          },
+          "comment_author": {
+            "anyOf": [
+              {
+                "pattern": "^[a-zA-Z0-9{}_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Author"
+          },
+          "expected_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Id"
+          },
+          "repository": {
+            "maxLength": 256,
+            "title": "Repository",
+            "type": "string"
+          },
+          "token": {
+            "format": "password",
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "expected_id",
+          "api_base",
+          "repository",
+          "token"
+        ],
+        "title": "Connect",
+        "type": "object"
+      },
+      "Connection": {
+        "properties": {
+          "api_base": {
+            "title": "Api Base",
+            "type": "string"
+          },
+          "comment_author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Author"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "repository",
+          "api_base",
+          "comment_author"
+        ],
+        "title": "Connection",
+        "type": "object"
+      },
       "ConnectionOut": {
         "properties": {
           "approved_at": {
@@ -12500,6 +12847,47 @@
           "receipt"
         ],
         "title": "ConsumeIn",
+        "type": "object"
+      },
+      "Correction": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+            "title": "Head",
+            "type": "string"
+          },
+          "label": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "previous": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Previous",
+            "type": "string"
+          },
+          "previous_reason": {
+            "maxLength": 20,
+            "title": "Previous Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "head",
+          "previous",
+          "previous_reason",
+          "label"
+        ],
+        "title": "Correction",
         "type": "object"
       },
       "CreateShareLinkRequest": {
@@ -15958,6 +16346,637 @@
           "contribution"
         ],
         "title": "DimensionScore",
+        "type": "object"
+      },
+      "DraftCaseEdit": {
+        "additionalProperties": false,
+        "description": "A full, version-checked edit submitted with a PR decision.",
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "automation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automation Status"
+          },
+          "change_summary": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "estimated_duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Duration Minutes"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "feature_area": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Area"
+          },
+          "is_automated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Automated"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseParameterSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "preconditions": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preconditions"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TestCaseStepSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "suite_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite Name"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "test_data": {
+            "anyOf": [
+              {
+                "maxLength": 50000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Data"
+          },
+          "test_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Type"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "DraftCaseEdit",
+        "type": "object"
+      },
+      "DraftSettingsRead": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_limit": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Acceptance Limit",
+            "type": "integer"
+          },
+          "active_elsewhere": {
+            "default": false,
+            "title": "Active Elsewhere",
+            "type": "boolean"
+          },
+          "agent_accounts": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Agent Accounts",
+            "type": "array"
+          },
+          "auth_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pat",
+                  "app"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Kind"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blockers",
+            "type": "array"
+          },
+          "can_edit": {
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "comment_enabled": {
+            "default": false,
+            "title": "Comment Enabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "excluded_bots": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Excluded Bots",
+            "type": "array"
+          },
+          "excluded_paths": {
+            "items": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Excluded Paths",
+            "type": "array"
+          },
+          "git_provider": {
+            "default": "github",
+            "enum": [
+              "github",
+              "gitlab",
+              "bitbucket_dc",
+              "bitbucket_cloud"
+            ],
+            "title": "Git Provider",
+            "type": "string"
+          },
+          "legacy_webhook": {
+            "default": false,
+            "title": "Legacy Webhook",
+            "type": "boolean"
+          },
+          "max_cases": {
+            "default": 8,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Max Cases",
+            "type": "integer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "model_warning": {
+            "title": "Model Warning",
+            "type": "boolean"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repository"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "webhook_configured": {
+            "title": "Webhook Configured",
+            "type": "boolean"
+          },
+          "webhook_path": {
+            "title": "Webhook Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "repository",
+          "auth_kind",
+          "provider",
+          "model",
+          "model_warning",
+          "webhook_path",
+          "webhook_configured",
+          "blockers",
+          "can_edit"
+        ],
+        "title": "DraftSettingsRead",
+        "type": "object"
+      },
+      "DraftSettingsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_limit": {
+            "default": 50,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Acceptance Limit",
+            "type": "integer"
+          },
+          "agent_accounts": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Agent Accounts",
+            "type": "array"
+          },
+          "comment_enabled": {
+            "default": false,
+            "title": "Comment Enabled",
+            "type": "boolean"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "excluded_bots": {
+            "items": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Excluded Bots",
+            "type": "array"
+          },
+          "excluded_paths": {
+            "items": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Excluded Paths",
+            "type": "array"
+          },
+          "git_provider": {
+            "default": "github",
+            "enum": [
+              "github",
+              "gitlab",
+              "bitbucket_dc",
+              "bitbucket_cloud"
+            ],
+            "title": "Git Provider",
+            "type": "string"
+          },
+          "max_cases": {
+            "default": 8,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Max Cases",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "DraftSettingsUpdate",
+        "type": "object"
+      },
+      "DraftStatus": {
+        "description": "Handles for a pinned request and progress only. No case or failure text.",
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "draft_count": {
+            "title": "Draft Count",
+            "type": "integer"
+          },
+          "hidden_failed": {
+            "title": "Hidden Failed",
+            "type": "integer"
+          },
+          "hidden_passed": {
+            "title": "Hidden Passed",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "received",
+              "fetching",
+              "ready",
+              "generating",
+              "drafted",
+              "no_tests",
+              "skipped",
+              "failed",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "revision",
+          "attempt",
+          "state",
+          "draft_count",
+          "hidden_passed",
+          "hidden_failed"
+        ],
+        "title": "DraftStatus",
+        "type": "object"
+      },
+      "DraftWebhookSecret": {
+        "properties": {
+          "secret": {
+            "title": "Secret",
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "DraftWebhookSecret",
+        "type": "object"
+      },
+      "DraftWebhookTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "git_provider": {
+            "default": "github",
+            "enum": [
+              "github",
+              "gitlab",
+              "bitbucket_dc",
+              "bitbucket_cloud"
+            ],
+            "title": "Git Provider",
+            "type": "string"
+          },
+          "mode": {
+            "default": "signed",
+            "enum": [
+              "signed",
+              "legacy"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "target": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "DraftWebhookTarget",
+        "type": "object"
+      },
+      "DraftWebhookTest": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "DraftWebhookTest",
         "type": "object"
       },
       "DuplicateActionResponse": {
@@ -19601,6 +20620,85 @@
         "title": "FeedbackRequest",
         "type": "object"
       },
+      "FileRead": {
+        "properties": {
+          "base_sha": {
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "can_review": {
+            "default": false,
+            "title": "Can Review",
+            "type": "boolean"
+          },
+          "case_id": {
+            "format": "uuid",
+            "title": "Case Id",
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CheckResults"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "framework": {
+            "title": "Framework",
+            "type": "string"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Intent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "case_id",
+          "path",
+          "content",
+          "language",
+          "framework",
+          "revision",
+          "state",
+          "checks",
+          "head_sha",
+          "base_sha"
+        ],
+        "title": "FileRead",
+        "type": "object"
+      },
       "FirstTimeResetRequest": {
         "description": "Used for forced password reset on first login — no current password required.",
         "properties": {
@@ -20728,6 +21826,27 @@
           "label"
         ],
         "title": "GatedChannel",
+        "type": "object"
+      },
+      "GenerateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "revision"
+        ],
+        "title": "GenerateRequest",
         "type": "object"
       },
       "GenerationBatchResponse": {
@@ -23770,6 +24889,17 @@
             ],
             "title": "Last Checked At"
           },
+          "last_pr_poll_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Pr Poll At"
+          },
           "last_success_at": {
             "anyOf": [
               {
@@ -23791,6 +24921,22 @@
               }
             ],
             "title": "Message"
+          },
+          "pr_poll_enabled": {
+            "default": false,
+            "title": "Pr Poll Enabled",
+            "type": "boolean"
+          },
+          "pr_poll_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Poll Error"
           },
           "probed": {
             "default": true,
@@ -24351,6 +25497,39 @@
           }
         },
         "title": "IntegrationsConfigUpdate",
+        "type": "object"
+      },
+      "Intent": {
+        "properties": {
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "first_line": {
+            "title": "First Line",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_line": {
+            "title": "Last Line",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "kind",
+          "excerpt",
+          "first_line",
+          "last_line"
+        ],
+        "title": "Intent",
         "type": "object"
       },
       "InvestigatorActConfig": {
@@ -26526,6 +27705,48 @@
         "title": "LinkRunRequest",
         "type": "object"
       },
+      "LinkedRun": {
+        "properties": {
+          "build_number": {
+            "title": "Build Number",
+            "type": "string"
+          },
+          "commit_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Hash"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "build_number",
+          "commit_hash",
+          "status",
+          "created_at"
+        ],
+        "title": "LinkedRun",
+        "type": "object"
+      },
       "LiveEvent": {
         "description": "A single test execution event from a client machine.",
         "properties": {
@@ -28577,6 +29798,17 @@
             ],
             "title": "Description"
           },
+          "draft_author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draft Author"
+          },
           "edited_after_approval": {
             "default": false,
             "title": "Edited After Approval",
@@ -28740,6 +29972,17 @@
               }
             ],
             "title": "Parameters"
+          },
+          "pr_review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Review Reason"
           },
           "preconditions": {
             "anyOf": [
@@ -29146,6 +30389,138 @@
           "expected_version"
         ],
         "title": "ManagedTestCaseUpdate",
+        "type": "object"
+      },
+      "Measures": {
+        "properties": {
+          "acceptance_limit": {
+            "title": "Acceptance Limit",
+            "type": "integer"
+          },
+          "acceptance_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Percent"
+          },
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "authorship_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Authorship Counts",
+            "type": "object"
+          },
+          "below_limit": {
+            "title": "Below Limit",
+            "type": "boolean"
+          },
+          "confirmed_bugs": {
+            "title": "Confirmed Bugs",
+            "type": "integer"
+          },
+          "cost_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reported",
+                  "estimated",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Basis"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "dismissed_bugs": {
+            "title": "Dismissed Bugs",
+            "type": "integer"
+          },
+          "median_review_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Review Seconds"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "rejection_reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rejection Reasons",
+            "type": "object"
+          },
+          "trust": {
+            "items": {
+              "$ref": "#/components/schemas/Trust"
+            },
+            "title": "Trust",
+            "type": "array"
+          },
+          "unreviewed_prs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unreviewed Prs"
+          }
+        },
+        "required": [
+          "trust",
+          "days",
+          "authorship_counts",
+          "accepted",
+          "rejected",
+          "confirmed_bugs",
+          "dismissed_bugs",
+          "acceptance_percent",
+          "acceptance_limit",
+          "below_limit",
+          "rejection_reasons",
+          "median_review_seconds",
+          "unreviewed_prs",
+          "cost_usd",
+          "cost_basis"
+        ],
+        "title": "Measures",
         "type": "object"
       },
       "MemoryReference": {
@@ -31279,6 +32654,36 @@
           "end"
         ],
         "title": "ObservabilityWindow",
+        "type": "object"
+      },
+      "OmittedFile": {
+        "properties": {
+          "count": {
+            "default": 1,
+            "title": "Count",
+            "type": "integer"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "title": "OmittedFile",
         "type": "object"
       },
       "OutboxRequeueRequest": {
@@ -34072,6 +35477,49 @@
         "title": "PreScanGroup",
         "type": "object"
       },
+      "Preview": {
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Paths",
+            "type": "array"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
       "ProjectCreate": {
         "properties": {
           "component_owner_map": {
@@ -36010,6 +37458,545 @@
         "title": "ProposalIn",
         "type": "object"
       },
+      "PullRequestDetail": {
+        "properties": {
+          "author_login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Login"
+          },
+          "authorship": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Authorship",
+            "type": "string"
+          },
+          "authorship_description": {
+            "title": "Authorship Description",
+            "type": "string"
+          },
+          "authorship_reason": {
+            "title": "Authorship Reason",
+            "type": "string"
+          },
+          "base_branch": {
+            "title": "Base Branch",
+            "type": "string"
+          },
+          "can_correct": {
+            "title": "Can Correct",
+            "type": "boolean"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "draft_count": {
+            "title": "Draft Count",
+            "type": "integer"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "more_runs": {
+            "title": "More Runs",
+            "type": "boolean"
+          },
+          "more_snapshots": {
+            "title": "More Snapshots",
+            "type": "boolean"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          },
+          "retry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerateRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "snapshot_state": {
+            "enum": [
+              "received",
+              "fetching",
+              "ready",
+              "generating",
+              "drafted",
+              "no_tests",
+              "skipped",
+              "failed",
+              "superseded"
+            ],
+            "title": "Snapshot State",
+            "type": "string"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/SnapshotRead"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "draft",
+              "merged",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "repository",
+          "number",
+          "title",
+          "author_login",
+          "authorship",
+          "authorship_reason",
+          "authorship_description",
+          "url",
+          "state",
+          "head_sha",
+          "base_branch",
+          "created_at",
+          "closed_at",
+          "snapshot_state",
+          "reason",
+          "draft_count",
+          "can_correct",
+          "retry",
+          "snapshots",
+          "runs",
+          "more_snapshots",
+          "more_runs"
+        ],
+        "title": "PullRequestDetail",
+        "type": "object"
+      },
+      "PullRequestPage": {
+        "properties": {
+          "git_provider": {
+            "default": "github",
+            "title": "Git Provider",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PullRequestRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PullRequestPage",
+        "type": "object"
+      },
+      "PullRequestPreview": {
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "can_decide": {
+            "title": "Can Decide",
+            "type": "boolean"
+          },
+          "can_manage_visibility": {
+            "title": "Can Manage Visibility",
+            "type": "boolean"
+          },
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewedDraft"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "manifest_available": {
+            "title": "Manifest Available",
+            "type": "boolean"
+          },
+          "merge_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merge Url"
+          },
+          "next_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Batch Id"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "older_commit": {
+            "title": "Older Commit",
+            "type": "boolean"
+          },
+          "omission_total": {
+            "title": "Omission Total",
+            "type": "integer"
+          },
+          "omissions": {
+            "items": {
+              "$ref": "#/components/schemas/OmittedFile"
+            },
+            "title": "Omissions",
+            "type": "array"
+          },
+          "previous_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Batch Id"
+          },
+          "project_id": {
+            "format": "uuid",
+            "title": "Project Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "rejection_reasons": {
+            "default": [
+              "not relevant",
+              "wrong expected result",
+              "already covered",
+              "too vague",
+              "not testable",
+              "other"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Rejection Reasons",
+            "type": "array"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "provider",
+          "batch_id",
+          "can_decide",
+          "can_manage_visibility",
+          "project_id",
+          "number",
+          "repository",
+          "title",
+          "state",
+          "url",
+          "head_sha",
+          "older_commit",
+          "attempt",
+          "generated_at",
+          "previous_batch_id",
+          "next_batch_id",
+          "cases",
+          "reason",
+          "duplicate_count",
+          "omissions",
+          "omission_total",
+          "manifest_available"
+        ],
+        "title": "PullRequestPreview",
+        "type": "object"
+      },
+      "PullRequestRead": {
+        "properties": {
+          "author_login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Login"
+          },
+          "authorship": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Authorship",
+            "type": "string"
+          },
+          "authorship_description": {
+            "title": "Authorship Description",
+            "type": "string"
+          },
+          "authorship_reason": {
+            "title": "Authorship Reason",
+            "type": "string"
+          },
+          "base_branch": {
+            "title": "Base Branch",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "draft_count": {
+            "title": "Draft Count",
+            "type": "integer"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          },
+          "snapshot_state": {
+            "enum": [
+              "received",
+              "fetching",
+              "ready",
+              "generating",
+              "drafted",
+              "no_tests",
+              "skipped",
+              "failed",
+              "superseded"
+            ],
+            "title": "Snapshot State",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "draft",
+              "merged",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "repository",
+          "number",
+          "title",
+          "author_login",
+          "authorship",
+          "authorship_reason",
+          "authorship_description",
+          "url",
+          "state",
+          "head_sha",
+          "base_branch",
+          "created_at",
+          "closed_at",
+          "snapshot_state",
+          "reason",
+          "draft_count"
+        ],
+        "title": "PullRequestRead",
+        "type": "object"
+      },
       "QuarantineDecisionRequest": {
         "description": "Body for approve / reject / release endpoints.",
         "properties": {
@@ -36911,6 +38898,75 @@
         "title": "RagStatusResponse",
         "type": "object"
       },
+      "Rate": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "minimum": {
+            "default": 10,
+            "title": "Minimum",
+            "type": "integer"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "total",
+          "samples"
+        ],
+        "title": "Rate",
+        "type": "object"
+      },
+      "Receipt": {
+        "properties": {
+          "included": {
+            "title": "Included",
+            "type": "integer"
+          },
+          "omitted": {
+            "title": "Omitted",
+            "type": "integer"
+          },
+          "provenance": {
+            "const": "build_reported",
+            "default": "build_reported",
+            "title": "Provenance",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "included",
+          "omitted"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
       "RecentSearchRead": {
         "properties": {
           "counts_exact": {
@@ -37054,6 +39110,30 @@
       },
       "RejectCaseRequest": {
         "properties": {
+          "comment": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
           "reason": {
             "anyOf": [
               {
@@ -38476,6 +40556,58 @@
           }
         },
         "title": "ReleaseUpdate",
+        "type": "object"
+      },
+      "Report": {
+        "additionalProperties": false,
+        "properties": {
+          "base_result": {
+            "enum": [
+              "passed",
+              "failed",
+              "not_checked"
+            ],
+            "title": "Base Result",
+            "type": "string"
+          },
+          "citation": {
+            "format": "uuid",
+            "title": "Citation",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "dismissed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "defect_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defect Id"
+          }
+        },
+        "required": [
+          "citation",
+          "base_result"
+        ],
+        "title": "Report",
         "type": "object"
       },
       "ReportEvalCycleRequest": {
@@ -40134,6 +42266,46 @@
         "title": "RetryConfig",
         "type": "object"
       },
+      "Review": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "edit",
+              "reject",
+              "accept",
+              "confirm_bug",
+              "confirm_with_defect",
+              "dismiss_bug"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "revision"
+        ],
+        "title": "Review",
+        "type": "object"
+      },
       "ReviewActionRequest": {
         "properties": {
           "action": {
@@ -40653,6 +42825,265 @@
           "ai_disclaimer_version"
         ],
         "title": "ReviewResponse",
+        "type": "object"
+      },
+      "ReviewedDraft": {
+        "properties": {
+          "bulk_eligible": {
+            "default": false,
+            "title": "Bulk Eligible",
+            "type": "boolean"
+          },
+          "change_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Type"
+          },
+          "cited_lines_changed": {
+            "default": false,
+            "title": "Cited Lines Changed",
+            "type": "boolean"
+          },
+          "confidence_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Note"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "disposition": {
+            "default": "pending",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "retired",
+              "in_lifecycle"
+            ],
+            "title": "Disposition",
+            "type": "string"
+          },
+          "evidence": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CitationRead"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          },
+          "feature_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Area"
+          },
+          "hidden_from_agents": {
+            "default": false,
+            "title": "Hidden From Agents",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "objective": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Objective"
+          },
+          "observation": {
+            "default": false,
+            "title": "Observation",
+            "type": "boolean"
+          },
+          "pr_decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Decided At"
+          },
+          "pr_delivery_started": {
+            "default": false,
+            "title": "Pr Delivery Started",
+            "type": "boolean"
+          },
+          "pr_rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Rejection Reason"
+          },
+          "preconditions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preconditions"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "similar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similar Id"
+          },
+          "similar_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similar Title"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StepRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "test_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Data"
+          },
+          "test_type": {
+            "title": "Test Type",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "objective",
+          "preconditions",
+          "steps",
+          "expected_result",
+          "test_data",
+          "feature_area",
+          "test_type",
+          "priority",
+          "severity",
+          "tags",
+          "version",
+          "status"
+        ],
+        "title": "ReviewedDraft",
         "type": "object"
       },
       "ReviewerCleanObservation": {
@@ -46546,6 +48977,22 @@
         "title": "ShareLinkResponse",
         "type": "object"
       },
+      "SimilarCase": {
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/CaseLink"
+          },
+          "existing": {
+            "$ref": "#/components/schemas/CaseLink"
+          }
+        },
+        "required": [
+          "draft",
+          "existing"
+        ],
+        "title": "SimilarCase",
+        "type": "object"
+      },
       "SimilarMemoryRecallRequest": {
         "description": "Request body for semantic similarity recall.",
         "properties": {
@@ -46790,6 +49237,116 @@
           "message"
         ],
         "title": "SmtpTestResult",
+        "type": "object"
+      },
+      "SnapshotRead": {
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "base_sha": {
+            "title": "Base Sha",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duplicate_count": {
+            "default": 0,
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/CaseLink"
+            },
+            "title": "Duplicates",
+            "type": "array"
+          },
+          "head_sha": {
+            "title": "Head Sha",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_fork": {
+            "title": "Is Fork",
+            "type": "boolean"
+          },
+          "latest_batch_attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Batch Attempt"
+          },
+          "latest_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Batch Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "similar_cases": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCase"
+            },
+            "title": "Similar Cases",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "received",
+              "fetching",
+              "ready",
+              "generating",
+              "drafted",
+              "no_tests",
+              "skipped",
+              "failed",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "head_sha",
+          "base_sha",
+          "state",
+          "reason",
+          "attempt",
+          "is_fork",
+          "created_at"
+        ],
+        "title": "SnapshotRead",
         "type": "object"
       },
       "SourceRoot": {
@@ -47098,6 +49655,99 @@
         "title": "StageDecisionSummary",
         "type": "object"
       },
+      "Start": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "generate",
+              "recheck"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "token": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "action"
+        ],
+        "title": "Start",
+        "type": "object"
+      },
+      "Status": {
+        "properties": {
+          "can_generate": {
+            "default": false,
+            "title": "Can Generate",
+            "type": "boolean"
+          },
+          "fork": {
+            "default": false,
+            "title": "Fork",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "disabled",
+              "idle",
+              "queued",
+              "running",
+              "ready",
+              "filtered",
+              "failed",
+              "expired",
+              "possible_bug"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "Status",
+        "type": "object"
+      },
       "StepAction": {
         "properties": {
           "step_key": {
@@ -47109,6 +49759,30 @@
           "step_key"
         ],
         "title": "StepAction",
+        "type": "object"
+      },
+      "StepRead": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "expected_result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Result"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "StepRead",
         "type": "object"
       },
       "StorageConfigRead": {
@@ -59864,6 +62538,53 @@
         "title": "TriggerPipelineRequest",
         "type": "object"
       },
+      "Trust": {
+        "properties": {
+          "accepted": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "authorship": {
+            "enum": [
+              "agent",
+              "person",
+              "unknown"
+            ],
+            "title": "Authorship",
+            "type": "string"
+          },
+          "caught_faults": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "confirmed": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "linked_defects": {
+            "title": "Linked Defects",
+            "type": "integer"
+          },
+          "post_merge": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "rejected_later": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/Rate"
+          }
+        },
+        "required": [
+          "authorship",
+          "accepted",
+          "caught_faults",
+          "confirmed",
+          "removed",
+          "rejected_later",
+          "post_merge",
+          "linked_defects"
+        ],
+        "title": "Trust",
+        "type": "object"
+      },
       "UIDismissalCreate": {
         "description": "Dismiss a UI prompt for the authenticated user.\n\n``dismissal_key`` is validated against a closed allowlist in\n``services/ui_dismissal_service.KNOWN_DISMISSAL_KEYS`` rather than by a\nPydantic enum here: a strict enum over a ``String(100)`` column silently\n422s when the vocabularies drift, and the UI shows nothing at all.",
         "properties": {
@@ -60492,6 +63213,31 @@
           }
         },
         "title": "ValueMetricAssumptionsWrite",
+        "type": "object"
+      },
+      "Visibility": {
+        "additionalProperties": false,
+        "properties": {
+          "case_version": {
+            "minimum": 1.0,
+            "title": "Case Version",
+            "type": "integer"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "previous": {
+            "title": "Previous",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_version",
+          "previous",
+          "hidden"
+        ],
+        "title": "Visibility",
         "type": "object"
       },
       "WebVitalReport": {
@@ -79627,7 +82373,7 @@
     },
     "/api/v1/integration-health/status": {
       "get": {
-        "description": "Latest health per integration.\n\n``scope=global`` (the default, every existing consumer): the\ndeployment-wide rows. ``scope=all``: those, then one row per enabled\nper-project GitHub / GitLab integration of the reader's projects (an admin:\nevery project), then one row per paused outbound webhook in them. Five\nreads for ``all``, none per row.",
+        "description": "Latest health per integration.\n\n``scope=global`` (the default, every existing consumer): the\ndeployment-wide rows. ``scope=all``: those, then one row per enabled\nper-project Git host integration of the reader's projects (an admin:\nevery project), then one row per paused outbound webhook in them. Five\nreads for ``all``, none per row.",
         "operationId": "get_all_status_api_v1_integration_health_status_get",
         "parameters": [
           {
@@ -88495,6 +91241,1361 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/bitbucket/{provider}": {
+      "delete": {
+        "operationId": "disconnect_bitbucket_api_v1_projects__project_id__bitbucket__provider__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Expected Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Disconnect Bitbucket",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      },
+      "get": {
+        "operationId": "bitbucket_connection_api_v1_projects__project_id__bitbucket__provider__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Connection"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Bitbucket Connection Api V1 Projects  Project Id  Bitbucket  Provider  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Bitbucket Connection",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      },
+      "put": {
+        "operationId": "connect_bitbucket_api_v1_projects__project_id__bitbucket__provider__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Connect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Connect Bitbucket",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-request-settings": {
+      "get": {
+        "operationId": "get_draft_settings_api_v1_projects__project_id__change_request_settings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "git_provider",
+            "required": false,
+            "schema": {
+              "default": "github",
+              "enum": [
+                "github",
+                "gitlab",
+                "bitbucket_dc",
+                "bitbucket_cloud"
+              ],
+              "title": "Git Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Get Draft Settings",
+        "tags": [
+          "GitHub Integration"
+        ]
+      },
+      "put": {
+        "operationId": "update_draft_settings_api_v1_projects__project_id__change_request_settings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Update Draft Settings",
+        "tags": [
+          "GitHub Integration"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-request-settings/test": {
+      "post": {
+        "description": "Check the webhook secret locally without contacting a Git host or model.",
+        "operationId": "send_draft_test_event_api_v1_projects__project_id__change_request_settings_test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftWebhookTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftWebhookTest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Send Draft Test Event",
+        "tags": [
+          "GitHub Integration"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-request-settings/webhook-secret": {
+      "post": {
+        "description": "Replace the repository signing secret and return the new value only once.",
+        "operationId": "rotate_draft_webhook_secret_api_v1_projects__project_id__change_request_settings_webhook_secret_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftWebhookTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftWebhookSecret"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Rotate Draft Webhook Secret",
+        "tags": [
+          "GitHub Integration"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests": {
+      "get": {
+        "description": "Filter this project's tracked requests by number, title, author, repository or state.",
+        "operationId": "list_pull_requests_api_v1_projects__project_id__change_requests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "open",
+                    "draft",
+                    "merged",
+                    "closed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "authorship",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "agent",
+                    "person",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorship"
+            }
+          },
+          {
+            "in": "query",
+            "name": "snapshot_state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "received",
+                    "fetching",
+                    "ready",
+                    "generating",
+                    "drafted",
+                    "no_tests",
+                    "skipped",
+                    "failed",
+                    "superseded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Snapshot State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 150,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "List Pull Requests",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/measures": {
+      "get": {
+        "description": "Summarize decisions, pending PRs and metered cost for a rolling number of days.",
+        "operationId": "pull_request_measures_api_v1_projects__project_id__change_requests_measures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Measures"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Pull Request Measures",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/upload": {
+      "post": {
+        "description": "Report a CI snapshot using this project's write key, without contacting a host.",
+        "operationId": "upload_change_api_v1_projects__project_id__change_requests_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "base_branch": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "title": "Base Branch",
+                    "type": "string"
+                  },
+                  "base_sha": {
+                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+                    "title": "Base Sha",
+                    "type": "string"
+                  },
+                  "files": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Content"
+                        },
+                        "omitted": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                "excluded",
+                                "binary",
+                                "limit",
+                                "unavailable",
+                                "generated",
+                                "lockfile"
+                              ],
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Omitted"
+                        },
+                        "patch": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "title": "Patch"
+                        },
+                        "path": {
+                          "maxLength": 1024,
+                          "minLength": 1,
+                          "title": "Path",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path"
+                      ],
+                      "title": "BuildFile",
+                      "type": "object"
+                    },
+                    "maxItems": 3000,
+                    "title": "Files",
+                    "type": "array"
+                  },
+                  "head_sha": {
+                    "pattern": "^(?:[a-f0-9]{40}|[a-f0-9]{64})$",
+                    "title": "Head Sha",
+                    "type": "string"
+                  },
+                  "number": {
+                    "exclusiveMaximum": 9223372036854775808,
+                    "exclusiveMinimum": 0,
+                    "title": "Number",
+                    "type": "integer"
+                  },
+                  "repository": {
+                    "maxLength": 300,
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$",
+                    "title": "Repository",
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "title": "Title",
+                    "type": "string"
+                  },
+                  "unlisted_files": {
+                    "default": 0,
+                    "maximum": 2147483647,
+                    "minimum": 0,
+                    "title": "Unlisted Files",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "repository",
+                  "number",
+                  "base_sha",
+                  "head_sha",
+                  "base_branch",
+                  "title",
+                  "files"
+                ],
+                "title": "BuildReport",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Upload Change",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}": {
+      "get": {
+        "description": "Read snapshot history and runs that specify this repository and PR number.",
+        "operationId": "pull_request_detail_api_v1_projects__project_id__change_requests__change_request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "snapshot_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Snapshot Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Run Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Pull Request Detail",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}/authorship": {
+      "post": {
+        "description": "Correct an advisory label for this PR, including subsequent revisions.",
+        "operationId": "correct_authorship_api_v1_projects__project_id__change_requests__change_request_id__authorship_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Correction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Correct Authorship",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}/generate": {
+      "post": {
+        "description": "Queue exactly the attempt reviewed by this project member.",
+        "operationId": "generate_again_api_v1_projects__project_id__change_requests__change_request_id__generate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-MCP-Write-Approval",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mcp-Write-Approval"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Generate Again",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/change-requests/{change_request_id}/status": {
+      "get": {
+        "description": "Read drafting progress for the current head, including undecided draft counts.",
+        "operationId": "draft_status_api_v1_projects__project_id__change_requests__change_request_id__status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "change_request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Draft Status",
+        "tags": [
+          "Pull requests"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/classification-hints": {
       "get": {
         "description": "Every hint of the project in precedence order (the oldest matching one is used).",
@@ -93334,6 +97435,84 @@
         "summary": "Upsert Team Channel",
         "tags": [
           "Service Ownership"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/pr-draft-cases/{case_id}/visibility": {
+      "put": {
+        "description": "Set whether an accepted pull request case is hidden from project agents.",
+        "operationId": "change_case_visibility_api_v1_projects__project_id__pr_draft_cases__case_id__visibility_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Visibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Change Case Visibility",
+        "tags": [
+          "Pull requests"
         ]
       }
     },
@@ -115104,6 +119283,93 @@
         ]
       }
     },
+    "/api/v1/test-management/batches/{batch_id}/preview": {
+      "get": {
+        "description": "Return saved case decisions, verified excerpts and up to 25 omissions.",
+        "operationId": "preview_pull_request_batch_api_v1_test_management_batches__batch_id__preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "omitted_offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Omitted Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Review a saved pull request attempt",
+        "tags": [
+          "RAG Generation"
+        ]
+      }
+    },
     "/api/v1/test-management/case-exports": {
       "get": {
         "description": "This account's ten newest background exports of the project, newest first.",
@@ -116070,6 +120336,70 @@
           }
         ],
         "summary": "Ai Generate Cases Async",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/ai-missing/async": {
+      "post": {
+        "operationId": "ai_missing_cases_async_api_v1_test_management_cases_ai_missing_async_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseGapReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITaskEnqueueResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Ai Missing Cases Async",
         "tags": [
           "Test Management"
         ]
@@ -118034,6 +122364,537 @@
         "summary": "Clear the stale mark of a generated case",
         "tags": [
           "RAG Generation"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests": {
+      "get": {
+        "operationId": "read_generated_tests_api_v1_test_management_cases__case_id__generated_tests_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FileRead"
+                  },
+                  "title": "Response Read Generated Tests Api V1 Test Management Cases  Case Id  Generated Tests Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Read Generated Tests",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests/job": {
+      "get": {
+        "operationId": "generated_test_job_api_v1_test_management_cases__case_id__generated_tests_job_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Generated Test Job",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "operationId": "request_generated_test_job_api_v1_test_management_cases__case_id__generated_tests_job_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Request Generated Test Job",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/delivery": {
+      "get": {
+        "operationId": "preview_pytest_delivery_api_v1_test_management_cases__case_id__generated_tests__file_id__delivery_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Preview Pytest Delivery",
+        "tags": [
+          "Test Management"
+        ]
+      },
+      "post": {
+        "operationId": "authorize_pytest_delivery_api_v1_test_management_cases__case_id__generated_tests__file_id__delivery_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Authorize Pytest Delivery",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/patch": {
+      "get": {
+        "operationId": "download_generated_test_patch_api_v1_test_management_cases__case_id__generated_tests__file_id__patch_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Revision",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Download Generated Test Patch",
+        "tags": [
+          "Test Management"
+        ]
+      }
+    },
+    "/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/review": {
+      "post": {
+        "operationId": "review_generated_test_api_v1_test_management_cases__case_id__generated_tests__file_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "File Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-API-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "JWT": []
+          }
+        ],
+        "summary": "Review Generated Test",
+        "tags": [
+          "Test Management"
         ]
       }
     },
@@ -126045,6 +130906,90 @@
         ]
       }
     },
+    "/api/v1/webhooks/bitbucket_cloud/projects/{project_id}": {
+      "post": {
+        "description": "Schedule a Cloud pull request refresh.",
+        "operationId": "bitbucket_cloud_api_v1_webhooks_bitbucket_cloud_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bitbucket Cloud",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/bitbucket_dc/projects/{project_id}": {
+      "post": {
+        "description": "Schedule a Data Center pull request refresh.",
+        "operationId": "bitbucket_dc_api_v1_webhooks_bitbucket_dc_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bitbucket Dc",
+        "tags": [
+          "Bitbucket Integration"
+        ]
+      }
+    },
     "/api/v1/webhooks/events": {
       "get": {
         "description": "Return the supported event types — shown in the Settings UI so\nusers can pick which events to subscribe to.",
@@ -126097,6 +131042,110 @@
         "summary": "List Webhook Events",
         "tags": [
           "Outbound Webhooks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/github/app": {
+      "post": {
+        "description": "Refresh each matching project using the configured App installation.",
+        "operationId": "github_app_delivery_api_v1_webhooks_github_app_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Github App Delivery",
+        "tags": [
+          "GitHub Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/github/projects/{project_id}": {
+      "post": {
+        "description": "Accept a repository webhook signed with this project's secret.",
+        "operationId": "github_project_delivery_api_v1_webhooks_github_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Github Project Delivery",
+        "tags": [
+          "GitHub Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/gitlab/projects/{project_id}": {
+      "post": {
+        "description": "Ask the worker to re-read a merge request from the configured GitLab project.",
+        "operationId": "gitlab_project_delivery_api_v1_webhooks_gitlab_projects__project_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gitlab Project Delivery",
+        "tags": [
+          "GitLab Integration"
         ]
       }
     },

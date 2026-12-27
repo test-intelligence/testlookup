@@ -1899,7 +1899,7 @@ List Test Cases
 
 
 
-Source: [backend/app/routers/test_management_cases.py:234](../../../backend/app/routers/test_management_cases.py#L234).
+Source: [backend/app/routers/test_management_cases.py:241](../../../backend/app/routers/test_management_cases.py#L241).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -2204,7 +2204,7 @@ Create Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:401](../../../backend/app/routers/test_management_cases.py#L401).
+Source: [backend/app/routers/test_management_cases.py:412](../../../backend/app/routers/test_management_cases.py#L412).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2285,7 +2285,7 @@ Ai Coverage Analysis
 
 
 
-Source: [backend/app/routers/test_management_ai.py:106](../../../backend/app/routers/test_management_ai.py#L106).
+Source: [backend/app/routers/test_management_ai.py:122](../../../backend/app/routers/test_management_ai.py#L122).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2366,7 +2366,7 @@ Ai Generate Cases
 
 
 
-Source: [backend/app/routers/test_management_ai.py:40](../../../backend/app/routers/test_management_ai.py#L40).
+Source: [backend/app/routers/test_management_ai.py:41](../../../backend/app/routers/test_management_ai.py#L41).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2447,7 +2447,7 @@ Ai Generate Cases Async
 
 
 
-Source: [backend/app/routers/test_management_ai.py:69](../../../backend/app/routers/test_management_ai.py#L69).
+Source: [backend/app/routers/test_management_ai.py:85](../../../backend/app/routers/test_management_ai.py#L85).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2522,13 +2522,94 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## POST `/api/v1/test-management/cases/ai-missing/async`
+
+Ai Missing Cases Async
+
+
+
+Source: [backend/app/routers/test_management_ai.py:58](../../../backend/app/routers/test_management_ai.py#L58).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: CaseGapReviewRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.TESTER))
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "ai_missing_cases_async_api_v1_test_management_cases_ai_missing_async_post",
+  "parameters": [
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/CaseGapReviewRequest"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/AITaskEnqueueResponse"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## POST `/api/v1/test-management/cases/ai-requirements/async`
 
 Ai Requirements Async
 
 
 
-Source: [backend/app/routers/test_management_ai.py:57](../../../backend/app/routers/test_management_ai.py#L57).
+Source: [backend/app/routers/test_management_ai.py:73](../../../backend/app/routers/test_management_ai.py#L73).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -2609,7 +2690,7 @@ Get Ai Task Status
 
 
 
-Source: [backend/app/routers/test_management_ai.py:82](../../../backend/app/routers/test_management_ai.py#L82).
+Source: [backend/app/routers/test_management_ai.py:98](../../../backend/app/routers/test_management_ai.py#L98).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -2775,7 +2856,7 @@ Get Test Case Evidence Gaps
 
 
 
-Source: [backend/app/routers/test_management_cases.py:414](../../../backend/app/routers/test_management_cases.py#L414).
+Source: [backend/app/routers/test_management_cases.py:425](../../../backend/app/routers/test_management_cases.py#L425).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -3719,7 +3800,7 @@ Deprecate Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:474](../../../backend/app/routers/test_management_cases.py#L474).
+Source: [backend/app/routers/test_management_cases.py:486](../../../backend/app/routers/test_management_cases.py#L486).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -3810,7 +3891,7 @@ Get Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:446](../../../backend/app/routers/test_management_cases.py#L446).
+Source: [backend/app/routers/test_management_cases.py:457](../../../backend/app/routers/test_management_cases.py#L457).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -3891,7 +3972,7 @@ Update Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:459](../../../backend/app/routers/test_management_cases.py#L459).
+Source: [backend/app/routers/test_management_cases.py:470](../../../backend/app/routers/test_management_cases.py#L470).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -3982,7 +4063,7 @@ Ai Review Case
 
 
 
-Source: [backend/app/routers/test_management_ai.py:93](../../../backend/app/routers/test_management_ai.py#L93).
+Source: [backend/app/routers/test_management_ai.py:109](../../../backend/app/routers/test_management_ai.py#L109).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -4063,7 +4144,7 @@ Get Allowed Transitions
 
 
 
-Source: [backend/app/routers/test_management_cases.py:579](../../../backend/app/routers/test_management_cases.py#L579).
+Source: [backend/app/routers/test_management_cases.py:592](../../../backend/app/routers/test_management_cases.py#L592).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4148,7 +4229,7 @@ List Comments
 
 
 
-Source: [backend/app/routers/test_management_cases.py:624](../../../backend/app/routers/test_management_cases.py#L624).
+Source: [backend/app/routers/test_management_cases.py:638](../../../backend/app/routers/test_management_cases.py#L638).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4233,7 +4314,7 @@ Add Comment
 
 
 
-Source: [backend/app/routers/test_management_cases.py:635](../../../backend/app/routers/test_management_cases.py#L635).
+Source: [backend/app/routers/test_management_cases.py:649](../../../backend/app/routers/test_management_cases.py#L649).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -4332,7 +4413,7 @@ What changed from one saved version to another: fields, steps, parameters and re
 
 ``from`` may be the newer one. A masked parameter's value is never sent.
 
-Source: [backend/app/routers/test_management_cases.py:506](../../../backend/app/routers/test_management_cases.py#L506).
+Source: [backend/app/routers/test_management_cases.py:518](../../../backend/app/routers/test_management_cases.py#L518).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4427,13 +4508,667 @@ References such as `#/components/schemas/...` resolve in [schemas](../schemas.md
 }
 ```
 
+## GET `/api/v1/test-management/cases/{case_id}/generated-tests`
+
+Read Generated Tests
+
+
+
+Source: [backend/app/routers/generated_test_files.py:22](../../../backend/app/routers/generated_test_files.py#L22).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "read_generated_tests_api_v1_test_management_cases__case_id__generated_tests_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/FileRead"
+            },
+            "title": "Response Read Generated Tests Api V1 Test Management Cases  Case Id  Generated Tests Get",
+            "type": "array"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/cases/{case_id}/generated-tests/job`
+
+Generated Test Job
+
+
+
+Source: [backend/app/routers/generated_test_files.py:82](../../../backend/app/routers/generated_test_files.py#L82).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "generated_test_job_api_v1_test_management_cases__case_id__generated_tests_job_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/cases/{case_id}/generated-tests/job`
+
+Request Generated Test Job
+
+
+
+Source: [backend/app/routers/generated_test_files.py:93](../../../backend/app/routers/generated_test_files.py#L93).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+payload: jobs.Start, response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "request_generated_test_job_api_v1_test_management_cases__case_id__generated_tests_job_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/Start"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "202": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/delivery`
+
+Preview Pytest Delivery
+
+
+
+Source: [backend/app/routers/generated_test_files.py:33](../../../backend/app/routers/generated_test_files.py#L33).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+file_id: UUID, response: Response, revision: int=Query(ge=1), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD)), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "preview_pytest_delivery_api_v1_test_management_cases__case_id__generated_tests__file_id__delivery_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "File Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "revision",
+      "required": true,
+      "schema": {
+        "minimum": 1,
+        "title": "Revision",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/Preview"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/delivery`
+
+Authorize Pytest Delivery
+
+
+
+Source: [backend/app/routers/generated_test_files.py:46](../../../backend/app/routers/generated_test_files.py#L46).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+file_id: UUID, payload: delivery.Approval, response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_LEAD)), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "authorize_pytest_delivery_api_v1_test_management_cases__case_id__generated_tests__file_id__delivery_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "File Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/Approval"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/Preview"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## GET `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/patch`
+
+Download Generated Test Patch
+
+
+
+Source: [backend/app/routers/generated_test_files.py:62](../../../backend/app/routers/generated_test_files.py#L62).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+file_id: UUID, revision: int=Query(ge=1), db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "download_generated_test_patch_api_v1_test_management_cases__case_id__generated_tests__file_id__patch_get",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "File Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "query",
+      "name": "revision",
+      "required": true,
+      "schema": {
+        "minimum": 1,
+        "title": "Revision",
+        "type": "integer"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "responses": {
+    "200": {
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
+## POST `/api/v1/test-management/cases/{case_id}/generated-tests/{file_id}/review`
+
+Review Generated Test
+
+
+
+Source: [backend/app/routers/generated_test_files.py:105](../../../backend/app/routers/generated_test_files.py#L105).
+
+Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
+
+Declared Python handler arguments (includes exact role/guard options):
+
+```python
+file_id: UUID, payload: files.Review, response: Response, db: AsyncSession=Depends(get_db), current_user: User=Depends(require_role(UserRole.QA_ENGINEER)), case: ManagedTestCase=Depends(require_case_access)
+```
+
+### Declared wire contract
+
+References such as `#/components/schemas/...` resolve in [schemas](../schemas.md) or [OpenAPI JSON](../openapi.json).
+
+```json
+{
+  "operationId": "review_generated_test_api_v1_test_management_cases__case_id__generated_tests__file_id__review_post",
+  "parameters": [
+    {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "File Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "path",
+      "name": "case_id",
+      "required": true,
+      "schema": {
+        "format": "uuid",
+        "title": "Case Id",
+        "type": "string"
+      }
+    },
+    {
+      "in": "header",
+      "name": "X-API-Key",
+      "required": false,
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "X-Api-Key"
+      }
+    }
+  ],
+  "requestBody": {
+    "content": {
+      "application/json": {
+        "schema": {
+          "$ref": "#/components/schemas/Review"
+        }
+      }
+    },
+    "required": true
+  },
+  "responses": {
+    "200": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/FileRead"
+          }
+        }
+      },
+      "description": "Successful Response"
+    },
+    "422": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "$ref": "#/components/schemas/HTTPValidationError"
+          }
+        }
+      },
+      "description": "Validation Error"
+    }
+  },
+  "security": [
+    {
+      "JWT": []
+    }
+  ]
+}
+```
+
 ## GET `/api/v1/test-management/cases/{case_id}/history`
 
 Get Test Case History
 
 
 
-Source: [backend/app/routers/test_management_cases.py:489](../../../backend/app/routers/test_management_cases.py#L489).
+Source: [backend/app/routers/test_management_cases.py:501](../../../backend/app/routers/test_management_cases.py#L501).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -4618,7 +5353,7 @@ Label Test Case Version
 
 Name a saved version, for example ``release 2.4`` (TM-3 V6). Set once: a different label is a 409.
 
-Source: [backend/app/routers/test_management_cases.py:522](../../../backend/app/routers/test_management_cases.py#L522).
+Source: [backend/app/routers/test_management_cases.py:534](../../../backend/app/routers/test_management_cases.py#L534).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -4718,7 +5453,7 @@ Request Review
 
 
 
-Source: [backend/app/routers/test_management_cases.py:537](../../../backend/app/routers/test_management_cases.py#L537).
+Source: [backend/app/routers/test_management_cases.py:549](../../../backend/app/routers/test_management_cases.py#L549).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access_for_review_target`, `require_role.<locals>._check`.
 
@@ -5058,7 +5793,7 @@ Save an older version's content as a new version; status and owner are kept.
 Answers the case unchanged (same version) when that version's content is
 already the current one.
 
-Source: [backend/app/routers/test_management_editing.py:72](../../../backend/app/routers/test_management_editing.py#L72).
+Source: [backend/app/routers/test_management_editing.py:73](../../../backend/app/routers/test_management_editing.py#L73).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -5149,7 +5884,7 @@ Review Action
 
 
 
-Source: [backend/app/routers/test_management_cases.py:598](../../../backend/app/routers/test_management_cases.py#L598).
+Source: [backend/app/routers/test_management_cases.py:611](../../../backend/app/routers/test_management_cases.py#L611).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 
@@ -5240,7 +5975,7 @@ Get Reviews
 
 
 
-Source: [backend/app/routers/test_management_cases.py:613](../../../backend/app/routers/test_management_cases.py#L613).
+Source: [backend/app/routers/test_management_cases.py:627](../../../backend/app/routers/test_management_cases.py#L627).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`.
 
@@ -5460,7 +6195,7 @@ Transition Test Case
 
 
 
-Source: [backend/app/routers/test_management_cases.py:551](../../../backend/app/routers/test_management_cases.py#L551).
+Source: [backend/app/routers/test_management_cases.py:563](../../../backend/app/routers/test_management_cases.py#L563).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_case_access`, `require_role.<locals>._check`.
 

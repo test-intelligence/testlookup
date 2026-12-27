@@ -176,9 +176,23 @@ Migration `0288` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_autho
 
 The shipped web server and ingresses send one more path to the API: `/.well-known/oauth-authorization-server` on the web address. If you run your own proxy with a list of paths, add it there before you turn OAuth on. The API answers it with `404` until then. [Sign in with OAuth](user-guide/assistant-connectors.md#sign-in-with-oauth) has the steps.
 
+### Pull request drafts are opt-in
+
+After OAuth sign-in (`0288`), migrations `0289` through `0305` add pull request
+drafting, review and evidence storage. Back up PostgreSQL before migrating.
+Apply the migrations and update the workers and API before enabling
+`pr_test_drafts` for a project. See [Draft tests from pull requests and merge requests](user-guide/pull-request-drafts.md)
+for repository access, model pricing and project consent.
+
+**For testers of earlier unpublished branches only**, check whether change
+snapshots were introduced by `0287` or `0288`. Those revision numbers now
+belong to test plan runs and OAuth sign-in respectively. If so, use a fresh
+disposable database or restore the pre-branch backup before upgrading that
+environment. A revision number alone cannot confirm which tables are installed.
+
 ### Test plan runs can be assigned, and can count for a release
 
-Migration `0289` adds the table `test_environments`, three columns to `test_plan_runs` (`environment_id`, `environment_name`, `matrix_id`) and three to `test_plan_run_items` (`assigned_to_id`, `assigned_by_id`, `assigned_at`). All six are empty for the rows that exist, so no row is rewritten, and the three indexes are built without blocking writes. Its downgrade drops the table, the columns and with them every environment and assignment; runs and results stay. It has no flag of its own: `test_plan_runs` covers it.
+Migration `0306` adds the table `test_environments`, three columns to `test_plan_runs` (`environment_id`, `environment_name`, `matrix_id`) and three to `test_plan_run_items` (`assigned_to_id`, `assigned_by_id`, `assigned_at`). All six are empty for the rows that exist, so no row is rewritten, and the three indexes are built without blocking writes. Its downgrade drops the table, the columns and with them every environment and assignment; runs and results stay. It has no flag of its own: `test_plan_runs` covers it.
 
 - **An assigned test case is no longer open to every tester.** When a QA lead assigns a test case of a run to a person, another tester who records its result gets `403` with the person's name, in the run and with `PATCH …/plans/{id}/items/{item}/execute`. A script that records results as a tester has to use the assigned person's account, or an account with the QA engineer role. Test cases that nobody was assigned to are as before, and nothing is assigned until a QA lead does it.
 - **No release verdict changes.** Test plan runs are shown on a release's gate and count only once an administrator publishes a policy with **Test plan runs block the release** (`"manual_runs": {"blocking": true}`).

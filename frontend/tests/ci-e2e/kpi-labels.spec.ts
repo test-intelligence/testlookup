@@ -70,6 +70,33 @@ const PAGES: Record<string, Open> = {
     }),
 }
 
+/**
+ * Each strip on its fixtures once EVERY read behind it has answered: the tiles' values in order, and how many tiles
+ * have a sparkline and a change figure. A page's `ready` says less: a tile is on screen before its own read answers (a
+ * skeleton, "—", or no change line), and one strip draws on up to four reads.
+ */
+const DRAWN: Record<string, { values: string[]; sparklines: number; figures: number }> = {
+  '/overview': { values: ['4437', '91%', '9', '5', '7'], sparklines: 3, figures: 5 },
+  '/failures': { values: ['4', '2', '0%', '4377', '1.8 d'], sparklines: 0, figures: 0 },
+  '/defects': { values: ['6', '2 / 2', '2.2d', '41.7%', '4d'], sparklines: 3, figures: 0 },
+  '/trends': { values: ['88.0%', '7 / 14', '1205', '5', 'today'], sparklines: 2, figures: 2 },
+  '/coverage': { values: ['169', '5', '4437', '86.4%', '23 / 30'], sparklines: 0, figures: 3 },
+  '/reports/summary': { values: ['186', '80.1%', '14.0%', '2.7%', '3'], sparklines: 0, figures: 2 },
+  '/value-metrics': { values: ['18', '9', '5', '2', '12'], sparklines: 0, figures: 0 },
+  '/settings/billing': { values: ['$33.50', '412', '0', '$2.00'], sparklines: 0, figures: 0 },
+}
+
+/** Opens the page and waits for its strip as `DRAWN` has it: `readTiles` and `readFigures` read the DOM once. */
+async function openStrip(page: Page, path: string) {
+  await PAGES[path](page)
+  const cards = page.locator('#main-content [data-metric-card="compact"]')
+  const { values, sparklines, figures } = DRAWN[path]
+  const timeout = 20_000
+  await expect(cards.locator('p.tabular-nums'), `${path}: the value in every tile`).toHaveText(values, { timeout })
+  await expect(cards.locator('[data-metric-aside] [data-testid="sparkline"]'), `${path}: sparklines drawn`).toHaveCount(sparklines, { timeout })
+  await expect(cards.locator('[data-change-head]'), `${path}: change figures`).toHaveCount(figures, { timeout })
+}
+
 /** Each compact tile: its label when cut short, and whether its value or aside leaves the tile. */
 function readTiles(page: Page) {
   return page.evaluate((LABEL_MARGIN_PX) => {
@@ -121,10 +148,10 @@ function readFigures(page: Page) {
 }
 
 for (const width of [1280, 1440]) {
-  for (const [path, open] of Object.entries(PAGES)) {
+  for (const path of Object.keys(PAGES)) {
     test(`${path} at ${width} px: every KPI label whole, every value and sparkline inside its tile`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
-      await open(page)
+      await openStrip(page, path)
       await expect(page.locator('#main-content [data-metric-card="compact"]').first()).toBeVisible()
       // Measure in the page's own font, not a fallback still standing in for it.
       await page.evaluate(() => document.fonts.ready)
@@ -148,13 +175,13 @@ for (const width of [1280, 1440]) {
 // grows with the room size (`--kpi-tile-min`), so every label stays whole and every change keeps its figure. (In
 // the room an aside may drop under its value: the 40 px value leaves it no room.)
 for (const width of [1280, 1440]) {
-  for (const [path, open] of Object.entries(PAGES)) {
+  for (const path of Object.keys(PAGES)) {
     test(`${path} at ${width} px in presentation mode: every KPI label whole, every change figure whole`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await page.addInitScript(() =>
         localStorage.setItem('testlookup-presentation', JSON.stringify({ state: { enabled: true }, version: 0 })),
       )
-      await open(page)
+      await openStrip(page, path)
       await expect(page.locator('html')).toHaveAttribute('data-presentation', 'on')
       await expect(page.locator('#main-content [data-metric-card="compact"]').first()).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
@@ -176,7 +203,7 @@ for (const width of [1280, 1440]) {
 // banner's "No Jira ticket" fact. The label fits at 1280 px (the loop above).
 test('/defects shows the real "Escape rate" from its endpoint, and no "Unlinked to Jira" tile', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  await PAGES['/defects'](page)
+  await openStrip(page, '/defects')
   await expect(page.locator('#main-content [data-metric-card="compact"]').first()).toBeVisible()
   const labels = (await readTiles(page)).map((t) => t.label)
   expect(labels).toContain('Escape rate')

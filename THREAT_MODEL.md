@@ -4,6 +4,24 @@ This document describes where data flows, what guarantees the offline mode provi
 
 ## Data flow summary
 
+### Pull request drafting
+
+Only opted-in projects with a current human sponsor can generate drafts. Signed
+deliveries trigger a fresh read from the configured GitHub repository. The reader
+applies the outbound policy and file exclusions. Source text, issue descriptions,
+related documents and model replies are untrusted. The model cannot supply a
+case ID, role or evidence excerpt. The server validates numbered references
+against the pinned input before saving. Review and approval stay with people.
+
+Draft comments use a project-specific marker separate from run summaries.
+The worker rechecks opt-in, target and revision before writing. The outbound
+message contains only counts, fixed status text and a dashboard link. For
+reviewer alerts the relay rechecks subscription and reviewer access at delivery.
+Project resets and exports do not transfer pending GitHub writes. See the
+[design record](architecture/PR_TEST_DRAFTS.md).
+
+### Run processing
+
 ```
 Test Runner --> Ingest API (REST) --> Backend
                                        |
@@ -62,6 +80,9 @@ Every other route needs a signed-in session or an API key. The routers below are
 | `routers/live.py` | The live view WebSocket and live events | An access token sent in the first WebSocket message (checked like any session, then against project membership), or a project-scoped API key for events |
 | `routers/webhooks.py` | The object-store upload notification (`POST /webhooks/minio`) | The shared webhook secret (`verify_webhook_secret`) |
 | `routers/feedback.py` (`jira_webhook_router`) | Jira's issue-resolution webhook | An HMAC signature over the body |
+| `routers/github_deliveries.py` | GitHub pull request notifications | HMAC-SHA256 over the raw body with a project or App secret. Match host, repository and App installation. The worker reads current state from GitHub. |
+| `routers/gitlab_deliveries.py` | GitLab merge request notifications | The project signing secret authenticates the delivery ID, timestamp and raw body with HMAC-SHA256. The timestamp must be within five minutes. Only projects explicitly configured for legacy tokens accept `X-Gitlab-Token`, and only without signing headers. Matching deliveries queue a fresh read from the configured GitLab project. |
+| `routers/bitbucket_deliveries.py` | Bitbucket Data Center and Cloud pull request notifications | The endpoint must match the configured edition. One `X-Hub-Signature` must authenticate the raw body with the project’s HMAC-SHA256 secret. Only a supported event for the configured destination repository queues a fresh read. |
 | `routers/shared_reports.py` | One shared run report | The share link's 64-character token (see the share-link row above) |
 | `routers/project_data_download.py` (`public_router`) | `GET /api/v1/project-data-downloads/{data_job_id}`: a browser download of a project export | A single-use ticket, valid for 60 seconds, bound to the job and the user who asked for it; that user's access is checked again before the first byte. Treat the URL as a bearer credential until it is used |
 | `routers/test_case_export_jobs.py` (`public_router`) | `GET /api/v1/test-management-downloads/{job_id}`: a browser download of a background test case export | A single-use ticket, valid for 60 seconds, bound to the job and the account that started it; that account's access to the project is checked again before the first byte. Treat the URL as a bearer credential until it is used |
@@ -182,6 +203,14 @@ Secrets (PATs, SMTP credentials, LLM API keys) are stored via `secret_service` u
 - Never returned in API responses (only a `has_*` boolean hint)
 - Never included in compliance pack exports
 - Rotatable via the Settings UI (ADMIN only, audited)
+
+## Pull request inputs
+
+CI change uploads require an active project, its feature flag and a write-capable project key with ingest access. The server caps the streamed JSON body, validates paths and recomputes the manifest after exclusions and redaction. Build-supplied reports are isolated under the CI provider. They cannot supply a trusted review link, assert a host identity, close a host request, start model work or post a comment. A compromised build could misreport its own changes. Use a trusted pipeline with a scoped secret, keep untrusted code away from it and check the report against the source repository before relying on it.
+
+The [pull request draft design](architecture/PR_TEST_DRAFTS.md) treats every title, path, patch, ticket and model output as untrusted. The storage layer keeps identifiers and file metadata separate from source content. A parent lock and a revision check protect against stale results. Project reset and expiry must remove source metadata without deleting independent case history.
+
+Before enabling intake, verify the signature against the original request body, bind the current repository to each authorized project, and re-read host state before acting on a delivery. Prevent redirects to unapproved hosts and treat delivery IDs as untrusted. Render text without executing markup. Never give repository credentials or tools to the model. Redact inputs and validate references against the bounded source before saving evidence. Comments may expose counts and a review link only.
 
 ## Known limitations
 

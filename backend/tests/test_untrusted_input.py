@@ -400,6 +400,9 @@ _WRAPPER_CALLERS = {
         "agents/release_risk_agent.py",
         "agents/summary_agent.py",
         "services/agent.py",
+        # The change-evidence judge wraps only its own case and citations.
+        # It has no access to invocation payloads, slices or graph seeds.
+        "services/rag_faithfulness_service.py",
         "services/training/classifier.py",
     },
 }

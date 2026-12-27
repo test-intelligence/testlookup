@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.deps import get_current_active_user, require_role
+from app.core.permissions import Permission
+from app.core.deps import human_case_decision, get_current_active_user, require_role
 from app.db.postgres import get_db
 from app.models.postgres import User, UserRole
 from app.services import mcp_write_approval_service as approvals
@@ -17,6 +18,7 @@ from app.services import mcp_write_approval_service as approvals
 router = APIRouter(prefix="/api/v1/mcp/write-approvals", tags=["MCP write approvals"])
 # The service still checks the selected action's role and project after it resolves the target.
 _require_approval_write_role = require_role(UserRole.QA_ENGINEER)
+_require_proposer = require_role(UserRole.QA_ENGINEER, permission=Permission.PR_DRAFT_REQUEST)
 
 
 class ProposalIn(BaseModel):
@@ -94,7 +96,7 @@ async def enforce_execution_approval(
 async def propose_write(
     body: ProposalIn,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_require_approval_write_role),
+    current_user: User = Depends(_require_proposer),
 ) -> dict[str, Any]:
     try:
         row = await approvals.propose(
@@ -143,6 +145,7 @@ async def review_write(
 
 # activity: none - records a private review decision in the approval audit before any target write.
 @router.post("/{approval_id}/decision")
+@human_case_decision("mcp_decision")
 async def decide_write(
     approval_id: uuid.UUID,
     body: DecisionIn,
@@ -176,7 +179,7 @@ async def consume_write(
     approval_id: uuid.UUID,
     body: ConsumeIn,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_require_approval_write_role),
+    current_user: User = Depends(_require_proposer),
 ) -> dict[str, Any]:
     try:
         row = await approvals.consume(
@@ -204,7 +207,7 @@ async def record_execution(
     approval_id: uuid.UUID,
     body: ExecutionIn,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(_require_approval_write_role),
+    current_user: User = Depends(_require_proposer),
 ) -> dict[str, Any]:
     try:
         row = await approvals.record_execution(

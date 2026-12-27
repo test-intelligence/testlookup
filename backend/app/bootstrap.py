@@ -56,6 +56,13 @@ from app.routers import (
     fixer,
     flaky_quarantine,
     github_integration,
+    change_request_settings,
+    build_changes,
+    change_requests,
+    github_deliveries,
+    gitlab_deliveries,
+    bitbucket_deliveries,
+    bitbucket,
     github_app,
     scim_groups_admin,
     secret_providers,
@@ -153,6 +160,9 @@ PUBLIC_ROUTERS: Sequence[APIRouter] = (
     # credential (routers/feedback.py). Registered before PROTECTED_ROUTERS,
     # so the literal path also wins over /feedback/{analysis_id}.
     feedback.jira_webhook_router,
+    gitlab_deliveries.router,
+    bitbucket_deliveries.router,
+    github_deliveries.router,  # GitHub signs the raw body with the project or App secret.
     webhooks.router,
     stream.router,
     observability_router,
@@ -300,6 +310,10 @@ PROTECTED_ROUTERS: Sequence[APIRouter] = (
     flaky_quarantine.manifest_router,  # US-5.1: CI quarantine manifest (project-scoped)
     compliance_packs.router,           # Tier 1 item 4: release compliance export pack
     github_integration.router,         # Tier 1 item 5: GitHub Checks integration
+    bitbucket.router,
+    change_request_settings.router,   # Project opt-in for pull request drafts
+    build_changes.router,
+    change_requests.router,           # Project PR list, snapshots and linked runs
     github_app.settings_router,        # W19 INT-06: the deployment's GitHub App (ADMIN)
     github_app.router,                 # W19 INT-06: install URL + setup callback
     secret_providers.router,           # W20 ADM-10: Vault reference provider status (ADMIN)

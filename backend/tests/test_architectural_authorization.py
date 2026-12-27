@@ -55,7 +55,11 @@ UNGUARDED_SCOPED_PARAMS: frozenset[str] = frozenset({
     # name out makes every new lifecycle/promotion route pass vacuously as
     # "no scoped param at all".
     "case_id",
+    # Generated files are loaded by project, case and file under require_case_access.
+    "file_id",
     "canonical_id",
+    # PRs are reached through a project guard and loaded with both IDs.
+    "change_request_id",
     "baseline_id",
     "plan_run_id",
     "run_item_id",
@@ -236,6 +240,27 @@ def _route_is_protected(route: APIRoute) -> bool:
         return _route_role_floor(SimpleNamespace(scope={"route": route})) is UserRole.ADMIN
 
     # Outermost project scope covers everything nested under it.
+    # Change uploads accept only a bound project write key with an ingest role.
+    if (path == "/api/v1/projects/{project_id}/change-requests/upload"
+            and route.endpoint.__module__ == "app.routers.build_changes"
+            and route.methods == {"POST"}):
+        return any("require_project_ingest_key" in n for n in dep_names)
+    if (path in {"/api/v1/webhooks/bitbucket_dc/projects/{project_id}",
+                 "/api/v1/webhooks/bitbucket_cloud/projects/{project_id}"}
+            and route.endpoint.__module__ == "app.routers.bitbucket_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_bitbucket_delivery_auth" in n for n in dep_names)
+    # Only this signed or explicitly token-authenticated GitLab endpoint is public.
+    if (path == "/api/v1/webhooks/gitlab/projects/{project_id}"
+            and route.endpoint.__module__ == "app.routers.gitlab_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_gitlab_delivery_auth" in n for n in dep_names)
+    # A GitHub repository webhook has no user session. Only this POST accepts
+    # its project's signing secret, then checks the saved repo and host.
+    if (path == "/api/v1/webhooks/github/projects/{project_id}"
+            and route.endpoint.__module__ == "app.routers.github_deliveries"
+            and route.methods == {"POST"}):
+        return any("require_project_webhook_signature" in n for n in dep_names)
     if "{project_id}" in path and any("require_project_access" in n for n in dep_names):
         return True
     # Run scope covers nested cluster/finding/test IDs under a run.
@@ -1563,6 +1588,7 @@ UNCLASSIFIED_PATH_PARAMS_BACKLOG: frozenset[str] = frozenset({
 #: dependency, and any id in a body or query string is scope-checked.
 STRICT_ROUTER_MODULES: frozenset[str] = frozenset({
     "app.routers.agent_invoke",
+    "app.routers.generated_test_files",
     "app.routers.reviews",
     "app.routers.workflows",
 })

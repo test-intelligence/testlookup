@@ -155,6 +155,8 @@ _A: tuple[Location, ...] = (
          label="MCP writes they proposed"),
     _row("mcp_write_approvals", "approved_by_id", export_as="reference", category="references", erase="delete",
          label="MCP writes they approved"),
+    _row("generated_test_jobs", "user_id", export_as="metadata", category="usage", erase="delete",
+         label="Last pytest request per case", columns=("project_id", "case_id", "state", "updated_at")),
     _row("product_usage_events", "user_id", export_as="metadata", category="usage", erase="delete",
          label="Product usage events", columns=("event_name", "event_payload", "project_id", "created_at")),
     _row("user_invitations", "accepted_user_id", export_as="metadata", category="invitations", erase="delete",
@@ -164,7 +166,7 @@ _A: tuple[Location, ...] = (
          where="lower(email) = lower(:email) AND accepted_user_id IS NULL (pending / expired)"),
 )
 
-# ── B. Values that name the person outside audit rows — PSEUDONYMISE in place (9) ───────────────────────────
+# ── B. Values that name the person outside audit rows — PSEUDONYMISE in place ───────────────────────────
 _B: tuple[Location, ...] = (
     Location(key="users.*", store="postgres", table="users", column=None, match="self", export_as="full",
              category=PROFILE_CATEGORY, erase="pseudonymise", label="Name, username and e-mail", reason="",
@@ -172,6 +174,15 @@ _B: tuple[Location, ...] = (
              where="username → erased-<hex8>, email → <pseudonym>@erased.invalid, full_name → \"Erased user\", "
                    "avatar_color NULL, hashed_password → the marker, MFA off, login fields cleared, is_active false, "
                    "erased_at set; id / role / created_at kept"),
+    _row("change_requests", "author_login", match="value", export_as="none", category=None,
+         erase="pseudonymise", label="Pull requests matching their login",
+         where="Exact match to the former username or email ignoring case, clear and suppress on refresh"),
+    _row("generated_test_files", "content", match="value", export_as="none", category=None,
+         erase="pseudonymise", label="Generated test code mentioning them",
+         where="Remove code, path, identities and check results on an email or @mention, including accepted files"),
+    _row("generation_change_evidence", "excerpt", match="value", export_as="none", category=None,
+         erase="pseudonymise", label="Pull request evidence mentioning them",
+         where="Remove the excerpt, source and digest for an email or @mention, including accepted cases"),
     _row("project_insights", "dismissed_by_name", match="value", export_as="none", category=None,
          erase="pseudonymise", label="Insights they dismissed (name shown)", where="dismissed_by_id = :uid → \"Erased user\""),
     _row("report_share_links", "created_by_name", match="value", export_as="none", category=None,
@@ -276,6 +287,7 @@ _D_WORK: tuple[Location, ...] = (
     _ref("managed_test_cases", "assignee_id", "Authored test cases assigned to them", open_item=True),
     _ref("managed_test_cases", "reviewer_id", "Authored test cases they review", open_item=True),
     _ref("managed_test_cases", "author_id", "Test cases they authored"),
+    _ref("change_request_settings", "sponsor_id", "Projects they sponsored for pull request drafting"),
     _ref("managed_test_cases", "approved_by_id", "Test cases they approved"),
     _ref("managed_test_cases", "deprecated_by_id", "Test cases they deprecated"),
     _ref("managed_test_cases", "archived_by_id", "Test cases they archived"),
@@ -591,6 +603,9 @@ NOT_A_PERSON: dict[str, str] = {
     "flaky_quarantine_requests.reviewer_notes": "free text the reviewer wrote — the project's record (E-6); its author "
                                                 "is the approved_by / rejected_by reference",
     "flaky_score.test_name": _TEST,
+    "bitbucket_integrations.comment_author": "numeric ID or UUID of the dedicated Bitbucket automation account used to own project comments",
+    "change_requests.authorship": "a classification (person, agent or unknown) reset when author_login is erased",
+    "change_requests.authorship_reason": "a fixed classification rule code reset when author_login is erased",
     "github_integrations.repo_owner": _TEAM,
     "github_integrations.repo_name": _TEAM,
     "live_sessions.client_name": "the CI client's name (pytest plugin, SDK) — not a person",
@@ -674,6 +689,7 @@ WRITERS: dict[tuple[str, str], str] = {
                                                      "e-mail's \"Flagged by\" line; never stored",
     ("app/routers/api_keys.py", "kw:actor_name"): _IDE,
     ("app/services/agent_principal_service.py", "kw:actor_name"): _IDE,
+    ("app/services/pr_draft_author.py", "kw:actor_name"): _IDE,
     ("app/routers/app_settings.py", "kw:actor_name"): _IDE,
     ("app/routers/auth.py", "User.email"): "users.*",
     ("app/routers/auth.py", "User.full_name"): "users.*",

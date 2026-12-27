@@ -2673,7 +2673,7 @@ One case of a baseline at the version that was frozen, with the title, status an
 
 _Constraints:_ Index(`uq_test_environments_project_name`, `project_id`, `lower(name)`, unique); CheckConstraint(`ck_test_environments_type`)
 
-One environment a project runs its test plans on (migration 0289, TM-5). A name is used once per project, whatever its capitals. `type` is `development`, `test`, `staging`, `production`, `browser`, `device` or `other`.
+One environment a project runs its test plans on (migration 0306, TM-5). A name is used once per project, whatever its capitals. `type` is `development`, `test`, `staging`, `production`, `browser`, `device` or `other`.
 
 #### `test_plan_runs`  <sub>(model `TestPlanRun`)</sub>
 
@@ -3707,6 +3707,15 @@ The older per-domain sections omitted these tables. Their full field definitions
 | `email_report_preferences` | `EmailReportPreference` | [Fields and constraints](../docs/reference/data-dictionary.md#email_report_preferences) |
 | `email_report_role_policies` | `EmailReportRolePolicy` | [Fields and constraints](../docs/reference/data-dictionary.md#email_report_role_policies) |
 | `mcp_write_approvals` | `McpWriteApproval` | [Fields and constraints](../docs/reference/data-dictionary.md#mcp_write_approvals) |
+| `bitbucket_integrations` | `BitbucketIntegration` | [Fields and constraints](../docs/reference/data-dictionary.md#bitbucket_integrations) |
+| `change_request_settings` | `ChangeRequestSettings` | [Fields and constraints](../docs/reference/data-dictionary.md#change_request_settings) |
+| `change_deliveries` | `ChangeDelivery` | [Fields and constraints](../docs/reference/data-dictionary.md#change_deliveries) |
+| `change_requests` | `ChangeRequest` | [Fields and constraints](../docs/reference/data-dictionary.md#change_requests) |
+| `change_snapshots` | `ChangeSnapshot` | [Fields and constraints](../docs/reference/data-dictionary.md#change_snapshots) |
+| `draft_comment_deliveries` | `DraftCommentDelivery` | [Fields and constraints](../docs/reference/data-dictionary.md#draft_comment_deliveries) |
+| `generation_change_evidence` | `GenerationChangeEvidence` | [Fields and constraints](../docs/reference/data-dictionary.md#generation_change_evidence) |
+| `generated_test_jobs` | `GeneratedTestJob` | [Fields and constraints](../docs/reference/data-dictionary.md#generated_test_jobs) |
+| `generated_test_files` | `GeneratedTestFile` | [Fields and constraints](../docs/reference/data-dictionary.md#generated_test_files) |
 
 Migration `0279` stores each member's selected email sections in `email_report_preferences`, keyed by `(project_id, user_id)`. The table also indexes `user_id`. Project role overrides live in `email_report_role_policies`, keyed by `(project_id, role)`. Both tables store their section lists in a required JSONB column named `sections`. Deleting a project removes its rows from both tables, and deleting a user removes their personal selections.
 

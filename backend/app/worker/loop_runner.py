@@ -68,11 +68,12 @@ def _worker_loop() -> asyncio.AbstractEventLoop:
     return _loop
 
 
-def run_async(coro: Awaitable[T]) -> T:
+def run_async(coro: Awaitable[T], *, close_on_exit: bool = False) -> T:
     """Run ``coro`` to completion on this worker child's loop.
 
     A task that fails still completes: its exception propagates and the loop
     carries on. A task interrupted while still running discards the loop.
+    A standalone command can request shutdown after its final task.
     """
     try:
         asyncio.get_running_loop()
@@ -98,11 +99,13 @@ def run_async(coro: Awaitable[T]) -> T:
             _discard(loop)
         raise
     finally:
-        if not loop.is_closed():
+        if close_on_exit:
+            shutdown_worker_loop()
+        elif not loop.is_closed():
             _settle_activity_publishes(loop)
-        if not loop.is_closed() and not _cancel_stragglers(loop):
-            logger.warning("worker_loop_discarded_after_stuck_straggler")
-            _discard(loop, cancel=False)
+            if not loop.is_closed() and not _cancel_stragglers(loop):
+                logger.warning("worker_loop_discarded_after_stuck_straggler")
+                _discard(loop, cancel=False)
 
 
 def shutdown_worker_loop() -> None:

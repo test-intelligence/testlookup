@@ -122,14 +122,39 @@ def test_no_manifest_grants_a_service_account_read_access_to_pods():
     """A Role written in the base is moved into TestLookup's own namespace by the
     ``namespace:`` transformer, where it let the API and worker pods read the
     logs of every pod beside them. The application reads pod events with the
-    integration's own token, so the manifests grant none."""
+    integration's own token, so the manifests grant none.
+
+    The standalone pytest dispatcher has to inspect the admitted Pod before
+    releasing source. Its unbound Role may only list pods in the dedicated
+    sandbox. No shipped binding can give that permission to an account.
+    """
     granted = []
+    sandbox = ROOT / "k8s/components/pytest-sandbox/isolation.yaml"
+    dispatcher = "pytest-dispatch"
     for path in sorted((ROOT / "k8s").rglob("*.yaml")):
         for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
-            if not isinstance(doc, dict) or doc.get("kind") not in ("Role", "ClusterRole"):
+            if not isinstance(doc, dict):
+                continue
+            if doc.get("kind") in ("RoleBinding", "ClusterRoleBinding"):
+                assert doc["roleRef"]["name"] != dispatcher, path
+            if doc.get("kind") not in ("Role", "ClusterRole"):
                 continue
             for rule in doc.get("rules") or []:
                 resources = set(rule.get("resources") or [])
+                if path == sandbox and doc["metadata"]["name"] == dispatcher and "pods" in resources:
+                    assert doc["kind"] == "Role"
+                    assert doc["metadata"]["namespace"] == "testlookup-pytest-sandbox"
+                    assert rule == {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]}
+                    continue
                 if resources & {"pods", "pods/log", "events", "secrets", "*"}:
                     granted.append(f"{path.relative_to(ROOT).as_posix()}:{doc['metadata']['name']}")
     assert granted == []
+
+
+def test_sandbox_role_is_never_imported_into_an_application_namespace():
+    sandbox = (ROOT / "k8s/components/pytest-sandbox").resolve()
+    for path in (ROOT / "k8s").rglob("kustomization.yaml"):
+        spec = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for key in ("resources", "components", "bases"):
+            for entry in spec.get(key, []):
+                assert not (path.parent / entry).resolve().is_relative_to(sandbox), path

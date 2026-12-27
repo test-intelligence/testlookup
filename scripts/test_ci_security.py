@@ -121,6 +121,33 @@ def test_publishing_waits_for_the_dependency_scan() -> None:
     assert "security-deps" in _jobs()["build-images"]["needs"]
 
 
+def test_backend_coverage_combines_executed_tests_on_the_same_checkout() -> None:
+    jobs = _jobs()
+    steps = jobs["backend-test"]["steps"]
+    pg = next(s for s in steps if s.get("name") == "Measure PR draft flows on PostgreSQL")
+    full = next(s for s in steps if s.get("name") == "Run tests")
+    assert steps.index(pg) < steps.index(full)
+    assert pg["env"]["DATABASE_URL"] != full["env"]["DATABASE_URL"]
+    assert pg["env"]["COVERAGE_FILE"] == full["env"]["COVERAGE_FILE"]
+    assert "TESTLOOKUP_POSTGRES_TEST_DSN" not in full["env"]
+    assert "alembic upgrade head" in pg["run"]
+    assert "--cov=app" in pg["run"] and "--cov-append" not in pg["run"]
+    assert 'case.find("skipped")' in pg["run"]
+    protected = "\n".join(_runs(jobs["postgres-integration"]))
+    measured = re.findall(r"tests/integration/test_\w+_postgres\.py", pg["run"])
+    assert measured and all(path in protected for path in measured)
+    assert "pytest tests/" in full["run"]
+    assert "--cov=app" in full["run"] and "--cov-append" in full["run"]
+    assert "--cov-fail-under=94" in full["run"]
+    for step in (pg, full):
+        assert not step.get("continue-on-error") and "if" not in step
+    reports = next(s for s in steps if s.get("name") == "Upload test results")
+    assert reports["if"] == "always()"
+    for step in (pg, full):
+        filename = re.search(r"--junit-xml=(\S+)", step["run"])[1]
+        assert f"backend/{filename}" in reports["with"]["path"].splitlines()
+
+
 def test_mcp_coverage_has_its_own_measured_floor() -> None:
     script = "\n".join(_runs(_jobs()["mcp-test"]))
     assert "pip install --require-hashes -r ../scripts/requirements-ci.txt" in script

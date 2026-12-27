@@ -123,6 +123,18 @@ describe('Test Management: one case view for every row', () => {
     } as unknown as ReturnType<typeof useTestCases>))
   })
 
+  it('keeps the sponsored PR author visible when a draft has another owner', () => {
+    const label = 'TestLookup draft tests · Sponsored by QA Lead'
+    const draft = base({
+      title: 'Checkout totals', source: 'managed', ai_generated: true, status: 'draft',
+      owner: 'Tester', assignee_id: 'tester', draft_author: label,
+    })
+    vi.mocked(useTestCases).mockReturnValue({ data: page([draft]) } as ReturnType<typeof useTestCases>)
+    renderTab()
+    const panel = openRow(draft.title)
+    expect(within(panel).getByText('Author').parentElement).toHaveTextContent(label)
+  })
+
   it('opens an automation row in the panel instead of leaving for one run', () => {
     renderTab()
     const panel = openRow('testAuthenticationCase04')

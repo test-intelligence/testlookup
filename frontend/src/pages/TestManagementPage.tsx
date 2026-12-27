@@ -64,6 +64,7 @@ import AIGenerateModal from '@/pages/test-management/AIGenerateModal'
 import { followAiTask, useAiTasks, type FollowAiTask } from '@/pages/test-management/aiTasks'
 import ApprovalsTab from '@/pages/test-management/ApprovalsTab'
 import AuditTab from '@/pages/test-management/AuditTab'
+import PullRequestsTab from '@/pages/test-management/PullRequestsTab'
 import DuplicatesTab from '@/pages/test-management/DuplicatesTab'
 import InsightsPanel, {
   AutomationCoverageCard,
@@ -138,6 +139,7 @@ import ExportCasesMenu from '@/pages/test-management/ExportCasesMenu'
 import ImportCasesSection from '@/pages/test-management/ImportCasesSection'
 import CaseTimeline from '@/pages/test-management/CaseTimeline'
 import CaseRequirementsSection from '@/pages/test-management/CaseRequirementsSection'
+import GeneratedTestFiles from './test-management/GeneratedTestFiles'
 import SavedGenerationCitations from '@/components/rag/SavedGenerationCitations'
 import RequirementCoverageCard from '@/pages/test-management/RequirementCoverageCard'
 
@@ -706,6 +708,11 @@ function CaseDetailPanel({
                   <pre className="text-xs text-[var(--color-text-secondary)] bg-[var(--color-bg-secondary)] rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">{caseItem.test_data}</pre>
                 </div>
               )}
+              {caseItem.draft_author && (
+                <p className="text-sm break-words text-[var(--color-text-secondary)]">
+                  <span className="font-medium">Author</span> {caseItem.draft_author}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 {(isAutomation ? [
                   // What an automation result actually carries; severity,
@@ -754,7 +761,11 @@ function CaseDetailPanel({
                 </div>
               )}
               {caseItem.ai_generated && !isAutomation && (
-                <SavedGenerationCitations caseId={caseItem.id} />
+                <>
+                  <SavedGenerationCitations caseId={caseItem.id} />
+                  <GeneratedTestFiles key={caseItem.id} caseId={caseItem.id} title={caseItem.title}
+                    writable={canWrite && hasRole('QA_ENGINEER') && !retired} />
+                </>
               )}
               {/* W13 TCL-06: an authored case's requirement keys, only with the
                   traceability flag on (read once by the page); hidden while the
@@ -4150,6 +4161,7 @@ export default function TestManagementPage() {
         {activeTab === 'duplicates' && <DuplicatesTab projectId={tabProjectId} />}
         {activeTab === 'audit'      && <AuditTab key={projectKey} projectId={tabProjectId} />}
         {activeTab === 'knowledge'  && <KnowledgeGenerationTab />}
+        {activeTab === 'pull-requests' && <PullRequestsTab key={projectKey} projectId={tabProjectId} />}
       </div>
     </div>
   )

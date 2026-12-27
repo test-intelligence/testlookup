@@ -77,6 +77,7 @@ const POLICY_KEY = 'release-gate-policy';
 const ADMIN_REQUIRED = 'Admin role required';
 
 const RULE_TYPES = [
+  { type: 'pr_draft_review', label: 'PR test review (release only)', defaultParams: {} },
   { type: 'flaky_recurrence', label: 'Flaky Recurrence Limit', defaultParams: { max_flaky_tests: 10, action: 'BLOCK' } },
   { type: 'open_defect_limit', label: 'Open Defect Limit', defaultParams: { max_open_defects: 5, action: 'BLOCK' } },
   { type: 'dimension_ceiling', label: 'Dimension Ceiling', defaultParams: { dimension: 'regression_likely', max_score: 70, action: 'BLOCK' } },
@@ -793,7 +794,7 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                 <select aria-label="Add rule" onChange={e => { if (e.target.value) { addRule(e.target.value); e.target.value = ''; } }}
                   className="input w-auto px-3 py-1.5 text-xs" defaultValue="">
                   <option value="" disabled>+ Add Rule</option>
-                  {RULE_TYPES.map(t => <option key={t.type} value={t.type}>{t.label}</option>)}
+                  {RULE_TYPES.filter(t => projectId || t.type !== 'pr_draft_review').map(t => <option key={t.type} value={t.type}>{t.label}</option>)}
                 </select>
               )}
             </div>
@@ -815,6 +816,13 @@ function PolicyEditor({ policyId }: { policyId: string | undefined }) {
                   )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
+                  {rule.type === 'pr_draft_review' && (
+                    <p className="text-xs text-[var(--color-text-muted)]">
+                      Applies when this project evaluates a release. Unreviewed drafts, unapproved cases,
+                      failures and unresolved possible bugs block release. Missing evidence prevents a Go.
+                      Run simulations do not evaluate this rule.
+                    </p>
+                  )}
                   {rule.type === 'flaky_recurrence' && (
                     <>
                       <div>

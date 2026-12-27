@@ -81,6 +81,26 @@ export interface Release {
 
 /** `GET /api/v1/releases/{id}/gate` (404 = never evaluated). */
 export interface ReleaseGateDetail {
+  pr_drafts?: {
+    required: boolean
+    policy_version: number | null
+    verdict: 'GO' | 'NO_GO' | 'NOT_EVALUATED'
+    unmatched_runs: number
+    incomplete: boolean
+    changes: {
+      change_id: string
+      number: number
+      head: string
+      pending: number
+      accepted: number
+      rejected: number
+      unapproved: number
+      passed: number
+      failed: number
+      missing: number
+      possible_bugs: number
+    }[]
+  } | null
   release_id: string
   verdict: string
   decided_at: string | null

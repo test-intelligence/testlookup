@@ -113,6 +113,16 @@ describe('ProjectDataPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('warns that a full reset also removes Bitbucket connections and accepted pull request evidence', () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: /wipe project data/i }))
+    expect(screen.getByText(/bitbucket_integrations/i)).toHaveTextContent('Bitbucket connections and credentials')
+    expect(screen.getByText(/generation_batches \(pull requests only\)/i)).toHaveTextContent(
+      'generation_change_evidence (including accepted cases)',
+    )
+    expect(mockReset).not.toHaveBeenCalled()
+  })
+
   it('keeps the confirm button disabled until the project name is typed exactly', () => {
     renderPage()
 

@@ -10,6 +10,19 @@ All metric objects are module-level singletons — import directly:
 from prometheus_client import Counter, Gauge, Histogram
 from prometheus_client.core import GaugeMetricFamily
 
+pr_draft_queue_seconds = Histogram(
+    "testlookup_pr_draft_queue_seconds", "Seconds from the last snapshot update to claim.",
+    buckets=(10, 20, 30, 60, 120, 300, 600, 1800),
+)
+pr_draft_duration_seconds = Histogram(
+    "testlookup_pr_draft_duration_seconds", "Seconds spent on a PR drafting attempt.",
+    buckets=(1, 5, 15, 30, 60, 120, 300, 600, 900),
+)
+pr_draft_jobs_total = Counter(
+    "testlookup_pr_draft_jobs_total", "PR drafting attempts by outcome and fixed reason code.",
+    ["outcome", "reason"],
+)
+
 # ── Ingestion ─────────────────────────────────────────────────────────────────
 
 ingestion_runs_total = Counter(

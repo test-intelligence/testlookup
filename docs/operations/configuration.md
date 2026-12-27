@@ -82,6 +82,7 @@ Two more production-only behaviours:
 | `HTTP_CA_BUNDLE` | str (optional) | unset | Path to a PEM bundle of extra trusted roots (corporate CA, TLS-intercepting proxy). Verification stays strict. Takes precedence over `HTTP_VERIFY_TLS`. See [Corporate CA and TLS interception](integrations.md#corporate-ca-and-tls-interception). |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB` | str | empty | Comma-separated exact origins (`scheme://host[:port]`) that GitHub clients may reach when DNS returns a private or otherwise non-global address. Only an instance operator can set it; project settings cannot widen it. Paths, queries, fragments, user information and wildcards are invalid. Loopback, link-local, multicast and unspecified addresses remain blocked. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB` | str | empty | The corresponding exact-origin approvals for GitLab. A GitHub approval never authorizes GitLab, or vice versa. |
+| `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET` | str | empty | Exact HTTPS origins for Bitbucket Data Center. Offline mode allows private reads only. Bitbucket Cloud and comments stay blocked offline. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_JIRA` | str | empty | The corresponding exact-origin approvals for Jira clients. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_CONFLUENCE` | str | empty | The corresponding exact-origin approvals for Confluence knowledge connectors. |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK` | str | empty | The corresponding exact-origin approvals for Splunk tools and health probes. |
@@ -532,6 +533,8 @@ Data retention (runs, results, artifacts) is configured per project at `/setting
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | `REPORT_EXPORT_SYNC_MAX_TESTS` | int | `200000` | A Summary Report export whose window holds more tests than this renders in the background instead of in the request. |
+| `PYTEST_SANDBOX_RUNTIME` | `docker` or `kubernetes` | empty | Runner for generated pytest files. Leave empty to disable execution. Kubernetes Jobs require the `gvisor` RuntimeClass and the dedicated `testlookup-pytest-sandbox` namespace with enforced deny-all network policies. See [runner setup](../../k8s/components/pytest-sandbox/README.md). |
+| `PYTEST_SANDBOX_IMAGE` | str | empty | Trusted image with Python, pytest and the project’s dependencies. Pin it as `repository@sha256:<64 lowercase hex digits>`. Docker also accepts a local `sha256:<64 lowercase hex digits>` image ID. An empty value or a tag alone leaves the runner unconfigured. |
 | `CELERY_WORKER_CONCURRENCY` | int | `4` | See [Valkey and Celery](#valkey-redis-protocol-and-celery). |
 | `LIVE_INGEST_SHARD_COUNT` | int | `8` | See [Ingestion](#ingestion-and-live-streaming). |
 

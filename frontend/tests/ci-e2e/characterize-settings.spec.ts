@@ -414,6 +414,45 @@ test('S3 SCIM › an active token\'s Revoke: dismissed sends nothing; accepted �
 
 // ── /settings/github, /settings/gitlab ─────────────────────────────────────
 
+test('GitHub drafts require opt-in and the secret stays out of settings and test requests', async ({ page }) => {
+  const world = githubInPageWorld()
+  const { api, errors } = await openRollout(page, '/settings/github', { handlers: world.handlers, ready: h1('GitHub Integration') })
+  const drafts = page.getByRole('region', { name: 'Pull request drafting' })
+  const enable = drafts.getByRole('checkbox', { name: 'Enable drafts for acme/web-shop' })
+  await expect(enable).not.toBeChecked()
+  await expect(drafts).toContainText('ollama / test-model')
+  await enable.check()
+  await drafts.getByLabel('Excluded paths').fill('vendor/*\n generated/* ')
+  await drafts.getByLabel('Maximum drafts').fill('3')
+  const limit = drafts.getByLabel('Warn below acceptance')
+  await expect(limit).toHaveValue('50')
+  await limit.fill('65')
+  await drafts.getByLabel('Agent accounts').fill('review-bot')
+  await drafts.getByRole('button', { name: 'Save draft settings' }).click()
+  await expect(drafts.getByText('Pull request settings saved.')).toBeVisible()
+  const send = drafts.getByRole('button', { name: 'Send test event' })
+  await expect(send).toBeDisabled()
+  await drafts.getByRole('button', { name: 'Create webhook secret' }).click()
+  await expect(drafts.getByText('one-time-browser-fixture')).toBeVisible()
+  await drafts.getByRole('button', { name: 'Hide secret' }).click()
+  await expect(drafts.getByText('one-time-browser-fixture')).toHaveCount(0)
+  await send.click()
+  await expect(drafts.getByText('The signed test event passed locally.')).toBeVisible()
+  await networkQuiet(page, api)
+  const path = `/api/v1/projects/${P}/change-request-settings`
+  const target = 'a'.repeat(64)
+  expect(world.writes).toEqual([
+    { line: `PUT ${path}`, body: {
+      target, enabled: true, comment_enabled: false, max_cases: 3, acceptance_limit: 65,
+      agent_accounts: ['review-bot'],
+      excluded_paths: ['vendor/*', 'generated/*'], excluded_bots: ['dependabot[bot]'],
+    } },
+    { line: `POST ${path}/webhook-secret`, body: { target, git_provider: 'github', mode: 'signed' } },
+    { line: `POST ${path}/test`, body: { target, git_provider: 'github' } },
+  ])
+  assertHermetic(api, errors)
+})
+
 test('I1 GitHub › Remove: dismissed sends nothing; accepted → the DELETE, the toast, the form back to its defaults', async ({ page }) => {
   const world = githubInPageWorld()
   const { api, errors } = await openRollout(page, '/settings/github', { handlers: world.handlers, ready: h1('GitHub Integration') })

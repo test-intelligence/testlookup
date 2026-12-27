@@ -117,7 +117,7 @@ async def test_the_release_gate_stays_no_go_with_the_same_reason(monkeypatch):
 
     async def _rollup(db, release_id):
         return SimpleNamespace(denominator=10, evidence_count=10, run_ids=[], status_counts={},
-                               attribution_mix={}, incomplete_runs=[])
+                               attribution_mix={}, incomplete_runs=[], truncated=False)
 
     monkeypatch.setattr(gate.rollup_svc, "build_rollup", _rollup)
     monkeypatch.setattr(gate.rollup_svc, "decide", lambda rollup: ("GO", []))

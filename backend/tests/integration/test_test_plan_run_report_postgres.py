@@ -198,10 +198,29 @@ async def test_the_runs_change_no_verdict_until_the_policy_says_so(world):
     assert (blocked["verdict"], blocked["blocking_reasons"]) == ("NO_GO", [*before["blocking_reasons"], said])
     async with world.factory() as session:
         kept = await session.get(ReleaseGateDecision, uuid.UUID(blocked["decision_id"]))
-        assert (str(kept.policy_id), kept.policy_snapshot) == (policy_id, {"manual_runs": {"blocking": True}})
-        assert kept.blocking_reasons[-1] == said
+        assert str(kept.policy_id) == policy_id and kept.blocking_reasons[-1] == said
+        # beside the evidence of pull request drafts, which every decision keeps
+        assert kept.policy_snapshot == {"manual_runs": {"blocking": True}, "pr_drafts": blocked["pr_drafts"]}
     world.flag.on = False
     assert (await gate(world))["verdict"] == before["verdict"]
+
+
+async def test_a_policy_can_ask_for_plan_runs_and_pull_request_drafts(world):
+    plan_id, _cases = await plan(world, "Refund")
+    run = await start(world, plan_id, release_id=str(world.release.id))
+    await fill(world, run["id"], Refund="failed")
+    await call(world, "POST", f"/plan-runs/{run['id']}/close")
+    drafts, runs = {"rules": [{"type": "pr_draft_review", "enabled": True}]}, {"manual_runs": {"blocking": True}}
+    on_runs, on_drafts = 'test plan "Sprint 42" (Run 1): 1 failed', "PR test evidence is incomplete."
+    for rules, reasons, kept_runs in ((drafts, {on_drafts}, False), (runs, {on_runs}, True), ({**drafts, **runs}, {on_drafts, on_runs}, True)):
+        policy_id = await policy(world, **rules)
+        answer = await gate(world, record=True)
+        assert set(answer["blocking_reasons"]) & {on_drafts, on_runs} == reasons
+        async with world.factory() as session:
+            kept = await session.get(ReleaseGateDecision, uuid.UUID(answer["decision_id"]))
+            assert str(kept.policy_id) == policy_id
+            assert kept.policy_snapshot["pr_drafts"] == answer["pr_drafts"]
+            assert kept.policy_snapshot.get("manual_runs") == ({"blocking": True} if kept_runs else None)
 
 
 async def test_a_later_round_without_failures_clears_the_reason(world):

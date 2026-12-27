@@ -72,6 +72,16 @@ function setup(caseItem = managedCase(), options: { canRetire?: boolean; current
 describe('CaseStatusControl', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('explains mandatory PR review even when other cases can activate directly', () => {
+    const reason = 'Pull request cases require human approval before activation.'
+    const { toolbar } = setup(managedCase({
+      allowed_actions: ['request_review'], review_required: true, pr_review_reason: reason,
+    }))
+    expect(screen.getByText(reason)).toBeVisible()
+    expect(within(toolbar).queryByRole('button', { name: 'Make active' })).toBeNull()
+    expect(within(toolbar).getByRole('button', { name: 'Request review' })).toBeVisible()
+  })
+
   it('renders the moves as buttons, the Edit button on the right, and the review line', () => {
     const { toolbar } = setup()
     expect(within(toolbar).getAllByRole('button').map((b) => b.textContent)).toEqual([

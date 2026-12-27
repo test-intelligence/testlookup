@@ -118,6 +118,8 @@ MAXIMA: dict[str, int] = {
     "GET /api/v1/projects/{project_id}/activity/entity/{entity_type}/{entity_id} limit": 200,
     "GET /api/v1/projects/{project_id}/activity/export limit": 200,
     "GET /api/v1/projects/{project_id}/agent-actions limit": 200,
+    "GET /api/v1/projects/{project_id}/change-requests limit": 100,
+    "GET /api/v1/projects/{project_id}/change-requests/{change_request_id} limit": 100,
     "GET /api/v1/projects/{project_id}/data-jobs limit": 10,
     "GET /api/v1/projects/{project_id}/deletion/jobs limit": 200,
     "GET /api/v1/projects/{project_id}/duplicate-candidates size": 200,
@@ -197,6 +199,8 @@ BARE_LIST_GETS: frozenset[str] = frozenset(
         "GET /api/v1/test-management/batches/{batch_id}/coverage",
         "GET /api/v1/test-management/cases/{case_id}/allowed-transitions",
         "GET /api/v1/test-management/cases/{case_id}/comments",
+        # Both inserts and reads enforce the eight-file cap per case.
+        "GET /api/v1/test-management/cases/{case_id}/generated-tests",
         "GET /api/v1/test-management/cases/{case_id}/history",
         "GET /api/v1/test-management/cases/{case_id}/reviews",
         "GET /api/v1/test-management/plans/{plan_id}/items",
@@ -322,6 +326,12 @@ def test_hot_list_bounds_are_pinned(size_params):
     assert size_params["GET /api/v1/runs/failed-ids limit"] == 5000
     assert size_params["GET /api/v1/search size"] == 100
     assert size_params["GET /api/v1/search/global size"] == 100
+
+
+def test_generated_test_list_has_a_fixed_per_case_limit():
+    from app.services.generated_test_files import MAX_FILES
+
+    assert MAX_FILES == 8
 
 
 def test_bare_list_gets_are_frozen():

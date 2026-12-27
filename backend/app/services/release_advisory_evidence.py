@@ -82,6 +82,7 @@ def _snapshot(decision: ReleaseGateDecision) -> dict[str, Any]:
         "blocking_reasons": decision.blocking_reasons or [],
         "evidence_count": decision.evidence_count,
         "ingestion_complete": decision.ingestion_complete,
+        "pr_drafts": (getattr(decision, "policy_snapshot", None) or {}).get("pr_drafts"),
     }
 
 

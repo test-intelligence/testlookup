@@ -54,6 +54,11 @@ from app.services import retention_hold_service
 
 from app.models.postgres import (
     CanonicalTestCase,
+    ChangeRequest,
+    ChangeRequestSettings,
+    BitbucketIntegration,
+    GenerationBatch,
+    ChangeDelivery,
     FlakyQuarantineRequest,
     KnowledgeSource,
     ManagedTestCase,
@@ -106,6 +111,10 @@ logger = structlog.get_logger(__name__)
 # run pointers are SET NULL), the transaction rolled back, and nothing at
 # all was deleted, ``test_runs`` included.
 _FULL_RESET_TABLES = [
+    ("change_requests", ChangeRequest),  # snapshots cascade
+    ("change_request_settings", ChangeRequestSettings),
+    ("bitbucket_integrations", BitbucketIntegration),
+    ("change_deliveries", ChangeDelivery),
     ("canonical_test_cases", CanonicalTestCase),
     ("test_suites", TestSuite),
     ("suite_memberships", SuiteMembership),
@@ -116,7 +125,8 @@ _FULL_RESET_TABLES = [
     ("flaky_quarantine_requests", FlakyQuarantineRequest),
     # TM-3 V3: a baseline's items go with it (CASCADE); they hold no foreign key to the cases.
     ("test_baselines", TestBaseline),
-    ("managed_test_cases", ManagedTestCase),
+    ("managed_test_cases", ManagedTestCase),  # includes accepted PR evidence by cascade
+    ("generation_batches", GenerationBatch),  # PR batches only, see the scope below
     ("test_plans", TestPlan),
     ("test_strategies", TestStrategy),
     ("knowledge_sources", KnowledgeSource),
@@ -274,15 +284,19 @@ async def reset_project(
 
     if mode == "full":
         for table_name, model in _FULL_RESET_TABLES:
+            scope = model.project_id == project_id
+            if model is GenerationBatch:
+                # Clear PR provenance even when its source snapshot has expired.
+                scope = scope & (GenerationBatch.generation_mode == "pull_request")
             n = (
                 await db.execute(
-                    select(func.count(model.id)).where(model.project_id == project_id)
+                    select(func.count()).select_from(model).where(scope)
                 )
             ).scalar_one()
             counts[table_name] = int(n or 0)
             if n:
                 await db.execute(
-                    delete(model).where(model.project_id == project_id)
+                    delete(model).where(scope)
                 )
 
     # Audit log — committed with the deletes so the trail is consistent

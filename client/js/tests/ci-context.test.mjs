@@ -189,6 +189,22 @@ const MATRIX = [
     },
   },
   {
+    name: 'bitbucket pull request',
+    env: {
+      BITBUCKET_BUILD_NUMBER: '77',
+      BITBUCKET_REPO_FULL_NAME: 'acme/webapp',
+      BITBUCKET_PR_ID: '33',
+      BITBUCKET_STEP_TRIGGERER_UUID: 'actor-id',
+    },
+    want: {
+      ci_provider: 'bitbucket_pipelines',
+      ci_repo: 'acme/webapp',
+      pr_number: 33,
+      ci_actor: 'actor-id',
+      ci_run_url: 'https://bitbucket.org/acme/webapp/pipelines/results/77',
+    },
+  },
+  {
     name: 'circleci pull request',
     env: {
       CIRCLECI: 'true',

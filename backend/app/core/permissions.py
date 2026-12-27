@@ -136,6 +136,7 @@ class Permission(str, Enum):
     DEFECT_CREATE = "defect.create"
     QUARANTINE_PROPOSE = "quarantine.propose"
     QUARANTINE_DECIDE = "quarantine.decide"
+    PR_DRAFT_REQUEST = "testcase.request_drafts"
     TESTCASE_WRITE = "testcase.write"
     TESTCASE_REVIEW = "testcase.review"
     TESTCASE_APPROVE = "testcase.approve"
@@ -206,6 +207,7 @@ PERMISSION_SPECS: Mapping[Permission, PermissionSpec] = {
     Permission.DEFECT_CREATE: PermissionSpec("Promote a cluster to a defect or file an issue", _E, _DRAFT),
     Permission.QUARANTINE_PROPOSE: PermissionSpec("Propose quarantining a flaky test", _L, _YES),
     Permission.QUARANTINE_DECIDE: PermissionSpec("Approve, reject or release a quarantine", _L, _NO),
+    Permission.PR_DRAFT_REQUEST: PermissionSpec("Request draft tests for tracked pull requests", _E, _DRAFT),
     Permission.TESTCASE_WRITE: PermissionSpec("Create and edit managed test cases and suites", _E, _DRAFT),
     Permission.TESTCASE_REVIEW: PermissionSpec("Review managed test cases", _E, _NO),
     Permission.TESTCASE_APPROVE: PermissionSpec("Approve managed test cases", _L, _NO),

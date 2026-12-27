@@ -77,6 +77,7 @@ class IntegrationScope(str, Enum):
 
     GITHUB = "github"
     GITLAB = "gitlab"
+    BITBUCKET = "bitbucket"
     JIRA = "jira"
     CONFLUENCE = "confluence"
     SPLUNK = "splunk"
@@ -88,6 +89,7 @@ class IntegrationScope(str, Enum):
 _PRIVATE_ORIGIN_SETTING = {
     IntegrationScope.GITHUB: "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB",
     IntegrationScope.GITLAB: "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB",
+    IntegrationScope.BITBUCKET: "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET",
     IntegrationScope.JIRA: "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_JIRA",
     IntegrationScope.CONFLUENCE: "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_CONFLUENCE",
     IntegrationScope.SPLUNK: "INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK",
@@ -363,8 +365,59 @@ def same_api_base(first: Optional[str], second: Optional[str]) -> bool:
     return urlparse(first.strip()).path.rstrip("/") == urlparse(second.strip()).path.rstrip("/")  # type: ignore[union-attr]
 
 
+_PRIVATE_GIT_NETWORKS = tuple(
+    ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+)
+_PUBLIC_GIT_DOMAINS = (
+    "github.com", "githubusercontent.com", "ghe.com", "gitlab.com",
+    "gitlab.io", "bitbucket.org", "atlassian.net", "atlassian.com",
+)
+_GIT_SCOPES = {IntegrationScope.GITHUB, IntegrationScope.GITLAB, IntegrationScope.BITBUCKET}
+
+
+def offline_git_origin(url: str, scope: IntegrationScope | str | None) -> bool:
+    """Operator-listed HTTPS origins only. DNS is checked separately at every connect."""
+    normalized = normalize_integration_scope(scope)
+    if normalized not in _GIT_SCOPES or not _private_origin_is_allowlisted(url, normalized):
+        return False
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname
+        return bool(
+            host and parsed.scheme == "https" and parsed.username is None
+            and not parsed.fragment and parsed.port != 0 and not host.endswith(".")
+            and host.isascii() and "%" not in host and "\\" not in url
+            and not any(c.isspace() for c in url)
+            and not any(host == public or host.endswith("." + public) for public in _PUBLIC_GIT_DOMAINS)
+        )
+    except ValueError:
+        return False
+
+
+def offline_git_origins(scope: IntegrationScope | str) -> frozenset[str]:
+    """Return only configured authority names eligible for a private Git read."""
+    origins = set()
+    for scheme, host, port in _configured_private_origins(scope):
+        authority = f"[{host}]" if ":" in host else host
+        origin = f"{scheme}://{authority}:{port}"
+        if offline_git_origin(origin, scope):
+            origins.add(origin)
+            if port == 443:
+                origins.add(f"{scheme}://{authority}")
+    return frozenset(origins)
+
+
+def _require_private_git_addresses(addresses: list[str]) -> None:
+    """Reject public, special and mixed answer sets even on an allowlisted origin."""
+    if not addresses or any(
+        not any(ipaddress.ip_address(addr) in network for network in _PRIVATE_GIT_NETWORKS)
+        for addr in addresses
+    ):
+        raise UnsafeTargetError("An offline Git host must resolve only to private addresses.")
+
+
 async def egress_block_reason(
-    url: str, *, scope: IntegrationScope | str | None = None
+    url: str, *, scope: IntegrationScope | str | None = None, private_git_read: bool = False
 ) -> Optional[str]:
     """Why the server must not send an integration's credential to ``url``'s
     host, or ``None`` when it may.
@@ -383,6 +436,8 @@ async def egress_block_reason(
     Originally moved from ``github_checks_service._ssrf_block_reason`` (W10),
     which remains importable there as this same object.
     """
+    if private_git_read and not offline_git_origin(url, scope):
+        return "offline"
     try:
         parsed = urlparse(url)
         host = (parsed.hostname or "").strip()
@@ -407,7 +462,12 @@ async def egress_block_reason(
             socket.IPPROTO_TCP,
         )
     except Exception:
-        return None  # non-resolving -> allow (setup-friendly, no SSRF reach)
+        return "unresolved" if private_git_read else None
+    if private_git_read:
+        try:
+            _require_private_git_addresses(_validated_integration_addresses(infos, allow_private=True))
+        except UnsafeTargetError:
+            return "not_private"
     allow_private = _private_origin_is_allowlisted(url, scope)
     for info in infos:
         raw = str(info[4][0])
@@ -550,9 +610,11 @@ class IntegrationEgressNetworkBackend(httpcore.AsyncNetworkBackend):
         backend: httpcore.AsyncNetworkBackend | None = None,
         *,
         private_origin_allowed: Callable[[], bool] | None = None,
+        private_git_read: bool = False,
     ) -> None:
         self._backend = backend or httpcore.AnyIOBackend()
         self._private_origin_allowed = private_origin_allowed or (lambda: False)
+        self._private_git_read = private_git_read
 
     async def connect_tcp(
         self,
@@ -564,6 +626,8 @@ class IntegrationEgressNetworkBackend(httpcore.AsyncNetworkBackend):
     ) -> httpcore.AsyncNetworkStream:
         started = time.monotonic()
         allow_private = self._private_origin_allowed()
+        if self._private_git_read and not allow_private:
+            raise UnsafeTargetError("Unlisted offline Git origin.")
         try:
             if timeout is None:
                 addresses = await asyncio.to_thread(
@@ -580,6 +644,8 @@ class IntegrationEgressNetworkBackend(httpcore.AsyncNetworkBackend):
                         port,
                         allow_private=allow_private,
                     )
+            if self._private_git_read:
+                _require_private_git_addresses(addresses)
         except TimeoutError as exc:
             raise httpcore.ConnectTimeout("DNS resolution deadline expired") from exc
 
@@ -645,8 +711,10 @@ class IntegrationEgressAsyncHTTPTransport(httpx.AsyncHTTPTransport):
         limits: httpx.Limits | None = None,
         network_backend: httpcore.AsyncNetworkBackend | None = None,
         scope: IntegrationScope | str | None = None,
+        private_git_read: bool = False,
     ) -> None:
         self._scope = normalize_integration_scope(scope)
+        self._private_git_read = private_git_read
         self._private_origin_allowed: contextvars.ContextVar[bool] = (
             contextvars.ContextVar(
                 "integration_private_origin_allowed", default=False
@@ -670,12 +738,17 @@ class IntegrationEgressAsyncHTTPTransport(httpx.AsyncHTTPTransport):
         safe_backend = IntegrationEgressNetworkBackend(
             network_backend,
             private_origin_allowed=self._private_origin_allowed.get,
+            private_git_read=private_git_read,
         )
         pool._network_backend = safe_backend
         if pool._network_backend is not safe_backend:
             raise RuntimeError("Integration egress policy could not be installed")
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if self._private_git_read and (
+            request.method != "GET" or not offline_git_origin(str(request.url), self._scope)
+        ):
+            raise UnsafeTargetError("Offline Git access is restricted to listed origins and reads.")
         token = self._private_origin_allowed.set(
             _private_origin_is_allowlisted(str(request.url), self._scope)
         )

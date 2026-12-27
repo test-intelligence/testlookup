@@ -56,6 +56,30 @@ beforeEach(() => {
 const panel = (container: HTMLElement) => container.querySelector('section#gate') as HTMLElement
 
 describe('GatePanel', () => {
+  it('shows unresolved PR reviews separately from the recorded gate verdict', () => {
+    gateState.gate.data = { ...NO_GO, pr_drafts: {
+      required: false, policy_version: null, verdict: 'NO_GO', unmatched_runs: 2, incomplete: false,
+      changes: [{ change_id: 'sample', number: 88, head: 'abcdef123456', pending: 2, accepted: 3,
+        rejected: 1, unapproved: 0, passed: 1, failed: 1, missing: 1, possible_bugs: 1 }],
+    } }
+    const { container } = render(<GatePanel releaseId="rel-1" />)
+    const evidence = container.querySelector('[data-pr-evidence]')
+    expect(evidence).toHaveTextContent('Advisory')
+    expect(evidence).toHaveTextContent('Unmatched runs 2')
+    expect(evidence).toHaveTextContent('PR #88')
+    expect(evidence).toHaveTextContent('Awaiting decision 2')
+    expect(evidence).toHaveTextContent('Failed 1 · Missing results 1 · Unresolved possible bugs 1')
+  })
+
+  it('distinguishes missing evidence on a required project policy from a pass', () => {
+    gateState.gate.data = { ...NO_GO, pr_drafts: {
+      required: true, policy_version: 3, verdict: 'NOT_EVALUATED', unmatched_runs: 1, incomplete: true, changes: [],
+    } }
+    const { container } = render(<GatePanel releaseId="rel-1" />)
+    expect(container.querySelector('[data-pr-evidence]')).toHaveTextContent('Missing evidence')
+    expect(container.querySelector('[data-pr-evidence]')).toHaveTextContent('Required by project policy v3')
+  })
+
   it('is the #gate section: verdict, when it was evaluated, and the scorecard', () => {
     const { container } = render(<GatePanel releaseId="rel-1" />)
     const section = panel(container)

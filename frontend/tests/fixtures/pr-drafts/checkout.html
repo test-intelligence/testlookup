@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Field Notes · Sample cart</title>
+<style>
+  body { margin: 10vh auto; padding: 1rem; max-width: 26rem; background: #f2f4ee; color: #20372e; font: 1rem/1.6 system-ui }
+  main { border: 1px solid #c5d1c6; border-radius: 1rem; padding: 2rem; background: white }
+  h1 { margin: 0; font-size: 1.5rem }
+  div, p { display: flex; align-items: center; gap: 1rem }
+  p { justify-content: space-between }
+  button { border: 0; border-radius: .5rem; font-size: inherit; background: #205944; color: white; padding: .5rem 1rem }
+  button:disabled { background: #e2e9e4; color: #54685d }
+  strong { font-size: 1.25rem }
+</style>
+<main>
+  <h1>Field notebook</h1>
+  <p>$25 each · 3 in stock</p>
+  <div>
+    <button id="remove">Remove</button>
+    <output aria-label="Quantity" id="quantity"></output>
+    <button id="add">Add</button>
+  </div>
+  <p>Shipping <output aria-label="Shipping" id="shipping"></output></p>
+  <p><strong>Total</strong> <output aria-label="Total" id="total"></output></p>
+  <small>Free shipping on orders of $50 or more.</small>
+</main>
+<script>
+  const price = 2500
+  const stock = 3
+  let count = 1
+  const dollars = cents => '$' + (cents / 100).toFixed(2)
+  function render() {
+    const subtotal = price * count
+    const shipping = subtotal >= 5000 ? 0 : 500
+    document.querySelector('#quantity').value = count
+    document.querySelector('#shipping').value = dollars(shipping)
+    document.querySelector('#total').value = dollars(subtotal + shipping)
+    document.querySelector('#remove').disabled = count <= 1
+    document.querySelector('#add').disabled = count >= stock
+  }
+  document.querySelector('#add').onclick = () => { count += 1; render() }
+  document.querySelector('#remove').onclick = () => { count -= 1; render() }
+  render()
+</script>
+</html>

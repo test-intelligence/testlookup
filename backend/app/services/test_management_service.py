@@ -19,6 +19,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_, case, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.services.run_compare_service import normalize_suite_name
 from app.models.postgres import (
     ManagedTestCase,
@@ -26,6 +27,7 @@ from app.models.postgres import (
     ProjectMember,
     TestCaseComment,
     TestCaseReview,
+    TestCaseVersion,
     TestPlan,
     TestPlanItem,
     TestCaseLifecycleState,
@@ -53,6 +55,8 @@ from app.services.test_case_lifecycle_service import (
     LifecycleAction,
     auto_claim_and_decide,
     requirement_links_of,
+    pr_review_reason,
+    pr_review_satisfied,
     stage_test_case_snapshot,
     transition,
     version_source,
@@ -81,6 +85,7 @@ async def get_test_case_or_404(
                 select(ManagedTestCase)
                 .where(ManagedTestCase.id == case_id)
                 .with_for_update()
+                .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
         if test_case is None:
@@ -858,6 +863,8 @@ async def create_managed_test_case(
     payload: ManagedTestCaseCreate,
     current_user: User,
 ) -> ManagedTestCase:
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author can only create cases through the draft job.")
     # Validate the project exists before insert — otherwise asyncpg surfaces a
     # ForeignKeyViolationError that becomes an opaque 500. This commonly hits
     # when the frontend has a stale activeProjectId in localStorage.
@@ -933,6 +940,7 @@ async def update_managed_test_case(
     current_user: User,
     *,
     change_type: str = "updated",
+    reviewed_fingerprint: str | None = None,
 ) -> ManagedTestCase:
     """Stage one edit of an authored case: a new version, never a new status.
 
@@ -944,7 +952,14 @@ async def update_managed_test_case(
     ``change_type`` names the version (``updated``; ``bulk_updated`` and
     ``restored`` for the bulk and restore services).
     """
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author cannot edit existing cases.")
     test_case = await get_test_case_or_404(db, case_id, for_update=True)
+    if getattr(test_case, "pr_draft_decision", None) is not None:
+        from app.services.change_request_settings import human_sponsor
+
+        if not human_sponsor(current_user):
+            raise HTTPException(403, "Only people can edit pull request cases.")
     if test_case.status in RETIRED_STATES:
         raise HTTPException(status_code=409, detail=f"Cannot edit a {test_case.status} test case")
     if test_case.version != payload.expected_version:
@@ -962,6 +977,12 @@ async def update_managed_test_case(
         exclude_unset=True,
         exclude={"change_summary", "expected_version"},
     )
+    # Set only by generated-file review, never by the editable request model.
+    # Include the link in the same immutable snapshot and audit as the status.
+    if reviewed_fingerprint is not None:
+        if test_case.test_fingerprint or test_case.pr_draft_decision != "accepted":
+            raise HTTPException(409, "This case cannot receive an automation link.")
+        update_data["test_fingerprint"] = reviewed_fingerprint
     if not update_data:
         return test_case
 
@@ -1016,7 +1037,7 @@ async def update_managed_test_case(
         old["status"] in RUNNABLE_STATES
         and definition_changed
         and getattr(test_case, "edited_since_approval_version", None) is None
-        and await project_requires_case_review(db, test_case.project_id)
+        and (pr_review_reason(test_case) or await project_requires_case_review(db, test_case.project_id))
     ):
         test_case.edited_since_approval_version = test_case.version
     stage_test_case_snapshot(
@@ -1117,7 +1138,11 @@ async def add_test_case_comment(
     payload: TestCaseCommentCreate,
     current_user: User,
 ) -> TestCaseComment:
-    await get_test_case_or_404(db, case_id)
+    if is_draft_author(current_user):
+        raise HTTPException(403, "The draft author cannot comment on cases.")
+    case = await get_test_case_or_404(db, case_id, for_update=True)
+    if getattr(case, "pr_draft_decision", None) == "pending" and case.status in RETIRED_STATES:
+        raise HTTPException(409, "This pull request draft was retired. Refresh to see its replacement.")
     comment = TestCaseComment(
         test_case_id=case_id,
         author_id=current_user.id,
@@ -1391,6 +1416,39 @@ async def remove_test_plan_item(
     await record_plan_version(db, plan, current_user, plan_history_vocab.ITEMS_REMOVED)
 
 
+async def _require_reviewed_pr_version(
+    db: AsyncSession, case_id: uuid.UUID, pinned: int | None,
+) -> None:
+    """Allow planning before review, but never a result for an unapproved version."""
+    eligible = await db.scalar(
+        select(pr_review_satisfied()).where(
+            ManagedTestCase.id == case_id,
+            ManagedTestCase.pr_draft_decision.is_not(None),
+        ).with_for_update(read=True)
+    )
+    if eligible is None:  # Not from a pull request.
+        return
+    refused = "Review this pull request case and pin an approved version before recording results."
+    if not eligible:
+        raise HTTPException(409, refused)
+    if pinned is None:
+        return
+
+    # An edit can leave the status Approved. Check the pinned definition
+    # against what was actually approved at or before that version. A later
+    # re-approval must not retroactively authorize a pin made between reviews.
+    history = select(TestCaseVersion).where(TestCaseVersion.test_case_id == case_id)
+    version = await db.scalar(history.where(TestCaseVersion.version == pinned))
+    approval = await db.scalar(
+        history.where(TestCaseVersion.version <= pinned, TestCaseVersion.change_type == "approve")
+        .order_by(TestCaseVersion.version.desc()).limit(1)
+    )
+    if version is None or version.status not in RUNNABLE_STATES or approval is None:
+        raise HTTPException(409, refused)
+    if any(getattr(version, key) != getattr(approval, key) for key in DEFINITION_FIELDS):
+        raise HTTPException(409, refused)
+
+
 def execution_values(item: TestPlanItem) -> dict:
     """The result a plan item shows, as its audit rows keep it."""
     return {
@@ -1420,6 +1478,7 @@ async def record_test_plan_execution(
 
     plan = await get_plan_or_404(db, plan_id, for_update=True)
     item = await get_plan_item_or_404(db, plan_id, item_id)
+    await _require_reviewed_pr_version(db, item.test_case_id, item.pinned_case_version)
     # Before the item changes: the results from before runs are read from it. 409 when the run is closed.
     run, runs_on = await runs.run_for_a_plan_result(db, plan, current_user)
     old_values = execution_values(item)
