@@ -4,8 +4,8 @@ import type { SearchUsage } from '@/types/search'
 
 /**
  * W12 SRCH-05 — today's search usage (UTC day) for the pinned project, or for
- * every project the reader can see. QA lead and admin only (`enabled`): the
- * route refuses the other roles, so they send nothing.
+ * every project the reader can see. QA lead and admin only (`enabled`), of the
+ * pinned project when there is one: the route refuses the other roles, so they send nothing.
  */
 export const USAGE_DAYS_TODAY = 1
 

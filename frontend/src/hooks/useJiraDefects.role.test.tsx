@@ -9,6 +9,7 @@ import { SWRConfig } from 'swr'
 import { useAuthStore } from '@/store/authStore'
 
 const mockMetadata = vi.fn()
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 vi.mock('@/services/defectJiraService', () => ({
   defectJiraService: { metadata: (...a: unknown[]) => mockMetadata(...a) },
   clusterEpicService: {},

@@ -18,9 +18,10 @@
  * 3. Tenant observability is project-scoped, so with no project selected the
  *    page states that instead of rendering an empty grid.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SWRConfig } from 'swr'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AuditDashboardPage from './AuditDashboardPage'
 import { expectTemplateHeader } from '@/test/expectTemplateHeader'
@@ -69,6 +70,9 @@ vi.mock('@/hooks/useAuditDashboard', () => ({
 
 vi.mock('../../services/auditDashboardService', () => ({ exportAuditCSV: vi.fn() }))
 
+const roleHere = vi.fn()
+vi.mock('@/services/permissionsService', () => ({ permissionsService: { getMine: (id: string) => roleHere(id) } }))
+
 function renderPage() {
   return render(
     <MemoryRouter>
@@ -83,6 +87,48 @@ beforeEach(() => {
   storedDays = 7
   mockUseAuditEvents.mockReturnValue({ events: [], total: 0, isLoading: false, isError: false })
   mockUseProjectObservability.mockReturnValue({ observability: null })
+})
+
+describe('with a project picked, both reads are for its QA leads', () => {
+  const signedInAs = (role: string | null) => useAuthStore.setState({ user: role ? ({ id: 'u1', role } as never) : null })
+  const tab = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  /** Whether any render so far let the hook ask. */
+  const asked = (hook: typeof mockUseAuditEvents) => hook.mock.calls.some((call) => call[1] === true)
+  const ownCache = () => render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <MemoryRouter><AuditDashboardPage /></MemoryRouter>
+    </SWRConfig>,
+  )
+  beforeEach(() => { activeProjectId = 'proj-123'; signedInAs('QA_LEAD') })
+  afterEach(() => signedInAs(null))
+
+  it('says so to a lead elsewhere whose role here is lower, and asks for neither', async () => {
+    roleHere.mockResolvedValue({ project_id: 'proj-123', project_role: 'VIEWER' })
+    ownCache()
+    expect(await screen.findByText(/^The audit events of a project are for QA leads of this project\./)).toBeInTheDocument()
+    expect(screen.queryByText(/No audit events found/)).toBeNull()
+    tab('Project Observability')
+    expect(screen.getByText(/^The metrics of a project are for QA leads of this project\./)).toBeInTheDocument()
+    expect(asked(mockUseAuditEvents) || asked(mockUseProjectObservability)).toBe(false)
+  })
+
+  it('asks for them for a lead of the project', async () => {
+    roleHere.mockResolvedValue({ project_id: 'proj-123', project_role: 'QA_LEAD' })
+    ownCache()
+    expect(asked(mockUseAuditEvents)).toBe(false) // not before the role is known
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    await waitFor(() => expect(asked(mockUseAuditEvents)).toBe(true))
+    expect(document.querySelector('[data-role-in-project-note]')).toBeNull()
+    tab('Project Observability')
+    expect(asked(mockUseProjectObservability)).toBe(true)
+  })
+
+  it('asks for the projects the reader leads in All Projects, without reading a role', () => {
+    activeProjectId = ALL_PROJECTS_ID
+    ownCache()
+    expect(asked(mockUseAuditEvents)).toBe(true)
+    expect(roleHere).not.toHaveBeenCalled()
+  })
 })
 
 describe('the "all projects" sentinel never reaches the API', () => {

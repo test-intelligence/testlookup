@@ -14,6 +14,7 @@ import type { SearchUsage } from '@/types/search'
 
 const mockUsage = vi.fn()
 
+vi.mock('@/services/permissionsService', async () => (await import('@/test/projectRoleMocks')).sameRoleInEveryProject())
 vi.mock('@/services/searchService', () => ({
   searchService: {
     search: vi.fn(),

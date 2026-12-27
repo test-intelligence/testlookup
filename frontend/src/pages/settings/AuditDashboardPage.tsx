@@ -16,6 +16,8 @@ import { snapToAllowed, useTimeWindowStore } from '../../store/timeWindowStore';
 import { formatCompactDateTime } from '@/utils/formatters'
 import { helpTopicParam } from '@/components/help/helpTopics'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useRoleInProject } from '@/hooks/useRoleInProject'
+import RoleInProjectNote from '@/components/ui/RoleInProjectNote'
 import { auditRowNote } from './auditDashboardModel'
 
 const HELP_TOPIC = helpTopicParam('/settings/audit')
@@ -47,6 +49,9 @@ export default function AuditDashboardPage() {
   const activeProjectId = useProjectStore(s => s.activeProjectId);
   const projectId: string | undefined = activeProjectId === ALL_PROJECTS_ID ? undefined : (activeProjectId ?? undefined);
 
+  // With a project picked both reads are its QA leads'; All Projects answers with the projects the reader leads.
+  const { holds: leadsHere, waiting, lowerHere } = useRoleInProject('QA_LEAD', projectId);
+
   // Events tab
   const [selectedCategory, setSelectedCategory] = useState('');
   // Global shared time window, snapped to AUDIT_OPTIONS.
@@ -59,11 +64,12 @@ export default function AuditDashboardPage() {
   // re-fetches when its keyed params (project, category, day window) change,
   // so the page no longer drives state from a tab-keyed load-on-mount effect.
   const { categories } = useAuditCategories();
-  const { events, total, isLoading: loading } = useAuditEvents(
+  const { events, total, isLoading } = useAuditEvents(
     { projectId, category: selectedCategory, days },
-    tab === 'events',
+    tab === 'events' && leadsHere,
   );
-  const { observability: obs } = useProjectObservability(projectId, tab === 'observability');
+  const loading = isLoading || waiting;
+  const { observability: obs } = useProjectObservability(projectId, tab === 'observability' && leadsHere);
 
   const workflow = useMemo(
     () => buildAuditWorkflow(obs, events),
@@ -108,8 +114,12 @@ export default function AuditDashboardPage() {
         ))}
       </div>
 
+      {lowerHere && (
+        <RoleInProjectNote what={tab === 'events' ? 'The audit events of a project are' : 'The metrics of a project are'} />
+      )}
+
       {/* Events Tab */}
-      {tab === 'events' && (
+      {tab === 'events' && !lowerHere && (
         <div className="space-y-4">
           <div className="flex gap-2 items-center flex-wrap">
             <select value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}
@@ -150,7 +160,7 @@ export default function AuditDashboardPage() {
       )}
 
       {/* Observability Tab */}
-      {tab === 'observability' && (
+      {tab === 'observability' && !lowerHere && (
         <div className="space-y-4">
           {!projectId ? (
             <div className="text-center py-8 text-[var(--color-text-muted)]">Select a project to view tenant-scoped observability metrics.</div>
