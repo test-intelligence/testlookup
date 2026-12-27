@@ -18,7 +18,7 @@ Your test results live in CI job logs, one job at a time. A red build does not s
 - **A verdict your pipeline can act on.** `testlookup ci-verdict` exits `0` when no failure is left after quarantined tests are set aside, `1` when at least one is, and `2` when the verdict cannot be computed. It fails closed, so an outage does not turn a build green.
 - **API keys with scopes.** Create a personal key under **My API keys** with the `project:read` and `project:write` scopes. An administrator can create a streaming key bound to one project.
 
-![Three ways to send results to TestLookup: a report file, a JSON batch or a live stream. A file or batch gets a 202 answer with a receipt and is parsed by a worker, a live stream shows on the Live page, each ends as a run on the Runs page, and testlookup ci-verdict turns that run into exit code 0, 1 or 2](../diagrams/developer-sdet-results-flow.svg)
+![Three ways to send results to TestLookup. A report file or a JSON batch gets a 202 answer with a run_id and a task_id and is parsed by a worker; a live stream shows on the Live page. Each ends as a run on the run page, and testlookup ci-verdict turns that run into exit code 0 for no real failures, 1 for a failure that is not quarantined, or 2 for a run that is not ready or an error.](../diagrams/developer-sdet-results-flow.webp)
 
 ## How it fits your work
 

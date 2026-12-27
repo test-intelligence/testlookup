@@ -12,7 +12,7 @@ This page compares TestLookup with categories of tool, not with named products, 
 
 TestLookup does not run tests. Your CI system and test frameworks stay as they are. TestLookup reads the reports they produce through the API, the CLI or a live reporter. It sits beside your issue tracker and chat tools. On a default install offline mode is on: calls to Jira, GitHub and GitLab are refused, and chat notifications go only to private or allow-listed hosts.
 
-![A default TestLookup install: the backend is the API for the web app, CI, the CLI and SDKs, and hosted models, integrations and outside notifications are refused in offline mode](../diagrams/deployment-overview.svg)
+![What a default TestLookup install runs. A browser reaches the frontend on port 3000 and an MCP client reaches the mcp service on port 8002; both call the backend API on port 8000, which hands background jobs and schedules to the workers. Data lives in PostgreSQL, MongoDB, Valkey and an S3-compatible store. Ollama and ChromaDB are optional. Hosted models, Jira, GitHub, GitLab, outbound webhooks, and chat and mail outside your network are refused in offline mode, the default.](../diagrams/deployment-overview.webp)
 
 *The red box is what TestLookup refuses while offline mode is on.*
 

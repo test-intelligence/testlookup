@@ -2,7 +2,7 @@
 
 A flaky test passes and fails on the same code. It turns builds red for no reason and teaches a team to ignore failures. TestLookup is an open-source software test intelligence product, and this guide covers its whole flaky-test job: how a test is detected, how it is scored, how a QA lead quarantines it, what a quarantine changes in the release gate and in CI, and how the test comes back. QA engineers do the detection and evidence part. QA leads decide on quarantines. Developers wire the result into the pipeline.
 
-![The states of a quarantine request: a QA lead or the pipeline proposes, the request is PROPOSED until a QA lead approves or rejects it or it expires after 7 days, an approved quarantine is rechecked one day before its 14-day window ends and is released or quarantined again](../diagrams/flaky-tests.svg)
+![The life of a quarantine request. A QA lead or the pipeline proposes it, and it stays PROPOSED until a QA lead approves or rejects it, or it expires after 7 days. An approved test is QUARANTINED for 14 days by default and rechecked one day before the window ends: under 10% failed it is RELEASED, otherwise it is RE_QUARANTINED. While in quarantine the test still runs, but the release gate and testlookup ci-verdict leave it out.](../diagrams/flaky-tests.webp)
 
 *A quarantine request from proposal to release. Nothing is quarantined until an account with the QA Lead role approves it.*
 

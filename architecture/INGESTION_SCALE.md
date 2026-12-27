@@ -153,6 +153,11 @@ Ingestion volume must not translate 1:1 into LLM spend:
 
 ## 7. The scaled path end-to-end
 
+![Live events under heavy load. An event batch is refused, to be tried again later, when Valkey memory is above its limit or the project is over its rate limit; otherwise it goes to the buffer of its run. Results are saved to PostgreSQL every 30 seconds and at the end of the run, and a failed save is kept in a dead letter queue and tried again. An outbox row per run, a relay that runs once a minute and a budget check lead to the analysis.](../docs/architecture/diagrams/live-events-under-load.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     SDK["SDK event batch"] --> BP{"Redis memory<br/>backpressure OK?"}
@@ -172,6 +177,8 @@ flowchart TB
     RELAY --> BUDGET{"project LLM quota<br/>(monthly cap)"}
     BUDGET --> PIPE["analysis pipeline<br/>(mode possibly downgraded)"]
 ```
+
+</details>
 
 ## 8. The live stream runs inside the API processes
 

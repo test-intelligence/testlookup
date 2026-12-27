@@ -26,18 +26,7 @@ One dependency is deliberately **not** in the bundle: **MongoDB** (licensed
 SSPL-1.0). It is an external prerequisite that you mirror into your registry
 yourself — see [§2a](#2a-not-in-the-bundle-mongodb).
 
-```mermaid
-flowchart LR
-    A["Connected staging host<br/>obtain or build bundle"] --> B["Bundle + publisher provenance"]
-    M["release-approved MongoDB digest<br/>copied by you (SSPL-1.0)"] --> E
-    B --> C["Physical or reviewed transfer"]
-    C --> V["Authenticate provenance<br/>before extraction"]
-    V --> D["Air-gapped host<br/>import-bundle.sh"]
-    D --> E["Local registry"]
-    E --> F["Compose"]
-    E --> G["Kubernetes"]
-    E --> H["OpenShift"]
-```
+![Installing without internet access. On the connected side you get or build the bundle with its proof of publisher, and copy the MongoDB image yourself because it is not in the bundle. You move the files across and check the publisher before anything is unpacked. On the air-gapped side import-bundle.sh loads the images and pushes them to a local registry, which serves Compose, Kubernetes or OpenShift.](../docs/architecture/diagrams/air-gapped-install.webp)
 
 ---
 

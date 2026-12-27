@@ -45,6 +45,11 @@ is able to run **fully offline**, including a fully air-gapped install.
 
 Who talks to TestLookup and what it depends on.
 
+![TestLookup architecture. The web app, CI jobs, SDKs and the testlookup CLI call the backend API on port 8000. AI assistants go through the MCP server on port 8002, which calls the same API. The API queues work in Valkey, and Celery workers do ingestion, analysis and reports. Both use the data stores: PostgreSQL, MongoDB, an S3-compatible store and optional ChromaDB. A model provider is optional and local by default.](../docs/architecture/diagrams/system-architecture.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     subgraph Clients
@@ -83,6 +88,8 @@ flowchart TB
     WORK --> OLLAMA
     API --> OLLAMA
 ```
+
+</details>
 
 ## 2. Containers & ports
 
@@ -130,6 +137,11 @@ flowchart LR
 There are four ways test results enter, all converging on the ingestion pipeline
 and (when AI is enabled) the agent pipeline.
 
+![From test report to analysis. Report files, JSON batches, live events and a storage webhook or drop folder reach the backend API, which checks access, checks limits, then stores and queues the work and answers 202 with a task ID. Background workers parse the report, save the run, finalize totals, suites, history and release, and write an outbox that starts the analysis pipeline and notifications.](../docs/architecture/diagrams/report-to-analysis.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     subgraph Ingest paths
@@ -158,6 +170,8 @@ flowchart TB
     QAI --> AGENTS["Agent pipeline (LangGraph)"]
 ```
 
+</details>
+
 Key points:
 
 - **Live path** is thin-producer / async-consumer: the SDK `POST` returns in ~1 ms after an `XADD` to the Redis Stream; a background consumer in the FastAPI lifespan drains it, updates per-session Redis state, and queues work. A 30 s beat task (`drain_active_live_sessions`) persists buffered events mid-session so the Redis buffer cap can't drop per-test rows.
@@ -165,6 +179,11 @@ Key points:
 - **AI dispatch follows the upload's `run_ai` flag** (default on), not `AI_OFFLINE_MODE`. `finalize_run()` stages the `agent_pipeline` operation in `run_downstream_outbox`, and a beat task publishes it to the `ai_analysis` queue every minute. With `AI_OFFLINE_MODE=true` (the default) the pipeline still runs; its model calls are limited to local or private endpoints (section 9).
 
 ### Live-session sequence (happy path)
+
+![How a live run reaches your screen. While tests run, the reporter SDK sends each result to the backend API, which checks access and queues it in a Valkey stream; the live consumer counts results, passes them on to the browser and saves test details in PostgreSQL. When the run ends, the results are saved, the status is set and follow-up work starts. If a reporter never says it is finished, a recovery job closes the run.](../docs/architecture/diagrams/live-run.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
 
 ```mermaid
 sequenceDiagram
@@ -191,6 +210,8 @@ sequenceDiagram
     Cel->>PG: upsert test_runs / test_cases
     Cel->>PG: finalize_run → suite sync, AI dispatch
 ```
+
+</details>
 
 ## 4. Celery topology
 
@@ -237,28 +258,19 @@ limits 29 min / 31 min.
 
 ## 5. AI analysis pipeline (LangGraph)
 
-The agent pipeline is a LangGraph graph compiled into an **offline** (full) and a
-**live** (summary-only) variant. Each agent subclasses `BaseAgent`, emits a
+The agent pipeline is a LangGraph graph compiled into an **offline**, a **deep**
+and a **live** (summary-only) variant. Each agent subclasses `BaseAgent`, emits a
 decision log + Prometheus metrics + an OTEL span, and checkpoints its result to
 `agent_stage_results` so the pipeline can resume from the last good stage.
 
-```mermaid
-flowchart LR
-    ING["IngestionAgent<br/>validate run, extract failures"]
-    ANO["AnomalyDetectionAgent<br/>pass-rate / perf / flaky"]
-    AN["AnalysisAgent<br/>route → rules / ML / LLM"]
-    CL["ClusterAgent<br/>Jaccard fingerprint clustering"]
-    SUM["SummaryAgent<br/>4-layer exec summary + go/no-go"]
-    OPT["Optional stages<br/>triage · flaky sentinel · gap · health · release-risk"]
+![The deep analysis pipeline in six steps: read the run and its evidence; find signals with anomaly detection and root cause analysis; sum up with a summary, triage if needed and failure groups; investigate with one check per group and the contract, logs, regression, ownership and defects specialists; assess analysis gaps, conflicts resolved, flaky tests, test health and release risk; decide with a decision report and a check that compares the report with the evidence. Steps a run does not need are skipped, and the plan records which ones ran.](../docs/architecture/diagrams/deep-analysis-pipeline.webp)
 
-    ING --> ANO --> AN --> CL --> SUM
-    AN -. all green .-> SUM
-    CL --> OPT
-    OPT --> SUM
-```
+The picture shows the deep graph. The offline graph stops after the summary and
+conditional triage, and the live graph runs ingestion and summary only. The
+compiled graphs are in `backend/app/agents/workflow.py`.
 
 - **Mode routing** is centralized in `services/analysis_router.py` (`classify_test()`); never call the rules/ML/LLM engines directly (the `backend.analysis-router` gate enforces this). The router records `_routing` metadata (mode requested/resolved/used, fallback reason) so the UI can explain *why* a test was classified a given way.
-- **Fallback chain**: in `auto` mode, if the local LLM (Ollama) model isn't installed/reachable, the router falls back to ML, then to the rules engine — so analysis degrades gracefully and never hard-fails on a missing model.
+- **Fallback chain**: in `auto` mode the router uses the trained ML classifier if there is one, then a reachable model, then the rules engine — so analysis degrades gracefully and never hard-fails on a missing model.
 - **All-green fast path**: runs with no failures skip anomaly/analysis and go straight to a summary.
 
 ## 6. Agentic layer (Investigator · Fixer)
@@ -267,24 +279,11 @@ Distinct from the §5 analysis pipeline: those agents run **per ingest** to clas
 summarise. The agentic layer runs **per investigation**, is governed by explicit per-project
 policy and budgets, and can propose changes to your repository.
 
-```mermaid
-flowchart TB
-    TRIG["Trigger<br/>manual · auto on gate NO_GO"]
-    POL{"agent_policies<br/>enabled? mode? budget left?"}
-    HYP["Investigator — parallel hypotheses<br/>infra · commit · environment<br/>known_flaky · regression"]
-    SYN["investigator_synthesis<br/>rank + evidence"]
-    PLAN["investigator_plan"]
-    FIX["Fixer — generate patch"]
-    VAL["Validate by re-run<br/>ephemeral Docker sandbox"]
-    PR["Draft PR (never auto-merge)"]
+![The Investigator and the Fixer, two agents that are off by default, each with its own policy and budget. The Investigator starts by hand or after a No-Go, gathers evidence once, checks five possible causes in parallel (infrastructure, code change, environment, known flaky test, regression) and ranks them with their evidence. The Fixer picks a quarantined test, writes a patch to test code only, runs it in a sandbox and opens a draft pull request only if the test passes. A person decides; TestLookup never merges.](../docs/architecture/diagrams/investigator-and-fixer.webp)
 
-    TRIG --> POL
-    POL -- denied/over budget --> STOP["record + stop"]
-    POL -- allowed --> HYP --> SYN --> PLAN
-    PLAN -. Fixer enabled .-> FIX --> VAL
-    VAL -- pass --> PR
-    VAL -- fail --> STOP
-```
+In code the Investigator runs `investigator_plan`, then `hypothesis_infra`,
+`hypothesis_commit`, `hypothesis_environment`, `hypothesis_known_flaky` and
+`hypothesis_regression` in parallel, then `investigator_synthesis`.
 
 **Governance is the point.** Every agent is gated by an `agent_policies` row per
 `(project_id, agent_id)` carrying `enabled`, `mode`, and a `budgets` JSON

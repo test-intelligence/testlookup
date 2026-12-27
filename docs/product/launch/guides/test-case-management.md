@@ -2,7 +2,7 @@
 
 This guide is for the people who keep a team's test cases: testers who write and run them, QA engineers who review them, and QA leads who decide the rules. TestLookup is an open-source software test intelligence product. It collects the results of your automated tests, and it also holds the test cases your team writes by hand. This guide covers both kinds of test case and how they relate, the **Test cases** page, writing and editing a case, the review lifecycle, versions, import and export, test plans with manual results, requirement keys, ownership, and what each role can do.
 
-![The review lifecycle of an authored test case: Draft, Review requested, Under review, Approved and Active, with Rejected, Needs update, Deprecated and Archived, and the role that makes each move](../diagrams/test-case-management.svg)
+![The review lifecycle of a test case when a project requires review: Draft, Review requested, Under review, Approved and Active, with the role that makes each move, and Rejected and Needs update on the side. Request changes sends a case under review back to Draft. A QA lead or administrator can deprecate or archive a case with a reason, and either one can return to Draft.](../diagrams/test-case-management.webp)
 
 *The nine states of an authored test case and who moves a case between them.*
 

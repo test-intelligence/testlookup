@@ -4,7 +4,7 @@
 
 A failed test in CI is a line in an XML file. Before anyone can act on it, something has to decide whether it is the same test that failed yesterday and whether the cause is the product, the test or the environment. TestLookup is an open-source software test intelligence product that does this work after every upload. Here is one failure traced through its code.
 
-![Five numbered steps in a row: POST /api/v1/ingest/file in the API process; the task ingest_uploaded_file on the ingestion queue; finalize_run in the same task; the task relay_run_downstream_outbox on the default queue, started by Celery beat every minute; and the task run_agent_pipeline on the ai_analysis queue. Below them, three side tasks: reindex_search, dispatch_transition_notifications and precompute_suite_comparisons_for_run. A lower row lists what the object store, PostgreSQL, Valkey, MongoDB and ChromaDB each hold.](../diagrams/blog-from-upload-to-root-cause.svg)
+![One uploaded failure in five steps: POST /api/v1/ingest/file in the API process; the task ingest_uploaded_file on the ingestion queue; finalize_run in the same task; relay_run_downstream_outbox on the default queue, every minute; and run_agent_pipeline on the ai_analysis queue. Side tasks update search, send notifications and compare with earlier runs. The last row shows what the object store, PostgreSQL, Valkey, MongoDB and ChromaDB each keep.](../diagrams/blog-from-upload-to-root-cause.webp)
 
 *The tasks one upload starts, the Celery queue each one runs on, and the store each piece of data lands in.*
 

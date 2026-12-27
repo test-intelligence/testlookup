@@ -2,7 +2,7 @@
 
 This guide is for the person who installs TestLookup, keeps it running and sets it up for a team. TestLookup is an open-source software test intelligence platform: it collects test results from CI, groups and classifies failures, tracks flaky tests and supports release decisions. At the end of the first hour you have a running instance that passes its health checks, one project with members in the right roles, an API key for CI, a decision on how AI analysis runs, and a short list of what to plan next: retention, backups and sizing.
 
-![What a default TestLookup install runs: a browser reaches the frontend on port 3000 and the backend API on port 8000, an MCP client reaches the mcp service on port 8002, workers and a scheduler run background tasks, data lives in PostgreSQL, MongoDB, Valkey and an S3-compatible store, Ollama and ChromaDB are optional, and hosted models and outbound integrations are refused while AI_OFFLINE_MODE is true](../diagrams/deployment-overview.svg)
+![What a default TestLookup install runs. A browser reaches the frontend on port 3000 and an MCP client reaches the mcp service on port 8002; both call the backend API on port 8000, which hands background jobs and schedules to the workers. Data lives in PostgreSQL, MongoDB, Valkey and an S3-compatible store. Ollama and ChromaDB are optional. Hosted models, Jira, GitHub, GitLab, outbound webhooks, and chat and mail outside your network are refused in offline mode, the default.](../diagrams/deployment-overview.webp)
 
 ## Before you start
 

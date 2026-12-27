@@ -6,7 +6,7 @@ An assistant that can approve a quarantine or record a release verdict reads err
 
 TestLookup is an open-source software test intelligence product. Its MCP server, in `mcp/`, is the part that lets an assistant or coding agent call it. This article covers its identity model, its tools, the approval protocol and its limits.
 
-![Three lanes: the MCP server, the TestLookup API and a person in a browser. A gated tool call first creates a pending approval that expires in 5 minutes. A person reviews it in a separate signed-in session and approves with a fresh authenticator code. The repeated call consumes the approval, and the original REST request is checked again inside the transaction of the write. Expired, replayed, changed and drifted approvals are refused.](../diagrams/blog-connecting-an-ai-assistant-with-mcp.svg)
+![How a person approves an AI assistant's change, in four steps. The assistant calls a tool and TestLookup saves the exact action, which expires in 5 minutes. A person reviews it in a separate signed-in session with a fresh MFA code. The assistant calls the tool again with the approval ID, and the same arguments are checked and used once. The API then checks everything again inside the same write. Expired, used, changed or unconfirmed approvals are refused and nothing changes.](../diagrams/blog-connecting-an-ai-assistant-with-mcp.webp)
 
 *One gated call, from proposal to the guarded write. The names are the function names and refusal codes in the approval service.*
 

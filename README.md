@@ -313,21 +313,7 @@ Keep the last two flags: without them the command accepts a signature made by an
 
 ## Architecture at a glance
 
-```mermaid
-flowchart LR
-  Producers[CI jobs, SDKs, CLI] --> API[FastAPI backend]
-  UI[React web app] --> API
-  Assistants[AI assistants] --> MCP[MCP server] --> API
-  API --> PG[(PostgreSQL)]
-  API --> Broker[(Valkey)]
-  API --> Objects[(S3-compatible store)]
-  Broker --> Workers[Celery workers and beat]
-  Workers --> PG
-  Workers --> Mongo[(MongoDB)]
-  Workers --> Objects
-  Workers --> Models[Local or approved model provider]
-  Workers --> Vectors[(Optional ChromaDB)]
-```
+![TestLookup architecture. The web app, CI jobs, SDKs and the testlookup CLI call the backend API on port 8000. AI assistants go through the MCP server on port 8002, which calls the same API. The API queues work in Valkey, and Celery workers do ingestion, analysis and reports. Both use the data stores: PostgreSQL, MongoDB, an S3-compatible store and optional ChromaDB. A model provider is optional and local by default.](docs/architecture/diagrams/system-architecture.webp)
 
 Ingestion, analysis and reporting run in Celery workers; the API answers quickly and returns task IDs. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 

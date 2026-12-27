@@ -21,48 +21,7 @@ TestLookup is a modular Python backend deployed as API and worker processes, wit
 | Model/vector services | Configured local/cloud inference and optional retrieval | [LLM factory](../../backend/app/services/llm_factory.py), [semantic search](../../backend/app/services/semantic_search.py) |
 | CLI/MCP/SDK | API consumption and producer integration | [integration map](integrations.md) |
 
-```mermaid
-flowchart TB
-  subgraph Producers
-    Runner[External test runners and CI]
-    Upload[Browser or CLI report upload]
-    Sentinel[Object-storage sentinel]
-  end
-  subgraph Application
-    API[FastAPI routes and auth]
-    Services[Domain services]
-    Queue[Redis broker and live streams]
-    Worker[General and ingestion workers]
-    Children[Isolated agent child workers]
-    Scheduler[Beat and reconciliation]
-    Graph[Agent workflow and policies]
-  end
-  subgraph Persistence
-    PG[(PostgreSQL)]
-    Mongo[(MongoDB)]
-    Objects[(MinIO S3 or local storage)]
-    Chroma[(Optional ChromaDB)]
-  end
-  Runner --> API
-  Upload --> API
-  Sentinel --> API
-  API --> Services
-  API --> Queue
-  Services --> PG
-  Services --> Objects
-  Queue --> Worker
-  Queue --> Children
-  Scheduler --> Queue
-  Worker --> Services
-  Worker --> Graph
-  Children --> Graph
-  Graph --> PG
-  Graph --> Mongo
-  Graph --> Chroma
-  Graph --> Provider[Policy-approved model provider]
-  Services --> Mongo
-  API --> UI[UI polling SSE and WebSocket]
-```
+![TestLookup architecture. The web app, CI jobs, SDKs and the testlookup CLI call the backend API on port 8000. AI assistants go through the MCP server on port 8002, which calls the same API. The API queues work in Valkey, and Celery workers do ingestion, analysis and reports. Both use the data stores: PostgreSQL, MongoDB, an S3-compatible store and optional ChromaDB. A model provider is optional and local by default.](diagrams/system-architecture.webp)
 
 ## Request and process lifecycle
 

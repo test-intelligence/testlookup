@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. This guide shows what it analyses on its own after each upload, which workflows you can start yourself, how a person reviews the output, and how to drive all of it from an AI assistant, a CI job or a script. Most of it works with no language model. Each section says where a model is needed and what you get without one.
 
-![Three columns: an AI assistant uses the MCP server and signs in as a user, a CI job uses the testlookup CLI with an API key, and an integration uses the REST API with an API key or session token. Each column lists what reads and writes are allowed. All three end at the TestLookup API.](../diagrams/agents-and-assistants.svg)
+![Three ways to automate TestLookup, compared by how they sign in, read, write and get approval: the MCP server for AI assistants, where 12 tools wait for a person; the testlookup CLI for CI jobs; and the REST API for your own integration. All three end at the TestLookup API, which checks role, project and key scope on every call and records changes in the activity log.](../diagrams/agents-and-assistants.webp)
 
 *The three automation surfaces, how each one signs in, and what each one may change.*
 

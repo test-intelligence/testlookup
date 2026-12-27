@@ -34,19 +34,7 @@ Run aggregates may precede live detail rows; per-suite breakdown reads cases whi
 
 ## Report lifecycle and distribution
 
-```mermaid
-flowchart LR
-  Evidence[Scoped persisted evidence] --> Generate[Generate or assemble]
-  Generate --> Validate[Contract and critic verification]
-  Validate --> Review[Review request and envelope]
-  Review --> Accepted[Human accepted]
-  Review --> Pending[Pending review]
-  Review --> Rejected[Rejected or superseded]
-  Accepted --> Policy[Distribution policy]
-  Pending --> Policy
-  Rejected --> Policy
-  Policy --> Export[Download share notification or CI projection]
-```
+![How a report is reviewed and shared. Evidence from one project is collected, the report is built and checked for structure and claims, and a person is asked to review it. The review status is accepted, which can be shared; pending, which can be shared only as a marked draft; or rejected or replaced, which is not shared. The sharing policy checks every report before a download, a share link, a notification or a CI result. Refusals apply only when review enforcement is on; it is off by default.](../architecture/diagrams/report-review.webp)
 
 With `REVIEW_GATE_ENFORCED=false`, policy refusals are generally observed/audited for rollout. With enforcement active, accepted/non-AI output can be distributed. A pending draft needs project permission or an authorized interactive `include_unreviewed` request and receives a draft watermark plus audit. Rejected/superseded output cannot use that pending-draft exception. HTTP responses can expose `X-TestLookup-AI-Generated` and `X-TestLookup-Review-State`; clients should preserve review meaning in downloads, search snippets, notification payloads and MCP output. [distribution service](../../backend/app/services/report_distribution_policy.py).
 

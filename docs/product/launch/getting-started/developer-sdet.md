@@ -2,7 +2,7 @@
 
 This guide is for the person who owns test automation and the CI pipeline. TestLookup is an open-source software test intelligence product: it stores every test run, groups and classifies the failures, and tracks flaky tests and release readiness. In about an hour you will have an API key, a first report uploaded three ways, a run you can read in the web app, the same upload running in CI, and a pipeline step that fails only on failures nobody has quarantined.
 
-![Three ways to send results to TestLookup (a report file, a JSON batch, or a live stream), the upload receipt and worker that turn a file into a run, and the ci-verdict exit codes](../diagrams/developer-sdet-results-flow.svg)
+![Three ways to send results to TestLookup. A report file or a JSON batch gets a 202 answer with a run_id and a task_id and is parsed by a worker; a live stream shows on the Live page. Each ends as a run on the run page, and testlookup ci-verdict turns that run into exit code 0 for no real failures, 1 for a failure that is not quarantined, or 2 for a run that is not ready or an error.](../diagrams/developer-sdet-results-flow.webp)
 
 *Results go in as a file, a JSON batch or a live stream. Each one ends as a run you can open, and `testlookup ci-verdict` turns that run into an exit code.*
 

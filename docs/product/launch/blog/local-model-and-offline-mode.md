@@ -6,7 +6,7 @@ Test failure data is awkward to send anywhere. A stack trace carries host names,
 
 TestLookup is an open-source software test intelligence product. A default install refuses hosted models and outbound integrations, and it classifies failures without a model. A local model is optional. The sections below follow the code that enforces this and list what it leaves to your network controls.
 
-![On the left, six numbered checks that one model call passes in code order while AI_OFFLINE_MODE is true: get_llm, enforce_provider_policy_async, BudgetedLLM.ainvoke, sanitize_invocation, cost.reserve with cluster_llm_slot, and LocalOnlyNetworkBackend.connect_tcp, ending at a model server on a loopback or private address. On the right, a refusal becomes a rules result, and the other outbound paths fall into three groups: switched off, judged by where the destination resolves, and never checked against the variable.](../diagrams/blog-local-model-and-offline-mode.svg)
+![What one model call passes with offline mode on, in order: the settings, the provider check, the budget, the removal of secrets, a wait for a slot and the address check, ending at a model server on your own network. If any check refuses, the rules engine classifies the test instead and the reason is saved. Other connections fall into three groups: switched off, checked by address, and not controlled by offline mode.](../diagrams/blog-local-model-and-offline-mode.webp)
 
 *One model call in code order. Of the other outbound paths, two groups read the variable and the third does not.*
 

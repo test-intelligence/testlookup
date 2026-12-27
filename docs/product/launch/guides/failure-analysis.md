@@ -2,7 +2,7 @@
 
 TestLookup is an open-source software test intelligence product. This guide covers everything it does with a failed test: how failures are grouped by error text, how each one gets a category, which engine chose that category, how you confirm or correct it, and how a failure reaches the person who will fix it. It is written for QA engineers and QA leads who look at failed runs every day. Most of it works with no language model, and the guide says exactly which parts need one.
 
-![Failed and broken results flow two ways. On the left, the first line of an error message becomes a signature with numbers replaced by a hash sign, and results with the same signature form a failure group. On the right, the six stored categories roll up into four kinds: Product Bug to Product; Test Data, Automation Defect and Flaky to Test code; Infrastructure to Infrastructure; Unknown to Unknown, or to Infrastructure when the result status is Broken.](../diagrams/failure-analysis.svg)
+![Failed and broken results are read two ways. By error text, the first line of the error message becomes a signature with numbers replaced by a hash sign, and results with the same signature form a failure group. By category, the six stored categories roll up into four kinds: Product Bug to Product; Test Data, Automation Defect and Flaky to Test code; Infrastructure to Infrastructure; Unknown to Unknown.](../diagrams/failure-analysis.webp)
 
 *The Failures page reads the same failed results two ways: by error text (groups) and by stored category (kinds).*
 

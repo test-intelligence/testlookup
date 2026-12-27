@@ -17,6 +17,11 @@ Two design principles run through this subsystem:
 
 ## 1. Decision flow
 
+![How a run gets its verdict. Signals (pass rate and bands, risk scores, flaky tests and quarantines, failure groups and analysis) and the project policy go to the release council. It records every input, scores each risk, applies the pass rate floor and combines them into one verdict: GO, CONDITIONAL_GO or NO_GO. A person can override it with a reason kept in the audit log. The verdict shows on the Release gate page, on Releases and through MCP.](../docs/architecture/diagrams/run-verdict.webp)
+
+<details>
+<summary>The same flow with module and function names</summary>
+
 ```mermaid
 flowchart TB
     subgraph Inputs["Input signals"]
@@ -59,6 +64,8 @@ flowchart TB
     V --> UI
     OVR --> UI
 ```
+
+</details>
 
 ## 2. The policy layer
 

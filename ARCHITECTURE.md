@@ -6,45 +6,7 @@ This page is the overview. Each section links to the detailed documents in [`doc
 
 ## System context
 
-```mermaid
-flowchart TB
-  subgraph Clients
-    Browser[Browser: React app]
-    Producers[CI jobs and test SDKs]
-    CLI[testlookup CLI]
-    Assistant[AI assistants and IDEs]
-  end
-  subgraph TestLookup
-    Frontend[Frontend: nginx serving the SPA]
-    API[Backend API: FastAPI]
-    MCP[MCP server]
-    Workers[Celery workers]
-    Beat[Celery beat scheduler]
-  end
-  subgraph Stores
-    PG[(PostgreSQL)]
-    Mongo[(MongoDB)]
-    Valkey[(Valkey)]
-    S3[(S3-compatible store)]
-    Chroma[(ChromaDB, optional)]
-    Ollama[Ollama or approved model provider, optional]
-  end
-  Browser --> Frontend --> API
-  Producers --> API
-  CLI --> API
-  Assistant --> MCP --> API
-  API --> PG
-  API --> Mongo
-  API --> Valkey
-  API --> S3
-  Valkey --> Workers
-  Beat --> Valkey
-  Workers --> PG
-  Workers --> Mongo
-  Workers --> S3
-  Workers --> Chroma
-  Workers --> Ollama
-```
+![TestLookup architecture. The web app, CI jobs, SDKs and the testlookup CLI call the backend API on port 8000. AI assistants go through the MCP server on port 8002, which calls the same API. The API queues work in Valkey, and Celery workers do ingestion, analysis and reports. Both use the data stores: PostgreSQL, MongoDB, an S3-compatible store and optional ChromaDB. A model provider is optional and local by default.](docs/architecture/diagrams/system-architecture.webp)
 
 ## Components
 
@@ -74,17 +36,7 @@ Each store has one job. There is no transaction spanning stores: durable outboxe
 
 ## Ingestion path
 
-```mermaid
-flowchart LR
-  Input[File upload, JSON batch, live events, storage sentinel] --> Auth[Authenticate and resolve project]
-  Auth --> Admission[Validate, rate-limit, broker-memory backpressure]
-  Admission --> Queue[Store payload and dispatch a Celery task]
-  Queue --> Parse[Detect format, parse, normalize]
-  Parse --> Persist[Persist run, executions and evidence]
-  Persist --> Finalize[Finalize: aggregates, suites, history, release attribution]
-  Finalize --> Outbox[Durable downstream intents]
-  Outbox --> Analysis[Analysis pipeline and notifications]
-```
+![From test report to analysis. Report files, JSON batches, live events and a storage webhook or drop folder reach the backend API, which checks access, checks limits, then stores and queues the work and answers 202 with a task ID. Background workers parse the report, save the run, finalize totals, suites, history and release, and write an outbox that starts the analysis pipeline and notifications.](docs/architecture/diagrams/report-to-analysis.webp)
 
 1. **Entry.** `POST /api/v1/ingest/file` (multipart report, up to 50 MiB, ZIP archives allowed), `POST /api/v1/ingest` (JSON batch), the live streaming endpoints used by the SDKs, or an object-storage sentinel webhook.
 2. **Admission.** The API authorizes the caller for the project, then applies the per-project batch budget and broker-memory backpressure, answering `429` or `503` with a reason instead of accepting work it cannot finish.
@@ -110,7 +62,7 @@ Workers acknowledge late and prefetch one task at a time, so a crashed worker's 
 
 Analysis consumes stored evidence; not every stage calls a language model.
 
-- **Routing.** Each failure is classified by the rules engine, a trained classifier or a model, chosen by `ANALYSIS_MODE` (`auto` by default). In `auto`, a missing or unreachable model falls back to ML, then rules, and the routing decision is recorded so the UI can say why a test was classified a certain way.
+- **Routing.** Each failure is classified by the rules engine, a trained classifier or a model, chosen by `ANALYSIS_MODE` (`auto` by default). In `auto`, a trained classifier is used first, then a reachable model, then the rules engine, and the routing decision is recorded so the UI can say why a test was classified a certain way.
 - **Offline graph** (every finalized run with failures): ingestion context, anomaly detection, root-cause analysis and a summary with a release recommendation; all-green runs skip straight to the summary.
 - **Deep graph** (on demand or by policy): adds failure clustering, bounded child investigations per cluster, specialist stages (logs, regression, ownership, contracts, defects), gap detection, flaky and test-health signals, release risk, a signed decision report and a critic that checks it before publication.
 - **Governance.** Per-project policies, budgets (runs, tokens, cost, time), a frozen configuration per run, provider allow-lists and the `AI_OFFLINE_MODE` egress ceiling. Reports can require human review before distribution; action proposals are recorded, never executed silently.

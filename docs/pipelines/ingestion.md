@@ -24,19 +24,7 @@ JSON batches require a nonempty build label (at most 100 characters), at least o
 
 ## Processing sequence
 
-```mermaid
-flowchart LR
-  Input[Batch file or sentinel] --> Auth[Authenticate and resolve project]
-  Auth --> Admission[Validation quota and backpressure]
-  Admission --> Payload[Store queued payload]
-  Payload --> Dispatch[Celery dispatch]
-  Dispatch --> Parse[Parse and normalize]
-  Parse --> Collapse[Collapse duplicate test identities]
-  Collapse --> Persist[Persist run cases and evidence]
-  Persist --> Finalize[Finalize aggregates history suites and attribution]
-  Finalize --> Outbox[Durable downstream intents]
-  Outbox --> AI[AI pipeline and notifications]
-```
+![From test report to analysis. Report files, JSON batches, live events and a storage webhook or drop folder reach the backend API, which checks access, checks limits, then stores and queues the work and answers 202 with a task ID. Background workers parse the report, save the run, finalize totals, suites, history and release, and write an outbox that starts the analysis pipeline and notifications.](../architecture/diagrams/report-to-analysis.webp)
 
 The router applies project authorization before charging admission quota. The per-project batch default is 200/minute; single live events have a separate 20,000/minute default. Redis memory admission defaults to 75% of configured `maxmemory`, with an optional absolute fallback. The checks can fail open on infrastructure read errors, so monitor them.
 

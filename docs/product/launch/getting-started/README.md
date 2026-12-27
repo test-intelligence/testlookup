@@ -6,7 +6,7 @@ TestLookup is open-source, self-hosted software test intelligence. It collects t
 
 Pick the guide that matches your job. Each one takes about an hour and ends with something working on your own instance.
 
-![Four getting started guides by role: developer or SDET, QA engineer, QA lead or release manager, and platform administrator, each with its first four steps and what the reader has at the end](../diagrams/choose-your-path.svg)
+![Four getting started guides by role: developer or SDET, QA engineer, QA lead or release manager, and platform administrator, each with its first four steps and what the reader ends with.](../diagrams/choose-your-path.webp)
 
 | If you are a | Start here | You will |
 |---|---|---|
