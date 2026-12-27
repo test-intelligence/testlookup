@@ -327,7 +327,8 @@ async def test_the_preview_counts_what_would_be_frozen_and_saves_nothing(world):
             "project_id": str(world.project.id), "source": {"kind": "suite", "suite_name": "Nowhere"}})
     body = answer.json()
     # What a signed creation has to name (TM-4 A5): the digest the baseline would get.
-    assert len(body.pop("content_digest")) == 64
+    content_digest = body.pop("content_digest")
+    assert len(content_digest) == 64
     assert body == {"count": 2, "by_status": {"approved": 1, "draft": 1}, "source_label": "All test cases in use"}
     assert (none.status_code, none.json()["count"], none.json()["content_digest"]) == (200, 0, None)
     async with world.factory() as session:

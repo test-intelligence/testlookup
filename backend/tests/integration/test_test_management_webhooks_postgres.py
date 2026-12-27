@@ -241,7 +241,8 @@ async def test_an_import_reports_its_counts_and_a_check_reports_nothing(world):
     [row] = await deliveries(world)
     assert row.event_type == "test_case.imported"
     payload = dict(row.event_payload)
-    assert uuid.UUID(payload.pop("import_id")) and datetime.fromisoformat(payload.pop("imported_at"))
+    import_id, imported_at = payload.pop("import_id"), payload.pop("imported_at")
+    assert uuid.UUID(import_id) and datetime.fromisoformat(imported_at)
     assert payload == {
         "project_id": str(world.project.id), "created": 2, "updated": 0, "duplicate": 1, "invalid": 0,
         "deep_link": f"{settings.public_base_url}/test-management?tab=cases",

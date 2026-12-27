@@ -20,8 +20,8 @@ import { USER } from '../visual/production/fixtures'
 import { tmCaseId, tmCaseTitle } from '../visual/production/fixtures-in-page-b'
 import { PLAN_RUN_API, planRunsWorld, RUN_2 } from '../visual/production/fixtures-plan-runs'
 import { signature, signaturesWorld, NOT_CORRECT, RESULTS_CHANGED, RIGHT, WRONG, SIGNATURES } from '../visual/production/fixtures-signatures'
-import { STRATEGY_API, STRATEGY_ID, strategyHistoryWorld } from '../visual/production/fixtures-strategy-history'
-import { ACTIVE_CASE, OWN_CASE, testCaseEditingWorld, VIEWER, type FixtureUser } from '../visual/production/fixtures-test-case-editing'
+import { STRATEGY_API, strategyHistoryWorld } from '../visual/production/fixtures-strategy-history'
+import { OWN_CASE, testCaseEditingWorld, VIEWER, type FixtureUser } from '../visual/production/fixtures-test-case-editing'
 
 test.use({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC', locale: 'en-US', reducedMotion: 'reduce' })
 

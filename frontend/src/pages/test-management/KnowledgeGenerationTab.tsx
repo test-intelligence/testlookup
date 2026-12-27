@@ -239,7 +239,7 @@ function KnowledgeGenerationProject({ projectId }: { projectId: string | null })
           <h3 className={PANEL_TITLE_CLASS}>
             Generated Test Cases — Review
           </h3>
-          <GenerationReviewPanel result={result} projectId={projectId ?? ''} />
+          <GenerationReviewPanel result={result} projectId={projectId} />
         </section>
       )}
     </div>
