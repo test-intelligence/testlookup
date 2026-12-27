@@ -61,6 +61,12 @@ vi.mock('@/hooks/usePermissions', () => ({
   usePermissions: () => mockPermissions,
 }))
 
+// The role in the active project, which the export needs beside the one on the instance.
+const mockInProject: { permissions?: { project_id: string; project_role: string | null }; error?: Error } = {}
+vi.mock('@/hooks/useMyPermissions', () => ({
+  useMyPermissions: () => mockInProject,
+}))
+
 const mockProjectStore = {
   activeProject: mockActiveProject as { id: string; name: string } | null,
   activeProjectId: 'proj-uuid-1' as string,
@@ -335,6 +341,8 @@ describe('ProjectDataPage — export and import (W24 ADM-05)', () => {
     mockUseImports.mockClear().mockImplementation(() => emptyRead())
     mockPermissions.isAdmin = true
     mockPermissions.canAccessManagement = true
+    mockInProject.permissions = { project_id: 'proj-uuid-1', project_role: 'QA_LEAD' }
+    mockInProject.error = undefined
     mockProjectStore.activeProject = { ...mockActiveProject }
     mockProjectStore.activeProjectId = 'proj-uuid-1'
   })
@@ -367,6 +375,36 @@ describe('ProjectDataPage — export and import (W24 ADM-05)', () => {
     expect(screen.queryByRole('button', { name: /delete test runs/i })).toBeNull()
     expect(mockUseExports).toHaveBeenCalledWith('proj-uuid-1')
     expect(mockUseImports.mock.calls.every(([enabled]) => enabled === false)).toBe(true)
+  })
+
+  it.each(['VIEWER', 'QA_ENGINEER', 'RELEASE_MANAGER', null])(
+    'a QA lead who is %s in the project: a sentence instead of the card, and no exports read',
+    (role) => {
+      mockPermissions.isAdmin = false
+      mockInProject.permissions = { project_id: 'proj-uuid-1', project_role: role }
+      renderPage()
+      expect(screen.getByText('Exporting this project needs the QA lead role in it.')).toBeInTheDocument()
+      expect(exportCard()).toBeNull()
+      expect(mockUseExports.mock.calls.every(([id]) => id === null)).toBe(true)
+    },
+  )
+
+  it('waits for the role in the project, and leaves the answer to the server when it cannot be read', () => {
+    mockPermissions.isAdmin = false
+    mockInProject.permissions = undefined
+    const { unmount } = renderPage()
+    expect(exportCard()).toBeNull()
+    expect(screen.queryByText(/needs the QA lead role in it/)).toBeNull()
+    unmount()
+    mockInProject.error = new Error('unavailable')
+    renderPage()
+    expect(exportCard()).not.toBeNull()
+  })
+
+  it('an administrator exports whatever their role in the project', () => {
+    mockInProject.permissions = { project_id: 'proj-uuid-1', project_role: 'VIEWER' }
+    renderPage()
+    expect(exportCard()).not.toBeNull()
   })
 
   it('All-Projects mode: no export read and no Export card; an ADMIN still has Import', () => {

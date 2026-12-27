@@ -5,10 +5,11 @@ routers and ``worker/project_data_runner.py`` own the commits (a worker must
 never be handed a job id it cannot yet see — the route commits, THEN enqueues).
 
 The read rule (contract §3.1) lives in :func:`load_job_for`: an export is
-readable by a QA lead / ADMIN with access to ITS project, an import by the
-ADMIN who requested it; every refusal — an unknown id, another project's
-export, another admin's import, a role below QA lead, a project-bound key — is
-the SAME 404 ``job_not_found`` (no oracle). A read never writes.
+readable by an ADMIN and by a QA lead of ITS project (on the instance and in the
+project: the rule for starting one), an import by the ADMIN who requested it;
+every refusal — an unknown id, another project's export, another admin's import,
+a role below QA lead on either side, a project-bound key — is the SAME 404
+``job_not_found`` (no oracle). A read never writes.
 
 Log lines carry job / project ids, kinds, statuses, codes and counts only —
 never a project or user name, a storage key or a digest.
@@ -33,6 +34,7 @@ from app.core.deps import (
     _normalize_user_role,
     api_key_grant,
     get_accessible_project_ids,
+    holds_role_for_project_write,
 )
 from app.models.postgres import Project, ProjectDataJob, User, UserRole
 from app.models.schemas import (
@@ -554,7 +556,11 @@ async def may_read_job(db: AsyncSession, job: ProjectDataJob, user: User) -> boo
     accessible = await get_accessible_project_ids(db, user)
     if accessible is None:          # ADMIN: every project
         return True
-    return job.project_id is not None and job.project_id in accessible
+    if job.project_id is None or job.project_id not in accessible:
+        return False
+    # An export holds the whole project, so reading one takes the role that starting one
+    # takes: QA_LEAD in the project too, not only on the instance.
+    return await holds_role_for_project_write(db, user, job.project_id, UserRole.QA_LEAD)
 
 
 async def load_job_for(db: AsyncSession, job_id: uuid.UUID, user: User) -> ProjectDataJob:

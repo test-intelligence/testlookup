@@ -6,7 +6,8 @@ administrator uses. Each test names one way in that did not ask:
 * a project key, and a live session opened earlier, went on sending live events after
   their owner's role was lowered below QA engineer, on the instance or in the project;
 * the inbox's team scope showed a QA lead of the instance every failure of a project
-  in which they are a viewer.
+  in which they are a viewer;
+* the same person could download a finished export of that whole project.
 
 Uses ``tests/integration/defect_w06_world.py``. Requires ``TESTLOOKUP_POSTGRES_TEST_DSN``
 migrated to head and ``REDIS_URL``.
@@ -173,3 +174,47 @@ async def test_the_team_scope_of_a_lead_everywhere_and_of_a_lead_nowhere(world):
     bound = await _key(w, everywhere, w.P)
     seen, applied = await _team(w, bound)
     assert len(seen) == 1 and applied == "team"
+
+
+# ── a project's exports ─────────────────────────────────────────────────────
+
+
+async def test_a_project_export_is_read_by_whoever_may_start_one(world, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from app.models.postgres import ProjectDataJob
+
+    class Storage:
+        async def stream_object(self, key, bucket=None):
+            yield b"the whole project"
+
+    monkeypatch.setattr("app.db.storage.get_storage_provider", lambda: Storage())
+    w = world
+    lead = await _person(w, "QA_LEAD", P="QA_LEAD")
+    now, export_id = datetime.now(timezone.utc), uuid.uuid4()
+    async with w.sessions.begin() as db:
+        db.add(ProjectDataJob(
+            id=export_id, kind="export", status="succeeded", project_id=w.P, requested_by_id=lead, counts={},
+            attempts=1, storage_key="project-exports/access-test.zip", requested_at=now, finished_at=now,
+            expires_at=now + timedelta(hours=1),
+        ))
+    job, project = f"/api/v1/project-data-jobs/{export_id}", f"/api/v1/projects/{w.P}"
+
+    async def answers(user_id):
+        headers = w.jwt(user_id)
+        ticket = await w.client.post(f"{job}/download-ticket", headers=headers)
+        reads = [f"{project}/data-jobs", f"{project}/export-estimate", job, f"{job}/download"]
+        return ticket, [(await w.client.get(path, headers=headers)).status_code for path in reads]
+
+    ticket, reads = await answers(lead)
+    assert (ticket.status_code, reads) == (200, [200, 200, 200, 200])
+    for instance, in_project in (("QA_LEAD", "VIEWER"), ("QA_LEAD", "QA_ENGINEER"), ("QA_ENGINEER", "QA_LEAD")):
+        person = await _person(w, instance, P=in_project)
+        refused, reads = await answers(person)
+        assert (refused.status_code, reads) == (404, [403, 403, 404, 404]), (instance, in_project)
+        started = await w.client.post(f"{project}/export", headers=w.jwt(person))
+        assert started.status_code == 403, started.text
+
+    # A link taken as a lead of the project is worth nothing once they are not.
+    await _project_role(w, lead, "VIEWER")
+    assert (await w.client.get(ticket.json()["url"])).status_code in (401, 403, 404, 410)
