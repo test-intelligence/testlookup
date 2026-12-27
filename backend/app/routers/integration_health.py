@@ -17,12 +17,14 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_accessible_project_ids, require_role, resolve_project_scope
 from app.db.postgres import get_db, release_read_connection
 from app.models.postgres import (
+    ChangeRequestSettings,
+    BitbucketIntegration,
     GitHubIntegration,
     GitLabIntegration,
     IntegrationHealthCheck,
@@ -92,10 +94,12 @@ async def _hand_back(db: Any) -> None:
         await release_read_connection(db)
 
 
-async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) -> list[dict[str, Any]]:
+async def _project_rows(
+    db: AsyncSession, accessible: Optional[set[uuid.UUID]]
+) -> list[dict[str, Any]]:
     """One row per ENABLED per-project integration the reader may see.
 
-    Reads: the GitHub list, the GitLab list (each with the project's name), the
+    Reads: the GitHub list, the GitLab and Bitbucket list (each with the project's name), the
     health rows of those ids -- three statements, none per row."""
     from app.services.github_target import target_label
     from app.services.integration_probe_service import NOT_PROBED_MESSAGE
@@ -103,22 +107,78 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
     if accessible is not None and not accessible:
         return []
     github = (
-        select(GitHubIntegration.project_id, Project.name, GitHubIntegration.api_base_url)
+        select(
+            GitHubIntegration.project_id,
+            Project.name,
+            GitHubIntegration.api_base_url,
+            ChangeRequestSettings.enabled,
+            ChangeRequestSettings.last_poll_at,
+            ChangeRequestSettings.poll_error,
+            ChangeRequestSettings.git_provider,
+            literal("github"),
+        )
         .join(Project, Project.id == GitHubIntegration.project_id)
+        .outerjoin(
+            ChangeRequestSettings,
+            ChangeRequestSettings.project_id == GitHubIntegration.project_id,
+        )
         .where(GitHubIntegration.enabled.is_(True))
     )
     gitlab = (
-        select(GitLabIntegration.project_id, Project.name, GitLabIntegration.base_url)
+        select(
+            GitLabIntegration.project_id,
+            Project.name,
+            GitLabIntegration.base_url,
+            ChangeRequestSettings.enabled,
+            ChangeRequestSettings.last_poll_at,
+            ChangeRequestSettings.poll_error,
+            ChangeRequestSettings.git_provider,
+            literal("gitlab"),
+        )
         .join(Project, Project.id == GitLabIntegration.project_id)
+        .outerjoin(
+            ChangeRequestSettings,
+            ChangeRequestSettings.project_id == GitLabIntegration.project_id,
+        )
         .where(GitLabIntegration.enabled.is_(True))
     )
+    bitbucket = (
+        select(
+            BitbucketIntegration.project_id,
+            Project.name,
+            BitbucketIntegration.api_base,
+            ChangeRequestSettings.enabled,
+            ChangeRequestSettings.last_poll_at,
+            ChangeRequestSettings.poll_error,
+            ChangeRequestSettings.git_provider,
+            BitbucketIntegration.provider,
+        )
+        .join(Project, Project.id == BitbucketIntegration.project_id)
+        .outerjoin(
+            ChangeRequestSettings,
+            ChangeRequestSettings.project_id == BitbucketIntegration.project_id,
+        )
+        .where(BitbucketIntegration.enabled.is_(True))
+    )
     if accessible is not None:
+        bitbucket = bitbucket.where(BitbucketIntegration.project_id.in_(accessible))
         github = github.where(GitHubIntegration.project_id.in_(accessible))
         gitlab = gitlab.where(GitLabIntegration.project_id.in_(accessible))
     integrations: list[tuple[str, uuid.UUID, Optional[str], Optional[str]]] = []
-    for provider, stmt in (("github", github), ("gitlab", gitlab)):
-        for listed in (await db.execute(stmt.order_by(Project.name))).all():
+    polls: dict[tuple[str, uuid.UUID], dict[str, Any]] = {}
+    for stmt in (
+        github.order_by(Project.name),
+        gitlab.union_all(bitbucket).order_by("name"),
+    ):
+        for listed in (await db.execute(stmt)).all():
+            provider = listed[7]
             integrations.append((provider, listed[0], listed[1], listed[2]))
+            if listed[3] and listed[6] == provider:
+                polls[(provider, listed[0])] = {
+                    "pr_poll_enabled": True,
+                    "last_pr_poll_at": _iso(listed[4]),
+                    "pr_poll_error": listed[5],
+                }
     if not integrations:
         return []
 
@@ -132,7 +192,9 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
                     IntegrationHealthCheck.scope_key.in_(scope_keys),
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     }
     rows: list[dict[str, Any]] = []
     for provider, pid, name, base in integrations:
@@ -146,7 +208,32 @@ async def _project_rows(db: AsyncSession, accessible: Optional[set[uuid.UUID]]) 
             "label": name,
             "target": target_label(base),
         }
-        if hc is None:
+        if (provider, pid) in polls:
+            row.update(polls[(provider, pid)])
+        if provider in {"bitbucket_dc", "bitbucket_cloud"}:
+            # Reuse authenticated PR reads. Do not duplicate external calls
+            # or imply that this host has an on-demand probe or history.
+            stamp = row.get("last_pr_poll_at")
+            if row.get("pr_poll_error"):
+                row.update(
+                    status="unhealthy",
+                    probed=True,
+                    last_success_at=stamp,
+                    message="PR polling failed.",
+                )
+            elif stamp and datetime.fromisoformat(stamp) >= datetime.now(
+                timezone.utc
+            ) - timedelta(minutes=15):
+                row.update(
+                    status="healthy",
+                    probed=True,
+                    last_success_at=stamp,
+                    last_checked_at=stamp,
+                    message="PR polling succeeded.",
+                )
+            else:
+                row.update(status="unknown", probed=False, message="No recent PR poll.")
+        elif hc is None:
             # Absence is not health: never probed reads "unknown", not healthy.
             row.update(status="unknown", probed=False, message=NOT_PROBED_MESSAGE)
         else:
@@ -209,7 +296,7 @@ async def get_all_status(
 
     ``scope=global`` (the default, every existing consumer): the
     deployment-wide rows. ``scope=all``: those, then one row per enabled
-    per-project GitHub / GitLab integration of the reader's projects (an admin:
+    per-project Git host integration of the reader's projects (an admin:
     every project), then one row per paused outbound webhook in them. Five
     reads for ``all``, none per row.
     """

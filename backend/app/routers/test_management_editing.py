@@ -15,7 +15,7 @@ from typing import cast
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import require_role, resolve_project_scope
+from app.core.deps import human_case_decision, require_role, resolve_project_scope
 from app.db.postgres import get_db
 from app.models.postgres import ManagedTestCase, User, UserRole
 from app.models.schemas import (
@@ -39,6 +39,7 @@ router = APIRouter()
 
 
 @router.post("/cases/bulk", response_model=TestCaseBulkResponse)
+@human_case_decision("bulk_edit")
 async def bulk_edit_test_cases(
     payload: TestCaseBulkRequest,
     db: AsyncSession = Depends(get_db),

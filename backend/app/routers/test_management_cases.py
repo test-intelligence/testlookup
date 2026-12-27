@@ -7,7 +7,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.deps import get_current_active_user, require_role
+from app.core.deps import human_case_decision, get_current_active_user, require_role
 from app.core.test_library_vocab import EVIDENCE_GAP_KIND_PATTERN
 from app.db.postgres import get_db
 from app.models.postgres import (
@@ -60,11 +60,13 @@ from app.services.test_case_lifecycle_service import (
     RUNNABLE_STATES,
     lifecycle_actions_for,
     load_acting_role,
+    pr_review_reason,
     reason_required_actions_for,
     require_lifecycle_v2_enabled,
     transition,
     transition_availability_for,
 )
+from app.services.pr_draft_author import author_labels
 from app.services.test_case_parameters import mask_parameters
 from app.services.test_case_review_policy import (
     project_requires_case_review,
@@ -193,6 +195,7 @@ async def case_response(
     current_user: User,
     owner_names: dict[uuid.UUID, str] | None = None,
     *,
+    draft_authors: dict[uuid.UUID, str] | None = None,
     review_required: bool | None = None,
 ) -> ManagedTestCaseResponse:
     """One authored case as the API answers it (public: G-B's router uses it).
@@ -203,7 +206,8 @@ async def case_response(
     response = _validate_case(test_case)
     if review_required is None:
         review_required = await project_requires_case_review(db, test_case.project_id)
-    review_required = review_required is True
+    response.pr_review_reason = pr_review_reason(test_case)
+    review_required = review_required is True or response.pr_review_reason is not None
     response.allowed_actions = await lifecycle_actions_for(
         db, test_case, current_user, review_required=review_required
     )
@@ -228,6 +232,9 @@ async def case_response(
         owner_names = await _owner_names(db, [test_case])
     owner_id = _owner_id(test_case)
     response.owner = owner_names.get(owner_id) if owner_id is not None else None
+    if draft_authors is None:
+        draft_authors = await author_labels(db, [test_case])
+    response.draft_author = draft_authors.get(test_case.id)
     return response
 
 
@@ -322,9 +329,11 @@ async def list_test_cases(
         names = await _owner_names(db, list(items))
         # After the names: the integration suite scripts exactly one result.
         reviews = await review_required_by_project(db, {item.project_id for item in items})
+        draft_authors = await author_labels(db, list(items))
         responses = [
             await case_response(
                 db, item, current_user, names,
+                draft_authors=draft_authors,
                 review_required=reviews.get(item.project_id, False),
             )
             for item in items
@@ -372,11 +381,13 @@ async def list_test_cases(
     )
     names = await _owner_names(db, managed_rows)
     reviews = await review_required_by_project(db, {item.project_id for item in managed_rows})
+    draft_authors = await author_labels(db, managed_rows)
     managed_responses = [
         (
             item,
             await case_response(
                 db, item, current_user, names,
+                draft_authors=draft_authors,
                 review_required=reviews.get(item.project_id, False),
             ),
         )
@@ -457,6 +468,7 @@ async def get_test_case(
 
 
 @router.patch("/cases/{case_id}", response_model=ManagedTestCaseResponse)
+@human_case_decision("update")
 async def update_test_case(
     case_id: uuid.UUID,
     payload: ManagedTestCaseUpdate,
@@ -549,6 +561,7 @@ async def request_review(
 
 
 @router.post("/cases/{case_id}/transition", response_model=ManagedTestCaseResponse)
+@human_case_decision("transition")
 async def transition_test_case(
     case_id: uuid.UUID,
     payload: TestCaseTransitionRequest,
@@ -596,6 +609,7 @@ async def get_allowed_transitions(
 
 
 @router.post("/cases/{case_id}/review-action", response_model=ManagedTestCaseResponse)
+@human_case_decision("review")
 async def review_action(
     case_id: uuid.UUID,
     payload: ReviewActionRequest,

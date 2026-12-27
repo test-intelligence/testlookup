@@ -38,6 +38,7 @@ export type Permission =
   | 'defect.create'
   | 'quarantine.propose'
   | 'quarantine.decide'
+  | 'testcase.request_drafts'
   | 'testcase.write'
   | 'testcase.review'
   | 'testcase.approve'

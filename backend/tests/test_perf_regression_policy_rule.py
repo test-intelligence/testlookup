@@ -268,13 +268,20 @@ def test_every_rule_type_the_editor_offers_is_one_the_api_saves_and_evaluates():
     for rule_type in offered:
         doc = _with_rule(**EDITOR_DEFAULTS)
         doc["rules"][0]["type"] = rule_type
+        if rule_type == "pr_draft_review":
+            doc["rules"][0]["params"] = {}
         if rule_type == "dimension_ceiling":
             doc["rules"][0]["params"] = {"dimension": "regression_likely", "max_score": 70}
         try:
             _validate_policy_document(PolicyDocument.model_validate(doc))
         except HTTPException as exc:  # pragma: no cover - the failure message is the point
             pytest.fail(f"the editor offers {rule_type!r} and the API refuses it: {exc.detail}")
-        assert rule_type == "override_rules" or rule_type in pe._RULE_EVALUATORS, rule_type
+        if rule_type == "pr_draft_review":
+            from app.services import pr_release_evidence
+
+            assert pr_release_evidence.enabled(doc)
+        else:
+            assert rule_type == "override_rules" or rule_type in pe._RULE_EVALUATORS, rule_type
 
 
 # ── The release risk agent feeds the rule ───────────────────────────────────

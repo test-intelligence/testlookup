@@ -222,6 +222,8 @@ async def github_app_setup_callback(
     row = await gh.get_integration(db, project_id, for_update=True)
     if row is None or not _setup_matches(transaction, row, app, app_base):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=SETUP_CHANGED)
+    if row.auth_kind != "app" or row.installation_id != int(payload.installation_id):
+        await gh.revoke_draft_consent(db, project_id, current_user)
     row.installation_id = int(payload.installation_id)
     row.auth_kind = "app"
     row.updated_by_user_id = current_user.id

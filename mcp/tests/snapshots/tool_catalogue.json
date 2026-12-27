@@ -322,6 +322,16 @@
       "run_id"
     ]
   },
+  "get_pr_draft_status": {
+    "params": [
+      "change_request_id",
+      "project_id"
+    ],
+    "required": [
+      "change_request_id",
+      "project_id"
+    ]
+  },
   "get_project": {
     "params": [
       "project_id"
@@ -579,6 +589,16 @@
     "params": [],
     "required": []
   },
+  "list_pull_requests": {
+    "params": [
+      "limit",
+      "offset",
+      "project_id"
+    ],
+    "required": [
+      "project_id"
+    ]
+  },
   "list_quarantine_requests": {
     "params": [
       "limit",
@@ -702,6 +722,21 @@
     "required": [
       "reason",
       "request_id"
+    ]
+  },
+  "request_pr_drafts": {
+    "params": [
+      "approval_id",
+      "change_request_id",
+      "project_id",
+      "revision",
+      "snapshot_id"
+    ],
+    "required": [
+      "change_request_id",
+      "project_id",
+      "revision",
+      "snapshot_id"
     ]
   },
   "search_test_cases": {

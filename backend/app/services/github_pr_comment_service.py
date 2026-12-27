@@ -674,16 +674,29 @@ async def _gather_context(
 # ── Upsert against the GitHub Issues API ─────────────────────────────────────
 
 
-async def _find_existing_comment(
+@dataclass(frozen=True)
+class StickyComment:
+    api_base: str
+    repo: str
+    pr_number: int
+    marker: str
+    body: str
+
+
+@dataclass(frozen=True)
+class ExistingComment:
+    id: int
+    body: str = field(repr=False)
+
+
+async def lookup_comment(
     api_base: str,
     repo: str,
     pr_number: int,
     headers: dict[str, str],
     marker: str,
-) -> Optional[int]:
-    """Return the id of the comment whose body starts with ``marker``,
-    scanning up to 3 pages of 100. Raises on HTTP failure (caller
-    records the error)."""
+) -> Optional[ExistingComment]:
+    """An incomplete listing cannot establish that it is safe to create."""
     url = f"{api_base}/repos/{repo}/issues/{pr_number}/comments"
     for page in range(1, _COMMENT_MAX_PAGES + 1):
         resp = await _request_with_retry(
@@ -692,23 +705,39 @@ async def _find_existing_comment(
         )
         if resp.status_code != 200:
             raise RuntimeError(
-                f"list comments HTTP {resp.status_code}: {resp.text[:200]}"
+                f"list comments HTTP {resp.status_code}"
             )
-        comments = resp.json() or []
+        comments = resp.json()
+        if not isinstance(comments, list):
+            raise RuntimeError("Invalid GitHub comment listing")
         for comment in comments:
-            if str(comment.get("body") or "").startswith(marker):
+            if not isinstance(comment, dict) or not isinstance(comment.get("body"), str):
+                raise RuntimeError("Incomplete GitHub comment")
+            body = comment["body"]
+            if body.startswith(marker):
                 comment_id = comment.get("id")
-                return int(comment_id) if comment_id is not None else None
+                if type(comment_id) is not int or comment_id < 1:
+                    raise RuntimeError("Invalid GitHub comment identifier")
+                return ExistingComment(comment_id, body)
         if len(comments) < _COMMENT_PAGE_SIZE:
-            break
-    return None
+            return None
+    raise RuntimeError("GitHub comment search limit reached")
+
+
+async def _find_existing_comment(
+    api_base: str, repo: str, pr_number: int, headers: dict[str, str], marker: str,
+) -> Optional[int]:
+    found = await lookup_comment(api_base, repo, pr_number, headers, marker)
+    return found.id if found else None
 
 
 async def _write_comment(
-    ctx: _PRCommentContext,
+    ctx: _PRCommentContext | StickyComment,
     comments_url: str,
     headers: dict[str, str],
     existing_id: Optional[int],
+    *,
+    retry_create: bool = True,
 ) -> tuple[Optional[int], httpx.Response]:
     """Edit our comment, or create it. ``(id of the edited comment, response)``.
 
@@ -719,6 +748,9 @@ async def _write_comment(
     """
     body = {"body": ctx.body}
     if existing_id is None:
+        # A durable delivery retries from a fresh listing after a delay.
+        if not retry_create:
+            return None, await _request("POST", comments_url, headers=headers, json_body=body)
         try:
             resp = await _request("POST", comments_url, headers=headers, json_body=body)
             if resp.status_code < 500:

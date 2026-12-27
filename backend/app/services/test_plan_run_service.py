@@ -41,7 +41,12 @@ from app.services import test_plan_run_vocab as vocab
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_baseline_service import project_release, save_first_versions
 from app.services.test_management_audit_service import audit_event
-from app.services.test_management_service import execution_values, get_plan_or_404, recompute_plan_counts
+from app.services.test_management_service import (
+    _require_reviewed_pr_version,
+    execution_values,
+    get_plan_or_404,
+    recompute_plan_counts,
+)
 from app.services.test_plan_run_import_service import import_plan_results, plan_needs_import
 from app.services.test_plan_run_store import (
     NewResult,
@@ -319,6 +324,9 @@ async def record_run_result(
     item = (await db.execute(statement)).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail=vocab.ITEM_NOT_FOUND)
+    # A later approval or a change to the plan pin cannot authorize the
+    # earlier case version at which this run was started.
+    await _require_reviewed_pr_version(db, item.test_case_id, item.case_version)
     checked = await _checked_steps(db, item, steps)
     outcome = status or vocab.status_from_steps(step_status for _number, step_status, _note in checked)
     if outcome is None:

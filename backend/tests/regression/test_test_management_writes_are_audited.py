@@ -66,6 +66,7 @@ class Exempt:
 
 #: Write routes whose handler does not stage an audit row itself.
 NOT_IN_THE_HANDLER: dict[str, Any] = {
+    f"POST {PREFIX}/cases/ai-missing/async": Via("app.worker.tasks:check_missing_cases_task"),
     f"POST {PREFIX}/cases/ai-generate/async": Via("app.worker.tasks:generate_ai_test_cases_task"),
     f"POST {PREFIX}/plans/ai-create/async": Via("app.worker.tasks:create_ai_test_plan_task"),
     f"POST {PREFIX}/strategies/ai-generate/async": Via("app.worker.tasks:generate_ai_strategy_task"),

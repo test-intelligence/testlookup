@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
  *   <li>Jenkins        — {@code JENKINS_URL} set</li>
  *   <li>Azure DevOps   — {@code TF_BUILD=True}</li>
  *   <li>CircleCI       — {@code CIRCLECI=true}</li>
+ *   <li>Bitbucket Pipelines — {@code BITBUCKET_BUILD_NUMBER} set</li>
  * </ol>
  * Nothing matches → all fields null (never guess). Malformed integers →
  * null for that field (never throw). String values are defensively
@@ -151,6 +152,14 @@ public final class CiContext {
             }
             return new CiContext("circleci", repo, pr, get(env, "CIRCLE_USERNAME"),
                                  get(env, "CIRCLE_BUILD_URL"));
+        }
+
+        String build = get(env, "BITBUCKET_BUILD_NUMBER");
+        if (build != null) {
+            String repo = get(env, "BITBUCKET_REPO_FULL_NAME");
+            return new CiContext("bitbucket_pipelines", repo, toPrNumber(get(env, "BITBUCKET_PR_ID")),
+                get(env, "BITBUCKET_STEP_TRIGGERER_UUID"),
+                repo == null ? null : "https://bitbucket.org/" + repo + "/pipelines/results/" + build);
         }
 
         return EMPTY;

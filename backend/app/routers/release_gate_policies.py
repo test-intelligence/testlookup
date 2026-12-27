@@ -339,7 +339,7 @@ async def create_policy(
 
         await resolve_project_scope(db, current_user, str(payload.project_id))
     # Validate the policy document
-    _validate_policy_document(payload.rules)
+    _validate_policy_document(payload.rules, system=payload.project_id is None)
 
     # GATE-03: serialise version allocation within the scope. Without the lock
     # two concurrent creates read the same max(version) and the loser's INSERT
@@ -406,7 +406,7 @@ async def update_policy(
     refuse_empty_values(ReleaseGatePolicy, update_data)
     if "rules" in update_data:
         doc = PolicyDocument(**update_data["rules"]) if isinstance(update_data["rules"], dict) else update_data["rules"]
-        _validate_policy_document(doc)
+        _validate_policy_document(doc, system=policy.project_id is None)
         update_data["rules"] = doc.model_dump() if hasattr(doc, "model_dump") else doc
 
     changed = [field for field, value in update_data.items() if getattr(policy, field) != value]
@@ -790,7 +790,7 @@ def _validate_perf_regression_params(params: dict) -> None:
         refuse(f"action must be BLOCK, WARN or INFO (got {action!r})")
 
 
-def _validate_policy_document(doc: PolicyDocument) -> None:
+def _validate_policy_document(doc: PolicyDocument, *, system: bool = False) -> None:
     """Validate a policy document for business rule correctness."""
     # Thresholds: go < no_go
     if doc.thresholds.go_threshold >= doc.thresholds.no_go_threshold:
@@ -822,14 +822,19 @@ def _validate_policy_document(doc: PolicyDocument) -> None:
         )
 
     # Validate rule types. Every type here must have an evaluator (or be
-    # override_rules, applied at override time): a type the editor offers and
+    # override_rules at override time or pr_draft_review at release evaluation): a type the editor offers and
     # this set refuses is a save that fails with a 422 the page never shows.
     valid_types = {
         "flaky_recurrence", "open_defect_limit", "dimension_ceiling", "override_rules",
         # EXEC-05 (D44): opt-in duration regression rule.
         "perf_regression",
+        "pr_draft_review",
     }
     for rule in doc.rules:
+        if rule.type == "pr_draft_review" and system:
+            raise HTTPException(422, "PR draft review requires a project policy.")
+        if rule.type == "pr_draft_review" and rule.params:
+            raise HTTPException(422, "PR draft review takes no parameters.")
         if rule.type not in valid_types:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

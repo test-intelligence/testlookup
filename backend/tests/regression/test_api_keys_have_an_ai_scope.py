@@ -24,7 +24,7 @@ from app.core import deps
 from app.core.config import settings
 from app.models.postgres import UserRole
 from app.routers import agent_invoke, chat, rag_generation, test_management_ai, test_management_plans
-from app.routers import test_management_strategies
+from app.routers import change_requests, test_management_strategies
 
 
 def _key(*scopes: str):
@@ -77,6 +77,7 @@ def test_the_scope_is_in_the_server_vocabulary():
         (chat.send_message, deps.AI_ASK),
         (chat.stream_message, deps.AI_ASK),
         (rag_generation.rag_generate, deps.AI_GENERATE),
+        (change_requests.generate_again, deps.AI_GENERATE),
         (test_management_ai.ai_generate_cases, deps.AI_GENERATE),
         (test_management_ai.ai_generate_cases_async, deps.AI_GENERATE),
         (test_management_ai.ai_requirements_async, deps.AI_GENERATE),

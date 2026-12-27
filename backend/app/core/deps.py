@@ -4,7 +4,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional, Sequence, cast
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -992,7 +992,10 @@ async def _bind_usable_agent_scope(db: AsyncSession, user: User, api_key: ApiKey
         # Legacy project-read routes check the agent's own membership. Its sponsor
         # can lose theirs independently, so enforce their common read grant here.
         if granted(scope.read, Permission.PROJECT_READ):
+            from app.services.agent_case_visibility import restrict_agent_reads
+
             bind_agent_scope(user, scope)
+            restrict_agent_reads(db)
             return
     _count_auth_failure("invalid_token")
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=AGENT_CREDENTIAL_REFUSED)
@@ -1147,7 +1150,7 @@ async def get_current_user_or_api_key(
     db: AsyncSession = Depends(get_db),
     bearer_token: Optional[str] = Depends(oauth2_scheme_optional),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
-    request: Request = None,  # type: ignore[assignment]  # FastAPI supplies it; None in a direct call
+    request: Request = cast(Request, None),  # FastAPI supplies it, direct calls may omit it.
 ) -> User:
     """Authenticate via JWT Bearer token OR X-API-Key header.
 
@@ -1175,6 +1178,12 @@ async def get_current_user_or_api_key(
     # Try API key
     if x_api_key:
         ctx = await _validate_api_key(db, x_api_key)
+        if is_agent(ctx.user):
+            from app.services.agent_case_visibility import require_safe_access
+
+            if request is not None:
+                await _deny_agent_decision(request, ctx.user, db)
+            await require_safe_access(db, ctx.project_id, request)
         return ctx.user
 
     raise HTTPException(
@@ -1217,6 +1226,41 @@ def refuse_until_password_changed(user: User, path: str | None) -> None:
     if path is not None and path in PASSWORD_CHANGE_PATHS:
         return
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PASSWORD_CHANGE_REQUIRED)
+
+
+def human_case_decision(operation: str) -> Callable[[Callable], Callable]:
+    """Mark a decision so even read-only agent key attempts are denied and audited."""
+    def mark(endpoint: Callable) -> Callable:
+        setattr(endpoint, "_human_case_decision", operation)
+        return endpoint
+    return mark
+
+
+async def _deny_agent_decision(request: Request, user: User, db: AsyncSession) -> None:
+    operation = getattr(request.scope.get("endpoint"), "_human_case_decision", None)
+    if not operation:
+        return
+    from app.services.access_audit_service import log_access_change
+
+    # Only fixed operation names reach the audit log. Never copy request data,
+    # caller-supplied record IDs, notes, or a claimed project into another tenant.
+    if operation in {"transition", "review", "file_review", "update", "mcp_decision"}:
+        try:
+            payload = await request.json()
+        except (ValueError, UnicodeError):
+            payload = None
+        if isinstance(payload, dict):
+            action = payload.get("action") or payload.get("decision") or payload.get("status")
+            if action in ("approve", "reject", "activate", "active", "approved", "rejected", "accept"):
+                operation = action
+    await log_access_change(
+        db, "agent_decision_refused", actor=user, project_id=_api_key_bound_project(user),
+        after_value={"operation": operation},
+    )
+    # Authentication has run but no target has been loaded or modified. Persist
+    # the access audit before the request's intentional 403 rolls back.
+    await db.commit()
+    raise HTTPException(403, "Project agents cannot decide on tests or approve MCP actions.")
 
 
 async def get_current_active_user(
@@ -1362,6 +1406,9 @@ async def _authenticate_streaming_api_key(
         )
     if is_agent(user):
         await _bind_usable_agent_scope(db, user, api_key)
+        from app.services.agent_case_visibility import require_safe_access
+
+        await require_safe_access(db, api_key.project_id)
         grants = agent_project_grants(user, api_key.project_id, is_write=True)
         if not granted(grants, Permission.RUN_INGEST):
             raise _permission_refusal(Permission.RUN_INGEST, in_project=True)
@@ -1435,6 +1482,10 @@ async def get_api_key_context(
 
     if x_api_key:
         ctx = await _validate_api_key(db, x_api_key)
+        if is_agent(ctx.user):
+            from app.services.agent_case_visibility import require_safe_access
+
+            await require_safe_access(db, ctx.project_id)
         return ctx.user, ctx.project_id
 
     raise HTTPException(
@@ -1680,6 +1731,20 @@ def ensure_ingest_scope(user: User) -> None:
     # Not counted in auth_failures_total: its reason vocabulary is fixed, and the other scope refusals
     # (the streaming dependency, the scoped-key write rule) are not counted there either.
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=INGEST_SCOPE_REQUIRED_DETAIL)
+
+
+async def require_project_ingest_key(
+    project_id: uuid.UUID,
+    auth: tuple[User, uuid.UUID | None] = Depends(get_api_key_context),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Require this project's write key and an effective ingest role in this project."""
+    user, bound_project = auth
+    if bound_project != project_id:
+        raise HTTPException(403, "A key bound to this project is required.")
+    await ensure_ingest_role_in_project(db, user, project_id)
+    await resolve_project_scope(db, user, str(project_id))
+    return user
 
 
 def require_development_environment() -> None:

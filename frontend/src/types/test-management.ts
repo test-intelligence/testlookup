@@ -152,6 +152,7 @@ export interface ManagedTestCase {
   status: TestCaseLifecycleState
   version: number
   author_id?: string
+  draft_author?: string | null
   assignee_id?: string
   reviewer_id?: string
   allowed_actions?: TestCaseTransitionAction[]
@@ -177,6 +178,7 @@ export interface ManagedTestCase {
   updated_at: string
   /** W28: the project's "Require review before Active" setting (absent = false). */
   review_required?: boolean
+  pr_review_reason?: string | null
   /** W28: the subset of allowed_actions that needs a reason FOR THIS ACTOR (absent: fall back to REASON_ACTIONS). */
   reason_required_actions?: TestCaseTransitionAction[]
   /** W28: the version a definition edit marked "edited after approval" at (the raw marker). */

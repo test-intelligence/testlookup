@@ -13,19 +13,19 @@ APPROVAL_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 
 def test_every_sensitive_tool_uses_the_shared_handoff():
-    from tools import agents, assignments, compliance_pack, feedback, notifications, quarantine, release, reports
+    from tools import agents, assignments, compliance_pack, feedback, notifications, pr_drafts, quarantine, release, reports
 
     sources = "\n".join(inspect.getsource(module) for module in (
-        agents, assignments, compliance_pack, feedback, notifications, quarantine, release, reports,
+        agents, assignments, compliance_pack, feedback, notifications, pr_drafts, quarantine, release, reports,
     ))
     for action in (
         "quarantine.approve", "quarantine.reject", "quarantine.release", "quarantine.promote",
         "classification.correct", "classification.outcome", "failure.assign",
         "notifications.transition_policy", "compliance.generate", "agent.invoke",
-        "release.evaluate", "report.share",
+        "release.evaluate", "report.share", "pr_drafts.request",
     ):
         assert sources.count(f'"{action}"') == 1
-    assert sources.count("write_approval.approved(") == 12
+    assert sources.count("write_approval.approved(") == 13
     assert "dispatch=lambda approval_headers: api.post" in sources
     assert "dispatch=lambda approval_headers: api.put" in sources
 

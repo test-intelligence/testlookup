@@ -50,6 +50,9 @@ class _DB:
     def add(self, value):
         self.added.append(value)
 
+    async def scalar(self, statement):
+        return None
+
     async def flush(self):
         return None
 

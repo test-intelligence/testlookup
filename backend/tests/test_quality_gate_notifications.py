@@ -118,7 +118,7 @@ def gate(monkeypatch):
     async def build_rollup(*args, **kwargs):
         return SimpleNamespace(
             denominator=10, evidence_count=10, run_ids=[], status_counts={}, attribution_mix={},
-            incomplete_runs={},
+            incomplete_runs={}, truncated=False,
         )
 
     monkeypatch.setattr(release_gate.rollup_svc, "build_rollup", build_rollup)

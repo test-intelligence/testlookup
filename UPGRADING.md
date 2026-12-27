@@ -176,6 +176,20 @@ Migration `0288` adds four tables (`oauth_clients`, `oauth_grants`, `oauth_autho
 
 The shipped web server and ingresses send one more path to the API: `/.well-known/oauth-authorization-server` on the web address. If you run your own proxy with a list of paths, add it there before you turn OAuth on. The API answers it with `404` until then. [Sign in with OAuth](user-guide/assistant-connectors.md#sign-in-with-oauth) has the steps.
 
+### Pull request drafts are opt-in
+
+After OAuth sign-in (`0288`), migrations `0289` through `0305` add pull request
+drafting, review and evidence storage. Back up PostgreSQL before migrating.
+Apply the migrations and update the workers and API before enabling
+`pr_test_drafts` for a project. See [Draft tests from pull requests and merge requests](user-guide/pull-request-drafts.md)
+for repository access, model pricing and project consent.
+
+**For testers of earlier unpublished branches only**, check whether change
+snapshots were introduced by `0287` or `0288`. Those revision numbers now
+belong to test plan runs and OAuth sign-in respectively. If so, use a fresh
+disposable database or restore the pre-branch backup before upgrading that
+environment. A revision number alone cannot confirm which tables are installed.
+
 ## 0.1.1
 
 0.1.1 has a patch number but is larger than a patch. Besides bug and security

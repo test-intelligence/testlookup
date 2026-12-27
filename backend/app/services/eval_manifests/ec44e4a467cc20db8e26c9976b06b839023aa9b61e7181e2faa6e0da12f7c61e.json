@@ -1,0 +1,179 @@
+{
+  "attested_at": "2026-12-26T05:03:55.013364+00:00",
+  "change_id": "pr-pytest-author-e5-s2",
+  "database_review": {
+    "baselines": 0,
+    "checks": {
+      "classification": "insufficient_samples",
+      "duplicate_detection": "insufficient_samples",
+      "release_decision": "insufficient_samples",
+      "root_cause": "insufficient_samples"
+    },
+    "evaluated_at": "2026-12-26T05:00:24.570206+00:00",
+    "verdict": "fail"
+  },
+  "eval_gate_run_id": null,
+  "eval_manifest_checksum": "ec44e4a467cc20db8e26c9976b06b839023aa9b61e7181e2faa6e0da12f7c61e",
+  "gate_results": [
+    {
+      "agent_name": "AnalysisAgent",
+      "metrics": {
+        "accuracy": 0.8333,
+        "f1_score": 0.9013,
+        "total": 12
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 0.8333 (no baseline \u2014 using 0.70 default)",
+          "passed": true,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 12 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "pass",
+      "task_type": "classification"
+    },
+    {
+      "agent_name": "AnalysisAgent",
+      "metrics": {
+        "accuracy": 0.8,
+        "f1_score": 0.8,
+        "total": 5
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 0.8000 (no baseline \u2014 using 0.70 default)",
+          "passed": true,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 5 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "pass",
+      "task_type": "root_cause"
+    },
+    {
+      "agent_name": "DefectPromotionAgent",
+      "metrics": {
+        "accuracy": 0.5,
+        "f1_score": 0.0,
+        "total": 6
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 0.5000 (no baseline \u2014 using 0.70 default)",
+          "passed": false,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 6 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "insufficient_samples",
+      "task_type": "duplicate_detection"
+    },
+    {
+      "agent_name": "ReleaseRiskAgent",
+      "metrics": {
+        "accuracy": 1.0,
+        "f1_score": 1.0,
+        "total": 6
+      },
+      "rule_results": [
+        {
+          "detail": "Accuracy 1.0000 (no baseline \u2014 using 0.70 default)",
+          "passed": true,
+          "rule": "default_min_accuracy"
+        },
+        {
+          "detail": "Dataset has 6 items",
+          "passed": true,
+          "rule": "sufficient_data"
+        }
+      ],
+      "status": "pass",
+      "task_type": "release_decision"
+    }
+  ],
+  "manifest_digest": "ce68a155a6c2582040c79557b66876eb01a808c6c70233a7d7bf38b0bd20b1d9",
+  "mode": "source_review",
+  "notes": "Owner-authorized source review of pr_pytest_author v1 after automated contract tests. Reviewed the untrusted text boundary, role separation, limits on calls and cost, and validation of case and file identities. The model replies were simulated. Offline results remain insufficient_samples. The database gate failed with no baselines. Live author quality, sandbox results and independent scores remain pending.",
+  "offline_review": {
+    "eval_manifest_checksum": "a55b79e1c135c6a7d0000298e1ca95d744c3f6c633e3961be5971bcc7de64cff",
+    "unmeasured_prompts": [
+      "anomaly_narrative",
+      "fast_classifier_system",
+      "investigator_synthesis_narrative",
+      "regression_watchman_classify",
+      "release_risk_reasoning"
+    ],
+    "verdict": "insufficient_samples"
+  },
+  "prior_attestations": {
+    "pr_draft_review": "4acfcaefe7c7e372989ee5d3b07da25c02b9f50cc8175bb95cf6fead51dd5e6d",
+    "requirements_review": "028c5ab55d93e9d8a84a391ab188d48fdc2df5c00e46a6e63db6b8303e44ee9f"
+  },
+  "prompt_versions": {
+    "anomaly_narrative": "v1:0298a3b5009f",
+    "chat_compression": "v1:68e08a32dff5",
+    "chat_system": "v5:df750f2fccfa",
+    "defect_promotion_ticket": "v1:45d88cc4d33b",
+    "fast_classifier_system": "v1:9d46ffbbed7b",
+    "finetune_reasoning_system": "v1:3ea37c087b6b",
+    "fixer_generate_patch": "v1:a9267b59f0a0",
+    "investigator_hypothesis_weigh": "v1:44a0c89134b9",
+    "investigator_synthesis_narrative": "v1:f7d92dd09981",
+    "pr_pytest_author": "v1:d113c2125769",
+    "pr_test_drafts": "v1:8d32eefc2ddf",
+    "react_triage": "v3:e71c26f0ad74",
+    "regression_watchman_classify": "v1:2ac1510063fd",
+    "release_phase_draft": "v1:07af895ba929",
+    "release_risk_reasoning": "v1:a152fb254091",
+    "reviewer_claim_extraction": "v1:657326161d7b",
+    "reviewer_second_model": "v1:7714b62aff2c",
+    "run_compare_report": "v1:5272dd391090",
+    "run_compare_system": "v1:bbba41240c3f",
+    "summary_action_plan": "v2:a554d240b844",
+    "summary_evidence_pack": "v2:531118f798af",
+    "summary_executive": "v3:cf1ba2c86529",
+    "summary_incident_view": "v3:4cd5a618f203",
+    "summary_renderer_developer": "v1:58d153d90e99",
+    "summary_renderer_manager": "v2:40ccaf2bc2b4",
+    "summary_renderer_system": "v1:42fc12956d2f",
+    "summary_system": "v2:eec62087f55e",
+    "test_case_coverage": "v1:16988c2ae516",
+    "test_case_generate": "v2:73cbd145ff95",
+    "test_case_plan_optimizer": "v1:97d09e4d78eb",
+    "test_case_requirements": "v2:ee09fef522b5",
+    "test_case_review": "v1:43f1dfbc6c86",
+    "test_case_strategy": "v1:2070533050ae"
+  },
+  "pytest_author_contract": {
+    "independent_scores": false,
+    "live_generation": false,
+    "passed": 31,
+    "prompt": "pr_pytest_author",
+    "tests": [
+      "tests/services/test_pytest_author.py",
+      "tests/integration/test_pytest_author_postgres.py"
+    ],
+    "version": "v1:d113c2125769"
+  },
+  "schema_version": 1,
+  "verdict": "pass",
+  "watched_sources": {
+    "backend/app/agents/reviewer_agent.py": "9a68e8508d3fbd78620bf1f290482438618bc66676a21fc31bae797ab222bf47",
+    "backend/app/services/agent_capability_registry.py": "cd7574054793b43c875b2210535005fe93eaf662fd2deb40b165dbd724922438",
+    "backend/app/services/llm_factory.py": "3991f015c057269aa5b5c61914347d8777c35af718ddc5b7d28e351d42eb5937",
+    "backend/app/services/model_router.py": "65048cdf67c973ca7413acf0c7e4be61282476d657d9c3ce38036911ba8ac87d"
+  }
+}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 
 import structlog
@@ -9,16 +10,20 @@ from fastapi import HTTPException
 from sqlalchemy import case as sql_case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.core.deps import get_accessible_project_ids
 from app.models.postgres import (
     GenerationBatch,
     GenerationCaseSource,
+    GenerationChangeEvidence,
     ManagedTestCase,
     TestCaseAuditLog,
     TestCaseLifecycleState,
     User,
 )
-from app.models.schemas import RagCaseAcceptEdits
+from app.models.schemas import ManagedTestCaseUpdate, RagCaseAcceptEdits
+from app.services import pr_draft_decisions as pr
+from app.services import pr_draft_comment_queue
 from app.routers.test_management_shared import apply_model_updates
 from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
@@ -48,9 +53,11 @@ async def _get_batch_or_404(
     *,
     for_update: bool = False,
 ) -> GenerationBatch:
+    if is_draft_author(user):
+        raise HTTPException(403, "The draft author cannot review generated cases.")
     stmt = select(GenerationBatch).where(GenerationBatch.id == batch_id)
     if for_update:
-        stmt = stmt.with_for_update()
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     result = await db.execute(stmt)
     batch = result.scalar_one_or_none()
     if not batch:
@@ -59,6 +66,11 @@ async def _get_batch_or_404(
     accessible = await get_accessible_project_ids(db, user)
     if accessible is not None and batch.project_id not in accessible:
         raise HTTPException(status_code=403, detail="You do not have access to this project")
+    if for_update and getattr(batch, "generation_mode", None) == "pull_request":
+        if not await pr.can_decide(db, user, batch.project_id):
+            raise HTTPException(403, "Only human QA reviewers can decide on pull request drafts.")
+        if batch.status != "complete":
+            raise HTTPException(409, "This attempt has not completed.")
     return batch
 
 
@@ -67,6 +79,7 @@ async def _ensure_initial_undisposed_draft(
     case: ManagedTestCase,
     *,
     requested_action: str,
+    expected_version: int | None = None,
 ) -> None:
     """Reject repeat/conflicting dispositions under the managed-case lock."""
     # A disposition is authoritative even when its audit row shares a database
@@ -96,20 +109,28 @@ async def _ensure_initial_undisposed_draft(
         )
     ).scalar_one_or_none()
 
-    if prior_action in _GENERATION_DISPOSITIONS:
+    disposition = _GENERATION_DISPOSITIONS.get(prior_action) if prior_action else None
+    if getattr(case, "pr_draft_decision", None) in ("accepted", "rejected"):
+        disposition = case.pr_draft_decision
+    if disposition:
         raise HTTPException(
             status_code=409,
             detail={
                 "error": "generation_case_already_disposed",
+                "message": f"A reviewer already {disposition} this draft. Your decision was not saved.",
                 "requested_action": requested_action,
-                "disposition": _GENERATION_DISPOSITIONS[prior_action],
+                "disposition": disposition,
             },
         )
-    if case.status != TestCaseLifecycleState.DRAFT.value or prior_action is not None:
+    if expected_version is not None and case.version != expected_version:
+        raise HTTPException(409, "The draft changed. Review the latest version before deciding.")
+    if (case.status != TestCaseLifecycleState.DRAFT.value or prior_action is not None
+            or getattr(case, "lifecycle_state_changed_at", None)):
         raise HTTPException(
             status_code=409,
             detail={
                 "error": "generation_case_not_initial_draft",
+                "message": "This case has left draft review. Your decision was not saved.",
                 "requested_action": requested_action,
                 "current_state": case.status,
                 "prior_action": prior_action,
@@ -121,16 +142,34 @@ async def get_batch_preview(
     db: AsyncSession,
     batch_id: uuid.UUID,
     user: User,
+    *,
+    change_project_id: uuid.UUID | None = None,
 ) -> dict:
-    """Return batch + all pending generated cases with their citations."""
+    """Read persisted cases. Check PR scope before loading any generated text."""
+    from app.core.agent_principals import is_agent
+
     batch = await _get_batch_or_404(db, batch_id, user)
+    if batch.generation_mode == "pull_request" and is_agent(user):
+        raise HTTPException(403, "Project agents may read draft counts and state only.")
+    if change_project_id is not None and (
+        batch.project_id != change_project_id
+        or batch.generation_mode != "pull_request"
+        or batch.status != "complete"
+        or not batch.change_snapshot_id
+        or not batch.change_attempt
+    ):
+        raise HTTPException(404, "Pull request batch not found.")
 
     cases_result = await db.execute(
         select(ManagedTestCase).where(
             ManagedTestCase.generation_batch_id == batch_id,
-        ).order_by(ManagedTestCase.created_at)
+            ManagedTestCase.project_id == batch.project_id,
+        ).order_by(ManagedTestCase.created_at, ManagedTestCase.id)
     )
     cases = cases_result.scalars().all()
+    if change_project_id is not None:
+        # PR evidence is selected separately, including retained accepted excerpts.
+        return {"batch": batch, "cases": cases, "citations": []}
 
     citations_result = await db.execute(
         select(GenerationCaseSource).where(
@@ -152,6 +191,9 @@ async def accept_case(
     case_id: uuid.UUID,
     edits: Optional[RagCaseAcceptEdits | dict],
     user: User,
+    *,
+    case_edit: ManagedTestCaseUpdate | None = None,
+    expected_version: int | None = None,
 ) -> ManagedTestCase:
     """Stage accept of a generated case. Handler commits.
 
@@ -159,12 +201,16 @@ async def accept_case(
     A repeat or conflicting disposition returns 409 without further mutation.
     """
     batch = await _get_batch_or_404(db, batch_id, user, for_update=True)
+    is_pr = getattr(batch, "generation_mode", None) == "pull_request"
+    if case_edit is not None and (edits is not None or not is_pr):
+        raise HTTPException(422, "Send one edit for a pull request draft.")
 
     result = await db.execute(
         select(ManagedTestCase).where(
             ManagedTestCase.id == case_id,
             ManagedTestCase.generation_batch_id == batch_id,
-        ).with_for_update()
+            ManagedTestCase.project_id == batch.project_id,
+        ).with_for_update().execution_options(populate_existing=True)
     )
     case = result.scalar_one_or_none()
     if not case:
@@ -173,7 +219,19 @@ async def accept_case(
         db,
         case,
         requested_action="accept",
+        expected_version=expected_version,
     )
+    evidence = []
+    if is_pr:
+        evidence = list(await db.scalars(
+            select(GenerationChangeEvidence)
+            .where(GenerationChangeEvidence.case_id == case.id,
+                   GenerationChangeEvidence.snapshot_id == batch.change_snapshot_id,
+                   GenerationChangeEvidence.snapshot_id.is_not(None))
+            .with_for_update().execution_options(populate_existing=True)
+        ))
+        if not any(row.scope == "case" for row in evidence) or not all(map(pr.verified, evidence)):
+            raise HTTPException(409, "The pull request evidence has expired or was erased.")
 
     # Faithfulness gate (Tier 2 item 9). Checked BEFORE edits are applied and
     # before the status flips, so a blocked case is left exactly as it was with
@@ -209,7 +267,19 @@ async def accept_case(
     # Generated cases now enter the authored lifecycle as draft. Acceptance
     # is therefore a review-workflow decision, not a lifecycle status write.
     changed_fields: list[str] = []
-    if edits:
+    if is_pr:
+        if edits:
+            if expected_version is None:
+                raise HTTPException(422, "Include the version of the draft you edited.")
+            values = RagCaseAcceptEdits.model_validate(edits).model_dump(exclude_unset=True)
+            case_edit = ManagedTestCaseUpdate(expected_version=expected_version, **values)
+        if case_edit is not None:
+            from app.services.test_management_service import update_managed_test_case
+
+            case = await update_managed_test_case(db, case.id, case_edit, user)
+        case.pr_draft_decision = "accepted"
+        case.pr_decided_at = datetime.now(timezone.utc)
+    elif edits:
         validated_edits = (
             edits
             if isinstance(edits, RagCaseAcceptEdits)
@@ -234,7 +304,13 @@ async def accept_case(
     await audit_event(
         db, "test_case", case.id, case.project_id, GENERATION_ACCEPTED_ACTION, user
     )
+    # Retain accepted evidence through snapshot expiry. Keep the case FK,
+    # so erasure and case deletion continue to apply.
+    for row in evidence:
+        row.snapshot_id = None
     batch.cases_accepted = (batch.cases_accepted or 0) + 1
+    if is_pr:
+        await pr_draft_comment_queue.reviewed(db, batch)
     await db.flush()
 
     logger.info("case_accepted_batch", case_id=case_id, batch_id=batch_id)
@@ -247,6 +323,9 @@ async def reject_case(
     case_id: uuid.UUID,
     reason: Optional[str],
     user: User,
+    *,
+    comment: str | None = None,
+    expected_version: int | None = None,
 ) -> None:
     """Stage reject of a generated case. Handler commits."""
     batch = await _get_batch_or_404(db, batch_id, user, for_update=True)
@@ -255,7 +334,8 @@ async def reject_case(
         select(ManagedTestCase).where(
             ManagedTestCase.id == case_id,
             ManagedTestCase.generation_batch_id == batch_id,
-        ).with_for_update()
+            ManagedTestCase.project_id == batch.project_id,
+        ).with_for_update().execution_options(populate_existing=True)
     )
     case = result.scalar_one_or_none()
     if not case:
@@ -264,6 +344,7 @@ async def reject_case(
         db,
         case,
         requested_action="reject",
+        expected_version=expected_version,
     )
 
     normalized_reason = (reason or "").strip() or None
@@ -272,8 +353,16 @@ async def reject_case(
             status_code=422,
             detail="reason must be at most 500 characters",
         )
-    if normalized_reason:
+    is_pr = getattr(batch, "generation_mode", None) == "pull_request"
+    if is_pr:
+        normalized_reason = pr.rejection_reason(reason)
+        comment = (comment or "").strip() or None
+        if comment and len(comment) > 500:
+            raise HTTPException(422, "Use at most 500 characters for the comment.")
+    elif normalized_reason:
         case.description = f"[Rejected: {normalized_reason}]\n\n{case.description or ''}"
+        # The lifecycle lock refreshes the row even in a non-autoflush session.
+        await db.flush()
     # The RAG endpoint is QA_ENGINEER-gated. Model its rejection as an atomic
     # human review sequence so this workflow cannot bypass the lifecycle owner.
     await transition(
@@ -281,7 +370,8 @@ async def reject_case(
         case.id,
         LifecycleAction.REQUEST_REVIEW,
         user,
-        changed_fields=["description"] if normalized_reason else None,
+        changed_fields=["description"] if normalized_reason and not is_pr else None,
+        _rejecting_pr_draft=is_pr,
     )
     await transition(db, case.id, LifecycleAction.CLAIM_REVIEW, user)
     await transition(
@@ -290,8 +380,12 @@ async def reject_case(
         LifecycleAction.REJECT,
         user,
         reason=normalized_reason,
-        notes=normalized_reason,
+        notes=comment if is_pr else normalized_reason,
     )
+    if is_pr:
+        case.pr_draft_decision = "rejected"
+        case.pr_decided_at = datetime.now(timezone.utc)
+        case.pr_rejection_reason = normalized_reason
     await audit_event(
         db,
         "test_case",
@@ -302,6 +396,8 @@ async def reject_case(
         reason=normalized_reason,
     )
     batch.cases_rejected = (batch.cases_rejected or 0) + 1
+    if is_pr:
+        await pr_draft_comment_queue.reviewed(db, batch)
     await db.flush()
 
     logger.info(
@@ -318,22 +414,30 @@ async def bulk_accept(
     case_ids: list[uuid.UUID],
     user: User,
     edits_by_case: Optional[dict[uuid.UUID, RagCaseAcceptEdits]] = None,
+    expected_versions: dict[uuid.UUID, int] | None = None,
 ) -> list[ManagedTestCase]:
     """Stage acceptance of multiple cases. Handler commits once for the
     whole batch, so bulk-accept costs one transaction instead of N.
     """
+    # Check the caller even for an empty selection or one with only observations.
+    batch = await _get_batch_or_404(db, batch_id, user, for_update=True)
     accepted = []
     seen: set[uuid.UUID] = set()
     for cid in case_ids:
         if cid in seen:
             continue
         seen.add(cid)
+        if getattr(batch, "generation_mode", None) == "pull_request" and not pr.bulk_eligible(batch, cid):
+            continue
+        if expected_versions is not None and cid not in expected_versions:
+            raise HTTPException(422, "Include a version for every selected draft.")
         case = await accept_case(
             db,
             batch_id,
             cid,
             edits=(edits_by_case or {}).get(cid),
             user=user,
+            expected_version=(expected_versions or {}).get(cid),
         )
         accepted.append(case)
     return accepted

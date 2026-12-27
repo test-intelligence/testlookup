@@ -18,6 +18,8 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.models.postgres import (
     AccessAuditLog,
+    BitbucketIntegration,
+    ChangeRequestSettings,
     GitHubIntegration,
     GitLabIntegration,
     InstanceRetentionPolicy,
@@ -116,7 +118,7 @@ async def sessions():
     async with database(
         RunRow, RunDownstreamOutbox, SuiteMembershipParityRun, ProjectRetentionPolicy, InstanceRetentionPolicy,
         IntegrationHealthCheck, IntegrationProbeResult, GitHubIntegration, GitLabIntegration, WebhookSubscription,
-        ProjectLlmUsage,
+        BitbucketIntegration, ChangeRequestSettings, ProjectLlmUsage,
     ) as maker:
         yield maker
 
@@ -524,6 +526,30 @@ async def test_the_full_integration_list_shows_a_lead_only_what_their_projects_h
         ("global", None, None), ("webhook", "Broken address", None), ("webhook", "Chat", "chat.example.test"),
     ]
     assert [r["provider"] for r in no_integrations] == [r["provider"] for r in no_projects] == ["jira"]
+
+
+async def test_pr_poll_health_is_shown_only_for_the_selected_host_and_accessible_project(client, sessions):
+    mine, foreign = await make_project(sessions), await make_project(sessions)
+    lead = await make_user(sessions, UserRole.QA_LEAD, mine)
+    await save(sessions, GitHubIntegration(project_id=mine.id, enabled=True, repo_owner="org", repo_name="repo"))
+    for project in (mine, foreign):
+        await save(
+            sessions,
+            BitbucketIntegration(project_id=project.id, provider="bitbucket_cloud", api_base="https://api.bitbucket.org",
+                                 repository="org/repo", token_ciphertext="unused"),
+            ChangeRequestSettings(project_id=project.id, enabled=True, git_provider="bitbucket_cloud",
+                                  last_poll_at=NOW, poll_error="rate_limited"),
+        )
+
+    answer = await client.get("/api/v1/integration-health/status?scope=all", headers=auth(lead))
+    assert answer.status_code == 200, answer.text
+    rows = [r for r in answer.json() if r["kind"] == "project"]
+    assert len(rows) == 2 and {r["project_id"] for r in rows} == {str(mine.id)}
+    by_host = {r["provider"]: r for r in rows}
+    github, bitbucket = by_host["github"], by_host["bitbucket_cloud"]
+    assert (github["pr_poll_enabled"], github["last_pr_poll_at"], github["pr_poll_error"]) == (False, None, None)
+    assert bitbucket["pr_poll_enabled"] is True and bitbucket["last_pr_poll_at"] == NOW.isoformat()
+    assert (bitbucket["status"], bitbucket["pr_poll_error"]) == ("unhealthy", "rate_limited")
 
 
 async def test_an_administrator_can_probe_an_integration_that_has_no_saved_settings(

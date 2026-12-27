@@ -65,6 +65,14 @@
       "content_hash": "b96eda2d909a",
       "version": 1
     },
+    "pr_pytest_author": {
+      "content_hash": "d113c2125769",
+      "version": 1
+    },
+    "pr_test_drafts": {
+      "content_hash": "8d32eefc2ddf",
+      "version": 1
+    },
     "react_triage": {
       "content_hash": "e71c26f0ad74",
       "version": 3
@@ -129,6 +137,10 @@
       "content_hash": "eec62087f55e",
       "version": 2
     },
+    "test_case_challenge": {
+      "content_hash": "ec97d8dedefc",
+      "version": 2
+    },
     "test_case_coverage": {
       "content_hash": "16988c2ae516",
       "version": 1
@@ -148,6 +160,10 @@
     "test_case_review": {
       "content_hash": "43f1dfbc6c86",
       "version": 1
+    },
+    "test_case_settle": {
+      "content_hash": "848cdaf40cef",
+      "version": 2
     },
     "test_case_strategy": {
       "content_hash": "2070533050ae",

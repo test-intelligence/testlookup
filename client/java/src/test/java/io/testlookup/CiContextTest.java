@@ -165,6 +165,21 @@ public class CiContextTest {
         assertEquals(89, ci.prNumber);
     }
 
+    @Test
+    void bitbucket_pull_request() {
+        CiContext ci = CiContext.detect(env(
+            "BITBUCKET_BUILD_NUMBER", "77",
+            "BITBUCKET_REPO_FULL_NAME", "acme/webapp",
+            "BITBUCKET_PR_ID", "33",
+            "BITBUCKET_STEP_TRIGGERER_UUID", "actor-id"
+        ));
+        assertEquals("bitbucket_pipelines", ci.provider);
+        assertEquals("acme/webapp", ci.repo);
+        assertEquals(33, ci.prNumber);
+        assertEquals("actor-id", ci.actor);
+        assertEquals("https://bitbucket.org/acme/webapp/pipelines/results/77", ci.runUrl);
+    }
+
     // ── CircleCI ──────────────────────────────────────────────────────────────
 
     @Test

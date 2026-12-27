@@ -28,6 +28,7 @@ import {
   secretStateLabel,
   showsEnvHint,
 } from './integrationsForm'
+import BitbucketSettings from './BitbucketSettings'
 import PrometheusCard from './PrometheusCard'
 
 const HELP_TOPIC = helpTopicParam('/settings/integrations')
@@ -122,7 +123,7 @@ function SecretField({ id, label, state, value, onChange, disabled, placeholder,
 }
 
 export default function IntegrationsPage() {
-  const { isAdmin } = usePermissions()
+  const { isAdmin, canAccessManagement } = usePermissions()
   const [config, setConfig] = useState<IntegrationsConfigRead | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -321,6 +322,7 @@ export default function IntegrationsPage() {
           </div>
         )}
       </form>
+      {canAccessManagement && <BitbucketSettings />}
     </div>
   )
 }

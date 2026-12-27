@@ -13,6 +13,7 @@
  *   3. Jenkins         — JENKINS_URL set
  *   4. Azure DevOps    — TF_BUILD=True
  *   5. CircleCI        — CIRCLECI=true
+ *   6. Bitbucket Pipelines — BITBUCKET_BUILD_NUMBER set
  *
  * Nothing matches → empty object (never guess). Malformed integers → the
  * field is omitted (never throw). String values are defensively truncated
@@ -156,6 +157,12 @@ export function detectCiContext(env: Env = process.env): CiContext {
     }
     actor = get('CIRCLE_USERNAME')
     runUrl = get('CIRCLE_BUILD_URL')
+  } else if (get('BITBUCKET_BUILD_NUMBER')) {
+    provider = 'bitbucket_pipelines'
+    repo = get('BITBUCKET_REPO_FULL_NAME')
+    pr = toPrNumber(get('BITBUCKET_PR_ID'))
+    actor = get('BITBUCKET_STEP_TRIGGERER_UUID')
+    if (repo) runUrl = 'https://bitbucket.org/' + repo + '/pipelines/results/' + get('BITBUCKET_BUILD_NUMBER')
   } else {
     return {}
   }

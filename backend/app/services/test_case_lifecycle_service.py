@@ -29,13 +29,15 @@ from enum import Enum
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import and_, case as sql_case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.agent_principals import is_draft_author
 from app.core.permissions import LADDER, rank_index
 from app.models.postgres import (
     ManagedTestCase,
     ProjectMember,
+    TestCaseComment,
     TestCaseLifecycleState,
     TestCaseRequirementLink,
     TestCaseReview,
@@ -334,13 +336,49 @@ def _edited_after_approval(test_case: ManagedTestCase, review_required: bool) ->
     return bool(review_required) and marker is not None
 
 
+def pr_review_satisfied():
+    """Extra SQL predicate for PR cases. Other case sources keep their own policy."""
+    # Keep traceability's indexed project/key conditions conjunctive.
+    return sql_case(
+        (ManagedTestCase.pr_draft_decision.is_(None), True),
+        else_=and_(
+            ManagedTestCase.pr_draft_decision == "accepted",
+            ManagedTestCase.status.in_(RUNNABLE_STATES),
+            ManagedTestCase.approved_at.is_not(None),
+            ManagedTestCase.edited_since_approval_version.is_(None),
+        ),
+    )
+
+
+def pr_review_reason(test_case: ManagedTestCase) -> str | None:
+    """Persisted on generation so deleting a snapshot cannot relax review."""
+    decision = getattr(test_case, "pr_draft_decision", None)
+    if decision == "pending":
+        return "Accept this draft in Pull requests before requesting a human review."
+    if decision == "rejected":
+        return "This pull request draft was rejected and cannot become active."
+    if decision == "accepted":
+        return "Pull request cases require human approval before activation."
+    return None
+
+
 def _case_table(
     test_case: ManagedTestCase, review_required: bool
 ) -> dict[LifecycleAction, dict[str, str]]:
-    return transitions_for(
+    reason = pr_review_reason(test_case)
+    review_required = review_required or reason is not None
+    table = transitions_for(
         review_required=review_required,
         edited_after_approval=_edited_after_approval(test_case, review_required),
     )
+    if reason is not None:
+        if test_case.pr_draft_decision != "accepted":
+            for action in (LifecycleAction.REQUEST_REVIEW, LifecycleAction.APPROVE,
+                           LifecycleAction.ACTIVATE, LifecycleAction.REVISE):
+                table.pop(action, None)
+        elif _edited_after_approval(test_case, True):
+            table.pop(LifecycleAction.ACTIVATE, None)
+    return table
 
 
 def is_self_approval(test_case: ManagedTestCase, actor: User) -> bool:
@@ -374,6 +412,7 @@ def _target_status(
     if (
         target is None
         and action == LifecycleAction.APPROVE
+        and action in table
         and test_case.status == TestCaseLifecycleState.REVIEW_REQUESTED.value
         and is_self_approval(test_case, actor)
     ):
@@ -540,6 +579,11 @@ def allowed_actions_for(
     role = _role_value(actor, test_case)
     if role not in EDITOR_ROLES:
         return []
+    if pr_review_reason(test_case):
+        from app.services.change_request_settings import human_sponsor
+
+        if not human_sponsor(actor):
+            return []
     table = _case_table(test_case, review_required)
     self_approval = is_self_approval(test_case, actor)
     actions: list[str] = []
@@ -605,7 +649,9 @@ def transition_availability_for(
             if is_viewer:
                 blocked_reason = VIEWER_REFUSAL
             elif _target_status(test_case, actor, action, table) is None:
-                if (
+                if pr_review_reason(test_case) and action in {LifecycleAction.REQUEST_REVIEW, LifecycleAction.ACTIVATE}:
+                    blocked_reason = pr_review_reason(test_case)
+                elif (
                     review_required
                     and test_case.status in DIRECT_TRANSITIONS.get(action, {})
                     and action == LifecycleAction.ACTIVATE
@@ -641,6 +687,7 @@ async def _lock_case(db: AsyncSession, case_id: uuid.UUID) -> ManagedTestCase:
             select(ManagedTestCase)
             .where(ManagedTestCase.id == case_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
     if case is None:
@@ -679,6 +726,7 @@ async def transition(
     changed_fields: Optional[list[str]] = None,
     expected_version: Optional[int] = None,
     review_required: bool = True,
+    _rejecting_pr_draft: bool = False,
 ) -> LifecycleTransitionResult:
     """Stage one validated lifecycle transition under a row lock.
 
@@ -688,6 +736,8 @@ async def transition(
     the lock, a stale ``expected_version``, a move the table does not allow,
     and only then the roles.
     """
+    if is_draft_author(actor):
+        raise HTTPException(403, "The draft author cannot perform case lifecycle actions.")
     try:
         action = LifecycleAction(action)
     except ValueError as exc:
@@ -705,6 +755,12 @@ async def transition(
         raise HTTPException(status_code=422, detail=f"reason is required for {action.value}")
 
     test_case = await _lock_case(db, case_id)
+    if pr_review_reason(test_case):
+        review_required = True
+        from app.services.change_request_settings import human_sponsor
+
+        if not human_sponsor(actor):
+            raise HTTPException(403, "Only people can review pull request cases.")
     if expected_version is not None and test_case.version != expected_version:
         raise _conflict(
             {
@@ -719,6 +775,11 @@ async def transition(
     # their own case is a move only a lead OF THIS PROJECT has).
     await load_acting_role(db, actor, test_case.project_id)
     new_status = _target_status(test_case, actor, action, table)
+    # Only the generation service opens this review to record its atomic
+    # request / claim / reject sequence. It grants no approval or activation.
+    if (_rejecting_pr_draft and action == LifecycleAction.REQUEST_REVIEW
+            and test_case.pr_draft_decision == "pending"):
+        new_status = ALLOWED_TRANSITIONS[action].get(old_status)
     if new_status is None:
         raise HTTPException(
             status_code=409,
@@ -821,6 +882,65 @@ async def transition(
             review.reviewed_at = now
         test_case.reviewer_id = None
 
+    await _stage_change(
+        db, test_case, actor, action, new_status, role, now, normalized_reason,
+        notes=notes, changed_fields=changed_fields, source=version_source(actor),
+        policy=_policy_snapshot(review_required=bool(review_required), self_approval=self_approval),
+    )
+    return LifecycleTransitionResult(case=test_case, review=review)
+
+
+async def retire_untouched_pr_draft(
+    db: AsyncSession, project_id: uuid.UUID, case_id: uuid.UUID, *, closed: bool
+) -> bool:
+    """Job-only retirement. Both the actor and the case come from locked rows."""
+    from app.services.pr_draft_author import lock_untouched
+
+    eligible = await lock_untouched(db, project_id, case_id)
+    if eligible is None:
+        return False
+    author, draft = eligible
+    reason = "Pull request closed without merging" if closed else "Replaced by newer pull request drafts"
+    await _stage_change(
+        db, draft, author, LifecycleAction.DEPRECATE, TestCaseLifecycleState.DEPRECATED.value,
+        UserRole.AGENT.value, datetime.now(timezone.utc), reason,
+        source="ai", policy={"rule": "own_untouched_pr_draft", "replaced": not closed},
+    )
+    return True
+
+
+PR_EVIDENCE_CHANGED = "Cited pull request lines changed. Check the case against the latest commit."
+
+
+async def flag_changed_pr_evidence(db: AsyncSession, case: ManagedTestCase, author: User) -> None:
+    """Only the drafting job, after comparing locked, accepted case evidence."""
+    if (not is_draft_author(author) or author.pr_draft_project_id != case.project_id
+            or not case.ai_generated or case.pr_draft_decision != "accepted"):
+        raise ValueError("Expected an accepted pull request case in the author's project.")
+    if case.status in RUNNABLE_STATES:
+        await _stage_change(
+            db, case, author, LifecycleAction.FLAG_STALE, TestCaseLifecycleState.NEEDS_UPDATE.value,
+            UserRole.AGENT.value, datetime.now(timezone.utc), PR_EVIDENCE_CHANGED,
+            source="ai", policy={"rule": "pr_cited_lines_changed"},
+        )
+    elif (case.status in {"draft", "review_requested", "under_review"}
+          and case.needs_update_reason != PR_EVIDENCE_CHANGED):
+        case.needs_update_reason = PR_EVIDENCE_CHANGED
+        db.add(TestCaseComment(test_case_id=case.id, author_id=author.id,
+                               content=PR_EVIDENCE_CHANGED, comment_type="review"))
+        await audit_event(db, "test_case", case.id, case.project_id, "commented", author,
+                          reason=PR_EVIDENCE_CHANGED, policy_snapshot={"rule": "pr_cited_lines_changed"})
+        await db.flush()
+
+
+async def _stage_change(
+    db: AsyncSession, test_case: ManagedTestCase, actor: User, action: LifecycleAction,
+    new_status: str, role: str, now: datetime, normalized_reason: Optional[str],
+    *, source: str, policy: dict, notes: Optional[str] = None,
+    changed_fields: Optional[list[str]] = None,
+) -> None:
+    """Single status writer for validated transitions under the case lock."""
+    old_status = test_case.status
     test_case.status = new_status
     test_case.lifecycle_state_changed_at = now
     test_case.version += 1
@@ -834,6 +954,8 @@ async def transition(
     if action == LifecycleAction.APPROVE:
         test_case.approved_at = now
         test_case.approved_by_id = actor.id
+        if getattr(test_case, "needs_update_reason", None) == PR_EVIDENCE_CHANGED:
+            test_case.needs_update_reason = None
     if action == LifecycleAction.FLAG_STALE:
         test_case.needs_update_reason = normalized_reason
     elif action in {LifecycleAction.REVISE, LifecycleAction.REINSTATE}:
@@ -859,7 +981,7 @@ async def transition(
         change_type=action.value,
         change_summary=normalized_reason or notes or action.value.replace("_", " ").title(),
         changed_fields=sorted(set(changed_fields or []) | {"status"}),
-        source=version_source(actor),
+        source=source,
         requirement_links=await requirement_links_of(db, test_case.id),
     )
     await audit_event(
@@ -873,9 +995,7 @@ async def transition(
         new_values={"status": new_status},
         details=notes,
         reason=normalized_reason,
-        policy_snapshot=_policy_snapshot(
-            review_required=bool(review_required), self_approval=self_approval
-        ),
+        policy_snapshot=policy,
         transition_from=old_status,
         transition_to=new_status,
     )
@@ -885,7 +1005,6 @@ async def transition(
         (str(test_case.project_id), old_status, new_status, role),
     )
     await db.flush()
-    return LifecycleTransitionResult(case=test_case, review=review)
 
 
 async def auto_claim_and_decide(

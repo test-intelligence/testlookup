@@ -90,6 +90,7 @@ far an agent may ever hold it: ✓ comes with the agent role, **if granted** an 
 | `quarantine.propose` | Propose quarantining a flaky test |  |  |  | ✓ | ✓ |  |  |  | ◐ ¹ | if granted |
 | `quarantine.decide` | Approve, reject or release a quarantine |  |  |  | ✓ | ✓ |  |  |  |  | never |
 | **Tests and plans** | | | | | | | | | | | |
+| `testcase.request_drafts` | Request draft tests for tracked pull requests |  |  | ✓ | ✓ | ✓ |  |  |  |  | if granted (draft) |
 | `testcase.write` | Create and edit managed test cases and suites |  |  | ✓ | ✓ | ✓ |  |  |  | ✓ | if granted (draft) |
 | `testcase.review` | Review managed test cases |  |  | ✓ | ✓ | ✓ |  |  |  | ✓ | never |
 | `testcase.approve` | Approve managed test cases |  |  |  | ✓ | ✓ |  |  |  |  | never |

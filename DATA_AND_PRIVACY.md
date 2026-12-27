@@ -117,6 +117,34 @@ environment can.
 
 ## Your controls
 
+- **Pull request drafting** is off by default. Repository webhook secrets are
+  encrypted and shown once. Changing the GitHub target or removing the integration
+  clears the project secret and opt-in. GitHub App secrets are managed separately.
+- **GitHub delivery receipts** keep the project and PR number, target and delivery
+  hashes, timestamps, retry counts and a short outcome. The webhook body is discarded.
+  Receipts expire seven days after completion, subject to project holds. They stay
+  out of project exports and a full reset clears them, including queued work.
+- **CI change reports** carry committed patches and file content to TestLookup
+  for filtering, redaction and hashing. Use build exclusions before sending
+  sensitive material. The report stores unverified PR metadata without an
+  author or external link. A build has no authority to close a host PR. CI
+  reports expire after 60 days without a change, subject to project holds.
+- **Pull request snapshots** keep file names, hashes and omission reasons. Patches
+  and source files stay in memory. Project exports exclude the integration settings,
+  requests and snapshots. A full reset removes all three. The hourly sweep removes
+  requests and their snapshots 60 days after closure or merge, subject to project
+  holds. Accepted cases and their evidence have the lifetime of the case, subject
+  to erasure. Erasing a matching username or email clears the stored author login
+  and prevents refreshes from restoring it for that request.
+- **Pull request drafts** can send scrubbed excerpts, change descriptions, selected
+  ticket and document text and nearby case titles to the project's configured
+  model. Selected evidence is stored alongside cases. When erasure matches
+  evidence, it replaces its source and excerpt and clears comparison hashes.
+  A project can separately enable a GitHub comment with review counts and a
+  dashboard link. GitHub controls visibility and retention of that comment.
+  Reviewers can subscribe to notifications with a count and project link.
+  See [PR draft setup](user-guide/pull-request-drafts.md).
+
 - **Export:** anyone can download everything TestLookup holds about them from
   their profile, and an administrator can export it for any person (GDPR
   Articles 15 and 20).

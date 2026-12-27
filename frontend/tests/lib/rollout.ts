@@ -209,6 +209,25 @@ export async function expectDrawn(frame: Locator, what: string) {
   await expect(frame.locator('[data-chart-body]')).toBeVisible()
 }
 
+/**
+ * The page template's KPI strip holds its DATA: `tiles` compact tiles, each with its value, and `sparklines` of them
+ * with a drawn sparkline. Await it before a one-shot `page.evaluate` of the strip: the tiles are on screen before
+ * their reads answer (a skeleton: no value, no aside, no change line), so a page heading, or the tile count alone,
+ * says nothing about them. The values and the sparklines come from separate reads (on the Overview `/metrics/summary`
+ * and `/metrics/trends`), and an aside whose series is still on its way holds a text hint ("no executions recorded"),
+ * so it is the sparkline that is awaited, not its `[data-metric-aside]` box.
+ */
+export async function expectKpiStripDrawn(page: Page, { tiles, sparklines }: { tiles: number; sparklines: number }) {
+  const cards = page.locator(`${MAIN} [data-kpi-strip] [data-metric-card="compact"]`)
+  const timeout = 20_000
+  await expect(cards, 'KPI tiles').toHaveCount(tiles, { timeout })
+  await expect(cards.locator('p.tabular-nums'), 'KPI tiles with their value').toHaveCount(tiles, { timeout })
+  await expect(cards.locator('[data-metric-aside] [data-testid="sparkline"]'), 'KPI sparklines drawn').toHaveCount(sparklines, { timeout })
+}
+
+/** The Overview's strip on the `OVERVIEW` / `OVERVIEW_ON` fixtures: a value in every tile, a sparkline in three. */
+export const OVERVIEW_STRIP = { tiles: 5, sparklines: 3 } as const
+
 /** Every chart frame on the page, and the state each is in (for a failure message). */
 export async function frameStates(page: Page): Promise<string[]> {
   return page.locator('[data-chart-frame]').evaluateAll((frames) =>
@@ -453,18 +472,20 @@ export async function mountEverySection(page: Page, api: MockedApi, { rounds = 1
 }
 
 /**
- * Scroll a lazy section near: its placeholder if it is still one, then the section itself. Either may come first: the
- * placeholder arrives with the section's code, often after the page's heading, and the section replaces it the moment it
- * mounts, a few ms later. So one of the two is awaited, and the placeholder is looked up and scrolled in ONE step inside
- * the page: counted first and scrolled after, it could be gone in between ("Element is not attached", or a wait for it
- * until the test times out). A placeholder that is gone has become the section, and the last scroll waits for that.
+ * Scroll a lazy section near: its placeholder if it is still one, then the section itself.
+ *
+ * Mounting REPLACES the placeholder, and that can happen at any moment: also
+ * between seeing it and scrolling to it. The scroll then throws ("not attached
+ * to the DOM"), or waits for a placeholder that never comes back. So a step
+ * that loses its element looks at the page again; a section that never arrives
+ * still fails, with the last step's error.
  */
 export async function bringNear(page: Page, id: string) {
   const placeholder = page.locator(`[data-lazy-section="${id}"]`)
-  const mounted = section(page, id)
-  await expect(placeholder.or(mounted).first(), `${id}: a placeholder or the section`).toBeAttached({ timeout: 20_000 })
-  await placeholder.evaluateAll((found) => found[0]?.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
-  await mounted.first().scrollIntoViewIfNeeded()
+  await expect(async () => {
+    if ((await placeholder.count()) > 0) await placeholder.first().scrollIntoViewIfNeeded({ timeout: 1_000 })
+    await section(page, id).first().scrollIntoViewIfNeeded({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** The frame inside a Wave 3 section, drawn (scrolled near first). */

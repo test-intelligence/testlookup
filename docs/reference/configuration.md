@@ -129,6 +129,8 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `KNOWLEDGE_RETRIEVAL_TIMEOUT_SECONDS` | `int` | `Field(default=30, ge=1)` |
 | `CHROMA_ONNX_MODEL_DIR` | `str` | `''` |
 | `AI_OFFLINE_MODE` | `bool` | `True` |
+| `PYTEST_SANDBOX_RUNTIME` | `str` | `''` |
+| `PYTEST_SANDBOX_IMAGE` | `str` | `''` |
 | `REVIEW_GATE_ENFORCED` | `bool` | `False` |
 | `AI_LLM_PROVIDER_ALLOWLIST` | `str` | `''` |
 | `AI_LLM_ALLOWED_BASE_URLS` | `str` | `''` |
@@ -314,6 +316,7 @@ Source declarations only; no `.env` or running secrets are read. Compose/Helm/Ku
 | `COMMIT_RANGE_FILE_FETCH_LIMIT` | `int` | `25` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB` | `str` | `''` |
+| `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_JIRA` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_CONFLUENCE` | `str` | `''` |
 | `INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK` | `str` | `''` |

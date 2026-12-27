@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.models.postgres import (
     AppSetting,
+    ChangeRequestSettings,
     GitHubIntegration,
     GitLabIntegration,
     ProjectActivityEvent,
@@ -65,7 +66,7 @@ class _SetupStore:
 
 @pytest.fixture
 async def sessions():
-    async with database(GitHubIntegration, GitLabIntegration) as maker:
+    async with database(GitHubIntegration, GitLabIntegration, ChangeRequestSettings) as maker:
         yield maker
 
 

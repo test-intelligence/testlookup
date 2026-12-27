@@ -6,7 +6,7 @@ repository and a PAT stored in ``secret_service``. Every caller that talks to
 that project's GitHub reads the target through here, as plain values, on a
 session it closes (or releases) before any HTTP:
 
-* ``resolve_github_target`` -- DB reads only, NO HTTP; decrypts the PAT. The
+* ``resolve_github_target`` -- decrypts the PAT or obtains an App token. The
   commit range connector (``commit_attribution_service._connector_target``),
   the project probes (Integration Health) and the build-changes tool use it.
 * ``github_target_status`` -- the same order and gate, but NEVER decrypts the
@@ -93,8 +93,12 @@ async def resolve_github_target(
     ci_repo: Optional[str] = None,
     check_gate: bool = True,
     require_enabled: bool = True,
+    release_before_http: bool = False,
 ) -> GitHubTargetResolution:
-    """The project's GitHub target, or the reason there is none. DB reads only, NO HTTP.
+    """The project's GitHub target, or the reason there is none.
+
+    App authentication may need an HTTP token exchange. On a dedicated read
+    session, pass release_before_http to close it before that exchange.
 
     In order: ``check_gate`` and ``AI_OFFLINE_MODE`` -> ``offline_mode`` (no
     read); no integration row -> ``no_integration``; ``require_enabled`` and the
@@ -128,7 +132,9 @@ async def resolve_github_target(
 
     from app.services import github_auth
 
-    _cred = await github_auth.get_github_token(db, project_id, integration=row)
+    _cred = await github_auth.get_github_token(
+        db, project_id, integration=row, release_before_http=release_before_http,
+    )
     pat = _cred.token if _cred else None
     if not pat:
         return unavailable("no_token")

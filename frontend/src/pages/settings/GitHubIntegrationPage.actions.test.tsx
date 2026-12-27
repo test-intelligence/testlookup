@@ -14,6 +14,12 @@ vi.mock('@/services/githubIntegrationService', () => ({
 }))
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 const service = vi.mocked(githubIntegrationService)
+vi.mock('@/services/prDraftSettingsService', () => ({
+  prDraftSettingsService: { get: async () => ({
+    enabled: false, target: null, max_cases: 8, acceptance_limit: 50, excluded_paths: [], excluded_bots: [],
+    comment_enabled: false, blockers: [], can_edit: false, webhook_path: '/api/v1/webhooks/github/app',
+  }) },
+}))
 
 const stored = (over: Partial<GitHubIntegrationRead> = {}): GitHubIntegrationRead => ({
   id: 'gh-1', project_id: 'proj-1', enabled: true, repo_owner: 'acme', repo_name: 'web', api_base_url: 'https://ghe.test/api/v3',

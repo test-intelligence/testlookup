@@ -564,6 +564,10 @@ class Settings(BaseSettings):
 
     # ── AI Agent ─────────────────────────────────────────────
     AI_OFFLINE_MODE: bool = True
+
+    # Manual pytest generation requires a dedicated worker with the same image and runtime.
+    PYTEST_SANDBOX_RUNTIME: str = ""
+    PYTEST_SANDBOX_IMAGE: str = ""
     # E8.4: enforce the human-review gate on AI report distribution (report PDF
     # export, share links, the release-readiness value). OFF (default): nothing
     # is refused or changed; every would-be refusal is recorded in
@@ -1098,6 +1102,7 @@ class Settings(BaseSettings):
     # project-controlled GitHub or GitLab destination.
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITHUB: str = ""
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_GITLAB: str = ""
+    INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_BITBUCKET: str = ""
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_JIRA: str = ""
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_CONFLUENCE: str = ""
     INTEGRATION_PRIVATE_ORIGIN_ALLOWLIST_SPLUNK: str = ""
