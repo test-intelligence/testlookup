@@ -78,8 +78,8 @@ and `scripts/test_quality_gate.py` fails if the two drift apart.
 | `backend.metrics-are-emitted` † | a Prometheus metric declared in `core/metrics.py` that no production code increments | Emit it at the code path it describes (inside a `try/except` so telemetry cannot break the request), or delete the declaration. An unlabelled dead metric exports a confident `0.0` and a labelled one exports no series at all, so its Grafana panel and alert rule are permanently empty — twelve were found at once, three of them backing live panels. Tests do not count as emitters |
 
 **`backend.audit-write-discipline` — why it exists.** `settings_audit_log`,
-`access_audit_logs`, `test_case_audit_logs` and `identity_events` are
-append-only **by convention only**: the entire migration set contains exactly
+`access_audit_logs`, `test_case_audit_logs`, `identity_events` and `test_signatures`
+(electronic signatures) are append-only **by convention only**: the entire migration set contains exactly
 one trigger (the search-vector trigger in `0001`), no grants are restricted,
 and no store is WORM. This guard *is* the enforcement, so the model docstrings
 describe something real. It ships at zero — no baseline — and catches Core
@@ -89,7 +89,7 @@ SQL `UPDATE` / `DELETE FROM` / `TRUNCATE` of those tables. Building a row and
 setting its fields before `flush` is an INSERT and stays legal.
 
 `services/retention_service.py` is the single allowlisted deleter: US-11.4
-purges `access_audit_logs` + `test_case_audit_logs` past the per-project
+purges `access_audit_logs` + `test_case_audit_logs` + `test_signatures` past the per-project
 **audit clock** (`audit_days`, floor 365 d, default ≈7 y, validated
 `>= runs_days`), opt-in and self-audited. Pinned by
 `backend/tests/test_architectural_audit_write_discipline.py` — which also

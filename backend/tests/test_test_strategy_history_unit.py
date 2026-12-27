@@ -28,7 +28,7 @@ from app.services import test_strategy_history_vocab as vocab
 
 def test_a_version_holds_everything_an_edit_can_change():
     """A field added to the edit and not to the versions would change with no version at all."""
-    editable = set(StrategyChange.model_fields) - {"expected_version", "change_summary"}
+    editable = set(StrategyChange.model_fields) - {"expected_version", "change_summary", "signature"}
     assert editable == set(vocab.VERSIONED_FIELDS)
     for model in (StrategyRow, VersionRow):
         assert set(vocab.VERSIONED_FIELDS) <= {column.key for column in model.__table__.columns}

@@ -4,6 +4,8 @@ import toast from 'react-hot-toast'
 import DataUnavailable from '@/components/ui/DataUnavailable'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
+import SignatureList from '@/components/testManagement/SignatureList'
+import { useSigning } from '@/components/testManagement/useSigning'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useStrategies } from '@/hooks/useTestManagement'
 import { errorSentence } from '@/services/testCaseEditingService'
@@ -11,6 +13,7 @@ import { testManagementService } from '@/services/testManagementService'
 import type { TestStrategy } from '@/types/test-management'
 import type { AiTaskEnd, FollowAiTask } from './aiTasks'
 import { PRIORITY_COLORS, fmtDate } from './format'
+import StrategyApproveForm from './StrategyApproveForm'
 import { approvalLine } from './strategyHistoryModel'
 import { ModalWrap, StatusPill } from './tmUi'
 
@@ -262,6 +265,8 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
   const [expandedSection, setExpandedSection] = useState<string | null>('objective')
   const [showHistory, setShowHistory] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
+  /** The version the approval form was opened on: another one on the page closes it. */
+  const [approving, setApproving] = useState<number | null>(null)
   const [downloadingFormat, setDownloadingFormat] = useState<'word' | 'pdf' | null>(null)
   const { data: strategies, error, isLoading, mutate } = useStrategies()
   // S-D-2: the API's floors (`test_management_strategies.py`): generating
@@ -272,6 +277,9 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
 
   const strategy = strategies?.[0] as TestStrategy | undefined
   const approval = strategy ? approvalLine(strategy) : null
+  // TM-4 A5: in a project that requires it, an approval is signed in a form of its own.
+  const signing = useSigning(strategy?.project_id, 'approve')
+  const revision = strategy?.version ?? 0
 
   /** The new strategy is read, or the page says why there is none. */
   const generationEnded = (end: AiTaskEnd) => {
@@ -288,16 +296,29 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
       await testManagementService.updateStrategy(strategy.id, {
         status: newStatus,
         ...(strategy.version ? { expected_version: strategy.version } : {}),
+        ...(newStatus === 'approved' && signing.signature ? { signature: signing.signature } : {}),
       })
+      setApproving(null)
       mutate()
       toast.success('Strategy status updated')
     } catch (err) {
-      if ((err as { response?: { status?: number } } | null)?.response?.status === 409) {
+      const refusal = (err as { response?: { status?: number; data?: { detail?: unknown } } } | null)?.response
+      // A 409 in words is about the signature: the account has nothing to sign with.
+      if (refusal?.status === 409 && typeof refusal.data?.detail !== 'string') {
         toast.error(STRATEGY_STALE, { duration: 7000 })
         mutate()
       } else toast.error(errorSentence(err, 'Failed to update status'))
     } finally {
+      signing.settled()
       setUpdatingStatus(false)
+    }
+  }
+
+  const chooseStatus = (next: string) => {
+    if (next === 'approved' && signing.required) setApproving(revision)
+    else {
+      setApproving(null)
+      void handleStatusChange(next)
     }
   }
 
@@ -363,7 +384,7 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
                     {isQaLead ? (
                       <select
                         value={strategy.status}
-                        onChange={e => handleStatusChange(e.target.value)}
+                        onChange={e => chooseStatus(e.target.value)}
                         disabled={updatingStatus}
                         aria-label="Strategy status"
                         className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] text-[var(--color-text-secondary)] text-xs rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-[var(--color-ring)]"
@@ -431,6 +452,10 @@ export default function StrategyTab({ projectId, followAiTask }: StrategyTabProp
                   </button>
                 </div>
               </div>
+              {approving === revision && signing.required && (
+                <StrategyApproveForm strategy={strategy} signing={signing} onCancel={() => setApproving(null)} onApprove={() => handleStatusChange('approved')} />
+              )}
+              <div className="mt-3 empty:hidden"><SignatureList kind="strategies" id={strategy.id} revision={revision} /></div>
             </div>
 
             {showHistory ? (

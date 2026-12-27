@@ -41,6 +41,7 @@ import type {
   TestPlanRunList,
   TestPlanRunReport,
   TestPlanRunResultInput,
+  TestPlanRunSignOff,
   TestPlanRunStart,
   TestPlanRunStarted,
   TestCaseComment,
@@ -48,6 +49,7 @@ import type {
   AllowedTestCaseTransition,
   TestCaseEvidenceGapKind,
   TestCaseEvidenceGapResponse,
+  SignedKind,
   TestCaseReview,
   TestCaseTransitionRequest,
   TestCaseVersion,
@@ -58,12 +60,15 @@ import type {
   TestPlanRestoreResult,
   TestPlanVersion,
   TestPlanVersionDetail,
+  TestSignature,
+  TestSignatureInput,
   TestStrategy,
   TestStrategyRestoreResult,
   TestStrategyVersion,
 } from '@/types/test-management'
 import { api } from './api'
 import { deleteData, getData, patchData, postData, putData } from './http'
+import { learnsSignatureRule } from './signatureRule'
 
 /** A video of the most the server takes, over a slow line. */
 const FILE_TIMEOUT_MS = 600_000
@@ -184,6 +189,14 @@ export const ACTION_DONE_LABELS: Record<TestCaseTransitionAction, string> = {
   archive: 'Test case archived',
 }
 
+/** Written out, so that each address can be checked against the server's routes. */
+const SIGNATURE_PATHS: Record<SignedKind, (id: string) => string> = {
+  cases: (id) => `/api/v1/test-management/cases/${id}/signatures`,
+  strategies: (id) => `/api/v1/test-management/strategies/${id}/signatures`,
+  baselines: (id) => `/api/v1/test-management/baselines/${id}/signatures`,
+  'plan-runs': (id) => `/api/v1/test-management/plan-runs/${id}/signatures`,
+}
+
 export const testManagementService = {
   // Test Cases
   listCases: (projectId: string | null, params?: Record<string, unknown>): Promise<ManagedTestCaseListResponse> =>
@@ -202,8 +215,13 @@ export const testManagementService = {
       reason ? { reason } : undefined,
     ),
 
+  /** No toast of its own: whoever asks shows the server's sentence. */
   transitionCase: (id: string, data: TestCaseTransitionRequest): Promise<ManagedTestCase> =>
-    postData(`/api/v1/test-management/cases/${id}/transition`, data),
+    learnsSignatureRule(postData(`/api/v1/test-management/cases/${id}/transition`, data, { suppressToast: true })),
+
+  /** TM-4 A5: the electronic signatures on one item, newest first. */
+  listSignatures: (kind: SignedKind, id: string): Promise<TestSignature[]> =>
+    getData(SIGNATURE_PATHS[kind](id), { suppressToast: true }),
 
   getAllowedTransitions: (id: string): Promise<AllowedTestCaseTransition[]> =>
     getData(`/api/v1/test-management/cases/${id}/allowed-transitions`),
@@ -231,8 +249,12 @@ export const testManagementService = {
   requestReview: (id: string): Promise<TestCaseReview> =>
     postData(`/api/v1/test-management/cases/${id}/request-review`),
 
-  reviewAction: (id: string, action: string, notes?: string): Promise<ManagedTestCase> =>
-    postData(`/api/v1/test-management/cases/${id}/review-action`, { action, notes }),
+  reviewAction: (
+    id: string, action: string, notes?: string, signed?: { expected_version: number; signature: TestSignatureInput },
+  ): Promise<ManagedTestCase> =>
+    learnsSignatureRule(postData(
+      `/api/v1/test-management/cases/${id}/review-action`, { action, notes, ...signed }, { suppressToast: true },
+    )),
 
   // AI operations
   aiGenerate: (data: { project_id: string; requirements: string; persist: boolean }): Promise<AIGenerateResponse> =>
@@ -322,8 +344,11 @@ export const testManagementService = {
     getData(`/api/v1/test-management/strategies/${id}`),
 
   // TM-3 V2: `expected_version` refuses (409) a change made on a strategy that has moved on.
-  updateStrategy: (id: string, data: Partial<TestStrategy> & { expected_version?: number; change_summary?: string }): Promise<TestStrategy> =>
-    putData(`/api/v1/test-management/strategies/${id}`, data),
+  updateStrategy: (
+    id: string,
+    data: Partial<TestStrategy> & { expected_version?: number; change_summary?: string; signature?: TestSignatureInput },
+  ): Promise<TestStrategy> =>
+    learnsSignatureRule(putData(`/api/v1/test-management/strategies/${id}`, data, { suppressToast: true })),
 
   getStrategyHistory: (id: string): Promise<TestStrategyVersion[]> =>
     getData(`/api/v1/test-management/strategies/${id}/history`),
@@ -464,7 +489,7 @@ export const testManagementService = {
     postData('/api/v1/test-management/baselines/preview', { project_id: projectId, source }, { suppressToast: true }),
 
   createBaseline: (data: TestBaselineCreate): Promise<TestBaselineDetail> =>
-    postData('/api/v1/test-management/baselines', data, { suppressToast: true }),
+    learnsSignatureRule(postData('/api/v1/test-management/baselines', data, { suppressToast: true })),
 
   getBaseline: (id: string): Promise<TestBaselineDetail> =>
     getData(`/api/v1/test-management/baselines/${id}`, { suppressToast: true }),
@@ -504,8 +529,13 @@ export const testManagementService = {
   deletePlanRun: (runId: string): Promise<void> =>
     deleteData(`/api/v1/test-management/plan-runs/${runId}`, { suppressToast: true }),
 
-  closePlanRun: (runId: string): Promise<TestPlanRunDetail> =>
-    postData(`/api/v1/test-management/plan-runs/${runId}/close`, {}, { suppressToast: true }),
+  closePlanRun: (
+    runId: string, signed: { expected_digest?: string; signature?: TestSignatureInput } = {},
+  ): Promise<TestPlanRunDetail> =>
+    learnsSignatureRule(postData(`/api/v1/test-management/plan-runs/${runId}/close`, signed, { suppressToast: true })),
+
+  getPlanRunSignOff: (runId: string): Promise<TestPlanRunSignOff> =>
+    getData(`/api/v1/test-management/plan-runs/${runId}/sign-off`, { suppressToast: true }),
 
   /** The reason is kept in the audit trail. */
   reopenPlanRun: (runId: string, reason: string): Promise<TestPlanRunDetail> =>

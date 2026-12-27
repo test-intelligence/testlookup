@@ -2,12 +2,15 @@
  * New baseline (TM-3 V3): a name, a release if there is one, and what to
  * freeze: the test cases some filters select, one suite, or a test plan. The
  * form says how many cases that is before anything is saved, and a refusal is
- * shown here in the server's sentence.
+ * shown here in the server's sentence. In a project that requires electronic
+ * signatures (TM-4 A5) the one who creates it signs the cases it counted.
  */
 import { useId, useState } from 'react'
 import toast from 'react-hot-toast'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import MultiSelect from '@/components/ui/MultiSelect'
+import SignatureFields from '@/components/testManagement/SignatureFields'
+import { useSigning } from '@/components/testManagement/useSigning'
 import { useReleases } from '@/hooks/useReleases'
 import { useLibraryHealth } from '@/hooks/useTestLibrary'
 import { refreshBaselines, useBaselinePreview, useBaselines, useTestPlans } from '@/hooks/useTestManagement'
@@ -46,13 +49,14 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
   const { data: existing } = useBaselines(projectId, 1, 200)
   const wanted = sourceOf(source)
   const preview = useBaselinePreview(projectId, wanted)
+  const signing = useSigning(projectId, 'create')
 
   const replaceable = (existing?.items ?? []).filter((baseline) => !baseline.superseded_by_id)
   const change = (patch: Partial<BaselineSourceState>) => {
     setSource((current) => ({ ...current, ...patch }))
     setRefusal(null)
   }
-  const ready = Boolean(name.trim()) && Boolean(wanted) && (preview.data?.count ?? 0) > 0 && !preview.isLoading
+  const ready = Boolean(name.trim()) && Boolean(wanted) && (preview.data?.count ?? 0) > 0 && !preview.isLoading && signing.ready
 
   async function submit() {
     if (!wanted || !ready || saving) return
@@ -66,12 +70,18 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
         release_id: releaseId || undefined,
         supersedes_id: replacesId || undefined,
         source: wanted,
+        ...(signing.signature ? { signature: signing.signature, expected_digest: preview.data?.content_digest } : {}),
       })
       toast.success(`${count(made.item_count, 'test case')} frozen in ${made.name}`)
       void refreshBaselines()
       onCreated(made)
     } catch (error) {
       setRefusal(errorSentence(error, 'The baseline could not be created. Try again.'))
+      if (signing.required) {
+        signing.settled()
+        // The cases may have changed after they were counted: the number shown is the one signed next.
+        await preview.mutate().catch(() => undefined)
+      }
       setSaving(false)
     }
   }
@@ -173,6 +183,7 @@ export default function BaselineCreateForm({ projectId, replaces = null, onClose
                 ? previewLine(preview.data)
                 : <span className="text-[var(--color-text-muted)]">Counting test cases…</span>}
         </p>
+        <SignatureFields signing={signing} disabled={saving} onEnter={() => void submit()} className="mt-4" />
         {refusal && <p role="alert" className="m-0 text-sm text-[var(--ui-danger-ink)]" data-baseline-refusal="">{refusal}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancel</button>

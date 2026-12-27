@@ -70,6 +70,7 @@ from app.services.test_plan_history_service import (
     refuse_stale as refuse_stale_plan,
 )
 from app.services.test_case_review_policy import project_requires_case_review
+from app.services.test_signature_service import Signing
 
 logger = structlog.get_logger(__name__)
 
@@ -1121,6 +1122,8 @@ async def apply_review_action(
     case_id: uuid.UUID,
     payload: ReviewActionRequest,
     current_user: User,
+    *,
+    signing: Optional[Signing] = None,
 ) -> ManagedTestCase:
     result = await auto_claim_and_decide(
         db,
@@ -1128,6 +1131,8 @@ async def apply_review_action(
         payload.action,
         current_user,
         notes=payload.notes,
+        expected_version=payload.expected_version,
+        signing=signing,
     )
     return result.case
 

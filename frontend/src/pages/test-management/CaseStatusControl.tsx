@@ -17,10 +17,11 @@ import { useState, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 
 import TransitionReasonDialog from '@/components/testManagement/TransitionReasonDialog'
+import { signOf } from '@/components/testManagement/signatureModel'
 import type { InlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { testCaseEditingService } from '@/services/testCaseEditingService'
 import { testManagementService } from '@/services/testManagementService'
-import type { ManagedTestCase, TestCaseTransitionAction } from '@/types/test-management'
+import type { ManagedTestCase, TestCaseTransitionAction, TestSignatureInput } from '@/types/test-management'
 import { moveTitle, statusLabel, statusMoves, transitionErrorMessage, type StatusMove } from './caseStatusModel'
 
 export interface CaseStatusControlProps {
@@ -60,7 +61,7 @@ export default function CaseStatusControl({
   const offersReview = moves.some((m) => m.action === 'request_review')
   const reasonOpen = reasonMove !== null && (!slot || slot.openKey === 'reason')
 
-  async function send(move: StatusMove, reason?: string) {
+  async function send(move: StatusMove, reason?: string, signature?: TestSignatureInput) {
     setPending(move.action)
     setError(null)
     try {
@@ -69,6 +70,7 @@ export default function CaseStatusControl({
         ...(reason ? { reason } : {}),
         ...(reason && move.action === 'approve' ? { notes: reason } : {}),
         expected_version: caseItem.version,
+        ...(signature ? { signature } : {}),
       })
       setReasonMove(null)
       if (slot?.openKey === 'reason') slot.close()
@@ -154,7 +156,8 @@ export default function CaseStatusControl({
           busy={pending === reasonMove.action}
           slot={slot}
           onCancel={closeReason}
-          onConfirm={(reason) => send(reasonMove, reason)}
+          sign={signOf(caseItem.project_id, reasonMove.action)}
+          onConfirm={(reason, signature) => send(reasonMove, reason, signature)}
         />
       )}
     </div>

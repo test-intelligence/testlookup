@@ -46,6 +46,8 @@ from app.models.postgres import (
     UserRole,
 )
 from app.services import test_management_webhooks as webhooks
+from app.services import test_signature_service as signatures
+from app.services import test_signature_vocab as signature_vocab
 from app.services.test_management_audit_service import audit_event
 from app.services.test_management_metrics_service import (
     stage_test_management_counter,
@@ -167,6 +169,8 @@ DECISION_ACTIONS = {
     LifecycleAction.REJECT,
     LifecycleAction.REQUEST_CHANGES,
 }
+#: The decisions a project can require an electronic signature for (TM-4 A5).
+SIGNED_ACTIONS = {LifecycleAction.APPROVE, LifecycleAction.REJECT}
 #: The states from which a lead may approve a case they wrote (with a reason).
 SELF_APPROVAL_SOURCES = (
     TestCaseLifecycleState.REVIEW_REQUESTED.value,
@@ -696,6 +700,18 @@ async def _lock_case(db: AsyncSession, case_id: uuid.UUID) -> ManagedTestCase:
     return case
 
 
+def _refuse_stale(test_case: ManagedTestCase, expected_version: Optional[int]) -> None:
+    """409 when the caller read another version of the case than the one that is stored now."""
+    if expected_version is not None and test_case.version != expected_version:
+        raise _conflict(
+            {
+                "current_version": test_case.version,
+                "expected_version": expected_version,
+                "message": "Test case changed; refresh before applying this action",
+            }
+        )
+
+
 async def _open_review(
     db: AsyncSession,
     case_id: uuid.UUID,
@@ -727,9 +743,14 @@ async def transition(
     changed_fields: Optional[list[str]] = None,
     expected_version: Optional[int] = None,
     review_required: bool = True,
+    signing: Optional[signatures.Signing] = None,
     _rejecting_pr_draft: bool = False,
 ) -> LifecycleTransitionResult:
     """Stage one validated lifecycle transition under a row lock.
+
+    ``signing`` (TM-4 A5) is the electronic signature an approval or a
+    rejection carries. A project that requires signatures refuses one
+    without it.
 
     ``review_required`` is the project's setting (W28 TCM-02); the default is
     the governed table every caller had before W28. The order of the checks is
@@ -762,14 +783,7 @@ async def transition(
 
         if not human_sponsor(actor):
             raise HTTPException(403, "Only people can review pull request cases.")
-    if expected_version is not None and test_case.version != expected_version:
-        raise _conflict(
-            {
-                "current_version": test_case.version,
-                "expected_version": expected_version,
-                "message": "Test case changed; refresh before applying this action",
-            }
-        )
+    _refuse_stale(test_case, expected_version)
     old_status = test_case.status
     table = _case_table(test_case, review_required)
     # A read, before the first question a role answers (a lead's approval of
@@ -814,6 +828,9 @@ async def transition(
             self_approval = True
         else:
             raise HTTPException(status_code=403, detail="A test case author cannot approve their own case")
+    signed = action in SIGNED_ACTIONS
+    if signed:
+        await signatures.require_signature(db, test_case.project_id, signing, actor)
 
     now = datetime.now(timezone.utc)
     review: Optional[TestCaseReview] = None
@@ -888,6 +905,11 @@ async def transition(
         notes=notes, changed_fields=changed_fields, source=version_source(actor),
         policy=_policy_snapshot(review_required=bool(review_required), self_approval=self_approval),
     )
+    if signed:
+        await signatures.sign(
+            db, signing, actor, project_id=test_case.project_id, entity_type=signature_vocab.CASE,
+            entity_id=test_case.id, label=test_case.title, action=action.value, version=test_case.version,
+        )
     return LifecycleTransitionResult(case=test_case, review=review)
 
 
@@ -1018,8 +1040,14 @@ async def auto_claim_and_decide(
     actor: User,
     *,
     notes: Optional[str] = None,
+    expected_version: Optional[int] = None,
+    signing: Optional[signatures.Signing] = None,
 ) -> LifecycleTransitionResult:
-    """Compatibility shim: atomically claim ``review_requested`` then decide."""
+    """Compatibility shim: atomically claim ``review_requested`` then decide.
+
+    ``expected_version`` is the version before the claim, which saves one of
+    its own under the same lock.
+    """
     try:
         action = LifecycleAction(action)
     except ValueError as exc:
@@ -1027,6 +1055,7 @@ async def auto_claim_and_decide(
     if action not in DECISION_ACTIONS:
         raise HTTPException(status_code=422, detail="action must be approve|reject|request_changes")
     test_case = await _lock_case(db, case_id)
+    _refuse_stale(test_case, expected_version)
     if test_case.status == TestCaseLifecycleState.REVIEW_REQUESTED.value:
         await transition(db, case_id, LifecycleAction.CLAIM_REVIEW, actor)
-    return await transition(db, case_id, action, actor, notes=notes)
+    return await transition(db, case_id, action, actor, notes=notes, signing=signing)

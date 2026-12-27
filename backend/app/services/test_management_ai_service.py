@@ -14,6 +14,8 @@ from app.db.redis_client import get_redis
 from app.models.postgres import ManagedTestCase, TestCaseReview, TestStrategy, User
 from app.models.schemas import AICoverageAnalysisRequest, AIGenerateStrategyRequest, AIGenerateTestCasesRequest
 from app.routers.test_management_shared import logger
+from app.services import test_signature_service as signatures
+from app.services import test_signature_vocab as signature_vocab
 from app.services import test_strategy_history_vocab as strategy_vocab
 from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
@@ -410,6 +412,7 @@ async def update_strategy(
     current_user: User,
     *,
     status_checked: Optional[str] = None,
+    signing: Optional[signatures.Signing] = None,
 ) -> TestStrategy:
     """Edit a strategy as one version (TM-3 V2).
 
@@ -419,7 +422,7 @@ async def update_strategy(
     it after all, so the edit is refused as stale.
     """
     strategy = await lock_strategy_for_change(db, strategy_id)
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, exclude={"signature"})
     refuse_stale_strategy(strategy, changes.pop("expected_version", None))
     change_summary = changes.pop("change_summary", None)
     refuse_empty_values(TestStrategy, changes)
@@ -429,6 +432,8 @@ async def update_strategy(
         })
     old_values = {field: getattr(strategy, field) for field in changes}
     changed = {field for field, value in changes.items() if value != old_values[field]}
+    if "status" in changed and changes["status"] == strategy_vocab.STATUS_APPROVED:
+        await signatures.require_signature(db, strategy.project_id, signing, current_user)
     for field, value in changes.items():
         setattr(strategy, field, value)
     if "status" in changed and strategy.status == strategy_vocab.STATUS_APPROVED:
@@ -446,5 +451,10 @@ async def update_strategy(
         transition_from=old_values["status"] if approved else None,
         transition_to=strategy.status if approved else None,
     )
+    if approved:
+        await signatures.sign(
+            db, signing, current_user, project_id=strategy.project_id, entity_type=signature_vocab.STRATEGY,
+            entity_id=strategy.id, label=strategy.name, action=signature_vocab.APPROVE, version=strategy.version,
+        )
     # stage-only: router handler commits + refreshes
     return strategy

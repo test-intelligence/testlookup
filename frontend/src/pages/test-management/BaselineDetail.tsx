@@ -12,6 +12,7 @@ import DataUnavailable from '@/components/ui/DataUnavailable'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import Pagination from '@/components/ui/Pagination'
 import { Table, Th } from '@/components/ui/Table'
+import SignatureList from '@/components/testManagement/SignatureList'
 import { usePermissions } from '@/hooks/usePermissions'
 import { refreshBaselineLists, useBaseline, useBaselineItems } from '@/hooks/useTestManagement'
 import { errorSentence } from '@/services/testCaseEditingService'
@@ -156,7 +157,7 @@ export default function BaselineDetail({ baselineId, onBack, onOpen, onCompare, 
           </div>
         </div>
         {deleting && <DeleteWithReason baseline={baseline} onCancel={() => setDeleting(false)} onDeleted={onBack} />}
-        <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
           <Fact label="Test cases">{formatNumber(baseline.item_count)}</Fact>
           <Fact label="Taken from">{sourceText(baseline)}</Fact>
           <Fact label="Release">{baseline.release_name ?? 'None'}</Fact>
@@ -175,6 +176,7 @@ export default function BaselineDetail({ baselineId, onBack, onOpen, onCompare, 
         {!baseline.digest_matches && (
           <p role="alert" className="m-0 text-sm text-[var(--ui-danger-ink)]" data-baseline-digest-changed="">{DIGEST_CHANGED}</p>
         )}
+        <SignatureList kind="baselines" id={baseline.id} revision="" />
       </section>
 
       <div className="flex flex-wrap items-center gap-2" data-baseline-states="">

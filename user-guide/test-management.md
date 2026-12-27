@@ -187,6 +187,8 @@ Every write to the catalogue stages a row in the test-management audit trail (`t
 | A result recorded, on a plan or in a run | `test_plan_item`; `test_plan_run_item` when the test case was taken out of the plan since | `executed` (with the result, the run and who recorded it) |
 | A file attached to a result or removed from it | `test_plan_item` or `test_plan_run_item`, as above | `file_attached`, `file_removed` (with the name, the size and the SHA-256) |
 | A defect created from a failed result, linked to it, or taken off it | `test_plan_item` or `test_plan_run_item`, as above | `defect_created`, `defect_linked`, `defect_unlinked` |
+| A decision signed (see [Electronic signatures](#electronic-signatures)) | `test_case`, `test_strategy`, `test_baseline`, `test_plan_run` | `signed` (with the action, the meaning, the method and the digest of what was signed) |
+| Electronic signatures switched on or off for the project | `project` | `signatures_required`, `signatures_not_required` |
 | A strategy approved; its status or text changed; an older version restored | `test_strategy` | `approve` (with the version approved), `updated`, `restored` |
 
 A request that changes nothing records nothing: an identical suite edit, a suite that is already the default, an owner that is already set, a case that carries no stale mark. Two writes are deliberately not in the trail: a comment (discussion about a case, append-only, recorded in the activity feed) and a duplicate detection run (it fills the review queue and changes no case). A regression test reads the application's route table and fails when a new catalogue write route reaches no audit row and states no reason (`backend/tests/regression/test_test_management_writes_are_audited.py`); the same file fails when the product writes an entity type or action the **Audit log** tab's filters do not offer.
@@ -424,6 +426,38 @@ A name is unique in its project, whatever its letter case (`409`). A selection w
 | `DELETE /api/v1/test-management/baselines/{id}` | `QA_LEAD` or above | Deletes it; the body is `{"reason": "…"}`. |
 
 `GET /api/v1/test-management/cases/{id}/diff?from=&to=` gives the difference of one changed case; the page shows it under **Show changes**. The activity feed shows `baseline.created`, `baseline.superseded` and `baseline.deleted`.
+
+## Electronic signatures
+
+A project can require a person to sign its test management decisions. A signature is the person's password or authenticator code, entered again at that moment, with what the signature means: **Reviewed**, **Approved** or **Verified**. Turn it on in the project's **Edit** on **Projects** with **Require an electronic signature on test management decisions** (`QA_LEAD` or higher; `require_electronic_signatures` in `PUT /api/v1/projects/{id}`). It is **off** by default for every project. An API key or a connected assistant cannot change it.
+
+| Decision | Signed on |
+| --- | --- |
+| A test case approved or rejected, from **Approvals**, the **Lifecycle** tab, the **Details** toolbar or **Inbox › Approvals** | The version shown, as the decision saved it |
+| A generated draft or a pull request draft rejected | The draft as it was generated |
+| A strategy approved | The version shown, as the approval saved it |
+| A baseline created | Its test cases and their versions, as they were counted in the form |
+| A test plan run closed | Every result recorded in the run, with its steps and notes |
+
+Other changes are not signed: editing, requesting changes, making a case Active, reopening a run. **Turn on "Require review before a test case becomes Active" as well** when a test case must not become Active without a signed approval. With review off, a Draft can be made Active without any approval.
+
+- **Who can sign.** The person who makes the decision, with the role the decision needs anyway. Someone who signs in through an identity provider needs a password in TestLookup, or an authenticator app set up on their TestLookup account; otherwise the request is refused with `409` and says so. An API key and a connected assistant cannot sign, so they cannot make these decisions in a project that requires signatures (`403`).
+- **A wrong password or code** is refused with `400` and changes nothing. It counts toward the same lockout as a failed sign-in: a locked account gets `429` until the lock ends.
+- **The content changed since the form was opened.** The request is refused with `409`, the page reads it again, and the person signs what is there now. This holds for a new version of a case or a strategy, for test cases that joined or left a baseline's selection, and for results recorded in a run.
+- **The setting is off.** Nothing asks for a signature. A request that carries one is still checked and recorded.
+
+**Where signatures are shown.** In the case's **History** tab, on the strategy, on the baseline and on the run: who signed, the meaning, the version, when, and with what. Exports have them too: the Word and PDF files of a strategy, the version history of a case (column **Signatures**), and the Excel (sheet **Signatures**) and JSON files of a baseline and of a plan's results.
+
+**Content digest.** A signature stores a SHA-256 of what was signed, read back from the database. Every read of the signatures computes it again (`content_matches`). When the two differ, the page shows a warning under the signature. For a run, only the newest signature of a closed run is compared: a run that was reopened is expected to change.
+
+Signatures are never edited or deleted by the application, except when the project's data retention policy deletes audit records of that age. They stay when the item they are on is deleted. With `AUDIT_SEAL_ENABLED` the table `test_signatures` is sealed like the audit tables, and `python scripts/verify_audit_seal.py` reports a signature that was changed or removed in the database ([configuration](../docs/operations/configuration.md)). A project archive does not carry signatures.
+
+| Request | Who | What it does |
+| --- | --- | --- |
+| `GET /api/v1/test-management/{cases, strategies, baselines, plan-runs}/{id}/signatures` | any member | The item's signatures, newest first (`limit`, at most 200). |
+| `GET /api/v1/test-management/plan-runs/{id}/sign-off` | any member | What closing the run now would sign: its counts and `content_digest`. |
+
+To sign with the API, a person's own session sends `signature: {"meaning", "method": "password" or "totp", "proof"}` with the decision, and what they read: `expected_version` for a case or a strategy, `expected_digest` for a baseline (from the preview) or a run (from `sign-off`). Without a signature a project that requires one answers `403` with `{"code": "signature_required", "message": …}`.
 
 ## When a test case last ran
 

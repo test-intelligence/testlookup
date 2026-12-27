@@ -42,6 +42,8 @@ from app.models.postgres import (
 from app.services import test_environment_vocab as environment_vocab
 from app.services import test_management_webhooks as webhooks
 from app.services import test_plan_run_vocab as vocab
+from app.services import test_signature_service as signatures
+from app.services import test_signature_vocab as signature_vocab
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_baseline_service import project_release, save_first_versions
 from app.services.test_environment_service import project_environments
@@ -239,12 +241,18 @@ async def update_run(db: AsyncSession, run: TestPlanRun, changes: dict[str, Any]
     return run
 
 
-async def close_run(db: AsyncSession, run: TestPlanRun, actor: User) -> TestPlanRun:
-    """Make the run's results final."""
+async def close_run(
+    db: AsyncSession, run: TestPlanRun, actor: User, *, expected_digest: Optional[str] = None,
+    signing: Optional[signatures.Signing] = None,
+) -> TestPlanRun:
+    """Make the run's results final. ``expected_digest`` (``sign_off_facts``) refuses results the caller has not seen."""
     plan, run = await lock_run(db, run)
     if run.state == vocab.CLOSED:
         raise _refuse(vocab.ALREADY_CLOSED.format(name=run.name))
+    await signatures.require_signature(db, plan.project_id, signing, actor)
     await _import_older_results(db, plan)
+    if expected_digest is not None and expected_digest != await _content(db, run):
+        raise _refuse(signature_vocab.RUN_CHANGED)
     counts = (await run_counts(db, [run.id]))[run.id]
     run.state = vocab.CLOSED
     run.closed_by_id = actor.id
@@ -256,7 +264,20 @@ async def close_run(db: AsyncSession, run: TestPlanRun, actor: User) -> TestPlan
     )
     await _feed(db, plan, run, "test_plan_run.closed", actor)
     await webhooks.plan_run_closed(db, plan, run, counts)
+    await signatures.sign(
+        db, signing, actor, project_id=plan.project_id, entity_type=signature_vocab.PLAN_RUN, entity_id=run.id,
+        label=f"{run.name}, {plan.name}", action=signature_vocab.CLOSE,
+    )
     return run
+
+
+async def _content(db: AsyncSession, run: TestPlanRun) -> Optional[str]:
+    return await signatures.content_digest(db, signature_vocab.PLAN_RUN, run.id)
+
+
+async def sign_off_facts(db: AsyncSession, run: TestPlanRun) -> dict[str, Any]:
+    """What a person closing the run signs: its counts, and the digest that closing it is checked against."""
+    return {**(await run_counts(db, [run.id]))[run.id], "content_digest": await _content(db, run)}
 
 
 async def _open_again(db: AsyncSession, plan: TestPlan, run: TestPlanRun, actor: User, reason: str) -> None:

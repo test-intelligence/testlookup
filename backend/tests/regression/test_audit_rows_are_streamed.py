@@ -27,6 +27,7 @@ from app.models.postgres import (
     SecretRef,
     SettingsAuditLog,
     TestCaseAuditLog,
+    TestSignature,
     User,
 )
 from app.services import audit_seal, audit_stream
@@ -34,6 +35,7 @@ from app.services import audit_seal, audit_stream
 _TABLES = [
     User.__table__, ComplianceSigningKey.__table__, SecretRef.__table__, SettingsAuditLog.__table__,
     AccessAuditLog.__table__, TestCaseAuditLog.__table__, IdentityEvent.__table__,
+    TestSignature.__table__,
     AuditCheckpoint.__table__, AuditPruning.__table__, AuditStreamCursor.__table__,
 ]
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)

@@ -12,7 +12,7 @@ One generation batch: its mode, status, model, coverage score and the
 counts of generated, accepted and rejected cases. For members of its
 project.
 
-Source: [backend/app/routers/rag_generation.py:199](../../../backend/app/routers/rag_generation.py#L199).
+Source: [backend/app/routers/rag_generation.py:201](../../../backend/app/routers/rag_generation.py#L201).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`.
 
@@ -95,7 +95,7 @@ Record that the caller accepts several generated cases of one batch.
 Each case stays in Draft; activation goes through the case lifecycle.
 Needs QA_ENGINEER and access to the batch's project.
 
-Source: [backend/app/routers/rag_generation.py:275](../../../backend/app/routers/rag_generation.py#L275).
+Source: [backend/app/routers/rag_generation.py:277](../../../backend/app/routers/rag_generation.py#L277).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -194,7 +194,7 @@ Record that the caller accepts this generated case, with optional
 edits. The case stays in Draft; activation goes through the case
 lifecycle. 409 if the case already has a disposition.
 
-Source: [backend/app/routers/rag_generation.py:305](../../../backend/app/routers/rag_generation.py#L305).
+Source: [backend/app/routers/rag_generation.py:307](../../../backend/app/routers/rag_generation.py#L307).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`, `require_role.<locals>._check`.
 
@@ -300,16 +300,17 @@ Contract limit: at least one response has an unstructured schema. Read the linke
 Reject one generated case
 
 Reject this generated case: it moves to ``rejected``. 409 if the case
-already has a disposition.
+already has a disposition, 403 ``signature_required`` when the project
+requires a ``signature`` and none was sent.
 
-Source: [backend/app/routers/rag_generation.py:330](../../../backend/app/routers/rag_generation.py#L330).
+Source: [backend/app/routers/rag_generation.py:332](../../../backend/app/routers/rag_generation.py#L332).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`, `require_role.<locals>._check`.
 
 Declared Python handler arguments (includes exact role/guard options):
 
 ```python
-batch_id: uuid.UUID, case_id: uuid.UUID, payload: RejectCaseRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user)
+batch_id: uuid.UUID, case_id: uuid.UUID, payload: RejectCaseRequest, db: AsyncSession=Depends(get_db), current_user: User=Depends(get_current_active_user), request: Request=None
 ```
 
 ### Declared wire contract
@@ -399,7 +400,7 @@ its project. A requirement is ``covered`` only when a distinct generated
 case carries a validated citation to it; ``proposed`` means the citing
 candidates were not saved, and ``uncovered`` has no such citation.
 
-Source: [backend/app/routers/rag_generation.py:174](../../../backend/app/routers/rag_generation.py#L174).
+Source: [backend/app/routers/rag_generation.py:176](../../../backend/app/routers/rag_generation.py#L176).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`.
 
@@ -484,7 +485,7 @@ Batch Eval
 
 
 
-Source: [backend/app/routers/rag_generation.py:484](../../../backend/app/routers/rag_generation.py#L484).
+Source: [backend/app/routers/rag_generation.py:489](../../../backend/app/routers/rag_generation.py#L489).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`.
 
@@ -577,7 +578,7 @@ Review a saved pull request attempt
 
 Return saved case decisions, verified excerpts and up to 25 omissions.
 
-Source: [backend/app/routers/rag_generation.py:218](../../../backend/app/routers/rag_generation.py#L218).
+Source: [backend/app/routers/rag_generation.py:220](../../../backend/app/routers/rag_generation.py#L220).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_generation_batch_access.<locals>._check`.
 
@@ -687,7 +688,7 @@ and "the gate is not running" look the same here on purpose, because the
 queue itself cannot tell them apart. `/settings/ai` is where the flag state
 is reported.
 
-Source: [backend/app/routers/rag_generation.py:232](../../../backend/app/routers/rag_generation.py#L232).
+Source: [backend/app/routers/rag_generation.py:234](../../../backend/app/routers/rag_generation.py#L234).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -805,7 +806,7 @@ is unavailable or timed out. Nothing is saved on any refusal. The flag is
 read once, on admission: a request admitted before it is turned off
 completes.
 
-Source: [backend/app/routers/rag_generation.py:108](../../../backend/app/routers/rag_generation.py#L108).
+Source: [backend/app/routers/rag_generation.py:110](../../../backend/app/routers/rag_generation.py#L110).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -899,7 +900,7 @@ when a selected source is archived, missing or in another project. 503
 when the knowledge index times out or is unreachable. Returns no chunks
 while ``knowledge_rag`` is off for the project.
 
-Source: [backend/app/routers/rag_generation.py:56](../../../backend/app/routers/rag_generation.py#L56).
+Source: [backend/app/routers/rag_generation.py:58](../../../backend/app/routers/rag_generation.py#L58).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -989,7 +990,7 @@ Generated cases of one project whose cited source changed, or was
 archived or deleted, after generation, with the reason. For members of
 the project.
 
-Source: [backend/app/routers/rag_generation.py:390](../../../backend/app/routers/rag_generation.py#L390).
+Source: [backend/app/routers/rag_generation.py:395](../../../backend/app/routers/rag_generation.py#L395).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1102,7 +1103,7 @@ project (403 otherwise; 404 for an unknown case). ``is_stale`` is true
 when the source's content changed, or the source was archived or deleted,
 after generation.
 
-Source: [backend/app/routers/rag_generation.py:357](../../../backend/app/routers/rag_generation.py#L357).
+Source: [backend/app/routers/rag_generation.py:362](../../../backend/app/routers/rag_generation.py#L362).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 
@@ -1190,7 +1191,7 @@ Clear the stale mark of a generated case
 Clear the stale mark on a generated case after a person has rechecked
 it against the current source. Needs QA_ENGINEER in the case's project.
 
-Source: [backend/app/routers/rag_generation.py:415](../../../backend/app/routers/rag_generation.py#L415).
+Source: [backend/app/routers/rag_generation.py:420](../../../backend/app/routers/rag_generation.py#L420).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`, `require_role.<locals>._check`.
 
@@ -1273,7 +1274,7 @@ read the whole install's totals. ``get_accessible_project_ids`` returns
 project, so it says "not enabled" exactly when generation would 503); a
 non-member is refused before anything is read.
 
-Source: [backend/app/routers/rag_generation.py:450](../../../backend/app/routers/rag_generation.py#L450).
+Source: [backend/app/routers/rag_generation.py:455](../../../backend/app/routers/rag_generation.py#L455).
 
 Dependency chain: `OAuth2PasswordBearer`, `get_current_active_user`, `get_current_user_or_api_key`, `get_db`.
 

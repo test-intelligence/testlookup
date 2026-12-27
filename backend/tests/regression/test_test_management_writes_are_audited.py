@@ -294,6 +294,7 @@ AUDIT_TAB_MODEL = BACKEND.parent / "frontend" / "src" / "pages" / "test-manageme
 #: Calls whose entity type or action is not written as a literal: where the words come from instead.
 _PASSED_THROUGH = "app/services/test_management_audit_service.py"   # audit_event's own TestCaseAuditLog(...)
 _LIFECYCLE = "app/services/test_case_lifecycle_service.py"          # action.value: every LifecycleAction
+_SIGNATURES = "app/services/test_signature_service.py"              # entity_type: every kind of item that is signed
 
 
 def _words(node: ast.AST, module: Any) -> Optional[set[str]]:
@@ -311,6 +312,7 @@ def _words(node: ast.AST, module: Any) -> Optional[set[str]]:
 def written_vocabulary() -> tuple[set[str], set[str], list[str]]:
     """(entity types, actions, calls this could not read) over every audit write in ``app/``."""
     from app.services.test_case_lifecycle_service import LifecycleAction
+    from app.services.test_signature_vocab import ENTITY_TYPES
 
     entities: set[str] = set()
     actions: set[str] = set()
@@ -340,6 +342,8 @@ def written_vocabulary() -> tuple[set[str], set[str], list[str]]:
                     bag.update(words)
                 elif relative == _LIFECYCLE and ast.unparse(argument) == "action.value":
                     bag.update(action.value for action in LifecycleAction)
+                elif relative == _SIGNATURES and ast.unparse(argument) == "entity_type":
+                    bag.update(ENTITY_TYPES)
                 elif relative != _PASSED_THROUGH:
                     unread.append(f"{relative}:{node.lineno} {ast.unparse(argument)}")
     return entities, actions, unread

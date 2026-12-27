@@ -569,7 +569,8 @@ def test_8_pinned_counts():
     # history and disconnect work belong to the instance.
     # TM-5 X4, X7 (deliberate): + test_plan_run_evidence, test_plan_run_result_defects under EXCLUDED, with the
     # results they belong to (109 → 111)
-    assert counts == (58, 111, 36), (
+    # TM-4 A5 (deliberate): + test_signatures under EXCLUDED, audit_or_activity (111 → 112)
+    assert counts == (58, 112, 36), (
         f"EXPORTED / EXCLUDED / NOT_PROJECT_SCOPED = {counts}: a table was added or moved — "
         "classify it in project_export_entities.py and update this pin deliberately"
     )

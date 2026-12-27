@@ -39,6 +39,8 @@ from app.models.postgres import (
 )
 from app.services import test_baseline_vocab as vocab
 from app.services import test_management_webhooks as webhooks
+from app.services import test_signature_service as signatures
+from app.services import test_signature_vocab as signature_vocab
 from app.services.activity.service import ActorRef, record as record_activity
 from app.services.test_case_lifecycle_service import requirement_links_of, stage_test_case_snapshot
 from app.services.test_management_audit_service import audit_event
@@ -209,12 +211,15 @@ async def preview(db: AsyncSession, project_id: uuid.UUID, source: Source) -> di
         cases = await frozen_cases(db, project_id, source)
     except HTTPException as exc:
         if exc.detail in (vocab.NO_CASES, vocab.PLAN_EMPTY):
-            return {"count": 0, "by_status": {}, "source_label": source.label()}
+            return {"count": 0, "by_status": {}, "source_label": source.label(), "content_digest": None}
         raise
     by_status: dict[str, int] = {}
     for item in cases:
         by_status[item.status or "unknown"] = by_status.get(item.status or "unknown", 0) + 1
-    return {"count": len(cases), "by_status": by_status, "source_label": source.label()}
+    return {
+        "count": len(cases), "by_status": by_status, "source_label": source.label(),
+        "content_digest": content_digest((item.case_id, item.version) for item in cases),
+    }
 
 
 async def save_first_versions(
@@ -321,12 +326,22 @@ async def create_baseline(
     description: Optional[str] = None,
     release_id: Optional[uuid.UUID] = None,
     supersedes_id: Optional[uuid.UUID] = None,
+    expected_digest: Optional[str] = None,
+    signing: Optional[signatures.Signing] = None,
 ) -> TestBaseline:
-    """Freeze what the source selects under ``name``; with ``supersedes_id`` it replaces that baseline."""
+    """Freeze what the source selects under ``name``; with ``supersedes_id`` it replaces that baseline.
+
+    ``expected_digest`` is the preview's: when the cases are not the ones it
+    counted, the baseline is refused.
+    """
+    await signatures.require_signature(db, project_id, signing, actor)
     release = await project_release(db, project_id, release_id)
     older = await _older(db, project_id, supersedes_id)
     await _refuse_a_taken_name(db, project_id, name)
     cases = await save_first_versions(db, await frozen_cases(db, project_id, source))
+    digest = content_digest((item.case_id, item.version) for item in cases)
+    if expected_digest is not None and expected_digest != digest:
+        raise HTTPException(status_code=409, detail=signature_vocab.BASELINE_CHANGED)
     baseline = TestBaseline(
         id=uuid.uuid4(),
         project_id=project_id,
@@ -340,7 +355,7 @@ async def create_baseline(
         source_plan_id=source.plan.id if source.plan is not None else None,
         source_plan_version=source.plan.version if source.plan is not None else None,
         item_count=len(cases),
-        content_digest=content_digest((item.case_id, item.version) for item in cases),
+        content_digest=digest,
         supersedes_id=older.id if older else None,
         created_by_id=actor.id,
     )
@@ -366,6 +381,10 @@ async def create_baseline(
             for item in cases[start:start + _CHUNK]
         ])
     await _record_created(db, baseline, older, actor)
+    await signatures.sign(
+        db, signing, actor, project_id=project_id, entity_type=signature_vocab.BASELINE, entity_id=baseline.id,
+        label=baseline.name, action=signature_vocab.CREATE,
+    )
     await webhooks.baseline_created(db, baseline)
     return baseline
 

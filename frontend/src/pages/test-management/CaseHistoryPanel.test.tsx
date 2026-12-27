@@ -10,6 +10,8 @@ const restoreVersion = vi.fn()
 const labelVersion = vi.fn()
 const toastSuccess = vi.fn()
 
+// Its own read, tested in SignatureList.test.tsx.
+vi.mock('@/components/testManagement/SignatureList', () => ({ default: () => null }))
 vi.mock('@/services/testCaseEditingService', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/testCaseEditingService')>()
   return { ...actual, testCaseEditingService: {

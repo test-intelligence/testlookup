@@ -27,6 +27,7 @@ from app.services import pr_draft_comment_queue
 from app.routers.test_management_shared import apply_model_updates
 from app.services.partial_updates import refuse_empty_values
 from app.services.test_management_audit_service import audit_event
+from app.services.test_signature_service import Signing
 from app.services.test_case_lifecycle_service import (
     LifecycleAction,
     requirement_links_of,
@@ -326,6 +327,7 @@ async def reject_case(
     *,
     comment: str | None = None,
     expected_version: int | None = None,
+    signing: Signing | None = None,
 ) -> None:
     """Stage reject of a generated case. Handler commits."""
     batch = await _get_batch_or_404(db, batch_id, user, for_update=True)
@@ -381,6 +383,7 @@ async def reject_case(
         user,
         reason=normalized_reason,
         notes=comment if is_pr else normalized_reason,
+        signing=signing,
     )
     if is_pr:
         case.pr_draft_decision = "rejected"

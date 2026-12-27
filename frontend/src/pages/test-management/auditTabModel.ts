@@ -15,7 +15,7 @@ import { formatNumber } from '@/utils/formatters'
 export const AUDIT_ENTITY_TYPES = [
   'test_case', 'test_plan', 'test_plan_item', 'test_strategy', 'automation_case',
   'test_suite', 'suite_membership', 'suite_owner', 'suite_review', 'duplicate_candidate',
-  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment',
+  'test_baseline', 'test_plan_run', 'test_plan_run_item', 'test_environment', 'project',
 ] as const
 
 export const AUDIT_ACTIONS = [
@@ -29,6 +29,7 @@ export const AUDIT_ACTIONS = [
   'promote', 'confirm_retirement', 'unlink_managed_case', 'sync_deleted',
   'cases_added', 'closed', 'reopened', 'file_attached', 'file_removed',
   'defect_created', 'defect_linked', 'defect_unlinked',
+  'signed', 'signatures_required', 'signatures_not_required',
   'deleted', 'set_default', 'moved', 'assigned', 'cleared', 'reviewed', 'merged', 'dismissed',
 ] as const
 

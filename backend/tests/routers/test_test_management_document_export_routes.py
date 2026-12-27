@@ -20,6 +20,7 @@ from app.models.postgres import (
     TestPlanRunItem,
     TestPlanRunResult,
     TestRun,
+    TestSignature,
     TestStrategy,
     TestStrategyVersion,
     UserRole,
@@ -34,7 +35,7 @@ CONTROL = "\x0b"  # legal in a database, refused by XML
 async def sessions():
     async with database(
         CanonicalTestCase, ManagedTestCase, TestCase, TestPlan, TestPlanItem, TestPlanRun, TestPlanRunItem,
-        TestPlanRunResult, TestRun, TestStrategy, TestStrategyVersion,
+        TestPlanRunResult, TestRun, TestSignature, TestStrategy, TestStrategyVersion,
     ) as maker:
         yield maker
 

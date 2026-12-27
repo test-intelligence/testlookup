@@ -21,6 +21,7 @@ vi.mock('@/services/testManagementService', () => ({
     exportPlanResultsUrl: () => '/export',
   },
 }))
+vi.mock('@/components/testManagement/SignatureList', () => ({ default: () => null }))
 // The chart kit draws nothing in jsdom.
 vi.mock('@/components/charts/BurndownChart', () => ({ default: () => <div>The burndown</div> }))
 
@@ -106,19 +107,30 @@ describe('the run', () => {
     expect(names()).toEqual(expected)
   })
 
-  it('closing says what has no result, and a refusal is one toast', async () => {
+  it('closing says what has no result, and a refusal is said in the form, which stays', async () => {
     service.closePlanRun.mockRejectedValueOnce(refused(409, '"Run 2" is already closed.')).mockResolvedValueOnce(planRun({ state: 'closed' }))
     await show()
     fireEvent.click(screen.getByRole('button', { name: 'Close run' }))
     const box = screen.getByTestId('plan-run-close')
     expect(box).toHaveTextContent('Close Run 2? 2 test cases have no result. Its results cannot change after that, unless it is reopened.')
     fireEvent.click(within(box).getByRole('button', { name: 'Close run' }))
-    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([['"Run 2" is already closed.']]))
+    expect(await screen.findByRole('alert')).toHaveTextContent('"Run 2" is already closed.')
     // The refusal means the page was out of date, so the run is read again.
     await waitFor(() => expect(service.getPlanRun.mock.calls.length).toBeGreaterThan(1))
+    expect(toast.error).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByTestId('plan-run-close')).getByRole('button', { name: 'Close run' }))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Run 2 closed'))
-    expect(service.closePlanRun.mock.calls).toEqual([[RUN_ID], [RUN_ID]])
+    expect(service.closePlanRun.mock.calls).toEqual([[RUN_ID, undefined], [RUN_ID, undefined]])
+  })
+
+  it('closed by someone else meanwhile: the form is gone, so the refusal is one toast', async () => {
+    service.closePlanRun.mockRejectedValueOnce(refused(409, '"Run 2" is already closed.'))
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: 'Close run' }))
+    service.getPlanRun.mockResolvedValue(planRun({ state: 'closed' }))
+    fireEvent.click(within(screen.getByTestId('plan-run-close')).getByRole('button', { name: 'Close run' }))
+    await waitFor(() => expect(vi.mocked(toast.error).mock.calls).toEqual([['"Run 2" is already closed.']]))
+    expect(screen.queryByTestId('plan-run-close')).not.toBeInTheDocument()
   })
 
   it('reopening needs a reason of three letters', async () => {

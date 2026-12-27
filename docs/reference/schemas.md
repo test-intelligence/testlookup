@@ -39646,6 +39646,11 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Require Case Review",
       "type": "boolean"
     },
+    "require_electronic_signatures": {
+      "default": false,
+      "title": "Require Electronic Signatures",
+      "type": "boolean"
+    },
     "retention_status": {
       "anyOf": [
         {
@@ -39997,6 +40002,17 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Require Case Review"
+    },
+    "require_electronic_signatures": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Require Electronic Signatures"
     },
     "splunk_index": {
       "anyOf": [
@@ -42088,6 +42104,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reason"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "title": "RejectCaseRequest",
@@ -45505,6 +45531,18 @@ These are the full generated JSON Schema definitions, including required fields,
       "title": "Action",
       "type": "string"
     },
+    "expected_version": {
+      "anyOf": [
+        {
+          "minimum": 1.0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Version"
+    },
     "notes": {
       "anyOf": [
         {
@@ -45516,6 +45554,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Notes"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -52652,6 +52700,48 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## SignatureInput
+
+```json
+{
+  "description": "An electronic signature on a decision (TM-4 A5). A project's setting makes it required.",
+  "properties": {
+    "meaning": {
+      "enum": [
+        "reviewed",
+        "approved",
+        "verified"
+      ],
+      "title": "Meaning",
+      "type": "string"
+    },
+    "method": {
+      "default": "password",
+      "enum": [
+        "password",
+        "totp"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "proof": {
+      "format": "password",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Proof",
+      "type": "string",
+      "writeOnly": true
+    }
+  },
+  "required": [
+    "meaning",
+    "proof"
+  ],
+  "title": "SignatureInput",
+  "type": "object"
+}
+```
+
 ## SimilarCase
 
 ```json
@@ -56511,6 +56601,18 @@ These are the full generated JSON Schema definitions, including required fields,
       ],
       "title": "Description"
     },
+    "expected_digest": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Digest"
+    },
     "name": {
       "maxLength": 200,
       "title": "Name",
@@ -56532,6 +56634,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Release Id"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "source": {
       "$ref": "#/components/schemas/TestBaselineSource"
@@ -56987,6 +57099,17 @@ These are the full generated JSON Schema definitions, including required fields,
       },
       "title": "By Status",
       "type": "object"
+    },
+    "content_digest": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content Digest"
     },
     "count": {
       "title": "Count",
@@ -59782,6 +59905,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Reason"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -62021,6 +62154,40 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestPlanRunClose
+
+```json
+{
+  "description": "Optional: without a body the run is closed as it stands.",
+  "properties": {
+    "expected_digest": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Expected Digest"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "TestPlanRunClose",
+  "type": "object"
+}
+```
+
 ## TestPlanRunCounts
 
 ```json
@@ -63570,6 +63737,13 @@ These are the full generated JSON Schema definitions, including required fields,
     "run": {
       "$ref": "#/components/schemas/TestPlanRunDetailResponse"
     },
+    "signatures": {
+      "items": {
+        "$ref": "#/components/schemas/TestSignatureResponse"
+      },
+      "title": "Signatures",
+      "type": "array"
+    },
     "suites": {
       "items": {
         "$ref": "#/components/schemas/TestPlanRunReportSuite"
@@ -63596,7 +63770,8 @@ These are the full generated JSON Schema definitions, including required fields,
     "environments",
     "burndown",
     "problems",
-    "problems_total"
+    "problems_total",
+    "signatures"
   ],
   "title": "TestPlanRunReportResponse",
   "type": "object"
@@ -64014,6 +64189,55 @@ These are the full generated JSON Schema definitions, including required fields,
     "source"
   ],
   "title": "TestPlanRunResultResponse",
+  "type": "object"
+}
+```
+
+## TestPlanRunSignOffResponse
+
+```json
+{
+  "description": "What closing the run now would sign: how many cases are in each status, and the digest of its results.",
+  "properties": {
+    "blocked": {
+      "title": "Blocked",
+      "type": "integer"
+    },
+    "content_digest": {
+      "title": "Content Digest",
+      "type": "string"
+    },
+    "failed": {
+      "title": "Failed",
+      "type": "integer"
+    },
+    "not_run": {
+      "title": "Not Run",
+      "type": "integer"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "integer"
+    },
+    "skipped": {
+      "title": "Skipped",
+      "type": "integer"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "total",
+    "not_run",
+    "passed",
+    "failed",
+    "blocked",
+    "skipped",
+    "content_digest"
+  ],
+  "title": "TestPlanRunSignOffResponse",
   "type": "object"
 }
 ```
@@ -65268,6 +65492,107 @@ These are the full generated JSON Schema definitions, including required fields,
 }
 ```
 
+## TestSignatureResponse
+
+```json
+{
+  "description": "One electronic signature (TM-4 A5).",
+  "properties": {
+    "action": {
+      "title": "Action",
+      "type": "string"
+    },
+    "content_digest": {
+      "title": "Content Digest",
+      "type": "string"
+    },
+    "content_matches": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Content Matches"
+    },
+    "entity_id": {
+      "format": "uuid",
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "entity_label": {
+      "title": "Entity Label",
+      "type": "string"
+    },
+    "entity_type": {
+      "title": "Entity Type",
+      "type": "string"
+    },
+    "entity_version": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Entity Version"
+    },
+    "id": {
+      "format": "uuid",
+      "title": "Id",
+      "type": "string"
+    },
+    "meaning": {
+      "title": "Meaning",
+      "type": "string"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "signed_at": {
+      "format": "date-time",
+      "title": "Signed At",
+      "type": "string"
+    },
+    "signer_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Signer Id"
+    },
+    "signer_name": {
+      "title": "Signer Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "entity_type",
+    "entity_id",
+    "entity_label",
+    "action",
+    "meaning",
+    "method",
+    "content_digest",
+    "signer_name",
+    "signed_at"
+  ],
+  "title": "TestSignatureResponse",
+  "type": "object"
+}
+```
+
 ## TestStatus
 
 ```json
@@ -65932,6 +66257,16 @@ These are the full generated JSON Schema definitions, including required fields,
         }
       ],
       "title": "Scope"
+    },
+    "signature": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/SignatureInput"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "status": {
       "anyOf": [

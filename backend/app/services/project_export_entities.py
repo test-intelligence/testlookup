@@ -481,6 +481,7 @@ PROJECT_ROW_COLUMNS: tuple[str, ...] = (
     "discard_raw_uploads",          # 0272: a setting; an imported project keeps the choice
     "pseudonymise_commit_authors",  # 0273: a setting; an imported project keeps the choice
     "exclude_from_model_training",  # 0277: a setting; an imported project keeps the choice
+    "require_electronic_signatures",  # 0309: a setting; an imported project keeps the choice
 )
 
 #: Project-scoped tables that do NOT travel → one EXCLUSION_REASONS key each. (W30: the former
@@ -530,6 +531,8 @@ EXCLUDED: Mapping[str, str] = {
     "access_audit_logs": "audit_or_activity",
     "project_activity_events": "audit_or_activity",
     "test_case_audit_logs": "audit_or_activity",
+    # TM-4 A5: a signature is a person's act HERE, over content under the ids it has here.
+    "test_signatures": "audit_or_activity",
     # TM-3 V1: a plan's versions record the changes made HERE; their item lists hold case ids as JSON,
     # which the import does not remap. A copied plan starts its history afresh (its first change, or the
     # backfill task, writes its first version from the plan as imported).

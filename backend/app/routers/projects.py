@@ -10,7 +10,9 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import (
+    CREDENTIAL_KIND_JWT,
     _api_key_bound_project,
+    credential_kind,
     get_accessible_project_ids,
     get_current_active_user,
     require_project_access,
@@ -43,8 +45,10 @@ from app.services.project_reset_service import (
     reset_project,
 )
 from app.services import retention_hold_service
+from app.services import test_signature_vocab as signature_vocab
 from app.services.project_provisioning import provision_new_project
 from app.services.retention_service import effective_enabled_expr
+from app.services.test_management_audit_service import audit_event
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
 logger = structlog.get_logger(__name__)
@@ -136,6 +140,17 @@ JIRA_KEY_NEEDS_ADMIN_DETAIL = (
     "Jira project this project can reach through the shared Jira account. Leave the Jira key "
     "as it is, or ask an administrator to change it."
 )
+
+
+def refuse_signature_setting_change(current_user: User, current: bool, requested: bool) -> None:
+    """403 when an API key or a connected assistant changes whether signatures are required.
+
+    Turning the setting off removes a control over people's decisions, so a
+    person has to do it. Re-sending the stored value is not a change.
+    """
+    if requested == bool(current) or credential_kind(current_user) == CREDENTIAL_KIND_JWT:
+        return
+    raise HTTPException(status_code=403, detail=signature_vocab.SETTING_NEEDS_A_PERSON)
 
 
 def refuse_jira_key_change(current_user: User, current: str | None, requested: str | None) -> None:
@@ -299,6 +314,10 @@ async def update_project(
             db, updates["manager_user_id"], project.id,
         )
 
+    if "require_electronic_signatures" in updates:
+        refuse_signature_setting_change(
+            current_user, project.require_electronic_signatures, updates["require_electronic_signatures"],
+        )
     before = {field: getattr(project, field, None) for field in updates}
     # What actually DIFFERS, not merely what was sent. `if updates:` was true
     # for a PUT that re-sent the current value, so a no-op recorded a
@@ -323,6 +342,17 @@ async def update_project(
             before={f: before[f] for f in changed},
             after=changed,
             context={"changed": ", ".join(sorted(changed))},
+        )
+    if "require_electronic_signatures" in changed:
+        # In the test management trail too (one of the sealed audit tables): a
+        # reader of the signatures sees when the project did not ask for them.
+        required = bool(changed["require_electronic_signatures"])
+        await audit_event(
+            db, "project", project.id, project.id,
+            "signatures_required" if required else "signatures_not_required", current_user,
+            old_values={"require_electronic_signatures": not required},
+            new_values={"require_electronic_signatures": required},
+            details="Electronic signatures " + ("are now required" if required else "are no longer required"),
         )
 
     await db.commit()

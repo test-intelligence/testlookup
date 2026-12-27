@@ -1,5 +1,6 @@
 import { getData, postData, putData } from './http'
-import type { ManagedTestCaseUpdateBody } from '@/types/test-management'
+import { learnsSignatureRule } from './signatureRule'
+import type { ManagedTestCaseUpdateBody, TestSignatureInput } from '@/types/test-management'
 
 export type Authorship = 'agent' | 'person' | 'unknown'
 
@@ -184,10 +185,10 @@ export const pullRequests = {
     postData(`${draftPath(batchId, draft)}/accept`, {
       expected_version: draft.version, case_edit: edit,
     }, { suppressToast: true }),
-  rejectDraft: (batchId: string, draft: ReviewedDraft, reason: string, comment: string) =>
-    postData(`${draftPath(batchId, draft)}/reject`, {
-      expected_version: draft.version, reason, comment: comment.trim() || undefined,
-    }, { suppressToast: true }),
+  rejectDraft: (batchId: string, draft: ReviewedDraft, reason: string, comment: string, signature?: TestSignatureInput) =>
+    learnsSignatureRule(postData(`${draftPath(batchId, draft)}/reject`, {
+      expected_version: draft.version, reason, comment: comment.trim() || undefined, signature,
+    }, { suppressToast: true })),
   acceptDrafts: (batchId: string, drafts: ReviewedDraft[]) =>
     postData<{ id: string }[]>(`${batchPath(batchId)}/accept`, {
       case_ids: drafts.map(c => c.id), expected_versions: Object.fromEntries(drafts.map(c => [c.id, c.version])),

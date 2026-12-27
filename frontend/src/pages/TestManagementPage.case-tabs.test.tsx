@@ -22,6 +22,8 @@ import type {
 } from '@/types/test-management'
 import { TestCasesTab } from './TestManagementPage'
 
+// Its own read, tested in SignatureList.test.tsx.
+vi.mock('@/components/testManagement/SignatureList', () => ({ default: () => null }))
 vi.mock('@/hooks/useTestLibrary', async () => (await import('@/test/testLibraryMocks')).testLibraryHookMocks())
 vi.mock('@/hooks/useUserManagement', () => ({ useProjectMembers: () => ({ data: [] }) }))
 vi.mock('@/components/testManagement/EvidenceGapLists', () => ({ default: () => null }))

@@ -835,6 +835,7 @@ _AUDIT_MODELS = frozenset({
     "SettingsAuditLog",       # settings_audit_log
     "TestCaseAuditLog",       # test_case_audit_logs
     "ProjectActivityEvent",   # project_activity_events (epic ACT)
+    "TestSignature",          # test_signatures (TM-4 A5)
 })
 _AUDIT_TABLES = (
     "access_audit_logs",
@@ -842,6 +843,7 @@ _AUDIT_TABLES = (
     "settings_audit_log",
     "test_case_audit_logs",
     "project_activity_events",
+    "test_signatures",
 )
 
 # ``services/retention_service.py`` is the ONE legitimate deleter. US-11.4
@@ -7962,7 +7964,7 @@ GUARDS: list[Guard] = [
         description=(
             "Audit tables (settings_audit_log / access_audit_logs / "
             "test_case_audit_logs / identity_events / "
-            "project_activity_events) are append-only: no "
+            "project_activity_events / test_signatures) are append-only: no "
             "UPDATE anywhere, no DELETE outside the retention purge."
         ),
         check=_backend_audit_write_discipline,

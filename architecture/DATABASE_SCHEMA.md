@@ -1062,6 +1062,7 @@ Generated incrementally from `backend/app/models/postgres.py`. Every declared ta
 | `default_qa_lead_user_id` | `UUID` | FK | IX | → `users.id` |
 | `require_case_review` | `Boolean` |  | NN def |  |
 | `automation_target_pct` | `SmallInteger` |  | NN def |  |
+| `require_electronic_signatures` | `Boolean` |  | NN def |  |
 | `created_at` | `DateTime` |  | NN def |  |
 | `updated_at` | `DateTime` |  | NN def |  |
 
@@ -2828,6 +2829,28 @@ One run of a background data task: a backfill (`test_plan_runs`) or a nightly co
 | `created_at` | `DateTime` |  | NN IX def |  |
 
 _Constraints:_ Index(`ix_tcal_entity`, `entity_type`, `entity_id`); Index(`ix_tcal_project_created`, `project_id`, `created_at`); Index(`ix_tcal_actor`, `actor_id`)
+
+#### `test_signatures`  <sub>(model `TestSignature`)</sub>
+
+| Column | Type | Key | Flags | References |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | NN def |  |
+| `project_id` | `UUID` | FK |  | → `projects.id` |
+| `entity_type` | `String(30)` |  | NN |  |
+| `entity_id` | `UUID` |  | NN |  |
+| `entity_label` | `String(500)` |  | NN |  |
+| `entity_version` | `Integer` |  |  |  |
+| `action` | `String(20)` |  | NN |  |
+| `meaning` | `String(20)` |  | NN |  |
+| `method` | `String(20)` |  | NN |  |
+| `content_digest` | `String(64)` |  | NN |  |
+| `signer_id` | `UUID` | FK |  | → `users.id` |
+| `signer_name` | `String(200)` |  | NN |  |
+| `created_at` | `DateTime` |  | NN def |  |
+
+_Constraints:_ Index(`ix_test_signatures_entity`, `entity_type`, `entity_id`, `created_at`); Index(`ix_test_signatures_project_created`, `project_id`, `created_at`); Index(`ix_test_signatures_created`, `created_at`); Index(`ix_test_signatures_signer`, `signer_id`); CheckConstraint(`ck_test_signatures_entity`); CheckConstraint(`ck_test_signatures_action`); CheckConstraint(`ck_test_signatures_meaning`); CheckConstraint(`ck_test_signatures_method`)
+
+An electronic signature on a test management decision (migration 0309, TM-4). It is written with the change it is on, never updated, and deleted only by the retention purge on the audit clock. `content_digest` is the SHA-256 of what was signed, read back from the database. `entity_version` is the version the decision saved, for a test case or a strategy. `entity_id` has no foreign key, so a signature stays when a baseline is deleted.
 
 ### Knowledge, RAG & Generation
 

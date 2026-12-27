@@ -4,10 +4,12 @@ import toast from 'react-hot-toast'
 import EmptyState from '@/components/ui/EmptyState'
 import LoadingSpinner from '@/components/ui/LoadingSpinner'
 import TransitionReasonDialog from '@/components/testManagement/TransitionReasonDialog'
+import { signOf } from '@/components/testManagement/signatureModel'
 import { useInlineSlot } from '@/components/ui/inPage/useInlineSlot'
 import { refreshTestCases, useTestCases } from '@/hooks/useTestManagement'
 import { ACTION_DONE_LABELS, testManagementService } from '@/services/testManagementService'
-import type { ManagedTestCase, TestCaseTransitionAction } from '@/types/test-management'
+import { serverReason } from '@/services/apiErrors'
+import type { ManagedTestCase, TestCaseTransitionAction, TestSignatureInput } from '@/types/test-management'
 import { PRIORITY_COLORS, fmtDate } from './format'
 import { QualityScore, StatusPill } from './tmUi'
 
@@ -123,6 +125,7 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
     tc: ManagedTestCase,
     action: TestCaseTransitionAction,
     notes?: string,
+    signature?: TestSignatureInput,
   ) => {
     setTransitioning({ caseId: tc.id, action })
     setQueueRefreshWarning(null)
@@ -133,12 +136,15 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
           action,
           expected_version: tc.version,
           ...(notes ? { notes } : {}),
+          ...(signature ? { signature } : {}),
         })
       } else {
-        updated = await testManagementService.reviewAction(tc.id, action, notes)
+        updated = await testManagementService.reviewAction(
+          tc.id, action, notes, ...(signature ? [{ expected_version: tc.version, signature }] : []),
+        )
       }
-    } catch {
-      toast.error('Action failed')
+    } catch (error) {
+      toast.error(serverReason(error) ?? 'Action failed')
       setTransitioning(null)
       return
     }
@@ -276,7 +282,8 @@ export default function ApprovalsTab({ projectId: _projectId, lifecycleV2 }: App
                     busy={transitioning?.caseId === pendingDecision.caseItem.id}
                     slot={decisionSlot}
                     onCancel={() => setPendingDecision(null)}
-                    onConfirm={(notes) => handleReviewAction(pendingDecision.caseItem, pendingDecision.action, notes)}
+                    sign={signOf(tc.project_id, pendingDecision.action)}
+                    onConfirm={(notes, signature) => handleReviewAction(pendingDecision.caseItem, pendingDecision.action, notes, signature)}
                   />
                 </div>
               )}

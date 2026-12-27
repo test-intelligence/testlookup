@@ -436,6 +436,11 @@ class Project(Base):
     exclude_from_model_training: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False, server_default=text("false")
     )
+    # Migration 0309 (TM-4 A5): approvals, rejections, baselines and closed runs
+    # need an electronic signature (services/test_signature_service.py).
+    require_electronic_signatures: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), onupdate=func.now(), server_default=func.now())
 
@@ -4767,6 +4772,53 @@ class LiveSession(Base):
     last_event_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TestSignature(Base):
+    """An electronic signature on a test management decision (TM-4 A5, migration 0309).
+
+    Written by ``test_signature_service.sign`` in the transaction of the
+    change, never updated and removed only by the retention purge on the audit
+    clock. ``content_digest`` is the SHA-256 of what was signed, read back
+    from the database; ``entity_version`` is the version a case or strategy
+    decision produced. ``entity_id`` has no foreign key: a signature outlives
+    a deleted baseline.
+    """
+    __tablename__ = "test_signatures"
+    __table_args__ = (
+        CheckConstraint(
+            "entity_type IN ('test_case', 'test_strategy', 'test_baseline', 'test_plan_run')",
+            name="ck_test_signatures_entity",
+        ),
+        CheckConstraint("action IN ('approve', 'reject', 'create', 'close')", name="ck_test_signatures_action"),
+        CheckConstraint("meaning IN ('reviewed', 'approved', 'verified')", name="ck_test_signatures_meaning"),
+        CheckConstraint("method IN ('password', 'totp')", name="ck_test_signatures_method"),
+        Index("ix_test_signatures_entity", "entity_type", "entity_id", "created_at"),
+        Index("ix_test_signatures_project_created", "project_id", "created_at"),
+        Index("ix_test_signatures_created", "created_at"),
+        Index("ix_test_signatures_signer", "signer_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    entity_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    entity_label: Mapped[str] = mapped_column(String(500), nullable=False)
+    entity_version: Mapped[Optional[int]] = mapped_column(Integer)
+    action: Mapped[str] = mapped_column(String(20), nullable=False)
+    meaning: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: how the signer proved who they are (test_signature_vocab.METHODS)
+    method: Mapped[str] = mapped_column(String(20), nullable=False)
+    content_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    signer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    signer_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class TestCaseAuditLog(Base):

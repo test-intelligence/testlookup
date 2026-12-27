@@ -49,6 +49,8 @@ from app.models.postgres import (
     TestPlanRunStepResult,
     User,
 )
+from app.services import test_signature_service as signatures
+from app.services import test_signature_vocab as signature_vocab
 from app.services.csv_safe import CSV_BOM, csv_line, filename_segment
 
 DATA_EXPORT_FORMATS: tuple[str, ...] = ("csv", "xlsx", "json")
@@ -75,6 +77,8 @@ HISTORY_COLUMNS: tuple[tuple[str, str], ...] = (
     ("change_type", "Change Type"), ("changed_fields", "Changed Fields"), ("changed_by", "Changed By"),
     ("changed_by_id", "Changed By ID"), ("source", "Source"), ("summary", "Summary"), ("status", "Status"),
     ("label", "Label"), ("requirements", "Requirements"),
+    # TM-4 A5: last, so the columns before it keep their place.
+    ("signatures", "Signatures"),
 )
 PLAN_RESULT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("order", "Order"), ("case_id", "Case ID"), ("title", "Title"), ("current_version", "Current Version"),
@@ -100,6 +104,11 @@ BASELINE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("case_status", "Status When Frozen"), ("suite_name", "Suite"), ("current_version", "Current Version"),
     ("current_status", "Current Status"), ("state", "Since Then"),
 )
+#: TM-4 A5: the electronic signatures on what an export holds: a second sheet, or ``signatures`` in JSON.
+SIGNATURE_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("signed_item", "Signed"), ("action", "Action"), ("meaning", "Meaning"), ("signer", "Signed By"),
+    ("signed_at", "Signed At"), ("method", "Confirmed With"), ("content_digest", "SHA-256 of Signed Content"),
+)
 #: A requirement's state in the export: the gap reasons, or ``verified``.
 REQUIREMENT_STATES: tuple[str, ...] = ("verified", "partly_verified", "related_only", "no_link")
 
@@ -114,6 +123,8 @@ class Table:
     file_stem: str
     sheet_title: str
     meta: dict = field(default_factory=dict)
+    #: rows by ``SIGNATURE_COLUMNS`` key; None for an export of something nobody signs
+    signatures: Optional[list[dict]] = None
 
 
 def export_format(value: Any, *, allowed: Sequence[str] = DATA_EXPORT_FORMATS, default: str = "csv") -> str:
@@ -163,6 +174,7 @@ def history_statement() -> Any:
             TestCaseVersion.change_summary, TestCaseVersion.source, TestCaseVersion.changed_by_id,
             TestCaseVersion.created_at, TestCaseVersion.label, TestCaseVersion.requirement_links,
             User.full_name, User.username, ManagedTestCase.ai_generated,
+            signatures.sentence_in_sql().label("signatures"),
         )
         .select_from(TestCaseVersion)
         .join(ManagedTestCase, ManagedTestCase.id == TestCaseVersion.test_case_id)
@@ -195,7 +207,21 @@ def history_row(row: Any) -> dict:
         "requirements": None if links is None else [
             f"{link.get('requirement_key')} ({link.get('link_type')})" for link in links if isinstance(link, dict)
         ],
+        "signatures": getattr(row, "signatures", None),
     }
+
+
+async def signature_table_rows(db: AsyncSession, entity_type: str, entity_ids: Sequence[uuid.UUID]) -> list[dict]:
+    """The electronic signatures on these items as an export writes them, oldest first."""
+    found = await signatures.signature_rows(db, entity_type, entity_ids, limit=DATA_EXPORT_MAX_ROWS)
+    return [
+        {
+            "signed_item": row.entity_label, "action": row.action, "meaning": row.meaning, "signer": row.signer_name,
+            "signed_at": _stamp(row.created_at), "method": signature_vocab.METHOD_LABELS[row.method],
+            "content_digest": row.content_digest,
+        }
+        for row in reversed(found)
+    ]
 
 
 async def history_table(
@@ -272,13 +298,16 @@ async def plan_results_table(db: AsyncSession, plan: TestPlan) -> Table:
     return _plan_table(plan, PLAN_RESULT_COLUMNS, rows)
 
 
-def _plan_table(plan: TestPlan, columns: tuple[tuple[str, str], ...], rows: list[dict], *, run_number: Optional[int] = None) -> Table:
+def _plan_table(
+    plan: TestPlan, columns: tuple[tuple[str, str], ...], rows: list[dict], *, run_number: Optional[int] = None,
+    signed: Optional[list[dict]] = None,
+) -> Table:
     stem = "test-plan-results-" + filename_segment(plan.name, fallback=str(plan.id)[:8], max_length=40)
     if run_number is not None:
         stem += f"-run-{run_number}"
     meta = {"project_id": _id(plan.project_id), "plan_id": str(plan.id), "plan_name": plan.name,
             "plan_status": plan.status, "plan_version": plan.version}
-    return Table("testlookup.test_plan_results", columns, rows, stem, "Results", meta)
+    return Table("testlookup.test_plan_results", columns, rows, stem, "Results", meta, signed)
 
 
 async def _step_results(db: AsyncSession, chosen: Any) -> dict[uuid.UUID, str]:
@@ -359,7 +388,9 @@ async def plan_run_results_table(db: AsyncSession, plan: TestPlan, *, run_id: Op
     ]
     # The runs of one plan on several environments are saved side by side: the file says which one it is.
     number = found[0].run_number if run_id is not None and found else None
-    return _plan_table(plan, PLAN_RUN_RESULT_COLUMNS, rows, run_number=number)
+    run_ids = list((await db.execute(select(run.id).where(chosen))).scalars().all())
+    signed = await signature_table_rows(db, signature_vocab.PLAN_RUN, run_ids)
+    return _plan_table(plan, PLAN_RUN_RESULT_COLUMNS, rows, run_number=number, signed=signed)
 
 
 # ── requirement links (E5) ───────────────────────────────────────────────────
@@ -452,7 +483,8 @@ async def baseline_table(db: AsyncSession, baseline: TestBaseline) -> Table:
         },
     }
     stem = f"baseline-{filename_segment(baseline.name, fallback='cases')}"
-    return Table("testlookup.test_baseline", BASELINE_COLUMNS, rows, stem, "Baseline", meta)
+    signed = await signature_table_rows(db, signature_vocab.BASELINE, [baseline.id])
+    return Table("testlookup.test_baseline", BASELINE_COLUMNS, rows, stem, "Baseline", meta, signed)
 
 
 # ── rendering ────────────────────────────────────────────────────────────────
@@ -474,31 +506,37 @@ def to_csv(table: Table) -> bytes:
 
 def to_xlsx(table: Table) -> bytes:
     import openpyxl
+
+    workbook = openpyxl.Workbook()
+    workbook.active.title = table.sheet_title
+    _fill_sheet(workbook.active, table.columns, table.rows)
+    if table.signatures:
+        _fill_sheet(workbook.create_sheet("Signatures"), SIGNATURE_COLUMNS, table.signatures)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def _fill_sheet(sheet: Any, columns: tuple[tuple[str, str], ...], rows: list[dict]) -> None:
     from openpyxl.styles import Alignment, Font, PatternFill
 
     from app.core.test_library_vocab import EXCEL_MAX_CELL_CHARS  # noqa: PLC0415
     from app.services.test_case_export_service import _excel_cell  # noqa: PLC0415
 
-    workbook = openpyxl.Workbook()
-    sheet = workbook.active
-    sheet.title = table.sheet_title
     fill = PatternFill(start_color="1E3A5F", end_color="1E3A5F", fill_type="solid")
     font = Font(bold=True, color="FFFFFF", size=11)
-    for column, (_key, header) in enumerate(table.columns, start=1):
+    for column, (_key, header) in enumerate(columns, start=1):
         cell = sheet.cell(row=1, column=column, value=header)
         cell.font, cell.fill = font, fill
         cell.alignment = Alignment(horizontal="center", vertical="center")
         sheet.column_dimensions[cell.column_letter].width = max(14, min(len(header) + 6, 40))
-    for row_number, row in enumerate(table.rows, start=2):
-        for column, (key, _header) in enumerate(table.columns, start=1):
+    for row_number, row in enumerate(rows, start=2):
+        for column, (key, _header) in enumerate(columns, start=1):
             value = _excel_cell(_cell(row.get(key)))
             if isinstance(value, str) and len(value) > EXCEL_MAX_CELL_CHARS:
                 # Never a shortened cell: the reader could not tell it from the whole text.
                 raise HTTPException(status_code=422, detail=DATA_EXPORT_CELL_TOO_LONG)
             sheet.cell(row=row_number, column=column, value=value)
-    buffer = io.BytesIO()
-    workbook.save(buffer)
-    return buffer.getvalue()
 
 
 def to_json(table: Table, *, exported_at: Optional[datetime] = None) -> bytes:
@@ -509,6 +547,7 @@ def to_json(table: Table, *, exported_at: Optional[datetime] = None) -> bytes:
         **table.meta,
         "count": len(table.rows),
         "rows": table.rows,
+        **({} if table.signatures is None else {"signatures": table.signatures}),
     }
     return json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8")
 

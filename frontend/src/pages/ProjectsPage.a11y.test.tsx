@@ -330,6 +330,59 @@ describe('Edit Project review setting (W28)', () => {
   })
 })
 
+// ── TM-4 A5: Edit Project's electronic signature setting (opt-in, default off) ──
+
+describe('Edit Project electronic signature setting', () => {
+  const LABEL = 'Require an electronic signature on test management decisions'
+  const REVIEW = 'Require review before a test case becomes Active'
+  const WITHOUT_REVIEW = /a test case can still be made Active without an approval, and so without a signature/
+  const SIGNED = { ...OTHER, require_case_review: true, require_electronic_signatures: true }
+
+  afterEach(() => {
+    storeState.refreshProjects.mockImplementation(async () => [])
+    vi.mocked(projectsService.update).mockClear()
+  })
+
+  async function openEdit(projects: unknown[], name: string) {
+    storeState.refreshProjects.mockImplementation(async () => projects as never[])
+    render(<ProjectsPage />)
+    await screen.findByText(name)
+    const card = screen.getByText(name, { selector: 'p' }).closest('.card') as HTMLElement
+    fireEvent.click(within(card).getByTitle('Edit'))
+    return screen.getByRole('region', { name: 'Edit Project' })
+  }
+  const save = async (section: HTMLElement) => {
+    fireEvent.click(within(section).getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(projectsService.update).toHaveBeenCalledTimes(1))
+    return vi.mocked(projectsService.update).mock.calls[0]
+  }
+
+  it('a project without the field reads unticked; ticking it says what is still not signed, and sends only the field', async () => {
+    const section = await openEdit([LEGACY, OTHER], LEGACY.name)
+    expect(within(section).getByLabelText(LABEL)).not.toBeChecked()
+    expect(within(section).queryByText(WITHOUT_REVIEW)).not.toBeInTheDocument()
+    fireEvent.click(within(section).getByLabelText(LABEL))
+    expect(within(section).getByText(WITHOUT_REVIEW)).toBeInTheDocument()
+    fireEvent.click(within(section).getByLabelText(REVIEW))
+    expect(within(section).queryByText(WITHOUT_REVIEW)).not.toBeInTheDocument()
+    fireEvent.click(within(section).getByLabelText(REVIEW))
+    expect(await save(section)).toEqual([LEGACY.id, { require_electronic_signatures: true }])
+  })
+
+  it('is prefilled and left out of a save that does not touch it', async () => {
+    const section = await openEdit([LEGACY, SIGNED], SIGNED.name)
+    expect(within(section).getByLabelText(LABEL)).toBeChecked()
+    fireEvent.change(within(section).getByLabelText('Description'), { target: { value: 'Payments' } })
+    expect(await save(section)).toEqual([SIGNED.id, { description: 'Payments' }])
+  })
+
+  it('unticking sends false', async () => {
+    const section = await openEdit([LEGACY, SIGNED], SIGNED.name)
+    fireEvent.click(within(section).getByLabelText(LABEL))
+    expect(await save(section)).toEqual([SIGNED.id, { require_electronic_signatures: false }])
+  })
+})
+
 // ── W36 STRAT-03: Edit Project's "Suggest Jira epics for recurring failure clusters" (opt-in, default off) ──
 
 describe('Edit Project cluster epic opt-in (W36)', () => {

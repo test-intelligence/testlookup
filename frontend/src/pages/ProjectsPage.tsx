@@ -458,6 +458,8 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
   const [tagsInput, setTagsInput] = useState((project.tags ?? []).join(', '))
   // W28 TCM-02: the project's "Require review before Active" setting (an older server sends nothing: off).
   const [requireCaseReview, setRequireCaseReview] = useState(project.require_case_review ?? false)
+  // TM-4 A5: electronic signatures on test management decisions (an older server sends nothing: off).
+  const [requireSignatures, setRequireSignatures] = useState(project.require_electronic_signatures ?? false)
   // W36 STRAT-03: the per-project opt-in for the cluster epic suggestion (an older server sends nothing: off).
   const [clusterEpicSuggestions, setClusterEpicSuggestions] = useState(project.cluster_epic_suggestions ?? false)
   // Keep no copy of uploaded report files (an older server sends nothing: off).
@@ -497,6 +499,9 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
       if (JSON.stringify(newTags) !== JSON.stringify(oldTags)) updates.tags = newTags
       // Sent only when it changed, so an untouched form's PUT stays exactly the fields the reader edited.
       if (requireCaseReview !== (project.require_case_review ?? false)) updates.require_case_review = requireCaseReview
+      if (requireSignatures !== (project.require_electronic_signatures ?? false)) {
+        updates.require_electronic_signatures = requireSignatures
+      }
       if (clusterEpicSuggestions !== (project.cluster_epic_suggestions ?? false)) {
         updates.cluster_epic_suggestions = clusterEpicSuggestions
       }
@@ -602,6 +607,20 @@ function EditProjectModal({ project, onClose, onSaved, slot }: { project: Projec
             </div>
             <p id="ep-require-review-help" className="text-xs text-[var(--color-text-faint)] mt-1">
               When on, a test case needs an approved review before it can be made Active. A QA lead or administrator can approve their own case with a reason.
+            </p>
+          </div>
+
+          <div>
+            <div className="text-sm">
+              <input id="ep-signatures" type="checkbox" className="mr-2 align-middle" checked={requireSignatures}
+                onChange={e => setRequireSignatures(e.target.checked)} aria-describedby="ep-signatures-help" />
+              <label htmlFor="ep-signatures" className="align-middle text-[var(--color-text)]">
+                Require an electronic signature on test management decisions
+              </label>
+            </div>
+            <p id="ep-signatures-help" className="text-xs text-[var(--color-text-faint)] mt-1">
+              When on, a person enters their password or authenticator code to approve or reject a test case, approve a strategy, create a baseline or close a test plan run.
+              {requireSignatures && !requireCaseReview && ' Without the review setting above, a test case can still be made Active without an approval, and so without a signature.'}
             </p>
           </div>
 

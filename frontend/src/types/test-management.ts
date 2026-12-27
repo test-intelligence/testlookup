@@ -71,11 +71,44 @@ export const RUNNABLE_STATES = ['approved', 'active'] as const
 export const RETIRED_STATES = ['deprecated', 'archived'] as const
 export const DEFINITION_FIELDS = ['steps', 'expected_result', 'preconditions'] as const
 
+/** TM-4 A5: electronic signatures. */
+export type SignatureMeaning = 'reviewed' | 'approved' | 'verified'
+export type SignatureMethod = 'password' | 'totp'
+export type SignedAction = 'approve' | 'reject' | 'create' | 'close'
+/** The items a signature is on, as their part of the URL. */
+export type SignedKind = 'cases' | 'strategies' | 'baselines' | 'plan-runs'
+
+/** Sent with the decision it is on. `proof` is the password or the authenticator code: checked, never stored. */
+export interface TestSignatureInput {
+  meaning: SignatureMeaning
+  method: SignatureMethod
+  proof: string
+}
+
+export interface TestSignature {
+  id: string
+  entity_type: string
+  entity_id: string
+  entity_label: string
+  /** A test case or a strategy: the version the decision made. */
+  entity_version?: number | null
+  action: SignedAction
+  meaning: SignatureMeaning
+  method: SignatureMethod
+  content_digest: string
+  signer_id?: string | null
+  signer_name: string
+  signed_at: string
+  /** Null: a run that was opened again since, so it cannot be said. */
+  content_matches: boolean | null
+}
+
 export interface TestCaseTransitionRequest {
   action: TestCaseTransitionAction
   reason?: string
   notes?: string
   expected_version: number
+  signature?: TestSignatureInput
 }
 
 export interface TestStep {
@@ -713,6 +746,8 @@ export interface TestBaselinePreview {
   count: number
   by_status: Record<string, number>
   source_label: string
+  /** The digest of these cases and versions: sent back with a signature, which is on nothing else. */
+  content_digest?: string
 }
 
 export interface TestBaselineCreate {
@@ -722,6 +757,8 @@ export interface TestBaselineCreate {
   release_id?: string
   supersedes_id?: string
   source: TestBaselineSource
+  expected_digest?: string
+  signature?: TestSignatureInput
 }
 
 export interface TestBaseline {
@@ -1129,6 +1166,9 @@ export interface TestPlanRunBurndownPoint {
   /** Test cases without a result at that time. */
   remaining: number
 }
+
+/** TM-4 A5: what closing the run now would sign. */
+export interface TestPlanRunSignOff extends TestPlanRunCounts { content_digest: string }
 
 export interface TestPlanRunReport {
   run: TestPlanRunDetail

@@ -325,9 +325,11 @@ async def test_the_preview_counts_what_would_be_frozen_and_saves_nothing(world):
             "project_id": str(world.project.id), "source": {"kind": "filter"}})
         none = await client.post(f"{BASE}/baselines/preview", json={
             "project_id": str(world.project.id), "source": {"kind": "suite", "suite_name": "Nowhere"}})
-    assert answer.json() == {
-        "count": 2, "by_status": {"approved": 1, "draft": 1}, "source_label": "All test cases in use"}
-    assert (none.status_code, none.json()["count"]) == (200, 0)
+    body = answer.json()
+    # What a signed creation has to name (TM-4 A5): the digest the baseline would get.
+    assert len(body.pop("content_digest")) == 64
+    assert body == {"count": 2, "by_status": {"approved": 1, "draft": 1}, "source_label": "All test cases in use"}
+    assert (none.status_code, none.json()["count"], none.json()["content_digest"]) == (200, 0, None)
     async with world.factory() as session:
         assert await session.scalar(
             select(func.count()).select_from(BaselineRow).where(BaselineRow.project_id == world.project.id)) == 0
