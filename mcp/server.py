@@ -81,6 +81,7 @@ from config import disabled_tools, resource_url, settings
 from token_verifier import TestLookupTokenVerifier, build_auth_settings
 from untrusted import MarkedTools
 from untrusted import SERVER_INSTRUCTIONS as UNTRUSTED_CONTENT_INSTRUCTIONS
+from result_size import limiter as result_limiter
 from tool_annotations import registration as tool_registration
 from tool_telemetry import ToolTelemetry
 
@@ -143,6 +144,9 @@ mcp = MCPServer(
         "`trigger_deep_analysis` for multi-agent investigation, and `global_search` "
         "to find anything in the system.\n\n"
         f"{UNTRUSTED_CONTENT_INSTRUCTIONS}\n\n"
+        "Large results: a result over this server's size limit is cut and says so (\"Cut to fit\" in text, "
+        "`cut_to_fit` in JSON), with what is missing and how to ask for less. Never present a cut result as "
+        "complete, and use the totals it states, not a count of the rows it shows.\n\n"
         "Enterprise-QA surface (Tier 2 item 7): "
         "`get_decision_trail` explains *why* the AI made every pipeline decision for a run. "
         "`list_compliance_packs` and `generate_compliance_pack` manage audit ZIPs for "
@@ -228,6 +232,8 @@ marked_tools = MarkedTools(mcp, disabled=disabled_tools())
 # Every tool is listed with a title and read-only / destructive hints from one table (tool_annotations.py):
 # assistant clients sort tools into reads and writes by them, and a tool with no row fails here, at start-up.
 marked_tools.describe_with(tool_registration)
+# Every result is kept within TESTLOOKUP_MCP_MAX_RESULT_CHARS, and says so when that left something out.
+marked_tools.limit_with(result_limiter)
 auth.register(marked_tools)
 projects.register(marked_tools)
 runs.register(marked_tools)

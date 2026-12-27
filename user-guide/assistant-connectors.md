@@ -231,5 +231,6 @@ TestLookup sends nothing to an assistant by itself, and offline mode keeps TestL
 | A tool answers `code: read_only` | `TESTLOOKUP_MCP_READ_ONLY=true` | Unset it if the assistant should write |
 | A tool answers with a review URL | The action belongs to a QA lead | Open the URL, approve in TestLookup, then let the assistant repeat the call |
 | The client asks before every tool | It does not read the server's read-only hints, or its approval mode asks always | Change the client's approval setting; in Codex, `default_tools_approval_mode = "writes"` |
+| The assistant says a result was cut to fit | The result was longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (50,000 characters by default) | Ask for fewer days, fewer rows or one suite. If your assistant takes more, raise the setting; see [Result size](../mcp/README.md#result-size) |
 | Codex cannot connect to `/sse` | Codex does not use SSE | Use `/mcp` |
 | `/health/ready` returns `503` | The MCP server cannot reach the TestLookup API | Check `TESTLOOKUP_API_URL` |

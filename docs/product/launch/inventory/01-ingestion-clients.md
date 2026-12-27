@@ -447,7 +447,7 @@ The `mcp` Compose service is part of the default stack, so `make quickstart` sta
 - stdio: `TESTLOOKUP_USERNAME` / `TESTLOOKUP_PASSWORD`; the server logs in on the first call. The `login` tool can sign in for the session.
 - SSE: every request carries `Authorization: Bearer <access token>`, validated against the API on each request.
 
-**Settings (`TESTLOOKUP_` prefix).** `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWORD`, `TESTLOOKUP_REQUEST_TIMEOUT` (120 s), `TESTLOOKUP_AUTH_TIMEOUT` (5 s), `TESTLOOKUP_AUTH_MAX_CONNECTIONS` (50), `TESTLOOKUP_MCP_ALLOWED_HOSTS` (default loopback only: `127.0.0.1:*,localhost:*,[::1]:*`), `TESTLOOKUP_MCP_ALLOWED_ORIGINS`, `TESTLOOKUP_MCP_READ_ONLY` (default `false`), `TESTLOOKUP_MCP_DISABLED_TOOLS`, `TESTLOOKUP_ENV_FILE`. The server reads `.env` only from next to `server.py` (or the file `TESTLOOKUP_ENV_FILE` names), never from the working directory.
+**Settings (`TESTLOOKUP_` prefix).** `TESTLOOKUP_API_URL` (default `http://localhost:8000`), `TESTLOOKUP_USERNAME`, `TESTLOOKUP_PASSWORD`, `TESTLOOKUP_REQUEST_TIMEOUT` (120 s), `TESTLOOKUP_AUTH_TIMEOUT` (5 s), `TESTLOOKUP_AUTH_MAX_CONNECTIONS` (50), `TESTLOOKUP_MCP_ALLOWED_HOSTS` (default loopback only: `127.0.0.1:*,localhost:*,[::1]:*`), `TESTLOOKUP_MCP_ALLOWED_ORIGINS`, `TESTLOOKUP_MCP_READ_ONLY` (default `false`), `TESTLOOKUP_MCP_MAX_RESULT_CHARS` (default `50000`; a longer tool result is cut and says so), `TESTLOOKUP_MCP_DISABLED_TOOLS`, `TESTLOOKUP_ENV_FILE`. The server reads `.env` only from next to `server.py` (or the file `TESTLOOKUP_ENV_FILE` names), never from the working directory.
 
 **The 80 tools by module.**
 

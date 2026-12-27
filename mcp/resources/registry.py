@@ -10,16 +10,31 @@ the URI appears in conversation.
 
 from __future__ import annotations
 
-import json
-
 import client as api  # type: ignore[import]
 import untrusted  # type: ignore[import]
+from result_size import json_document  # type: ignore[import]
 from tools.runs import FAILURE_STATUSES, RUNS_NEWEST_FIRST  # type: ignore[import]
 
 #: ``GET /projects/{id}/investigations``: the route's page cap.
 INVESTIGATION_PAGE_SIZE = 100
 #: Pages read looking for one run's investigation before the answer is "not known".
 INVESTIGATION_MAX_PAGES = 20
+
+#: Where the rest is when a resource was cut to fit (``result_size``). A resource takes no arguments, so it
+#: cannot be asked for less: a tool can.
+MORE = {
+    "all_projects": "The `list_projects` tool lists them all.",
+    "single_project": "The `get_project` tool shows the main fields.",
+    "project_metrics": "The `get_dashboard_metrics` tool shows them.",
+    "latest_runs": "The `list_test_runs` tool pages through a project's runs.",
+    "quarantine_manifest": "An incomplete manifest cannot say that a test is not quarantined: `testlookup ci-verdict` reads the whole one.",
+    "flaky_tests": "The `get_flaky_tests` tool lists them with a `limit`.",
+    "open_defects": "The `get_defects` tool pages through a project's defects.",
+    "single_run": "The `get_run_details` tool shows the main fields.",
+    "run_failures": "The `list_test_cases` tool pages through a run's tests, by `status`.",
+    "run_investigation": "The `get_investigation` tool shows an investigation.",
+    "single_test": "The `get_test_case` tool shows one test.",
+}
 
 
 async def _latest_investigation_for_run(project_id: str, run_id: str) -> tuple[dict | None, bool]:
@@ -77,13 +92,13 @@ def register(mcp) -> None:  # noqa: ANN001
     async def all_projects() -> str:
         """Index of all active QA projects."""
         data = await api.get(api.path("/api/v1/projects"))
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["all_projects"])
 
     @mcp.resource("testlookup://projects/{project_id}")
     async def single_project(project_id: str) -> str:
         """Full project record including integration configuration."""
         data = await api.get(api.path("/api/v1/projects/{project_id}", project_id=api.uuid_id(project_id)))
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["single_project"])
 
     @mcp.resource("testlookup://projects/{project_id}/metrics")
     async def project_metrics(project_id: str) -> str:
@@ -96,16 +111,16 @@ def register(mcp) -> None:  # noqa: ANN001
         if not body:
             # TL-QA-17: a project the caller cannot read is answered 200 with
             # only the envelope. Without it that was ``{}``: say what it means.
-            return json.dumps(
+            return json_document(
                 {
                     "project_id": project_id,
                     "metrics": None,
                     "note": "No dashboard metrics were returned for this project "
                     "(no access to it, or no data in the last 7 days).",
                 },
-                indent=2,
+                MORE["project_metrics"],
             )
-        return json.dumps(body, indent=2, default=str)
+        return json_document(body, MORE["project_metrics"])
 
     @mcp.resource("testlookup://projects/{project_id}/runs/latest")
     async def latest_runs(project_id: str) -> str:
@@ -117,7 +132,7 @@ def register(mcp) -> None:  # noqa: ANN001
             # days, so a project quiet for a month read as having no runs.
             params={"project_id": project_id, "order": RUNS_NEWEST_FIRST, "days": 0, "page": 1, "size": 10},
         )
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["latest_runs"])
 
     @mcp.resource("testlookup://projects/{project_id}/quarantine-manifest")
     async def quarantine_manifest(project_id: str) -> str:
@@ -125,7 +140,7 @@ def register(mcp) -> None:  # noqa: ANN001
         (US-5.1): the identity tuples (fingerprint, test/suite/class name) that
         `testlookup ci-verdict` matches a run's failures against."""
         data = await api.get(api.path("/api/v1/projects/{project_id}/quarantine/manifest", project_id=api.uuid_id(project_id)))
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["quarantine_manifest"])
 
     @mcp.resource("testlookup://projects/{project_id}/flaky-tests")
     async def flaky_tests(project_id: str) -> str:
@@ -140,7 +155,7 @@ def register(mcp) -> None:  # noqa: ANN001
             api.path("/api/v1/analytics/flaky-tests"),
             params={"project_id": project_id, "days": 30, "limit": 20},
         )
-        return untrusted.document(without_meta(data))
+        return json_document(untrusted.envelope(without_meta(data)), MORE["flaky_tests"])
 
     @mcp.resource("testlookup://projects/{project_id}/defects/open")
     async def open_defects(project_id: str) -> str:
@@ -153,7 +168,7 @@ def register(mcp) -> None:  # noqa: ANN001
             # block a release gate.
             params={"project_id": project_id, "resolution_status": "ACTIVE", "size": 100},
         )
-        return untrusted.document(without_meta(data))
+        return json_document(untrusted.envelope(without_meta(data)), MORE["open_defects"])
 
     # ── Run Resources ─────────────────────────────────────────────────────────
 
@@ -161,7 +176,7 @@ def register(mcp) -> None:  # noqa: ANN001
     async def single_run(run_id: str) -> str:
         """Full test run record with aggregated statistics."""
         data = await api.get(api.path("/api/v1/runs/{run_id}", run_id=api.uuid_id(run_id)))
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["single_run"])
 
     @mcp.resource("testlookup://runs/{run_id}/failures")
     async def run_failures(run_id: str) -> str:
@@ -173,7 +188,7 @@ def register(mcp) -> None:  # noqa: ANN001
             # the API orders, pages and counts their union.
             params={"status": list(FAILURE_STATUSES), "page": 1, "size": 200},
         )
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["run_failures"])
 
     @mcp.resource("testlookup://runs/{run_id}/investigation")
     async def run_investigation(run_id: str) -> str:
@@ -187,32 +202,38 @@ def register(mcp) -> None:  # noqa: ANN001
             latest, complete = await _latest_investigation_for_run(str(project_id), str(run_id))
         if latest is None and not complete:
             # Not "never investigated": the search stopped before the end.
-            return untrusted.document(
-                {
-                    "run_id": run_id,
-                    "investigation": None,
-                    "search_complete": False,
-                    "note": (
-                        "The project's investigations could not be searched to the end, so "
-                        "whether this run was investigated is not known. Use the "
-                        "list_investigations tool, or open the run in the web UI."
-                    ),
-                }
+            return json_document(
+                untrusted.envelope(
+                    {
+                        "run_id": run_id,
+                        "investigation": None,
+                        "search_complete": False,
+                        "note": (
+                            "The project's investigations could not be searched to the end, so "
+                            "whether this run was investigated is not known. Use the "
+                            "list_investigations tool, or open the run in the web UI."
+                        ),
+                    }
+                ),
+                MORE["run_investigation"],
             )
         if latest is None:
             # Same envelope as the found case, so this resource has one shape.
-            return untrusted.document(
-                {
-                    "run_id": run_id,
-                    "investigation": None,
-                    "note": (
-                        "No investigation recorded for this run — use the "
-                        "start_investigation tool to launch one."
-                    ),
-                }
+            return json_document(
+                untrusted.envelope(
+                    {
+                        "run_id": run_id,
+                        "investigation": None,
+                        "note": (
+                            "No investigation recorded for this run — use the "
+                            "start_investigation tool to launch one."
+                        ),
+                    }
+                ),
+                MORE["run_investigation"],
             )
         detail = await api.get(api.path("/api/v1/investigations/{investigation_id}", investigation_id=api.uuid_id(latest['id'])))
-        return untrusted.document(detail)
+        return json_document(untrusted.envelope(detail), MORE["run_investigation"])
 
     # ── Test Case Resources ───────────────────────────────────────────────────
 
@@ -220,4 +241,4 @@ def register(mcp) -> None:  # noqa: ANN001
     async def single_test(run_id: str, test_id: str) -> str:
         """Full test case record including error message and Allure labels."""
         data = await api.get(api.path("/api/v1/runs/{run_id}/tests/{test_id}", run_id=api.uuid_id(run_id), test_id=api.uuid_id(test_id)))
-        return untrusted.document(data)
+        return json_document(untrusted.envelope(data), MORE["single_test"])

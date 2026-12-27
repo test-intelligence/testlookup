@@ -119,7 +119,7 @@ What Anthropic's connector documentation requires of a server, and where TestLoo
 |---|---|
 | Streamable HTTP transport | `/mcp` |
 | Every tool has a title and read-only / destructive hints; tool names are at most 64 characters | Enforced at start-up: a tool with no row in the hints table, or a longer name, stops the server ([tool_annotations.py](../../mcp/tool_annotations.py)) |
-| Results stay under the documented size limit, and calls finish within the documented time limit | List tools page their results and some tools shorten long text; `TESTLOOKUP_REQUEST_TIMEOUT` defaults to 120 seconds. There is no server-wide cap on result size yet |
+| Results stay under the documented size limit, and calls finish within the documented time limit | No tool result or resource is longer than `TESTLOOKUP_MCP_MAX_RESULT_CHARS`, 50,000 characters by default ([result_size.py](../../mcp/result_size.py)); a cut result says what is missing and how to ask for less ([Result size](../../mcp/README.md#result-size)). `TESTLOOKUP_REQUEST_TIMEOUT` defaults to 120 seconds |
 | OAuth for a directory listing | Built, off by default |
 
 ## ChatGPT and Codex
@@ -155,7 +155,6 @@ What does limit it:
 | A listing in either public directory | People finding TestLookup inside ChatGPT or Claude | A submission to each vendor, with a server its reviewers can reach. Every customer runs their own address, so what such a listing would point at has to be settled first |
 | `search` and `fetch` tools in the shape ChatGPT's deep research and company knowledge expect | Those two ChatGPT features only | Two read tools over the existing global search and record reads: `search(query)` returning ids, titles and URLs, and `fetch(id)` returning the record's text |
 | Client authentication with a signed assertion (`private_key_jwt`) | Nothing; ChatGPT prefers it and can do without | It would make a refresh token copied from the vendor useless. See [Not in this version](mcp-oauth-design.md#not-in-this-version) for this and the other parts of OAuth left out |
-| A cap on tool result size | Nothing today; a very large run could exceed a hosted client's limit. The open-defects resource of a demo project with 91 open defects is already about 91,000 characters | A server-wide truncation with a "narrow your query" message |
 | A one-file Claude Desktop extension | Convenience only | Bundling the Python server and its dependencies; the stdio entry works meanwhile |
 | A plugin icon | A Claude plugin directory submission | A square PNG in the plugin folder |
 
