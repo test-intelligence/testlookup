@@ -7,7 +7,9 @@ administrator uses. Each test names one way in that did not ask:
   their owner's role was lowered below QA engineer, on the instance or in the project;
 * the inbox's team scope showed a QA lead of the instance every failure of a project
   in which they are a viewer;
-* the same person could download a finished export of that whole project.
+* the same person could download a finished export of that whole project;
+* a key bound to one project read, and cancelled, background work that its owner had
+  started in another.
 
 Uses ``tests/integration/defect_w06_world.py``. Requires ``TESTLOOKUP_POSTGRES_TEST_DSN``
 migrated to head and ``REDIS_URL``.
@@ -25,16 +27,20 @@ from tests.integration.defect_w06_world import defect_world
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 
+async def _drop_cached_clients():
+    """The app's cached Mongo and Redis clients belong to the event loop that built them."""
+    from app.db.mongo import close_mongo
+    from app.db.redis_client import close_redis
+
+    await close_redis()
+    await close_mongo()
+
+
 @pytest.fixture
 async def world():
-    from app.db.mongo import close_mongo
-
-    await close_mongo()  # a client another module's event loop left behind
-    try:
-        async with defect_world() as w:
-            yield w
-    finally:
-        await close_mongo()
+    async with defect_world() as w:
+        yield w
+    await _drop_cached_clients()
 
 
 async def _person(w, role="QA_ENGINEER", **in_project):
@@ -218,3 +224,62 @@ async def test_a_project_export_is_read_by_whoever_may_start_one(world, monkeypa
     # A link taken as a lead of the project is worth nothing once they are not.
     await _project_role(w, lead, "VIEWER")
     assert (await w.client.get(ticket.json()["url"])).status_code in (401, 403, 404, 410)
+
+
+# ── background work of another project ──────────────────────────────────────
+
+
+async def test_a_project_key_reaches_no_background_work_of_another_project(world):
+    from app.services import bulk_pipeline_job_service as jobs
+    from app.services.test_management_ai_service import record_ai_task_owner
+
+    w = world
+    owner = await _person(w, "QA_LEAD", P="QA_LEAD", Q="QA_LEAD")
+
+    async def job(per_project):
+        job_id = str(uuid.uuid4())
+        runs = [uuid.uuid4() for _ in range(sum(per_project.values()))]
+        assert await jobs.create_job(
+            job_id=job_id, requested_by=owner, workflow_type="offline", source="selection", requested=len(runs),
+            queued_rows=runs, skipped=0, not_found=0, matched=None, truncated=False, queued_per_project=per_project,
+        )
+        return job_id
+
+    async def reached(headers, job_id):
+        url = f"/api/v1/agents/pipelines/bulk-jobs/{job_id}"
+        read = await w.client.get(url, headers=headers)
+        cancelled = await w.client.post(f"{url}/cancel", headers=headers)
+        return read.status_code, cancelled.status_code
+
+    in_p, in_both = await job({w.P: 1}), await job({w.P: 1, w.Q: 1})
+    task_id = str(uuid.uuid4())
+    await record_ai_task_owner(task_id, user_id=owner, project_id=w.P)
+    task = f"/api/v1/test-management/cases/ai-task/{task_id}"
+
+    key_p, key_q, person = await _key(w, owner, w.P), await _key(w, owner, w.Q), w.jwt(owner)
+    for job_id in (in_p, in_both):
+        assert await reached(key_q, job_id) == (404, 404)
+        assert await jobs.is_cancelled(job_id) is False
+    assert (await w.client.get(task, headers=key_q)).status_code == 404
+    # The key of that project, and the person themselves, are served as before.
+    assert (await w.client.get(task, headers=key_p)).status_code == 200
+    assert (await w.client.get(task, headers=person)).status_code == 200
+    assert await reached(key_p, in_p) == (200, 200)
+    assert await reached(person, in_both) == (200, 200)
+
+
+async def test_a_repeated_bulk_request_of_a_project_key_is_not_answered_with_another_projects_job(world):
+    from app.services import bulk_pipeline_job_service as jobs
+
+    w = world
+    token = f"tok-{uuid.uuid4().hex}"
+    owner = await _person(w, "QA_LEAD", P="QA_LEAD", Q="QA_LEAD")
+    ask = {"run_ids": [str(uuid.uuid4())], "workflow_type": "offline", "client_token": token}
+    url = "/api/v1/agents/pipelines/bulk-trigger"
+    key_p, key_q = await _key(w, owner, w.P), await _key(w, owner, w.Q)
+    for headers in (key_p, key_q, w.jwt(owner)):
+        first = await w.client.post(url, json=ask, headers=headers)
+        again = await w.client.post(url, json=ask, headers=headers)
+        assert (first.status_code, first.json()["replayed"]) == (202, False), first.text
+        assert (again.status_code, again.json()["bulk_job_id"]) == (200, first.json()["bulk_job_id"]), again.text
+    assert len({jobs.client_key(owner, token, bound) for bound in (None, w.P, w.Q)}) == 3
