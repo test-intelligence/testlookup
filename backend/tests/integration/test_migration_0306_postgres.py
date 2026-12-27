@@ -191,3 +191,73 @@ async def test_the_indexes_the_orm_and_the_way_back(conn):
                   "OR column_name LIKE 'environment%' OR column_name = 'matrix_id')", s=scratch) == []
         # The run and its test case are still there.
         assert await _rows(conn, "SELECT r.id, i.id FROM test_plan_runs r JOIN test_plan_run_items i ON i.run_id = r.id") == [(run, item)]
+
+
+@pytest.mark.filterwarnings("error:Revision .* is present more than once")
+async def test_oauth_and_assignments_follow_one_revision_path():
+    """Direct calls to upgrade() alone cannot detect a reused revision ID."""
+    from alembic.script import ScriptDirectory
+
+    scripts = ScriptDirectory(str(VERSIONS.parent))
+    assert len(scripts.get_heads()) == 1
+    path = list(scripts.iterate_revisions("0308", "0287"))
+    assert [step.revision for step in path] == [f"{n:04d}" for n in range(308, 287, -1)]
+    assert Path(scripts.get_revision("0288").path).name == "0288_oauth_connections.py"
+    assert Path(scripts.get_revision("0306").path).name == THIS
+
+
+async def test_assignment_round_trip_preserves_oauth_and_recorded_results(conn):
+    """Exercise the two formerly colliding migrations together in the scratch schema."""
+    project, user = await _parent(conn, "projects"), await _parent(conn, "users")
+    _, item = await _run_with_a_case(conn, project)
+    await _write(conn, "UPDATE test_plan_run_items SET status='passed', result_count=1 WHERE id=:id", id=item)
+    await _write(
+        conn, "INSERT INTO test_plan_run_results (id, run_item_id, number, status, source, recorded_at) "
+              "VALUES (:id, :item, 1, 'passed', 'person', now())", id=uuid.uuid4(), item=item)
+
+    # No fallback to the shared OAuth tables if a migration stops creating one.
+    _, scratch = conn.info["schemas"]
+    await _write(conn, f'SET search_path TO "{scratch}"')
+    await _migrate(conn, "0288_oauth_connections.py", "upgrade")
+    client, grant = uuid.uuid4(), uuid.uuid4()
+    await _write(
+        conn, "INSERT INTO oauth_clients (id, client_id, kind, name, redirect_uris) "
+              "VALUES (:id, 'fixture', 'registered', 'Fixture', '[]')", id=client)
+    await _write(
+        conn, "INSERT INTO oauth_grants (id, user_id, project_id, client_pk, scopes, resource, "
+              "approved_at, expires_at, revoked_at, revoked_reason) "
+              "VALUES (:id, :user, :project, :client, '[]', 'https://example.invalid/mcp', "
+              "now(), now() + interval '1 day', now(), 'disconnected')",
+        id=grant, user=user, project=project, client=client)
+    await _write(
+        conn, "INSERT INTO oauth_authorization_codes (id, code_hash, client_pk, user_id, project_id, scopes, "
+              "resource, redirect_uri, code_challenge, created_at, expires_at, used_at, grant_id) "
+              "VALUES (:id, :digest, :client, :user, :project, '[]', 'https://example.invalid/mcp', "
+              "'https://example.invalid/callback', 'fixture', now(), now() + interval '1 minute', now(), :grant)",
+        id=uuid.uuid4(), digest=uuid.uuid4().hex * 2, client=client, user=user, project=project, grant=grant)
+    await _write(
+        conn, "INSERT INTO oauth_tokens (id, grant_id, kind, token_hash, scopes, issued_at, expires_at) "
+              "VALUES (:id, :grant, 'refresh', :digest, '[]', now(), now() + interval '1 day')",
+        id=uuid.uuid4(), grant=grant, digest=uuid.uuid4().hex * 2)
+
+    async def snapshot():
+        return [
+            await _rows(conn, f"SELECT to_jsonb(t) FROM {table} t ORDER BY id")
+            for table in ("oauth_clients", "oauth_grants", "oauth_tokens", "oauth_authorization_codes",
+                          "test_plan_run_results")
+        ]
+
+    before = await snapshot()
+    await _migrate(conn, THIS, "upgrade")
+    assert await snapshot() == before
+    env = uuid.uuid4()
+    await _write(conn, ENVIRONMENT, id=env, project=project, name="Lab", type="test")
+    await _write(conn, "UPDATE test_plan_runs SET environment_id=:env, environment_name='Lab'", env=env)
+    await _write(conn, "UPDATE test_plan_run_items SET assigned_to_id=:user, assigned_at=now()", user=user)
+    await _migrate(conn, THIS, "downgrade")
+    assert await snapshot() == before
+    await _migrate(conn, THIS, "upgrade")
+    assert await snapshot() == before
+    assert await _rows(
+        conn, "SELECT r.environment_id, i.assigned_to_id, i.status, i.result_count "
+              "FROM test_plan_runs r JOIN test_plan_run_items i ON i.run_id=r.id") == [(None, None, "passed", 1)]

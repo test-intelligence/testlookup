@@ -188,11 +188,29 @@ Apply the migrations and update the workers and API before enabling
 `pr_test_drafts` for a project. See [Draft tests from pull requests and merge requests](user-guide/pull-request-drafts.md)
 for repository access, model pricing and project consent.
 
-**For testers of earlier unpublished branches only**, check whether change
-snapshots were introduced by `0287` or `0288`. Those revision numbers now
-belong to test plan runs and OAuth sign-in respectively. If so, use a fresh
-disposable database or restore the pre-branch backup before upgrading that
-environment. A revision number alone cannot confirm which tables are installed.
+### Check the schema if you tested an unpublished branch
+
+Some drafts used `0287` or `0288` for change snapshots, and others used
+`0288` for run assignments or project-bound assistant grants. Check the
+tables as well as `alembic current` before upgrading a draft database.
+
+- At `0287`, test plan runs exist. Change snapshots start at `0289`.
+- At `0288`, all four native OAuth tables listed above must exist.
+  Neither `test_environments` (`0306`) nor `assistant_identity_link` (`0307`)
+  belongs at that revision.
+
+If the schema disagrees, stop and back up the database. Restore the pre-branch
+backup or rebuild a disposable database. Do not stamp a different revision
+or edit `alembic_version`. Either action can skip migrations.
+
+### Rolling back assistant storage
+
+Migration `0307` adds separate assistant tables and lifecycle triggers even
+when assistant access is disabled. It preserves native OAuth and run assignments.
+A downgrade to `0306` refuses to discard link, consent replay, protocol or
+disconnect history. Keep access disabled and retain that history if reverting
+the application. See the [assistant lab](backend/labs/assistant/README.md)
+for restore checks. Downgrading below `0288` drops all four native OAuth tables.
 
 ### Test plan runs can be assigned, and can count for a release
 
